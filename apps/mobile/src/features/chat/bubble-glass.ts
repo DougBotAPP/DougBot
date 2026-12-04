@@ -1,4 +1,4 @@
-import { type GlassLook, glassLook } from "@/ui/glass-look";
+import { type GlassLook, type GlassRim, glassLook } from "@/ui/glass-look";
 import type { Scheme } from "@/ui/palette";
 
 /**
@@ -65,3 +65,45 @@ export function bubbleGlass(scheme: Scheme, mine: boolean): BubbleGlass {
     stamp: null,
   };
 }
+
+/** Lightweight native card, choice, keycap, and file-chip surfaces with directional per-side borders. */
+export interface CalmCardSurface {
+  cardBg: string;
+  cardRim: GlassRim;
+  choiceBg: string;
+  choiceBorder: string;
+  letterBg: string;
+  letterBorder: string;
+  chipBg: string;
+  chipBorder: string;
+}
+
+const CALM_CARD: Record<Scheme, CalmCardSurface> = {
+  dark: {
+    cardBg: "#1B1E24",
+    cardRim: {
+      borderTopColor: "rgba(255, 255, 255, 0.2)",
+      borderLeftColor: "rgba(255, 255, 255, 0.13)",
+      borderRightColor: "rgba(255, 255, 255, 0.07)",
+      borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    },
+    choiceBg: "rgba(255, 255, 255, 0.055)",
+    choiceBorder: "rgba(255, 255, 255, 0.09)",
+    letterBg: "#262B33",
+    letterBorder: "rgba(255, 255, 255, 0.14)",
+    chipBg: "rgba(255, 255, 255, 0.07)",
+    chipBorder: "rgba(255, 255, 255, 0.12)",
+  },
+  light: {
+    cardBg: "#FFFFFF",
+    cardRim: LIGHT_THEIRS_RIM,
+    choiceBg: "rgba(15, 24, 34, 0.035)",
+    choiceBorder: "rgba(15, 24, 34, 0.08)",
+    letterBg: "#FFFFFF",
+    letterBorder: "rgba(15, 24, 34, 0.12)",
+    chipBg: "rgba(15, 24, 34, 0.045)",
+    chipBorder: "rgba(15, 24, 34, 0.09)",
+  },
+};
+
+export const calmCardSurface = (scheme: Scheme): CalmCardSurface => CALM_CARD[scheme];

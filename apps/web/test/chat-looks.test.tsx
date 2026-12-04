@@ -144,13 +144,13 @@ describe("bubbles for everyone (ADR doug-0046 addendum 2026-12-04)", () => {
     }
   });
 
-  test("in a channel: the name in the bubble with its color, mine in the strong tone when chosen", async () => {
+  test("in a channel: the name in the bubble with its color, and stored tone prefs resolve to the single look", async () => {
     await openChannel({ channelStyle: "bubbles", channelTone: "strong" });
     const ada = row("a1");
     expect(ada.querySelector(".ac-msg__text .ac-msg__bubble-head")?.textContent).toContain("Ada");
     expect(ada.dataset.names).toBeUndefined();
     expect(ada.style.getPropertyValue("--msg-name")).not.toBe("");
-    expect(row("w1").dataset.tone).toBe("strong");
+    expect(row("w1").dataset.tone).toBe("light");
   });
 
   test("the other side's words sit in a real bubble too, in the glass and the lab: never stripped to the page", () => {
@@ -320,21 +320,15 @@ describe("Sua conta › Conversa", () => {
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: false });
   });
 
-  test("no layout to pick: channels and DMs each save only their own tone (ADR doug-0046, 2026-12-04)", async () => {
+  test("one chat look only: neither layout nor bubble tone switchers are shown (ADR doug-0046, 2026-12-04)", async () => {
     const state = withChatPrefs(seedState());
     await openSettings(state);
     expect(screen().queryByRole("radiogroup", { name: "Densidade da conversa" })).toBeNull();
     expect(screen().queryByRole("radio", { name: "Compacta" })).toBeNull();
     expect(screen().queryByRole("radio", { name: "Tudo à esquerda" })).toBeNull();
-    const channelTones = screen().getByRole("radiogroup", { name: "Minhas mensagens nos grupos" });
-    expect(within(channelTones).getByRole("radio", { name: "Clara" }).getAttribute("aria-checked")).toBe("true");
-
-    await click(screen().getByRole("radio", { name: "DMs" }));
-    const tones = screen().getByRole("radiogroup", { name: "Minhas mensagens nas DMs" });
-    await click(within(tones).getByRole("radio", { name: "Forte" }));
-    expect(state.calls).toContainEqual({ method: "orgs.setChatPrefs", args: [ORG_ID, { dmTone: "strong" }] });
-    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ dmTone: "strong" });
-    expect(state.calls.some((c) => JSON.stringify(c.args).includes("Style"))).toBe(false);
+    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nos grupos" })).toBeNull();
+    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nas DMs" })).toBeNull();
+    expect(screen().queryByRole("radio", { name: "Forte" })).toBeNull();
   });
 
   test("where a conversation opens: the last read message until the person picks", async () => {

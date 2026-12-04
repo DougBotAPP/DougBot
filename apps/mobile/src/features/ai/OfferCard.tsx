@@ -33,13 +33,14 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { Button, EventPillAction, EventPillText, Text, useToast } from "@/ui";
+import { Button, EventPillAction, EventPillText, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AskDone, AskWaiting } from "../chat/asks";
+import { calmCardSurface } from "../chat/bubble-glass";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { openWebPath } from "../links/open-web";
 import { openedFromCard } from "../settings/install-from-card";
-import { useColors, useDirectory, useMeId } from "../shared/hooks";
+import { useDirectory, useMeId } from "../shared/hooks";
 import { PersonLimitNote } from "../usage/people";
 import { OfferApprovals } from "./OfferApprovals";
 import { OfferPeople } from "./OfferPeople";
@@ -168,10 +169,11 @@ function ConnectCard({
   button: { label: string; disabled?: boolean; onPress?: () => void } | null;
 }) {
   const { t } = useTranslation();
-  const c = useColors();
+  const { scheme } = useTheme();
+  const card = calmCardSurface(scheme);
   return (
     <View
-      style={[styles.connect, { backgroundColor: c.raised, borderColor: c.line2 }]}
+      style={[styles.connect, { backgroundColor: card.cardBg }, card.cardRim]}
       accessibilityLabel={t("actionCard.connect_app.title", { name })}
     >
       <View style={styles.connectHead}>
@@ -211,7 +213,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 16,
     borderRadius: 36,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderCurve: "continuous",
   },
   connectHead: { flexDirection: "row", alignItems: "center", gap: 12 },

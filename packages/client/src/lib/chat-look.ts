@@ -111,17 +111,18 @@ export const defaultChannelStyle = (personal = false): ChatStyle =>
   personal ? PERSONAL_CHANNEL_STYLE : DEFAULT_CHANNEL_STYLE;
 
 /**
- * What a conversation shows. A DM has two speakers; anything with more, or with no one person across, is a channel.
- * Every conversation is in bubbles, the other side's on the left and mine on the right (ADR doug-0046 addendum
- * 2026-12-04: the owner took the layout picker away). A `channelStyle` or `dmStyle` stored before stays in the row and
- * is read by nobody; only my bubbles' tone is still each person's, per channels and DMs. `personal` is kept for callers.
+ * What a conversation shows. Every conversation uses the one unified bubble look across devices: received messages
+ * in an elevated glass bubble on the left and mine on the right (ADR doug-0046 addendum 2026-12-04: the owner removed
+ * both the layout picker and the bubble tone picker). Stored `channelStyle`, `dmStyle`, `channelTone`, and `dmTone`
+ * stay readable on the membership payload for API compatibility and are ignored. `_prefs`, `_dm`, `_personal` are kept
+ * for callers.
  */
 export function chatLookOf(
-  prefs: ChatPrefs | undefined,
-  dm: boolean,
+  _prefs: ChatPrefs | undefined,
+  _dm: boolean,
   _personal = false,
 ): { style: ChatStyle; tone: ChatTone } {
-  return { style: "bubbles", tone: (dm ? prefs?.dmTone : prefs?.channelTone) ?? DEFAULT_CHAT_TONE };
+  return { style: "bubbles", tone: DEFAULT_CHAT_TONE };
 }
 
 /** Whether my own rows stand apart on the right. In the others, a row of mine is a row like anyone's. */

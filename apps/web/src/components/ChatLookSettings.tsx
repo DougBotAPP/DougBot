@@ -4,14 +4,12 @@ import {
   type ChatOpenAt,
   type ChatStyle,
   type ChatTextSize,
-  type ChatTone,
   chatLookOf,
   DEFAULT_TEXT_SIZE,
   facesShown,
   openAtOf,
   textSizeOf,
 } from "@dougbot/client/lib/chat-look";
-import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
   type AgentColor,
   Avatar,
@@ -29,7 +27,7 @@ import {
   Switch,
 } from "@dougbot/ui";
 
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -130,28 +128,23 @@ function Choice({
 }
 
 /**
- * Sua conta › Conversa: how conversations look to me, on every device. Every conversation is in bubbles (ADR doug-0046
- * addendum 2026-12-04: no layout to pick); channels and DMs each have my bubbles' Clara or Forte, then the size of the
- * words in all of them, and where a conversation opens.
+ * Sua conta › Conversa: how conversations look to me, on every device. Every conversation uses the one unified bubble
+ * look (ADR doug-0046 addendum 2026-12-04: no layout or bubble tone to pick), leaving only full messages, text size,
+ * and where a conversation opens.
  */
 export function ChatLookSettings() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const set = useSetChatPrefs(org.id);
   const toast = useToast();
-  const [kind, setKind] = useState<"channels" | "dms">("channels");
-  const dm = kind === "dms";
   const prefs = org.chatPrefs;
-  // What the conversations use: bubbles everywhere, my bubbles' tone per kind (ADR doug-0046 addendum 2026-12-04).
-  const { style, tone } = chatLookOf(prefs, dm, isPersonal(org));
+  const { style, tone } = chatLookOf(prefs, false);
   const textSize = textSizeOf(prefs);
   const openAt = openAtOf(prefs);
   const save = (patch: Parameters<typeof set.mutate>[0]) =>
     set.mutate(patch, { onError: () => toast.show(t("settings.account.activityFailed")) });
-  const mine = agentGradient(dm ? SAMPLE_AGENT.color : "sky")[1];
-  // A personal workspace calls its channels group conversations (ADR 0159).
-  const toneLabel = dm ? "settings.account.chat.toneDms" : modeKey(org, "settings.account.chat.toneChannels");
-  const lookOf = (s: ChatStyle) => ({ style: s, tone, mine, names: !dm, faces: facesShown(s, dm) });
+  const mine = agentGradient("sky")[1];
+  const lookOf = (s: ChatStyle) => ({ style: s, tone, mine, names: true, faces: facesShown(s, false) });
   const talk: Line[] = [
     { who: "me", text: t("settings.account.chat.sample.ask"), time: "14:30" },
     { who: "agent", text: t("settings.account.chat.sample.answer"), time: "14:31" },
@@ -190,39 +183,6 @@ export function ChatLookSettings() {
           />
         </div>
         <div className="chat-look__group">
-          <div className="chat-look__top ac-actline">
-            <span className="settings-row__text">
-              <span className="ac-hintline">
-                <span className="settings-row__label">{t(toneLabel)}</span>
-                <InfoHint name={t("common.about", { label: t(toneLabel) })}>
-                  {t(dm ? "settings.account.chat.toneDmsHelp" : "settings.account.chat.toneChannelsHelp")}
-                </InfoHint>
-              </span>
-            </span>
-            <Segmented
-              size="sm"
-              label={t("settings.account.chat.where")}
-              value={kind}
-              onValueChange={(v) => setKind(v as "channels" | "dms")}
-              options={[
-                { value: "channels", label: t(modeKey(org, "settings.account.chat.channels")) },
-                { value: "dms", label: t("settings.account.chat.dms") },
-              ]}
-            />
-          </div>
-          <Segmented
-            size="sm"
-            block
-            label={t(toneLabel)}
-            value={tone}
-            onValueChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
-            options={[
-              { value: "light", label: t("settings.account.chat.toneLight") },
-              { value: "strong", label: t("settings.account.chat.toneStrong") },
-            ]}
-          />
-        </div>
-        <div className="chat-look__group">
           <span className="settings-row__text ac-actrow__text">
             <span className="ac-hintline">
               <span className="settings-row__label">{t("settings.account.chat.textSize")}</span>
@@ -252,7 +212,7 @@ export function ChatLookSettings() {
             }))}
           />
           <MessageLookContext.Provider value={lookOf(style)}>
-            <Mini className="chat-look__mini--real" look={style} size={textSize} faces={facesShown(style, dm)}>
+            <Mini className="chat-look__mini--real" look={style} size={textSize} faces={facesShown(style, false)}>
               <SampleRows lines={talk.slice(0, 2)} />
             </Mini>
           </MessageLookContext.Provider>
@@ -278,7 +238,7 @@ export function ChatLookSettings() {
                   className="chat-look__mini--read"
                   look={style}
                   size={DEFAULT_TEXT_SIZE}
-                  faces={facesShown(style, dm)}
+                  faces={facesShown(style, false)}
                 >
                   <SampleRows lines={before.slice(1)} />
                   <div className="channel__unread">{t("channel.unreadDivider")}</div>
@@ -298,7 +258,7 @@ export function ChatLookSettings() {
                   className="chat-look__mini--end"
                   look={style}
                   size={DEFAULT_TEXT_SIZE}
-                  faces={facesShown(style, dm)}
+                  faces={facesShown(style, false)}
                 >
                   <SampleRows lines={fresh} />
                 </Mini>

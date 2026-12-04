@@ -110,13 +110,12 @@ describe("the rows follow the same choice as the web", () => {
     expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
     expect(chatLookOf(undefined, true, true).style).toBe("bubbles");
     expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("bubbles");
-    // Every conversation and the preview read the workspace's mode.
+    // Every conversation and the preview read the single unified bubble look.
     expect(await read("chat/look.ts")).toContain("chatLookOf(org?.chatPrefs, dm, isPersonal(org))");
     const page = await read("me/ChatLookPage.tsx");
     expect(page).toContain("chatLookOf(prefs, dm, isPersonal(org))");
-    // Its channels are its group conversations: the tab and the tone's header say so.
-    expect(page).toContain('label: t(modeKey(org, "settings.account.chat.channels"))');
-    expect(page).toContain('modeKey(org, "settings.account.chat.toneChannels")');
+    expect(page).not.toContain("dmTone");
+    expect(page).not.toContain("channelTone");
   });
 
   test("my row reads the conversation's look", async () => {
@@ -193,10 +192,11 @@ describe("the rows follow the same choice as the web", () => {
     expect(await read("me/MeScreen.tsx")).toContain('onPress={() => open("/me/chat-look")}');
     const page = await read("me/ChatLookPage.tsx");
     expect(page).toContain("useSetChatPrefs(orgId)");
-    // No layout to pick: only my bubbles' tone, per channels and DMs.
+    // No layout or tone to pick: single unified bubble look everywhere.
     expect(page).not.toContain("StylePicker");
     expect(page).not.toContain("dmStyle");
-    expect(page).toContain("save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })");
+    expect(page).not.toContain("dmTone");
+    expect(page).not.toContain("channelTone");
   });
 
   test("a conversation opens at the last read message until the person picks the newest, as on the web", async () => {

@@ -13,7 +13,7 @@ import {
   openAtOf,
   textSizeOf,
 } from "@dougbot/client/lib/chat-look";
-import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
+import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,7 +23,8 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTim
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, haptics, Segmented, Text, useTheme, useToast } from "@/ui";
+import { GroupedHeader, GroupedList, GroupedRow, haptics, Text, useTheme, useToast } from "@/ui";
+import { bubbleGlass } from "../chat/bubble-glass";
 import {
   BUBBLES_FACE,
   CHAT_TEXT,
@@ -62,7 +63,6 @@ interface Line {
  * (which reads the size from the look this page provides).
  */
 function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boolean }) {
-  const c = useColors();
   const { scheme } = useTheme();
   const dir = useDirectory();
   const meId = useMeId();
@@ -78,6 +78,8 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
   const faced = !right && facesShown(style, dm);
   const top = first ? 0 : rhythm.turn;
   const solid = line.mine ? (look.ink ?? undefined) : undefined;
+  const myGlass = bubbleGlass(scheme, true);
+  const theirsGlass = bubbleGlass(scheme, false);
   // As in the conversation: the time over the corner of the last line, on the room the words leave for it.
   const words = (
     <MessageText
@@ -90,7 +92,11 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
   const nameSize = chatNameOf(text);
   const timeSize = chatTimeOf(text);
   const stampTime = (
-    <Text variant="caption" tone="muted" style={solid ? { color: solid } : null}>
+    <Text
+      variant="caption"
+      tone="muted"
+      style={solid ? { color: solid } : right && myGlass.stamp ? { color: myGlass.stamp } : null}
+    >
       {line.time}
     </Text>
   );
@@ -100,7 +106,13 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
         <View
           style={[
             bubbled ? lookRows.bubble : styles.bubble,
-            { backgroundColor: look.fill ?? c.bubble, borderColor: look.edge ?? c.bubbleEdge },
+            bubbled && styles.meCorner,
+            {
+              backgroundColor: myGlass.base,
+              ...myGlass.look.rim,
+              borderWidth: myGlass.look.rimWidth,
+              overflow: "hidden",
+            },
           ]}
         >
           <View style={bubbled ? styles.bubbleLine : undefined}>
@@ -150,7 +162,18 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
       ) : null}
       <View style={styles.body}>
         {bubbled ? (
-          <View style={[lookRows.bubble, { backgroundColor: c.bubbleTheirs, borderColor: c.bubbleTheirsEdge }]}>
+          <View
+            style={[
+              lookRows.bubble,
+              styles.otherCorner,
+              {
+                backgroundColor: theirsGlass.base,
+                ...theirsGlass.look.rim,
+                borderWidth: theirsGlass.look.rimWidth,
+                overflow: "hidden",
+              },
+            ]}
+          >
             {dm ? null : nameText}
             <View style={styles.bubbleLine}>
               {words}
@@ -364,9 +387,8 @@ function SizeSlider({
 
 /**
  * Conversa, as Sua conta has it on the web: how conversations look to me on every device. One preview on top shows
- * exactly what a conversation will look like, always in bubbles (ADR doug-0046 addendum 2026-12-04: no layout to pick);
- * under it my bubbles' Clara or Forte (Canais and DMs each their own), the size of the words, and where a conversation
- * opens.
+ * exactly what a conversation will look like in its single unified bubble style (ADR doug-0046 addendum 2026-12-04:
+ * neither layout nor bubble tone to pick), followed by the text size slider and where a conversation opens.
  */
 export function ChatLookPage() {
   const { t } = useTranslation();
@@ -374,10 +396,9 @@ export function ChatLookPage() {
   const { orgId, org } = useOrg();
   const set = useSetChatPrefs(orgId);
   const pullInfo = usePullInfo();
-  const [kind, setKind] = useState<"channels" | "dms">("channels");
-  const dm = kind === "dms";
+  const dm = false;
   const prefs = org?.chatPrefs;
-  // Bubbles everywhere; my bubbles' tone per kind (ADR doug-0046 addendum 2026-12-04).
+  // Single unified bubble look across every conversation (ADR doug-0046 addendum 2026-12-04).
   const { style, tone } = chatLookOf(prefs, dm, isPersonal(org));
   const textSize = textSizeOf(prefs);
   // While the slider moves the preview follows it; the size is saved when the thumb lands.
@@ -394,7 +415,6 @@ export function ChatLookPage() {
         toast({ title: t("settings.account.activityFailed"), icon: "x" });
       },
     });
-  const toneLabel = t(dm ? "settings.account.chat.toneDms" : modeKey(org, "settings.account.chat.toneChannels"));
   const sizes: Record<ChatTextSize, string> = {
     xs: t("settings.account.chat.textXs"),
     sm: t("settings.account.chat.textSm"),
@@ -426,35 +446,8 @@ export function ChatLookPage() {
           }}
         />
       </GroupedList>
-      <Segmented
-        wide
-        items={[
-          { key: "channels", label: t(modeKey(org, "settings.account.chat.channels")) },
-          { key: "dms", label: t("settings.account.chat.dms") },
-        ]}
-        value={kind}
-        onChange={(k) => setKind(k as "channels" | "dms")}
-      />
       <View style={styles.previewGap} />
       <ChatPreview style={style} tone={tone} size={shownSize} dm={dm} />
-      <GroupedHeader
-        hint={{
-          name: t("common.about", { label: toneLabel }),
-          // Mine is the brand's green everywhere on the phone (`ownBubble`), not the web's agent color or blue.
-          text: t("mobile.chat.toneGreen"),
-        }}
-      >
-        {toneLabel}
-      </GroupedHeader>
-      <Segmented
-        wide
-        items={[
-          { key: "light", label: t("settings.account.chat.toneLight") },
-          { key: "strong", label: t("settings.account.chat.toneStrong") },
-        ]}
-        value={tone}
-        onChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
-      />
       <GroupedHeader
         hint={{
           name: t("common.about", { label: t("settings.account.chat.textSize") }),
@@ -507,6 +500,8 @@ const styles = StyleSheet.create({
   name: { fontWeight: "600", flexShrink: 1 },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
+  meCorner: { borderBottomRightRadius: 8 },
+  otherCorner: { borderTopLeftRadius: 6 },
   bubble: { maxWidth: "100%", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1 },
   // The words end in the stamp's room (`stampRoom`); the time sits over the corner of their last line.
   bubbleLine: { position: "relative" },

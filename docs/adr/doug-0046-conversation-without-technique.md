@@ -149,22 +149,26 @@ work in progress, nor a Parar.
   work's anchor is gone while it works, waits, sits in line or is paused.
 - The bar of long works over the composer (`ActiveWorkStrip`) is not drawn.
 - Whenever an agent works here (a live run, an agent waiting on the one it asked, or a long work at work or in line,
-  `workKeepsBusy` in packages/client/src/lib/long-work.ts), the conversation's end shows one pill 28 tall of three
-  5-point dots pulsing in turn, on the raised surface with a hairline rim: no words (a screen reader hears "escrevendo"),
-  no name, no clock, no Parar. An agent in its browser is the dots too; its browser card stays in its row.
+  `workKeepsBusy` in packages/client/src/lib/long-work.ts), the conversation's end shows a compact, borderless
+  floating indicator (web `CalmTyping`, phone the working line's calm branch) with a 15 px Pull-to-Refresh-style
+  hopping Doug head beside three 4 px dots pulsing in turn (height 22 px): no border, no words (a screen reader hears
+  "escrevendo"), no name, no clock, no Parar. An agent in its browser is the dots too; its browser card stays in its
+  row.
 - Esc on the web and the agent's own panel still stop it.
 
 With "Mostrar o que os agentes fizeram em cada resposta" on, the working line, the anchor's line with its steps and
 task, and the bar over the composer stay as before.
 
-**Bubbles for everyone.** The owner took the conversation's layout picker away ("todos é com balão"): Confortável,
-Tudo à esquerda and Compacta are no longer offered, on the web's Sua conta › Conversas or the phone's Conversa.
-`chatLookOf` returns `bubbles` for every conversation, as the two reference apps draw it: the other side's words (an
-agent's too) in a rounded bubble on the left, a quiet step off the page with a hairline rim, mine on the right in the
-glass's own color, so the side and the surface both say who spoke. A turn's rows still share their inner corners.
-Cards (a connector, a question, an approval) stay outside the bubble, on its left edge. The other side's bubble keeps
-no time inside where the glass already hid it (the phone width and the lab), and no room for one.
+**One bubble look for everyone.** The owner took both the layout picker and the bubble tone picker away ("vai ser uma
+só"): Confortável, Tudo à esquerda, Compacta and Clara/Forte are no longer offered on the web's Sua conta › Conversas
+or the phone's Conversa. `chatLookOf` returns `{ style: "bubbles", tone: "light" }` for every conversation: received
+bubbles sit on the left with a 6 px squared top-left corner and lightweight directional specular rim/surface depth, and
+mine sit on the right with a squared bottom-right corner and matching lime-tinted depth (using pure per-side borders on
+mobile with zero `boxShadow` or `BlurView`). A turn's rows still share their inner corners. Cards (a connector, a
+question, an approval) use raised specular surfaces outside the bubble on its left edge, and delivered files sit in
+subtle rounded pills. The other side's bubble keeps no time inside where the glass already hid it (the phone width and
+the lab), and no room for one.
 
-What stays each person's: my bubbles' Clara or Forte, per channels and DMs, the text size, full messages and where a
-conversation opens (and the phone's pull for information). `channelStyle` and `dmStyle` stay valid in stored rows and
-in the API (`chat-prefs.ts`, the route's schema) so an older client's save is still accepted; nothing reads them.
+What stays each person's: the text size, full messages and where a conversation opens (and the phone's pull for
+information). `channelStyle`, `dmStyle`, `channelTone` and `dmTone` stay valid in stored rows and in the API
+(`chat-prefs.ts`, the route's schema) so an older client's save is still accepted; nothing reads them.

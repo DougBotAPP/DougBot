@@ -55,7 +55,18 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useOrg, useOrgMaybe } from "@/providers/org";
-import { ACT_LINE, Button, Count, HoldButton, Icon, PixelOrbit, Text, useReducedMotion, useToast } from "@/ui";
+import {
+  ACT_LINE,
+  Button,
+  Count,
+  HoldButton,
+  Icon,
+  PixelOrbit,
+  Text,
+  useReducedMotion,
+  useTheme,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
 import {
@@ -88,6 +99,7 @@ import { PromptForm } from "../shared/PromptForm";
 import { successHaptic, tapHaptic, useSurface } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { type AskAnswer, AskCard, AskFoot, ExpiryLine, useAskStore } from "./asks";
+import { calmCardSurface } from "./bubble-glass";
 import { markName, parseInline, threadFaces } from "./logic";
 import { Spans } from "./MessageSpans";
 import { WaitMark } from "./WaitMark";
@@ -975,17 +987,19 @@ function CalmQuestion({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const card = calmCardSurface(scheme);
   const store = useAskStore();
   const slot = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(() => {
-    const card = slot.current;
-    if (!store || !card) return;
-    return store.register(id, card);
+    const el = slot.current;
+    if (!store || !el) return;
+    return store.register(id, el);
   }, [store, id]);
   const { title, body } = questionParts(text);
   return (
     <View style={styles.qWrap}>
-      <View ref={slot} style={[styles.qCard, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+      <View ref={slot} style={[styles.qCard, { backgroundColor: card.cardBg }, card.cardRim]}>
         <View style={styles.qHead}>
           <Text variant="body" tone="ink" style={styles.qTitle}>
             <Spans inline={parseInline(title)} />
@@ -1017,10 +1031,14 @@ function CalmQuestion({
                 accessibilityRole="button"
                 accessibilityLabel={choice}
                 accessibilityState={{ disabled: busy, busy: picking === choice }}
-                style={({ pressed }) => [styles.qChoice, pressed && { backgroundColor: c.sunken }]}
+                style={({ pressed }) => [
+                  { backgroundColor: card.choiceBg, borderColor: card.choiceBorder },
+                  styles.qChoice,
+                  pressed && { backgroundColor: c.sunken },
+                ]}
               >
-                <View style={[styles.qLetter, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
-                  <Text variant="footnote" tone="muted" style={styles.qLetterText}>
+                <View style={[styles.qLetter, { backgroundColor: card.letterBg, borderColor: card.letterBorder }]}>
+                  <Text variant="footnote" tone="ink" style={styles.qLetterText}>
                     {choiceLetter(i)}
                   </Text>
                 </View>
@@ -1118,25 +1136,26 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
 const styles = StyleSheet.create({
   // Calm chat's question: 16 inside, its corner the rows' 12 plus that 16, every corner alike; the hint outside it.
   qWrap: { alignSelf: "stretch", gap: 8 },
-  qCard: { gap: 8, padding: 16, borderRadius: 28, borderWidth: StyleSheet.hairlineWidth, borderCurve: "continuous" },
+  qCard: { gap: 8, padding: 16, borderRadius: 28, borderWidth: 1, borderCurve: "continuous" },
   qHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   qTitle: { flex: 1, fontWeight: "600" },
   qSkip: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
-  qChoices: { gap: 4, marginTop: 4 },
+  qChoices: { gap: 8, marginTop: 4 },
   qChoice: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     minHeight: 40,
     paddingVertical: 8,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
     borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
   },
   qLetter: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 7,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
