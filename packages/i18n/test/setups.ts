@@ -154,6 +154,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "storage.usage.free",
     "support.ask",
     "help.selfhost.",
+    // The notice of a newer server: only a self-hosted server is told one is out (`me.updateAvailable`, doug-0071).
+    "serverOutdated.",
     // A server other than the Cloud with no terms or privacy page of its own: the Cloud always shows its documents.
     "legal.none.",
     // Only to the owner of a server the desktop app runs (`confirmsOnThisMac`), which has no password.

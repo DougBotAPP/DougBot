@@ -190,6 +190,28 @@ const BUILTIN: Record<string, ActivityKind> = {
   add_board_list: "updatingBoard",
   save_board_card: "updatingBoard",
   comment_board_card: "updatingBoard",
+  get_board_card: "readingBoards",
+  search_board_cards: "readingBoards",
+  update_board: "updatingBoard",
+  update_board_list: "updatingBoard",
+  archive_board_card: "updatingBoard",
+  // The workspace's CRM: contacts and companies, and a WhatsApp chat tied to a contact.
+  crm_search_contacts: "gettingContext",
+  crm_search_companies: "gettingContext",
+  crm_save_contact: "workingOnWorkspace",
+  crm_save_company: "workingOnWorkspace",
+  crm_link_whatsapp: "workingOnWorkspace",
+  // What the apps catalog says about an app, before connecting it.
+  apps_catalog: "findingTools",
+  // A purchase declared before paying, approved by the owner's rule or a person (purchases.ts).
+  purchase_check: "requestingApproval",
+  // A command as a computer's administrator, run once a person approves it (doug-0064).
+  run_as_admin: "runningCommandAny",
+  // The Doug's own browser on the server (doug-0062) and the person's own browser, beside their tabs.
+  web_task: "browsing",
+  person_browser: "browsing",
+  person_browser_do: "browsing",
+  person_browser_read: "browsing",
   // The approval portal's clients (docs/adr/doug-0031-embedded-approval-portal.md).
   portal_clients: "usingPortal",
   // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).
