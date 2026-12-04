@@ -43,6 +43,13 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   // Delivery, up front as in the lab (doug-0068 addendum 2026-12-01): a file the CLI made in its folder reaches the
   // person only through `upload_file`; behind `tool_call`, a model pasted the code and named a path nobody can open.
   "upload_file",
+  // Research & visual inspection tools directly available so visual/editorial briefs never stall behind discovery.
+  "image_search",
+  "browser_open",
+  "browser_do",
+  "browser_read",
+  "browser_screenshot",
+  "web_task",
 ]);
 
 export const CATALOG_SEARCH = "tool_search";
@@ -120,9 +127,40 @@ export function catalogList(all: readonly BrainTool[]): BrainTool[] {
 
 const words = (text: string) =>
   text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length > 1);
+
+/** Common PT-BR <-> EN synonyms so Portuguese searches reliably match English catalog tool names and descriptions. */
+const QUERY_SYNONYMS: Record<string, readonly string[]> = {
+  imagem: ["image", "images", "picture", "pictures", "photo", "photos"],
+  imagens: ["image", "images", "picture", "pictures", "photo", "photos"],
+  foto: ["image", "images", "picture", "pictures", "photo", "photos"],
+  fotos: ["image", "images", "picture", "pictures", "photo", "photos"],
+  navegador: ["browser"],
+  captura: ["screenshot", "screenshots"],
+  print: ["screenshot", "screenshots"],
+  tela: ["screenshot", "screenshots", "screen"],
+  arquivo: ["file", "files", "artifact", "document", "documents", "upload"],
+  arquivos: ["file", "files", "artifact", "document", "documents", "upload"],
+  documento: ["document", "documents", "artifact"],
+  planilha: ["table", "artifact"],
+  pesquisar: ["search", "web"],
+  buscar: ["search", "web"],
+  site: ["web", "fetch", "page", "pages"],
+  pagina: ["web", "fetch", "page", "pages"],
+  paginas: ["web", "fetch", "page", "pages"],
+  enviar: ["upload", "send"],
+  subir: ["upload"],
+  anexar: ["upload"],
+  habilidade: ["skill", "skills"],
+  habilidades: ["skill", "skills"],
+  memoria: ["memory"],
+  agenda: ["calendar", "meeting"],
+  reuniao: ["calendar", "meeting"],
+};
 
 /** The run's tools ranked for the queries: a word in the name counts most, then in the description. */
 export function searchTools(
@@ -137,7 +175,12 @@ export function searchTools(
     typeof input.limit === "number" && Number.isInteger(input.limit)
       ? Math.min(Math.max(input.limit, 1), SEARCH_MAX)
       : SEARCH_DEFAULT;
-  const asked = new Set(queries.flatMap(words));
+  const asked = new Set<string>();
+  for (const w of queries.flatMap(words)) {
+    asked.add(w);
+    const extra = QUERY_SYNONYMS[w];
+    if (extra) for (const s of extra) asked.add(s);
+  }
   const exact = new Set(queries.map((q) => q.trim()));
   const scored = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))

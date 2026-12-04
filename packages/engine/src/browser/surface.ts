@@ -24,8 +24,8 @@ export interface BrowserLink {
   act(command: BrowserBatchCommand): Promise<BrowserReply>;
   /** In order, stopping at the first failure that isn't tolerated (fewer replies than commands then). */
   batch(commands: BrowserBatchCommand[]): Promise<BrowserReply[]>;
-  /** The page as an annotated JPEG, or null (an older runner, or an image a judge can't take). */
-  capture(): Promise<ScreenImage | null>;
+  /** The page as an annotated JPEG, or null (an older runner, or an image a judge can't take unless `forAgent` is set). */
+  capture(opts?: { forAgent?: boolean }): Promise<(ScreenImage & { url?: string }) | null>;
 }
 
 /** Default time for one command; page loads may take longer. */

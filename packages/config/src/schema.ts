@@ -213,6 +213,21 @@ export const envVars = {
     section: "Server",
     example: "https://github.com/your-org/your-fork",
   },
+  SOURCE_ARCHIVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      '`on` (the default): this server offers the source of the commit it was built from as a download at `/source/dougbot-source-<commit>.tar.gz`, and the About screen\'s "Source code" points at it instead of `SOURCE_URL` (AGPL-3.0 section 13, docs/adr/doug-0125-source-offer.md). Anyone who reaches the server can download it, without an account. `off` turns it off. Only an image built with the archive offers it (`.source-offer/commit.tar` and `DOUG_COMMIT`): with none, or one that does not match, the server says `SOURCE_URL` as before, and logs why.',
+    section: "Server",
+  },
+  SOURCE_ARCHIVE_DIR: {
+    schema: z.string().default("./source-offer"),
+    description:
+      "Where the source archive `SOURCE_ARCHIVE` serves is, with its `source-offer.json`. The Docker image sets it.",
+    section: "Server",
+  },
   IOS_TESTFLIGHT_URL: {
     schema: z.union([z.literal("off"), z.url()]).default("https://testflight.apple.com/join/AEMk4kub"),
     description:
@@ -905,7 +920,7 @@ export const envVars = {
   DOUG_TEAM_TEXTS: {
     schema: z.string().min(1).optional(),
     description:
-      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0063-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the Doug team is not offered.",
+      "Where this server gets the Doug team's texts at boot, optional (docs/adr/doug-0063-protected-house-material.md): each template's instructions and each house skill's body, which are not in the repository. An `https://` address answering the bundle as JSON (`{\"agents\": {handle: text}, \"skills\": {slug: text}}`, such as a private repository's raw file, read with `DOUG_TEAM_TEXTS_TOKEN`), a `.json` file of it, or a folder laid out as the material (`agents/<handle>.md`, `skills/<slug>/SKILL.md`). The texts stay in this server's memory and reach only the models' prompts. Unset (default): the file the image was built with (`/usr/local/share/dougbot/doug-team-texts.json`, public in the published image), so the published image offers the team; an image built without it doesn't. `off`: the Doug team is not offered.",
     section: "Connectors",
     example: "https://raw.githubusercontent.com/acme/doug-texts/main/texts.json",
   },
@@ -948,7 +963,7 @@ export const envVars = {
     description:
       "The only connected WhatsApp numbers an agent may start a conversation from, writing first to a phone number that never talked to them (`whatsapp_send` with `phone`, a person approving each message): their digits only, country code first, separated by commas. `number=handle` keeps that number's new conversations to that one agent (by its @handle); a bare number lets any agent that sees it start one. Empty: agents only write into conversations a number already has. Each start counts against the number's own limit of new conversations a day, the same one the app spends.",
     section: "Chat",
-    example: "13212048550=doug,34603892669=piseiro",
+    example: "5511999990001=doug,5511999990002=rosa",
   },
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
@@ -986,7 +1001,7 @@ export const envVars = {
     description:
       "The connected WhatsApp number that sends the portal's notices: its digits only, country code first, as the number shows once connected. While it isn't connected the notices are refused (409), never kept for later.",
     section: "Chat",
-    example: "13212048550",
+    example: "5511999990001",
   },
   PORTAL_WHATSAPP_TO: {
     schema: z

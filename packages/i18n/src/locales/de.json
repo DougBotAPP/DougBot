@@ -3309,6 +3309,10 @@
     "asking_other": "{{names}} warten auf eine Antwort",
     "outage_one": "{{names}}: Der KI-Anbieter ist ausgefallen · versucht es von selbst erneut",
     "outage_other": "{{names}}: Der KI-Anbieter ist ausgefallen · versucht es von selbst erneut",
+    "quota_one": "{{names}}: Das KI-Nutzungslimit ist aufgebraucht · versucht es von selbst erneut",
+    "quota_other": "{{names}}: Das KI-Nutzungslimit ist aufgebraucht · versucht es von selbst erneut",
+    "quotaUntil_one": "{{names}}: Das KI-Nutzungslimit ist aufgebraucht · zurück {{when}}",
+    "quotaUntil_other": "{{names}}: Das KI-Nutzungslimit ist aufgebraucht · zurück {{when}}",
     "queued_one": "{{names}} steht in der Warteschlange des Computers",
     "queued_other": "{{names}} stehen in der Warteschlange des Computers",
     "away_one": "{{names}} wartet auf den Computer",
@@ -3330,6 +3334,8 @@
       "waiting": "Wartet auf Freigabe",
       "asking": "Wartet auf eine Antwort",
       "outage": "Der KI-Anbieter ist ausgefallen · versucht es von selbst erneut",
+      "quota": "Das KI-Nutzungslimit ist aufgebraucht · versucht es von selbst erneut",
+      "quotaUntil": "Das KI-Nutzungslimit ist aufgebraucht · zurück {{when}}",
       "queued": "In der Warteschlange des Computers",
       "away": "Wartet auf den Computer",
       "plan": "Wartet auf das Abo",
@@ -5631,6 +5637,27 @@
     "askPlain": "Ich brauche dein OK, um weiterzumachen:",
     "askPlainOther": "Ich brauche ein OK, um weiterzumachen:",
     "seeEmail": "E-Mail ansehen",
+    "draft": {
+      "edit": "Bearbeiten",
+      "cancel": "Bearbeitung abbrechen",
+      "from": "Von",
+      "bcc": "Bcc",
+      "bccExample": "ana@beispiel.com, ben@beispiel.com",
+      "subject": "Betreff",
+      "body": "Nachricht",
+      "send": "Genehmigen und senden",
+      "publish": "Genehmigen und posten",
+      "save": "Genehmigen und speichern",
+      "holdSend": "Zum Senden halten",
+      "holdPublish": "Zum Posten halten",
+      "holdAll": "Zum Genehmigen aller halten",
+      "edited": "Von dir bearbeitet, noch nicht genehmigt",
+      "position": "{{n}} von {{total}}",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "steps": "Nachrichten zum Prüfen",
+      "withFile": "Mit angehängter Datei"
+    },
     "seeDetails": "Details ansehen",
     "go": {
       "post": "Posten",
@@ -10544,6 +10571,7 @@
       "waitingPlanUnknown": "Wartet, bis sich das {{plan}}-Abo zurücksetzt"
     },
     "pausedReason": {
+      "completed": "Beendet: Das Ziel ist erreicht",
       "creator_left": "Pausiert: Wer sie erstellt hat, hat den Workspace verlassen",
       "creator_no_access": "Pausiert: Wer sie erstellt hat, kann in dieser Unterhaltung nicht mehr posten",
       "agent_archived": "Pausiert: Der Agent wurde archiviert",
@@ -10602,6 +10630,7 @@
       "skipped": "Nicht gelaufen"
     },
     "code": {
+      "completed": "Gestoppt: Die wiederkehrende Aufgabe war schon beendet",
       "previous_running": "Übersprungen: Die vorherige lief noch",
       "ronda_nothing": "Übersprungen: seit dem letzten Rundgang hat sich nichts geändert",
       "ronda_quiet": "Übersprungen: nichts, was sich zu tun lohnte",
@@ -16368,6 +16397,7 @@
       "create_routine": "Routine erstellen",
       "update_routine": "Routine ändern",
       "delete_routine": "Routine löschen",
+      "finish_routine": "Routine beenden",
       "run_routine_now": "Routine jetzt starten",
       "list_routines": "Routinen auflisten",
       "schedule_action": "Aktion planen",
@@ -17503,7 +17533,19 @@
       "notRequester": "Nur wer darum gebeten hat, kann es senden."
     },
     "approval": {
-      "alwaysUnavailable": "Diese Anfrage kann nicht dauerhaft freigegeben werden. Gib nur diese eine frei."
+      "alwaysUnavailable": "Diese Anfrage kann nicht dauerhaft freigegeben werden. Gib nur diese eine frei.",
+      "notEditable": "Diese Anfrage hat keinen Text, den du ändern kannst.",
+      "editsOnRefuse": "Eine Ablehnung kann die Nachricht nicht ändern. Schreib in die Begründung, was geändert werden soll.",
+      "fieldNotEditable": "Dieser Teil der Anfrage kann nicht geändert werden.",
+      "editInvalid": "Die App nimmt diesen Text nicht an. Prüf ihn und versuch es noch einmal.",
+      "bodyRequired": "Schreib die Nachricht.",
+      "subjectRequired": "Schreib den Betreff.",
+      "subjectOneLine": "Ein Betreff ist eine einzige Zeile.",
+      "textTooLong": "Der Text darf bis zu {{max}} Zeichen haben.",
+      "bccTooMany": "Bcc nimmt bis zu {{max}} Adressen.",
+      "bccInvalid": "\"{{value}}\" ist keine E-Mail-Adresse.",
+      "recipientNotAllowed": "Dieser Agent darf nicht an {{value}} schreiben.",
+      "fromNotAllowed": "Dieser Agent kann nicht von dieser Adresse senden."
     },
     "mail": {
       "relayUnreachable": "Der Connector-Dienst von DougBot hat nicht geantwortet, daher lässt sich diese App gerade nicht verbinden. Versuche es in ein paar Minuten erneut.",
@@ -20566,6 +20608,7 @@
       "provider_wait_daily_quota": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Es erneuert sich {{when}}, dann antworte ich. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_wait_daily_quota_unknown": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Ich antworte, sobald es sich erneuert. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_back": "Meine KI ist wieder da.",
+      "provider_wait_stopped": "Meine KI konnte nicht antworten, und das Warten wurde gestoppt. Sende es erneut, wann du möchtest.",
       "brain_busy": "Mein Computer ist gerade mit anderen Aufgaben beschäftigt. Ich antworte, sobald er frei ist.",
       "brain_queued": "Ich stehe noch in der Warteschlange des Computers. Ich antworte, sobald er freien Speicher hat.",
       "brain_interrupted": "{{brain}} hat aufgehört, bevor es fertig war. Schon erledigt, wird nicht wiederholt: {{tools}}.",
@@ -22774,6 +22817,7 @@
       "none": "Keine davon",
       "noneSub": "Erzähl, was du machst, und {{name}} baut es",
       "tailor": "Später bitte mich einfach, es an dein Geschäft anzupassen.",
+      "renamed": "Deine Agenten werden weder gelöscht noch umbenannt. Ist ein @ vergeben, kommt der neue als {{handles}}.",
       "titlePersonal": "Deine Agenten",
       "leadPersonal": "Fertige Agenten für das, wobei du Hilfe möchtest. Danach passt {{name}} sie an dich an.",
       "heldLeadPersonal": "Wähl, was am ehesten zu dem passt, was du brauchst. Du kannst später alles ändern.",

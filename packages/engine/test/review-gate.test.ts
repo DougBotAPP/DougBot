@@ -130,8 +130,8 @@ describe("the review gate", () => {
       publicUrl: "https://doug.example",
       portal: base,
     };
-    const v1 = await video("tour-2501.mp4");
-    const sent = await sendForReview(deps, ctx(), { artifactId: v1.id, title: "Tour 2501" });
+    const v1 = await video("tour-casa-ipe.mp4");
+    const sent = await sendForReview(deps, ctx(), { artifactId: v1.id, title: "Tour Casa Ipê" });
     await decideVideoReview(deps, f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
 
     const runSend = async (portal: ApprovalPortal) => {
@@ -143,7 +143,7 @@ describe("the review gate", () => {
       }).tools({ ...ctx(), db: f.db } as unknown as ToolContext);
       const send = tools.find((t) => t.name === SEND_FOR_APPROVAL_TOOL);
       if (!send) throw new Error("no send tool");
-      return send.execute({ client: "lexeer", type: "reel", artifact_ids: [v1.id] }, {
+      return send.execute({ client: "aurora", type: "reel", artifact_ids: [v1.id] }, {
         ...ctx(),
         db: f.db,
         toolUseId: crypto.randomUUID(),
@@ -183,7 +183,7 @@ describe("the review gate", () => {
     expect(outB.content).toContain(createdB.job?.item ?? "missing");
     expect(outB.content).toContain(createdB.job?.link ?? "missing");
     // Clean up B's item before Case C
-    if (createdB.job?.item) await base.deleteItem("lexeer", createdB.job.item);
+    if (createdB.job?.item) await base.deleteItem("aurora", createdB.job.item);
 
     // Case C: portal.job() throws transiently once while video converts, then finishes -> succeeds with item id, no false abort.
     const createdC: { job: PortalJob | null } = { job: null };

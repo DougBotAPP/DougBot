@@ -307,6 +307,9 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
     expect(inList.quota?.retryAt).toBeGreaterThan(Date.now() + 3_500_000);
     const none = await errorFor(429, "too_many_requests", "(limit: 0 input tokens per minute on Free Tier).");
     expect(providerCause(none)).toBe("daily_quota");
+    // Nothing on the tier, in Google's words for both of its large models: no wait brings it.
+    const perDay = await errorFor(429, "too_many_requests", "(limit: 0 requests per day on Free Tier).");
+    expect([(none as ProviderError).quota, (perDay as ProviderError).quota]).toEqual([{ none: true }, { none: true }]);
     const minute = await errorFor(429, "too_many_requests", "limit: 5 requests per minute on Free Tier");
     expect(minute.quota).toBeUndefined();
     expect(shape(await errorFor(503, "service_unavailable"))).toMatchObject({

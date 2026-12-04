@@ -3216,6 +3216,8 @@
     "failed_other": "{{names}} 无法回答",
     "asking_other": "{{names}} 正在等待回答",
     "outage_other": "{{names}}：AI 服务商出现故障 · 会自动重试",
+    "quota_other": "{{names}}：AI 用量上限已用完 · 会自动重试",
+    "quotaUntil_other": "{{names}}：AI 用量上限已用完 · {{when}}恢复",
     "queued_other": "{{names}} 正在排队等待电脑",
     "away_other": "{{names}} 正在等待电脑",
     "plan_other": "{{names}} 正在等待套餐",
@@ -3231,6 +3233,8 @@
       "waiting": "等待审批",
       "asking": "等待回答",
       "outage": "AI 服务商出现故障 · 会自动重试",
+      "quota": "AI 用量上限已用完 · 会自动重试",
+      "quotaUntil": "AI 用量上限已用完 · {{when}}恢复",
       "queued": "排队等待电脑",
       "away": "等待电脑",
       "plan": "正在等待套餐",
@@ -5459,6 +5463,27 @@
     "askPlain": "需要你同意才能继续：",
     "askPlainOther": "需要有人同意才能继续：",
     "seeEmail": "查看邮件",
+    "draft": {
+      "edit": "编辑",
+      "cancel": "取消编辑",
+      "from": "发件人",
+      "bcc": "密送",
+      "bccExample": "li@example.cn, wang@example.cn",
+      "subject": "主题",
+      "body": "内容",
+      "send": "批准并发送",
+      "publish": "批准并发布",
+      "save": "批准并保存",
+      "holdSend": "按住发送",
+      "holdPublish": "按住发布",
+      "holdAll": "按住全部批准",
+      "edited": "你已编辑，尚未批准",
+      "position": "{{n}} / {{total}}",
+      "previous": "上一条",
+      "next": "下一条",
+      "steps": "待审阅的消息",
+      "withFile": "附带一个文件"
+    },
     "seeDetails": "查看详情",
     "go": {
       "post": "可以发布",
@@ -10258,6 +10283,7 @@
       "waitingPlanUnknown": "等待 {{plan}} 套餐重置"
     },
     "pausedReason": {
+      "completed": "已结束：目标已达成",
       "creator_left": "已暂停：创建者已离开工作区",
       "creator_no_access": "已暂停：创建者已无法在该对话中发消息",
       "agent_archived": "已暂停：智能体已归档",
@@ -10311,6 +10337,7 @@
       "skipped": "未运行"
     },
     "code": {
+      "completed": "已停止：该重复任务已经结束",
       "previous_running": "已跳过：上一次仍在运行",
       "ronda_nothing": "已跳过：自上次巡查以来没有变化",
       "ronda_quiet": "已跳过：没有值得处理的事",
@@ -15890,6 +15917,7 @@
       "create_routine": "创建例行工作",
       "update_routine": "更新例行工作",
       "delete_routine": "删除例行工作",
+      "finish_routine": "结束例行工作",
       "run_routine_now": "立即运行例行工作",
       "list_routines": "列出例行工作",
       "schedule_action": "安排操作",
@@ -16991,7 +17019,19 @@
       "notRequester": "只有提出请求的人可以发送。"
     },
     "approval": {
-      "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。"
+      "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。",
+      "notEditable": "这个请求没有可以修改的文字。",
+      "editsOnRefuse": "拒绝时不能修改消息。请在理由里说明要改什么。",
+      "fieldNotEditable": "请求的这一部分不能修改。",
+      "editInvalid": "应用不接受这段文字。请检查后重试。",
+      "bodyRequired": "请填写内容。",
+      "subjectRequired": "请填写主题。",
+      "subjectOneLine": "主题只能是一行。",
+      "textTooLong": "文字最多 {{max}} 个字符。",
+      "bccTooMany": "密送最多 {{max}} 个地址。",
+      "bccInvalid": "“{{value}}”不是邮箱地址。",
+      "recipientNotAllowed": "这个智能体不能给 {{value}} 发邮件。",
+      "fromNotAllowed": "这个智能体不能用该地址发送。"
     },
     "mail": {
       "relayUnreachable": "DougBot 的连接器服务没有响应，暂时无法连接此应用。请几分钟后重试。",
@@ -20019,6 +20059,7 @@
       "provider_wait_daily_quota": "{{provider}} 上 {{model}} 的每日额度已用完。额度将于{{when}}重置，届时我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_wait_daily_quota_unknown": "{{provider}} 上 {{model}} 的每日额度已用完。额度重置后我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_back": "我的 AI 已恢复。",
+      "provider_wait_stopped": "我的 AI 没能回复，等待已停止。需要时请再发一次。",
       "brain_busy": "我的电脑正忙于其他任务。空闲后我会尽快回复。",
       "brain_queued": "我还在电脑的队列里。它一有空闲内存我就回复。",
       "brain_interrupted": "{{brain}} 在完成前停止了。已完成的不会重复：{{tools}}。",
@@ -22297,6 +22338,7 @@
       "none": "都不是",
       "noneSub": "说说你做什么，{{name}}来组建",
       "tailor": "之后只要让我按你的业务调整就行。",
+      "renamed": "现有智能体不会被删除或改名。如果 @ 已被占用，新智能体将以 {{handles}} 加入。",
       "titlePersonal": "你的智能体",
       "leadPersonal": "按你想要的帮助准备好的智能体。之后{{name}}会按你的情况调整。",
       "heldLeadPersonal": "选择最接近你需要的那个。之后什么都能改。",

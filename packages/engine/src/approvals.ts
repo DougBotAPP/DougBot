@@ -18,6 +18,13 @@ import {
   sql,
 } from "@dougbot/db";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
+import {
+  type ApprovalDraft,
+  type ApprovalEdits,
+  applyDraftEdits,
+  type DraftField,
+  editableDrafts,
+} from "./approval-drafts";
 import { resumeHeldRuns, wakeLine } from "./approval-order";
 import { addApprovalRules, addRoutineOwnActions, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { queueApprovalsDigest } from "./approvals-digest";
@@ -31,8 +38,9 @@ import { exposedToolName } from "./connectors/mcp";
 import { auditLabel } from "./connectors/personal";
 import { learnFromRefusal } from "./context/feedback";
 import type { MemoryJudging } from "./context/items";
-import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
+import { cutMarked } from "./format";
 import { type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
 import { notifyApproval, notifyNewcomers, resolveApprovalNotifications } from "./notification-producers";
 import { can, type Membership, requirePermission } from "./organizations";
@@ -41,7 +49,14 @@ import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
 import { accountInUse } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
-import { AHEAD_GRACE_MS, type Approval, readsSqlOnly, routineCall } from "./tools/gateway";
+import {
+  AHEAD_GRACE_MS,
+  APPROVAL_DETAIL_CHARS,
+  type Approval,
+  actionHash,
+  readsSqlOnly,
+  routineCall,
+} from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 import type { ApprovalOrigin } from "./tools/run-policy";
@@ -142,6 +157,11 @@ export interface ApprovalView {
    * so: `decideApprovals` with `only: "routine"` decides nothing else.
    */
   routine: boolean;
+  /**
+   * What its approver may edit before approving (`approval-drafts.ts`), with the whole current values: only on a
+   * waiting outbound message, and only in a view of someone who may decide it. Null: nothing.
+   */
+  editableDraft: ApprovalDraft | null;
 }
 
 /** What the approval row alone doesn't say: the connector, the issue (and, for one, the trail). */
@@ -460,10 +480,11 @@ async function viewsOf(
   trail = false,
   viewer?: string,
 ) {
-  const [contexts, cardThreads, routine] = await Promise.all([
+  const [contexts, cardThreads, routine, drafts] = await Promise.all([
     approvalContexts(db, rows).catch(() => new Map<string, ApprovalContext>()),
     approvalCardThreads(db, rows).catch(() => new Map<string, string | null>()),
     routineIds(db, rows).catch(() => new Set<string>()),
+    editableDrafts(db, rows.filter(canDecide)).catch(() => new Map<string, ApprovalDraft>()),
   ]);
   return rows.map((r) => {
     const {
@@ -483,7 +504,8 @@ async function viewsOf(
       context.connectorAccount = own.account;
       if (view.title.startsWith(`${own.stored}: `)) view.title = own.label + view.title.slice(own.stored.length);
     }
-    return { ...view, threadId, ...context, ...(trail ? { trail: steps } : {}) };
+    const editableDraft = drafts.get(r.id) ?? null;
+    return { ...view, threadId, ...context, editableDraft, ...(trail ? { trail: steps } : {}) };
   });
 }
 
@@ -542,6 +564,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
       }
     : null,
   routine,
+  editableDraft: null,
 });
 
 /** What "Aprovar sempre" would keep for an approval: the kind the gateway offered on it (`rememberKinds`). */
@@ -932,13 +955,21 @@ export async function publishApproval(
   const [view = approvalView(approval)] = await viewsOf(deps.db, [approval], () => false);
   await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: view });
   const deciders = await approverIds(deps.db, approval);
+  // What a decider may edit goes to deciders alone: the channel's event says nothing of it.
+  const drafts = await editableDrafts(deps.db, [approval]).catch(() => null);
+  const editableDraft = drafts?.get(approval.id) ?? null;
   for (const userId of deciders) {
     const [theirs = view] = approval.approvers?.personal
       ? await viewsOf(deps.db, [approval], () => false, false, userId)
       : [view];
     await publishUserEvent(deps.pubsub, approval.orgId, userId, {
       type,
-      approval: { ...theirs, canDecide: true, canCancel: approval.status === "approved" && aheadLive(approval) },
+      approval: {
+        ...theirs,
+        editableDraft,
+        canDecide: true,
+        canCancel: approval.status === "approved" && aheadLive(approval),
+      },
     });
   }
   // The inbox: waiting for whoever is told (`notifiedIds`); out of it once decided or expired.
@@ -972,7 +1003,8 @@ async function enqueueResume(tx: Executor, row: Pick<Approval, "id" | "orgId" | 
  * refused (with the reason). `always` ("Aprovar sempre", only where the
  * approval offers it) also keeps its kind for good in the same transaction:
  * the agent's next calls of that kind run without asking; on a routine's card
- * ("Sempre nesta rotina"), that routine's next runs only.
+ * ("Sempre nesta rotina"), that routine's next runs only. `edits` (approving only): the approver's changes to an
+ * outbound message (`approval-drafts.ts`), written into the stored call and its hash in this transaction.
  */
 export async function decideApproval(
   /** `memory`: how the lesson from a refusal is judged (context/items.ts `MemoryJudging`). */
@@ -981,8 +1013,11 @@ export async function decideApproval(
   orgId: string,
   approvalId: string,
   /** `via`: the card message it was decided from (the audit's "via", `approvalCardVia`). */
-  input: { decision: "approve" | "refuse"; reason?: string; always?: boolean; via?: string },
+  input: { decision: "approve" | "refuse"; reason?: string; always?: boolean; via?: string; edits?: ApprovalEdits },
 ): Promise<ApprovalView> {
+  if (input.edits !== undefined && input.decision !== "approve") {
+    throw new ValidationError("Only an approval can carry edits", "approval.edits_on_refuse");
+  }
   const { db } = deps;
   const at = deps.now?.() ?? new Date();
   const [current] = await db
@@ -1021,12 +1056,28 @@ export async function decideApproval(
     const [row] = await tx.select().from(approvals).where(eq(approvals.id, approvalId)).for("update");
     if (row?.status !== "pending") return { error: "This request was already decided" as const };
     const expired = row.expiresAt <= at;
+    // Read under the row's lock: what is hashed is these edits on the call as it waits.
+    const edit = !expired && input.edits ? await applyDraftEdits(tx, row, input.edits) : null;
+    const rewritten = edit
+      ? {
+          params: edit.params,
+          title: cutMarked(edit.title, 300),
+          detail: cutMarked(edit.detail, APPROVAL_DETAIL_CHARS),
+          actionHash: actionHash({
+            tool: row.tool,
+            scope: row.scope,
+            connectionId: row.connectionId,
+            params: edit.params,
+          }),
+        }
+      : {};
     const [updated] = await tx
       .update(approvals)
       .set(
         expired
           ? { status: "expired" }
           : {
+              ...rewritten,
               status: input.decision === "approve" ? "approved" : "refused",
               decidedByUserId: actorId,
               decidedForUserId: forUserId,
@@ -1067,7 +1118,7 @@ export async function decideApproval(
       }
     }
     if (updated?.status === "refused") await settleAheadRoutine(tx, updated);
-    if (updated) await auditDecision(tx, updated, expired ? null : actorId, always, via);
+    if (updated) await auditDecision(tx, updated, expired ? null : actorId, always, via, edit?.changed);
     // Not approved: what the agent asked after it on its card no longer waits for it. An approved one wakes them once
     // its run has done it (`approval-order.ts`).
     if (updated && updated.status !== "approved") await wakeLine(tx, [updated]);
@@ -1178,6 +1229,8 @@ async function auditDecision(
   personId: string | null,
   always: (RememberedKind & { connectionId: string | null }) | null = null,
   via: string | null = null,
+  /** The fields the approver changed before approving: their names, never their words. */
+  edited?: readonly DraftField[],
 ) {
   const [c] = row.connectionId
     ? await tx
@@ -1204,6 +1257,7 @@ async function auditDecision(
       ...(row.reason ? { reason: row.reason } : {}),
       ...(always ? { always } : {}),
       ...(via ? { via } : {}),
+      ...(edited?.length ? { edited } : {}),
       ...(c?.ownerUserId ? { label: auditLabel(c), personalOf: c.ownerUserId } : {}),
     },
     runId: row.runId,
@@ -1451,13 +1505,27 @@ export async function routinesAhead(
   return out;
 }
 
-/** A routine's time changed or it was deleted: what was approved ahead for it no longer covers anything. */
+/**
+ * A routine's time changed or it was deleted: what was approved ahead for it no longer covers anything. `keepRunAt`:
+ * the slot of a run still working (it finished its own routine), whose actions stay.
+ */
 export const cancelRoutineAhead = (
   deps: { db: Database; pubsub: PubSub },
   orgId: string,
   routineId: string,
   actorId: string | null,
-) => withdrawAhead(deps, and(eq(approvals.orgId, orgId), eq(approvals.routineId, routineId)), actorId, false);
+  keepRunAt?: Date,
+) =>
+  withdrawAhead(
+    deps,
+    and(
+      eq(approvals.orgId, orgId),
+      eq(approvals.routineId, routineId),
+      keepRunAt ? sql`${approvals.runAt} is distinct from ${keepRunAt.toISOString()}::timestamptz` : undefined,
+    ),
+    actorId,
+    false,
+  );
 
 /**
  * The approvals someone sees who doesn't see them all (`approve_actions`): their agents', their conversations', and

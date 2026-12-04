@@ -16,6 +16,7 @@ import {
 } from "@dougbot/db";
 import {
   cheapModelOf,
+  endpointFailed,
   ensureOpenRouterModels,
   isKnownModel,
   modelInfo,
@@ -661,9 +662,39 @@ export async function cheapModelForOrg(db: Database, orgId: string, perProvider:
   return perProvider.anthropic ?? "claude-haiku-5-5";
 }
 
+/** A test gives up at 60 s (`checkEndpoint`); past this, an endpoint with no result was never tested. */
+const ENDPOINT_FIRST_TEST_MS = 2 * 60_000;
+
+/**
+ * The newest live key of an organization that may be picked on its own: an endpoint whose models all failed their last
+ * test (`endpointFailed`) only when there is no other, so adding a broken gateway doesn't silence "Automático".
+ * The same while its first test still runs (`ENDPOINT_FIRST_TEST_MS`): nothing is known of it yet. One added before that
+ * and never tested keeps its place.
+ */
+export async function newestOrgKey(db: Executor, orgId: string, now = Date.now()) {
+  const rows = await db
+    .select({
+      id: schema.providerCredentials.id,
+      provider: schema.providerCredentials.provider,
+      options: schema.providerCredentials.options,
+      createdAt: schema.providerCredentials.createdAt,
+    })
+    .from(schema.providerCredentials)
+    .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
+    .orderBy(desc(schema.providerCredentials.createdAt));
+  const ready = (r: (typeof rows)[number]) => {
+    if (r.provider !== "custom") return true;
+    const models = r.options?.endpoint?.models;
+    if (endpointFailed(models)) return false;
+    const proven = models?.some((m) => m.check === "ok" || m.check === "no_tools");
+    return proven || now - r.createdAt.getTime() > ENDPOINT_FIRST_TEST_MS;
+  };
+  return rows.find(ready) ?? rows[0] ?? null;
+}
+
 /**
  * The provider of an organization's own model calls: its default key's, else
- * its newest key's, else Anthropic (the platform key). Also the line an agent
+ * its newest key's (`newestOrgKey`), else Anthropic (the platform key). Also the line an agent
  * on "Automático" without a key of its own picks from. Cached with the org's
  * default keys (`invalidateDefaults` drops both on any key or settings change).
  */
@@ -678,13 +709,7 @@ export async function orgModelProvider(db: Executor, orgId: string): Promise<str
       )
       .where(and(eq(organizationSettings.orgId, orgId), isNull(schema.providerCredentials.revokedAt)));
     if (settings?.provider) return settings.provider;
-    const [newest] = await db
-      .select({ provider: schema.providerCredentials.provider })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, orgId), isNull(schema.providerCredentials.revokedAt)))
-      .orderBy(desc(schema.providerCredentials.createdAt))
-      .limit(1);
-    return newest?.provider ?? "anthropic";
+    return (await newestOrgKey(db, orgId))?.provider ?? "anthropic";
   })) as string;
 }
 

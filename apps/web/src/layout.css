@@ -328,13 +328,10 @@ p {
 
 /* "Trocar o computador" */
 .outage-dialog__h {
-  margin: 4px 0 6px;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-muted);
-}
-.outage-dialog__h--gap {
-  margin-top: 14px;
 }
 .outage-dialog__none {
   margin-top: 8px;
@@ -15563,8 +15560,11 @@ html:not([data-pointer]) .composer-page--use:focus-visible {
 .composer-page {
   align-items: flex-start;
 }
-.composer-page > .ac-icon {
-  margin-top: 1px;
+/* The icon and the first words, one `.ac-iconline`: the icon keeps to the first line when they wrap. */
+.composer-page__lead,
+.msg-page__lead {
+  gap: var(--icon-gap-sm);
+  min-width: 0;
 }
 /* The line over a message sent with a page: the site, then its title, both whole (wrapping under, never cut). */
 .msg-page {
@@ -15573,10 +15573,7 @@ html:not([data-pointer]) .composer-page--use:focus-visible {
   column-gap: 5px;
   text-decoration: none;
 }
-.msg-page > .ac-icon {
-  margin-top: 2px;
-}
-.msg-page > .msg-quote__who {
+.msg-page .msg-quote__who {
   max-width: none;
   white-space: normal;
   overflow-wrap: anywhere;

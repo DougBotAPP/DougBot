@@ -41,7 +41,7 @@ export function DougPinned({ rows, waiting }: { rows: ConversationRow[]; waiting
   const working = new Set(work.filter((x) => x.agentId !== doug.id).map((x) => x.agentId)).size;
   const line = dougCardLine({ waiting, working });
   const status = line.waiting > 0 ? w.waiting(line.waiting) : w.nothingWaiting;
-  // "Boa noite, Gabriel." before the line, only while both fit on it: the first name, as the rest of the app greets.
+  // "Boa noite, Ana." before the line, only while both fit on it: the first name, as the rest of the app greets.
   const first = myName.trim().split(/\s+/)[0] ?? "";
   const part = dayPart(new Date().getHours());
   const hello = first ? `${t(`mobile.home.greeting.${part}`, { name: first })}.` : "";

@@ -41,7 +41,7 @@ function service() {
     const u = String(url);
     const auth = new Headers(init?.headers).get("authorization");
     if (auth !== `Bearer ${TOKEN}`) return Response.json({ error: "no" }, { status: 401 });
-    if (u === `${URL_}/line`) return Response.json({ from: "+19788980563", engines: ["gpt-live", "qwen", "other"] });
+    if (u === `${URL_}/line`) return Response.json({ from: "+15555550199", engines: ["gpt-live", "qwen", "other"] });
     if (u === `${URL_}/call`) {
       calls.push(JSON.parse(String(init?.body)));
       return Response.json({ sid: "CA123" });
@@ -117,8 +117,8 @@ describe("an owner's phone line", () => {
     const view = await savePhoneLine(d, f.owner.id, f.org.id, { url: `${URL_}/`, token: TOKEN });
     expect(view).toEqual({
       state: "ok",
-      fromNumber: "+19788980563",
-      mine: { url: URL_, fromNumber: "+19788980563", hint: "abcd" },
+      fromNumber: "+15555550199",
+      mine: { url: URL_, fromNumber: "+15555550199", hint: "abcd" },
       editable: true,
       engine: "gpt-live",
       engines: ["gpt-live", "qwen"],
@@ -130,7 +130,7 @@ describe("an owner's phone line", () => {
     const admin = await addMember(f.db, f.org.id, "admin", "Bia");
     expect(await phoneLineView(d, admin.id, f.org.id)).toEqual({
       state: "ok",
-      fromNumber: "+19788980563",
+      fromNumber: "+15555550199",
       mine: null,
       editable: false,
       engine: "gpt-live",

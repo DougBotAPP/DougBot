@@ -31,8 +31,9 @@ import {
   openAccount,
   orgMailAccounts,
 } from "./accounts";
+import { draftCard, mailBodyStart, sendCard, unreadOriginal } from "./card";
 import { agentMailPolicies, type MailPolicy } from "./policies";
-import { type MailPreview, mailDetail, withoutReplyPrefix } from "./preview";
+import type { MailPreview } from "./preview";
 import {
   addressDomain,
   cutBody,
@@ -87,7 +88,6 @@ const ACTION_OF: Record<string, string> = {
 };
 const actionOf = (verb: string) => ACTION_OF[verb] ?? verb;
 
-const DETAIL_BODY_CHARS = 1500;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const addresses = (v: unknown) => list(v).map(normalizeAddress).filter(Boolean);
@@ -581,8 +581,6 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       };
     };
 
-    const detailBody = (body: string) =>
-      body.length > DETAIL_BODY_CHARS ? `${body.slice(0, DETAIL_BODY_CHARS)}\n[…]` : body;
     /** The message a reply, forward or reply draft answers, when `checkCall` read it. */
     const originalOf = (id: string): MailPreview["original"] => {
       if (!id) return null;
@@ -595,23 +593,14 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       if (!p) {
         return {
           title: `${verb === "reply" ? "Reply to" : "Forward"} email ${str(input.message_id)} from ${account.address}`,
-          detail: `From: ${askedFrom(input) ?? answerFrom(null)}\n\n${str(input.body).slice(0, DETAIL_BODY_CHARS)}`,
+          detail: `From: ${askedFrom(input) ?? answerFrom(null)}\n\n${mailBodyStart(str(input.body))}`,
         };
       }
-      const action = verb === "send" ? "Send email to" : verb === "reply" ? "Reply by email to" : "Forward email to";
-      return {
-        title: `${action} ${[...p.to, ...p.cc, ...p.bcc].join(", ")}: "${oneLine(p.subject, 120)}"`,
-        detail: mailDetail({
-          from: p.from,
-          to: p.to,
-          cc: p.cc,
-          bcc: p.bcc,
-          subject: p.subject,
-          body: detailBody(p.body),
-          attachments: attachedNames(account.id, input),
-          original: verb === "send" ? null : originalOf(str(input.message_id)),
-        }),
-      };
+      return sendCard(verb, {
+        ...p,
+        attachments: attachedNames(account.id, input),
+        original: verb === "send" ? null : originalOf(str(input.message_id)),
+      });
     };
 
     /** A draft's From: asked for, else as an answer to the message it replies to, else new mail's. */
@@ -622,25 +611,22 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
 
     /** A draft as its card shows it: From, To, Subject, the text and the message it answers. */
     const describeDraft = (input: Record<string, unknown>) => {
-      const to = [...addresses(input.to), ...addresses(input.cc), ...addresses(input.bcc)];
       const replyTo = str(input.in_reply_to);
-      const original = replyTo
-        ? (originalOf(replyTo) ?? { subject: withoutReplyPrefix(str(input.subject)), from: null })
-        : null;
-      const verb = replyTo ? "Save a draft reply" : "Save a draft";
-      return {
-        title: `${verb}${to.length > 0 ? ` to ${to.join(", ")}` : ""} in ${account.address}: "${oneLine(str(input.subject), 120)}"`,
-        detail: mailDetail({
+      const original = replyTo ? (originalOf(replyTo) ?? unreadOriginal(str(input.subject))) : null;
+      return draftCard(
+        account.address,
+        {
           from: draftFrom(input),
           to: addresses(input.to),
           cc: addresses(input.cc),
           bcc: addresses(input.bcc),
           subject: str(input.subject),
-          body: detailBody(str(input.body)),
+          body: str(input.body),
           attachments: attachedNames(account.id, input),
           original,
-        }),
-      };
+        },
+        Boolean(replyTo),
+      );
     };
 
     /** Recipients, From and the daily cap: every send verb, before asking anyone and again before sending. */

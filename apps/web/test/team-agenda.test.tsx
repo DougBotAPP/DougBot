@@ -39,25 +39,25 @@ const task = (
   ...over,
 });
 
-/** João is the editor: Leticia's video reached him before Fontes', so it leads, whatever the dates. */
+/** João is the editor: Clara's video reached him before Aurora's, so it leads, whatever the dates. */
 function agendaApi() {
   const state = seedState();
   const api = createFakeApi(state);
   let tasks: TeamAgendaTask[] = [
-    task(12, "Vídeo da Leticia: corte de 60 s para os Reels", "u-joao", {
+    task(12, "Vídeo da Clara: corte de 60 s para os Reels", "u-joao", {
       dueDate: day(2),
-      project: { name: "Leticia", color: "green" },
+      project: { name: "Clara", color: "green" },
     }),
-    task(14, "Vídeo da Fontes", "u-joao", {
+    task(14, "Vídeo da Aurora", "u-joao", {
       dueDate: day(0),
       priority: "high",
-      project: { name: "Fontes", color: "blue" },
+      project: { name: "Aurora", color: "blue" },
     }),
     task(9, "Legendas do episódio 4 com o nome muito comprido do convidado especial da semana", "u-joao", {
       dueDate: day(-2),
       status: "todo",
     }),
-    task(15, "Thumb da Leticia", "u-joao", { status: "in_progress", dueDate: day(1), blocked: true }),
+    task(15, "Thumb da Clara", "u-joao", { status: "in_progress", dueDate: day(1), blocked: true }),
     task(16, "Revisar roteiro", "u-joao"),
     task(20, "Agenda de posts", "u-walter", { dueDate: day(3) }),
     task(30, "Relatório da semana", ADA_ID, { status: "in_review", dueDate: day(0) }, "agent"),
@@ -89,10 +89,10 @@ describe("team agenda: each one's queue", () => {
     await renderApp(`/org/${ORG_ID}/dashboards/home`, { api });
     await settle(4);
     expect(titles("João")).toEqual([
-      "Vídeo da Leticia: corte de 60 s para os Reels",
-      "Vídeo da Fontes",
+      "Vídeo da Clara: corte de 60 s para os Reels",
+      "Vídeo da Aurora",
       "Legendas do episódio 4 com o nome muito comprido do convidado especial da semana",
-      "Thumb da Leticia",
+      "Thumb da Clara",
       "Revisar roteiro",
     ]);
     const rows = within(lane("João")).getAllByRole("listitem");
@@ -114,7 +114,7 @@ describe("team agenda: each one's queue", () => {
     await act(async () => fireEvent.keyDown(handle, { key: "ArrowUp" }));
     await settle(2);
     expect(moves).toEqual([{ assignee: { type: "person", id: "u-joao" }, taskId: "t-14", afterId: null }]);
-    expect(titles("João").slice(0, 2)).toEqual(["Vídeo da Fontes", "Vídeo da Leticia: corte de 60 s para os Reels"]);
+    expect(titles("João").slice(0, 2)).toEqual(["Vídeo da Aurora", "Vídeo da Clara: corte de 60 s para os Reels"]);
     expect(document.querySelector(".team-agenda [aria-live]")?.textContent).toBe("A tarefa #14 agora está em 1 de 5.");
 
     const last = within(lane("João")).getByRole("button", { name: /Mover a tarefa #9 na fila/ });
@@ -135,11 +135,11 @@ describe("team agenda: each one's queue", () => {
     await settle(2);
     // Today: what is under way, late and due today, in queue order.
     expect(titles("João")).toEqual([
-      "Vídeo da Fontes",
+      "Vídeo da Aurora",
       "Legendas do episódio 4 com o nome muito comprido do convidado especial da semana",
-      "Thumb da Leticia",
+      "Thumb da Clara",
     ]);
-    // To the top of what shows: right after what the queue has before it, never past Leticia's video.
+    // To the top of what shows: right after what the queue has before it, never past Clara's video.
     const handle = within(lane("João")).getByRole("button", { name: /Mover a tarefa #9 na fila/ });
     await act(async () => fireEvent.keyDown(handle, { key: "ArrowUp" }));
     expect(moves.at(-1)).toMatchObject({ taskId: "t-9", afterId: "t-12" });

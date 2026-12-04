@@ -278,7 +278,7 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
         ...more,
       });
     await learn("lesson", "Cut on a silence, never mid-word.");
-    await learn("preference", "Gabriel wants drafts before noon.");
+    await learn("preference", "Diego wants drafts before noon.");
     const client = await learn("fact", "Acme's launch is on the 3rd.");
     await learn("decision", "We dropped the green palette.");
     await learn("fact", "Rough cuts go in the shared review folder.", { reach: "all" });
@@ -286,7 +286,7 @@ describe("one agent in several workspaces (ADR doug-0013)", () => {
     await syncAll(f, f.agent.id);
     expect(await memoriesOf(f, copyId)).toEqual([
       ["Cut on a silence, never mid-word.", "active"],
-      ["Gabriel wants drafts before noon.", "active"],
+      ["Diego wants drafts before noon.", "active"],
       ["Rough cuts go in the shared review folder.", "active"],
     ]);
 

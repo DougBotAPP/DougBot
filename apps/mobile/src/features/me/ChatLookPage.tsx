@@ -36,6 +36,7 @@ import {
   MSG_INSET,
   nameInk,
   ownBubble,
+  stampRoom,
 } from "../chat/logic";
 import { lookRows, RowLookContext, useRowLook } from "../chat/look";
 import { MessageText } from "../chat/MessageText";
@@ -78,7 +79,15 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
   const faced = !right && facesShown(style, dm);
   const top = first ? 0 : rhythm.turn;
   const solid = line.mine ? (look.ink ?? undefined) : undefined;
-  const words = <MessageText body={line.text} selectable={false} {...(solid ? { ink: solid } : {})} />;
+  // As in the conversation: the time over the corner of the last line, on the room the words leave for it.
+  const words = (
+    <MessageText
+      body={line.text}
+      selectable={false}
+      {...(bubbled ? { room: stampRoom(line.time, false) } : {})}
+      {...(solid ? { ink: solid } : {})}
+    />
+  );
   const nameSize = chatNameOf(text);
   const timeSize = chatTimeOf(text);
   const stampTime = (
@@ -97,7 +106,7 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
         >
           <View style={bubbled ? styles.bubbleLine : undefined}>
             {words}
-            {bubbled ? <View style={styles.stamp}>{stampTime}</View> : null}
+            {bubbled ? <View style={styles.stampCorner}>{stampTime}</View> : null}
           </View>
         </View>
         {bubbled ? null : (
@@ -146,7 +155,7 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
             {dm ? null : nameText}
             <View style={styles.bubbleLine}>
               {words}
-              <View style={styles.stamp}>{stampTime}</View>
+              <View style={styles.stampCorner}>{stampTime}</View>
             </View>
           </View>
         ) : compact ? (
@@ -640,15 +649,10 @@ const styles = StyleSheet.create({
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   bubble: { maxWidth: "100%", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1 },
-  bubbleLine: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "flex-start",
-    alignItems: "flex-end",
-    columnGap: 8,
-  },
-  stamp: { flexDirection: "row", alignItems: "center", height: 16, marginLeft: "auto" },
-  meTime: { flexDirection: "row", justifyContent: "flex-end", height: 16 },
+  // The words end in the stamp's room (`stampRoom`); the time sits over the corner of their last line.
+  bubbleLine: { position: "relative" },
+  stampCorner: { position: "absolute", right: 0, bottom: 1, flexDirection: "row", alignItems: "center", minHeight: 16 },
+  meTime: { flexDirection: "row", justifyContent: "flex-end", minHeight: 16 },
   // A grouped card, as `GroupedList`'s.
   card: { borderRadius: 14, overflow: "hidden" },
   choices: { flexDirection: "row", paddingHorizontal: 4 },

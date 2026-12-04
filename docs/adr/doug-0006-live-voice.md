@@ -75,7 +75,7 @@ second (about US$ 0.05 a minute), 15 seconds at least for a WebRTC session.
    for word. It starts on silence; "Perguntar" swaps in the microphone, so the person can interrupt and ask. It closes
    a few seconds after the voice goes quiet.
 
-9. **A call with one agent, as the Nordus Live call.** The phone in an agent's DM is always there; without the workspace's key it says where the key goes. The call is a small bar under the header, the conversation in sight. The voice is the agent (first person, never a backend or a voice layer); when it needs work done, looked up or checked it delegates, and the server, on its sideband, posts what the person said since the last ask as their message in the DM (`meta.via: "call"`). The agent works on it as on any message, with its tools, and its answer goes back to the voice (`session.commentary.append`, made speakable: no markdown, links or code read out); while it works the voice is told to hold on, and past 4 minutes that the answer will be in the chat. The call hangs up after 5 minutes without speech. When it ends, always, what was said (GPT-Live's transcripts, on the sideband) is posted in the DM as the person's message asking the agent for the summary (`meta.callSummary`): what was talked about, what was decided and the next steps; the agent writes it with what it knows and the work it did during the call. The channel's call keeps its picker, with agents locked and the same line when there is no key.
+9. **A call with one agent, as a live voice call.** The phone in an agent's DM is always there; without the workspace's key it says where the key goes. The call is a small bar under the header, the conversation in sight. The voice is the agent (first person, never a backend or a voice layer); when it needs work done, looked up or checked it delegates, and the server, on its sideband, posts what the person said since the last ask as their message in the DM (`meta.via: "call"`). The agent works on it as on any message, with its tools, and its answer goes back to the voice (`session.commentary.append`, made speakable: no markdown, links or code read out); while it works the voice is told to hold on, and past 4 minutes that the answer will be in the chat. The call hangs up after 5 minutes without speech. When it ends, always, what was said (GPT-Live's transcripts, on the sideband) is posted in the DM as the person's message asking the agent for the summary (`meta.callSummary`): what was talked about, what was decided and the next steps; the agent writes it with what it knows and the work it did during the call. The channel's call keeps its picker, with agents locked and the same line when there is no key.
 
 10. **One voice at a time, and work during the call** (addendum 2026-11-15, after a real call where agents talked over
     each other and went round in a loop, and nothing could be looked up until the call ended). The host's app no longer
@@ -206,3 +206,44 @@ microphone's words on both now say they are for calls too.
   each agent's voice leg (`syncVoices` in `RoomCall` and `PhoneRoom`, `LiveHost.addAgent`/`removeAgent`) and updates
   tracks for all participants. Web (`RoomStage`) and phone (`CallScreen` + `/call-invite-agent`) expose "Convidar
   agente" (showing why when live voice is off or the caller lacks permission) and agent removal.
+
+### Addendum 2026-12-03: nothing of a long call is lost, and what is written goes to the chat
+
+After long calls the agent remembered only the end of them, and a voice asked to write something recited it.
+
+**The whole transcript is kept** (`live-voice-transcript.ts`). Before, a transcript past 24,000 characters was cut to
+its tail in the message asking for the summary, so the beginning and the middle were gone from the conversation. A room
+also lost speech on the way: a line was cut at 2,000 characters, one past 4,000 was refused by the route, and past
+3,000 lines the room's whole history was emptied.
+
+- A call with one agent keeps every turn until it ends (a session lasts an hour at most). A room keeps long speech as
+  several lines of at most 2,000 characters, all of it, and up to `LIVE_ROOM_MAX_LINES` (20,000) lines; past that, which
+  no real call reaches, the first 5,000 and the latest stay and the notes say where lines are missing.
+- Realtime events stay small enough for the server's pub/sub (a larger one is refused and nobody hears it): long speech
+  reaches the others in several `live.lines` events, and a room's announcement carries as many of the latest lines as
+  fit. What a delegation asks (the room's route takes up to 100,000 characters, since the latest lines go with it) is
+  posted whole while it fits one message, its beginning and its end past that.
+- A transcript of up to 24,000 characters goes whole in the message, as before. A longer one is saved whole as a
+  Markdown file of the conversation (`createFileArtifact`, as the person posting the notes, so their permission to add
+  files and the storage limit hold) and attached to that message, which quotes the beginning and the end, names the file
+  and its id, and asks the agent to read all of it (`read_artifact`, page by page) before writing the summary. The file
+  stays in the conversation for questions asked later.
+- When the file can't be saved, or the agent asked for the summary can't read files (`drive:read`), the message holds
+  every word while it fits a message (100,000 characters); past that, the beginning and the end, saying what is missing.
+
+**What is written goes in the chat** (`live-voice-prompt.ts`, `live-voice-reply.ts`), on GPT-Live and the house voice.
+
+- Both calls' instructions, and the house voice's `get_work_done`, say: asked to write, draft or leave a text, an email,
+  a message, code, a list or a document, delegate at once, never dictate or recite it, and when it is done confirm in a
+  sentence, in the first person ("Pronto, deixei o rascunho no chat pra você").
+- The answer given back to the voice (`spokenDelegationReply`) is the agent's words, made speakable, only when they are
+  short and nothing else came with them. With a code block, a file or live block, result cards, a long or structured
+  text (a list, a table, a quoted draft, an email with its subject), or a card waiting on the person (an approval, a
+  key, a button, a question), the voice gets a cue instead: confirm in the first person what is in the chat, with the
+  first words of the reply to say what it is, and, for a card, that nothing is done until they answer. A question is
+  still asked aloud.
+- The lines an agent says on its way (the fast first reply, `say_now`) no longer count as its answer, so the voice
+  doesn't confirm before the result is there.
+
+Telling a written text from a spoken answer is a rule on its shape and length, not a judgment: a short draft written as
+plain prose is still read, which the instructions above are there to prevent.

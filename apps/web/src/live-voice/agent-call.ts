@@ -3,7 +3,7 @@ import { openVoiceLeg, type VoiceLeg } from "./leg";
 import { foldBands } from "./voice-wave";
 
 /**
- * A call with one agent (ADR doug-0006, as the Nordus Live call): the microphone and the agent's voice go between this
+ * A call with one agent (ADR doug-0006): the microphone and the agent's voice go between this
  * browser and OpenAI; the server hands what is asked to the agent in its conversation and gives its answer back to the
  * voice, so the chat shows the work while the person talks. This side only carries the audio and the captions.
  */

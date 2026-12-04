@@ -1,4 +1,4 @@
-import type { KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
+import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import {
   CREDIT_NANO_USD,
@@ -20,6 +20,7 @@ import {
   liveVoiceFor,
 } from "@dougbot/providers/live-voice";
 import { type Agent, getAgent } from "./agents";
+import type { ArtifactDeps } from "./artifacts";
 import { audienceSql } from "./audience";
 import { recordAudit } from "./audit";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
@@ -39,7 +40,10 @@ import {
   sampleInstructions,
   type VoiceAgent,
 } from "./live-voice-prompt";
+import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
+import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import { readableBody } from "./message-preview";
+import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { monthStartUtc } from "./usage";
@@ -102,14 +106,17 @@ export interface LiveVoiceDeps {
   sharedOpenAiKey?: () => Promise<{ key: string; hint: string } | null>;
   /** One structured call to the workspace's small model, through the Model Gateway (`kind: router`); absent: names alone decide turns. */
   pickWithSmallModel?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
-  /** Posts the room's notes as a person's message (`postPersonMessage`). */
+  /** Posts the room's notes as a person's message (`postPersonMessage`), with the files attached to it. */
   postMessage?: (
     userId: string,
     orgId: string,
     channelId: string,
     body: string,
     meta: Record<string, unknown>,
+    attachments?: string[],
   ) => Promise<{ id: string }>;
+  /** Where a long call's whole transcript is saved as a file. Absent: the message holds all it can. */
+  artifacts?: ArtifactDeps;
   /** The server's log. */
   log?: {
     info(message: string, data?: Record<string, unknown>): void;
@@ -124,7 +131,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** How long each kind of session may run before the server closes it. */
 export const LIVE_VOICE_MAX_SECONDS = { call: 60 * 60, agent: 60 * 60, listen: 6 * 60, sample: 30 } as const;
-/** A call with one agent hangs up by itself after this long without anyone speaking (as the Nordus call did). */
+/** A call with one agent hangs up by itself after this long without anyone speaking. */
 export const AGENT_CALL_IDLE_MS = 5 * 60_000;
 /** How long the voice waits for the agent's answer before it says it will be in the chat. */
 const AGENT_ANSWER_WAIT_MS = 4 * 60_000;
@@ -134,7 +141,34 @@ const MAX_OPEN_SESSIONS = 8;
 export const LIVE_ROOM_MAX_AGENTS = 5;
 /** Without a ping for this long, a person left the room. */
 const PERSON_GONE_MS = 60_000;
-const MAX_LINES = 3000;
+/**
+ * The most lines a room keeps, hours past any real call. Beyond it the beginning (`ROOM_HEAD_LINES`) and the latest
+ * lines stay, and the middle goes.
+ */
+export const LIVE_ROOM_MAX_LINES = 20_000;
+const ROOM_HEAD_LINES = 5_000;
+/** The longest line kept as one: longer speech is kept as several, whole. */
+export const LIVE_LINE_CHARS = 2000;
+/** Room in a realtime event for what goes around the lines it carries: the pub/sub refuses past `MAX_NOTIFY_BYTES`. */
+const EVENT_AROUND_BYTES = 600;
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/** Lines in groups, in order, each small enough for one realtime event. */
+function eventGroups(lines: LiveRoomLine[], max: number) {
+  const groups: LiveRoomLine[][] = [];
+  let size = 0;
+  for (const line of lines) {
+    const bytes = jsonBytes(line) + 1;
+    if (!groups.length || size + bytes > max) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)?.push(line);
+    size += bytes;
+  }
+  return groups;
+}
 
 // ─── The key ─────────────────────────────────────────────────────────────────
 
@@ -421,7 +455,12 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
     try {
       watch.socket?.close();
     } catch {}
-    void watch.onEnd?.().catch(() => {});
+    void watch.onEnd?.().catch((error) =>
+      deps.log?.warn("live voice: what follows a session's end failed", {
+        sessionId: id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   }
   const [row] = await deps.db.select().from(liveVoiceSessions).where(eq(liveVoiceSessions.id, id));
   if (!row || row.endedAt) return;
@@ -1089,7 +1128,11 @@ async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string) {
 
 /** Tells everyone in the room, and who reads its conversation (its "Entrar" banner), how the room is now. */
 async function announce(deps: LiveVoiceDeps, room: Room, alsoChannel = false) {
-  const view = roomView(room, now(deps));
+  const whole = roomView(room, now(deps));
+  // As many of the latest lines as one event carries; the join and the ping answer with them all.
+  const spare = MAX_NOTIFY_BYTES - EVENT_AROUND_BYTES - jsonBytes({ ...whole, lines: [] });
+  const latest = eventGroups([...whole.lines].reverse(), spare)[0] ?? [];
+  const view = { ...whole, lines: latest.reverse() };
   const to = new Set(view.people.map((p) => p.userId));
   if (alsoChannel) {
     const members = await deps.db
@@ -1547,10 +1590,9 @@ export async function askFromLiveRoom(
   // Wired by the server (`postPersonMessage`); missing only in a misconfigured build.
   if (!deps.postMessage) throw new Error("live voice: postMessage is not wired");
   const since = new Date(Date.now() - 1000);
-  const posted = await deps.postMessage(userId, orgId, room.channelId, `@${agent.handle} ${input.ask.trim()}`, {
-    via: "call",
-    liveRoomId: room.id,
-  });
+  const mention = `@${agent.handle} `;
+  const body = `${mention}${askThatFits(input.ask.trim(), MAX_MESSAGE_LENGTH - mention.length)}`;
+  const posted = await deps.postMessage(userId, orgId, room.channelId, body, { via: "call", liveRoomId: room.id });
   const tell = (event: { type: string; [key: string]: unknown }) =>
     Promise.all(
       presentPeople(room, now(deps)).map((p) =>
@@ -1572,7 +1614,7 @@ export async function askFromLiveRoom(
       roomId: room.id,
       agentId: agent.id,
       delegationId: input.delegationId,
-      text: answer ? speakable(answer).slice(0, 1800) : null,
+      text: answer ? spokenDelegationReply(answer) : null,
     });
   })();
   return { askId: posted.id };
@@ -1592,19 +1634,26 @@ export async function addLiveLines(
     .filter((l) =>
       l.who.type === "person" ? l.who.id === userId : room.hostUserId === userId && room.agentIds.includes(l.who.id),
     )
-    .map((l) => ({ at, who: l.who, text: l.text.trim().slice(0, 2000) }))
-    .filter((l) => l.text);
+    .flatMap((l) => splitSaid(l.text, LIVE_LINE_CHARS).map((text) => ({ at, who: l.who, text })));
   if (!lines.length) return;
+  // Appended in the database, so two apps writing at once lose nothing. Past the cap, the oldest of the middle goes.
+  const all = sql`(${liveVoiceRooms.lines} || ${JSON.stringify(lines)}::jsonb)`;
+  const head = `$[0 to ${ROOM_HEAD_LINES - 1}]`;
+  const latest = `$[last - ${LIVE_ROOM_MAX_LINES - ROOM_HEAD_LINES - 1} to last]`;
   await deps.db
     .update(liveVoiceRooms)
     .set({
-      lines: sql`(case when jsonb_array_length(${liveVoiceRooms.lines}) > ${MAX_LINES} then '[]'::jsonb else ${liveVoiceRooms.lines} end) || ${JSON.stringify(lines)}::jsonb`,
+      lines: sql`case when jsonb_array_length(${all}) > ${LIVE_ROOM_MAX_LINES}
+        then jsonb_path_query_array(${all}, ${head}::jsonpath) || jsonb_path_query_array(${all}, ${latest}::jsonpath)
+        else ${all} end`,
     })
     .where(eq(liveVoiceRooms.id, roomId));
   const others = presentPeople(room, now(deps)).filter((p) => p.userId !== userId);
-  await Promise.all(
-    others.map((p) => publishUserEvent(deps.pubsub, orgId, p.userId, { type: "live.lines", roomId, lines })),
-  );
+  // Long speech goes in several events, one after the other, so they arrive in the order said.
+  for (const group of eventGroups(lines, MAX_NOTIFY_BYTES - EVENT_AROUND_BYTES))
+    await Promise.all(
+      others.map((p) => publishUserEvent(deps.pubsub, orgId, p.userId, { type: "live.lines", roomId, lines: group })),
+    );
 }
 
 /** Who has the word now (an agent, or null: the people). Anyone in may give it; the host's app applies it. */
@@ -1742,17 +1791,27 @@ export async function endRoom(
   const author = userId ?? room.hostUserId ?? room.people.at(-1)?.userId ?? null;
   if (!author || !deps.postMessage || room.lines.length < 2) return room;
   try {
-    const body = await notesBody(deps, room, at);
-    const posted = await deps.postMessage(author, orgId, room.channelId, body, {
-      liveRoom: { id: room.id, endedBy: reason },
-    });
+    const notes = await notesMessage(deps, room, author, at);
+    const posted = await deps.postMessage(
+      author,
+      orgId,
+      room.channelId,
+      notes.body,
+      { liveRoom: { id: room.id, endedBy: reason } },
+      notes.attachments,
+    );
     const [done] = await deps.db
       .update(liveVoiceRooms)
       .set({ reportMessageId: posted.id })
       .where(eq(liveVoiceRooms.id, room.id))
       .returning();
     return done ?? room;
-  } catch {
+  } catch (error) {
+    // The lines stay on the room's row.
+    deps.log?.warn("live voice: a room's notes couldn't be posted", {
+      roomId: room.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return room;
   }
 }
@@ -1763,8 +1822,17 @@ export async function endLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: st
   return room ? roomView(room, now(deps)) : null;
 }
 
+/** A transcript file's moment, in its title (`2026-12-03 14:05 UTC`) and in its name. */
+function stamp(at: Date) {
+  const iso = at.toISOString();
+  return {
+    title: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`,
+    file: `${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}`,
+  };
+}
+
 /** The notes: who was on, how long, every line; asking the right hand for the report when the workspace has one. */
-async function notesBody(deps: LiveVoiceDeps, room: Room, at: Date) {
+async function notesMessage(deps: LiveVoiceDeps, room: Room, author: string, at: Date) {
   const names = await whoNames(deps, [
     ...room.lines,
     ...room.people.map((p) => ({ who: { type: "person" as const, id: p.userId } })),
@@ -1776,22 +1844,36 @@ async function notesBody(deps: LiveVoiceDeps, room: Room, at: Date) {
   // The right hand writes the report; a workspace without one gets it from the call's first agent.
   const lead = (await rightHandId(deps.db, room.orgId).catch(() => null)) ?? room.agentIds[0] ?? null;
   const [boss] = lead ? await deps.db.select({ handle: agents.handle }).from(agents).where(eq(agents.id, lead)) : [];
-  // Each line once, merged when the same voice goes on; the latest part when it is too long for one message.
-  const merged: { who: string; text: string }[] = [];
-  for (const l of room.lines) {
+  // Each line once, merged when the same voice goes on.
+  const merged: { who: string | null; text: string }[] = [];
+  // A room that reached its cap loses lines after its beginning: the notes say where.
+  const gapAt = room.lines.length >= LIVE_ROOM_MAX_LINES ? ROOM_HEAD_LINES : -1;
+  for (const [i, l] of room.lines.entries()) {
+    if (i === gapAt)
+      merged.push({
+        who: null,
+        text: "[… a reunião chegou ao máximo de falas guardadas: aqui pode faltar um trecho …]",
+      });
     const who = names.get(l.who.id) ?? "someone";
     const last = merged.at(-1);
     if (last && last.who === who) last.text = `${last.text} ${l.text}`;
     else merged.push({ who, text: l.text });
   }
-  let transcript = merged.map((l) => `**${l.who}:** ${l.text}`).join("\n");
-  if (transcript.length > 24_000) transcript = `…\n${transcript.slice(-24_000)}`;
   const ask = boss
     ? `@${boss.handle} a reunião de voz terminou. Mande o resumo: o que falamos, o que foi decidido, os próximos passos daqui pra frente com responsável e prazo, e o que ficou em aberto.`
     : "Notas da reunião de voz.";
-  return [ask, "", `**Reunião de voz** · ${minutes} min · ${[...people, ...bots].join(", ")}`, "", transcript].join(
-    "\n",
-  );
+  const when = stamp(room.startedAt);
+  return transcriptMessage(deps, {
+    orgId: room.orgId,
+    userId: author,
+    channelId: room.channelId,
+    ask,
+    header: `**Reunião de voz** · ${minutes} min · ${[...people, ...bots].join(", ")}`,
+    turns: merged.map((l) => (l.who === null ? l.text : `**${l.who}:** ${l.text}`)),
+    readerAgentId: boss ? lead : null,
+    title: `Transcrição da reunião de voz · ${when.title}`,
+    fileName: `transcricao-reuniao-${when.file}`,
+  });
 }
 
 // ─── A call with one agent ───────────────────────────────────────────────────
@@ -1811,14 +1893,14 @@ type LiveServerEvent = {
 };
 
 /**
- * The agent behind its voice (ADR doug-0006, as the Nordus Live call): when GPT-Live delegates, what the person said
+ * The agent behind its voice (ADR doug-0006, live voice call): when GPT-Live delegates, what the person said
  * since the last ask becomes their message in the agent's conversation, marked as said on a call (`meta.via`), so the
  * agent works on it like any other, with its tools, and the chat shows it. Its answer goes back to the voice to be
  * told. All of it on the server's sideband: the app only carries the audio.
  */
 function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, send: (event: object) => void) {
   let heard = "";
-  // The whole call, turn by turn, for its summary.
+  // The whole call, turn by turn, for its summary: nothing of it is dropped (a session lasts an hour at most).
   const said: CallLine[] = [];
   const add = (who: CallLine["who"], delta: string) => {
     const last = said.at(-1);
@@ -1843,7 +1925,7 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     }
     if (!deps.postMessage) return;
     const since = new Date(Date.now() - 1000);
-    const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, ask, {
+    const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
     });
@@ -1854,7 +1936,7 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
       type: "session.commentary.append",
       delegation_id: delegationId,
       content: answer
-        ? speakable(answer).slice(0, 1800)
+        ? spokenDelegationReply(answer)
         : "This is taking longer. It will be in our chat as soon as it's done.",
     });
   };
@@ -1914,20 +1996,26 @@ export async function postCallSummary(
   if (!agent) return;
   const person = await personName(deps, brain.userId);
   const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
-  let transcript = lines.map((l) => `**${l.who === "agent" ? agent.name : person}:** ${l.text}`).join("\n");
-  if (transcript.length > 24_000) transcript = `…\n${transcript.slice(-24_000)}`;
-  const body = [
-    `@${agent.handle} a ligação terminou. Mande o resumo: o que falamos, o que decidimos e os próximos passos daqui pra frente (com responsável e prazo quando houver).`,
-    "",
-    `**Ligação** · ${minutes} min · ${person}, ${agent.name}`,
-    "",
-    transcript,
-  ].join("\n");
-  await deps.postMessage(brain.userId, brain.orgId, brain.channelId, body, {
-    via: "call",
-    liveSessionId: sessionId,
-    callSummary: true,
+  const when = stamp(new Date(startedAt));
+  const notes = await transcriptMessage(deps, {
+    orgId: brain.orgId,
+    userId: brain.userId,
+    channelId: brain.channelId,
+    ask: `@${agent.handle} a ligação terminou. Mande o resumo: o que falamos, o que decidimos e os próximos passos daqui pra frente (com responsável e prazo quando houver).`,
+    header: `**Ligação** · ${minutes} min · ${person}, ${agent.name}`,
+    turns: lines.map((l) => `**${l.who === "agent" ? agent.name : person}:** ${l.text}`),
+    readerAgentId: brain.agentId,
+    title: `Transcrição da ligação com ${agent.name} · ${when.title}`,
+    fileName: `transcricao-ligacao-${when.file}`,
   });
+  await deps.postMessage(
+    brain.userId,
+    brain.orgId,
+    brain.channelId,
+    notes.body,
+    { via: "call", liveSessionId: sessionId, callSummary: true },
+    notes.attachments,
+  );
 }
 
 /**
@@ -1940,7 +2028,7 @@ export async function agentAnswer(
   messageId: string,
   since: Date,
   waiting: () => void,
-): Promise<string | null> {
+): Promise<AgentReplyMessage[] | null> {
   const started = Date.now();
   let lastCount = 0;
   let quietSince = Date.now();
@@ -1962,10 +2050,10 @@ export async function agentAnswer(
         ),
       )
       .orderBy(asc(messages.createdAt))
-      .limit(10);
-    const said = rows.map((r) => readableBody(r.body, r.meta)).filter((t) => t.trim());
+      .limit(30);
+    const said = rows.filter(isAnswerMessage);
     if (said.length && said.length === lastCount) {
-      if (Date.now() - quietSince > 3000) return said.join("\n\n");
+      if (Date.now() - quietSince > 3000) return said;
     } else {
       lastCount = said.length;
       quietSince = Date.now();
@@ -1976,23 +2064,6 @@ export async function agentAnswer(
     }
   }
   return null;
-}
-
-/** An answer written for a screen, as something to say: no markdown, links or code read out. */
-export function speakable(text: string) {
-  return text
-    .replace(/```[\s\S]*?```/g, " (the code is in the chat) ")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, " (the link is in the chat) ")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*•]\s+/gm, "")
-    .replace(/\*\*|__|~~/g, "")
-    .replace(/\|/g, " ")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 // ─── The house voice's relay (docs/adr/doug-0036-house-voice.md) ─────────────

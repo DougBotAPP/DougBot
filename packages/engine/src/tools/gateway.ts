@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dou
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
+import { editedFields, editNote } from "../approval-drafts";
 import {
   COMMAND_RULE_TOOL,
   coveringRules,
@@ -37,6 +38,7 @@ import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "
 import { countToolCall } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
+import { diagnosisOf } from "../connectors/mcp-recovery";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
@@ -69,7 +71,7 @@ import { untrustedBlock } from "../untrusted";
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
-import { type BlockedTool, compactSchema, presentTools, resolveCall } from "./directory";
+import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import { repairInput } from "./repair-input";
@@ -97,7 +99,15 @@ import {
   NOT_IN_ALL,
   toolAccess,
 } from "./scopes";
-import type { AheadOutcome, AheadRequest, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./types";
+import type {
+  AheadOutcome,
+  AheadRequest,
+  ToolContext,
+  ToolDefinition,
+  ToolOutput,
+  ToolReload,
+  ToolSource,
+} from "./types";
 
 const { approvals, agents, agentConsultations, agentRuns, agentRunSteps, messages, routines } = schema;
 type AuditOutcome = schema.AuditOutcome;
@@ -570,6 +580,12 @@ export type InvokeResult =
  *    computer) is held once when the team already did it to the same target,
  *    and recorded for the team once it went out (ADR 0064, `team-actions.ts`).
  */
+/** The names a call may mean: its own, and the one a directory's `use_tool` carries. */
+const calledNames = (call: { name: string; input: Record<string, unknown> }) =>
+  [call.name, call.input.tool]
+    .filter((n): n is string => typeof n === "string")
+    .map((n) => n.trim().replace(HARNESS_PREFIX, ""));
+
 /** A tool's answer carries text from outside the org (ADR 0117): an external or reading tool that said something. */
 const readsOutsideText = (tool: ToolDefinition, output: ToolOutput) =>
   Boolean(tool.external || tool.readsOutside) && output.content.trim() !== "";
@@ -608,6 +624,22 @@ export function createToolGateway(deps: {
       }
     }
     return byName;
+  }
+
+  /** What every source that can says after reading again what may be missing for a call of `names`. */
+  async function reread(ctx: ToolContext, names: readonly string[]): Promise<ToolReload> {
+    const answers = await Promise.all(deps.sources.map((source) => source.reload?.(ctx, names)));
+    return {
+      reloaded: answers.some((a) => a?.reloaded),
+      problems: answers.flatMap((a) => a?.problems ?? []),
+    };
+  }
+
+  /** Every source's tools, `name` among them when a source that lost it could read it again. */
+  async function allToolsWith(ctx: ToolContext, name: string) {
+    const all = await allTools(ctx);
+    if (all.has(name) || !(await reread(ctx, [name])).reloaded) return all;
+    return allTools(ctx);
   }
 
   /**
@@ -744,6 +776,9 @@ export function createToolGateway(deps: {
       return tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content) } : capped;
     } catch (error) {
       const message = pgSafeText(error instanceof Error ? error.message : String(error));
+      // Our own reading of a failed connector call opens the message; only the rest is the server's.
+      const lead = pgSafeText(diagnosisOf(error));
+      const said = lead && message.startsWith(lead) ? message.slice(lead.length).trimStart() : message;
       // Our own tool breaking in a way nobody foresaw is the app's fault, not the agent's nor an outside service's.
       const hint =
         deps.faultHint && !tool.external && !tool.connectionId && isUnexpectedError(error) ? deps.faultHint : "";
@@ -756,7 +791,9 @@ export function createToolGateway(deps: {
         errorNumber(error, "status", 100, 599);
       // An MCP server's error text is its own words too.
       return {
-        content: `Tool failed: ${tool.external ? wrapExternal(tool.name, message) : message}${hint && `\n${hint}`}`,
+        content: `Tool failed: ${lead && said !== message ? `${lead}\n` : ""}${
+          tool.external ? wrapExternal(tool.name, said) : said
+        }${hint && `\n${hint}`}`,
         isError: true,
         data: {
           code: "tool.failed",
@@ -782,7 +819,7 @@ export function createToolGateway(deps: {
   ): Promise<AheadOutcome> {
     const no = (message: string): AheadOutcome => ({ ok: false, message });
     if (authority?.kind !== "person") return no("Only a person's request can have an action approved ahead.");
-    const tool = (await allTools(ctx)).get(request.tool.trim());
+    const tool = (await allToolsWith(ctx, request.tool.trim())).get(request.tool.trim());
     if (!tool)
       return no(`No tool named "${request.tool}": use its exact name (a big connector's find_tools gives it).`);
     const input = takeWhy(tool.inputSchema, request.input).input;
@@ -1101,7 +1138,18 @@ export function createToolGateway(deps: {
           .from(routines)
           .where(and(eq(routines.id, approval.routineId), eq(routines.orgId, ctx.orgId)))
       : [];
-    return `Approved ahead: «${approval.title}» goes out by itself ${describeWhen(approval.runAt, routine?.timezone ?? "UTC")}, without asking again. Tell the person it's set, with that day and time in their words. To change its content or time, call schedule_action again with replaces set to ${approval.id}.`;
+    const note = `Approved ahead: «${approval.title}» goes out by itself ${describeWhen(approval.runAt, routine?.timezone ?? "UTC")}, without asking again. Tell the person it's set, with that day and time in their words. To change its content or time, call schedule_action again with replaces set to ${approval.id}.`;
+    const changed = await editedFields(ctx.db, approval);
+    if (changed.length === 0) return note;
+    return `${editNote(approval, changed)}\nAt its time, run it with run_approved_action and id ${approval.id}: calling the tool with your own text asks again.\n\n${note}`;
+  }
+
+  /** `runApproved`, with what the agent must know when its approver edited the message first: what really went out. */
+  async function runAsApproved(ctx: ToolContext, approval: Approval, toolUseId: string): Promise<ToolOutput> {
+    const output = await runApproved(ctx, approval, toolUseId);
+    if (approval.status !== "approved") return output;
+    const changed = await editedFields(ctx.db, approval);
+    return changed.length > 0 ? { ...output, content: `${editNote(approval, changed)}\n\n${output.content}` } : output;
   }
 
   /**
@@ -1117,7 +1165,8 @@ export function createToolGateway(deps: {
       connectionId: approval.connectionId,
       params: approval.params,
     });
-    const tool = (await allTools(ctx)).get(approval.tool);
+    // A connector that couldn't be listed a moment ago must not lose an action a person approved.
+    const tool = (await allToolsWith(ctx, approval.tool)).get(approval.tool);
     // Why the approved action can't run any more; null = it may.
     const refusal = async (): Promise<string | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
@@ -1231,7 +1280,8 @@ export function createToolGateway(deps: {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
       const requested = { ...raw, input: pgSafeJson(raw.input) };
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call.
-      const [all, authority] = await Promise.all([allTools(ctx), authorityOf(ctx)]);
+      const [listed, authority] = await Promise.all([allTools(ctx), authorityOf(ctx)]);
+      let all = listed;
       const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
       // below (steps, policy, scope, schema, checks, approval) is that tool's; `find_tools` runs as is. Any tool goes
@@ -1247,7 +1297,13 @@ export function createToolGateway(deps: {
       }
       let directoryTool: ToolDefinition | undefined;
       let unknownInDirectory: string | null = null;
-      if (!all.has(call.name)) {
+      /** What the call names, through a directory too; nothing of the sources by that name is `unknownInDirectory`. */
+      const sought = call;
+      const resolveNamed = async () => {
+        call = sought;
+        directoryTool = undefined;
+        unknownInDirectory = null;
+        if (all.has(call.name)) return;
         const usable = await grantedFor(ctx, authority, all);
         const blocked = async () => {
           const [tools, connectors] = await Promise.all([
@@ -1271,12 +1327,30 @@ export function createToolGateway(deps: {
           call = resolved.call;
           directoryTool = resolved.find;
         }
+      };
+      await resolveNamed();
+      // A tool of a connector whose listing came back empty or failed: listed again now, and the call goes on.
+      let missing = "";
+      if (unknownInDirectory) {
+        const again = await reread(ctx, calledNames(sought));
+        if (again.reloaded) {
+          all = await allTools(ctx);
+          await resolveNamed();
+        }
+        if (unknownInDirectory && again.problems.length > 0) {
+          // Only of a connection the agent holds something of.
+          const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
+          missing = again.problems
+            .filter((p) => holdsConnection(keys, p.connectionId))
+            .map((p) => `\n${p.message}`)
+            .join("");
+        }
       }
-      const viaDirectory = call !== requested;
       const step = { id: ctx.runId, orgId: ctx.orgId };
       // A mission task's call through the bridge has no run (ADR 0032): nothing to record steps on.
       const record: typeof addRunStep = (db, run, kind, data) =>
         ctx.runId ? addRunStep(db, run, kind, data) : Promise.resolve();
+      const viaDirectory = call !== requested;
       let tool = unknownInDirectory ? undefined : (all.get(call.name) ?? directoryTool);
       const alias = tool && !tool.connectionId ? INPUT_ALIASES.get(tool.name) : undefined;
       if (alias) call = { ...call, input: alias(call.input) };
@@ -1375,7 +1449,8 @@ export function createToolGateway(deps: {
       if (unknownInDirectory || !tool || (tool.ownerUserId && tool.ownerUserId !== (await ownerOnlyPerson(ctx)))) {
         const lost = await personalLostNote(ctx, call.name);
         if (lost) return finish({ content: lost, isError: true, data: { code: "tool.personal_lost" } });
-        return finish({ content: unknownInDirectory ?? `Unknown tool ${call.name}`, isError: true, data: unknown });
+        const content = `${unknownInDirectory ?? `Unknown tool ${call.name}`}${missing}`;
+        return finish({ content, isError: true, data: unknown });
       }
       // Put right before anything reads it: every check below sees what will really run.
       const { why: saidWhy, ...bare } = call.input;
@@ -1677,7 +1752,7 @@ export function createToolGateway(deps: {
 
       // Its tool_result step, audit and team action are the approved action's own (`runApproved`).
       if (ahead) {
-        const output = withRepo(await runApproved(ctx, ahead, call.toolUseId));
+        const output = withRepo(await runAsApproved(ctx, ahead, call.toolUseId));
         const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, ahead.id));
         return { type: "result", output, ...(ran ? { ran } : {}) };
       }
@@ -1836,7 +1911,7 @@ export function createToolGateway(deps: {
     async executeApproved(ctx: ToolContext, approval: Approval): Promise<ToolOutput> {
       const runAt = approval.runAt;
       if (approval.status === "approved" && runAt) return { content: await aheadNote(ctx, { ...approval, runAt }) };
-      return runApproved(ctx, approval, approval.toolUseId);
+      return runAsApproved(ctx, approval, approval.toolUseId);
     },
   };
 

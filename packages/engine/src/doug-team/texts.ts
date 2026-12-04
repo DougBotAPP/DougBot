@@ -19,8 +19,17 @@ const listeners = new Set<() => void>();
 /** The texts the server has, or null when it was given none. */
 export const dougTeamTexts = () => current;
 
-/** Whether the Doug team can be made here: its texts were given. */
-export const dougTeamTextsLoaded = () => current !== null && Object.keys(current.agents).length > 0;
+/**
+ * Whether the Doug team can be made here: its texts were given, the right hand's among them (`doug`, the template the
+ * team is led by). A bundle may lack others: those agents and skills are left out, the rest is offered.
+ */
+export const dougTeamTextsLoaded = () => dougAgentHere("doug");
+
+/** Whether a template's instructions are among the texts. */
+export const dougAgentHere = (handle: string) => Boolean(current?.agents[handle]?.trim());
+
+/** Whether a house skill's text is among the texts. */
+export const dougSkillHere = (slug: string) => Boolean(current?.skills[slug]?.trim());
 
 /** Sets the texts (at boot, or a test's preload); null takes them away. */
 export function setDougTeamTexts(texts: DougTeamTexts | null) {

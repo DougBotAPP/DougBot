@@ -46,7 +46,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     [server],
   );
 
-  useEffect(() => bindFocusToAppState(), []);
+  useEffect(() => bindFocusToAppState(scope.queryClient), [scope]);
   // The last lists and chats saved on this phone show at once; everything revalidates as usual. A save turns every
   // list into one string on the thread that also moves the screens: while the app is in use, at most every
   // `SNAPSHOT_EVERY_MS` at a quiet moment; in full as the app leaves the screen (iOS's app switcher passes through

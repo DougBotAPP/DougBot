@@ -60,7 +60,7 @@ export function AgentePerfil() {
         {
           key: "a",
           icon: "checkc",
-          title: "Lâmina 20 do Investor Pool",
+          title: "Lâmina 20 da Coleção Verão",
           sub: t("mobile.agentLite.doneAt", { time: "15:10" }),
           onPress: noop,
         },
@@ -115,8 +115,8 @@ export function TimeAgora() {
           sub: [t("mobile.teamNow.working", { count: 3 }), t("mobile.teamNow.asking", { count: 1 })].join(" · "),
         }}
         rows={[
-          row(ROSA, "design", "Lâmina 21 do Investor Pool", "começou há 10 min", { progress: 0.6 }),
-          row(SONY, "vendas", "Proposta da Five Rings", t("mobile.teamNow.waitsYou"), { waiting: true, mode: "think" }),
+          row(ROSA, "design", "Lâmina 21 da Coleção Verão", "começou há 10 min", { progress: 0.6 }),
+          row(SONY, "vendas", "Proposta da Vento Sul", t("mobile.teamNow.waitsYou"), { waiting: true, mode: "think" }),
           row(MARK, "anúncios", "Relatório da semana", "começou há 25 min", { progress: 0.85 }),
           row(CHESS, "contratos", "Conferindo 2 contratos", "começou há 12 min", { progress: 0.3 }),
           row(KIARA, "atendimento", t("mobile.teamNow.stoppedF"), "volta amanhã às 8h", { mode: "sleep" }),

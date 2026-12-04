@@ -3,6 +3,7 @@ import {
   type InfiniteData,
   mutationOptions,
   notifyManager,
+  type Query,
   type QueryCache,
   type QueryCacheNotifyEvent,
   type QueryClient,
@@ -16,6 +17,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { moveInGroups } from "../lib/agent-groups";
+import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
@@ -88,6 +90,7 @@ import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
+import { CHAT_KEPT_MS } from "./snapshot";
 import type {
   Actor,
   AdminAsk,
@@ -112,6 +115,7 @@ import type {
   AppNotification,
   Approval,
   ApprovalCoverInput,
+  ApprovalDraftEdits,
   ApprovalsLevel,
   Artifact,
   ArtifactContent,
@@ -1279,7 +1283,12 @@ export function useTeamCard(orgId: string, where: { channelId: string; messageId
   const qc = useQueryClient();
   const settle = ({ card }: { card: TeamProposalCard }) => {
     cacheTeamCard(qc, orgId, where, card);
-    for (const key of [keys.agents(orgId), keys.channels(orgId), keys.routines(orgId)])
+    for (const key of [
+      keys.agents(orgId),
+      keys.channels(orgId),
+      keys.routines(orgId),
+      ["org", orgId, "team-templates"],
+    ])
       void qc.invalidateQueries({ queryKey: key });
   };
   const { messageId } = where;
@@ -1362,6 +1371,8 @@ export function useApplyTeamTemplate(orgId: string) {
           qc.prefetchQuery({ ...routinesQuery(api, orgId), staleTime: 0 }),
           qc.prefetchQuery({ ...channelsQuery(api, orgId), staleTime: 0 }),
         ]);
+      // The gallery reads this workspace: the @names now taken, and whether it has the Doug team.
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "team-templates"] });
       await qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
   });
@@ -1755,8 +1766,8 @@ export const THREAD_PAGE = 200;
  * The latest page of a conversation. Cached per channel and fresh for 30 s
  * (real-time events keep it current, and what they missed before the
  * channel's subscription was confirmed is added then), so switching back is
- * instant; then it revalidates in the background. Kept 30 min after leaving
- * it, so going back later still shows it at once. A read (a reconnect's
+ * instant; then it revalidates in the background. Kept for days after leaving
+ * it (`CHATS_KEPT` of them), so going back later still shows it at once. A read (a reconnect's
  * included) keeps my messages still sending or waiting for the connection.
  */
 export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) =>
@@ -1764,16 +1775,34 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
       const start = client.getQueryData<Message[]>(queryKey);
-      return withLocalCopies(
-        await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE }),
-        client.getQueryData<Message[]>(queryKey),
-        outbox.has,
-        start,
-      );
+      const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE });
+      letOldChatsGo(client);
+      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
     },
     staleTime: 30_000,
-    gcTime: 30 * 60_000,
+    gcTime: CHAT_KEPT_MS,
+    retryDelay: 300,
   });
+
+/**
+ * Conversations kept in memory. `CHAT_KEPT_MS` alone would keep every one a person passed by; half an hour, the limit
+ * before this one, emptied them all while the phone had the app asleep, so each opened with nothing to show.
+ */
+export const CHATS_KEPT = 30;
+
+/** Lets go of the lists least recently read past `CHATS_KEPT`, never one on screen or with a message still sending. */
+function letOldChatsGo(qc: QueryClient) {
+  const lists = qc
+    .getQueryCache()
+    .findAll({
+      predicate: (q) => q.queryKey[2] === "channel" && q.queryKey[4] === "messages" && q.queryKey.length === 5,
+    })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+  for (const q of lists.slice(CHATS_KEPT)) {
+    const idle = q.getObserversCount() === 0 && q.state.fetchStatus === "idle";
+    if (idle && !(q.state.data as Message[] | undefined)?.some((m) => m.local)) qc.getQueryCache().remove(q);
+  }
+}
 
 export const useMessages = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
@@ -2015,8 +2044,9 @@ const isMessageList = (key: readonly unknown[]) => key[4] === "messages" || key[
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
  * never sent to us) and adds what they lack, taking nothing away: a message heard live while this read was on
- * its way stays. A read already on its way lands first, so it can't put an older list back over what this one
- * adds. Returns what it read.
+ * its way stays. A list's first read lands before; a list already shown waits for nothing (a read lost on a dead
+ * connection held the new messages back until its deadline), and a read of it that lands later keeps what this one
+ * added (`withLocalCopies`). Returns what it read.
  */
 export async function catchUpChannel(
   api: ApiClient,
@@ -2025,7 +2055,8 @@ export async function catchUpChannel(
   channelId: string,
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
+  const first = (q: Query) => isMessageList(q.queryKey) && q.state.data === undefined;
+  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching", predicate: first }, { cancelRefetch: false });
   const reads = qc
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
@@ -2585,7 +2616,14 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
  */
 function keepOwnRights(previous: Approval | undefined, approval: Approval): Approval {
   if (!previous) return approval;
-  if (approval.status === "pending") return { ...approval, canDecide: previous.canDecide };
+  // A waiting request's call never changes: what we may edit of it stays too.
+  if (approval.status === "pending") {
+    return {
+      ...approval,
+      canDecide: previous.canDecide,
+      editableDraft: approval.editableDraft ?? previous.editableDraft,
+    };
+  }
   if (approval.status === "approved" && approval.runAt && !approval.executedAt) {
     return { ...approval, canCancel: approval.canCancel || previous.canCancel };
   }
@@ -2606,7 +2644,10 @@ export function useApprovalsDeciding(orgId: string, ids: readonly string[]) {
   return deciding > 0;
 }
 
-/** `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. */
+/**
+ * `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. An approval goes with what was
+ * edited of its message (`edits`, else what `approvalDrafts` keeps for it).
+ */
 export function useDecideApproval(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
@@ -2618,17 +2659,23 @@ export function useDecideApproval(orgId: string) {
       decision,
       reason,
       always,
+      edits,
     }: {
       id: string;
       decision: "approve" | "refuse";
       reason?: string;
       always?: boolean;
-    }) =>
-      decision === "approve"
-        ? api.approvals.approve(orgId, id, reason, always, via)
-        : api.approvals.refuse(orgId, id, reason, via),
+      edits?: ApprovalDraftEdits;
+    }) => {
+      if (decision === "refuse") return api.approvals.refuse(orgId, id, reason, via);
+      const changes = edits ?? pendingDraftEdits(id);
+      return changes
+        ? api.approvals.approve(orgId, id, reason, always, via, changes)
+        : api.approvals.approve(orgId, id, reason, always, via);
+    },
     onSuccess: (approval, { decision, always }) => {
       playSound(decision === "approve" ? "approved" : "error");
+      approvalDrafts.discard(approval.id);
       cacheApproval(qc, orgId, approval);
       void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
@@ -2662,11 +2709,37 @@ export function useDecideApprovals(orgId: string) {
   const via = useCardVia();
   return useMutation({
     mutationKey: decidingKey(orgId),
-    mutationFn: (input: { ids: string[]; decision: "approve" | "refuse"; reason?: string; only?: "routine" }) =>
-      api.approvals.decideMany(orgId, via ? { ...input, via } : input),
+    mutationFn: async (input: { ids: string[]; decision: "approve" | "refuse"; reason?: string; only?: "routine" }) => {
+      const batch = (ids: string[]) =>
+        ids.length
+          ? api.approvals.decideMany(orgId, via ? { ...input, ids, via } : { ...input, ids })
+          : Promise.resolve({ approvals: [] as Approval[], skipped: [] as string[] });
+      const edited = input.decision === "approve" ? input.ids.filter((id) => pendingDraftEdits(id)) : [];
+      if (edited.length === 0) return batch(input.ids);
+      const rest = input.ids.filter((id) => !edited.includes(id));
+      // A batch carries no edits. The routine's one tap never decides a message the person changed: it stays waiting.
+      if (input.only) {
+        const out = await batch(rest);
+        return { approvals: out.approvals, skipped: [...out.skipped, ...edited] };
+      }
+      // Each edited one is approved on its own, in the card's order, and the rest only once every one of them went.
+      const done: Approval[] = [];
+      for (const id of edited) {
+        const approval = await api.approvals.approve(orgId, id, input.reason, false, via, pendingDraftEdits(id));
+        approvalDrafts.discard(id);
+        cacheApproval(qc, orgId, approval);
+        done.push(approval);
+      }
+      const out = await batch(rest);
+      return { approvals: [...done, ...out.approvals], skipped: out.skipped };
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: keys.approvals(orgId) }),
     onSuccess: (result, { decision }) => {
       playSound(decision === "approve" ? "approved" : "error");
-      for (const approval of result.approvals) cacheApproval(qc, orgId, approval);
+      for (const approval of result.approvals) {
+        approvalDrafts.discard(approval.id);
+        cacheApproval(qc, orgId, approval);
+      }
       void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
     },

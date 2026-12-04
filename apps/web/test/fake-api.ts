@@ -1875,8 +1875,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       savePhoneLine: async (_orgId, input) => ({
         state: "ok",
-        fromNumber: "+19788980563",
-        mine: { url: input.url, fromNumber: "+19788980563", hint: input.token.slice(-4) },
+        fromNumber: "+15555550199",
+        mine: { url: input.url, fromNumber: "+15555550199", hint: input.token.slice(-4) },
         editable: true,
         engine: "gpt-live",
         engines: ["gpt-live"],
@@ -4061,8 +4061,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!a) throw new ApiError(404, "not_found", "Approval not found");
         return structuredClone(a);
       },
-      approve: async (orgId, approvalId, reason, always, via) => {
+      approve: async (orgId, approvalId, reason, always, via, edits) => {
         if (via) log("via", via);
+        if (edits) log("approvals.edits", approvalId, edits);
         if (!always) return decide(orgId, approvalId, "approved", reason);
         const a = state.approvals.find((x) => x.id === approvalId);
         const kind = a?.approveAlways;

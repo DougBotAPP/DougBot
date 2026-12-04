@@ -47,6 +47,8 @@ export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds
         "fallback",
         "planStandIn",
         "modelSwap",
+        "lackedModel",
+        "modelStandIn",
       ])
         delete t[key];
       t.outage = {

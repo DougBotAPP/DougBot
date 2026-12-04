@@ -209,6 +209,14 @@ describe("GET /install", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.text()).toBe(readFileSync(join(import.meta.dir, "../../../docker-compose.yml"), "utf8"));
   });
+
+  test("serves deploy/update/doug-update.sh so owners can set up updates without repository access", async () => {
+    const res = await app().request("/install/doug-update.sh");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toStartWith("text/x-shellscript");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toBe(readFileSync(join(import.meta.dir, "../../../deploy/update/doug-update.sh"), "utf8"));
+  });
 });
 
 describe("GET /install/setup.js", () => {
