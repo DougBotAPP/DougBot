@@ -37,6 +37,9 @@ const message = (id: string, over: Partial<Message>): Message =>
 
 async function open() {
   const state = seedState();
+  // The default: the steps folded, so long work gets its card.
+  const org = state.me?.organizations[0];
+  if (org) org.showActivity = false;
   state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
   state.messages.push(
     message("hid", { meta: { hiddenInstructions: SITES } }),
@@ -58,6 +61,7 @@ describe("the line about pages that hid instructions", () => {
     const row = await open();
     const line = row("hid").querySelector(".hidden-line");
     for (const site of SITES) expect(line?.textContent).toContain(site);
+    expect(row("card").querySelector(".reply-card")).not.toBeNull();
     expect(row("card").querySelector(".hidden-line")?.textContent).toContain("exemplo.com");
     expect(row("card").querySelector(".reply-card .hidden-line")).toBeNull();
     expect(row("clean").querySelector(".hidden-line")).toBeNull();
