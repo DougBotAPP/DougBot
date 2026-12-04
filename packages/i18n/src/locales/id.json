@@ -23319,8 +23319,9 @@
       }
     },
     "empty": {
-      "clients": "Belum ada klien di portal",
-      "clientsText": "Klien akan muncul di sini begitu portal punya satu.",
+      "clients": "Belum ada klien atau proyek",
+      "clientsText": "Buat yang pertama di Baru.",
+      "clientsViewer": "Yang pertama dibuat oleh orang yang boleh memberi pekerjaan kepada agen.",
       "column": "Tidak ada apa-apa di sini",
       "posted": "Belum ada yang diposting",
       "noDate": "Tanpa tanggal"

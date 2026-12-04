@@ -24513,8 +24513,9 @@
       }
     },
     "empty": {
-      "clients": "Aún no hay clientes en el portal",
-      "clientsText": "Un cliente aparece aquí en cuanto el portal tenga uno.",
+      "clients": "Aún no hay clientes ni proyectos",
+      "clientsText": "Crea el primero en Nuevo.",
+      "clientsViewer": "El primero lo crea quien puede dar trabajo a los agentes.",
       "column": "Nada por aquí",
       "posted": "Aún no se publicó nada",
       "noDate": "Sin fecha"

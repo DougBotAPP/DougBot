@@ -23901,8 +23901,9 @@
       }
     },
     "empty": {
-      "clients": "Noch keine Kunden im Portal",
-      "clientsText": "Ein Kunde erscheint hier, sobald das Portal einen hat.",
+      "clients": "Noch kein Kunde oder Projekt",
+      "clientsText": "Lege den ersten Eintrag unter Neu an.",
+      "clientsViewer": "Den ersten legt an, wer den Agenten Arbeit geben darf.",
       "column": "Nichts hier",
       "posted": "Noch nichts gepostet",
       "noDate": "Kein Datum"

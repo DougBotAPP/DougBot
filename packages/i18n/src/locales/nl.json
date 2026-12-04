@@ -24085,8 +24085,9 @@
       }
     },
     "empty": {
-      "clients": "Nog geen klanten in het portaal",
-      "clientsText": "Een klant staat hier zodra het portaal er een heeft.",
+      "clients": "Nog geen klant of project",
+      "clientsText": "Maak de eerste via Nieuw.",
+      "clientsViewer": "De eerste wordt gemaakt door wie agents werk mag geven.",
       "column": "Niets hier",
       "posted": "Nog niets geplaatst",
       "noDate": "Geen datum"
