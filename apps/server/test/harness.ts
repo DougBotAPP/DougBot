@@ -42,6 +42,7 @@ import {
   type FakeScheduleAnswers,
   type FetchAppDocument,
   type McpConnect,
+  type MeetingHubDeps,
   type ResolveHost,
   type ToolSource,
 } from "@dougbot/engine";
@@ -146,6 +147,8 @@ export async function createTestServer(
     signedBlobs?: boolean;
     /** Fake speech providers (ADR 0100), for an engine set through `env`. */
     speechFetch?: typeof fetch;
+    /** The Meetings hub's connected calendars (docs/adr/doug-0127-meetings-hub.md); absent = the connections'. */
+    meetingCalendarClients?: MeetingHubDeps["calendarClients"];
     /** AI apps (ADR 0119): a fake fetch of apps' metadata documents (CIMD); absent = none answers. */
     appsFetchDocument?: FetchAppDocument;
     /** The WhatsApp gateway (`createFakeWhatsAppGateway`); absent = none, as without `WHATSAPP_GATEWAY_URL`. */
@@ -240,6 +243,7 @@ export async function createTestServer(
     s3Fetch: options.s3Fetch,
     storageHost: options.storageHost,
     speechFetch: options.speechFetch,
+    meetingCalendarClients: options.meetingCalendarClients,
     resolveHost: options.resolveHost,
     github: options.github,
     judge: createFakeJudge(options.judge),
@@ -311,6 +315,7 @@ export async function createTestServer(
         liveVoice: engine.liveVoice,
         phone: engine.phone,
         meetings: engine.meetings,
+        meetingsHub: engine.meetingsHub,
         ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },
     },

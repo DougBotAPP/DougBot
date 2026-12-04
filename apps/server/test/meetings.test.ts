@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeMeetingBridge } from "@dougbot/adapters";
 import { actionCardOf } from "@dougbot/client/lib/action-cards";
-import { pollDueMeetingSessions } from "@dougbot/engine";
+import { type ExternalCalendarClient, pollDueMeetingSessions } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let activeServer: TestServer | null = null;
@@ -196,5 +196,127 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect(crossRead.status).toBe(404);
     const anonRead = await browser(t)(`/api/app/organizations/${orgId}/meetings/${joinedBody.session.id}`);
     expect(anonRead.status).toBe(401);
+  });
+
+  test("Meetings hub routes (doug-0127): agenda, schedule, reschedule, auto-join, rules, cancel, library, isolation", async () => {
+    const start = new Date(Date.now() + 6 * 3_600_000);
+    const fakeGoogle: ExternalCalendarClient = {
+      provider: "google_calendar",
+      accountLabel: "owner@example.com",
+      list: async () => [
+        {
+          id: "g-1",
+          title: "Cliente via Google",
+          description: "Passcode: Sigilo42",
+          start,
+          end: new Date(start.getTime() + 3_600_000),
+          attendees: [{ email: "cliente@outside.io", name: "Cliente" }],
+          isPrivate: false,
+          linkTexts: ["https://teams.live.com/meet/9392232431496?p=Sigilo42"],
+        },
+      ],
+    };
+    const t = await createTestServer({ meetingCalendarClients: async () => [fakeGoogle] });
+    activeServer = t;
+    const owner = browser(t);
+    await signUp(owner, "owner@example.com");
+    const { orgId } = await seedOrg(owner);
+    const base = `/api/app/organizations/${orgId}/meetings`;
+
+    const upcomingRes = await owner(`${base}/upcoming`);
+    expect(upcomingRes.status).toBe(200);
+    const upcoming = (await upcomingRes.json()) as {
+      meetings: { id: string; title: string; platform: string; description: string; autoJoin: { reason: string } }[];
+      connections: { provider: string; connected: boolean }[];
+      rules: { autoJoinMode: string };
+      bridgeAvailable: boolean;
+    };
+    expect(upcoming.connections.map((c) => [c.provider, c.connected])).toEqual([
+      ["internal", true],
+      ["google_calendar", true],
+      ["microsoft_teams", false],
+    ]);
+    expect(upcoming.meetings.map((m) => m.title)).toEqual(["Cliente via Google"]);
+    expect(upcoming.meetings[0]?.platform).toBe("microsoft_teams");
+    expect(JSON.stringify(upcoming)).not.toContain("Sigilo42");
+    expect(upcoming.rules.autoJoinMode).toBe("manual");
+    expect(upcoming.bridgeAvailable).toBe(false);
+
+    const scheduled = await owner(`${base}/schedule`, {
+      json: {
+        title: "Planejamento",
+        startAt: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+        durationMinutes: 30,
+        attendees: ["parceiro@outside.io"],
+        calendar: "internal",
+        meetingUrl: "https://meet.google.com/abc-defg-hij",
+      },
+    });
+    expect(scheduled.status).toBe(200);
+    const made = (await scheduled.json()) as { id: string; provider: string; platform: string };
+    expect(made).toMatchObject({ provider: "internal", platform: "google_meet" });
+
+    const badSchedule = await owner(`${base}/schedule`, {
+      json: { title: "X", startAt: new Date().toISOString(), calendar: "internal", meetingUrl: "https://zoom.us/j/1" },
+    });
+    expect(badSchedule.status).toBe(400);
+
+    const moved = await owner(`${base}/upcoming/${made.id}`, {
+      method: "PATCH",
+      json: { title: "Planejamento Q1", durationMinutes: 60 },
+    });
+    expect(moved.status).toBe(200);
+    const movedBody = (await moved.json()) as { title: string; startAt: string; endAt: string };
+    expect(movedBody.title).toBe("Planejamento Q1");
+    expect(new Date(movedBody.endAt).getTime() - new Date(movedBody.startAt).getTime()).toBe(3_600_000);
+
+    const always = await owner(`${base}/upcoming/${made.id}/auto-join`, {
+      method: "PUT",
+      json: { override: "always" },
+    });
+    expect(always.status).toBe(200);
+    expect(((await always.json()) as { autoJoin: { willAutoJoin: boolean } }).autoJoin.willAutoJoin).toBe(true);
+
+    const rules = await owner(`${base}/hub-rules`, {
+      method: "PUT",
+      json: { autoJoinMode: "auto_external", leadMinutes: 5 },
+    });
+    expect(rules.status).toBe(200);
+    expect(await (await owner(`${base}/hub-rules`)).json()).toMatchObject({
+      autoJoinMode: "auto_external",
+      leadMinutes: 5,
+      skipPrivate: true,
+    });
+    const badRules = await owner(`${base}/hub-rules`, { method: "PUT", json: { autoJoinMode: "sometimes" } });
+    expect(badRules.status).toBe(400);
+
+    const synced = await owner(`${base}/upcoming/sync`, { json: {} });
+    expect(synced.status).toBe(200);
+    const syncedBody = (await synced.json()) as { meetings: { title: string; autoJoin: { reason: string } }[] };
+    expect(syncedBody.meetings.map((m) => m.title)).toEqual(["Cliente via Google", "Planejamento Q1"]);
+    expect(syncedBody.meetings[0]?.autoJoin.reason).toBe("external");
+
+    // Without a bridge, joining says so.
+    const join = await owner(`${base}/upcoming/${made.id}/join`, { json: {} });
+    expect(join.status).toBe(400);
+
+    const library = await owner(`${base}/library?q=nada`);
+    expect(library.status).toBe(200);
+    expect(await library.json()).toEqual({ sessions: [], totals: { meetings: 0, minutes: 0 } });
+
+    // Someone outside the workspace reads nothing; a member can't touch the owner's meeting.
+    const otherOrg = "/api/app/organizations/00000000-0000-4000-8000-000000000099/meetings";
+    expect((await owner(`${otherOrg}/upcoming`)).status).toBe(403);
+    expect((await owner(`${otherOrg}/upcoming/${made.id}`, { method: "DELETE" })).status).toBe(403);
+    expect((await browser(t)(`${base}/upcoming`)).status).toBe(401);
+    const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+    const memberCancel = await member(`${base}/upcoming/${made.id}`, { method: "DELETE" });
+    expect(memberCancel.status).toBe(404);
+    expect(((await (await member(`${base}/upcoming`)).json()) as { meetings: unknown[] }).meetings).toHaveLength(1);
+
+    const canceled = await owner(`${base}/upcoming/${made.id}`, { method: "DELETE" });
+    expect(canceled.status).toBe(200);
+    expect(await canceled.json()).toEqual({ id: made.id, canceled: true });
+    expect((await owner(`${base}/upcoming/${made.id}`, { method: "DELETE" })).status).toBe(404);
   });
 });

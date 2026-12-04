@@ -711,6 +711,28 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       get: (orgId, sessionId, limit) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
       leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
+      upcoming: (orgId, options) =>
+        request(`${org(orgId)}/meetings/upcoming${options?.days ? `?days=${options.days}` : ""}`),
+      syncUpcoming: (orgId, options) =>
+        request(`${org(orgId)}/meetings/upcoming/sync`, { json: options?.days ? { days: options.days } : {} }),
+      schedule: (orgId, input) => request(`${org(orgId)}/meetings/schedule`, { json: input }),
+      updateUpcoming: (orgId, eventId, patch) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "PATCH", json: patch }),
+      cancelUpcoming: (orgId, eventId) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "DELETE" }),
+      setAutoJoin: (orgId, eventId, override) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/auto-join`, { method: "PUT", json: { override } }),
+      joinUpcoming: (orgId, eventId) => request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/join`, { json: {} }),
+      hubRules: (orgId) => request(`${org(orgId)}/meetings/hub-rules`),
+      updateHubRules: (orgId, patch) => request(`${org(orgId)}/meetings/hub-rules`, { method: "PUT", json: patch }),
+      library: (orgId, options) => {
+        const qs = new URLSearchParams();
+        if (options?.q) qs.set("q", options.q);
+        if (options?.platform) qs.set("platform", options.platform);
+        if (options?.limit) qs.set("limit", String(options.limit));
+        const suffix = qs.toString() ? `?${qs}` : "";
+        return request(`${org(orgId)}/meetings/library${suffix}`);
+      },
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),

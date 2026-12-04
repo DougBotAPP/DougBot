@@ -600,6 +600,105 @@ export interface MeetingJoinInput {
   threadId?: string;
 }
 
+/** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). */
+export type MeetingCalendarProvider = "internal" | "google_calendar" | "microsoft_teams";
+export type MeetingAutoJoinMode = "manual" | "ask_before" | "auto_external" | "auto_all";
+export type MeetingAutoJoinOverride = "inherit" | "always" | "never";
+
+export interface MeetingAttendeeItem {
+  email: string;
+  name: string | null;
+  responseStatus?: string;
+}
+
+export interface UpcomingMeetingItem {
+  id: string;
+  provider: MeetingCalendarProvider;
+  title: string;
+  description: string;
+  startAt: string;
+  endAt: string;
+  platform: "google_meet" | "microsoft_teams" | null;
+  meetingUrlLabel: string | null;
+  hasMeetingUrl: boolean;
+  attendees: MeetingAttendeeItem[];
+  isPrivate: boolean;
+  autoJoinOverride: MeetingAutoJoinOverride;
+  autoJoin: { decision: "join" | "ask" | "skip"; reason: string; willAutoJoin: boolean };
+  linkedSession: { id: string; status: string; urlLabel: string } | null;
+  canEdit: boolean;
+  syncedAt: string;
+}
+
+export interface MeetingCalendarConnectionItem {
+  provider: MeetingCalendarProvider;
+  connected: boolean;
+  syncable: boolean;
+  canSchedule: boolean;
+  accountLabel: string | null;
+  personal: boolean | null;
+}
+
+export interface MeetingHubRules {
+  autoJoinMode: MeetingAutoJoinMode;
+  skipPrivate: boolean;
+  skipOneOnOne: boolean;
+  leadMinutes: number;
+  defaultChannelId: string | null;
+}
+
+export interface UpcomingMeetingsList {
+  meetings: UpcomingMeetingItem[];
+  connections: MeetingCalendarConnectionItem[];
+  rules: MeetingHubRules;
+  bridgeAvailable: boolean;
+  syncedAt: string | null;
+  syncErrors: { provider: MeetingCalendarProvider; message: string }[];
+}
+
+export interface ScheduleMeetingInput {
+  title: string;
+  description?: string;
+  startAt: string;
+  endAt?: string;
+  durationMinutes?: number;
+  attendees?: string[];
+  calendar: "internal" | "google_calendar";
+  createMeet?: boolean;
+  meetingUrl?: string | null;
+}
+
+export interface ScheduledMeetingPatch {
+  title?: string;
+  description?: string;
+  startAt?: string;
+  endAt?: string;
+  durationMinutes?: number;
+  attendees?: string[];
+}
+
+export interface MeetingLibraryItem {
+  id: string;
+  title: string;
+  platform: "google_meet" | "microsoft_teams";
+  urlLabel: string;
+  status: string;
+  failureReason: string | null;
+  channelId: string;
+  transcriptArtifactId: string | null;
+  durationSeconds: number;
+  participants: MeetingParticipantItem[];
+  segmentCount: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+}
+
+export interface MeetingLibrary {
+  sessions: MeetingLibraryItem[];
+  totals: { meetings: number; minutes: number };
+}
+
 export interface ApiClient {
   system: {
     health(): Promise<Health>;
@@ -2922,6 +3021,20 @@ export interface ApiClient {
     join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
+    upcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
+    syncUpcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
+    schedule?(orgId: string, input: ScheduleMeetingInput): Promise<UpcomingMeetingItem>;
+    updateUpcoming?(orgId: string, eventId: string, patch: ScheduledMeetingPatch): Promise<UpcomingMeetingItem>;
+    cancelUpcoming?(orgId: string, eventId: string): Promise<{ id: string; canceled: true }>;
+    setAutoJoin?(orgId: string, eventId: string, override: MeetingAutoJoinOverride): Promise<UpcomingMeetingItem>;
+    joinUpcoming?(orgId: string, eventId: string): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    hubRules?(orgId: string): Promise<MeetingHubRules>;
+    updateHubRules?(orgId: string, patch: Partial<MeetingHubRules>): Promise<MeetingHubRules>;
+    library?(
+      orgId: string,
+      options?: { q?: string; platform?: "google_meet" | "microsoft_teams"; limit?: number },
+    ): Promise<MeetingLibrary>;
   };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
