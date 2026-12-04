@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   callerIdEligibility,
   clearHouseLineCache,
+  clientCloseCode,
   createBlobStoreResolver,
   createChannel,
   createPhoneToolSource,
@@ -11,6 +12,7 @@ import {
   handlePhoneCallEvent,
   handlePhoneCallReport,
   handlePhoneVerifyReport,
+  issuePhoneRelayTicket,
   myPhoneProfile,
   openDm,
   openPersonAgentDm,
@@ -256,9 +258,11 @@ describe("the Doug's phone_call", () => {
 });
 
 /** A fake credits wallet: a price per minute, a balance, and the charges it took. */
-function wallet(balance: number, perMinute = 100) {
+function wallet(balance: number, perMinute = 100, mode: "direct" | "relay" = "direct") {
   const charges: { orgId: string; idempotencyKey: string; engine?: string; seconds: number }[] = [];
+  const usage: { orgId: string; idempotencyKey: string; service: string; costNanoUsd: number }[] = [];
   const media = {
+    mode,
     catalog: async () => ({ models: [], packs: [], calls: { qwen: { creditsPerMinute: perMinute } } }),
     balance: async () => ({ balance }),
     chargeCall: async (orgId: string, input: { idempotencyKey: string; engine?: string; seconds: number }) => {
@@ -267,8 +271,19 @@ function wallet(balance: number, perMinute = 100) {
       balance -= credits;
       return { credits, unpaid: 0, balance, repeated: false };
     },
+    chargeUsage: async (orgId: string, input: { idempotencyKey: string; service: string; costNanoUsd: number }) => {
+      usage.push({
+        orgId,
+        idempotencyKey: input.idempotencyKey,
+        service: input.service,
+        costNanoUsd: input.costNanoUsd,
+      });
+      const credits = Math.floor((input.costNanoUsd / 1e9) * 1000 * 1.15);
+      balance -= credits;
+      return { credits, unpaid: 0, balance, repeated: false };
+    },
   } as unknown as ZimMedia;
-  return { media, charges };
+  return { media, charges, usage };
 }
 
 describe("the house voice (Qwen), paid in credits", () => {
@@ -506,7 +521,7 @@ describe("plug-and-play built-in house line & tool live card", () => {
     f = await setup({ rightHand: true });
     const mock = richService();
     const d: PhoneDeps = {
-      ...deps(mock.fetch),
+      ...deps(mock.fetch, wallet(10_000).media),
       houseLine: { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN },
     };
 
@@ -751,7 +766,7 @@ describe("verified outbound caller ID and Brazil (+55) fallback", () => {
     f = await setup({ rightHand: true });
     const mock = richService();
     const d: PhoneDeps = {
-      ...deps(mock.fetch),
+      ...deps(mock.fetch, wallet(10_000).media),
       houseLine: { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN },
     };
 
@@ -806,5 +821,173 @@ describe("verified outbound caller ID and Brazil (+55) fallback", () => {
     } finally {
       await unsub();
     }
+  });
+});
+
+describe("review fixes (docs/adr/doug-0035-phone-calls.md)", () => {
+  /** A calling service whose final report lands while it answers an end or a takeover. */
+  function racingService(onControl: () => Promise<void>) {
+    const inner = richService();
+    const fetch: typeof globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/call/CA-LIVE-1/end" || path === "/call/CA-LIVE-1/takeover") await onControl();
+      return inner.fetch(url, init);
+    }) as typeof globalThis.fetch;
+    return { ...inner, fetch };
+  }
+
+  test("a final report that lands during end or takeover keeps the call ended", async () => {
+    f = await setup({ rightHand: true });
+    let report: () => Promise<void> = async () => {};
+    const mock = racingService(() => report());
+    const d = deps(mock.fetch);
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+
+    const placed = await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550199", about: "A" });
+    const reportUrl = String(mock.requests.find((r) => r.path === "/call")?.body?.report ?? "");
+    const reportOnce = async () => {
+      report = async () => {};
+      await handlePhoneCallReport(d, placed.call.id, reportUrl.split("/").at(-1) as string, {
+        status: "ended",
+        seconds: 30,
+        lines: [{ who: "person", text: "Tchau" }],
+      });
+    };
+    report = reportOnce;
+    expect(await endPhoneCall(d, f.owner.id, f.org.id, placed.call.id)).toMatchObject({ status: "ended" });
+    const [ended] = await f.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    expect(ended?.status).toBe("ended");
+    expect(ended?.endedAt).not.toBeNull();
+
+    const second = await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550198", about: "B" });
+    const secondReport = String(mock.requests.filter((r) => r.path === "/call")[1]?.body?.report ?? "");
+    report = async () => {
+      report = async () => {};
+      await handlePhoneCallReport(d, second.call.id, secondReport.split("/").at(-1) as string, {
+        status: "ended",
+        seconds: 12,
+        lines: [{ who: "person", text: "Oi" }],
+      });
+    };
+    await expect(takeOverPhoneCall(d, f.owner.id, f.org.id, second.call.id)).rejects.toMatchObject({
+      code: "phone.call_ended",
+    });
+    const [after] = await f.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, second.call.id));
+    expect(after).toMatchObject({ status: "ended", takenOverBy: null });
+  });
+
+  test("the server's own line: GPT-Live needs a payer, always has a time limit, and is charged once", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const house = { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN };
+    const ask = (d: PhoneDeps) =>
+      requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550199", about: "Confirmar" });
+    const dialed = () => mock.requests.filter((r) => r.path === "/call");
+
+    await expect(ask({ ...deps(mock.fetch), houseLine: house })).rejects.toMatchObject({ code: "phone.no_wallet" });
+    await expect(
+      ask({ ...deps(mock.fetch, wallet(100_000, 100, "relay").media), houseLine: house }),
+    ).rejects.toMatchObject({ code: "phone.no_wallet" });
+    await expect(ask({ ...deps(mock.fetch, wallet(50).media), houseLine: house })).rejects.toMatchObject({
+      code: "phone.no_credits",
+    });
+    expect(dialed()).toHaveLength(0);
+
+    // 134 credits a minute at the default price (US$ 0.116 × 1,000 × 1.15, rounded up).
+    const rich = wallet(1340);
+    const d: PhoneDeps = { ...deps(mock.fetch, rich.media), houseLine: house };
+    const placed = await ask(d);
+    const sent = dialed()[0]?.body as { engine: string; maxSeconds: number; report: string };
+    expect(sent).toMatchObject({ engine: "gpt-live", maxSeconds: 600 });
+    const secret = sent.report.split("/").at(-1) as string;
+    const report = { status: "ended", seconds: 60, lines: [{ who: "person", text: "Ok" }] };
+    expect(await handlePhoneCallReport(d, placed.call.id, secret, report)).toBe(true);
+    expect(await handlePhoneCallReport(d, placed.call.id, secret, report)).toBe(false);
+    expect(rich.usage).toEqual([
+      {
+        orgId: f.org.id,
+        idempotencyKey: `phone-call:${placed.call.id}`,
+        service: "gpt-live",
+        costNanoUsd: 116_000_000,
+      },
+    ]);
+    const [row] = await f.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, placed.call.id));
+    expect(row?.credits).toBe(133);
+
+    // An owner's own line with GPT-Live is the owner's service to pay: no wallet asked, no time limit sent.
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await ask({ ...deps(mock.fetch), houseLine: house });
+    expect(dialed()[1]?.body?.maxSeconds).toBeUndefined();
+  });
+
+  test("checking a number again keeps the verified one until the new check succeeds", async () => {
+    f = await setup({ rightHand: true });
+    const mock = richService();
+    const d: PhoneDeps = {
+      ...deps(mock.fetch, wallet(10_000).media),
+      houseLine: { url: mock.HOUSE_URL, token: mock.HOUSE_TOKEN },
+    };
+    const hookOf = (i: number) =>
+      String(mock.requests.filter((r) => r.path === "/caller-id/verify")[i]?.body?.report ?? "")
+        .split("/")
+        .at(-1) as string;
+
+    await startPhoneCallerIdVerification(d, f.owner.id, f.org.id, "+14155550101");
+    expect(await handlePhoneVerifyReport(d, f.owner.id, hookOf(0), { status: "verified" })).toBe(true);
+
+    // A new check is pending: the verified number still serves, the pending one is only pending.
+    await startPhoneCallerIdVerification(d, f.owner.id, f.org.id, "+14155550102");
+    expect(await myPhoneProfile(d, f.owner.id, f.org.id)).toMatchObject({
+      number: "+14155550101",
+      verified: true,
+      pending: { number: "+14155550102" },
+    });
+    await requestPhoneCall(d, f.owner.id, f.org.id, { target: "other", to: "+14155550199", about: "Durante" });
+    expect(mock.requests.filter((r) => r.path === "/call")[0]?.body?.from).toBe("+14155550101");
+
+    // It fails: the verified number stays.
+    expect(await handlePhoneVerifyReport(d, f.owner.id, hookOf(1), { status: "failed" })).toBe(true);
+    expect(await myPhoneProfile(d, f.owner.id, f.org.id)).toEqual({
+      number: "+14155550101",
+      verified: true,
+      useAsCallerId: true,
+      pending: null,
+    });
+
+    // Another one succeeds: it replaces the verified number.
+    await startPhoneCallerIdVerification(d, f.owner.id, f.org.id, "+14155550103");
+    expect(await handlePhoneVerifyReport(d, f.owner.id, hookOf(2), { status: "verified" })).toBe(true);
+    expect(await myPhoneProfile(d, f.owner.id, f.org.id)).toMatchObject({ number: "+14155550103", verified: true });
+  });
+
+  test("the person's socket closes with a code it may send, whatever the service's closed with", () => {
+    expect(clientCloseCode(undefined)).toBe(1000);
+    expect(clientCloseCode(1000)).toBe(1000);
+    expect(clientCloseCode(4001)).toBe(4001);
+    expect(clientCloseCode(3000)).toBe(3000);
+    for (const reserved of [1005, 1006, 1015, 1001, 2999, 5000]) expect(clientCloseCode(reserved)).toBe(1011);
+
+    const ticket = issuePhoneRelayTicket({
+      callId: "call-1",
+      orgId: "org-1",
+      userId: "user-1",
+      upstreamUrl: "wss://ligar.example.com/stream",
+      upstreamToken: "tok",
+      sampleRate: 24000,
+    }).ticket;
+    const closes: (number | undefined)[] = [];
+    let upstreamClose: ((code?: number, reason?: string) => void) | null = null;
+    openPhoneRelay(
+      ticket,
+      { text: () => {}, binary: () => {}, close: (code) => closes.push(code) },
+      {
+        openSocket: (_url, _token, cb) => {
+          upstreamClose = cb.close;
+          return { send: () => {}, close: () => {} };
+        },
+      },
+    );
+    (upstreamClose as unknown as (code?: number, reason?: string) => void)(1006, "");
+    expect(closes).toEqual([1011]);
   });
 });

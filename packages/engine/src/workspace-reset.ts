@@ -283,6 +283,9 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  // The Meetings hub's rules and synced agenda (docs/adr/doug-0127-meetings-hub.md): read again from the calendars.
+  "meeting_calendar_rules",
+  "meeting_scheduled_events",
   "meeting_segments",
   "meeting_sessions",
   "phone_calls",
@@ -475,7 +478,8 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
         await tx.execute(sql`delete from ${sql.identifier(table)} where org_id = ${orgId}::uuid`);
       }
     }
-    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
+    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it. The
+    // rest of the settings stay, the Doug Wallet services switched off (`wallet_off`, doug-0135 §9) among them.
     await tx
       .update(schema.organizationSettings)
       .set({

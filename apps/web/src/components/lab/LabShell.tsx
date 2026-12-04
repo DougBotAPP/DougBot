@@ -1107,6 +1107,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
+    // Reuniões (docs/adr/doug-0127-meetings-hub.md): the agenda and transcripts of the calls, beside the calendar.
+    ...page("calendar", "/org/$orgId/meetings", "video", "Reuniões").map((p) => ({ ...p, id: "meetings" })),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),

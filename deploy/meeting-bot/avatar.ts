@@ -1,13 +1,28 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+/** Where the official DougBot icon PNG may be: `MEETING_LOGO_PNG`, beside this file, or the web app's in a checkout. */
+export function dougBotLogoPngCandidates(): string[] {
+  return [
+    process.env.MEETING_LOGO_PNG ?? "",
+    join(import.meta.dir, "assets", "dougbot-logo.png"),
+    join(import.meta.dir, "..", "..", "apps", "web", "public", "icon-512.png"),
+  ].filter(Boolean);
+}
+
+/** The first official logo PNG that exists, or null. */
+export function findDougBotLogoPng(candidates: readonly string[] = dougBotLogoPngCandidates()): string | null {
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
 /**
  * Generates a static 1 FPS Y4M (640x360) virtual camera asset displaying the official
- * DougBot mark on a dark stage (`#0a0a0a` ground, `#9cfa05` squircle, `#0a0a0a` Doug silhouette
- * with white eyes) for `--use-file-for-fake-video-capture` (docs/adr/doug-0126-meeting-bot.md).
+ * DougBot mark on a dark stage for `--use-file-for-fake-video-capture` (docs/adr/doug-0126-meeting-bot.md).
  *
- * Uses pure PPM rasterization + `ffmpeg` so it works on minimal Debian containers without
- * external font or SVG rasterizer dependencies (~10-20 MB/h at 1 FPS static keyframe).
+ * The official app icon PNG (`assets/dougbot-logo.png`, the same file as `apps/web/public/icon-512.png`) is
+ * composited by `ffmpeg` onto a `#0a0a0a` 640x360 frame with rounded corners (docs/adr/doug-0127-meetings-hub.md).
+ * When the PNG is missing, or `ffmpeg` can't read it, a procedural PPM badge (`#9cfa05` squircle, `#0a0a0a` Doug
+ * silhouette with white eyes) is drawn instead, so minimal containers still get a camera (~10-20 MB/h at 1 FPS).
  */
 
 const WIDTH = 640;
@@ -88,35 +103,64 @@ export function renderDougBotCameraPpm(): Uint8Array {
   return out;
 }
 
-/** Ensures a 1 FPS static `.y4m` virtual camera file exists at `targetPath`. Returns null if `ffmpeg` is absent. */
-export async function ensureDougBotLogoY4m(targetPath: string): Promise<string | null> {
+async function ffmpeg(args: string[]): Promise<boolean> {
+  try {
+    const proc = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", ...args], { stdout: "ignore", stderr: "pipe" });
+    return (await proc.exited) === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The logo is scaled to this square, its corners rounded by this radius, centered slightly above the middle. */
+const LOGO_SIZE = 176;
+const LOGO_RADIUS = 40;
+
+/** `ffmpeg` arguments compositing the logo PNG onto the dark 640x360 stage as one 1 FPS Y4M frame. */
+export function logoCompositeArgs(logoPng: string, targetPath: string): string[] {
+  const corner = `if(gt(hypot(max(abs(X-W/2)-(W/2-${LOGO_RADIUS}),0),max(abs(Y-H/2)-(H/2-${LOGO_RADIUS}),0)),${LOGO_RADIUS}),0,255)`;
+  return [
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=0x0a0a0a:s=${WIDTH}x${HEIGHT}:r=1`,
+    "-i",
+    logoPng,
+    "-filter_complex",
+    `[1:v]scale=${LOGO_SIZE}:${LOGO_SIZE},format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='${corner}'[logo];[0:v][logo]overlay=(W-w)/2:(H-h)/2-12:format=auto,format=yuv420p`,
+    "-frames:v",
+    "1",
+    "-r",
+    "1",
+    "-f",
+    "yuv4mpegpipe",
+    targetPath,
+  ];
+}
+
+/**
+ * Ensures a 1 FPS static `.y4m` virtual camera file exists at `targetPath`: the official logo PNG when there is one,
+ * else the procedural badge. Returns null if `ffmpeg` is absent.
+ */
+export async function ensureDougBotLogoY4m(
+  targetPath: string,
+  options: { logoPng?: string | null } = {},
+): Promise<string | null> {
   if (existsSync(targetPath)) return targetPath;
   mkdirSync(dirname(targetPath), { recursive: true });
+
+  const logoPng = options.logoPng === undefined ? findDougBotLogoPng() : options.logoPng;
+  if (
+    logoPng &&
+    existsSync(logoPng) &&
+    (await ffmpeg(logoCompositeArgs(logoPng, targetPath))) &&
+    existsSync(targetPath)
+  ) {
+    return targetPath;
+  }
+
   const ppmPath = join(dirname(targetPath), "dougbot-logo.ppm");
   writeFileSync(ppmPath, renderDougBotCameraPpm());
-
-  try {
-    const proc = Bun.spawn(
-      [
-        "ffmpeg",
-        "-y",
-        "-loglevel",
-        "error",
-        "-i",
-        ppmPath,
-        "-vf",
-        "format=yuv420p",
-        "-r",
-        "1",
-        "-f",
-        "yuv4mpegpipe",
-        targetPath,
-      ],
-      { stdout: "ignore", stderr: "pipe" },
-    );
-    const code = await proc.exited;
-    return code === 0 && existsSync(targetPath) ? targetPath : null;
-  } catch {
-    return null;
-  }
+  const ok = await ffmpeg(["-i", ppmPath, "-vf", "format=yuv420p", "-r", "1", "-f", "yuv4mpegpipe", targetPath]);
+  return ok && existsSync(targetPath) ? targetPath : null;
 }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { BlobStoreResolver, KeyWrapper, PubSub, ZimMedia } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { recordAudit } from "./audit";
 import { runPerson } from "./authority";
@@ -18,6 +18,7 @@ import { bodyCode } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { creditsAt, WALLET_DEFAULT_PRICING } from "./wallet/charges";
 
 /**
  * Phone calls (docs/adr/doug-0035-phone-calls.md): an agent calls a person's phone, with a person's approval, and talks
@@ -367,6 +368,30 @@ async function houseCredits(deps: Pick<PhoneDeps, "media">, orgId: string) {
   }
 }
 
+/**
+ * What a minute of GPT-Live on the server's own line costs the server: the voice and the line to a Brazilian mobile,
+ * the dearest destination the ADR measured (US$ 0.05 + US$ 0.066, docs/adr/doug-0035-phone-calls.md).
+ */
+export const HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE = 116_000_000;
+
+/**
+ * The credits a minute of this call costs the workspace, and its balance; null when nobody can pay: no wallet, a wallet
+ * that didn't answer, or one reached through the relay, which never charges a metered service
+ * (docs/adr/doug-0135-doug-wallet.md §2). The house voice has its own price; GPT-Live on the server's line is a metered
+ * `gpt-live` charge at the wallet's usage price.
+ */
+async function callCredits(deps: Pick<PhoneDeps, "media">, orgId: string, engine: PhoneEngine) {
+  if (engine === "qwen") return houseCredits(deps, orgId);
+  if (!deps.media || deps.media.mode === "relay") return null;
+  try {
+    const [catalog, wallet] = await Promise.all([deps.media.catalog(), deps.media.balance(orgId)]);
+    const perMinute = Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, catalog.usage ?? WALLET_DEFAULT_PRICING));
+    return perMinute > 0 ? { perMinute, balance: wallet.balance } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Picks the voice of the workspace's calls (`configure`). The house voice needs the wallet. */
 export async function setPhoneEngine(deps: PhoneDeps, userId: string, orgId: string, engine: string) {
   const membership = await getMembership(deps.db, userId, orgId);
@@ -549,31 +574,28 @@ export async function startPhoneCallerIdVerification(
   const current = now(deps);
   const expiresAt = new Date(current.getTime() + ttlSec * 1000);
 
+  // A check under way lives only in the `verify*` columns: the number already verified on this line keeps serving as
+  // Caller ID until the new check succeeds, and a failed or abandoned one leaves it as it was. `verifyLineUrl` is the
+  // line of the verified number, and of the pending check while nothing is verified; a check on another line than the
+  // verified one replaces it, since the row holds one line and that verification doesn't serve this line anyway.
+  const [existing] = await deps.db
+    .select({ verifiedAt: schema.personPhones.verifiedAt, verifyLineUrl: schema.personPhones.verifyLineUrl })
+    .from(schema.personPhones)
+    .where(eq(schema.personPhones.userId, userId));
+  const keepsVerified = Boolean(existing?.verifiedAt && existing.verifyLineUrl === line.url);
+  const pending = {
+    verifyNumber: number,
+    verifyCode: code,
+    verifyHookHash: hash(secret),
+    verifyExpiresAt: expiresAt,
+    updatedAt: current,
+  };
   await deps.db
     .insert(schema.personPhones)
-    .values({
-      userId,
-      number,
-      verifiedAt: null,
-      verifyLineUrl: line.url,
-      useAsCallerId: true,
-      verifyNumber: number,
-      verifyCode: code,
-      verifyHookHash: hash(secret),
-      verifyExpiresAt: expiresAt,
-      updatedAt: current,
-    })
+    .values({ userId, number, verifiedAt: null, verifyLineUrl: line.url, useAsCallerId: true, ...pending })
     .onConflictDoUpdate({
       target: schema.personPhones.userId,
-      set: {
-        verifiedAt: null,
-        verifyLineUrl: line.url,
-        verifyNumber: number,
-        verifyCode: code,
-        verifyHookHash: hash(secret),
-        verifyExpiresAt: expiresAt,
-        updatedAt: current,
-      },
+      set: keepsVerified ? pending : { ...pending, verifiedAt: null, verifyLineUrl: line.url },
     });
 
   await recordAudit(deps.db, {
@@ -605,14 +627,12 @@ export async function handlePhoneVerifyReport(
     return false;
   }
 
+  // Success replaces the verified number; a failure clears only the pending check, keeping what was verified before.
   const verified = payload.status === "verified";
-  const nextNumber = verified ? (row.verifyNumber ?? row.number) : row.number;
   const [updated] = await deps.db
     .update(schema.personPhones)
     .set({
-      number: nextNumber,
-      verifiedAt: verified ? current : null,
-      useAsCallerId: verified ? true : row.useAsCallerId,
+      ...(verified ? { number: row.verifyNumber ?? row.number, verifiedAt: current, useAsCallerId: true } : {}),
       verifyNumber: null,
       verifyCode: null,
       verifyHookHash: null,
@@ -620,7 +640,7 @@ export async function handlePhoneVerifyReport(
       updatedAt: current,
     })
     .where(and(eq(schema.personPhones.userId, userId), eq(schema.personPhones.verifyHookHash, row.verifyHookHash)))
-    .returning({ number: schema.personPhones.number });
+    .returning({ number: schema.personPhones.number, verifiedAt: schema.personPhones.verifiedAt });
   if (!updated) return false;
 
   if (deps.pubsub) {
@@ -629,7 +649,12 @@ export async function handlePhoneVerifyReport(
       .from(schema.organizationMembers)
       .where(eq(schema.organizationMembers.userId, userId));
     await Promise.all(
-      memberships.map((m) => publishPhoneCallerId(deps.pubsub, m.orgId, userId, { number: updated.number, verified })),
+      memberships.map((m) =>
+        publishPhoneCallerId(deps.pubsub, m.orgId, userId, {
+          number: updated.number,
+          verified: Boolean(updated.verifiedAt),
+        }),
+      ),
     );
   }
   return true;
@@ -670,10 +695,12 @@ export async function placePhoneCall(
       reason: "engine",
       message: `The phone line can't call with the voice chosen here (${engine}) now.`,
     };
-  // The house voice is paid in credits: the call goes out only with a minute of them, and lasts what they pay for.
+  // The house voice is paid in credits, and so is every call on the server's own line, whose GPT-Live runs on the
+  // server's key: the call goes out only with a minute of them, and lasts what they pay for. Only an owner's own line
+  // with GPT-Live is paid by that owner's service.
   let maxSeconds: number | null = null;
-  if (engine === "qwen") {
-    const credits = await houseCredits(deps, input.orgId);
+  if (engine === "qwen" || line.source === "house") {
+    const credits = await callCredits(deps, input.orgId, engine);
     if (!credits)
       return {
         ok: false,
@@ -685,7 +712,10 @@ export async function placePhoneCall(
       return {
         ok: false,
         reason: "no_credits",
-        message: `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`,
+        message:
+          engine === "qwen"
+            ? `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`
+            : `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to connect their own phone line in Settings › Voice.`,
       };
   }
 
@@ -1138,6 +1168,22 @@ async function requireCallControl(deps: PhoneDeps, userId: string, orgId: string
   return call;
 }
 
+const ACTIVE_STATUSES = ["calling", "live", "taken_over", "wrapping_up"] as const;
+
+/** The call's row while it is still going: no final report has ended it. */
+const stillActive = (callId: string) =>
+  and(
+    eq(schema.phoneCalls.id, callId),
+    isNull(schema.phoneCalls.endedAt),
+    inArray(schema.phoneCalls.status, [...ACTIVE_STATUSES]),
+  );
+
+/** The call as it is now, after a write that found it no longer active. */
+async function currentCall(deps: Pick<PhoneDeps, "db">, call: typeof schema.phoneCalls.$inferSelect) {
+  const [row] = await deps.db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, call.id));
+  return row ?? call;
+}
+
 /** Ends an active call cleanly via the calling service. */
 export async function endPhoneCall(
   deps: PhoneDeps,
@@ -1167,6 +1213,8 @@ export async function endPhoneCall(
     if (answer?.ended === true) immediateEnd = true;
   }
 
+  // The service's final report may land while its answer was on its way: an ended call stays ended, never wrapping up
+  // again (docs/adr/doug-0035-phone-calls.md, live events).
   const current = now(deps);
   const [updated] = await deps.db
     .update(schema.phoneCalls)
@@ -1174,10 +1222,10 @@ export async function endPhoneCall(
       status: immediateEnd ? "ended" : "wrapping_up",
       ...(immediateEnd ? { endedAt: current } : {}),
     })
-    .where(eq(schema.phoneCalls.id, call.id))
+    .where(stillActive(call.id))
     .returning();
-  const row = updated ?? call;
-  const view = toPhoneCallView(row, capabilities);
+  if (!updated) return toPhoneCallView(await currentCall(deps, call), capabilities);
+  const view = toPhoneCallView(updated, capabilities);
   await publishPhoneCall(deps.pubsub, call.channelId, view);
   await recordAudit(deps.db, {
     orgId,
@@ -1255,7 +1303,7 @@ export async function takeOverPhoneCall(
     throw new ValidationError(`Couldn't take over the call${why}`, "phone.failed");
   }
 
-  let relayTicket: { ticket: string; path: string; sampleRate: number } | null = null;
+  let relay: { upstreamUrl: string; upstreamToken: string; sampleRate: number } | null = null;
   if (mode === "relay") {
     const upstreamUrl = typeof answer?.wsUrl === "string" ? resolvePhoneRelayWsUrl(line.url, answer.wsUrl) : null;
     if (!upstreamUrl)
@@ -1265,23 +1313,20 @@ export async function takeOverPhoneCall(
         ? Math.round(answer.sampleRate)
         : sampleRate;
     const upstreamToken = typeof answer?.token === "string" && answer.token.trim() ? answer.token.trim() : line.token;
-    relayTicket = issuePhoneRelayTicket({
-      callId: call.id,
-      orgId,
-      userId,
-      upstreamUrl,
-      upstreamToken,
-      sampleRate: negotiatedRate,
-    });
+    relay = { upstreamUrl, upstreamToken, sampleRate: negotiatedRate };
   }
 
+  // The final report may have ended the call while the service answered: an ended call is never taken over again,
+  // and no relay ticket is issued for it.
   const current = now(deps);
   const [updated] = await deps.db
     .update(schema.phoneCalls)
     .set({ status: "taken_over", takenOverBy: userId, takenOverAt: current })
-    .where(eq(schema.phoneCalls.id, call.id))
+    .where(stillActive(call.id))
     .returning();
-  const view = toPhoneCallView(updated ?? call, line.capabilities);
+  if (!updated) throw new ConflictError("This call has already ended.", "phone.call_ended");
+  const relayTicket = relay ? issuePhoneRelayTicket({ callId: call.id, orgId, userId, ...relay }) : null;
+  const view = toPhoneCallView(updated, line.capabilities);
   await publishPhoneCall(deps.pubsub, call.channelId, view);
   await recordAudit(deps.db, {
     orgId,
@@ -1510,6 +1555,23 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
   if (call.engine === "qwen" && deps.media && seconds !== null && seconds > 0) {
     try {
       const charged = await deps.media.chargeCall(call.orgId, { idempotencyKey: call.id, engine: "qwen", seconds });
+      await deps.db
+        .update(schema.phoneCalls)
+        .set({ credits: charged.credits })
+        .where(eq(schema.phoneCalls.id, call.id));
+    } catch (error) {
+      deps.log?.warn("phone call not charged", { callId: call.id, error: String(error) });
+    }
+  }
+  // GPT-Live on the server's own line (no owner's line) runs on the server's key: a metered `gpt-live` charge, once.
+  if (call.engine === "gpt-live" && !call.lineUserId && deps.media && seconds !== null && seconds > 0) {
+    try {
+      const charged = await deps.media.chargeUsage(call.orgId, {
+        idempotencyKey: `phone-call:${call.id}`,
+        service: "gpt-live",
+        costNanoUsd: Math.round((seconds / 60) * HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE),
+        note: "phone call",
+      });
       await deps.db
         .update(schema.phoneCalls)
         .set({ credits: charged.credits })

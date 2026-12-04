@@ -31,13 +31,12 @@ async function session() {
   return mcpSessionOver(client);
 }
 
-test("a file sent as an embedded resource reaches the agent as its text; a binary one stays a placeholder", async () => {
+test("a file sent as an embedded resource reaches the agent as its text; a binary one comes as a file", async () => {
   const s = await session();
   const out = await s.callTool("get_file_contents", {});
   expect(out.isError).toBe(false);
-  expect(out.content).toBe(
-    "successfully downloaded text file (SHA: 34f0320)\n# Early access\n\nSign-up is open.\n[resource]",
-  );
+  expect(out.content).toBe("successfully downloaded text file (SHA: 34f0320)\n# Early access\n\nSign-up is open.");
+  expect(out.files).toEqual([{ name: "logo.png", contentType: "image/png", base64: "iVBORw0KGgo=" }]);
   await s.close();
 });
 

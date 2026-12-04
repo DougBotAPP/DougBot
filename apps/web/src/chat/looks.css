@@ -99,7 +99,7 @@
   max-width: var(--bubble-w);
   padding: 10px 16px;
   border-radius: 20px;
-  border-top-left-radius: 6px;
+  border-top-left-radius: 4px;
   background: var(--msg-bubble);
   transition: filter 0.12s;
 }
@@ -119,16 +119,11 @@
 .ac-msg[data-look="bubbles"] .ac-msg__text .md > :is(.code-card, .md__table):last-child {
   margin-bottom: 7px;
 }
-/* A turn reads as one: the corners its rows share square off, on the side they stand. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)[data-run="start"] .ac-msg__text {
-  border-bottom-left-radius: 6px;
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)[data-run="mid"] .ac-msg__text {
-  border-top-left-radius: 6px;
-  border-bottom-left-radius: 6px;
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)[data-run="end"] .ac-msg__text {
-  border-top-left-radius: 6px;
+/* Received bubbles keep the sharp top-left origin corner and rounded bottom-left across runs. */
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own):is([data-run="start"], [data-run="mid"], [data-run="end"])
+.ac-msg__text {
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 20px;
 }
 /* A mention of me: the bubble says it, there is no row behind it to tint. */
 .channel__messages .ac-msg--mentions-me[data-look="bubbles"] {

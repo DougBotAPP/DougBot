@@ -141,6 +141,17 @@ export const bunPhoneRelaySocket: PhoneRelaySocketFactory = (url, token, callbac
 };
 
 /**
+ * The code the person's socket closes with when the calling service's closes: 1000 and the application range
+ * (3000–4999) pass on; nothing said is 1000; anything else, the reserved codes a socket may not send (1005, 1006, 1015)
+ * among them, becomes 1011, since closing with one of those throws and would leave the person's socket open.
+ */
+export function clientCloseCode(code: number | undefined) {
+  if (!code || code === 1000) return 1000;
+  if (code >= 3000 && code <= 4999) return code;
+  return 1011;
+}
+
+/**
  * Consumes a takeover ticket and bridges the browser/app socket with the calling service's authenticated socket.
  * Returns null if the ticket is unknown or expired.
  */
@@ -190,7 +201,7 @@ export function openPhoneRelay(
       binary: (pcm) => {
         if (!closed) client.binary(pcm);
       },
-      close: (code, reason) => shutdown(true, code && code >= 1000 ? code : 1000, reason || "ended"),
+      close: (code, reason) => shutdown(true, clientCloseCode(code), reason || "ended"),
     });
   } catch {
     shutdown(true, 1011, "unavailable");

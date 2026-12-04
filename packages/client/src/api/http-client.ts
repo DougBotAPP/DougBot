@@ -38,6 +38,7 @@ import type {
   VideoReviewNote,
   VideoReviewSummary,
 } from "../video-reviews/types";
+import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
   WhatsAppAccount,
   WhatsAppBrain,
@@ -737,6 +738,49 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       get: (orgId, sessionId, limit) =>
         request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
       leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
+      upcoming: (orgId, options) =>
+        request(`${org(orgId)}/meetings/upcoming${options?.days ? `?days=${options.days}` : ""}`),
+      syncUpcoming: (orgId, options) =>
+        request(`${org(orgId)}/meetings/upcoming/sync`, { json: options?.days ? { days: options.days } : {} }),
+      schedule: (orgId, input) => request(`${org(orgId)}/meetings/schedule`, { json: input }),
+      updateUpcoming: (orgId, eventId, patch) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "PATCH", json: patch }),
+      cancelUpcoming: (orgId, eventId) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}`, { method: "DELETE" }),
+      setAutoJoin: (orgId, eventId, override) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/auto-join`, { method: "PUT", json: { override } }),
+      joinUpcoming: (orgId, eventId) => request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/join`, { json: {} }),
+      hubRules: (orgId) => request(`${org(orgId)}/meetings/hub-rules`),
+      updateHubRules: (orgId, patch) => request(`${org(orgId)}/meetings/hub-rules`, { method: "PUT", json: patch }),
+      library: (orgId, options) => {
+        const qs = new URLSearchParams();
+        if (options?.q) qs.set("q", options.q);
+        if (options?.platform) qs.set("platform", options.platform);
+        if (options?.limit) qs.set("limit", String(options.limit));
+        const suffix = qs.toString() ? `?${qs}` : "";
+        return request(`${org(orgId)}/meetings/library${suffix}`);
+      },
+      summarize: (orgId, sessionId, templateId) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/summary`, { json: templateId ? { templateId } : {} }),
+      sendToProject: (orgId, sessionId, itemId, options) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/action-items/${enc(itemId)}/send-to-project`, {
+          json: options?.projectId !== undefined ? { projectId: options.projectId } : {},
+        }),
+      followUp: (orgId, sessionId, input) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/follow-up`, { json: input }),
+      briefing: (orgId, eventId, options) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/briefing${options?.refresh ? "?refresh=true" : ""}`),
+      search: (orgId, options) => {
+        const qs = new URLSearchParams({ q: options.q });
+        if (options.platform) qs.set("platform", options.platform);
+        if (options.speaker) qs.set("speaker", options.speaker);
+        if (options.days) qs.set("days", String(options.days));
+        if (options.limit) qs.set("limit", String(options.limit));
+        return request(`${org(orgId)}/meetings/search?${qs}`);
+      },
+      ask: (orgId, input) => request(`${org(orgId)}/meetings/ask`, { json: input }),
+      insights: (orgId, options) =>
+        request(`${org(orgId)}/meetings/insights${options?.range ? `?range=${options.range}` : ""}`),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
@@ -2441,10 +2485,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ generation: MediaGenerationView; balance: number }>(`${org(orgId)}/media/generations`, {
           json: input,
         }),
-      topup: (orgId, pack) =>
-        request<{ topup: MediaTopup; checkoutUrl: string }>(`${org(orgId)}/media/topups`, { json: { pack } }),
+      topup: (orgId, pack, returnTo) =>
+        request<{ topup: MediaTopup; checkoutUrl: string }>(`${org(orgId)}/media/topups`, {
+          json: { pack, ...(returnTo ? { returnTo } : {}) },
+        }),
       topupStatus: (orgId, id) =>
         request<{ topup: MediaTopup; balance: number }>(`${org(orgId)}/media/topups/${enc(id)}`),
+    },
+    wallet: {
+      view: (orgId) => request<WalletView>(`${org(orgId)}/wallet`),
+      setService: (orgId, serviceId, on) =>
+        request<WalletView>(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
+      history: (orgId) => request<WalletHistory>(`${org(orgId)}/wallet/history`),
     },
     portal: {
       overview: (orgId) => request<PortalOverview>(`${org(orgId)}/portal`),

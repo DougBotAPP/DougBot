@@ -1,10 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fullMessagesOf } from "@dougbot/client/lib/chat-look";
 
 const src = (file: string) => readFileSync(join(import.meta.dir, "../../src", file), "utf8");
 
 describe("long messages on the phone", () => {
+  test("fullMessages defaults on so normal replies never cut behind Ver mais unless turned off", () => {
+    expect(fullMessagesOf(undefined)).toBe(true);
+    expect(fullMessagesOf({})).toBe(true);
+    expect(fullMessagesOf({ fullMessages: false })).toBe(false);
+    expect(fullMessagesOf({ fullMessages: true })).toBe(true);
+    expect(src("features/chat/ClippedMessage.tsx")).toContain(
+      "const fullMessages = fullMessagesOf(useOrg().org?.chatPrefs);",
+    );
+  });
+
   test("a tall message clips by the rule the web uses, and Ver mais opens it in place for good, kept by the screen", () => {
     const clip = src("features/chat/ClippedMessage.tsx");
     expect(clip).toContain('import { clippedHeight, LONG_MESSAGE } from "@dougbot/client/lib/message-length"');

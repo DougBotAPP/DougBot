@@ -423,9 +423,23 @@ const KNOWN = {
   "phone.verify_failed": "errors.phone.verifyFailed",
   "phone.takeover_unsupported": "errors.phone.takeoverUnsupported",
   "phone.call_ended": "errors.phone.callEnded",
+  "phone.failed": "errors.phone.failed",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",
+  // The Doug Wallet's service didn't answer (docs/adr/doug-0135-doug-wallet.md).
+  "wallet.unavailable": "errors.wallet.unavailable",
+  "wallet.unknown_service": "errors.wallet.unknownService",
+  // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): scheduling, calendars and the joining rule.
+  "meeting_hub.attendee_invalid": "errors.meetingHub.attendeeInvalid",
+  "meeting_hub.too_many_attendees": "errors.meetingHub.tooManyAttendees",
+  "meeting_hub.calendar_failed": "errors.meetingHub.calendarFailed",
+  "meeting_hub.calendar_read_only": "errors.meetingHub.calendarReadOnly",
+  "meeting_hub.calendar_not_connected": "errors.meetingHub.calendarNotConnected",
+  "meeting_hub.no_link": "errors.meetingHub.noLink",
+  "meeting_hub.rules_invalid": "errors.meetingHub.rulesInvalid",
+  "meeting_hub.time_invalid": "errors.meetingHub.timeInvalid",
+  "meeting_hub.title_required": "errors.meetingHub.titleRequired",
   // Deciding on a review whose conversation was archived meanwhile (docs/adr/doug-0007-video-review.md).
   "video_review.no_conversation": "errors.review.noConversation",
   // Refusals a person can meet in the CRM, CSV imports, boards, calls, measurements, mail and reviews: said in plain words.

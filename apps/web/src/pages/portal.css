@@ -2121,7 +2121,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     background: none;
     box-shadow: none;
   }
-  .plan-legend::-webkit-scrollbar {
+  section.plan-legend::-webkit-scrollbar {
     display: none;
   }
   .plan-legend__row,

@@ -396,6 +396,11 @@ export interface AuthConfig {
   approvalPortalEmbedded?: boolean;
   /** The server generates images and videos from a credit wallet (ADR doug-0011): the apps show Mídia. */
   zimMedia?: boolean;
+  /**
+   * How the server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's
+   * wallet relay) or null (no wallet). Absent from an older server.
+   */
+  wallet?: "direct" | "relay" | null;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**

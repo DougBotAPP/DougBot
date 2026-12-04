@@ -57,6 +57,7 @@ import type {
   VideoReviewSummary,
   VideoReviewVoiceInput,
 } from "../video-reviews/types";
+import type { WalletApi } from "../wallet/types";
 import type {
   WhatsAppAccount,
   WhatsAppAccountPatch,
@@ -581,7 +582,123 @@ export interface MeetingSessionItem {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
+  /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+  templateId?: MeetingSummaryTemplateId;
+  summaryJson?: MeetingStructuredSummary | null;
   recentSegments?: MeetingSegmentItem[];
+}
+
+/** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+export type MeetingSummaryTemplateId = "executive" | "sales" | "daily" | "one_on_one";
+
+export interface MeetingSummaryActionItem {
+  id: string;
+  title: string;
+  ownerHint: string | null;
+  dueHint: string | null;
+  quoteSeq: number | null;
+  issueId: string | null;
+  issueNumber: number | null;
+}
+
+export interface MeetingStructuredSummary {
+  templateId: MeetingSummaryTemplateId;
+  generatedAt: string;
+  overview: string;
+  highlights: { label: string; value: string }[];
+  decisions: { id: string; text: string; quoteSeq: number | null }[];
+  actionItems: MeetingSummaryActionItem[];
+  topics: string[];
+  talkShare: { speakerName: string; segmentCount: number; durationMs: number; sharePct: number }[];
+}
+
+export interface MeetingFollowUpDraft {
+  channel: "email" | "whatsapp";
+  subject: string | null;
+  body: string;
+}
+
+export interface MeetingBriefing {
+  generatedAt: string;
+  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
+  openActionItems: {
+    sessionId: string;
+    sessionTitle: string;
+    itemId: string;
+    title: string;
+    ownerHint: string | null;
+    dueHint: string | null;
+  }[];
+  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
+  attendeeCount: number;
+}
+
+/** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
+export type MeetingPlatformId = "google_meet" | "microsoft_teams";
+
+export interface MeetingHistoryHit {
+  sessionId: string;
+  sessionTitle: string;
+  platform: MeetingPlatformId;
+  endedAt: string | null;
+  seq: number;
+  startMs: number;
+  endMs: number;
+  speakerName: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface MeetingHistoryCitation {
+  index: number;
+  sessionId: string;
+  sessionTitle: string;
+  platform: MeetingPlatformId;
+  endedAt: string | null;
+  seq: number;
+  startMs: number;
+  speakerName: string;
+  excerpt: string;
+}
+
+export interface MeetingHistoryAnswer {
+  answer: string;
+  mode: "llm" | "extractive" | "empty";
+  citations: MeetingHistoryCitation[];
+}
+
+export type MeetingInsightRange = "7d" | "30d" | "90d";
+
+export interface MeetingsInsights {
+  range: MeetingInsightRange;
+  totals: {
+    sessionsCount: number;
+    totalMinutes: number;
+    meetCount: number;
+    teamsCount: number;
+    decisionsCount: number;
+    openActionItemsCount: number;
+  };
+  topTopics: { topic: string; count: number }[];
+  recentDecisions: {
+    sessionId: string;
+    sessionTitle: string;
+    endedAt: string | null;
+    id: string;
+    text: string;
+    quoteSeq: number | null;
+  }[];
+  openActionItems: {
+    sessionId: string;
+    sessionTitle: string;
+    endedAt: string | null;
+    itemId: string;
+    title: string;
+    ownerHint: string | null;
+    dueHint: string | null;
+    quoteSeq: number | null;
+  }[];
+  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
 }
 
 export interface MeetingSettingsInfo {
@@ -613,6 +730,105 @@ export interface MeetingJoinInput {
   title?: string;
   channelId?: string;
   threadId?: string;
+}
+
+/** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). */
+export type MeetingCalendarProvider = "internal" | "google_calendar" | "microsoft_teams";
+export type MeetingAutoJoinMode = "manual" | "ask_before" | "auto_external" | "auto_all";
+export type MeetingAutoJoinOverride = "inherit" | "always" | "never";
+
+export interface MeetingAttendeeItem {
+  email: string;
+  name: string | null;
+  responseStatus?: string;
+}
+
+export interface UpcomingMeetingItem {
+  id: string;
+  provider: MeetingCalendarProvider;
+  title: string;
+  description: string;
+  startAt: string;
+  endAt: string;
+  platform: "google_meet" | "microsoft_teams" | null;
+  meetingUrlLabel: string | null;
+  hasMeetingUrl: boolean;
+  attendees: MeetingAttendeeItem[];
+  isPrivate: boolean;
+  autoJoinOverride: MeetingAutoJoinOverride;
+  autoJoin: { decision: "join" | "ask" | "skip"; reason: string; willAutoJoin: boolean };
+  linkedSession: { id: string; status: string; urlLabel: string } | null;
+  canEdit: boolean;
+  syncedAt: string;
+}
+
+export interface MeetingCalendarConnectionItem {
+  provider: MeetingCalendarProvider;
+  connected: boolean;
+  syncable: boolean;
+  canSchedule: boolean;
+  accountLabel: string | null;
+  personal: boolean | null;
+}
+
+export interface MeetingHubRules {
+  autoJoinMode: MeetingAutoJoinMode;
+  skipPrivate: boolean;
+  skipOneOnOne: boolean;
+  leadMinutes: number;
+  defaultChannelId: string | null;
+}
+
+export interface UpcomingMeetingsList {
+  meetings: UpcomingMeetingItem[];
+  connections: MeetingCalendarConnectionItem[];
+  rules: MeetingHubRules;
+  bridgeAvailable: boolean;
+  syncedAt: string | null;
+  syncErrors: { provider: MeetingCalendarProvider; message: string }[];
+}
+
+export interface ScheduleMeetingInput {
+  title: string;
+  description?: string;
+  startAt: string;
+  endAt?: string;
+  durationMinutes?: number;
+  attendees?: string[];
+  calendar: "internal" | "google_calendar";
+  createMeet?: boolean;
+  meetingUrl?: string | null;
+}
+
+export interface ScheduledMeetingPatch {
+  title?: string;
+  description?: string;
+  startAt?: string;
+  endAt?: string;
+  durationMinutes?: number;
+  attendees?: string[];
+}
+
+export interface MeetingLibraryItem {
+  id: string;
+  title: string;
+  platform: "google_meet" | "microsoft_teams";
+  urlLabel: string;
+  status: string;
+  failureReason: string | null;
+  channelId: string;
+  transcriptArtifactId: string | null;
+  durationSeconds: number;
+  participants: MeetingParticipantItem[];
+  segmentCount: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+}
+
+export interface MeetingLibrary {
+  sessions: MeetingLibraryItem[];
+  totals: { meetings: number; minutes: number };
 }
 
 export interface ApiClient {
@@ -2084,6 +2300,11 @@ export interface ApiClient {
    * it (`AuthConfig.zimMedia`), 402 `media.no_credits`, 400 `media.refused` with the service's words.
    */
   media?: MediaApi;
+  /**
+   * Doug Wallet (docs/adr/doug-0135-doug-wallet.md §9): the balance, its services switched per workspace and its
+   * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
+   */
+  wallet?: WalletApi;
   portal?: {
     /** Every client with its counts per column, and how fresh the portal's side is. */
     overview(orgId: string): Promise<PortalOverview>;
@@ -2971,6 +3192,44 @@ export interface ApiClient {
     join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+    /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
+    upcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
+    syncUpcoming?(orgId: string, options?: { days?: number }): Promise<UpcomingMeetingsList>;
+    schedule?(orgId: string, input: ScheduleMeetingInput): Promise<UpcomingMeetingItem>;
+    updateUpcoming?(orgId: string, eventId: string, patch: ScheduledMeetingPatch): Promise<UpcomingMeetingItem>;
+    cancelUpcoming?(orgId: string, eventId: string): Promise<{ id: string; canceled: true }>;
+    setAutoJoin?(orgId: string, eventId: string, override: MeetingAutoJoinOverride): Promise<UpcomingMeetingItem>;
+    joinUpcoming?(orgId: string, eventId: string): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    hubRules?(orgId: string): Promise<MeetingHubRules>;
+    updateHubRules?(orgId: string, patch: Partial<MeetingHubRules>): Promise<MeetingHubRules>;
+    library?(
+      orgId: string,
+      options?: { q?: string; platform?: "google_meet" | "microsoft_teams"; limit?: number },
+    ): Promise<MeetingLibrary>;
+    /** Minutes, send to project, follow-up and briefing (doug-0127 phase 2). Optional so older fakes type-check. */
+    summarize?(orgId: string, sessionId: string, templateId?: MeetingSummaryTemplateId): Promise<MeetingSessionItem>;
+    sendToProject?(
+      orgId: string,
+      sessionId: string,
+      itemId: string,
+      options?: { projectId?: string | null },
+    ): Promise<{ issueId: string; issueNumber: number; created: boolean; session: MeetingSessionItem }>;
+    followUp?(
+      orgId: string,
+      sessionId: string,
+      input: { channel: "email" | "whatsapp"; recipientHint?: string },
+    ): Promise<MeetingFollowUpDraft>;
+    briefing?(orgId: string, eventId: string, options?: { refresh?: boolean }): Promise<MeetingBriefing>;
+    /** Search, questions and insights across meetings (doug-0127 phase 3). Optional so older fakes type-check. */
+    search?(
+      orgId: string,
+      options: { q: string; platform?: MeetingPlatformId; speaker?: string; days?: number; limit?: number },
+    ): Promise<{ hits: MeetingHistoryHit[] }>;
+    ask?(
+      orgId: string,
+      input: { question: string; days?: number; platform?: MeetingPlatformId },
+    ): Promise<MeetingHistoryAnswer>;
+    insights?(orgId: string, options?: { range?: MeetingInsightRange }): Promise<MeetingsInsights>;
   };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
