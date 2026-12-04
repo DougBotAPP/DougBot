@@ -207,6 +207,7 @@ export * from "./context/review-model";
 export * from "./context/rules";
 export * from "./context/scorecard";
 export * from "./context/skill-learning";
+export * from "./context/skill-rules";
 export * from "./context/skill-suggestion";
 export * from "./context/summaries";
 export * from "./context/tools";

@@ -1,12 +1,15 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, eq, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { recordAgentActions } from "./agent-actions";
+import { getAgent } from "./agents";
+import { editsAgent } from "./audience";
 import { sniffModelImage } from "./avatars";
 import { readsOrMayJoin } from "./channels";
 import { cardPlace } from "./consultations";
 import { learnTrust, ownWords } from "./context/learn";
 import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills";
 import { memoryReviewSettingsOf } from "./context/memory-review";
+import { holdsPersonRules } from "./context/skill-rules";
 import { memoryResult } from "./context/tools";
 import { skillBodyOf } from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
@@ -25,6 +28,7 @@ import {
   agentSkillByName,
   notKeptReason,
   parseGithubUrl,
+  runsCode,
   SKILL_LIMITS,
   type SkillDeps,
   skillFile,
@@ -251,8 +255,13 @@ export function createSkillToolSource(
           const list = skillFileList(await skillFilesOf(ctx.db, skill));
           // A house skill's text is read here, never stored on the row, and never kept in the run's steps
           // (docs/adr/doug-0063-protected-house-material.md).
+          const priorityRule =
+            skill.houseSkill === null &&
+            ((skill.origin === "agent" && skill.ownerAgentId === ctx.agentId) || holdsPersonRules(skill.metadata))
+              ? "Follow the rules, format, section order and required fields below with priority for this task (they override general reply habits).\n"
+              : "";
           return {
-            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
+            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n${priorityRule}\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
             data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
             ...(skill.houseSkill
               ? {
@@ -332,13 +341,16 @@ export function createSkillToolSource(
     {
       name: "update_skill",
       description:
-        "Fix a skill you loaded this turn: `body` its new body, `files` whole text files to change or add (read them first). Files that run wait for a person. No credentials.",
+        "Update a skill you loaded this turn: prefer `old_text`+`new_text` to patch in a person's exact words (keeping existing rules), `person_rules: true` for task rules, or full `body`/`files` (read first). Scripts propose. No credentials.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string", minLength: 1, maxLength: 64 },
           body: { type: "string", maxLength: 50_000 },
+          old_text: { type: "string", minLength: 1, maxLength: 50_000 },
+          new_text: { type: "string", maxLength: 50_000 },
+          person_rules: { type: "boolean" },
           files: {
             type: "array",
             items: {
@@ -371,46 +383,56 @@ export function createSkillToolSource(
             behind && (await readsOrMayJoin(ctx.db, ctx.orgId, behind, [ctx.channelId])).has(ctx.channelId)
               ? behind
               : null;
-          const words = await ownWords(ctx);
-          const decides = !!words && can(await getMembership(ctx.db, words, ctx.orgId), "manage_agents");
+          const target = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
+          const membership = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
+          const canManageSkills = !!membership && can(membership, "manage_agents");
+          const agent =
+            person && membership && !canManageSkills ? await getAgent(ctx.db, ctx.orgId, ctx.agentId) : null;
+          const canEditAgent =
+            !!person && !!membership && (canManageSkills || (!!agent && editsAgent(agent, person, membership)));
+          const ownTyped = await ownWords(ctx);
+          const ownMem = ownTyped
+            ? ownTyped === person
+              ? membership
+              : await getMembership(ctx.db, ownTyped, ctx.orgId)
+            : null;
+          const decides = !!ownTyped && can(ownMem, "manage_agents");
           // When background memory review is active (docs/adr/doug-0096-memory-reviewer.md), proactive in-turn skill
-          // fixes are restricted to `automatic` mode and the agent's own unlocked non-house skills.
+          // fixes are restricted to `automatic` mode and the agent's own unlocked non-house skills (`skillUpdateVerdict`).
           const orgReview = await memoryReviewSettingsOf(ctx.db, ctx.orgId);
-          if (orgReview.interval > 0 && !words) {
-            if (orgReview.skillLearning !== "automatic") {
-              return {
-                content:
-                  "Proactive skill updates are disabled in this workspace's skill learning mode. Only update a skill when a person explicitly asks you to.",
-                isError: true,
-              };
-            }
-            const target = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
-            if (
-              target &&
-              (target.houseSkill !== null ||
-                target.origin !== "agent" ||
-                target.ownerAgentId !== ctx.agentId ||
-                target.locked)
-            ) {
-              return {
-                content:
-                  "In automatic mode, you may only revise your own unlocked, non-house skills during a turn unless a person explicitly asks.",
-                isError: true,
-              };
-            }
-          }
           const change = await changeSkillAsAgent(
             { db: ctx.db, pubsub: deps.pubsub, judge: deps.judge, blobs: deps.blobs },
             ctx,
             str(input.name),
-            { body: typeof input.body === "string" ? input.body : undefined, files },
+            {
+              body: typeof input.body === "string" ? input.body : undefined,
+              oldText: typeof input.old_text === "string" ? input.old_text : undefined,
+              newText: typeof input.new_text === "string" ? input.new_text : undefined,
+              personRules: typeof input.person_rules === "boolean" ? input.person_rules : undefined,
+              files,
+            },
             trust,
-            { person, decides },
+            {
+              person,
+              decides,
+              ownTyped,
+              canEditAgent: person ? canEditAgent : undefined,
+              reviewActive: orgReview.interval > 0,
+              reviewSkillLearning: orgReview.skillLearning,
+            },
           );
           const waits = change.scripts.length
             ? ` ${change.scripts.join(", ")} run${change.scripts.length === 1 ? "s" : ""} as code, so that change waits for a person who manages agents (a proposal).`
             : "";
-          const membership = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
+          const onlyScriptsProposed =
+            change.action === "proposed" &&
+            change.scripts.length > 0 &&
+            change.proposalIds.length === change.scripts.length &&
+            files.some((f) => runsCode(f.path));
+          const cardDecides = onlyScriptsProposed
+            ? canManageSkills
+            : canManageSkills ||
+              (!!target && target.origin === "agent" && target.ownerAgentId === ctx.agentId && canEditAgent);
           /** With a person behind the run its card sits under the reply; with nobody, the deciders' inbox row is the way in. */
           const carded = (content: string) => {
             const [first] = change.proposalIds;
@@ -422,7 +444,7 @@ export function createSkillToolSource(
               requestedByUserId: person,
               proposalId: first,
               proposalIds: change.proposalIds,
-              canDecide: can(membership, "manage_agents"),
+              canDecide: cardDecides,
             });
           };
           if (change.action === "updated")
@@ -447,7 +469,7 @@ export function createSkillToolSource(
     {
       name: CREATE_SKILL_TOOL,
       description:
-        "Create a skill of your own when a person asks you to make one ('transforma isso numa skill', 'make a skill of how you did this'): `name` kebab-case for the kind of task, `description` when to use it, `body` Markdown with the steps first, then the pitfalls, in the person's language. It goes on for you at once and shows in the workspace's Skills, where people undo it or give it to other agents. This is the way to make a skill here: never a repository, a link or your CLI's own skills folder. No credentials or where they are kept: say which key it needs from a person. Add text files to it later with update_skill.",
+        "Create a skill for a task when a person asks or gives you a lasting rule for how to do that task (format, section order, required fields) and no matching skill exists yet: `name` kebab-case, `description` starting with 'Use when…' / 'Use quando…', `body` in the person's exact words, `person_rules: true` for task rules. Use this instead of repos/CLI folders. No credentials.",
       scope: "skills:read",
       inputSchema: {
         type: "object",
@@ -455,6 +477,7 @@ export function createSkillToolSource(
           name: { type: "string", minLength: 1, maxLength: 64, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$" },
           description: { type: "string", minLength: 1, maxLength: 1024 },
           body: { type: "string", minLength: 1, maxLength: 50_000 },
+          person_rules: { type: "boolean" },
         },
         required: ["name", "description", "body"],
         additionalProperties: false,
@@ -477,11 +500,26 @@ export function createSkillToolSource(
               isError: true,
             };
           }
+          const typed = await ownWords(ctx);
+          if (typed !== person) {
+            return {
+              content:
+                "Only what the person themselves typed in the conversation can create a skill: ask them directly if you should save one.",
+              isError: true,
+            };
+          }
+          const membership = await getMembership(ctx.db, person, ctx.orgId);
+          const agent =
+            membership && !can(membership, "manage_agents") ? await getAgent(ctx.db, ctx.orgId, ctx.agentId) : null;
+          const canEditAgent =
+            !!membership && (can(membership, "manage_agents") || (!!agent && editsAgent(agent, person, membership)));
           const skill = await createSkillAsAgent({ db: ctx.db, judge: deps.judge }, ctx, {
             name: str(input.name),
             description: str(input.description),
             body: str(input.body),
             person,
+            personRules: input.person_rules === true,
+            canEditAgent,
           });
           return {
             content: skill.ownerUserId

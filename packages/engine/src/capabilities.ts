@@ -211,6 +211,11 @@ export function describeCapabilities(
         "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language (only skills you used).",
       );
     }
+    if (names.has("update_skill") || names.has("create_skill")) {
+      lines.push(
+        "- Lasting rule from a person for how to do a task (format, order, sections): update its skill (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) in their exact words in this turn.",
+      );
+    }
     // One line for both: every DM's prompt carries it (the size ceiling in turns-eval.test.ts).
     const make = names.has("create_skill") ? "Asked to make one: `create_skill`. " : "";
     if (names.has("offer_install_skill")) {
