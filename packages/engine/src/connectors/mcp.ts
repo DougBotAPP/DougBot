@@ -157,11 +157,17 @@ function listedTool(raw: unknown): McpTool {
   };
 }
 
-/** Wraps an official MCP SDK client over any transport. */
-export async function mcpSessionOver(transport: Transport): Promise<McpSession> {
+/**
+ * Wraps an official MCP SDK client over any transport. `mcpApps` (`MCP_APPS`, off unless said) tells the server this
+ * client shows its views (docs/adr/doug-0133-mcp-apps-inline-cards.md).
+ */
+export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: boolean }): Promise<McpSession> {
   const client = new Client(
     { name: BRAND_NAME, version: "1" },
-    { jsonSchemaValidator: NO_OUTPUT_VALIDATION, capabilities: MCP_APP_CLIENT_CAPABILITIES },
+    {
+      jsonSchemaValidator: NO_OUTPUT_VALIDATION,
+      ...(opts?.mcpApps === true ? { capabilities: MCP_APP_CLIENT_CAPABILITIES } : {}),
+    },
   );
   await client.connect(transport);
   return {
@@ -241,7 +247,19 @@ const MASKED_FROM = 8;
  * error thrown is the server's own (its class and code are read), with its words changed. A tool's answer flagged as
  * an error is a refusal in the server's words too; any other answer is left as it came.
  */
-export const connectOverHttp: McpConnect = async (connection, headers) => {
+export const connectOverHttp: McpConnect = (connection, headers) => openOverHttp(connection, headers);
+
+/** `connectOverHttp` for a caller that says whether its sessions show a server's views (`MCP_APPS`). */
+export const connectOverHttpWith =
+  (opts: { mcpApps?: boolean }): McpConnect =>
+  (connection, headers) =>
+    openOverHttp(connection, headers, opts);
+
+async function openOverHttp(
+  connection: Parameters<McpConnect>[0],
+  headers: Record<string, string>,
+  opts?: { mcpApps?: boolean },
+): Promise<McpSession> {
   const secrets = Object.entries(headers)
     // `Authorization` is a scheme and a credential: a server names the credential alone.
     .flatMap(([name, value]) =>
@@ -272,6 +290,7 @@ export const connectOverHttp: McpConnect = async (connection, headers) => {
         requestInit: { headers },
         fetch: tolerantMcpFetch(outboundFetch({ ownRedirects: true })),
       }),
+      opts,
     ),
   );
   return {
@@ -283,7 +302,7 @@ export const connectOverHttp: McpConnect = async (connection, headers) => {
       return result.isError ? { ...result, content: clean(result.content) } : result;
     },
   };
-};
+}
 
 const JSONRPC_MEMBERS = ["jsonrpc", "id", "method", "params", "result", "error"];
 
@@ -485,10 +504,15 @@ export function createConnectorToolSource(
     listTimeoutMs?: number;
     /** `MCP_CALLER_IDENTITY`, secret by host: a server by address there is told who calls its tools (ADR 0181). */
     callerIdentity?: ReadonlyMap<string, string>;
+    /**
+     * `MCP_APPS` (docs/adr/doug-0133-mcp-apps-inline-cards.md), off unless said: a server's view of a call is read and
+     * kept on the reply. A `connect` of the caller's own says what its sessions advertise.
+     */
+    mcpApps?: boolean;
   },
 ): ToolSource {
   const listTimeoutMs = deps.listTimeoutMs ?? LIST_TIMEOUT_MS;
-  const connect = deps.connect ?? connectOverHttp;
+  const connect = deps.connect ?? connectOverHttpWith({ mcpApps: deps.mcpApps === true });
   /**
    * `at` is the last try, `listed` the last listing that worked, `misses` the listings since that failed or came back
    * empty. With no tools to serve, the entry is believed for `wait`; `forced`: a call already had it listed again.
@@ -736,7 +760,8 @@ export function createConnectorToolSource(
     meta?: Record<string, unknown>,
   ): Promise<McpCallResult & Pick<McpSession, "redact">> {
     const result = await s.callTool(tool.name, args, meta);
-    if (result.isError) return { ...result, app: undefined };
+    // With `MCP_APPS` off no view is read, and one sent with the answer is dropped: nothing is kept of either.
+    if (deps.mcpApps !== true || result.isError) return { ...result, app: undefined };
     let app = result.app;
     if (!app && tool.uiResourceUri && s.readUiResource) {
       app = (await s.readUiResource(tool.uiResourceUri).catch(() => null)) ?? undefined;

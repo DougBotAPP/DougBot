@@ -60,6 +60,8 @@ interface Mode {
   embedded?: { uri?: string; mimeType?: string; text: string };
   isError?: boolean;
   structured?: Record<string, unknown>;
+  /** The installation left `MCP_APPS` unset: neither the session nor the tool source is told to show views. */
+  off?: boolean;
 }
 
 /** A server with one tool bound to a view, in-process: a new session for every connection, as over HTTP. */
@@ -113,7 +115,7 @@ function boards(mode: Mode = {}) {
     });
     const [client, transport] = InMemoryTransport.createLinkedPair();
     await server.connect(transport);
-    return mcpSessionOver(client);
+    return mode.off ? mcpSessionOver(client) : mcpSessionOver(client, { mcpApps: true });
   };
   return { state, connect };
 }
@@ -299,7 +301,11 @@ async function world(mode: Mode = {}, options: { access?: "read" | "approval"; p
       { name: "refresh_board", access: "read", label: "Refresh" },
     ],
   });
-  connectors = createConnectorToolSource({ ...deps, artifacts: fx.artifactDeps });
+  connectors = createConnectorToolSource({
+    ...deps,
+    artifacts: fx.artifactDeps,
+    ...(mode.off ? {} : { mcpApps: true }),
+  });
   artifactTools = createArtifactToolSource(fx.artifactDeps);
   blockTools = createBlockToolSource(fx.artifactDeps);
   const drain = () => drainOutbox(fx.db, fx.handlers);
@@ -337,7 +343,7 @@ async function world(mode: Mode = {}, options: { access?: "read" | "approval"; p
       board: (id: string) => call(connectors as ToolSource, "boards_show_board", { id }),
     };
   };
-  return { fx, deps, server, say, drain, replies, cards, content, asRun };
+  return { fx, deps, server, say, drain, replies, cards, content, asRun, connectors: () => connectors as ToolSource };
 }
 
 const appRefs = (meta: Record<string, unknown>) => (meta.artifacts ?? []) as { id: string; app?: boolean }[];
@@ -501,5 +507,52 @@ describe("a call with a view, in a conversation", () => {
     expect(w.server.state.calls).toBe(1);
     expect(await w.cards()).toHaveLength(0);
     expect(toolResult).toContain("board eta: 3 cards");
+  });
+});
+
+describe("with `MCP_APPS` left off, as an installation starts", () => {
+  test("a session says nothing about showing views, whether `mcpApps` is left out or false", async () => {
+    for (const opts of [undefined, {}, { mcpApps: false }]) {
+      const server = new Server({ name: "plain", version: "1" }, { capabilities: { tools: {} } });
+      const initialized = new Promise<unknown>((resolve) => {
+        server.oninitialized = () => resolve(server.getClientCapabilities());
+      });
+      const [client, transport] = InMemoryTransport.createLinkedPair();
+      await server.connect(transport);
+      const s = await mcpSessionOver(client, opts);
+      const said = (await initialized) as { extensions?: Record<string, unknown> } | undefined;
+      expect(said?.extensions?.[MCP_UI_EXTENSION]).toBeUndefined();
+      await s.close();
+    }
+  });
+
+  test("a call reads no view and keeps none, and the model reads only its words", async () => {
+    const w = await world({ off: true });
+    await w.say("@dev quadro lambda");
+    expect(w.server.state.calls).toBe(1);
+    expect(w.server.state.reads).toBe(0);
+    expect(await w.cards()).toHaveLength(0);
+    expect((await w.replies()).flatMap((m) => appRefs(m.meta))).toEqual([]);
+    expect(toolResult).toContain("board lambda: 3 cards");
+    expect(toolResult).not.toContain(MCP_APP_SHOWN_NOTE);
+    expect((w.server.state.capabilities as { extensions?: unknown } | undefined)?.extensions).toBeUndefined();
+  });
+
+  test("a page sent with the answer all the same is dropped", async () => {
+    const w = await world({ off: true, embedded: { text: HTML } });
+    await w.say("@dev ok");
+    const out = await (await w.asRun()).board("mu");
+    expect(out.content).toBe("board mu: 3 cards");
+    expect((out.data as { mcpApp?: unknown }).mcpApp).toBeUndefined();
+    expect(w.server.state.reads).toBe(0);
+    expect(await w.cards()).toHaveLength(0);
+  });
+
+  test("a tool for its view alone is still offered to no model", async () => {
+    const w = await world({ off: true });
+    await w.say("@dev ok");
+    const { ctx } = await w.asRun();
+    const names = (await w.connectors().tools(ctx)).map((t) => t.name);
+    expect(names).toEqual(["boards_show_board"]);
   });
 });

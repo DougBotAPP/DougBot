@@ -34,6 +34,7 @@ import {
   composioConnectorsOf,
   composioRelayForwardHandler,
   connectOverHttp,
+  connectOverHttpWith,
   connectorMediaLinks,
   createAgentGifPoster,
   createAgentStyleToolSource,
@@ -749,6 +750,10 @@ export function buildEngine(o: EngineOptions) {
       createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,
+        // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
+        // views, and are they read and kept.
+        connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
+        mcpApps: config.MCP_APPS === "on",
         artifacts,
         log: o.log,
         judge: context.judge,

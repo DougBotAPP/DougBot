@@ -11,9 +11,19 @@ third-party data, so it must get no more than a live block gets.
 
 ## Decision
 
+### Off unless the installation turns it on (`MCP_APPS`)
+
+- `MCP_APPS` is `off` by default; `on` enables everything below.
+- `off`: agents' sessions advertise no UI capability, no view is read with `resources/read`, one sent with an answer is
+  dropped, and no card is made or kept: the call answers with its words.
+- Either way a tool whose `_meta.ui.visibility` leaves out `model` is offered to no model, and an embedded page is never
+  part of what the model reads.
+- Cards kept while it was on stay on their replies.
+- The sessions the settings screens open to connect a server and list its tools advertise no UI capability either way.
+
 ### Capture (`connectors/mcp.ts`, `connectors/mcp-apps.ts`)
 
-- Every session advertises `capabilities.extensions["io.modelcontextprotocol/ui"] = {mimeTypes:
+- With `MCP_APPS=on`, every session an agent's tools open advertises `capabilities.extensions["io.modelcontextprotocol/ui"] = {mimeTypes:
   ["text/html;profile=mcp-app"]}`.
 - A listed tool keeps `_meta.ui.resourceUri` (or the older `_meta["ui/resourceUri"]`), only as a `ui://` address of
   at most 2048 characters. A tool whose `_meta.ui.visibility` leaves out `model` is for its view alone and is offered
