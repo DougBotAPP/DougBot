@@ -15619,6 +15619,7 @@
   },
   "toolNames": {
     "order": "modifiers-first",
+    "on": "{{app}} üzerinden {{action}}",
     "verb": {
       "get": "Getir",
       "list": "Listele",
@@ -15768,6 +15769,7 @@
       "keyword": "anahtar kelime|anahtar kelimeler",
       "identity": "kimlik|kimlikler",
       "post": "gönderi|gönderiler",
+      "media": "medya|medyalar",
       "reply": "yanıt|yanıtlar",
       "error": "hata|hatalar",
       "alert": "uyarı|uyarılar",
@@ -20514,6 +20516,10 @@
         "creatingVideo": "Bir video oluşturdu",
         "readingWhatsApp": "WhatsApp’a baktı",
         "sendingWhatsApp": "WhatsApp mesajı gönderdi",
+        "joiningMeeting": "Bir toplantıya katıldı",
+        "followingMeeting": "Toplantıyı takip etti",
+        "leavingMeeting": "Toplantıdan ayrıldı",
+        "retryingThread": "Konuşmayı yeniden denedi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
@@ -20541,11 +20547,7 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı",
-        "joiningMeeting": "Bir toplantıya katıldı",
-        "followingMeeting": "Toplantıyı takip etti",
-        "leavingMeeting": "Toplantıdan ayrıldı",
-        "retryingThread": "Konuşmayı yeniden denedi"
+        "writing": "Yazdı"
       }
     },
     "activity": {
@@ -20651,6 +20653,10 @@
       "creatingVideo": "video oluşturuyor",
       "readingWhatsApp": "WhatsApp’a bakıyor",
       "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
+      "joiningMeeting": "bir toplantıya katılıyor",
+      "followingMeeting": "toplantıyı takip ediyor",
+      "leavingMeeting": "toplantıdan ayrılıyor",
+      "retryingThread": "konuşmayı yeniden deniyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",
@@ -20674,11 +20680,7 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor",
-      "joiningMeeting": "bir toplantıya katılıyor",
-      "followingMeeting": "toplantıyı takip ediyor",
-      "leavingMeeting": "toplantıdan ayrılıyor",
-      "retryingThread": "konuşmayı yeniden deniyor"
+      "usingTool": "bir araç kullanıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",

@@ -340,6 +340,7 @@ import {
   forgetSpentModel,
   modelLacked,
   modelSpent,
+  modelsStillInQuota,
   noteOverloadedModel,
   noteSpentModel,
   unspentModel,
@@ -1019,7 +1020,6 @@ export interface Transcript {
     n: number;
     waitId: string;
     noteId?: string;
-    quotaUntil?: number;
     /** It waits on a spent quota, not a provider that is down: what the receipt says, with its renewal if known. */
     quota?: { until?: string };
   } & KeyLinePlace;
@@ -3336,7 +3336,6 @@ async function executeRunInner(
       at,
       ...(noteId ? { noteId } : {}),
       ...(line ? { line, people } : {}),
-      ...(reset ? { quotaUntil: reset } : {}),
     };
     // The computer failing on its own waits on the same ladder as a wait for that computer: the apps say it waits for
     // its computer, and the computer coming back resumes it (`resumeRunsWaitingForMachine`).
@@ -4573,7 +4572,7 @@ async function executeRunInner(
 
     const backups = Array.isArray(agent.backupModels) ? agent.backupModels.slice(0, 8) : [];
     const now = Date.now();
-    const candidates: Array<{ model: string; credentialId: string | null; house?: true }> = [];
+    const candidates: Array<{ model: string; credentialId: string | null; house?: true; again?: true }> = [];
     for (const entry of backups) {
       if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
       const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
@@ -4591,10 +4590,21 @@ async function executeRunInner(
       const housed = houseThinker(agent);
       candidates.push({ model: housed.model, credentialId: housed.credentialId ?? null, house: true });
     }
+    // None of those left: a sibling only passing out (overloaded, a rate limit's cooldown) is asked again, the one
+    // that failed longest ago first, before the run waits for anything (docs/adr/doug-0122, addendum 2026-12-04).
+    if (t.modelSwap && !t.house) {
+      const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
+      const cooling = (key: string) => providerFailureHeld(key, now)?.until ?? 0;
+      for (const model of modelsStillInQuota(siblingModels(thinker.model), keyOf, cooling))
+        candidates.push({ model, credentialId: thinker.credentialId ?? null, again: true });
+    }
 
     for (const cand of candidates) {
       const key = apiFailureKey(run.orgId, cand.credentialId, cand.model);
-      if (triedKeys.has(key) || providerFailureHeld(key, now)) continue;
+      const cooldown = providerFailureHeld(key, now)?.cause;
+      // Asked again past its cooldown, but never past one on the key itself.
+      const waits = cooldown && (!cand.again || cooldown === "authentication" || cooldown === "billing");
+      if (triedKeys.has(key) || waits) continue;
       const candidateThinker: Agent = cand.house
         ? houseThinker(thinker)
         : { ...thinker, brain: "model", model: cand.model, credentialId: cand.credentialId };
@@ -7398,6 +7408,25 @@ async function executeRunInner(
               throw new Error("the key was refused: the run starts again on a plan of its computer");
             }
           }
+        }
+        // No quota on this model, or not offered, while another of the key is only passing out: the run waits as for an
+        // overloaded provider and asks again soon, never until this one's quota renews (docs/adr/doug-0122, addendum
+        // 2026-12-04).
+        if (
+          turnPlan.kind === "model" &&
+          error instanceof ProviderError &&
+          (error.quota || keyLacksModel(error)) &&
+          transcript.modelSwap &&
+          !transcript.house &&
+          !agent.brainAccountPinned &&
+          modelsStillInQuota(siblingModels(thinker.model), (m) => apiFailureKey(run.orgId, thinker.credentialId, m))
+            .length > 0
+        ) {
+          const busy = new ProviderError("provider overloaded", true, 503);
+          busy.provider = error.provider;
+          busy.platformKey = error.platformKey;
+          if (await parkOutage(busy)) return;
+          return fail(gaveUp(busy));
         }
         // A spent daily quota with nothing to stand in: no try in the next minutes can answer, so the run waits for the
         // reset at once and says until when (docs/adr/doug-0122).

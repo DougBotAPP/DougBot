@@ -4140,6 +4140,19 @@ export const featureKeysEn = {
     choose: "Choose the assistant",
     locked: "With the phone locked, you unlock it first. No conversation shows on the lock screen.",
   },
+  /** The usage ring's sheet and the page's words (the owner's pass of 4 December 2026). */
+  usageSheet: {
+    /** Another AI account of the person answers while this one is at its limit: its name ("Claude 2"). */
+    covering: "{{name}} is standing in.",
+    /** The agents thinking with the account now, with their share of its window. */
+    usingNow: "Who's using it now",
+    /** The person's other AI accounts, one short line each. */
+    others: "Other accounts",
+    /** Opens the whole usage page. */
+    seeAll: "See all",
+    /** What the month's use of a plan would have cost through the API (an amount of money). */
+    monthWorth: "This month would cost {{amount}} through the API",
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellEn,

@@ -16125,6 +16125,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} en {{app}}",
     "verb": {
       "get": "Obtener",
       "list": "Listar",
@@ -16274,6 +16275,7 @@
       "keyword": "palabra clave|palabras clave|de la palabra clave",
       "identity": "identidad|identidades|de la identidad",
       "post": "publicación|publicaciones|de la publicación",
+      "media": "archivo multimedia|archivos multimedia|del archivo multimedia",
       "reply": "respuesta|respuestas|de la respuesta",
       "error": "error|errores|del error",
       "alert": "alerta|alertas|de la alerta",
@@ -21098,6 +21100,10 @@
         "creatingVideo": "Creó un video",
         "readingWhatsApp": "Miró WhatsApp",
         "sendingWhatsApp": "Envió un mensaje por WhatsApp",
+        "joiningMeeting": "Se unió a una reunión",
+        "followingMeeting": "Siguió la reunión",
+        "leavingMeeting": "Salió de la reunión",
+        "retryingThread": "Reintentó la conversación",
         "readingBoards": "Miró los tableros",
         "updatingBoard": "Trabajó en un tablero",
         "usingCrm": "Trabajó con contactos y empresas",
@@ -21125,11 +21131,7 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió",
-        "joiningMeeting": "Se unió a una reunión",
-        "followingMeeting": "Siguió la reunión",
-        "leavingMeeting": "Salió de la reunión",
-        "retryingThread": "Reintentó la conversación"
+        "writing": "Escribió"
       }
     },
     "activity": {
@@ -21235,6 +21237,10 @@
       "creatingVideo": "creando un video",
       "readingWhatsApp": "mirando WhatsApp",
       "sendingWhatsApp": "enviando un mensaje por WhatsApp",
+      "joiningMeeting": "uniéndose a una reunión",
+      "followingMeeting": "siguiendo la reunión",
+      "leavingMeeting": "saliendo de la reunión",
+      "retryingThread": "reintentando la conversación",
       "readingBoards": "mirando los tableros",
       "updatingBoard": "trabajando en un tablero",
       "usingCrm": "trabajando con contactos y empresas",
@@ -21258,11 +21264,7 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta",
-      "joiningMeeting": "uniéndose a una reunión",
-      "followingMeeting": "siguiendo la reunión",
-      "leavingMeeting": "saliendo de la reunión",
-      "retryingThread": "reintentando la conversación"
+      "usingTool": "usando una herramienta"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",

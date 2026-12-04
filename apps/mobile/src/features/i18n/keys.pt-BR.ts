@@ -4020,6 +4020,14 @@ export const featureKeysPtBR = {
     choose: "Escolher o assistente",
     locked: "Com o celular bloqueado, você desbloqueia primeiro. Nenhuma conversa aparece na tela bloqueada.",
   },
+  /** The usage ring's sheet and the page's words (the owner's pass of 4 December 2026). */
+  usageSheet: {
+    covering: "{{name}} está cobrindo.",
+    usingNow: "Quem está usando agora",
+    others: "Outras contas",
+    seeAll: "Ver tudo",
+    monthWorth: "Este mês valeria {{amount}} pela API",
+  },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {
     ...shellPtBR,

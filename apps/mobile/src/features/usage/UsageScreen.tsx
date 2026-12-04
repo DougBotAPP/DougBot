@@ -12,7 +12,7 @@ import {
 } from "@dougbot/client";
 import { composioUsageText, showsComposioUsage } from "@dougbot/client/lib/composio";
 import { computerNameOf } from "@dougbot/client/lib/computer";
-import { formatPercent, formatShortDate, formatTokensShort, formatUsd } from "@dougbot/client/lib/format";
+import { formatPercent, formatShortDate, formatUsd, upperFirst } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import {
   accountKinds,
@@ -21,20 +21,18 @@ import {
   accountShares,
   brandOf,
   groupUsageAccounts,
-  kindFacts,
   loginsText,
   noWindowsText,
   planMeterText,
   servesTerms,
   servesText,
-  shareFacts,
   splitUsage,
 } from "@dougbot/client/lib/plan-usage";
 import { planName } from "@dougbot/client/lib/plans";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { gradientOf } from "@dougbot/ui/agent/engine";
-import { PLAN_ALMOST, PLAN_TONE, planLevel, planLine } from "@dougbot/ui/plan-state";
+import { PLAN_ALMOST, planLevel, planLine } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,8 +64,9 @@ import { agentLook } from "../shared/logic";
 import { Loaded, PushedHeader } from "../shared/parts";
 import { FixedIpCard } from "./FixedIpCard";
 import { HouseAiCard } from "./HouseAiCard";
-import { Meter, PlanMeter, PlanModels, Tag, UsageCard } from "./parts";
+import { Meter, PlanMeter, PlanModels, Tag, UsageCard, usePlanTone } from "./parts";
 import { MyUsageCard, PeopleList } from "./people";
+import { emailStart, sharedOwner, shareWords } from "./sheet-logic";
 import { WorkspaceUsageCapsCard } from "./UsageCapsCard";
 
 /*
@@ -107,6 +106,10 @@ export function UsageScreen() {
   const mine = useAiAccounts(orgId);
   const data = usage.data ? { ...usage.data, accounts: groupUsageAccounts(usage.data.accounts, mine.data) } : undefined;
   const several = new Set(data?.accounts.map((a) => a.machineId)).size > 1;
+  // Whose the accounts are and who uses them, said once over the list when the same for all (every row said it).
+  const common = data
+    ? sharedOwner(data.accounts, (a) => [accountOwner(t, a), servesText(t, a)].filter(Boolean).join(" · "))
+    : null;
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>
       <PushedHeader title={t("settings.section.usage")} solid={false} grouped />
@@ -161,10 +164,16 @@ export function UsageScreen() {
                     />
                   ) : (
                     <View>
+                      {common ? (
+                        <Text variant="small" tone="muted">
+                          {upperFirst(common, i18n.language)}
+                        </Text>
+                      ) : null}
                       {data.accounts.map((a, i) => (
                         <View key={a.key} style={i > 0 ? [styles.divided, { borderTopColor: c.line }] : undefined}>
                           <AccountRow
                             account={a}
+                            ownerShown={!common}
                             money={data.money}
                             computer={
                               several ? computerNameOf(t, org?.name ?? "", a.machineName, isPersonal(org)) : null
@@ -243,10 +252,13 @@ export function UsageScreen() {
  */
 function AccountRow({
   account,
+  ownerShown,
   money,
   computer,
 }: {
   account: PlanAccountUsage;
+  /** Whose it is and who uses it, unless the list says it once for all. */
+  ownerShown: boolean;
   money: boolean;
   computer: string | null;
 }) {
@@ -256,7 +268,7 @@ function AccountRow({
   const text = planMeterText(t, i18n.language);
   const line = account.usage ? planLine(account.usage, text) : null;
   const [open, setOpen] = useState(line != null && line.state !== "ok");
-  const tone = c[PLAN_TONE[planLevel(line?.top?.used ?? 0, line?.state === "limited")]];
+  const tone = usePlanTone()(planLevel(line?.top?.used ?? 0, line?.state === "limited"));
   const shares = accountShares(account);
   const window = shares.window ? text.short(shares.window) : null;
   const list =
@@ -266,7 +278,13 @@ function AccountRow({
         <KindShares account={account} window={window} />
       </>
     ) : null;
-  const owner = [accountOwner(t, account), servesText(t, account), loginsText(t, account)].filter(Boolean).join(" · ");
+  const owner = [
+    ownerShown ? accountOwner(t, account) : null,
+    ownerShown ? servesText(t, account) : null,
+    loginsText(t, account),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <View>
       <Pressable
@@ -293,7 +311,8 @@ function AccountRow({
             <Icon name="right" size={14} color={c.faint} />
           </View>
         </View>
-        {line?.top ? (
+        {/* Closed, the window closest to its limit; open, every window under (it showed the 5 hours twice). */}
+        {line?.top && !open ? (
           <View style={styles.rowMeter}>
             <Text variant="caption" tone="muted" style={styles.tabular}>
               {`${text.short(line.top)} ${line.top.used}%`}
@@ -311,7 +330,8 @@ function AccountRow({
         <Loaded>
           <View style={styles.rowBody}>
             <Text variant="small" tone="muted">
-              {[brandOf(account), account.email, computer].filter(Boolean).join(" · ")}
+              {/* The address's start tells two logins apart; the whole one took three lines. */}
+              {[brandOf(account), emailStart(account.email), computer].filter(Boolean).join(" · ")}
             </Text>
             {account.usage ? (
               <>
@@ -331,23 +351,17 @@ function AccountRow({
                 {list}
               </>
             )}
-            {account.monthTokens > 0 ? (
-              money && typeof account.equivalentUsd === "number" ? (
-                <InfoHint
-                  name={t("common.about", { label: t("usageViews.apiPrice") })}
-                  text={t("usageViews.apiPriceHint")}
-                  variant="small"
-                >
-                  <Text variant="small" tone="muted">
-                    {t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, account.monthTokens) })}
-                    {` · ${t("usageViews.equivalent", { amount: formatUsd(i18n.language, account.equivalentUsd) })}`}
-                  </Text>
-                </InfoHint>
-              ) : (
+            {/* The month in money, for who sees it: what it would have cost through the API, never its tokens. */}
+            {account.monthTokens > 0 && money && typeof account.equivalentUsd === "number" ? (
+              <InfoHint
+                name={t("common.about", { label: t("usageViews.apiPrice") })}
+                text={t("usageViews.apiPriceHint")}
+                variant="small"
+              >
                 <Text variant="small" tone="muted">
-                  {t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, account.monthTokens) })}
+                  {t("mobile.usageSheet.monthWorth", { amount: formatUsd(i18n.language, account.equivalentUsd) })}
                 </Text>
-              )
+              </InfoHint>
             ) : null}
             {account.mine && account.accountId && account.serves ? (
               <WhoUses accountId={account.accountId} account={account} />
@@ -439,7 +453,7 @@ function AgentShares({ shares, window }: { shares: ReturnType<typeof accountShar
             <Text variant="small" tone="ink" style={styles.bold}>
               {dir.agentById.get(a.agentId)?.name ?? a.name}
             </Text>
-            {shareFacts(t, i18n.language, window, a)}
+            {shareWords(t, i18n.language, window, a)}
           </Text>
         </Pressable>
       ))}
@@ -455,7 +469,7 @@ function AgentShares({ shares, window }: { shares: ReturnType<typeof accountShar
             <Text variant="small" tone="ink" style={styles.bold}>
               {t("usageViews.moreAgents", { count: shares.rest.length })}
             </Text>
-            {shareFacts(t, i18n.language, window, { share: shares.restShare, tokens: shares.restTokens })}
+            {shareWords(t, i18n.language, window, { share: shares.restShare })}
           </Text>
         </Pressable>
       ) : null}
@@ -497,7 +511,7 @@ function KindShares({ account, window }: { account: PlanAccountUsage; window: st
               <Text variant="small" tone="ink" style={styles.bold}>
                 {t(`usage.kinds.${k.kind}`)}
               </Text>
-              {kindFacts(t, i18n.language, window, k)}
+              {shareWords(t, i18n.language, window, { share: k.percent ?? 0 })}
             </Text>
           </View>
         ))}
@@ -520,7 +534,7 @@ function KindShares({ account, window }: { account: PlanAccountUsage; window: st
   );
 }
 
-/** The API per agent: its tokens, its share of its budget and (with money) what it spent of it. */
+/** The API per agent: its share of its budget and (with money) what it spent of it, never its tokens. */
 function ApiCard({ data }: { data: OrgPlanUsage }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -550,7 +564,7 @@ function ApiCard({ data }: { data: OrgPlanUsage }) {
               >
                 <View>
                   <Text variant="small" tone="muted" style={styles.tabular}>
-                    {`${t("usageViews.tokens", { tokens: formatTokensShort(t, i18n.language, a.tokens) })} · ${t("usageViews.budgetShare", { percent: formatPercent(i18n.language, a.budgetPercent) })}`}
+                    {t("usageViews.budgetShare", { percent: formatPercent(i18n.language, a.budgetPercent) })}
                   </Text>
                   {a.costUsd !== undefined && a.budgetUsd !== undefined ? (
                     <Text variant="small" tone="muted" style={styles.tabular}>

@@ -339,7 +339,7 @@ describe("a plan account on the phone (IA e uso › Contas): a row that opens", 
     const body = row.slice(row.indexOf("{open ? ("));
     expect(
       ascending(
-        at(body, ["brandOf(account)", "usage={splitUsage(", "{list}", "usageViews.monthTokens", "mobile.ai.row"]),
+        at(body, ["brandOf(account)", "usage={splitUsage(", "{list}", "mobile.usageSheet.monthWorth", "mobile.ai.row"]),
       ),
     ).toBe(true);
     // The row already says where the plan stands: the meter doesn't say it again.
@@ -351,11 +351,9 @@ describe("a plan account on the phone (IA e uso › Contas): a row that opens", 
     // One line of words per agent, no column titles over them.
     expect(list).not.toContain("usageViews.thisMonth");
     expect(ascending(at(list, ["openAgentUsage(a.agentId)", "usageViews.moreAgents"]))).toBe(true);
-    // "Usa agora" only for an agent using it now, never for the folded row.
-    expect(list).toContain("shareFacts(t, i18n.language, window, a)");
-    expect(list).toContain(
-      "shareFacts(t, i18n.language, window, { share: shares.restShare, tokens: shares.restTokens })",
-    );
+    // "Usa agora" only for an agent using it now, never for the folded row; a share of the window, never tokens.
+    expect(list).toContain("shareWords(t, i18n.language, window, a)");
+    expect(list).toContain("shareWords(t, i18n.language, window, { share: shares.restShare })");
     // The renewal moves under the list, once.
     const parts = source("../usage/parts.tsx");
     expect(

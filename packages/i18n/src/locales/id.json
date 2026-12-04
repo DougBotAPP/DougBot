@@ -15183,6 +15183,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} di {{app}}",
     "verb": {
       "get": "Lihat",
       "list": "Daftar",
@@ -15332,6 +15333,7 @@
       "keyword": "kata kunci|kata kunci|kata kunci",
       "identity": "identitas|identitas|identitas",
       "post": "postingan|postingan|postingan",
+      "media": "media|media|media",
       "reply": "balasan|balasan|balasan",
       "error": "error|error|error",
       "alert": "peringatan|peringatan|peringatan",
@@ -20009,6 +20011,10 @@
         "creatingVideo": "Membuat video",
         "readingWhatsApp": "Melihat WhatsApp",
         "sendingWhatsApp": "Mengirim pesan WhatsApp",
+        "joiningMeeting": "Bergabung ke rapat",
+        "followingMeeting": "Mengikuti rapat",
+        "leavingMeeting": "Keluar dari rapat",
+        "retryingThread": "Mencoba ulang percakapan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20036,11 +20042,7 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis",
-        "joiningMeeting": "Bergabung ke rapat",
-        "followingMeeting": "Mengikuti rapat",
-        "leavingMeeting": "Keluar dari rapat",
-        "retryingThread": "Mencoba ulang percakapan"
+        "writing": "Menulis"
       }
     },
     "activity": {
@@ -20146,6 +20148,10 @@
       "creatingVideo": "membuat video",
       "readingWhatsApp": "melihat WhatsApp",
       "sendingWhatsApp": "mengirim pesan WhatsApp",
+      "joiningMeeting": "bergabung ke rapat",
+      "followingMeeting": "mengikuti rapat",
+      "leavingMeeting": "keluar dari rapat",
+      "retryingThread": "mencoba ulang percakapan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
@@ -20169,11 +20175,7 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat",
-      "joiningMeeting": "bergabung ke rapat",
-      "followingMeeting": "mengikuti rapat",
-      "leavingMeeting": "keluar dari rapat",
-      "retryingThread": "mencoba ulang percakapan"
+      "usingTool": "memakai alat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

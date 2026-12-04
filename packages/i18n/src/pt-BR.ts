@@ -16005,6 +16005,8 @@ export const ptBR = {
   },
   toolNames: {
     order: "head-first",
+    /** A tool's action and the app it happens in, its name as the app writes it ("Publicar no Instagram"). */
+    on: "{{action}} no {{app}}",
     verb: {
       get: "Ver",
       list: "Listar",
@@ -16154,6 +16156,7 @@ export const ptBR = {
       keyword: "palavra-chave|palavras-chave|da palavra-chave",
       identity: "perfil|perfis|do perfil",
       post: "post|posts|do post",
+      media: "mídia|mídias|da mídia",
       reply: "resposta|respostas|da resposta",
       error: "erro|erros|do erro",
       alert: "alerta|alertas|do alerta",

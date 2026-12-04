@@ -16201,6 +16201,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} sur {{app}}",
     "verb": {
       "get": "Obtenir",
       "list": "Lister",
@@ -16350,6 +16351,7 @@
       "keyword": "mot-clé|mots-clés|du mot-clé",
       "identity": "identité|identités|de l'identité",
       "post": "publication|publications|de la publication",
+      "media": "média|médias|du média",
       "reply": "réponse|réponses|de la réponse",
       "error": "erreur|erreurs|de l'erreur",
       "alert": "alerte|alertes|de l'alerte",
@@ -21185,6 +21187,10 @@
         "creatingVideo": "A créé une vidéo",
         "readingWhatsApp": "A consulté WhatsApp",
         "sendingWhatsApp": "A envoyé un message WhatsApp",
+        "joiningMeeting": "A rejoint une réunion",
+        "followingMeeting": "A suivi la réunion",
+        "leavingMeeting": "A quitté la réunion",
+        "retryingThread": "A relancé la conversation",
         "readingBoards": "A consulté les tableaux",
         "updatingBoard": "A travaillé sur un tableau",
         "usingCrm": "A travaillé sur les contacts et entreprises",
@@ -21212,11 +21218,7 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit",
-        "joiningMeeting": "A rejoint une réunion",
-        "followingMeeting": "A suivi la réunion",
-        "leavingMeeting": "A quitté la réunion",
-        "retryingThread": "A relancé la conversation"
+        "writing": "A écrit"
       }
     },
     "activity": {
@@ -21322,6 +21324,10 @@
       "creatingVideo": "création d’une vidéo",
       "readingWhatsApp": "consultation de WhatsApp",
       "sendingWhatsApp": "envoi d’un message WhatsApp",
+      "joiningMeeting": "connexion à une réunion",
+      "followingMeeting": "suivi de la réunion",
+      "leavingMeeting": "départ de la réunion",
+      "retryingThread": "nouvelle tentative de la conversation",
       "readingBoards": "consultation des tableaux",
       "updatingBoard": "travail sur un tableau",
       "usingCrm": "travail sur les contacts et entreprises",
@@ -21345,11 +21351,7 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil",
-      "joiningMeeting": "connexion à une réunion",
-      "followingMeeting": "suivi de la réunion",
-      "leavingMeeting": "départ de la réunion",
-      "retryingThread": "nouvelle tentative de la conversation"
+      "usingTool": "utilisation d'un outil"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",

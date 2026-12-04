@@ -16734,6 +16734,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} w serwisie {{app}}",
     "verb": {
       "get": "Pobierz",
       "list": "Wyświetl",
@@ -16883,6 +16884,7 @@
       "keyword": "słowo kluczowe|słowa kluczowe|słowa kluczowego",
       "identity": "profil|profile|profilu",
       "post": "post|posty|posta",
+      "media": "multimedia|multimedia|multimediów",
       "reply": "odpowiedź|odpowiedzi|odpowiedzi",
       "error": "błąd|błędy|błędu",
       "alert": "alert|alerty|alertu",
@@ -21791,6 +21793,10 @@
         "creatingVideo": "Utworzono film",
         "readingWhatsApp": "Przejrzano WhatsApp",
         "sendingWhatsApp": "Wysłano wiadomość na WhatsApp",
+        "joiningMeeting": "Dołączono do spotkania",
+        "followingMeeting": "Prześledzono spotkanie",
+        "leavingMeeting": "Opuszczono spotkanie",
+        "retryingThread": "Ponowiono rozmowę",
         "readingBoards": "Przejrzano tablice",
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
@@ -21818,11 +21824,7 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie",
-        "joiningMeeting": "Dołączono do spotkania",
-        "followingMeeting": "Prześledzono spotkanie",
-        "leavingMeeting": "Opuszczono spotkanie",
-        "retryingThread": "Ponowiono rozmowę"
+        "writing": "Pisanie"
       }
     },
     "activity": {
@@ -21928,6 +21930,10 @@
       "creatingVideo": "tworzenie filmu",
       "readingWhatsApp": "przeglądanie WhatsApp",
       "sendingWhatsApp": "wysyłanie wiadomości na WhatsApp",
+      "joiningMeeting": "dołączanie do spotkania",
+      "followingMeeting": "śledzenie spotkania",
+      "leavingMeeting": "opuszczanie spotkania",
+      "retryingThread": "ponawianie rozmowy",
       "readingBoards": "przeglądanie tablic",
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
@@ -21951,11 +21957,7 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia",
-      "joiningMeeting": "dołączanie do spotkania",
-      "followingMeeting": "śledzenie spotkania",
-      "leavingMeeting": "opuszczanie spotkania",
-      "retryingThread": "ponawianie rozmowy"
+      "usingTool": "korzystanie z narzędzia"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

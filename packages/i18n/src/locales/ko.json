@@ -15123,6 +15123,7 @@
   },
   "toolNames": {
     "order": "verb-last",
+    "on": "{{app}}에 {{action}}",
     "verb": {
       "get": "조회",
       "list": "목록 조회",
@@ -15272,6 +15273,7 @@
       "keyword": "키워드",
       "identity": "ID",
       "post": "게시물",
+      "media": "미디어",
       "reply": "답글",
       "error": "오류",
       "alert": "경고",
@@ -19947,6 +19949,10 @@
         "creatingVideo": "동영상을 만들었어요",
         "readingWhatsApp": "WhatsApp을 확인했어요",
         "sendingWhatsApp": "WhatsApp 메시지를 보냈어요",
+        "joiningMeeting": "회의에 참여했어요",
+        "followingMeeting": "회의를 따라갔어요",
+        "leavingMeeting": "회의에서 나갔어요",
+        "retryingThread": "대화를 다시 시도했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -19974,11 +19980,7 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요",
-        "joiningMeeting": "회의에 참여했어요",
-        "followingMeeting": "회의를 따라갔어요",
-        "leavingMeeting": "회의에서 나갔어요",
-        "retryingThread": "대화를 다시 시도했어요"
+        "writing": "작성했어요"
       }
     },
     "activity": {
@@ -20084,6 +20086,10 @@
       "creatingVideo": "동영상을 만드는 중",
       "readingWhatsApp": "WhatsApp을 확인하는 중",
       "sendingWhatsApp": "WhatsApp 메시지를 보내는 중",
+      "joiningMeeting": "회의에 참여하는 중",
+      "followingMeeting": "회의를 따라가는 중",
+      "leavingMeeting": "회의에서 나가는 중",
+      "retryingThread": "대화를 다시 시도하는 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",
@@ -20107,11 +20113,7 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중",
-      "joiningMeeting": "회의에 참여하는 중",
-      "followingMeeting": "회의를 따라가는 중",
-      "leavingMeeting": "회의에서 나가는 중",
-      "retryingThread": "대화를 다시 시도하는 중"
+      "usingTool": "도구를 사용하는 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",

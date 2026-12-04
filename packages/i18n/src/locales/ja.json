@@ -15129,6 +15129,7 @@
   },
   "toolNames": {
     "order": "verb-last",
+    "on": "{{app}}で{{action}}",
     "verb": {
       "get": "取得",
       "list": "一覧",
@@ -15278,6 +15279,7 @@
       "keyword": "キーワード|キーワード|キーワードの",
       "identity": "ID|ID|IDの",
       "post": "投稿|投稿|投稿の",
+      "media": "メディア|メディア|メディアの",
       "reply": "返信|返信|返信の",
       "error": "エラー|エラー|エラーの",
       "alert": "アラート|アラート|アラートの",
@@ -19955,6 +19957,10 @@
         "creatingVideo": "動画を作成しました",
         "readingWhatsApp": "WhatsAppを確認しました",
         "sendingWhatsApp": "WhatsAppでメッセージを送りました",
+        "joiningMeeting": "会議に参加しました",
+        "followingMeeting": "会議を確認しました",
+        "leavingMeeting": "会議から退出しました",
+        "retryingThread": "会話を再試行しました",
         "readingBoards": "ボードを確認しました",
         "updatingBoard": "ボードを更新しました",
         "usingCrm": "連絡先と会社で作業しました",
@@ -19982,11 +19988,7 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました",
-        "joiningMeeting": "会議に参加しました",
-        "followingMeeting": "会議を確認しました",
-        "leavingMeeting": "会議から退出しました",
-        "retryingThread": "会話を再試行しました"
+        "writing": "書きました"
       }
     },
     "activity": {
@@ -20092,6 +20094,10 @@
       "creatingVideo": "動画を作成中",
       "readingWhatsApp": "WhatsAppを確認中",
       "sendingWhatsApp": "WhatsAppでメッセージを送信中",
+      "joiningMeeting": "会議に参加中",
+      "followingMeeting": "会議を確認中",
+      "leavingMeeting": "会議から退出中",
+      "retryingThread": "会話を再試行中",
       "readingBoards": "ボードを確認中",
       "updatingBoard": "ボードを更新中",
       "usingCrm": "連絡先と会社で作業中",
@@ -20115,11 +20121,7 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中",
-      "joiningMeeting": "会議に参加中",
-      "followingMeeting": "会議を確認中",
-      "leavingMeeting": "会議から退出中",
-      "retryingThread": "会話を再試行中"
+      "usingTool": "ツールを使用中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",
