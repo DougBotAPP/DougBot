@@ -1087,7 +1087,7 @@
         for (const el of flow(column)) {
           if (scrolls(el) || style(el).flexShrink === "0") continue;
           const px = el.scrollHeight - el.clientHeight;
-          if (!(el.clientHeight > 0 && px > 1) || [...el.querySelectorAll("*")].some(scrolls)) continue;
+          if (!(px > 1) || [...el.querySelectorAll("*")].some(scrolls)) continue;
           const was = el.style.flexShrink;
           const tall = el.getBoundingClientRect().height;
           el.style.flexShrink = "0";
