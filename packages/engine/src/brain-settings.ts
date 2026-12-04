@@ -1892,8 +1892,6 @@ export interface AgentBrainSummary {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from (`agentBrainLines`), whose logo the app shows. */
   maker?: string;
-  /** Nobody chose its model (Automático, a CLI's own default): the one that last answered for it (`agentBrainLines`). */
-  answered?: string;
 }
 
 /**
@@ -1992,7 +1990,8 @@ export async function agentBrainSummaries(
     const plan = row ? { account: row.label, usage: row.usage ?? undefined } : own;
     out.set(a.id, {
       kind,
-      model: brainModelLabel(kind, a.brainModel, provider),
+      // On Automático it says so, never the model it maps to there (a coding plan's own default, doug-0122).
+      model: kind !== "model" && isAutoModel(a.brainModel) ? AUTO_MODEL : brainModelLabel(kind, a.brainModel, provider),
       ...(kind !== "model" && computer ? { computer } : {}),
       ...(provider ? { provider } : {}),
       ...(plan ? { account: plan.account } : {}),

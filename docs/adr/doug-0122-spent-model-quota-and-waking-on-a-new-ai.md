@@ -139,3 +139,20 @@ names, and any id of the Claude, GPT, Gemini and DeepSeek families that carries 
 - This takes the name out of a person's own model too: where it matters, the agent's settings say which model it is.
 - A coding program's own failure on a run or on the right hand's card ("stopped with an error (…)") still says its
   words as they came.
+
+## Addendum 2026-12-04: a button and a profile name no model Automático picked
+
+A later self-hosted test found the "Pensa com" button reading "Gemini · Gemini 3.5 Flash-Lite" and the profile "IA
+Gemini · Modelo Gemini 3.5 Flash-Lite", as if the person had chosen it: both showed the model that last answered. This
+replaces that part of the earlier design (the model at the account button), and applies the rule above to every place
+that says who thinks for an agent: the header's button, the profile, simple mode's AI block, and the Painel de IA and
+its sheet (doug-0017, doug-0045).
+
+- With no model chosen (Automático, or a coding program's own default), those places say "Automático" with the provider
+  or the plan ("Automático · Gemini" beside the logo, "Modelo Automático" where the AI is said on its own). A model a
+  person chose is still named.
+- The server no longer reads what last answered for an agent, and sends no such field (`answered` is gone from the
+  agent's brain line), so an older app can't name it either. On a coding plan the line says `auto`, not the plan's
+  default model.
+- What each model spent is still in the usage views, and the AI settings pages, where models are chosen, are
+  unchanged.
