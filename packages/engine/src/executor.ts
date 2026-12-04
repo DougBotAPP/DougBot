@@ -195,6 +195,7 @@ import { appendWorkEvent, recordedBrain } from "./cli-session/events";
 import { labFallsBack } from "./cli-session/lab-fallback";
 import { withLabPath } from "./cli-session/lab-path";
 import { holdForLane } from "./cli-session/lanes";
+import { jobSkills } from "./cli-session/lean";
 import { pieceOf } from "./cli-session/pieces";
 import { catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
@@ -6490,6 +6491,10 @@ async function executeRunInner(
               : {}),
           }),
         );
+        if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
+          const skills = await jobSkills(db, run.orgId, agent.id);
+          if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };
+        }
         if (builtHandoff && handoffReason) {
           const payload = { reason: handoffReason, ...builtHandoff.stats };
           later(() => addRunStep(db, run, "context", { sessionHandoff: payload }));

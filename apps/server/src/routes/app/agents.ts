@@ -1558,6 +1558,10 @@ export function agentRoutes(deps: AppDeps) {
         description:
           "The handles each business type starts with (`doug` among them): the team step checks those of the type the company picked.",
       }),
+      made: z.boolean().openapi({
+        description:
+          "This workspace has the Doug team already: using it, or a business type made of it, answers 409 `doug_team.made`.",
+      }),
     })
     .openapi("DougTeamTemplate");
 

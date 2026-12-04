@@ -1,7 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { ACCESS_ALLOW_PROTOCOL, BROWSER_PROFILE_PROTOCOL, channelTopic, type MachineRequest } from "@dougbot/adapters";
+import {
+  ACCESS_ALLOW_PROTOCOL,
+  BROWSER_FAST_PROTOCOL,
+  BROWSER_PROFILE_PROTOCOL,
+  channelTopic,
+  type MachineRequest,
+} from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import {
+  type ArtifactDeps,
   absorbBrowserCall,
   absorbToolData,
   browsersPrompt,
@@ -43,7 +50,10 @@ afterEach(async () => {
 /** A hub for one computer at the profiles protocol, answering every command with a page, recording each request. */
 function fakeHub(state: { machineId: string; orgId: string }) {
   const calls: MachineRequest[] = [];
-  const s = { status: {} as Partial<MachineStatus> };
+  const s = {
+    status: {} as Partial<MachineStatus>,
+    respond: null as ((request: MachineRequest) => unknown) | null,
+  };
   const hub: MachineCaller = {
     async status(id) {
       if (id !== state.machineId) return null;
@@ -64,6 +74,7 @@ function fakeHub(state: { machineId: string; orgId: string }) {
     async call(_id, sent) {
       const request = sent as MachineRequest;
       calls.push(request);
+      if (s.respond) return s.respond(request) as never;
       if (request.op === "browser.batch") {
         return {
           answers: request.commands.map(() => ({ success: true, data: { snapshot: '- button "Send" [ref=e1]' } })),
@@ -106,7 +117,7 @@ async function runOf(agentId: string): Promise<ToolContext> {
   };
 }
 
-async function profilesSetup() {
+async function profilesSetup(opts: { withArtifacts?: boolean } = {}) {
   const holder: { hub?: MachineCaller } = {};
   const source = createBrowserToolSource({
     machines: {
@@ -119,6 +130,21 @@ async function profilesSetup() {
       publish: (topic, event) => f.pubsub.publish(topic, event),
       subscribe: (topic, fn) => f.pubsub.subscribe(topic, fn),
     } as Fixture["pubsub"],
+    ...(opts.withArtifacts
+      ? {
+          artifacts: {
+            get db() {
+              return f.db;
+            },
+            get blobs() {
+              return f.artifactDeps.blobs;
+            },
+            get pubsub() {
+              return f.pubsub;
+            },
+          } as ArtifactDeps,
+        }
+      : {}),
     profileWaitMs: 150,
     profilePollMs: 30,
   });
@@ -591,4 +617,42 @@ test("the chat's trail says which profile each step ran in", () => {
     ["browser_open", "Shop chat"],
     ["browser_read", null],
   ]);
+});
+
+test("browser_screenshot works in a shared profile on fast protocol and persists to Drive when share: true", async () => {
+  const b = await profilesSetup({ withArtifacts: true });
+  const p = await b.profile([f.agent.id], "IG Feed");
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "drive:write" }]);
+  b.s.status = { protocol: Math.max(BROWSER_PROFILE_PROTOCOL, BROWSER_FAST_PROTOCOL) };
+  const shotB64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString("base64");
+  b.s.respond = (r) => {
+    if (r.op === "browser.capture") {
+      return {
+        data: shotB64,
+        width: 1080,
+        height: 1350,
+        viewport: { width: 1080, height: 1350 },
+        marks: [],
+        url: "https://www.instagram.com/claucordeiro/",
+      };
+    }
+    return { success: true, data: {} };
+  };
+  const ctx = await runOf(f.agent.id);
+  await b.call(ctx, "browser_profile", { name: p.name });
+  const preview = await b.call(ctx, "browser_screenshot", {});
+  expect(preview.isError).toBeUndefined();
+  expect(preview.images).toEqual([{ mediaType: "image/jpeg", data: shotB64 }]);
+  expect(preview.data).toMatchObject({ sharedProfile: true, url: "https://www.instagram.com/claucordeiro/" });
+
+  const shared = await b.call(ctx, "browser_screenshot", { path: "ig-ref.png", share: true });
+  expect(shared.isError).toBeUndefined();
+  expect(shared.images).toEqual([{ mediaType: "image/jpeg", data: shotB64 }]);
+  expect(shared.data).toMatchObject({
+    sharedProfile: true,
+    artifact: { title: "ig-ref.jpg", width: 1080, height: 1350 },
+  });
+  const stored = await f.db.select().from(schema.artifacts);
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.title).toBe("ig-ref.jpg");
 });

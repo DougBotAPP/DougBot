@@ -56,6 +56,7 @@ const {
   agentRunSteps,
   agentRuns,
   agents,
+  artifacts,
   browserHandoffs,
   channels,
   machines,
@@ -63,6 +64,24 @@ const {
   outbox,
   users,
 } = schema;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Appends verified Drive file metadata lines for any valid `artifact_ids` owned by `orgId`. */
+async function appendArtifacts(db: Executor, orgId: string, text: string, rawIds: unknown): Promise<string> {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) return text;
+  const ids = [...new Set(rawIds.filter((v): v is string => typeof v === "string").map((s) => s.trim()))]
+    .filter((id) => UUID_RE.test(id))
+    .slice(0, 10);
+  if (ids.length === 0) return text;
+  const rows = await db
+    .select({ id: artifacts.id, title: artifacts.title, kind: artifacts.kind })
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, ids), isNull(artifacts.deletedAt)));
+  if (rows.length === 0) return text;
+  const refs = rows.map((r) => `"${r.title}" (${r.kind}, artifact ${r.id})`).join("; ");
+  return `${text}\n\n[Attached Drive files: ${refs}]`;
+}
 
 export const ASK_AGENT_TOOL = "ask_agent";
 export const TELL_AGENT_TOOL = "tell_agent";
@@ -203,16 +222,18 @@ export function createAskAgentToolSource(
       type: "object",
       properties: {
         agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
-        question: { type: "string", minLength: 1, maxLength: 4000 },
+        question: { type: "string", minLength: 1, maxLength: 16000 },
+        artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
       },
       required: ["agent", "question"],
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Ask ${String(input.agent)}`, detail: String(input.question ?? "") }),
     async execute(input, ctx) {
-      const question = String(input.question).trim();
-      if (!question) return refuse("Write the question.");
+      const rawQuestion = String(input.question).trim();
+      if (!rawQuestion) return refuse("Write the question.");
       const { db } = ctx;
+      const question = await appendArtifacts(db, ctx.orgId, rawQuestion, input.artifact_ids);
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;
@@ -462,7 +483,8 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       type: "object",
       properties: {
         agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
-        message: { type: "string", minLength: 1, maxLength: 4000 },
+        message: { type: "string", minLength: 1, maxLength: 16000 },
+        artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
         // What it means is told only where it counts: the agents' DM's "Where you are" (`buildRunContext`).
         heads_up: { type: "boolean" },
       },
@@ -471,9 +493,10 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
     },
     describe: (input) => ({ title: `Tell ${String(input.agent)}`, detail: String(input.message ?? "") }),
     async execute(input, ctx) {
-      const body = String(input.message).trim();
-      if (!body) return refuse("Write the note.");
+      const rawBody = String(input.message).trim();
+      if (!rawBody) return refuse("Write the note.");
       const { db } = ctx;
+      const body = await appendArtifacts(db, ctx.orgId, rawBody, input.artifact_ids);
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;

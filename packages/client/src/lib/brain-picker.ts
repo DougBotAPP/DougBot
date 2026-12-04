@@ -5,6 +5,7 @@ import type {
   AgentBrainInput,
   AiAccounts,
   AiComputer,
+  BrainKind,
   BrainMachine,
   MachineAccountKind,
   Model,
@@ -12,7 +13,7 @@ import type {
 } from "../api/types";
 import { accountChoices, accountTitle, accountWho, ownSignInReady } from "./ai-accounts";
 import { thinksWith } from "./brain";
-import { isClaudeAlias } from "./brain-advanced";
+import { type EffortLevel, isClaudeAlias } from "./brain-advanced";
 import { namesComputers } from "./machines";
 import {
   kindOf,
@@ -449,14 +450,21 @@ export function modelRows(
   return rows.map((r) => ({ ...r, checked: r.value === chosen }));
 }
 
-/** What picking a model saves, as the web's dialog does: Automático picks the effort too; a fixed one after it, Médio. */
+/** Default effort applied when moving an agent from `auto` effort to a fixed computer-brain model. */
+export const fixedModelDefaultEffort = (kind: BrainKind | undefined): EffortLevel =>
+  kind === "claude_code" ? "high" : "medium";
+
+/** What picking a model saves, as the web's dialog does: Automático picks the effort too; a fixed Claude model after it starts at Alto. */
 export function modelInput(
   value: string,
   view: Pick<AgentBrain, "effort" | "options" | "brain">,
 ): Pick<AgentBrainInput, "model" | "effort"> {
   if (isAuto(value)) return { model: AUTO, effort: AUTO };
   const defaultModel = view.options.find((o) => o.kind === view.brain)?.defaultModel;
-  return { model: value === defaultModel ? null : value, ...(isAuto(view.effort) ? { effort: "medium" } : {}) };
+  return {
+    model: value === defaultModel ? null : value,
+    ...(isAuto(view.effort) ? { effort: fixedModelDefaultEffort(view.brain) } : {}),
+  };
 }
 
 /** Those rows as a select's options: what each is under its name, grouped by maker where a plan has several. */

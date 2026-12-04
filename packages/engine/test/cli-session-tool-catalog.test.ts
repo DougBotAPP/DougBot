@@ -46,6 +46,21 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(found.map((t) => t.name)).toContain("web_search");
   expect(searchTools(ALL, { queries: ["tool_call"] })).toEqual([]);
 
+  // Visual/browser tools stay direct and Portuguese queries resolve English catalog tools via synonyms.
+  for (const name of ["image_search", "browser_open", "browser_do", "browser_read", "browser_screenshot", "web_task"]) {
+    expect(DIRECT_TOOLS.has(name)).toBe(true);
+  }
+  const extraCatalog = [
+    ...ALL,
+    tool("image_search", "Find web pictures (photos, illustrations, logos)."),
+    tool("browser_screenshot", "Take a screenshot of the current browser page."),
+  ];
+  expect(searchTools(extraCatalog, { query: "buscar imagem" }).map((t) => t.name)).toContain("image_search");
+  expect(searchTools(extraCatalog, { query: "subir arquivo" }).map((t) => t.name)).toContain("drive_search");
+  expect(searchTools(extraCatalog, { query: "captura tela navegador" }).map((t) => t.name)).toContain(
+    "browser_screenshot",
+  );
+
   expect(describeTools(ALL, { names: ["web_search", "nope"] })).toEqual([
     { name: "web_search", description: "Search the web.", inputSchema: expect.any(Object) },
     { name: "nope", error: "Not a tool of this run. Use tool_search." },

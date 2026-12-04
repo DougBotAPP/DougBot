@@ -1,4 +1,4 @@
-import { DOUG_RIGHT_HAND, dougAgents } from "./index";
+import { DOUG_RIGHT_HAND, offeredDougAgents } from "./index";
 
 /**
  * The business types a company's workspace picks from (the onboarding's first step and the gallery), each a template
@@ -19,7 +19,8 @@ export const BUSINESSES = [
 export type Business = (typeof BUSINESSES)[number];
 
 /** MARK and the traffic team that answers to him: paid ads come as one group. */
-const TRAFFIC = () => dougAgents().flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
+const TRAFFIC = () =>
+  offeredDougAgents().flatMap((a) => (a.handle === "mark" || a.team === "trafego" ? [a.handle] : []));
 
 /** Each business's agents by handle, besides the DOUG, who is always there; `all` is every one. */
 const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {
@@ -36,7 +37,7 @@ const PICKS: Record<Business, "all" | readonly (string | typeof TRAFFIC)[]> = {
 
 /** The handles a business's Doug team is made with, the DOUG first, in the material's order. */
 export function dougPicksFor(business: Business): string[] {
-  const all = dougAgents().map((a) => a.handle);
+  const all = offeredDougAgents().map((a) => a.handle);
   const pick = PICKS[business];
   if (pick === "all") return all;
   const wanted = new Set<string>([DOUG_RIGHT_HAND, ...pick.flatMap((p) => (typeof p === "string" ? [p] : p()))]);

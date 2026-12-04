@@ -1208,3 +1208,27 @@ test("browser_open's viewport sizes the page before it loads, on a computer that
   expect(old.content).toContain("The computer MacBook needs an update to change the page size.");
   expect(since()).toEqual([]);
 });
+
+test("browser_screenshot attaches visual preview images on fast protocol even without judge vision", async () => {
+  const b = await browserSetup();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  b.s.status = { protocol: BROWSER_FAST_PROTOCOL };
+  const shotB64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString("base64");
+  b.s.respond = (r) => {
+    if (r.op === "browser.capture") {
+      return {
+        data: shotB64,
+        width: 800,
+        height: 600,
+        viewport: { width: 800, height: 600 },
+        marks: [],
+        url: "https://shop.example/editorial",
+      };
+    }
+    return ok({ snapshot: '- heading "Editorial"', url: "https://shop.example/editorial" });
+  };
+  const out = await b.call("browser_screenshot", { path: "shots/preview.png" });
+  expect(out.isError).toBeUndefined();
+  expect(out.images).toEqual([{ mediaType: "image/jpeg", data: shotB64 }]);
+  expect(b.calls.some((c) => c.op === "browser.capture")).toBe(true);
+});

@@ -1,7 +1,6 @@
 import { authConfigQuery, meQuery } from "@dougbot/client";
-import { landingFor } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { showsCompanyRequests } from "@/app/guards";
+import { landingIn, showsCompanyRequests } from "@/app/guards";
 import { inDesktopApp } from "@/lib/desktop";
 import { showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -26,7 +25,8 @@ export const Route = createFileRoute("/")({
       if (!search.open && !config.firstRun && !inDesktopApp() && (await showsCompanyRequests(context))) return;
       throw redirect({ to: "/login", ...(search.open ? { search: { redirect: `/?open=${search.open}` } } : {}) });
     }
-    const landing = landingFor(me, storage.get(STORAGE_KEYS.lastOrg));
+    const landing = await landingIn(context, me, storage.get(STORAGE_KEYS.lastOrg));
+    if (!landing) throw redirect({ to: "/login" });
     if ("to" in landing) throw redirect({ to: landing.to });
     if (search.open === "jev") {
       throw redirect({

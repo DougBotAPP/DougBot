@@ -287,6 +287,11 @@ export const routines = pgTable(
     pausedReason: text(),
     /** Failed runs in a row since its last good one: after a few it pauses itself. */
     failuresInRow: integer().notNull().default(0),
+    /**
+     * An event routine's least time between two runs, in minutes (docs/adr/doug-0128-finite-routines-and-cooldown.md):
+     * events in that window wait together and start one run when it ends. Null: none. Created by `EXTRA_COLUMNS`.
+     */
+    cooldownMinutes: integer(),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),

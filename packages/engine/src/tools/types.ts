@@ -248,8 +248,21 @@ export type CallCheck =
   | { ok: true; data?: Record<string, unknown> }
   | { ok: false; message: string; data?: Record<string, unknown> };
 
+/** What `ToolSource.reload` did. */
+export interface ToolReload {
+  /** Something was read again: `tools` may now have a call's tool. */
+  reloaded: boolean;
+  /** Why a connection's tools are still missing, in words for the model; never anything its server said. */
+  problems: { connectionId: string; message: string }[];
+}
+
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
   tools(ctx: ToolContext): Promise<ToolDefinition[]>;
+  /**
+   * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection
+   * whose listing came back empty or failed) reads it again, once, so the call goes on in the same turn.
+   */
+  reload?(ctx: ToolContext, names: readonly string[]): Promise<ToolReload>;
 }

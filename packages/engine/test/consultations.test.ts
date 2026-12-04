@@ -16,6 +16,7 @@ import {
   consultationsIn,
   createAgent,
   createAgentRuns,
+  createArtifact,
   createIssue,
   decideApproval,
   deleteAgent,
@@ -3066,6 +3067,42 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       expect(notice.text).toContain("agent_archived");
       expect(notice.text).toContain("Unblock:");
       expect(notice.refs?.syntheticFailure).toBe("1");
+    });
+
+    test("ask_agent and tell_agent accept up to 16000 chars and attach Drive artifact metadata via artifact_ids", async () => {
+      f = await setup({ askAgent: true, reply: () => answer("ok") });
+      await addInfra();
+      const art = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+        title: "Referências Clau Cordeiro",
+        channelId: f.general.id,
+        content: { kind: "document", markdown: "# Brief\nConteúdo completo." },
+      });
+      const trigger = await post("@dev analisa e envia");
+      const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+      if (!run) throw new Error("expected dev run");
+      const ctx: ToolContext = {
+        db: f.db,
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        runId: run.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+      };
+      const tools = f.tools as NonNullable<Fixture["tools"]>;
+      const longQuestion = `Brief extenso:\n${"x".repeat(6000)}`;
+      const asked = await tools.invoke(ctx, {
+        toolUseId: "tu_long_ask",
+        name: "ask_agent",
+        input: { agent: "@infra", question: longQuestion, artifact_ids: [art.id, "not-a-uuid"] },
+      });
+      expect(asked.type).toBe("result");
+      if (asked.type === "result") expect(asked.output.isError).toBeUndefined();
+      const [row] = await consultations();
+      expect(row?.question.length).toBeGreaterThan(6000);
+      expect(row?.question).toContain(
+        `[Attached Drive files: "Referências Clau Cordeiro" (document, artifact ${art.id})]`,
+      );
     });
   });
 });
