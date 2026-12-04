@@ -1665,8 +1665,12 @@ const PRIVATE_ADDRESS =
   /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
 
 /** An address the rest of the internet can reach: not this machine's own, a private network's or a tailnet's. */
-export const isPublicAddress = (address: string) =>
-  isIP(address) !== 0 && !PRIVATE_ADDRESS.test(address) && !/^(0\.|127\.|169\.254\.|::1?$)/.test(address);
+export const isPublicAddress = (address: string) => {
+  const family = isIP(address);
+  // IPv6's public addresses are 2000::/3; the rest (local, unique local, the old site local) reach nobody outside.
+  if (family === 6) return /^[23][0-9a-f]{3}:/i.test(address);
+  return family === 4 && !PRIVATE_ADDRESS.test(address) && !/^(0\.|127\.|169\.254\.)/.test(address);
+};
 
 /**
  * This server's public address as the machine itself shows it, where nothing outside could be asked: the one the SSH

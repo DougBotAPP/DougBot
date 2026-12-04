@@ -2034,6 +2034,7 @@ test("a certificate's failure is read from Caddy's log: its last answer, and a r
 test("this server's public address as the machine shows it: the SSH session's, else a public interface's, IPv4 first", () => {
   const nic = (address: string, family = "IPv4", internal = false) => ({ address, family, internal });
   expect(isPublicAddress("203.0.113.9")).toBe(true);
+  expect(isPublicAddress("2001:db8::9")).toBe(true);
   for (const inside of [
     "10.0.0.4",
     "172.20.0.1",
@@ -2042,6 +2043,9 @@ test("this server's public address as the machine shows it: the SSH session's, e
     "127.0.0.1",
     "169.254.1.1",
     "::1",
+    "fe80::1",
+    "fd7a::2",
+    "fec0::5054:ff:fe12:3456",
     "no",
   ]) {
     expect(isPublicAddress(inside)).toBe(false);

@@ -662,7 +662,7 @@ Guia: ${guide}`,
   },
 
   certificate: {
-    thisAddress: (address) => (address ? `o IP público deste servidor, ${address}` : "o IP público deste servidor"),
+    thisAddress: (address) => (address ? `o IP público deste servidor (${address})` : "o IP público deste servidor"),
     error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
     fix: (fix, localChoice) =>
       `${fix} Depois rode a instalação de novo. Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,

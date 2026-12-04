@@ -351,6 +351,15 @@ test("a domain that doesn't go live puts back the way in of before, in the perso
   expect(said).not.toMatch(/TypeError|EPROTO/);
 }, 60_000);
 
+test("a certificate Caddy kept from before goes live too, though its log says nothing of it", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: `  "compose exec -T caddy sh"*) echo /data/caddy/certificates/acme/chat.example.invalid/chat.example.invalid.crt ;;`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.example.invalid");
+}, 60_000);
+
 test("a certificate Caddy got goes live even where this server can't open its own address", async () => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
     fetch: NO_CERTIFICATE.fetch,

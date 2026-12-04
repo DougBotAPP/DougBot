@@ -681,7 +681,7 @@ Guide: ${guide}`,
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
   certificate: {
     thisAddress: (address: string | null) =>
-      address ? `this server's public IP, ${address}` : "this server's public IP",
+      address ? `this server's public IP (${address})` : "this server's public IP",
     error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,
     fix: (fix: string, localChoice: string) =>
       `${fix} Then run the setup again. Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,

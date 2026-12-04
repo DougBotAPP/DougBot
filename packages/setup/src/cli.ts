@@ -1624,8 +1624,9 @@ async function waitForCaddy(opts: Options, ui: Ui, domain: string) {
     }
     if (Date.now() > deadline) {
       const outcome = certificateOutcome(await logsOf("caddy", 400), domain);
-      // Behind some routers a server can't open its own public address: Caddy's certificate is the proof.
-      if (outcome === "obtained") {
+      // Behind some routers a server can't open its own public address: Caddy's certificate is the proof, got now
+      // or kept from before (then its log says nothing of it).
+      if (outcome === "obtained" || (outcome === "unknown" && (await caddyHolds(domain)))) {
         ui.warn(t().domain.notFromHere(url));
         return;
       }
@@ -1635,6 +1636,17 @@ async function waitForCaddy(opts: Options, ui: Ui, domain: string) {
     await sleep(3000);
   }
   ui.ok(t().domain.answers(url));
+}
+
+/** Whether Caddy's own storage has a certificate of this domain. */
+async function caddyHolds(domain: string) {
+  const file = `${domain}.crt`;
+  const found = await exec(
+    "docker",
+    ["compose", "exec", "-T", "caddy", "sh", "-c", 'ls /data/caddy/certificates/*/"$1"/"$1".crt', "sh", domain],
+    20_000,
+  );
+  return found.code === 0 && found.stdout.includes(file);
 }
 
 /**
