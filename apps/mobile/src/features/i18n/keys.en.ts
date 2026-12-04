@@ -1337,6 +1337,9 @@ export const featureKeysEn = {
     notifications: "Notifications",
     pushOff: "Notifications are off",
     pushOffSub: "Turn them on in the phone's Settings to get alerts.",
+    /** An Android app built without Firebase, or a phone without Google services: no setting turns them on. */
+    pushNone: "No notifications on this device",
+    pushNoneHow: "This app can't receive notifications on this device. Use DougBot in a browser or the computer app.",
     language: "Language",
     start: "When the app opens",
     startHome: "Conversations",

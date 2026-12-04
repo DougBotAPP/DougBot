@@ -373,8 +373,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   const routing = messageRouter(deps);
 
   // An agent's @mention is credit or a reference: it wakes the other agent only when it plainly asks it something.
-  // Tuned from what turned out true (docs/adr/doug-0135-jev-outcomes.md): the judge's bar is on "needs nothing".
-  const mentionThreshold =
+  // Tuned from what turned out true (docs/adr/doug-0135-jev-outcomes.md): the judge's bar is on "needs nothing". Read
+  // on each decision, never once at boot, since the workers' `jevOutcomes` tick loads the tuned bars later.
+  const mentionThreshold = () =>
     1 - tunedBar("mention_needs_nothing", 1 - (deps.router?.mentionThreshold ?? MENTION_WAKE_THRESHOLD));
   /**
    * Which agents an agent's @mentions wake (ADR 0089, addendum 2026-11-10): the judge asks, per mentioned agent,
@@ -449,8 +450,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
             others.map((t) => t.id),
           )
         : new Set<string>();
-    const bar = (id: string) =>
-      crowded.has(id) ? Math.max(mentionThreshold, DEEP_MENTION_THRESHOLD) : mentionThreshold;
+    const threshold = mentionThreshold();
+    const bar = (id: string) => (crowded.has(id) ? Math.max(threshold, DEEP_MENTION_THRESHOLD) : threshold);
     const allowed = others.filter((t) => (scores.get(t.id) ?? 0) >= bar(t.id)).map((t) => t.id);
     await deps.db
       .insert(schema.routingDecisions)

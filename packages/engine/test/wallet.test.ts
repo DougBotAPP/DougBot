@@ -210,6 +210,35 @@ describe("charges (§6)", () => {
     expect(warnings.filter((w) => w.includes("no usage meter"))).toHaveLength(1);
   });
 
+  test("a batch refused for good is parked: never sent again, never owed; a 429 goes again", async () => {
+    f = await setup();
+    const warnings: string[] = [];
+    const media = createFakeZimMedia({ credits: 3 });
+    const charges = createWalletCharges({ db: f.db, media, log: { warn: (m) => warnings.push(m) } });
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 2_000_000, key: "dead" });
+    expect(await charges.canPay(ORG, 1)).toBe(false);
+    media.failNext(400, "invalid_request");
+    expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+    const [parked] = await f.db.select().from(schema.walletCharges).where(eq(schema.walletCharges.key, "dead"));
+    expect(parked?.failedAt).toBeTruthy();
+    expect(parked?.sentAt).toBeNull();
+    expect(warnings.some((w) => w.includes("parked"))).toBe(true);
+    // Out of what the wallet owes, and out of the next ticks.
+    expect(await charges.canPay(ORG, 1)).toBe(true);
+    const sent = () => media.calls.filter((c) => c.startsWith("usage ")).length;
+    const before = sent();
+    expect(await charges.settle()).toEqual({ batches: 0, credits: 0 });
+    expect(sent()).toBe(before);
+
+    // A 429 keeps its rows to go again with the same key.
+    await charges.charge({ wallet: ORG, service: "jev", costNanoUsd: 1e9, key: "busy" });
+    media.failNext(429);
+    expect((await charges.settle()).batches).toBe(0);
+    const [held] = await f.db.select().from(schema.walletCharges).where(eq(schema.walletCharges.key, "busy"));
+    expect(held?.failedAt).toBeNull();
+    expect((await charges.settle()).batches).toBe(1);
+  });
+
   test("canPay takes the unsent off the balance; a wallet that didn't answer can pay", async () => {
     f = await setup();
     const media = createFakeZimMedia({ credits: 3 });

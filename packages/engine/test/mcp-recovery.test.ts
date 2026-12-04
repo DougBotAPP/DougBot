@@ -300,6 +300,47 @@ describe("listing a server's tools mid-turn", () => {
   });
 });
 
+describe("Cloudflare's account probe", () => {
+  /** The connection moved to Cloudflare's address, and changed so the next listing asks the server again. */
+  async function asCloudflare(id: string) {
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ serverUrl: "https://bindings.mcp.cloudflare.com/mcp", updatedAt: new Date(Date.now() + 1_000) })
+      .where(eq(schema.connectorConnections.id, id));
+  }
+  const touch = (id: string, at: number) =>
+    f.db
+      .update(schema.connectorConnections)
+      .set({ updatedAt: new Date(at) })
+      .where(eq(schema.connectorConnections.id, id));
+
+  test("a sign-in with one account is asked once, not on every listing", async () => {
+    const server = httpMcp();
+    const { source, ctx, id } = await connected(server);
+    await asCloudflare(id);
+    expect((await source.tools(ctx)).length).toBeGreaterThan(0);
+    expect(server.state.ran).toEqual(["workers_list"]);
+    await touch(id, Date.now() + 2_000);
+    expect((await source.tools(ctx)).length).toBeGreaterThan(0);
+    expect(server.state.asked["tools/list"]).toBe(2);
+    expect(server.state.ran).toEqual(["workers_list"]);
+  });
+
+  test("a probe that never answers stays inside the listing's time and waits before it is asked again", async () => {
+    const server = httpMcp();
+    const { source, ctx, id } = await connected(server, { listTimeoutMs: 200 });
+    await asCloudflare(id);
+    server.state.broken["tools/call"] = "hang";
+    const started = Date.now();
+    expect((await source.tools(ctx)).length).toBeGreaterThan(0);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(server.state.asked["tools/call"]).toBe(1);
+    await touch(id, Date.now() + 2_000);
+    expect((await source.tools(ctx)).length).toBeGreaterThan(0);
+    expect(server.state.asked["tools/call"]).toBe(1);
+  });
+});
+
 describe("calling a tool over a session that drops", () => {
   const prepared = async () => {
     const server = httpMcp();

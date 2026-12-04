@@ -11,6 +11,7 @@
 
 import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
 import { clipWhole } from "@dougbot/ui/clip";
+import type { PreviewMediaKind } from "./message-preview";
 import { pushStrings } from "./push/messages";
 
 export type PushLocale = AppLocale;
@@ -40,8 +41,11 @@ export interface PushTextInput {
   suggestedBy?: string | null;
   /** Snippet of what was said. */
   text?: string | null;
-  /** A GIF or a sticker with no words (ADR 0091), or a voice message (ADR 0100): the push says so in place of the snippet. */
-  media?: "gif" | "sticker" | "voice" | null;
+  /**
+   * A GIF or a sticker with no words (ADR 0091), a voice message (ADR 0100) or a picture: the push says so in place of
+   * the snippet. Another file with no words is quoted by its name.
+   */
+  media?: PreviewMediaKind | null;
   /** An approval of a production, irreversible or external action. */
   highRisk?: boolean;
   /** The routine that asked for an approval while nobody watched (ADR 0053 §8): the push says so. */
@@ -78,8 +82,11 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
   const s = pushStrings(locale);
   const actor = input.actorName?.trim() || (input.actorType === "agent" ? s.anAgent : s.someone);
   // A GIF or a sticker alone (ADR 0091) says what it was where its words would go.
-  const sent = input.media ? { gif: s.sentGif, sticker: s.sentSticker, voice: s.sentVoice }[input.media] : "";
-  const text = input.text?.trim() || sent;
+  const sent = input.media
+    ? { gif: s.sentGif, sticker: s.sentSticker, voice: s.sentVoice, photo: s.sentPhoto, file: "" }[input.media]
+    : "";
+  // A picture's text is only its file's name: the words for a photo say more.
+  const text = input.media === "photo" ? sent : input.text?.trim() || sent;
   const what = input.title?.trim() || input.label?.trim() || "";
   const out = (title: string, body: string) => ({
     title: clip(title, PUSH_TITLE_MAX),

@@ -44,7 +44,7 @@ import {
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
 import type { RelayVoiceClient } from "./live-voice-wallet";
-import { readableBody } from "./message-preview";
+import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
@@ -1142,7 +1142,7 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
     await requireChannelAccess(deps.db, userId, orgId, message.channelId);
     channelId = message.channelId;
     messageId = message.id;
-    const body = readableBody(message.body, message.meta);
+    const body = readableWords(message.body, message.meta);
     if (!body.trim()) throw new ValidationError("This message has no words to tell", "live_voice.no_words");
     // An agent's own message is told by that agent; a person's, by the workspace's narrator voice.
     agent = message.authorAgentId ? await getAgent(deps.db, orgId, message.authorAgentId) : null;

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
-import type { PhoneCallRequest } from "./types";
+import { isPhoneCallActive, type PhoneCallRequest } from "./types";
 
 /*
  * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md) and "Me ligue" / "Ligar para alguém"
@@ -15,9 +15,10 @@ export const sessionKeys = {
   messages: (orgId: string, channelId: string, sessionId: string) =>
     ["org", orgId, "channel", channelId, "sessions", sessionId, "messages"] as const,
 };
-const callKeys = {
+export const callKeys = {
   ready: (orgId: string) => ["org", orgId, "phone-calls", "ready"] as const,
   one: (orgId: string, callId: string) => ["org", orgId, "phone-calls", callId] as const,
+  callerId: (orgId: string) => ["org", orgId, "phone-caller-id"] as const,
   myNumber: ["account", "phone"] as const,
 };
 
@@ -102,14 +103,90 @@ export function useRequestPhoneCall(orgId: string) {
   });
 }
 
-/** One call, read again every few seconds while it goes on (the card's progress), then still. */
+/** One call, updated live over WebSocket and polled while active as a fallback. */
 export function usePhoneCall(orgId: string, callId: string | null) {
   const api = useApi();
   return useQuery({
     queryKey: callKeys.one(orgId, callId ?? ""),
     queryFn: () => callsOf(api).get(orgId, callId ?? ""),
     enabled: Boolean(orgId && callId && api.phoneCalls),
-    refetchInterval: (q) => (q.state.data?.status === "calling" || !q.state.data ? 4000 : false),
+    refetchInterval: (q) => (!q.state.data || isPhoneCallActive(q.state.data.status) ? 4000 : false),
+  });
+}
+
+/** Hangs up an active phone call cleanly. */
+export function useEndPhoneCall(orgId: string, callId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      const end = callsOf(api).end;
+      if (!end) throw new Error("This server doesn't support ending phone calls");
+      return end(orgId, callId);
+    },
+    onSuccess: (call) => qc.setQueryData(callKeys.one(orgId, callId), call),
+  });
+}
+
+/** Takes over an active phone call live (in-app PCM relay or phone bridge). */
+export function useTakeOverPhoneCall(orgId: string, callId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: { mode?: "relay" | "phone"; sampleRate?: number }) => {
+      const takeOver = callsOf(api).takeOver;
+      if (!takeOver) throw new Error("This server doesn't support taking over phone calls");
+      return takeOver(orgId, callId, input);
+    },
+    onSuccess: (res) => qc.setQueryData(callKeys.one(orgId, callId), res.call),
+  });
+}
+
+/** My own phone number and Verified Caller ID status for this workspace's line. */
+export function usePhoneCallerId(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: callKeys.callerId(orgId),
+    queryFn: () => {
+      const callerId = callsOf(api).callerId;
+      if (!callerId) throw new Error("This server doesn't support caller ID verification");
+      return callerId(orgId);
+    },
+    enabled: enabled && Boolean(orgId && api.phoneCalls?.callerId),
+  });
+}
+
+/** Starts 1-step Caller ID verification for the user's own number. */
+export function useVerifyCallerId(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (number: string) => {
+      const verify = callsOf(api).verifyCallerId;
+      if (!verify) throw new Error("This server doesn't support caller ID verification");
+      return verify(orgId, number);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
+      void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+    },
+  });
+}
+
+/** Enables or disables calling with the user's verified number on eligible calls. */
+export function useSetUseCallerId(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => {
+      const setUse = callsOf(api).setUseCallerId;
+      if (!setUse) throw new Error("This server doesn't support caller ID preferences");
+      return setUse(enabled);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
+      void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+    },
   });
 }
 

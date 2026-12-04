@@ -14,9 +14,12 @@ test("the side panel's extensions, and nobody else, may frame the app", () => {
   expect(extensionFrameCsp(undefined, true)).toStartWith("frame-ancestors chrome-extension:; ");
 });
 
-test("DougBot's own extension frames the app by default, by the id its manifest's key gives", async () => {
-  const { DOUGBOT_EXTENSION_ID, envVars } = await import("@dougbot/config");
-  expect(envVars.BROWSER_EXTENSION_IDS.schema.parse(undefined)).toEqual([DOUGBOT_EXTENSION_ID]);
+test("DougBot's own extension frames the app by default: the store's id and the one its manifest's key gives", async () => {
+  const { DOUGBOT_EXTENSION_ID, DOUGBOT_STORE_EXTENSION_ID, envVars } = await import("@dougbot/config");
+  expect(envVars.BROWSER_EXTENSION_IDS.schema.parse(undefined)).toEqual([
+    DOUGBOT_STORE_EXTENSION_ID,
+    DOUGBOT_EXTENSION_ID,
+  ]);
   const manifest = (await Bun.file(new URL("../../extension/static/manifest.json", import.meta.url)).json()) as {
     key: string;
   };

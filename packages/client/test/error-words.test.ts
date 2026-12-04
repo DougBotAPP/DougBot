@@ -709,6 +709,25 @@ const PLAIN_LINE = new Set([
   "widget.failed_why",
   "widget.not_this_run",
   "wiki.no_free_slug",
+  // Codes that came with features and syncs with no words yet in KNOWN: the app shows the
+  // server's own line for them, as before. Each one leaves this list when it gets its words.
+  "browser.closed",
+  "email_not_verified",
+  "fixed_ip.no_key",
+  "gateway.unconfigured",
+  "invalid_challenge",
+  "invalid_return",
+  "invalid_state",
+  "jev_trial_ended",
+  "jev_trial_off",
+  "lab_path.acknowledge",
+  "lab_path.invalid",
+  "message.page",
+  "refused",
+  "relay.action",
+  "relay.not_yours",
+  "relay.toolkit",
+  "stopped",
 ]);
 
 /** Every code the server refuses with: `new XError(message, "code")`. */

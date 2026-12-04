@@ -1260,6 +1260,8 @@
     "notifications": "Meldingen",
     "pushOff": "Meldingen staan uit",
     "pushOffSub": "Zet ze aan in de Instellingen van de telefoon om meldingen te krijgen.",
+    "pushNone": "Geen meldingen op dit apparaat",
+    "pushNoneHow": "Deze app kan op dit apparaat geen meldingen ontvangen. Gebruik DougBot in de browser of in de computerapp.",
     "language": "Taal",
     "start": "Als de app opent",
     "startHome": "Gesprekken",
@@ -4282,6 +4284,9 @@
         "calling": "Bellen",
         "ringing": "Gaat over",
         "in_call": "In gesprek",
+        "live": "Actief",
+        "taken_over": "Overgenomen",
+        "wrapping_up": "Afronden",
         "ended": "Gesprek beëindigd",
         "failed": "Niet gelukt"
       },
@@ -4290,7 +4295,15 @@
       "showTranscript": "Bekijk wat er gezegd is",
       "hideTranscript": "Verbergen",
       "agent": "Doug",
-      "person": "Zij"
+      "person": "Zij",
+      "youLabel": "Jij",
+      "fromLine": "Vanaf {{number}}",
+      "takeOver": "Overnemen",
+      "endCall": "Ophangen",
+      "takeoverUnsupported": "Deze lijn ondersteunt het overnemen van lopende gesprekken nog niet.",
+      "callEnded": "Dit gesprek is al beëindigd.",
+      "callerIdMine": "Dit gesprek toont jouw nummer ({{number}}).",
+      "callerIdBrazil": "Gesprekken naar Brazilië (+55) gaan via {{line}} omdat providers externe nummers blokkeren."
     }
   }
 }

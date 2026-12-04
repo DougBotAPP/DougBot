@@ -30,7 +30,14 @@ import { personAgentDmKey } from "./dms";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
 import { mediaOf } from "./media";
-import { type PreviewMeta, previewMeta, readableBody, voiceOf } from "./message-preview";
+import {
+  type PreviewMediaKind,
+  type PreviewMeta,
+  previewMediaKind,
+  previewMeta,
+  readableBody,
+  voiceOf,
+} from "./message-preview";
 import { replyExcerpt } from "./messages";
 import { isQuietNotice } from "./notices";
 import { can, requirePermission } from "./organizations";
@@ -602,10 +609,11 @@ export interface HitSource {
   threadTitle: string | null;
   author: { type: "person" | "agent"; id: string; name: string } | null;
   /**
-   * Message hits: a voice message (its snippet is empty: people hear it, ADR 0100), a GIF or a sticker (ADR 0091), so
-   * the app says what it was where no words show. A search by filters alone lists messages with no words too.
+   * Message hits: a voice message (its snippet is empty: people hear it, ADR 0100), a GIF or a sticker (ADR 0091), or
+   * files with no words (the snippet is the first one's name), so the app says what it was where no words show. A
+   * search by filters alone lists messages with no words too.
    */
-  mediaKind?: "voice" | "gif" | "sticker";
+  mediaKind?: PreviewMediaKind;
   /** Message hits whose body the server wrote (`bodyCode`): what the apps word it by in the reader's language. */
   meta?: PreviewMeta;
 }
@@ -624,6 +632,7 @@ export async function describeHits<H extends SearchHit>(
     ? await db
         .select({
           id: messages.id,
+          body: messages.body,
           meta: messages.meta,
           threadId: messages.threadId,
           authorType: messages.authorType,
@@ -676,8 +685,11 @@ export async function describeHits<H extends SearchHit>(
     // A voice message is found by its words, and shows as its audio, or as the text typed beside it (ADR 0100).
     const voice = voiceOf(m.meta);
     const snippet = voice ? replyExcerpt(readableBody(h.snippet, m.meta)) : readableBody(h.snippet, m.meta);
-    const media = mediaOf(m.meta);
-    const mediaKind = voice ? (voice.text ? undefined : ("voice" as const)) : media?.kind;
+    const mediaKind = voice
+      ? voice.text
+        ? undefined
+        : ("voice" as const)
+      : (mediaOf(m.meta)?.kind ?? previewMediaKind(m.body, m.meta) ?? undefined);
     const author =
       m.authorType === "agent" && m.agentId
         ? { type: "agent" as const, id: m.agentId, name: m.agentName ?? "" }

@@ -66,6 +66,11 @@ export const walletCharges = pgTable(
     sentAt: timestamp({ withTimezone: true }),
     /** What its batch took, in credits (the batch's whole, on every row of it). */
     credits: integer(),
+    /**
+     * When the wallet service refused its batch for good (a 4xx other than 404, 408 or 429): the batch is parked, never
+     * sent again and never counted as owed.
+     */
+    failedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`)],
 );

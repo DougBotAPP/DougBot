@@ -9,6 +9,7 @@ import {
   nextBar,
   noteJudgmentEvidence,
   OUTCOME_WINDOW_MS,
+  type OutboxJob,
   refreshTunedBars,
   resetTuningForTests,
   STEP,
@@ -209,5 +210,38 @@ describe("tuning", () => {
     await refreshTunedBars(f.db);
     expect(tunedBar("tool_groups", 0.3)).toBe(0.4);
     expect(await tuningTable(f.db)).toContain("tool_groups");
+  });
+
+  test("a mention's bar tuned after the handlers were built is the one the next wake reads", async () => {
+    // The judge: 65% sure the message asks the agent it names, past the code's bar (60%), short of a tuned 70%.
+    f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.35 : undefined) });
+    const nova = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Nova", handle: "nova", role: "Dev", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, agentId: nova.id });
+    const wakes = async (body: string) => {
+      const m = await say(body, { type: "agent", agentId: nova.id });
+      await f.handlers["message.posted"]?.({ orgId: f.org.id, payload: { messageId: m.id } } as unknown as OutboxJob, {
+        finalAttempt: false,
+      });
+      const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, m.id));
+      return runs.some((r) => r.agentId === f.agent.id);
+    };
+    // The workers' tick loads the tuned bar after boot, when the handlers already exist.
+    await f.db.insert(schema.jevThresholds).values({
+      kind: "mention_needs_nothing",
+      bar: 0.3,
+      codeBar: 1 - MENTION_WAKE_THRESHOLD,
+      suggested: 0.3,
+      labeled: 200,
+    });
+    await refreshTunedBars(f.db);
+    expect(await wakes("@dev confere isso")).toBe(false);
+    resetTuningForTests();
+    expect(await wakes("@dev confere aquilo")).toBe(true);
   });
 });

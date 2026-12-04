@@ -1,7 +1,7 @@
 import type { DougTeamTemplate, TeamTemplate } from "@dougbot/client";
 import { BUSINESS_TYPES, type BusinessType } from "@dougbot/client/lib/team-plan";
-import { AgentSticker, Avatar, Button, Chip, Icon, type IconName, Spinner } from "@dougbot/ui";
-import { type ReactNode, useState } from "react";
+import { AgentSticker, Avatar, Button, Chip, Icon, type IconName, Spinner, type StickerMood } from "@dougbot/ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import "./first-run.css";
@@ -21,48 +21,69 @@ const bot = (handle: string) => ({
 });
 
 /** The team in a row, sizes rising to the Doug in the middle. Decorative: the title says it. */
-export function FirstRunTeam({ small = false }: { small?: boolean }) {
+export function FirstRunTeam({
+  small = false,
+  beat = 0,
+  mood = "wave",
+}: {
+  small?: boolean;
+  /** Counts the steps taken: each new one makes the team hop, one after the other. */
+  beat?: number;
+  mood?: StickerMood;
+}) {
   return (
-    <div className="frun__team" data-small={small ? "" : undefined} aria-hidden="true">
-      {TEAM.map((handle, i) => (
-        <span key={handle} className="frun__member" style={{ animationDelay: `${i * 60}ms` }}>
-          <AgentSticker
-            who={bot(handle)}
-            mood="wave"
-            size={Math.round((SIZES[i] ?? 52) * (small ? 0.6 : 1))}
-            seed={handle}
-          />
-        </span>
-      ))}
+    <div className="frun__crew" data-small={small ? "" : undefined} aria-hidden="true">
+      <div className="frun__team">
+        {TEAM.map((handle, i) => (
+          <span key={handle} className="frun__member" style={{ animationDelay: `${i * 60}ms` }}>
+            {/* Two names for one hop: switching between them on each beat plays it again, nothing remounted. */}
+            <span
+              className="frun__bob"
+              data-beat={beat === 0 ? undefined : beat % 2 === 0 ? "a" : "b"}
+              style={{ animationDelay: `${i * 50}ms` }}
+            >
+              <AgentSticker who={bot(handle)} mood={mood} size={SIZES[i] ?? 52} seed={handle} />
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 const SIZES = [40, 52, 68, 104, 68, 52, 40];
 
-/** The page's column: an optional team row, the title and its line, the step's answer, its notes and actions. */
-export function FirstRunStep({
-  title,
-  lead,
-  team,
+/** How long the team cheers a step taken before it goes back to waving. */
+const CHEER_MS = 1400;
+
+/**
+ * What stays on screen while the steps change under it: the team (big on the first screen, smaller after), which hops
+ * and cheers each step taken, and the dots, which slide to the step on screen instead of being drawn again.
+ */
+export function FirstRunHead({
+  screen,
+  big,
   dots,
-  wide = false,
-  titleRef,
-  children,
 }: {
-  title: string;
-  lead?: string;
-  /** The team row over the title ("big" on the first screen). */
-  team?: "big" | "small";
+  /** The screen on view: a new one is a step taken. */
+  screen: string;
+  big: boolean;
   /** The steps after the first, as the desktop's dots: `at` is 0-based. */
   dots?: { at: number; total: number; label: string };
-  /** A step whose answer is a list or a grid: the column grows to it. */
-  wide?: boolean;
-  titleRef?: React.Ref<HTMLHeadingElement>;
-  children: ReactNode;
 }) {
+  const [beat, setBeat] = useState(0);
+  const [cheer, setCheer] = useState(false);
+  const last = useRef(screen);
+  useEffect(() => {
+    if (last.current === screen) return;
+    last.current = screen;
+    setBeat((b) => b + 1);
+    setCheer(true);
+    const done = window.setTimeout(() => setCheer(false), CHEER_MS);
+    return () => window.clearTimeout(done);
+  }, [screen]);
   return (
-    <section className="frun__step" data-wide={wide ? "" : undefined}>
-      {team && <FirstRunTeam small={team === "small"} />}
+    <div className="frun__head">
+      <FirstRunTeam small={!big} beat={beat} mood={cheer ? "celebrate" : "wave"} />
       {dots && (
         <div className="frun__dots" role="img" aria-label={dots.label}>
           {Array.from({ length: dots.total }, (_, i) => (
@@ -74,7 +95,31 @@ export function FirstRunStep({
           ))}
         </div>
       )}
-      <h1 className="frun__title" data-big={team === "big" ? "" : undefined} ref={titleRef} tabIndex={-1}>
+    </div>
+  );
+}
+
+/** The page's column: the title and its line, the step's answer, its notes and actions. */
+export function FirstRunStep({
+  title,
+  lead,
+  big = false,
+  wide = false,
+  titleRef,
+  children,
+}: {
+  title: string;
+  lead?: string;
+  /** The first screen's title, bigger. */
+  big?: boolean;
+  /** A step whose answer is a list or a grid: the column grows to it. */
+  wide?: boolean;
+  titleRef?: React.Ref<HTMLHeadingElement>;
+  children: ReactNode;
+}) {
+  return (
+    <section className="frun__step" data-wide={wide ? "" : undefined}>
+      <h1 className="frun__title" data-big={big ? "" : undefined} ref={titleRef} tabIndex={-1}>
         {title}
       </h1>
       {lead && <p className="frun__lead">{lead}</p>}
@@ -244,13 +289,14 @@ export function TemplateGrid({
             key={c.id}
             type="button"
             className="frun__tpl"
+            data-recommended={c.recommended ? "" : undefined}
             disabled={disabled}
             aria-busy={pending === c.id ? true : undefined}
             onClick={() => onPick(c.id)}
           >
             <span className="frun__tpl-faces" aria-hidden="true">
               {c.agents.slice(0, FACES).map((a) => (
-                <AgentAvatar key={a.handle} name={a.name} agent={a} size="sm" />
+                <AgentAvatar key={a.handle} name={a.name} agent={a} size="md" />
               ))}
               {c.agents.length > FACES && <span className="frun__tpl-more">+{c.agents.length - FACES}</span>}
             </span>
@@ -285,7 +331,7 @@ export function FirstRunLaunch() {
   const { t } = useTranslation();
   return (
     <div className="frun-launch">
-      <FirstRunTeam />
+      <FirstRunTeam mood="celebrate" />
       <div className="frun-launch__loader">
         <svg className="frun-launch__scribble" viewBox="0 0 112 14" aria-hidden="true">
           <polyline className="frun-launch__track" points={SCRIBBLE} pathLength={1} />

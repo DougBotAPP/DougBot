@@ -1420,6 +1420,8 @@
     "notifications": "Powiadomienia",
     "pushOff": "Powiadomienia są wyłączone",
     "pushOffSub": "Włącz je w Ustawieniach telefonu, żeby dostawać alerty.",
+    "pushNone": "Brak powiadomień na tym urządzeniu",
+    "pushNoneHow": "Ta aplikacja nie może odbierać powiadomień na tym urządzeniu. Korzystaj z DougBot w przeglądarce lub w aplikacji na komputer.",
     "language": "Język",
     "start": "Po otwarciu aplikacji",
     "startHome": "Rozmowy",
@@ -4618,6 +4620,9 @@
         "calling": "Dzwoni",
         "ringing": "Dzwoni sygnał",
         "in_call": "W rozmowie",
+        "live": "Na żywo",
+        "taken_over": "Przejęto",
+        "wrapping_up": "Kończenie",
         "ended": "Rozmowa zakończona",
         "failed": "Nie udało się połączyć"
       },
@@ -4626,7 +4631,15 @@
       "showTranscript": "Zobacz, co powiedziano",
       "hideTranscript": "Ukryj",
       "agent": "Doug",
-      "person": "Rozmówca"
+      "person": "Rozmówca",
+      "youLabel": "Ty",
+      "fromLine": "Z {{number}}",
+      "takeOver": "Przejmij",
+      "endCall": "Zakończ",
+      "takeoverUnsupported": "Ta linia nie obsługuje jeszcze przejmowania rozmów na żywo.",
+      "callEnded": "To połączenie już się zakończyło.",
+      "callerIdMine": "To połączenie pokaże Twój numer ({{number}}).",
+      "callerIdBrazil": "Połączenia do Brazylii (+55) wychodzą z {{line}}, ponieważ operatorzy blokują zewnętrzne numery."
     }
   }
 }

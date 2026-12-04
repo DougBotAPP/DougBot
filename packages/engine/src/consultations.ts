@@ -44,6 +44,7 @@ import { inChannelRun } from "./run-scope";
 import { tellAgentStopped } from "./run-stopped";
 import { type AgentRun, isTerminal, outageParkedSql, type RunStatus, replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
+import { channelReaderSql } from "./task-access";
 import { noAgentText } from "./team";
 import { incidentReader } from "./team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -53,8 +54,19 @@ import { USAGE_WAIT_CODES } from "./usage-pause";
 import { personCardPlace, workHomeById } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
 
-const { agentConsultations, agentRunSteps, agentRuns, agents, artifacts, channels, machines, messages, outbox, users } =
-  schema;
+const {
+  agentConsultations,
+  agentRunSteps,
+  agentRuns,
+  agents,
+  artifacts,
+  browserHandoffs,
+  channels,
+  machines,
+  messages,
+  outbox,
+  users,
+} = schema;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -2174,6 +2186,7 @@ export async function consultationConversation(
   orgId: string,
   channelId: string,
   consultationId: string,
+  viewerId?: string,
 ): Promise<ConsultationConversation | null> {
   const [row] = await db
     .select({
@@ -2245,7 +2258,28 @@ export async function consultationConversation(
     isNull(messages.deletedAt),
     gte(messages.createdAt, question?.createdAt ?? row.createdAt),
   );
-  // The latest of the rest: what the consulted run wrote in the DM, and its cards where the person asked.
+  // Cross-channel browser/desktop handoffs posted in a DM or other conversation this viewer reads: surface them in
+  // the opened consultation too so the person can act on them instead of hitting a dead-end read-only view.
+  const handoffIds =
+    target && viewerId
+      ? (
+          await db
+            .select({ id: browserHandoffs.id })
+            .from(browserHandoffs)
+            .innerJoin(messages, and(eq(messages.orgId, orgId), eq(messages.id, browserHandoffs.id)))
+            .where(
+              and(
+                eq(browserHandoffs.orgId, orgId),
+                eq(browserHandoffs.runId, target),
+                eq(browserHandoffs.kind, "ask"),
+                isNull(messages.deletedAt),
+                channelReaderSql(sql`${messages.channelId}`, sql`${viewerId}::text`),
+              ),
+            )
+        ).map((r) => r.id)
+      : [];
+  // The latest of the rest: what the consulted run wrote in the DM, its cards where the person asked, and any
+  // readable browser/desktop handoff cards it posted elsewhere.
   const rest = target
     ? await db
         .select()
@@ -2256,6 +2290,7 @@ export async function consultationConversation(
             or(
               ownRun ? and(eq(messages.channelId, row.dmId), eq(messages.agentRunId, ownRun)) : undefined,
               and(eq(messages.channelId, channelId), eq(messages.agentRunId, target)),
+              handoffIds.length > 0 ? inArray(messages.id, handoffIds) : undefined,
             ),
           ),
         )

@@ -159,7 +159,7 @@ function broadcastToPanels(message: ToPanelPort) {
 async function pushPageStatus(
   tabId: number,
   payload:
-    | { mode: "working"; agentName: string }
+    | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
     | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
     | { mode: "clear" },
 ) {
@@ -179,6 +179,19 @@ async function pushPageStatus(
       .catch(() => undefined);
     await chrome.tabs.sendMessage(tabId, { __dougbotPageStatus: 1, ...payload }).catch(() => undefined);
   }
+}
+
+/** The person's Parar, from the panel's bar or the notch on the page: every tab let go, the panel told. */
+function stopAgentsByUser() {
+  agentAllowed = false;
+  workingAgent = null;
+  waitingApproval = null;
+  void detachAll();
+  void clearAllPageStatus();
+  void clearApprovalNotice();
+  broadcastToPanels({ type: "stop-requested", reason: "user" });
+  syncBadge();
+  broadcastSnapshot(false);
 }
 
 async function clearAllPageStatus() {
@@ -299,15 +312,7 @@ chrome.runtime.onConnect.addListener((port) => {
           broadcastSnapshot(false);
         });
       } else if (msg.type === "stop-agents") {
-        agentAllowed = false;
-        workingAgent = null;
-        waitingApproval = null;
-        void detachAll();
-        void clearAllPageStatus();
-        void clearApprovalNotice();
-        broadcastToPanels({ type: "stop-requested", reason: "user" });
-        syncBadge();
-        broadcastSnapshot(false);
+        stopAgentsByUser();
       } else if (msg.type === "copy-diagnostics") {
         void buildSnapshot(false).then((snapshot) => {
           const report = formatDiagnosticsReport(snapshot, recentEvents());
@@ -389,7 +394,15 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
   // Approval click coming from the in-page top-layer status card (only trusted clicks reach here).
   if (msg.__dougbotPageStatusReply === 1) {
     const tabId = sender.tab?.id;
-    if (tabId === undefined || waitingApproval?.tabId !== tabId) return;
+    if (tabId === undefined) return;
+    // Parar on the notch: only from a tab that shows it now.
+    if (msg.stop === true) {
+      if (!activeStatusTabs.has(tabId)) return;
+      recordEvent("agents.pageStop", { tabId });
+      stopAgentsByUser();
+      return;
+    }
+    if (waitingApproval?.tabId !== tabId) return;
     const approved = msg.approved === true;
     recordEvent("approval.pageDecision", { tabId, approved });
     broadcastToPanels({ type: "approval-decision", tabId, approved });
@@ -469,7 +482,7 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     if (op === "page-status") {
       const tabId = msg.tabId as number;
       const payload = msg.payload as
-        | { mode: "working"; agentName: string }
+        | { mode: "working"; agentName: string; statusText?: string; stopText?: string }
         | { mode: "approval"; agentName: string; label: string; approveText: string; declineText: string }
         | { mode: "clear" };
       await pushPageStatus(tabId, payload);

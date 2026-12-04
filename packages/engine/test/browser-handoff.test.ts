@@ -19,6 +19,8 @@ import {
   cancelHandoff,
   claimHandoff,
   coalesceInput,
+  consultationConversation,
+  createAgent,
   createBrowserHandoffToolSource,
   createBrowserLive,
   createJobHandlers,
@@ -32,6 +34,7 @@ import {
   HANDOFF_REMIND_AFTER_MS,
   handoffInfo,
   handoffResultText,
+  insertMessage,
   listMessages,
   type MachineCaller,
   MachineRequestError,
@@ -39,6 +42,7 @@ import {
   markPageRead,
   namesOwnApp,
   openPageInControl,
+  openPersonAgentDm,
   postPersonMessage,
   registerPushDevice,
   remindBrowserHandoff,
@@ -46,6 +50,7 @@ import {
   requireBrowserAccess,
   requireBrowserControl,
   requirePageRead,
+  sendNote,
   setMessageLinkBase,
   startTakeover,
   stopAgentBrowser,
@@ -1008,6 +1013,92 @@ describe("take over", () => {
     await drainOutbox(f.db, f.handlers);
     await expect(claimHandoff(deps(), ana.id, f.org.id, h?.id ?? "")).rejects.toBeInstanceOf(ForbiddenError);
     await expect(startTakeover(deps(), ana.id, f.org.id, f.agent.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("consulted agent asking for browser help posts its card in the origin conversation and surfaces in consultationConversation", async () => {
+    const machine = await start();
+    const piseiro = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Piseiro", handle: "piseiro", role: "Scout", instructions: "Browse.", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    await f.db.update(schema.agents).set({ machineId: machine.machineId }).where(eq(schema.agents.id, piseiro.id));
+    await grantScopes(f.db, f.org.id, piseiro.id, [{ connectionId: null, scope: BROWSER_SCOPE }]);
+    const ownerDougDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const ownerPiseiroDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, piseiro.id);
+    await postPersonMessage(deps(), f.owner.id, f.org.id, ownerDougDm.id, { body: "vê o idealista" });
+    const askerRun = (await runs()).find((r) => r.agentId === f.agent.id);
+    if (!askerRun) throw new Error("no asker run");
+    const sent = await sendNote(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: askerRun.id,
+      hop: 1,
+      targetAgentId: piseiro.id,
+      body: "Entra no Idealista e vê as mensagens",
+      chain: [f.agent.id],
+    });
+    if (!sent) throw new Error("no sent consultation");
+    const helperRun = (await runs()).find((r) => r.agentId === piseiro.id);
+    if (!helperRun) throw new Error("no helper run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, helperRun.id));
+
+    const ctx = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: piseiro.id,
+      runId: helperRun.id,
+      channelId: helperRun.channelId,
+      threadRootId: helperRun.threadRootId,
+      triggerMessageId: helperRun.triggerMessageId,
+    } as never;
+    const [tool] = await askSource().tools(ctx);
+    await tool?.execute({ instructions: "Resolva o captcha no Idealista" }, ctx);
+
+    const [h] = await handoffs();
+    expect(h).toMatchObject({ agentId: piseiro.id, runId: helperRun.id, requestedForUserId: f.owner.id });
+    // Card landed right where Gabriel talked to Doug, never in Gabriel ↔ Piseiro DM.
+    const inDougDm = await listMessages(f.db, f.owner.id, f.org.id, ownerDougDm.id);
+    const inPiseiroDm = await listMessages(f.db, f.owner.id, f.org.id, ownerPiseiroDm.id);
+    expect(inDougDm.some((m) => m.id === h?.id && m.meta.bodyCode === "browser_handoff")).toBe(true);
+    expect(inPiseiroDm.some((m) => m.id === h?.id)).toBe(false);
+
+    // Also verify legacy/cross-channel browser handoffs already stranded in Gabriel ↔ Piseiro DM still surface
+    // inside consultationConversation for readable viewers, while staying hidden from non-readers.
+    const crossDmCard = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: ownerPiseiroDm.id,
+      author: { type: "agent", agentId: piseiro.id, runId: helperRun.id, hop: 1 },
+      body: "Preciso de ajuda no navegador: Entra no Idealista",
+      meta: { bodyCode: "browser_handoff", browserHandoff: { id: "00000000-0000-4000-8000-000000000099" } },
+    });
+    await f.db.delete(schema.browserHandoffs).where(eq(schema.browserHandoffs.id, h?.id ?? ""));
+    await f.db.insert(schema.browserHandoffs).values({
+      id: crossDmCard.id,
+      orgId: f.org.id,
+      agentId: piseiro.id,
+      runId: helperRun.id,
+      machineId: machine.machineId,
+      screen: "browser",
+      kind: "ask",
+      instructions: "Entra no Idealista",
+      status: "pending",
+      requestedForUserId: f.owner.id,
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const [row] = await f.db
+      .select()
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.targetRunId, helperRun.id));
+    if (!row) throw new Error("no consultation row");
+
+    const forOwner = await consultationConversation(f.db, f.org.id, ownerDougDm.id, row.id, f.owner.id);
+    expect(forOwner?.messages.some((m) => m.id === crossDmCard.id)).toBe(true);
+    const forBia = await consultationConversation(f.db, f.org.id, ownerDougDm.id, row.id, bia.id);
+    expect(forBia?.messages.some((m) => m.id === crossDmCard.id)).toBe(false);
   });
 });
 

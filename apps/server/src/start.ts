@@ -63,6 +63,7 @@ import {
   allowPrivateOutbound,
   allowsPrivateEndpoints,
   archiveReviewsWithRemovedFiles,
+  autoJoinDueMeetings,
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
@@ -885,6 +886,7 @@ async function boot(
         fixedIp: engine.fixedIp,
         phone: engine.phone,
         meetings: engine.meetings,
+        meetingsHub: engine.meetingsHub,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         gitProxy: engine.gitProxy,
@@ -1020,6 +1022,7 @@ async function boot(
   // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
   // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
   let meetingPollRunning = false;
+  let lastAutoJoinAt = 0;
   const meetingPoller = adapters.meeting
     ? setInterval(() => {
         if (meetingPollRunning || stopping || hold.held()) return;
@@ -1028,6 +1031,13 @@ async function boot(
           waitSec: 15,
           isStopping: () => stopping || hold.held(),
         })
+          // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
+          // lead time, looked for every 30 s rather than on each 2 s pull.
+          .then(() => {
+            if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
+            lastAutoJoinAt = Date.now();
+            return autoJoinDueMeetings(engine.meetingsHub);
+          })
           .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
           .finally(() => {
             meetingPollRunning = false;

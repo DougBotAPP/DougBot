@@ -21,6 +21,7 @@ import {
   workStateOf,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -239,6 +240,60 @@ describe("work one agent handed another (ADR 0084 addendum)", () => {
     await f.db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, helper.id));
     expect(await workOf(f.owner.id, infra.id)).toMatchObject({ state: "queued", forAgentId: f.agent.id });
     expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]).toMatchObject({ waiting: "queued" });
+  });
+
+  test("waiting_input on a pending browser handoff counts as waiting on the requested person and owner with wait clock from the handoff", async () => {
+    f = await setup({ machines: true });
+    const machine = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "Mac" });
+    const { infra, helper } = await delegated();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const caio = await addMember(f.db, f.org.id, "member", "caio");
+    for (const id of [bia.id, caio.id])
+      await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: id });
+    await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, infra.id));
+
+    const eightAgo = new Date(Date.now() - 480_000);
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "waiting_input", updatedAt: new Date() })
+      .where(eq(schema.agentRuns.id, helper.id));
+    const card = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: infra.id, runId: helper.id, hop: 1 },
+      body: "Preciso de ajuda no navegador",
+      meta: { bodyCode: "browser_handoff" },
+    });
+    await f.db.insert(schema.browserHandoffs).values({
+      id: card.id,
+      orgId: f.org.id,
+      agentId: infra.id,
+      runId: helper.id,
+      machineId: machine.machineId,
+      screen: "browser",
+      kind: "ask",
+      instructions: "Resolva a verificação no site",
+      status: "pending",
+      requestedForUserId: caio.id,
+      expiresAt: new Date(Date.now() + 3600_000),
+      createdAt: eightAgo,
+    });
+
+    // Both the requested person (`caio`) and the agent's owner (`bia`) see state "you" with the handoff's clock.
+    const forCaio = await workOf(caio.id, infra.id);
+    expect(forCaio).toMatchObject({ state: "you", ask: "answer", runId: helper.id });
+    expect(Math.round((Date.now() - Date.parse(forCaio?.since ?? "")) / 60_000)).toBe(8);
+    expect(await workOf(bia.id, infra.id)).toMatchObject({ state: "you", ask: "answer", runId: helper.id });
+
+    // Someone neither owner nor requested (and without control_browsers on a targeted request) sees neutral "answer".
+    const dave = await addMember(f.db, f.org.id, "member", "dave");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: dave.id });
+    expect(await workOf(dave.id, infra.id)).toMatchObject({ state: "answer", ask: null });
+
+    // Consultation's waitingSince also reflects the browser_handoffs created_at.
+    const [c] = await consultationsIn(f.db, f.org.id, f.general.id);
+    expect(c).toMatchObject({ kind: "note", waiting: "input" });
+    expect(Math.round((Date.now() - (c?.waitingSince?.getTime() ?? 0)) / 60_000)).toBe(8);
   });
 
   test("the right hand is each person's own: someone else's talk with it shows nobody else", async () => {

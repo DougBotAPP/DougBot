@@ -1878,6 +1878,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       phoneLine: async () => ({
         state: "off" as const,
+        source: "none" as const,
+        hasHouseLine: false,
+        capabilities: [],
         fromNumber: "",
         mine: null,
         editable: true,
@@ -1888,6 +1891,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       savePhoneLine: async (_orgId, input) => ({
         state: "ok",
+        source: "owner",
+        hasHouseLine: false,
+        capabilities: [],
         fromNumber: "+15555550199",
         mine: { url: input.url, fromNumber: "+15555550199", hint: input.token.slice(-4) },
         editable: true,
@@ -1899,6 +1905,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       setPhoneEngine: async (_orgId, engine) => ({
         ...{
           state: "off" as const,
+          source: "none" as const,
+          hasHouseLine: false,
+          capabilities: [],
           fromNumber: "",
           mine: null,
           editable: true,
@@ -1911,6 +1920,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       removePhoneLine: async () => ({
         state: "off" as const,
+        source: "none" as const,
+        hasHouseLine: false,
+        capabilities: [],
         fromNumber: "",
         mine: null,
         editable: true,

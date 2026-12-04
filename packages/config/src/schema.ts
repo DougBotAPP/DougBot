@@ -64,8 +64,11 @@ function isOrigin(value: string): boolean {
 /** Claude model ids accepted as defaults. Prices live in `@dougbot/providers` (`MODEL_CATALOG`). */
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, "must be a model id such as claude-sonnet-5-5");
 
-/** DougBot's own browser extension (apps/extension): the id the  in its manifest gives it, unpacked or installed. */
+/** DougBot's own browser extension (apps/extension) loaded unpacked: the id the key in its manifest gives it. */
 export const DOUGBOT_EXTENSION_ID = "hildbhfekmjjhjfbhcjoofmmgnckbjnj";
+
+/** The same extension installed from the Chrome Web Store, which gives it its own id (the store package has no key). */
+export const DOUGBOT_STORE_EXTENSION_ID = "faacnnilogpdgohkdemnppmmbfjnfkgf";
 
 export const envVars = {
   NODE_ENV: {
@@ -118,8 +121,8 @@ export const envVars = {
   BROWSER_EXTENSION_IDS: {
     schema: z
       .string()
-      // DougBot's own extension, built from apps/extension (its manifest's key fixes this id).
-      .default(DOUGBOT_EXTENSION_ID)
+      // DougBot's own extension: from the Chrome Web Store, and unpacked from apps/extension (its manifest's key).
+      .default(`${DOUGBOT_STORE_EXTENSION_ID},${DOUGBOT_EXTENSION_ID}`)
       .transform((value) =>
         value
           .split(",")
@@ -128,7 +131,7 @@ export const envVars = {
       )
       .pipe(z.array(z.string().regex(/^[a-p]{32}$/, "must be a Chrome extension id: 32 letters from a to p"))),
     description:
-      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name it there too to keep it.",
+      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension, from the Chrome Web Store (faacnnilogpdgohkdemnppmmbfjnfkgf) and unpacked (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name them there too to keep them.",
     section: "Server",
     example: "abcdefghijklmnopabcdefghijklmnop",
   },
@@ -939,6 +942,20 @@ export const envVars = {
     description:
       "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
     section: "Connectors",
+  },
+  PHONE_SERVICE_URL: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "Address of the server's built-in calling service, optional (docs/adr/doug-0035-phone-calls.md): when set with `PHONE_SERVICE_SECRET`, workspaces can place phone calls immediately without any owner connecting their own line. An owner's own line in `phone_lines` still wins when set. Unset (default): only workspaces whose owner connected a calling service can place phone calls.",
+    section: "Connectors",
+    example: "https://phone.example.com",
+  },
+  PHONE_SERVICE_SECRET: {
+    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    description:
+      "Bearer token for the built-in calling service (`PHONE_SERVICE_URL`). Goes with `PHONE_SERVICE_URL`; it never leaves this server.",
+    section: "Connectors",
+    secret: true,
   },
   DOUG_TEAM_TEXTS: {
     schema: z.string().min(1).optional(),
