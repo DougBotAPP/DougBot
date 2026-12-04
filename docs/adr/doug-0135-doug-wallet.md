@@ -246,7 +246,10 @@ sends OpenAI a body it rebuilds itself with the model pinned and the person's id
 answers OpenAI's answer with the seconds it may run in `x-dougbot-max-seconds` (the body untouched). A refusal from
 OpenAI deletes the row (the installation may try again with the default voice under the same key); the house key's
 401/403 and OpenAI's 5xx read as 503 `gpt_live_unavailable`. The attach socket carries only the server's own sideband
-commands (`session.close`, `session.*.append`, mute and unmute). Its charge's key is `gpt-live:<row id>`.
+commands (`session.close`, `session.*.append`, mute and unmute). Its charge's key is `gpt-live:<row id>`. The relay
+runs a session's sideband on the replica that created it, in that process's memory: an attach that lands on another
+replica (or after a restart) is answered 404 `no_sideband` before any upgrade, and the installation reads it as no
+sideband (its socket closes) and goes on without it: the call is never ended by it, and the clock settles it.
 
 #### 8.4 Jev
 
