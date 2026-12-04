@@ -17,9 +17,9 @@ export interface BubbleGlass {
 
 // Mine is a step lighter on the dark stage, so it stands apart from the page and from someone else's (the owner's
 // call); its time a touch lighter with it, keeping 4.5:1 on it.
-const OWN_BASE: Record<Scheme, string> = { dark: "#232524", light: "#E6F5CB" };
-const OWN_STAMP: Record<Scheme, string | null> = { dark: "#A0A19E", light: null };
-const THEIRS_BASE: Record<Scheme, string> = { dark: "#151716", light: "#F8F9F7" };
+const OWN_BASE: Record<Scheme, string> = { dark: "#2D322E", light: "#E6F5CB" };
+const OWN_STAMP: Record<Scheme, string | null> = { dark: "#B6B8B4", light: null };
+const THEIRS_BASE: Record<Scheme, string> = { dark: "#1E2022", light: "#F8F9F7" };
 
 export function bubbleGlass(scheme: Scheme, mine: boolean): BubbleGlass {
   if (mine)

@@ -103,6 +103,7 @@ export function WorkingLine({
   plans,
   inline = false,
   busy = false,
+  busyAgentId = null,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -136,6 +137,7 @@ export function WorkingLine({
   inline?: boolean;
   /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
   busy?: boolean;
+  busyAgentId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -156,8 +158,9 @@ export function WorkingLine({
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, waiting on
-  // the one it asked or on a long work, is three small dots in a quiet pill and nothing else: no step, no clock, no
-  // Parar (the agent's name in the header opens what it does and its stop).
+  // the one it asked or on a long work, is a tiny hopping bot beside three small dots in a quiet pill: no step, no
+  // clock, no Parar (the agent's name in the header opens what it does and its stop).
+  const botId = lead?.id ?? busyAgentId ?? null;
   if (org && calmChat(org) && (agents.length > 0 || busy))
     return (
       <View style={inline ? styles.inline : styles.dock}>
@@ -170,6 +173,7 @@ export function WorkingLine({
           accessibilityLiveRegion="polite"
           accessibilityLabel={t("channel.writing")}
         >
+          {botId ? <HoppingBot agentId={botId} /> : null}
           <TypingDots color={c.muted} calm />
         </Animated.View>
       </View>
@@ -792,6 +796,26 @@ function RecordingBar({
   return <Animated.View style={[styles.bar, { backgroundColor: color }, rise]} />;
 }
 
+/** Small hopping mascot beside the calm typing dots while the agent thinks (still with Reduce Motion). */
+function HoppingBot({ agentId }: { agentId: string }) {
+  const reduced = useReducedMotion();
+  const phase = useLoop(1100, !reduced);
+  const hop = useAnimatedStyle(() => {
+    if (reduced) return { transform: [{ translateY: 0 }] };
+    const t = Math.min(1, phase.value / 0.55);
+    return { transform: [{ translateY: -4 * Math.sin(t * Math.PI) }] };
+  });
+  return (
+    <Animated.View
+      style={[styles.calmBot, hop]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <AgentFace agentId={agentId} size={20} mode="think" />
+    </Animated.View>
+  );
+}
+
 /**
  * Three dots rising in turn while only people type (the web's `.ac-typing__dots`); still with Reduce Motion. On the
  * UI thread (`useLoop`).
@@ -836,16 +860,20 @@ function TypingDot({
 }
 
 const styles = StyleSheet.create({
-  // Calm chat's agent at work: a 28-point quiet pill of three small dots on the words' column, nothing beside it.
+  // Calm chat's agent at work: a 32-point quiet pill with a tiny hopping bot and three small dots, nothing beside it.
   calmBubble: {
     alignSelf: "flex-start",
-    height: 28,
-    paddingHorizontal: 11,
-    justifyContent: "center",
-    borderRadius: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 32,
+    paddingLeft: 8,
+    paddingRight: 12,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
   },
+  calmBot: { alignItems: "center", justifyContent: "center" },
   dotsCalm: { gap: 5 },
   dotCalm: { width: 5, height: 5, borderRadius: 2.5 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).

@@ -3204,6 +3204,7 @@ function ChannelView({
                             member={isMember}
                             inlineSlot={inlineSlot}
                             longWorking={activeLongWorks.some(workKeepsBusy)}
+                            longWorkingAgentId={activeLongWorks.find(workKeepsBusy)?.agentId ?? null}
                             named={!side}
                             onSeePane={(agentId) => {
                               if (side) {
@@ -4799,6 +4800,7 @@ function ActivityBar({
   member,
   inlineSlot,
   longWorking = false,
+  longWorkingAgentId = null,
   named = true,
   onSeePane,
 }: {
@@ -4831,6 +4833,7 @@ function ActivityBar({
   inlineSlot?: HTMLElement | null;
   /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
   longWorking?: boolean;
+  longWorkingAgentId?: string | null;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -5159,7 +5162,10 @@ function ActivityBar({
         createPortal(
           <div className="vd-inl-list">
             {calm ? (
-              <CalmTyping label={t("channel.writing")} />
+              <CalmTyping
+                agentId={working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId}
+                label={t("channel.writing")}
+              />
             ) : working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}

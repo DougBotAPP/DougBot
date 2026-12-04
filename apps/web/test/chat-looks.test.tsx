@@ -163,7 +163,7 @@ describe("bubbles for everyone (ADR doug-0046 addendum 2026-12-04)", () => {
     };
     for (const [css, prefix, surface] of [
       [vidro, "[data-theme]", "var(--raised)"],
-      [lab, 'html[data-shape="lab"]', "var(--lab-raised)"],
+      [lab, 'html[data-shape="lab"]', "var(--lab-theirs)"],
     ] as const) {
       const rule = theirs(css, prefix);
       expect(rule).toContain(`background: ${surface};`);

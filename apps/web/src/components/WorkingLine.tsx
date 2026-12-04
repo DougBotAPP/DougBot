@@ -12,7 +12,7 @@ import {
   markInk,
   peopleGroups,
 } from "@dougbot/client/lib/activity";
-import { Avatar, Icon, Popover } from "@dougbot/ui";
+import { Avatar, DougMark, Icon, Popover } from "@dougbot/ui";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
@@ -113,12 +113,20 @@ export function TypingMark() {
 }
 
 /**
- * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): a quiet bubble
- * of three dots under the last message, its words for a screen reader alone. No step, no clock, no name.
+ * Calm chat's agent at work (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): a quiet pill
+ * with the hopping agent mark beside three pulsing dots under the last message, its words for a screen reader alone.
+ * No step, no clock, no name.
  */
-export function CalmTyping({ label }: { label: string }) {
+export function CalmTyping({ agentId, label }: { agentId?: string | null; label: string }) {
   return (
     <div className="calm-typing" role="status">
+      <span className="calm-typing__bot" aria-hidden="true">
+        {agentId ? (
+          <AgentAvatar agentId={agentId} name={label} size="xs" state="thinking" />
+        ) : (
+          <DougMark size={20} estado="trabalhando" />
+        )}
+      </span>
       <span className="calm-typing__dots" aria-hidden="true">
         <span />
         <span />

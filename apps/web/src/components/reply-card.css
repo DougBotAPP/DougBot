@@ -588,17 +588,23 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
   }
 }
 
-/* Calm chat's agent at work (addendum 2026-12-04): three small dots in a quiet pill, 28 tall, no words and no stop (the
-   agent's name opens what it does). Fully round: a label nobody presses. */
+/* Calm chat's agent at work (addendum 2026-12-04): hopping mascot + three small dots in a quiet pill, 32 tall. */
 .calm-typing {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 0 var(--space-3);
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 var(--space-3) 0 var(--space-2);
   box-sizing: border-box;
   border-radius: var(--radius-full);
-  background: var(--raised);
-  box-shadow: 0 0 0 1px var(--line2);
+  background: var(--lab-theirs, var(--raised));
+  box-shadow: 0 0 0 1px var(--lab-theirs-rim, var(--line2));
+}
+.calm-typing__bot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 .calm-typing__dots {
   display: inline-flex;
@@ -613,6 +619,9 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
   opacity: 0.45;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .calm-typing__bot {
+    animation: calm-typing-hop 1.1s ease-in-out infinite;
+  }
   .calm-typing__dots span {
     animation: calm-typing-dot 1.2s ease-in-out infinite;
   }
@@ -621,6 +630,18 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
   }
   .calm-typing__dots span:nth-child(3) {
     animation-delay: 0.3s;
+  }
+}
+@keyframes calm-typing-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-4px) scale(1.03, 0.98);
+  }
+  65% {
+    transform: translateY(0) scale(1.04, 0.96);
   }
 }
 @keyframes calm-typing-dot {

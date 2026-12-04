@@ -1756,13 +1756,15 @@ function Chat({
   );
   // A long work here at work or in line: calm chat's dots show for it as for a live run (ADR doug-0046 addendum
   // 2026-12-04).
-  const longBusy = shownMessages.some((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
+  const busyWork = shownMessages.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
+  const longBusy = Boolean(busyWork);
   // The working line's words and what it does, for the timeline's last row (`WorkRow`).
   const workLine: ComponentProps<typeof WorkingLine> | null =
     member && !awayAsk && !waitingFirst
       ? {
           runs,
           busy: longBusy,
+          busyAgentId: busyWork?.author.id ?? null,
           consults: lineConsults,
           typing,
           plans,
