@@ -32,22 +32,9 @@ export interface ImageRules {
 }
 
 export const IMAGE_RULES: ImageRules = {
-  withheld: [
-    "direcao-de-cena-ia",
-    "estudar-referencia",
-    "motion-editorial-papel",
-    "reels-de-imovel-por-renders",
-    "roteiro-reel-cinematografico",
-  ],
-  textHashes: new Set([
-    "b8bfc079d07bc01ccc7c9953785967f81f8981ee67a9ae33c231a711b5dbcb32",
-    "76b4529271d744084938ffe471920b4ff9766089933b52ae8ed7f7585619defb",
-    "62888cc112c2ff008f53a4d6d3357ef442991ead418afa397821dd08f6324f1f",
-    "aba5c71ebb6df349244d24e168c0b851c957c5d4e1d8392e6aa4fa7ba8f4d8b9",
-    "488c2140bdaae174b2f7368c812ebaccd563804cea461b0584aae1856e43e9f5",
-    "170630d96eff5051ee36e770c111c80115941f18513396f52c69e688b23b1a80",
-    "93e91d81a4c9184b33a6e4a32f816ae2d5654e6b823f5d7666b751e3705cad0b",
-  ]),
+  // The five once held back here are the owner's own texts (confirmed 2026-12-04): none is withheld now.
+  withheld: [],
+  textHashes: new Set(),
   lineHashes: new Set([
     "3dad79dd13a92ed5e9642184a7cbbc2f43bd23f4492d665c717be419cdb34f78",
     "b76e5e26ec0a14eeb0f3a72c8f73e5abdf1a5380a9c374693c6407a37e6dadd6",
