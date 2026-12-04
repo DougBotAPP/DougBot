@@ -20153,7 +20153,10 @@
       "up": "{{label}} omhoog",
       "down": "{{label}} omlaag",
       "remove": "{{label}} verwijderen",
-      "saved": "Volgorde van de reserveaccounts opgeslagen."
+      "saved": "Volgorde van de reserveaccounts opgeslagen.",
+      "level": "Inspanning van {{label}} als reserve",
+      "levelAbout": "De inspanning van een account geldt alleen zolang het een ander vervangt. Bij automatisch houdt dezelfde AI de inspanning van de agent aan en gebruikt een andere AI haar eigen standaard.",
+      "xhigh": "extra hoog"
     },
     "logins_one": "{{count}} aanmelding",
     "logins_other": "{{count}} aanmeldingen",

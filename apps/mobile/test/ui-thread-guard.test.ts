@@ -83,6 +83,7 @@ const HANDLERS: Record<string, { sharedValues: string[]; worklets: string[] }> =
   "apps/mobile/src/ui/auth/AuthScaffold.tsx": { sharedValues: ["scrolled"], worklets: ["setStageLift"] },
   "apps/mobile/src/features/shell/TabScreen.tsx": { sharedValues: ["y"], worklets: [] },
   "apps/mobile/src/features/home/HomeWidgets.tsx": { sharedValues: ["x"], worklets: [] },
+  "apps/mobile/src/features/chat/MessageSpans.tsx": { sharedValues: ["x"], worklets: [] },
 };
 
 const found: ScrollHandler[] = FILES.flatMap((file) => scrollHandlers(file));

@@ -7,7 +7,6 @@ import { deferEventRun } from "./routine-events";
 import { endRoutineRun } from "./routine-ledger";
 import { endOpenRoutineRun, pauseRoutine, ROUTINE_CATCH_UP_MS, routineJobAlive } from "./routine-state";
 import { type AgentRun, STALLED_ERROR } from "./runs";
-import { reportTeamIncident, routineIncidentTarget } from "./team-incidents";
 
 const { routines, routineRuns, agentRuns, agentRunSteps, machines } = schema;
 
@@ -107,6 +106,7 @@ async function reportStalledRoutineIncident(
   rr: Pick<RunRow, "id">,
   ar: Pick<AgentRunRow, "id"> | null,
 ) {
+  const { reportTeamIncident, routineIncidentTarget } = await import("./team-incidents");
   const target = await routineIncidentTarget(deps.db, routine).catch(() => null);
   if (!target) return;
   await reportTeamIncident(deps, {

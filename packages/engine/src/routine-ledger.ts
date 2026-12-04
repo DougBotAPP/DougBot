@@ -19,7 +19,6 @@ import {
   tellRoutineFinished,
 } from "./routine-state";
 import { type AgentRun, canceledBy, runErrorDetail } from "./runs";
-import { reportTeamIncident, resolveTeamIncidentsForRoutine, routineIncidentTarget } from "./team-incidents";
 import { USAGE_CAP_ERROR } from "./usage-caps";
 
 const { routineRuns, routines, agentRuns, outbox } = schema;
@@ -387,6 +386,7 @@ export async function afterRoutineRunEnded(
     if (status === "reported" || status === "silent") {
       await db.update(routines).set({ failuresInRow: 0 }).where(eq(routines.id, ended.routineId));
       await resolveRoutineTrouble(deps, ended.orgId, ended.routineId).catch(() => {});
+      const { resolveTeamIncidentsForRoutine } = await import("./team-incidents");
       await resolveTeamIncidentsForRoutine(db, ended.orgId, ended.routineId).catch(() => {});
     } else if (status === "failed" && ended.code !== USAGE_CAP_ERROR) {
       const [r] = await db
@@ -422,6 +422,7 @@ export async function afterRoutineRunEnded(
           .from(routineRuns)
           .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
           .where(and(eq(routineRuns.id, ended.routineRunId), eq(routineRuns.orgId, ended.orgId)));
+        const { reportTeamIncident, routineIncidentTarget } = await import("./team-incidents");
         const target = await routineIncidentTarget(db, r).catch(() => null);
         if (target) {
           await reportTeamIncident(deps, {

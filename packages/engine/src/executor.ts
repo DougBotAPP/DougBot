@@ -117,6 +117,7 @@ import {
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
+  brainEffortFor,
   brainModelFor,
   brainSpeedFor,
   chainStandIn,
@@ -140,6 +141,7 @@ import {
   runBrainOf,
   standInAccount,
   storedPlanUsage,
+  turnLevel,
   UNAVAILABLE_CODES,
 } from "./brains/select";
 import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
@@ -479,7 +481,6 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
-import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
@@ -1984,6 +1985,7 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+      const { resolveTeamIncidentsForThread } = await import("./team-incidents");
       await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
         () => {},
       );
@@ -4440,7 +4442,15 @@ async function executeRunInner(
               continue;
             }
           }
-          const { usage: _usage, unavailable: _unavailable, ...rest } = plan;
+          const { usage: _usage, unavailable: _unavailable, ...same } = plan;
+          // Another brain never takes the level asked of this one (as before a turn, `resolveBrain`): only its own.
+          const { effort: _effort, model: _model, ...other } = same;
+          const back = brainOf(agent.brain) === candidate.kind;
+          const effort = back
+            ? (brainEffortFor(agent, candidate.kind) ??
+              (isAutoModel(agent.brainEffort) ? t.autoModel?.effort : undefined))
+            : undefined;
+          const rest = candidate.kind === fromKind ? same : { ...other, ...(effort ? { effort } : {}) };
           next = {
             plan: {
               ...rest,
@@ -8598,7 +8608,8 @@ function brainTurnOf(
     compactionTimeoutMs?: number;
   } = {},
 ): ComputerTurn {
-  const model = plan.kind === "model" ? agent.model : plan.model;
+  const level = turnLevel(plan);
+  const model = plan.kind === "model" ? agent.model : level.model;
   // Refused once in this run, its other turns don't ask again.
   const speed = t.speedFallback ? undefined : brainSpeedFor(agent, plan, run, options.unattended === true);
   const turnParts = () => {
@@ -8653,7 +8664,7 @@ function brainTurnOf(
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),
     ...(agent.labFrom && plan.kind === "opencode" && !plan.account ? { freeTierOnly: true } : {}),
-    ...(plan.effort ? { effort: plan.effort } : {}),
+    ...(level.effort ? { effort: level.effort } : {}),
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),
     trigger,

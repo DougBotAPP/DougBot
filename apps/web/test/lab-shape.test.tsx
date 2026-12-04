@@ -263,6 +263,26 @@ describe("the list", () => {
     expect(document.querySelector(".lab-side__heading")).toBeNull();
   });
 
+  // The geometry check lays this screen out (rule `crushed`): a team long enough to scroll once pressed the Doug's
+  // lens down to a sliver of its face.
+  test("a long team: the Doug on top keeps its face and its name over 19 agents", async () => {
+    const state = withChatPrefs(withRightHand(seedState()), {});
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (!ada) throw new Error("no Ada");
+    for (let i = 0; i < 19; i++)
+      state.agents.push({
+        ...ada,
+        id: `00000000-0000-4000-8000-0000000f${1000 + i}`,
+        name: `Analista ${i + 1}`,
+        handle: `analista-${i + 1}`,
+      });
+    await go("home", state);
+    expect(document.querySelectorAll(".lab-side__list--all .lab-side__item").length).toBeGreaterThanOrEqual(19);
+    expect(document.querySelector(".lab-side__scroll > .lab-side__doug .lab-side__doug-name")?.textContent).toBe(
+      "Doug",
+    );
+  });
+
   test("on Todas the last message leads, unread or not, with its count on the face and on the tab", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2 });

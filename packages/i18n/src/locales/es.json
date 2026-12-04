@@ -20587,7 +20587,10 @@
       "up": "Subir {{label}}",
       "down": "Bajar {{label}}",
       "remove": "Quitar {{label}}",
-      "saved": "Orden de las cuentas de respaldo guardado."
+      "saved": "Orden de las cuentas de respaldo guardado.",
+      "level": "Esfuerzo de {{label}} como respaldo",
+      "levelAbout": "El esfuerzo de cada cuenta solo se aplica mientras sustituye a otra. En automático, la misma IA mantiene el esfuerzo del agente y otra IA usa el suyo predeterminado.",
+      "xhigh": "extra alto"
     },
     "logins_one": "{{count}} inicio de sesión",
     "logins_many": "{{count}} inicios de sesión",

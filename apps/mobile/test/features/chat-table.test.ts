@@ -76,7 +76,9 @@ describe("mobile table card, scroller, and message rhythm invariants", () => {
   test("MessageSpans drives sticky columns and fade on the UI thread with sideways flexGrow: 0", async () => {
     const spans = await readMobile("src/features/chat/MessageSpans.tsx");
     expect(spans).toContain("const TableScroller = Animated.createAnimatedComponent(GestureScrollView);");
-    expect(spans).toContain("const onScroll = useAnimatedScrollHandler({");
+    // Guarded as every scroll handler is (test/ui-thread-guard.test.ts): it never throws on the UI thread.
+    expect(spans).toContain("const onScroll = useAnimatedScrollHandler((e) => {");
+    expect(spans).toContain('uiThreadCaught("scroll:MessageSpans", error);');
     expect(spans).toContain("onScroll={onScroll}");
     expect(spans).not.toContain("setX(");
     expect(spans).toContain("transform: [{ translateX: Math.max(0, x.value) }],");
