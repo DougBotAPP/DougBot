@@ -21202,7 +21202,8 @@ export const ptBR = {
         "O {{brain}} pensaria com um plano que não é do meu dono, então não uso. Conecte a conta do meu dono na minha página.",
       provider_unavailable: "Meu provedor de IA não está respondendo agora. Respondo assim que ele voltar.",
       provider_wait_rate_limit: "{{provider}} está limitando os pedidos desta chave agora. Respondo assim que liberar.",
-      provider_wait_down: "{{provider}} está fora do ar ou sobrecarregado agora. Respondo assim que voltar.",
+      provider_wait_down:
+        "{{provider}} está fora do ar ou sobrecarregado agora. Respondo assim que voltar. Se tiver pressa, troque a IA deste agente e eu respondo na hora.",
       provider_wait_timeout: "{{provider}} está demorando demais para responder. Respondo assim que ele responder.",
       provider_wait_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Respondo assim que ela voltar.",
       provider_wait_said:
