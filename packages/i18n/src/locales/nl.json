@@ -16544,7 +16544,10 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "apps_list": "Geopende apps bekijken",
+      "apps_read": "Een app lezen",
+      "apps_act": "Een app gebruiken"
     }
   },
   "toolReview": {
@@ -18174,6 +18177,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Wacht op {{permission}} op {{computer}}",
+      "next": "Sta het toe in de DougBot-app op die computer.",
+      "askedBy": "Gevraagd door {{agent}} om {{trigger}} uit te voeren",
+      "asked": "Nodig om {{trigger}} uit te voeren",
+      "names": {
+        "app_management": "Appbeheer",
+        "screen": "Schermopname",
+        "accessibility": "Toegankelijkheid",
+        "disk": "Volledige schijftoegang",
+        "network": "Lokaal netwerk",
+        "camera": "Camera",
+        "microphone": "Microfoon",
+        "automation": "Automatisering"
+      }
+    },
     "leadCloud": "Waar je agents werken: de computer van de werkruimte en de apparaten die mensen koppelen.",
     "lead": "Waar je agents werken: de computers en telefoons die mensen koppelen.",
     "connect": "Apparaat koppelen",

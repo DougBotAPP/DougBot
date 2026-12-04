@@ -227,6 +227,7 @@ export * from "./databases/tools";
 export * from "./design-delivery";
 export * from "./design-reviews";
 export * from "./desktop";
+export * from "./desktop/person-apps";
 export * from "./desktop/pointer";
 export * from "./desktop/tools";
 export * from "./device-links";

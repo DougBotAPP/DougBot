@@ -1,4 +1,4 @@
-import type { ComputerDevice, DeviceAudience, Machine, PhoneDevice } from "@dougbot/client";
+import type { ComputerDevice, DeviceAudience, Machine, PermissionNeed, PhoneDevice } from "@dougbot/client";
 import { useMachinePause, useMachines } from "@dougbot/client";
 import {
   deviceName,
@@ -7,6 +7,7 @@ import {
   iphoneOverWifi,
   lendingDevice,
   osName,
+  permissionWaitLines,
   personInControl,
   phoneLink,
   phoneSystem,
@@ -20,6 +21,7 @@ import { isPaused, PAUSE_CHOICES, pauseChoiceText, pausedByText, pauseUntil } fr
 import { can } from "@dougbot/client/lib/permissions";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
+  Alert,
   Avatar,
   Button,
   Card,
@@ -44,6 +46,7 @@ import { MachineAccessCards, MachineAgents, MachineFactsExtra, MachinePage } fro
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { OrgMark } from "@/components/ProfilePhoto";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { WifiIphoneOffer } from "./ConnectPhone";
@@ -278,6 +281,24 @@ function Toolchains({ tools }: { tools: Record<string, string> }) {
   );
 }
 
+/**
+ * An OS permission the computer waits on: what and where, that it is allowed in the DougBot app there (the only place
+ * it can be), and which agent asked it for what.
+ */
+function PermissionWait({ need, computer }: { need: PermissionNeed; computer: string }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const agents = useDirectory(org.id).agentById;
+  const words = permissionWaitLines(t, need, computer, need.agentId ? agents.get(need.agentId)?.name : undefined);
+  return (
+    <Alert tone="neutral" icon="lock" className="dv-permission">
+      <strong className="dv-permission__title">{words.title}</strong>
+      {words.next}
+      {words.asked && <small className="dv-permission__asked">{words.asked}</small>}
+    </Alert>
+  );
+}
+
 const TASKS = ["1", "2", "3", "4", "6", "8"] as const;
 
 /**
@@ -387,6 +408,9 @@ function ComputerPage({ machineId }: { machineId: string }) {
           }
         />
         <StatusLine status={status} text={pausedFromApps} />
+        {(d.permissions ?? []).map((need) => (
+          <PermissionWait key={need.permission} need={need} computer={d.name} />
+        ))}
         {pausable && !pausable.remotePause && <span className="small muted">{t("machines.remotePause.outdated")}</span>}
         <Facts facts={facts} />
         {status.kind === "paused" && !pausedFromApps && <span className="small muted">{t("machines.pausedHint")}</span>}

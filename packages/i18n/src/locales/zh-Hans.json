@@ -15995,7 +15995,10 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "apps_list": "查看打开的应用",
+      "apps_read": "读取应用",
+      "apps_act": "使用应用"
     }
   },
   "toolReview": {
@@ -17590,6 +17593,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "正在等待 {{computer}} 上的“{{permission}}”权限",
+      "next": "请在那台电脑上的 DougBot 应用中允许。",
+      "askedBy": "{{agent}} 运行 {{trigger}} 时需要",
+      "asked": "运行 {{trigger}} 时需要",
+      "names": {
+        "app_management": "App 管理",
+        "screen": "屏幕录制",
+        "accessibility": "辅助功能",
+        "disk": "完全磁盘访问权限",
+        "network": "本地网络",
+        "camera": "摄像头",
+        "microphone": "麦克风",
+        "automation": "自动化"
+      }
+    },
     "leadCloud": "你的智能体工作的地方：工作区的电脑，以及成员连接的设备。",
     "lead": "你的智能体工作的地方：成员连接的电脑和手机。",
     "connect": "连接设备",

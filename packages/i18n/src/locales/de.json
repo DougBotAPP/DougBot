@@ -16475,7 +16475,10 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden"
+      "upload_draft": "In die Entwürfe senden",
+      "apps_list": "Geöffnete Apps ansehen",
+      "apps_read": "Eine App lesen",
+      "apps_act": "Eine App benutzen"
     }
   },
   "toolReview": {
@@ -18105,6 +18108,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Wartet auf {{permission}} auf {{computer}}",
+      "next": "Erlaube es dort in der DougBot-App.",
+      "askedBy": "{{agent}} braucht es für {{trigger}}",
+      "asked": "Nötig für {{trigger}}",
+      "names": {
+        "app_management": "App-Verwaltung",
+        "screen": "Bildschirmaufnahme",
+        "accessibility": "Bedienungshilfen",
+        "disk": "Festplattenvollzugriff",
+        "network": "Lokales Netzwerk",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Automation"
+      }
+    },
     "leadCloud": "Wo deine Agenten arbeiten: der Computer des Workspace und die Geräte, die Personen verbinden.",
     "lead": "Wo deine Agenten arbeiten: die Computer und Handys, die Personen verbinden.",
     "connect": "Gerät verbinden",

@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBot için {{permission}} gerekli",
+    "done": "İzin verdim",
+    "later": "Şimdi değil",
+    "trayTitle": "{{permission}} izni bekleniyor",
+    "why": {
+      "app_management": "Ajanların bu {{device}} üzerindeki uygulamaları değiştirmesi için gerekli.",
+      "screen": "Ajanların bu {{device}} için ekran görüntüsü alması için gerekli.",
+      "accessibility": "Ajanların bu {{device}} üzerindeki uygulamalarda tıklayıp yazması için gerekli.",
+      "disk": "Ajanların dosyalarınızı macOS her klasör için sormadan açması için gerekli.",
+      "network": "Ajanların ağınızdaki telefonlara ve cihazlara ulaşması için gerekli.",
+      "camera": "Ajanların bu {{device}} kamerasını kullanması için gerekli.",
+      "microphone": "Ajanların bu {{device}} mikrofonunu kullanması için gerekli.",
+      "automation": "Ajanların bu {{device}} üzerindeki diğer uygulamaları kontrol etmesi için gerekli."
+    },
+    "by": "{{agent}} istedi",
+    "how": "Nasıl izin verilir",
+    "steps": {
+      "settings": "Sistem Ayarları › Gizlilik ve Güvenlik › {{pane}} bölümünü açın.",
+      "prefs": "Sistem Tercihleri › Güvenlik ve Gizlilik › Gizlilik › {{pane}} bölümünü açın ve değişiklik yapmak için kilide tıklayın.",
+      "turnOn": "DougBot’i açın.",
+      "turnOnAdd": "DougBot’i açın. Listede yok mu? + düğmesine tıklayın ve Uygulamalar’dan DougBot’i seçin.",
+      "automation": "DougBot altında, ajanın denetlemek istediği uygulamayı açın.",
+      "reopen": "macOS sorduğunda Çık ve Yeniden Aç’ı seçin: DougBot burada yeniden açılır ve ajan kendiliğinden devam eder.",
+      "back": "Buraya dönün ve İzin verdim’e tıklayın."
+    },
+    "panes": {
+      "screen": "Ekran Kaydı",
+      "screen15": "Ekran ve Sistem Sesi Kaydı",
+      "disk": "Tam Disk Erişimi",
+      "accessibility": "Erişilebilirlik",
+      "automation": "Otomasyon",
+      "app_management": "Uygulama Yönetimi",
+      "network": "Yerel Ağ",
+      "camera": "Kamera",
+      "microphone": "Mikrofon"
+    },
+    "onTitle": "{{permission}} açık",
+    "goesOn": "{{agent}} yaptığı işe devam ediyor.",
+    "goOn": "Bekleyen ajanlar yaptıkları işe devam ediyor.",
+    "ok": "Bitti"
+  },
   "device": {
     "mac": "Mac",
     "windows": "PC",
@@ -139,7 +181,13 @@
     "quitTitle": "DougBot'ten çıkılsın mı?",
     "quitBody": "Uygulama kapalıyken ajanlar bu {{device}} üzerinde çalışamaz. Zaten çalışanlar biter ve uygulamayı yeniden açtığınızda sonucu gönderir.",
     "quitHereBody": "DougBot bu {{device}} üzerinde durur: uygulamayı yeniden açana kadar ne burada, ne telefonunuzda ne de ekip arkadaşlarınızın cihazlarında kimse onu kullanamaz.",
-    "quitConfirm": "Çık"
+    "quitConfirm": "Çık",
+    "apps": {
+      "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
+      "detail": "Fare ve klavye sizde kalır",
+      "stop": "Durdur",
+      "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
+    }
   },
   "first": {
     "addTitle": "Çalışma alanı ekle",

@@ -378,6 +378,8 @@ const LOOKS_ONLY = new Set([
   "browser_profile",
   "desktop_read",
   "desktop_screenshot",
+  "apps_list",
+  "apps_read",
   "git_clone",
   "team_status",
   "show_sector_card",

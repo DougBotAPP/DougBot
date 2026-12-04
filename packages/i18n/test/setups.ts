@@ -244,6 +244,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "desktop.prefs.general.menuBarTitle",
     // The app icon's hint shows only in the Mac's desktop app (AppIconPicker.tsx): its Dock and Finder.
     "appIcon.hintMac",
+    // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
+    "desktop.permissionAsk.steps.",
     "desktop.prefs.updates.",
     "desktop.server.reveal",
     "desktop.cover.tailnetUp",

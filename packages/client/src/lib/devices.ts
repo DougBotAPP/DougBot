@@ -9,6 +9,7 @@ import type {
   DevicesList,
   MachineOfflineCause,
   MachineTool,
+  PermissionNeed,
   PhoneDevice,
   WifiPairing,
 } from "../api/types";
@@ -265,6 +266,25 @@ export function phoneLink(t: TFunction, p: Pick<PhoneDevice, "phoneKind" | "tran
 /** "Android 16 · USB"; with the host when the phone isn't nested under it ("iOS 27.1 · on Sam's MacBook Pro"). */
 export function phoneLine(t: TFunction, p: PhoneDevice, host?: string | null): string {
   return [phoneSystem(t, p), phoneLink(t, p), host ? t("devices.onHost", { host }) : null].filter(Boolean).join(" · ");
+}
+
+/**
+ * A permission a computer waits on, as the web and the phone say it: what and where, the next step (it is allowed in
+ * the DougBot app on that computer, nowhere else), and who asked it for what (null: nothing said what).
+ * `agent`: the asking agent's name.
+ */
+export function permissionWaitLines(t: TFunction, need: PermissionNeed, computer: string, agent?: string) {
+  const permission = say(t, `devices.permission.names.${need.permission}`);
+  const trigger = need.trigger;
+  return {
+    title: t("devices.permission.title", { permission, computer }),
+    next: t("devices.permission.next"),
+    asked: !trigger
+      ? null
+      : agent
+        ? t("devices.permission.askedBy", { agent, trigger })
+        : t("devices.permission.asked", { trigger }),
+  };
 }
 
 export type AudienceIcon = "audienceEveryone" | "audiencePeople" | "audienceOwner" | "link";
