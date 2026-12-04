@@ -120,6 +120,8 @@ verify. While that is open they stay out of the public image. The roster still l
   `doug-team-image.ts`). The rules hold hashes, never text. A refused, broken or incomplete file leaves the image
   without the team, with the reason in the build's log and in `doug-team-texts.status` beside where the texts would be.
   Putting a skill back is a commit that takes its name and hashes off the rules and off the cleaning.
+  On 2026-12-04 the owner confirmed the five skills held back were his own texts: all of them went back, and the
+  rules hold none now. The mechanism stays for any later doubt.
 - **A server without some texts** (`DOUG_TEAM_TEXTS` or the image): an agent with no text is not offered, and without
   the right hand's (`doug`) the team isn't; a skill with no text is neither made nor given, nor counted in the
   gallery. A workspace that has its row from before doesn't list it to agents nor load it until the text is back. A

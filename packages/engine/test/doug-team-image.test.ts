@@ -12,7 +12,6 @@ import {
   refusalOf,
   takeTexts,
 } from "../scripts/doug-team-image";
-import { SKILL_FILES } from "../src/doug-team/files.gen";
 import { BUNDLED_DOUG_TEAM_TEXTS, dougTeamTextsSource, loadDougTeamTexts } from "../src/doug-team/texts-load";
 import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
 
@@ -133,14 +132,11 @@ describe("the build takes the context's texts out of the code tree", () => {
     refused(cleaned({ agents: { ana: "a" }, skills: {} }), "lacks the text of: skills/uma");
   });
 
-  test("the rules keep out the skills in doubt, which the roster still lists", () => {
-    expect(IMAGE_RULES.withheld.length).toBe(5);
-    for (const slug of IMAGE_RULES.withheld) expect(SKILL_FILES).toHaveProperty(slug);
-    expect(refusalOf(JSON.stringify(TEST_DOUG_TEAM_TEXTS))).toContain("kept out of the public image");
-    const skills = Object.fromEntries(
-      Object.entries(TEST_DOUG_TEAM_TEXTS.skills).filter(([slug]) => !IMAGE_RULES.withheld.includes(slug)),
-    );
-    expect(refusalOf(cleaned({ agents: TEST_DOUG_TEAM_TEXTS.agents, skills }))).toBeNull();
+  test("every house skill goes in now: the rules hold none back, and an uncleaned bundle is still refused", () => {
+    expect(IMAGE_RULES.withheld).toEqual([]);
+    expect(IMAGE_RULES.textHashes.size).toBe(0);
+    expect(refusalOf(JSON.stringify(TEST_DOUG_TEAM_TEXTS))).not.toBeNull();
+    expect(refusalOf(cleaned(TEST_DOUG_TEAM_TEXTS))).toBeNull();
   });
 
   test("the repository's roster is covered by the stand-ins' shape", () => {
