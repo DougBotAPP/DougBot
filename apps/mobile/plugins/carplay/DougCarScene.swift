@@ -130,7 +130,7 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
     let labels = view["labels"] as? [String: String] ?? [:]
     let states = (view["states"] as? [[String: Any]] ?? []).compactMap { item -> CPVoiceControlState? in
       guard let id = item["id"] as? String, let titles = item["titles"] as? [String] else { return nil }
-      let made = state(id, titles)
+      let made = state(id, titles, item["seconds"] as? Double ?? 1)
       if #available(iOS 26.4, *) {
         let muted = id == "muted"
         made.actionButtons = [
@@ -212,38 +212,20 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
     CPVoiceControlTemplate(voiceControlStates: states)
   }
 
-  private func state(_ id: String, _ titles: [String]) -> CPVoiceControlState {
+  private func state(_ id: String, _ titles: [String], _ seconds: Double = 1) -> CPVoiceControlState {
     CPVoiceControlState(
-      identifier: id, titleVariants: titles, image: image(id), repeats: true)
+      identifier: id, titleVariants: titles, image: image(id, seconds), repeats: true)
   }
 
-  /// The state as a symbol, moving while it listens or speaks. Never a picture of an answer.
-  private func image(_ id: String) -> UIImage? {
-    let names: [String]
-    switch id {
-    case "listening": names = ["waveform"]
-    case "speaking": names = ["speaker.wave.1.fill", "speaker.wave.2.fill", "speaker.wave.3.fill"]
-    case "thinking": names = ["ellipsis"]
-    case "muted": names = ["mic.slash.fill"]
-    case "connecting": names = ["ellipsis"]
-    default: names = ["mic.fill"]
-    }
-    // The car's light or dark, not the phone's: the symbol is drawn here, so it can't follow by itself.
-    let dark = interface?.carTraitCollection.userInterfaceStyle != .light
-    let size = CGSize(width: 120, height: 120)
-    let config = UIImage.SymbolConfiguration(pointSize: 84, weight: .medium)
-    let frames = names.compactMap { name -> UIImage? in
-      guard let symbol = UIImage(systemName: name, withConfiguration: config)?
-        .withTintColor(dark ? .white : .black, renderingMode: .alwaysOriginal)
-      else { return nil }
-      return UIGraphicsImageRenderer(size: size).image { _ in
-        let fit = min(1, min(size.width / symbol.size.width, size.height / symbol.size.height))
-        let w = symbol.size.width * fit
-        let h = symbol.size.height * fit
-        symbol.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
-      }
-    }
-    return frames.count > 1 ? UIImage.animatedImage(with: frames, duration: 1.2) : frames.first
+  /// The Doug in this state, his frames played over `seconds` (scripts/carplay-faces.ts draws them, the plugin puts
+  /// them in the app). Never a picture of an answer.
+  private func image(_ id: String, _ seconds: Double) -> UIImage? {
+    let name = id == "connecting" || id == "listening" || id == "thinking" || id == "speaking" || id == "muted"
+      ? id : "notice"
+    var frames: [UIImage] = []
+    while let frame = UIImage(named: "doug-car-\(name)-\(frames.count)") { frames.append(frame) }
+    // Apple plays a cycle of 0.3 to 5 seconds.
+    return frames.count > 1 ? UIImage.animatedImage(with: frames, duration: min(5, max(0.3, seconds))) : frames.first
   }
 
   @available(iOS 26.4, *)
