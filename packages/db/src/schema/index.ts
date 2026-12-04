@@ -21,6 +21,7 @@ export * from "./feedback";
 export * from "./forum";
 export * from "./house-ai";
 export * from "./imports";
+export * from "./incidents";
 export * from "./instance-secrets";
 export * from "./integrations";
 export * from "./jev-relay";

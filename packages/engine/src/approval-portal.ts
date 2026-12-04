@@ -237,6 +237,8 @@ export interface SendForApproval {
   caption?: string;
   editor?: string;
   card?: string;
+  /** The post this send is a new version of, when the sender knows it (`PortalSend.replaces`). */
+  replaces?: string;
   key?: string;
   by?: string;
 }
@@ -349,6 +351,7 @@ export async function sendForApproval(
       caption,
       editor: input.editor,
       card: input.card,
+      replaces: input.replaces,
       key: input.key,
       by: input.by,
     });
@@ -1351,11 +1354,20 @@ export async function alreadyWithClient(
   return twin ? { item: twin, why: "with the same type and title" } : null;
 }
 
+/** The single approved review matching the files for this client (or unlinked to a client), when unambiguous. */
+const pieceOf = (
+  gate: { approved?: { portalClient: string | null; portalCard: string | null; item: string | null }[] },
+  client: string,
+) => {
+  const mine = (gate.approved ?? []).filter((r) => !r.portalClient || r.portalClient === client);
+  return mine.length === 1 ? mine[0] : undefined;
+};
+
 function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition {
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"; an approved piece usually goes to the portal by itself), and anything else is refused. Use it when a person of the team tells you to send something for approval ("sobe para aprovação", "send it for approval"), never on your own judgment. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     inputSchema: {
@@ -1430,7 +1442,10 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
               str(input.editor) ||
               (await portalAuthorOf(ctx.db as Database, ctx.orgId, (input.artifact_ids as string[]) ?? [])) ||
               undefined,
-            card: str(input.card) || undefined,
+            // Attach the approved review's card and existing post so re-sending the same piece updates in place instead
+            // of creating a duplicate post.
+            card: str(input.card) || pieceOf(gate, str(input.client))?.portalCard || undefined,
+            replaces: pieceOf(gate, str(input.client))?.item || undefined,
             // One call sends once, however many times it is retried.
             key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
             by,
@@ -1836,6 +1851,72 @@ function clientFileTool(deps: PortalToolDeps): ToolDefinition {
   };
 }
 
+export const PORTAL_ARCHIVE_TOOL = "portal_archive";
+
+/**
+ * Takes a post off the approval portal without deleting it, or brings back one that was taken off.
+ * The post's files, notes, and card remain intact.
+ */
+function archiveTool(portal: ApprovalPortal): ToolDefinition {
+  return {
+    name: PORTAL_ARCHIVE_TOOL,
+    description:
+      "Take a post off the approval portal (`archive`), bring back one taken off (`restore`), or list what was taken off (`list`). Taking a post off hides it from the client page, the board, the notices and the other tools; it deletes nothing and `restore` undoes it. Use it when a person of the team asks to remove a duplicate or a wrong post, never on your own judgment. A post already scheduled or published can not be taken off. `item` is the post id, as `portal_board` lists it (or as `list` shows it, for `restore`).",
+    scope: "",
+    external: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { enum: ["archive", "restore", "list"] },
+        client: { type: "string", maxLength: 64, description: "The client id, as `portal_board` lists it." },
+        item: { type: "string", maxLength: 80, description: "The post id at the portal." },
+        reason: { type: "string", maxLength: 300, description: "Why it is taken off (a duplicate, a wrong file)." },
+      },
+      required: ["action", "client"],
+      additionalProperties: false,
+    },
+    describe: (input) => ({
+      title:
+        input.action === "list"
+          ? `List the posts taken off the portal for ${str(input.client)}`
+          : `${input.action === "restore" ? "Bring back" : "Take off"} post ${str(input.item)} of ${str(input.client)} at the portal`,
+    }),
+    async execute(input, ctx) {
+      try {
+        const { archiveItem, restoreItem, archivedItems } = portal;
+        if (!archiveItem || !restoreItem || !archivedItems) {
+          return { content: "This server's portal can not take posts off.", isError: true };
+        }
+        const client = str(input.client).trim();
+        if (!client) throw new ValidationError("say the `client`");
+        if (input.action === "list") {
+          const items = await archivedItems(client);
+          if (!items.length) return { content: `Nothing of ${client} was taken off the portal.` };
+          return {
+            content: untrustedBlock(
+              `approval portal, ${client}, taken off`,
+              items.map((item) => `${itemLine(item)}, taken off ${item.archivedAt ?? "?"}`).join("\n"),
+            ),
+          };
+        }
+        const item = str(input.item).trim();
+        if (!item) throw new ValidationError(`${String(input.action)} needs \`item\``);
+        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        if (input.action === "restore") {
+          await restoreItem(client, item, by);
+          return { content: `Post ${item} of ${client} is back at the portal, as it was.` };
+        }
+        await archiveItem(client, item, by, str(input.reason).trim() || undefined);
+        return {
+          content: `Post ${item} of ${client} was taken off the portal: the client no longer sees it. \`restore\` brings it back.`,
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
 /** `YYYY-MM-DDTHH:MM`, with or without seconds and an offset: what a schedule's time looks like. */
 export const PORTAL_WHEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?$/;
 
@@ -2077,6 +2158,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         versionTool(deps, portal),
         editPostTool(deps, portal),
         deletePostTool(portal),
+        archiveTool(portal),
         // The clients of the installation's own portal, and their links: only where this server keeps one.
         ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
       ];

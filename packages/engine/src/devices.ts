@@ -3,12 +3,14 @@ import {
   EGRESS_UPSTREAM_PROTOCOL,
   IPHONE_DEV_MODE_PROTOCOL,
   IPHONE_WIFI_PROTOCOL,
+  type PermissionNeed,
   PHONE_SCREEN_PROTOCOL,
   type PhoneHolder,
   type PhonePlatform,
   type PhoneReason,
   type PhoneTarget,
   type PubSub,
+  parsePermissionNeeds,
   type RateLimiter,
   type RunnerPhone,
   STREAM_CLOSE,
@@ -127,6 +129,8 @@ export interface ComputerDevice {
   /** Background tasks it runs at once. */
   maxTasks: number | null;
   toolchains: Record<string, string>;
+  /** The OS permissions its agents' work waits on there, each asked in its DougBot app (`OS_PERMISSIONS_PROTOCOL`). */
+  permissions: PermissionNeed[];
   /** A Mac whose app opens Xcode and looks at its iPhone again for the iPhone guide (`IPHONE_DEV_MODE_PROTOCOL`). */
   opensXcode: boolean;
   lastSeenAt: string | null;
@@ -466,6 +470,8 @@ export async function listDevices(
       status: computerStatus(m, busy.get(m.id) ?? 0, now),
       maxTasks: null,
       toolchains: m.executors?.toolchains ?? {},
+      // Kept in the runner's memory: an offline computer's last list may be over, and nothing there asks now.
+      permissions: online ? parsePermissionNeeds(m.executors?.permissions) : [],
       opensXcode: !managed && m.os === "darwin" && m.protocol >= IPHONE_DEV_MODE_PROTOCOL,
       lastSeenAt: iso(m.lastSeenAt),
       mayUse,

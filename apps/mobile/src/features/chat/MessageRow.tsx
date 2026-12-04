@@ -139,6 +139,7 @@ import { ClippedMessage } from "./ClippedMessage";
 import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
+import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -1169,6 +1170,8 @@ function RowBody({
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
             {isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}
+            {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
+            {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}

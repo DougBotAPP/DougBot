@@ -43,6 +43,7 @@ import {
 } from "../device-resolve";
 import { machineRule, mayUseDevice } from "../devices";
 import { ToolOffError } from "../errors";
+import { createLookScreen, hiddenData, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { requestMadePassword, requestVaultKey, vaultUpdateText } from "../machine-provider";
@@ -1333,6 +1334,8 @@ export function createBrowserToolSource(
       sites.set(name, held.site);
     }
     const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
+    // Pages the plan looked at that hid instructions for agents (ADR 0117, addendum).
+    const screened = createLookScreen();
     let paused: ToolOutput | null = null;
     // A take over that begins and ends within one step leaves no open handoff to see: it is checked too.
     const started = new Date();
@@ -1347,7 +1350,10 @@ export function createBrowserToolSource(
           link: linked.link,
           secretSite: (name) => sites.get(name) ?? null,
           vaultLogin: (login, field, url) => vaultLogin(ctx, linked.status, linked.profile, login, field, url),
-          onLook: (o) => seen.remember(key, o),
+          onLook: (o) => {
+            seen.remember(key, o);
+            screened.look(o);
+          },
         }),
         cache: targets,
         scope: key,
@@ -1382,8 +1388,8 @@ export function createBrowserToolSource(
     const f = formatPlanReport(report);
     // Said on every answer while it lasts: a later run, or another agent on a profile, didn't choose it.
     const summary = `${f.summary}${emulatedLine(linked.emulated())}${tabsLine(linked.tabs())}`;
-    const content = f.screen ? `${summary}\n${wrapPage(f.screen)}` : summary;
     const url = report.after?.url ?? null;
+    const content = f.screen ? `${summary}\n${wrapPage(screenPageText(url, f.screen).text)}` : summary;
     const timing = {
       ms: report.ms,
       steps: report.steps.map((s) => s.ms),
@@ -1393,6 +1399,7 @@ export function createBrowserToolSource(
       ...(url ? { url } : {}),
       ...(options.trail ? { browserTrail: trailOf(report) } : {}),
       ...profileData(linked.profile),
+      ...hiddenData(screened.found),
       timing,
     };
     const waiting = paused as ToolOutput | null;
@@ -1814,6 +1821,8 @@ export function createBrowserToolSource(
         if (page) seen.remember(await seenKey(ctx, linked.remoteMachineId ?? undefined), page);
         const sized = emulatedLine(linked.emulated()).slice(1);
         const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
+        const read = screenPageText(url, dataText(r.data).trim());
+        const hidden = hiddenData([read.report]);
         if (question && page && deps.judge) {
           const found = await findInPage({
             judge,
@@ -1829,21 +1838,20 @@ export function createBrowserToolSource(
           if (found && found.answered !== "no") {
             const partly = found.answered === "partly" ? " (it may only partly answer it)" : "";
             return {
-              content: `${head}Where the page answers "${question}"${partly}${part}:\n${wrapPage(found.text)}`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile) },
+              content: `${head}Where the page answers "${question}"${partly}${part}:\n${wrapPage(screenPageText(url, found.text).text)}`,
+              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
             };
           }
           if (found) {
             return {
               content: `${head}Nothing on the page answers "${question}"${part}. Read the whole page (no \`find\`) to look yourself, or go where it would be.`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile) },
+              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
             };
           }
         }
-        const text = dataText(r.data).trim();
         return {
-          content: `${head}${wrapPage(text || "(the page is empty)")}`,
-          data: { ...(url ? { url } : {}), ...profileData(linked.profile) },
+          content: `${head}${wrapPage(read.text || "(the page is empty)")}`,
+          data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
         };
       },
       { seesThePage: true },

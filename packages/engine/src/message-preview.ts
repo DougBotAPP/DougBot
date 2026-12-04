@@ -1,5 +1,8 @@
+import { serverText } from "@dougbot/i18n";
+import { formatList } from "@dougbot/i18n/format";
 import { withoutAnswerDirectives } from "@dougbot/ui/answer/cards";
 import { clipWhole } from "@dougbot/ui/clip";
+import { hiddenHostsOf } from "./hidden-instructions";
 import { appAuthorOf } from "./integrations/author";
 import { type MessageMedia, mediaOf } from "./media";
 
@@ -37,6 +40,26 @@ export function voiceOf(meta: Record<string, unknown> | null | undefined): Messa
 }
 
 /**
+ * What a message whose run read pages that hid instructions for agents (ADR 0117, addendum) says of it in plain text,
+ * where no app draws the line: on WhatsApp and in `readableBody`, in Portuguese like the other words the server writes
+ * there. Null for any other message.
+ */
+export function hiddenInstructionsText(meta: Record<string, unknown> | null | undefined): string | null {
+  const sites = hiddenHostsOf(meta?.hiddenInstructions);
+  if (sites.length === 0) return null;
+  return serverText("pt-BR", "hiddenInstructions.line", {
+    count: String(sites.length),
+    sites: formatList("pt-BR", sites),
+  });
+}
+
+/** A message's words with that line after them, when it has both. */
+const withHiddenLine = (words: string, meta: Record<string, unknown> | null | undefined) => {
+  const line = words ? hiddenInstructionsText(meta) : null;
+  return line ? `${words}\n\n${line}` : words;
+};
+
+/**
  * A message's text for what lists it (previews, notifications, quotes, snippets): of a voice message only what was
  * typed beside it, never its words (ADR 0100).
  * A notice's body is written for the agent, in English: only what people may read of it (a routine's report, a fast
@@ -44,7 +67,10 @@ export function voiceOf(meta: Record<string, unknown> | null | undefined): Messa
  * its line with who wrote it (the apps word it by `previewMeta`): the words alone, under the agent's name, would read
  * as the agent's.
  */
-export const readableBody = (body: string, meta: Record<string, unknown> | null | undefined) => {
+export const readableBody = (body: string, meta: Record<string, unknown> | null | undefined) =>
+  withHiddenLine(listedBody(body, meta), meta);
+
+const listedBody = (body: string, meta: Record<string, unknown> | null | undefined) => {
   const voice = voiceOf(meta);
   if (voice) return voice.text ?? "";
   // A review's decision: its body is the agent's instructions; people read the decision and their own words.

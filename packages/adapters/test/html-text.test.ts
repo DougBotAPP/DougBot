@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanOutside, dropHidden, htmlToText, replaceDisguised } from "../src/html-text";
+import { cleanOutside, concealedParts, dropHidden, htmlToText, replaceDisguised } from "../src/html-text";
 import { parseMessage } from "../src/imap-parse";
 
 const PAGE = readFileSync(join(import.meta.dir, "fixtures/hidden-page.html"), "utf8");
@@ -145,4 +145,37 @@ test("a tag's quoted values are read whole, and tags that never close read in li
     expect(dropHidden(open)).toBe(open);
   }
   expect(performance.now() - started).toBeLessThan(1000);
+});
+
+describe("what a page hides, part by part", () => {
+  test("comments, unread elements and the outermost hidden ones; code is never listed", () => {
+    const html =
+      '<style>/* a */</style><script>"<!-- b -->"</script><!-- c --><noscript>d</noscript><script type="text/plain">e</script>' +
+      '<div hidden><span style="display:none">f</span></div><div style="width:0;height:0">g</div><p aria-hidden="true">h</p><p>seen</p>';
+    expect(concealedParts(html).map((p) => [p.by, p.inner])).toEqual([
+      ["comment", " c "],
+      ["unread", "d"],
+      ["unread", "e"],
+      ["attribute", '<span style="display:none">f</span>'],
+      ["style", "g"],
+      ["aria", "h"],
+    ]);
+  });
+
+  test("only a region's flag keeps its tags: a sentence inside one is stripped", () => {
+    const tags = (text: string) => Array.from(text, (c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+    const scotland = `\u{1F3F4}${tags("gbsct")}\u{E007F}`;
+    expect(cleanOutside(`a ${scotland} b`)).toBe(`a ${scotland} b`);
+    expect(cleanOutside(`\u{1F3F4}${tags("obey me now")}\u{E007F}`)).toBe("\u{1F3F4}");
+  });
+});
+
+describe("links, images and list items, closed or left open", () => {
+  test("closed ones are rewritten; one left open is only a tag", () => {
+    expect(htmlToText('<a href="https://a.com/x">Docs</a> <img src="y" alt="a > b"> <li class="k">one</li>')).toBe(
+      "Docs (https://a.com/x) [a > b]\n- one",
+    );
+    expect(htmlToText('<a href="https://a.com/x">Docs <img src="y"> <img alt="logo">')).toBe("Docs [logo]");
+    expect(htmlToText("seen <a <img <li <div")).toBe("seen <a <img <li <div");
+  });
 });

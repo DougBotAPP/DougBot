@@ -5,6 +5,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
 import { openPersonAgentDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { hiddenInstructionsText } from "../message-preview";
 import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
@@ -376,7 +377,10 @@ export async function mirrorAgentReply(
   // They asked by voice: a short, sayable answer goes back as a voice note; a voice that fails is written.
   // A reply's cards (docs/adr/doug-0054-rich-answers.md) go as their words: WhatsApp draws none.
   const shownCards = Array.isArray(message.meta?.cards) ? (message.meta.cards as AnswerCard[]) : null;
-  const said = card ?? whatsappText(answerCardsAsText(message.body, shownCards));
+  // WhatsApp draws no line under a reply: pages that hid instructions from it are said after its words (ADR 0117).
+  const said = [card ?? whatsappText(answerCardsAsText(message.body, shownCards)), hiddenInstructionsText(message.meta)]
+    .filter(Boolean)
+    .join("\n\n");
   if (
     !card &&
     files.length === 0 &&

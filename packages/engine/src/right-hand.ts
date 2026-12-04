@@ -24,6 +24,7 @@ const {
   channelMembers,
   channels,
   machineAccounts,
+  messages,
   organizationMembers,
   organizations,
   users,
@@ -707,8 +708,23 @@ async function thinksFor(db: Executor, run: Pick<AgentRun, "orgId" | "id" | "tri
   const authority = await runAuthorityById(db, run.orgId, run.id);
   if (authority.personId) return authority.personId;
   // A run with no row yet reads as an agent's: the person behind its message, as `personBehindCall` says it.
-  if (authority.kind === "unattended" && authority.reason === "agent")
-    return run.triggerMessageId ? personOfMessage(db, run.orgId, run.triggerMessageId) : null;
+  if (authority.kind === "unattended" && authority.reason === "agent") {
+    const fromMsg = run.triggerMessageId ? await personOfMessage(db, run.orgId, run.triggerMessageId) : null;
+    if (fromMsg) return fromMsg;
+    if (run.triggerMessageId) {
+      const [m] = await db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+      const notice = m?.meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
+      const accountable = notice?.kind === "team_incident" ? notice.refs?.accountableUserId : undefined;
+      if (typeof accountable === "string" && accountable.trim()) {
+        const valid = await membersAmong(db, run.orgId, [accountable]);
+        if (valid[0]) return valid[0];
+      }
+    }
+    return null;
+  }
   const brief = authority.kind !== "person" && fedByRoutine(authority) ? authority.brief : null;
   if (!brief) return null;
   if (brief.aiUserId !== undefined) return brief.aiUserId;

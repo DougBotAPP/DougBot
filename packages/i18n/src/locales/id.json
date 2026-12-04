@@ -4439,6 +4439,9 @@
     "screenshot": "Tangkapan layar",
     "showAll": "Tampilkan semua"
   },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} berisi instruksi tersembunyi untuk agen AI. Instruksi itu diabaikan."
+  },
   "agentActions": {
     "issue": {
       "created": "Membuat tugas <b>#{{number}}</b> · {{title}}",
@@ -16049,7 +16052,10 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "apps_list": "Lihat aplikasi yang terbuka",
+      "apps_read": "Baca aplikasi",
+      "apps_act": "Gunakan aplikasi"
     }
   },
   "toolReview": {
@@ -17648,6 +17654,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Menunggu {{permission}} di {{computer}}",
+      "next": "Izinkan di aplikasi DougBot di komputer itu.",
+      "askedBy": "Diminta {{agent}} untuk menjalankan {{trigger}}",
+      "asked": "Diperlukan untuk menjalankan {{trigger}}",
+      "names": {
+        "app_management": "Manajemen App",
+        "screen": "Perekaman Layar",
+        "accessibility": "Aksesibilitas",
+        "disk": "Akses Disk Penuh",
+        "network": "Jaringan Lokal",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Otomatisasi"
+      }
+    },
     "leadCloud": "Tempat agenmu bekerja: komputer ruang kerja dan perangkat yang dihubungkan orang-orang.",
     "lead": "Tempat agenmu bekerja: komputer dan ponsel yang dihubungkan orang-orang.",
     "connect": "Hubungkan perangkat",
@@ -23308,7 +23330,17 @@
       "deleted": "Postingan dihapus.",
       "deleteTitle": "Hapus postingan ini?",
       "deleteOf": "Hapus postingan {{title}}",
-      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive."
+      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive.",
+      "archive": "Keluarkan dari portal",
+      "archiveOf": "Keluarkan dari portal: {{title}}",
+      "archiveTitle": "Keluarkan postingan ini dari portal?",
+      "archiveText": "“{{title}}” keluar dari halaman klien dan papan, dan klien tidak lagi diberi tahu tentangnya. Tidak ada yang dihapus dan kamu bisa mengurungkannya di bawah “Dikeluarkan dari portal” di bawah papan.",
+      "archived": "Postingan dikeluarkan dari portal. Urungkan di “Dikeluarkan dari portal”.",
+      "archivedList": "Dikeluarkan dari portal ({{count}})",
+      "restore": "Urungkan",
+      "restoreOf": "Kembalikan ke portal: {{title}}",
+      "restored": "Postingan kembali ke portal.",
+      "archivedWhen": "dikeluarkan"
     },
     "schedule": {
       "action": "Jadwalkan postingan",

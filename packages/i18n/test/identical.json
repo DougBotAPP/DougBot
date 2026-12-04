@@ -1962,7 +1962,8 @@
       "lab.review.video",
       "lab.folders.inOther",
       "integrations.badge",
-      "integrations.name"
+      "integrations.name",
+      "devices.permission.names.automation"
     ],
     "it": [
       "portal.history.slide",
@@ -3198,7 +3199,8 @@
       "lab.review.video",
       "onboarding.first.agents",
       "lab.folders.inOther",
-      "integrations.badge"
+      "integrations.badge",
+      "devices.permission.names.camera"
     ],
     "ja": [
       "approval.draft.bcc",
@@ -6141,7 +6143,8 @@
       "tray.label",
       "servers.cloud",
       "prefs.thisMac.placeCloud",
-      "own.back"
+      "own.back",
+      "permissionAsk.panes.automation"
     ],
     "it": [
       "onboarding.flow.brand.instagram",
@@ -6206,7 +6209,8 @@
       "servers.cloud",
       "prefs.thisMac.placeCloud",
       "own.back",
-      "notch.agents"
+      "notch.agents",
+      "permissionAsk.panes.camera"
     ],
     "ja": [
       "onboarding.flow.brand.instagram",

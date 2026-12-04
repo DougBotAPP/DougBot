@@ -9473,6 +9473,22 @@ export interface PhoneDevice {
   mayManage: boolean;
 }
 
+/** An OS permission a computer waits on (macOS's Full Disk Access, Screen Recording…): what asked, which agent, since. */
+export interface PermissionNeed {
+  permission:
+    | "app_management"
+    | "screen"
+    | "accessibility"
+    | "disk"
+    | "network"
+    | "camera"
+    | "microphone"
+    | "automation";
+  trigger: string;
+  agentId?: string;
+  since: string;
+}
+
 export interface ComputerDevice {
   id: string;
   machineKind: "connected" | "host" | "managed";
@@ -9496,6 +9512,8 @@ export interface ComputerDevice {
   status: DeviceStatus;
   maxTasks: number | null;
   toolchains: Record<string, string>;
+  /** The OS permissions its agents' work waits on there, asked in its DougBot app; absent from an older server. */
+  permissions?: PermissionNeed[];
   /** A Mac whose app opens Xcode and looks at its iPhone again for the iPhone guide; absent from an older server. */
   opensXcode?: boolean;
   lastSeenAt: string | null;
@@ -10063,6 +10081,9 @@ export interface PortalBoard {
     posted: PortalItem[];
   };
 }
+
+/** A post taken off the portal without deleting it, with when and by whom. */
+export type PortalArchivedItem = PortalItem & { archivedAt: string | null; archivedBy: string | null };
 
 /** A send for a client's approval (`POST …/portal/send`). */
 export interface PortalSendInput {

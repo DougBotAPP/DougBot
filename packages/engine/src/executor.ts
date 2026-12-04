@@ -293,6 +293,7 @@ import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
+import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
@@ -308,7 +309,7 @@ import {
   rateLimited,
 } from "./key-line";
 import { carriesLiveFile } from "./live/tools";
-import { answerNoTurn, deliverLive, listenLiveSteering, renderSteered } from "./live-steer";
+import { answerNoTurn, deliverLive, listenLiveSteering, renderSteered, type SteeredText } from "./live-steer";
 import {
   accountEverWorked,
   accountFailureCause,
@@ -345,6 +346,7 @@ import {
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
+import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
@@ -469,6 +471,7 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
+import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
@@ -825,6 +828,11 @@ export interface Transcript {
   feedbackOffer?: PendingFeedbackOffer;
   /** A switch a call found off on its computer, not yet on a posted message (`meta.toolOff`, its one-click card). */
   toolOff?: { machineId: string; tool: string };
+  /**
+   * Sites whose pages hid instructions for AI agents (ADR 0117, addendum), from tool results and from pages sent with
+   * a message: not yet on a posted message (`meta.hiddenInstructions`, the line under it).
+   */
+  hiddenInstructions?: string[];
   /** The line it told them on the way (`say_now`, ADR 0207), with where it called it: never its reply. */
   saidNow?: SaidNow[];
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
@@ -1864,22 +1872,25 @@ async function executeRunInner(
       if (reviewOn) {
         if (status === "done") {
           const memSteps = await db
-            .select({ id: agentRunSteps.id })
+            .select({ name: sql<string>`${agentRunSteps.data}->>'name'` })
             .from(agentRunSteps)
             .where(
               and(
                 eq(agentRunSteps.runId, run.id),
                 eq(agentRunSteps.kind, "tool_result"),
-                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget', 'create_skill', 'update_skill')`,
                 sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
               ),
             )
-            .limit(1)
             .catch(() => []);
+          const memoryCommitted = memSteps.some(
+            (s) => s.name === "remember" || s.name === "update_memory" || s.name === "forget",
+          );
+          const skillCommitted = memSteps.some((s) => s.name === "create_skill" || s.name === "update_skill");
           await recordReviewTurn(
             { db, pubsub: deps.pubsub },
             { ...run, status: "done" },
-            { memoryCommitted: memSteps.length > 0 },
+            { memoryCommitted, skillCommitted },
           ).catch(() => {});
         } else if (status === "failed" || status === "canceled") {
           await flushHeldNotices(
@@ -1960,6 +1971,9 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+      await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
+        () => {},
+      );
     }
     if (status === "done") {
       await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [
@@ -3203,9 +3217,16 @@ async function executeRunInner(
       ]),
     ].sort();
     const personalOwners = [...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))];
+    const triggerHidden =
+      triggerMessage?.authorType === "person"
+        ? hiddenInPageRef(triggerMessage.meta)
+        : hiddenInReport(triggerMessage?.meta);
     transcript = {
       // What doesn't change during the run first (prompt cache), the per-turn blocks last.
       ...(planStandIn ? { planStandIn } : {}),
+      // A page sent with the message that called it, or read by the routine whose report woke it, that hid
+      // instructions for agents.
+      ...(triggerHidden.length > 0 ? { hiddenInstructions: triggerHidden } : {}),
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,
@@ -3580,9 +3601,13 @@ async function executeRunInner(
     const message = await db.transaction(async (tx) => {
       // What rides on the reply (files, memory, its browser's trail).
       const carried = takeMemoryUpdates(t);
+      // A line about pages that hid instructions rides on a reply and makes no message of its own: stopped to read a
+      // message with nothing else to show, it waits for the reply of the run that goes on (`continuedTranscript`).
+      const onlyHidden = Boolean(sent && !shown && carried && Object.keys(carried).join() === "hiddenInstructions");
+      if (onlyHidden) t.hiddenInstructions = carried?.hiddenInstructions as string[];
       // Written before the person's message, so it reads before it: after it, the cut text would pass for the answer.
       const m = sent
-        ? shown || carried
+        ? shown || (carried && !onlyHidden)
           ? await post(tx, replyThreadId, shown, carried, new Date(sent.createdAt.getTime() - 1))
           : null
         : await post(tx, replyThreadId, shown ? `${shown}\n\n${note}` : note, {
@@ -3649,6 +3674,11 @@ async function executeRunInner(
     if (!run.background) await rerootRun(db, run, person.messageId);
     return true;
   };
+  /** Pages that hid instructions, behind what came in mid-run (sent by a person, read by a routine): said next. */
+  const noteHidden = (t: Transcript, read: readonly SteeredText[]) => {
+    const hosts = read.flatMap((m) => m.hidden ?? []);
+    if (hosts.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hosts);
+  };
   /** What the person added (the rest of a burst, an update mid-task) is part of what the judges hold the reply to. */
   const widenRequest = (t: Transcript, text: string) => {
     const clean = withoutSteerNote(text);
@@ -3669,6 +3699,7 @@ async function executeRunInner(
     const raw = rows.map((m) => m.rawText).join("\n\n");
     const t = transcript as Transcript;
     appendUserText(t, text);
+    noteHidden(t, rows);
     // Before the first reply, what people wrote since waits for it with what called the run: the model is told so.
     let note = "";
     // A person's message is the one that doesn't wait for running tools (`renderSteered`).
@@ -5927,6 +5958,7 @@ async function executeRunInner(
     onRead: async (read) => {
       const t = transcript as Transcript;
       appendUserText(t, read.map((m) => m.text).join("\n\n"));
+      noteHidden(t, read);
       widenRequest(t, read.map((m) => m.rawText).join("\n\n"));
       // Awaited, not queued behind slower writes: the brain's next tool call may come before the queue drains.
       await addRunStep(db, run, "context", { steeredMessageIds: read.map((m) => m.id), live: true }).catch(() => {});
@@ -7854,7 +7886,11 @@ async function executeRunInner(
           closingSummary(transcript, anythingPosted) ||
           (result.executedCount > 0 && !anythingPosted ? DONE_TEXT : "");
       // It changed something since its last message and wrote nothing more: its receipts still go out.
-      let text = written || (!silent && anythingPosted && (await hasUnpostedReceipts(db, run)) ? DONE_TEXT : "");
+      // So does what it read since then that hid instructions: the people hear it under a line that closes the run.
+      const owesLine = !silent && anythingPosted;
+      let text =
+        written ||
+        (owesLine && (transcript.hiddenInstructions?.length || (await hasUnpostedReceipts(db, run))) ? DONE_TEXT : "");
       // A line the server wrote (not the model): its code, so the app shows it in the person's language.
       const code =
         words || text === ""
@@ -9366,10 +9402,12 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   const offer = t.feedbackOffer;
   const textOnly = t.filesTextOnly === true;
   const toolOff = t.toolOff;
+  const hidden = t.hiddenInstructions ?? [];
   if (
     !offer &&
     !textOnly &&
     !toolOff &&
+    hidden.length === 0 &&
     updates.length === 0 &&
     files.length === 0 &&
     !link &&
@@ -9390,7 +9428,9 @@ function takeMemoryUpdates(t: Transcript): Record<string, unknown> | undefined {
   t.feedbackOffer = undefined;
   t.filesTextOnly = undefined;
   t.toolOff = undefined;
+  t.hiddenInstructions = undefined;
   const meta: Record<string, unknown> = {};
+  if (hidden.length > 0) meta.hiddenInstructions = hidden;
   // Its reply carries the way out: another AI for this agent ("Trocar modelo" under it).
   if (textOnly) meta.filesTextOnly = true;
   if (toolOff) meta.toolOff = toolOff;
@@ -9458,6 +9498,8 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
     // The person who wrote into the stopped run is still behind the work it goes on with (`authority.ts`).
     ...(stopped.steeredBy ? { steeredBy: stopped.steeredBy } : {}),
     ...(stopped.steeredRelayed ? { steeredRelayed: true } : {}),
+    // Pages that hid instructions, not yet said under a reply (ADR 0117, addendum).
+    ...(stopped.hiddenInstructions?.length ? { hiddenInstructions: stopped.hiddenInstructions } : {}),
   };
   const last = t.messages.at(-1);
   const unanswered =

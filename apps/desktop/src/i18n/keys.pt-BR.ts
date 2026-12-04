@@ -8,6 +8,50 @@ import type { LocaleStrings } from "@dougbot/i18n/plurals";
  * its `›` (`\u00a0`), so a line never breaks inside it.
  */
 export const desktopPtBR = {
+  permissionAsk: {
+    title: "O DougBot precisa de {{permission}}",
+    done: "Já permiti",
+    later: "Agora não",
+    trayTitle: "Aguardando {{permission}}",
+    why: {
+      app_management: "Os agentes precisam disso para alterar apps neste {{device}}.",
+      screen: "Os agentes precisam disso para tirar capturas de tela deste {{device}}.",
+      accessibility: "Os agentes precisam disso para clicar e digitar em apps neste {{device}}.",
+      disk: "Os agentes precisam disso para abrir seus arquivos sem o macOS perguntar a cada pasta.",
+      network: "Os agentes precisam disso para alcançar celulares e aparelhos na sua rede.",
+      camera: "Os agentes precisam disso para usar a câmera deste {{device}}.",
+      microphone: "Os agentes precisam disso para usar o microfone deste {{device}}.",
+      automation: "Os agentes precisam disso para controlar outros apps neste {{device}}.",
+    },
+    by: "Pedido por {{agent}}",
+    how: "Como liberar",
+    steps: {
+      settings: "Abra Ajustes do Sistema\u00a0›\u00a0Privacidade e Segurança\u00a0›\u00a0{{pane}}.",
+      prefs:
+        "Abra Preferências do Sistema\u00a0›\u00a0Segurança e Privacidade\u00a0›\u00a0Privacidade\u00a0›\u00a0{{pane}} e clique no cadeado para fazer alterações.",
+      turnOn: "Ative o DougBot.",
+      turnOnAdd: "Ative o DougBot. Não está na lista? Clique em + e escolha o DougBot em Aplicativos.",
+      automation: "Em DougBot, ative o app que o agente quer controlar.",
+      reopen:
+        "Quando o macOS perguntar, escolha Encerrar e Reabrir: o DougBot abre de novo aqui e o agente continua sozinho.",
+      back: "Volte aqui e clique em Já permiti.",
+    },
+    panes: {
+      screen: "Gravação de Tela",
+      screen15: "Gravação de Tela e Áudio do Sistema",
+      disk: "Acesso Total ao Disco",
+      accessibility: "Acessibilidade",
+      automation: "Automação",
+      app_management: "Gerenciamento de Apps",
+      network: "Rede Local",
+      camera: "Câmera",
+      microphone: "Microfone",
+    },
+    onTitle: "Permissão liberada: {{permission}}",
+    goesOn: "{{agent}} continua o que estava fazendo.",
+    goOn: "Os agentes que esperavam por isso continuam o que estavam fazendo.",
+    ok: "Concluir",
+  },
   /** This computer's name in the copy: "este {{device}}", "neste {{device}}" (all masculine). */
   device: { mac: "Mac", windows: "PC", linux: "computador" },
   /** O nome das janelas do próprio app (a lista do Dock, o menu Janela, o Mission Control). */
@@ -93,6 +137,12 @@ export const desktopPtBR = {
     pauseHint: "O que já está rodando termina normalmente.",
     /** With the DougBot this computer runs: pausing the agents leaves it up (ADR 0158). */
     pauseHintServer: "O que já está rodando termina normalmente. O servidor segue no ar.",
+    apps: {
+      title: "{{agent}} está usando {{app}}",
+      detail: "Seu mouse e teclado continuam seus",
+      stop: "Parar",
+      stopped: "{{agent}} parou de usar seus apps",
+    },
     resume: "Retomar os agentes",
     open: "Abrir o DougBot",
     prefs: "Preferências…",
