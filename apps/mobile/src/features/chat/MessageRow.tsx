@@ -237,6 +237,8 @@ interface RowProps {
   readOnly?: boolean;
   /** On its thread's own screen: a long message between agents is read whole there. */
   inThread?: boolean;
+  /** True while the run that posted this message is still open/waiting (never show "✓ Feito" on a paused turn). */
+  runOpen?: boolean;
   /**
    * A reply still being written (its live run's draft): the cards its lines draw, in place of the message's own
    * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
@@ -257,6 +259,7 @@ function RowBody({
   seenBy,
   readOnly = false,
   inThread = false,
+  runOpen = false,
   answers: liveAnswers,
   run: runAt = "solo",
   above,
@@ -1154,7 +1157,12 @@ function RowBody({
                       }
                     : null
                 }
-                line={replyLineText(t, { done: true, steps: stepCount })}
+                line={
+                  runOpen && stepCount > 0
+                    ? t("work.card.stepsAll", { count: stepCount })
+                    : replyLineText(t, { done: true, steps: stepCount })
+                }
+                done={!runOpen}
                 keep={`details:${m.id}`}
               >
                 {trailCards}

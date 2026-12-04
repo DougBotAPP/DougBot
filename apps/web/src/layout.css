@@ -409,12 +409,19 @@ p {
   white-space: nowrap;
   color: var(--muted);
   cursor: pointer;
+  overflow: hidden;
   transition:
     background-color 0.12s,
     color 0.12s;
 }
 .consult-pair__row > * {
   flex: none;
+}
+.consult-pair__row > .consult-pair__word {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The names give way only once the subject has none left: the subject's share of any shrink is so much larger that
    theirs rounds to nothing before then (any share at all would cut them, an ellipsis taking a whole word). Its

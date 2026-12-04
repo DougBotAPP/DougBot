@@ -39,6 +39,7 @@ import {
   mergeTimeline,
   missionCardRef,
   missionPlanOf,
+  mobileLineConsults,
   narrowDrawn,
   PHRASE_FADE_MS,
   type PhraseTurn,
@@ -1619,5 +1620,39 @@ describe("an agent's @mention", () => {
     expect(owner?.backgroundColor).toMatch(/^#[0-9a-f]{6}$/);
     expect(personMentionTint("violet", "dark")?.backgroundColor).not.toBe(owner?.backgroundColor);
     expect(personMentionTint(undefined, "light")).toBeUndefined();
+  });
+});
+
+describe("mobile inline working line deduplication and ConsultPairRow layout", () => {
+  test("asking notes near the end stay out of the inline working line; answered notes and scrolled-away asks stay", () => {
+    const askingNote: LiveConsult = {
+      id: "c1",
+      runId: "r-doug",
+      agentId: "doug",
+      consultedAgentId: "piseiro",
+      status: "asking",
+      kind: "note",
+      since: 1_000,
+    };
+    const answeredNote: LiveConsult = {
+      ...askingNote,
+      status: "answered",
+      answeredAt: 2_000,
+    };
+    const nearEnd = new Set(["r-doug"]);
+    expect(mobileLineConsults([askingNote], nearEnd)).toEqual([]);
+    expect(mobileLineConsults([askingNote], new Set())).toEqual([askingNote]);
+    expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
+  });
+
+  test("ConsultPairRow wraps cleanly and never clips the duration or collapses the asker name", async () => {
+    const group = await source("features/chat/ConsultGroup.tsx");
+    expect(group).toContain('flexWrap: "wrap"');
+    expect(group).toContain('overflow: "hidden"');
+    expect(group).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 }');
+    expect(group).toContain('name: { fontWeight: "600", flexShrink: 1, minWidth: 0 }');
+    expect(group).toContain('word: { fontWeight: "600", flexShrink: 1, minWidth: 0 }');
+    expect(group).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 }');
+    expect(group).not.toContain("flexShrink: 0.0001");
   });
 });

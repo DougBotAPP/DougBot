@@ -81,8 +81,12 @@ export const DEFAULT_TEXT_SIZE: ChatTextSize = "md";
  */
 export const DEFAULT_OPEN_AT: ChatOpenAt = "read";
 
+/** Owner's decision: show messages in full by default, without cutting normal replies behind "Ver mais". */
+export const DEFAULT_FULL_MESSAGES = true;
+
 export const textSizeOf = (prefs: ChatPrefs | undefined): ChatTextSize => prefs?.textSize ?? DEFAULT_TEXT_SIZE;
 export const openAtOf = (prefs: ChatPrefs | undefined): ChatOpenAt => prefs?.openAt ?? DEFAULT_OPEN_AT;
+export const fullMessagesOf = (prefs: ChatPrefs | undefined): boolean => prefs?.fullMessages ?? DEFAULT_FULL_MESSAGES;
 
 /**
  * A conversation's vertical rhythm, the web's (`--msg-part-gap`, `--msg-turn-gap`, `--msg-card-gap`, `--msg-block`) and

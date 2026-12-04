@@ -9,6 +9,7 @@ import {
   chatLookOf,
   DEFAULT_TEXT_SIZE,
   facesShown,
+  fullMessagesOf,
   openAtOf,
   textSizeOf,
 } from "@dougbot/client/lib/chat-look";
@@ -191,7 +192,7 @@ export function ChatLookSettings() {
             <span className="settings-row__status">{t("settings.account.chat.fullMessagesHelp")}</span>
           </span>
           <Switch
-            checked={prefs?.fullMessages === true}
+            checked={fullMessagesOf(prefs)}
             onCheckedChange={(on) => save({ fullMessages: on })}
             aria-label={t("settings.account.chat.fullMessages")}
           />
