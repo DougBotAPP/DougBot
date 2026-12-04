@@ -85,8 +85,11 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
   ) => {
     const rows: Record<string, JudgmentAnswerRow> = {};
     if (!error)
-      for (const [id, question] of Object.entries(request.questions))
+      for (const [id, question] of Object.entries(request.questions)) {
         rows[id] = answerRowOf(question.type, answers[id]);
+        const key = request.keys?.[id];
+        if (key) rows[id].k = key;
+      }
     void Promise.resolve()
       .then(() =>
         db.insert(jevJudgments).values({
@@ -98,6 +101,7 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
           answers: rows,
           agentId: request.agentId ?? null,
           runId: request.runId ?? null,
+          subjectId: request.subject ?? null,
         }),
       )
       .catch(() => {});

@@ -24,6 +24,7 @@ import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStep
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
 import { pgSafeStringify } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
+import { noteJudgmentEvidence } from "./jev-tuning";
 import type { Judge } from "./judge";
 import { insertMessage, type Message, messageView } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
@@ -49,7 +50,14 @@ import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import { type StepOutcome, stepOutcome } from "./step-outcome";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
-import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
+import {
+  CORE_GROUPS,
+  directoryRole,
+  HARNESS_PREFIX,
+  ON_DEMAND_USE,
+  resolveDirectoryTool,
+  toolGroupKey,
+} from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
@@ -601,6 +609,11 @@ export async function invokeWithChip(
   const command = toolCommand(use.name, input);
   // The agent's line follows what it does now (ADR 0084 §10), beside the call, never in its way.
   if (def) void followWork(deps, ctx, def).catch(() => {});
+  // The tool group it used, for whether the tool-groups judgment was right (docs/adr/doug-0135-jev-outcomes.md).
+  if (def && where.runId && !directoryRole(def)) {
+    const group = toolGroupKey(def);
+    if (!CORE_GROUPS.has(group)) noteJudgmentEvidence(deps.db, where.runId, "tool_groups", group);
+  }
   // Its own words, else the line worded for it while it said nothing (`progress-line.ts`).
   const words = takeStepWords(where.runId) ?? progressWords(where.runId);
   // What it wrote before staying quiet was never meant for people: shown, it would vanish with the pass. Before its line

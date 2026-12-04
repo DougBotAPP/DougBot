@@ -80,6 +80,13 @@ export interface JudgeRequest {
   images?: Record<string, JudgeImage>;
   /** Its own wait for Jev (ms), when the caller can wait longer or must wait less than the judge's default. */
   timeoutMs?: number;
+  /**
+   * The message it decides on, and what each question is about by question id (an id, or a word of a list in the
+   * code): kept with the judgment so what happened next can say whether it was right (docs/adr/doug-0135-jev-outcomes.md).
+   * Never sent to the judge.
+   */
+  subject?: string | null;
+  keys?: Record<string, string>;
 }
 
 export interface Judge {
@@ -432,6 +439,8 @@ export async function mentionNeedsNothing(
     orgId: string;
     /** The agent that wrote it: the judgment is recorded on its usage. */
     agentId?: string | null;
+    /** The message, kept with the judgment so what came next can say whether it was right (`jev-tuning.ts`). */
+    messageId?: string;
     body: string;
     author: string;
     answering?: { from: string; text: string } | null;
@@ -459,6 +468,8 @@ export async function mentionNeedsNothing(
     orgId: input.orgId,
     agentId: input.agentId ?? null,
     kind: "mention_needs_nothing",
+    subject: input.messageId ?? null,
+    keys: Object.fromEntries(input.targets.map((t, i) => [`nothing_${i}`, t.agentId])),
     state: {
       message: { from: input.author, from_an_agent: true, text: cutText(input.body, 4000) },
       ...(input.answering

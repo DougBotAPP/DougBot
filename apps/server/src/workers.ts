@@ -44,6 +44,7 @@ import {
   type Lane,
   type LaneLimits,
   LOOP_LATE_MS,
+  labelJudgmentTruths,
   labelRoutingOutcomes,
   listenForRunCancels,
   type MachineCaller,
@@ -75,6 +76,7 @@ import {
   recoverStaleRuns,
   refreshNativeTokens,
   refreshPlanModels,
+  refreshTunedBars,
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
@@ -92,6 +94,7 @@ import {
   syncAllTwins,
   syncLiveActivities,
   trashExpiredDrafts,
+  tuneThresholds,
   unloadIdleSessions,
   type VoiceDeps,
   wakeSnoozedNotifications,
@@ -485,8 +488,19 @@ export function startWorkers(deps: WorkerDeps) {
 
   every("jevOutcomes", WORKER_INTERVALS_MS.jevOutcomes, async () => {
     const labeled = await labelRoutingOutcomes(db);
+    const truths = await labelJudgmentTruths(db);
     const purged = await purgeJudgments(db);
-    if (labeled > 0 || purged > 0) log.info("jev outcomes", { labeled, purged });
+    if (labeled > 0 || truths > 0 || purged > 0) log.info("jev outcomes", { labeled, truths, purged });
+    // Each kind's bar, tuned once a week from its truths, and read into this replica on every tick.
+    for (const t of await tuneThresholds(db))
+      log.info("jev bar tuned", {
+        kind: t.kind,
+        from: t.from,
+        to: t.to,
+        suggested: t.suggestion.bar,
+        labeled: t.suggestion.labeled,
+      });
+    await refreshTunedBars(db);
   });
 
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {
