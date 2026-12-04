@@ -14,14 +14,14 @@ paths = [
 ]
 
 # The curl-header rule stays on in tests: it is the only one that catches keys with no rule of their own
-# (OpenRouter's sk-or-v1-, DeepSeek's, Gemini's AQ.). Only the made-up tokens of the test that checks a
-# command's label never shows what the command hides are let through, by value.
+# (OpenRouter's sk-or-v1-, DeepSeek's, Gemini's AQ.). Only the made-up tokens of the tests that check a
+# command's label, or a recalled tool call, never show what the command hides are let through, by value.
 [[allowlists]]
 description = "Made-up curl header tokens of the command label test"
 targetRules = ["curl-auth-header"]
 condition = "AND"
 paths = ['''(^|/)test/''']
-regexes = ['''^(abc123def456ghi789|9f8e7d6c5b4a3210|sk-ant-api03-abcdefghijklmnop|sk-live-secret-token-123456789)$''']
+regexes = ['''^(abc123def456ghi789|9f8e7d6c5b4a3210|sk-ant-api03-abcdefghijklmnop|sk-live-secret-token-123456789|ghp_1234567890abcdefghijklmnopqrstuvwx)$''']
 
 # A made-up GitHub token in the test that checks a local app's tool output is masked before the agent reads it.
 # Only that exact value, only in tests.
@@ -70,6 +70,15 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^apps/server/runner/assets/start/manifest\.json\.txt$''']
 regexes = ['''^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnhHkuBQUoz\+h1CDNDjKFRN6qmKBiey0bQXO4ala21CVMUbnDKeeaBpdxdpizXTti7He9go8\+XKN/pX\+dxPlvLmwCrx38awhaA0j3SFSYpN2HoSUuV22wZNKUPjthrVQeQQPUrzv/tuXrU5NlGEBkaGyH6Zp2Jc6P2acX7e9DiKnQJj6G1nfGVo3WXCC2Om1WwGPVzgM\+dBzi7yiigB2sI6EYWIXMB\+eNIb3vcxv4KNjk7BuldvLzBt9EwYyUVlVxkVSxnpvohUhicoMVZvqH1O6WHZCYsoQ2HF1tQQtr9QTgWx5asALgGtMkeKHWiKRiCuoUpG5/7SkZpyUban7ZUQIDAQAB$''']
+
+# The Chrome extension's manifest carries the same kind of RSA public key, only to keep the extension's ID
+# stable across installs. Limited to this exact key in this file.
+[[allowlists]]
+description = "Chrome extension's public identity key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/extension/static/manifest\.json$''']
+regexes = ['''^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAy8tsgI1//w8oHu8r1VAbIv6LvjtsGvCsibtd7XiaGg7HajziRp\+DfOriLORTv3APogonDfNQ3jtbcfXnIpCbnVVB7EXV7WdFUMHeC7d7zKZskq32Rhd/uqibds90bAflwvwcoOi/XjM7ugYvGYwAmg62BYpiQMHlgoq7llMUS/whvjqAaZ/Y12pwJJ4iRKC9KRX\+cXoxTa6XhU8NnJWqeJqsu68AZANC4aKglTqV\+emHdOmeUARqqSb2S9s938yjFO2ft3OEZIVi\+XMVrxig\+\+RvWA8a8cBeSKERam5GPjtmUnzGlhKUpeYIdElMR0Xk/nzyCWLGT1fw8xAdMAHDuQIDAQAB$''']
 
 # S78 feeds this exact made-up curl token to a failing tool to verify that judge evidence masks it.
 [[allowlists]]
