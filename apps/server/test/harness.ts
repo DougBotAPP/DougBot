@@ -166,6 +166,8 @@ export async function createTestServer(
     googleRelayFetch?: typeof fetch;
     /** Google for the relay this server runs (`GOOGLE_RELAY_SERVE`); absent = Better Auth's, which needs the network. */
     googleSignIn?: GoogleSignIn;
+    /** Fake webhook receiver for integration apps (ADR 0251); absent = public addresses only. */
+    integrationFetch?: typeof fetch;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -236,6 +238,7 @@ export async function createTestServer(
     appleRevoke: options.appleRevoke,
     mcpConnect: options.mcpConnect,
     http: options.http,
+    integrationFetch: options.integrationFetch,
     embeddings: options.embeddings ? { provider: embeddings, apiKey: "test" } : undefined,
     s3Fetch: options.s3Fetch,
     storageHost: options.storageHost,

@@ -23,7 +23,7 @@ export function TaskConversationHeader({
 }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const people = thread.participants.flatMap((p) => (p.id ? [{ type: p.type, id: p.id }] : []));
+  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   // A task's room hides its root; a thread the task holds shows it, so it counts (ADR doug-0018).
   const count = thread.channelKind === "task" ? thread.replyCount : thread.replyCount + 1;
   const names = joinNames(

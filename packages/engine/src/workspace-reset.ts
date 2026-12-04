@@ -76,6 +76,8 @@ export const RESET_KEEPS = [
   "storage_migrations",
   "app_grants",
   "app_tokens",
+  // An integration app (ADR 0251) is the workspace's connection, like a connector: its channels go with the channels.
+  "integration_apps",
   "oauth_app_requests",
   "blobs",
   "usage_records",
@@ -144,6 +146,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "integration_app_channels",
   "agent_actions",
   "agent_budget_periods",
   // A conversation's CLI session (docs/adr/doug-0068-agent-as-cli-session.md): the conversations it bound go too.

@@ -69,17 +69,25 @@ export function secretAad(input: { requestId: string; orgId: string; name: strin
 /**
  * What a Vault value is for once it reaches the computer (ADR 0144): typed into a login field on the sites a rule
  * names (`exact:https://host[:port]` or `site:<registrable domain>`, see `vault/site.ts`), or given to one command
- * as one variable.
+ * or local MCP server as one variable.
  */
-export type VaultUse = { kind: "fill"; rule: string } | { kind: "env"; name: string };
+export type VaultUse =
+  | { kind: "fill"; rule: string }
+  | { kind: "env"; name: string }
+  | { kind: "mcp"; server: string; name: string };
 
 /**
  * What binds a Vault box to one in-memory key of one agent and to one use (ADR 0144). The runner rebuilds it from
  * its own key record, its own agent id and the use it was asked for, so a box replayed onto another key, agent,
- * site rule or variable doesn't open.
+ * site rule, server or variable doesn't open.
  */
 export function vaultAad(input: { keyId: string; agentId: string; use: VaultUse }) {
-  const use = input.use.kind === "fill" ? `fill:${input.use.rule}` : `env:${input.use.name}`;
+  const use =
+    input.use.kind === "fill"
+      ? `fill:${input.use.rule}`
+      : input.use.kind === "env"
+        ? `env:${input.use.name}`
+        : `mcp:${input.use.server}:${input.use.name}`;
   return `agentes-vault|v${SECRET_BOX_VERSION}|${input.keyId}|${input.agentId}|${use}`;
 }
 

@@ -67,7 +67,7 @@ import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
-import { appVia } from "@dougbot/client/lib/via";
+import { appAuthor, appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
@@ -102,6 +102,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { AppMark } from "@/ui/AppMark";
 import { router } from "@/ui/navigation";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
@@ -280,8 +281,10 @@ function RowBody({
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
   const accent = agent ? agentLook(agent).color : undefined;
   const color = agentLook(agent).color;
-  const name = dir.nameOf(m.author) || t("mobile.chat.someone");
   const meta = m.meta;
+  // An integration app's message (ADR 0251): its mark, its name and an "App" tag, never a person's face or profile.
+  const app = m.author.type === "app" ? appAuthor(meta) : null;
+  const name = app?.name ?? (dir.nameOf(m.author) || t("mobile.chat.someone"));
   const standIn = modelStandInText(t, meta);
   // What a routine found, told by its agent (as on the web): a small tag, and the report it answers on demand
   // (that report's own line folds into this message). Unfolded, it comes back unfolded with its row (`keptOpen`).
@@ -792,7 +795,7 @@ function RowBody({
     );
   }
 
-  const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
+  const tagged = Boolean(app || reminder || via || routine || talker || helping || m.pinned);
   const nameLine = !grouped && (look.names || tagged);
   // A message that is only a request (an approval, a question, a secret) dates itself on its card
   // (`BubbleHeadContext`): the time it was asked while it waits, when it ended once it has, never both, so its name
@@ -829,6 +832,14 @@ function RowBody({
         >
           {name}
         </Text>
+      ) : null}
+      {app ? <Tag icon="bolt" label={t("integrations.badge")} hint={t("integrations.appTip", { name })} /> : null}
+      {app?.sender ? (
+        <Tag
+          icon="person"
+          label={t("integrations.sender", { sender: app.sender })}
+          hint={t("integrations.senderTip", { sender: app.sender, name })}
+        />
       ) : null}
       {reminder ? <Tag icon="bell" label={t("channel.reminder")} /> : null}
       {via ? (
@@ -1034,6 +1045,8 @@ function RowBody({
                   <ReceiptMark message={m} mine={mine} receipt={receipt} seenBy={seenBy} />
                 </View>
               ) : null
+            ) : app ? (
+              <AppMark color={app.color} name={app.name} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} />
             ) : (
               <Face who={m.author} channelId={m.channelId} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} />
             )}
@@ -1459,7 +1472,7 @@ function Tag({
   onPress,
   hint,
 }: {
-  icon: "bell" | "clock" | "sparkle" | "routines";
+  icon: "bell" | "clock" | "sparkle" | "routines" | "bolt" | "person";
   /** In place of the icon (an app's mark). */
   lead?: ReactNode;
   label: string;

@@ -108,7 +108,7 @@ export interface HistoryMessageRow {
   id: string;
   createdAt: Date;
   editedAt: Date | null;
-  authorType: "person" | "agent";
+  authorType: "person" | "agent" | "app";
   authorUserId: string | null;
   authorAgentId: string | null;
   /** `"assistant"` for the calling agent's own messages; `"user"` for people and other agents. */
@@ -544,9 +544,11 @@ export async function readConversationHistory(
         ? m.authorUserId
           ? (userNameMap.get(m.authorUserId) ?? "user")
           : "user"
-        : m.authorAgentId
-          ? (agentNameMap.get(m.authorAgentId) ?? "agent")
-          : "agent";
+        : m.authorType === "app"
+          ? (((m.meta?.app as { name?: unknown } | undefined)?.name as string | undefined) ?? "app")
+          : m.authorAgentId
+            ? (agentNameMap.get(m.authorAgentId) ?? "agent")
+            : "agent";
 
     const attachments = extractMetaAttachments(m.meta);
     for (const ref of linkedArtifactIdsOf(m.meta)) {

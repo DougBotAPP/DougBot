@@ -174,6 +174,8 @@ export const keys = {
   connectLink: (orgId: string, linkId: string) => ["org", orgId, "machines", "devices", "link", linkId] as const,
   /** Under `machines`: a computer that changes refreshes what a new agent could think with. */
   brainMachines: (orgId: string) => ["org", orgId, "machines", "brains"] as const,
+  /** Settings › Integrations (ADR 0251). */
+  integrationApps: (orgId: string) => ["org", orgId, "integration-apps"] as const,
   /** What a new agent starts thinking with (ADR 0094). */
   newAgentSetup: (orgId: string) => ["org", orgId, "agent-setup"] as const,
   /** What a setup would do to each agent (`sig`: the setup and the agents, as JSON). */

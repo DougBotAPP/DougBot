@@ -44,6 +44,10 @@ export function createMemoryRateLimiter(now: () => number = Date.now): RateLimit
   };
 }
 
+/** Whole seconds until a rate limit window resets (minimum 1s for `Retry-After`). */
+export const retryInSeconds = (resetAt: Date, now = Date.now()): number =>
+  Math.max(1, Math.ceil((resetAt.getTime() - now) / 1000));
+
 /**
  * The part of an address a rate limit counts: an IPv4 address whole, an IPv6 one by its /64, which one customer
  * usually holds whole (each of its 2^64 addresses would get a fresh count otherwise), as Better Auth counts its own.

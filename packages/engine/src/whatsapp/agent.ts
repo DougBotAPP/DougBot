@@ -91,7 +91,7 @@ export interface WhatsAppAgentDeps extends WhatsAppFilesDeps {
     userId: string,
     orgId: string,
     channelId: string,
-    input: { body: string; meta: Record<string, unknown>; attachments?: string[] },
+    input: { body: string; meta: Record<string, unknown>; origin?: "whatsapp"; attachments?: string[] },
   ) => Promise<unknown>;
   /** GIF search (docs/adr/doug-0008-whatsapp-gif.md): the agent may send one now and then. Absent: it doesn't. */
   gifs?: GifProvider | null;

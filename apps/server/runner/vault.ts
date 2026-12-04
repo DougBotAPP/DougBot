@@ -237,7 +237,12 @@ export class VaultOpening {
   ) {}
 
   async open(keyId: string, box: SecretBox, use: VaultUse, label: string): Promise<string> {
-    const purpose = use.kind === "fill" ? `fill:${use.rule}` : `env:${use.name}`;
+    const purpose =
+      use.kind === "fill"
+        ? `fill:${use.rule}`
+        : use.kind === "env"
+          ? `env:${use.name}`
+          : `mcp:${use.server}:${use.name}`;
     const id = `${keyId}|${purpose}|${box.epk}|${box.iv}|${box.ct}`;
     const known = this.values.get(id);
     if (known !== undefined) return known;
