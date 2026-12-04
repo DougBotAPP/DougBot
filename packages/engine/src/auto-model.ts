@@ -79,21 +79,22 @@ export const CLI_SESSION_CHOICE: AutoChoice = {
 
 /**
  * Fixed default model for a computer/plan brain when `brainModel === "auto"` (docs/adr/doug-0093-stable-cli-session.md,
- * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn.
+ * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn while matching
+ * direct flagship quality (`opus`).
  */
 export function pinnedPlanModel(kind: BrainKind): string | undefined {
-  if (kind === "claude_code") return "sonnet";
+  if (kind === "claude_code") return "opus";
   return undefined;
 }
 
 /** Fixed default effort for a computer/plan brain when `brainEffort === "auto"` (docs/adr/doug-0093-stable-cli-session.md). */
-export const PINNED_PLAN_EFFORT: AutoEffort = "medium";
+export const PINNED_PLAN_EFFORT: AutoEffort = "high";
 
 /** Fixed choice applied to computer/plan brains on `auto` without calling the per-turn judge (doug-0093). */
 export const PINNED_PLAN_CHOICE: AutoChoice = {
-  tier: "medium",
+  tier: "large",
   effort: PINNED_PLAN_EFFORT,
-  reason: "Plan brain keeps a fixed model per agent to preserve prompt cache.",
+  reason: "Plan brain keeps a fixed flagship model and high effort per agent to preserve prompt cache.",
   source: "kept",
 };
 
@@ -350,7 +351,8 @@ export function autoApplied(
   }
   if (isAutoModel(plan.model)) {
     const pinned =
-      choice === PINNED_PLAN_CHOICE || ("source" in choice && choice.source === "kept" && choice.tier === "medium");
+      choice === PINNED_PLAN_CHOICE ||
+      ("source" in choice && choice.source === "kept" && choice.tier === PINNED_PLAN_CHOICE.tier);
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }

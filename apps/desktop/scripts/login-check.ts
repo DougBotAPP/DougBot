@@ -37,7 +37,6 @@ const check = (ok: boolean, what: string, detail?: unknown) => {
 // ───────────────────────────── the server here ─────────────────────────────
 
 const KEPT = [
-  "HOME",
   "PATH",
   "USER",
   "LOGNAME",
@@ -50,7 +49,6 @@ const KEPT = [
   "windir",
   "ComSpec",
   "PATHEXT",
-  "USERPROFILE",
   "USERNAME",
   "HOMEDRIVE",
   "HOMEPATH",
@@ -60,18 +58,30 @@ const KEPT = [
   "TEMP",
   "TMP",
 ];
-const serverEnv: Record<string, string> = { BUN_BE_BUN: "1" };
+// Empty HOME / BUN_INSTALL + `--install=disable` ensure Bun never masks missing `server/node_modules` via global cache or npm.
+const serverHome = mkdtempSync(join(tmpdir(), "dougbot-login-server-home-"));
+const serverEnv: Record<string, string> = {
+  BUN_BE_BUN: "1",
+  HOME: serverHome,
+  USERPROFILE: serverHome,
+  BUN_INSTALL: join(serverHome, ".bun"),
+  BUN_INSTALL_CACHE_DIR: join(serverHome, ".bun-cache"),
+};
 for (const key of KEPT) {
   const value = process.env[key];
   if (value !== undefined) serverEnv[key] = value;
 }
 const data = mkdtempSync(join(tmpdir(), "dougbot-login-server-"));
-const server = Bun.spawn([runner, join(native, "server", "native.js"), "--until-stdin-ends", "--data", data], {
-  env: serverEnv,
-  stdin: "pipe",
-  stdout: "inherit",
-  stderr: "inherit",
-});
+const server = Bun.spawn(
+  [runner, "--install=disable", join(native, "server", "native.js"), "--until-stdin-ends", "--data", data],
+  {
+    cwd: data,
+    env: serverEnv,
+    stdin: "pipe",
+    stdout: "inherit",
+    stderr: "inherit",
+  },
+);
 
 const profiles: string[] = [];
 const cleanup = async () => {
@@ -82,7 +92,7 @@ const cleanup = async () => {
   }
   const code = await Promise.race([server.exited, sleep(15_000).then(() => null)]);
   if (code === null) server.kill();
-  for (const dir of [data, ...profiles]) rmSync(dir, { recursive: true, force: true });
+  for (const dir of [data, serverHome, ...profiles]) rmSync(dir, { recursive: true, force: true });
 };
 const fail = async (message: string): Promise<never> => {
   console.error(`login check: ${message}`);

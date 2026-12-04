@@ -1,5 +1,6 @@
 import {
   APPROVAL_REASON_MAX,
+  type ApprovalEdits,
   COVER_MODES,
   cancelAheadApproval,
   decideApproval,
@@ -56,6 +57,32 @@ export const ApprovalEmail = z
       .openapi({ description: "The message it answers or forwards." }),
   })
   .openapi("ApprovalEmail");
+
+/** What its approver may edit before approving (docs/adr/doug-0131-editable-approval-drafts.md). */
+export const ApprovalDraft = z
+  .object({
+    subject: z
+      .object({ value: z.string(), maxLength: z.number().int(), required: z.boolean() })
+      .nullable()
+      .openapi({ description: "Null: this call's subject can't change (a reply keeps its thread's)." }),
+    body: z.object({ value: z.string(), maxLength: z.number().int(), required: z.boolean() }),
+    bcc: z.object({ value: z.array(z.string()), max: z.number().int() }).nullable(),
+    from: z
+      .object({ value: z.string(), options: z.array(z.string()) })
+      .nullable()
+      .openapi({ description: "The addresses the agent may send this from, when there is a choice." }),
+  })
+  .openapi("ApprovalDraft");
+
+/** The approver's changes: only the fields the approval's `editableDraft` offers; any other key is refused. */
+const DraftEdits = z
+  .strictObject({
+    subject: z.string().max(998).optional(),
+    body: z.string().max(100_000).optional(),
+    bcc: z.array(z.string().max(320)).max(50).optional(),
+    from: z.string().max(320).optional(),
+  })
+  .openapi("ApprovalDraftEdits");
 
 export const Approval = z
   .object({
@@ -147,6 +174,10 @@ export const Approval = z
       description:
         "Still waiting, and plain enough to approve along with others in one tap: a connected app's named action that is no merge, deploy, send, delete or payment and runs nothing its input says. The server alone decides it (`…/approvals/decide` with `only`).",
     }),
+    editableDraft: ApprovalDraft.nullable().openapi({
+      description:
+        "What you may edit before approving: an outbound message's words, with their whole current values. Null: nothing, or not yours to decide.",
+    }),
   })
   .openapi("Approval");
 
@@ -211,6 +242,13 @@ const Approve = Decision.extend({
     description:
       "Also approve this kind for good (only where `approveAlways` is set, else 409 `approval.always_unavailable`).",
   }),
+  edits: DraftEdits.optional().openapi({
+    description:
+      "Change the message before approving it: the fields `editableDraft` offers. What runs, and is hashed, is the edited call.",
+  }),
+});
+const Refuse = Decision.extend({
+  edits: z.unknown().optional().openapi({ description: "Never with a refusal: 400 `approval.edits_on_refuse`." }),
 });
 
 /**
@@ -278,6 +316,11 @@ export function approvalRoutes(deps: AppDeps) {
             decision: z.enum(["approve", "refuse"]),
             reason: z.string().max(APPROVAL_REASON_MAX).optional(),
             via: Via,
+            edits: z
+              .unknown()
+              .refine((v) => v === undefined, { message: "Several at once carry no edits: approve it on its own" })
+              .optional()
+              .openapi({ description: "Never here: a message is edited when approved on its own (400)." }),
             only: z.literal("routine").optional().openapi({
               description:
                 "Decide only the ones the server calls `routine` among these ids. Every other stays waiting and comes back in `skipped`.",
@@ -324,12 +367,12 @@ export function approvalRoutes(deps: AppDeps) {
         security,
         summary:
           decision === "approve" ? "Approve: the run executes exactly this action" : "Refuse: the agent is told why",
-        request: { params: ApprovalParams, body: body(decision === "approve" ? Approve : Decision) },
+        request: { params: ApprovalParams, body: body(decision === "approve" ? Approve : Refuse) },
         responses: { 200: json(Approval), ...errors },
       }),
       async (c) => {
         const { orgId, approvalId } = c.req.valid("param");
-        const input: { reason?: string; always?: boolean; via?: string } = c.req.valid("json");
+        const input: { reason?: string; always?: boolean; via?: string; edits?: unknown } = c.req.valid("json");
         const view = await decideApproval(
           {
             db,
@@ -339,7 +382,14 @@ export function approvalRoutes(deps: AppDeps) {
           c.get("user").id,
           orgId,
           approvalId,
-          { decision, reason: input.reason, always: decision === "approve" && input.always === true, via: input.via },
+          {
+            decision,
+            reason: input.reason,
+            always: decision === "approve" && input.always === true,
+            via: input.via,
+            // A refusal that carries edits is refused whole by the engine.
+            edits: input.edits as ApprovalEdits | undefined,
+          },
         );
         deps.wakeWorkers?.();
         return c.json(view, 200);

@@ -59,10 +59,16 @@ const WORK_TOOL_SPEC = {
   type: "function",
   name: WORK_TOOL,
   description:
-    'Hands what the person asked to your real self in the chat, with your tools: to look something up, check, do, write or send. Say one short natural line first ("já vejo"). The result comes back to you to tell.',
+    'Hands what the person asked to your real self in the chat, with your tools: to look something up, check, do, write or send. Always call it at once when they ask you to write, draft or leave a text, an email, a message, code, a list or a document: it gets written in the chat, never dictated or recited aloud. Say one short natural line first ("já vejo"). The result comes back to you to tell; for something written, confirm briefly in the first person ("Pronto, deixei o rascunho no chat pra você").',
   parameters: {
     type: "object",
-    properties: { request: { type: "string", description: "What was asked, in the person's words." } },
+    properties: {
+      request: {
+        type: "string",
+        description:
+          "What was asked, in the person's words; for something to write, what it is, for whom and what it must say.",
+      },
+    },
     required: ["request"],
   },
 } as const;
@@ -105,7 +111,7 @@ export function houseSessionUpdate(setup: HouseSessionSetup, instructions = setu
   };
 }
 
-const delegateLine = `\n\n# Doing work\nTo delegate, call the ${WORK_TOOL} tool with what was asked, right after your short line.`;
+const delegateLine = `\n\n# Doing work\nTo delegate, call the ${WORK_TOOL} tool with what was asked, right after your short line. Anything to be written goes through it: never say a draft, code or a list aloud.`;
 
 type ModelEvent = {
   type?: string;

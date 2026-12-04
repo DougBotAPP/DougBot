@@ -15,6 +15,8 @@ const ALLOWED = [
   /^(agentes|chat|agentes\.chat|GitHub|MCP|Drive|Sentry|Linear|Slack|Claude Code|Codex|US\$|UTC|WhatsApp)$/,
   // This instance's name, and the signature's two weights of it (`<b>Doug</b>Bot`, Logo.tsx).
   /^(DougBot|Doug|Bot)$/,
+  // The project credited on the landing's foot, a name as GitHub's is.
+  /^MausBot$/,
   /^[A-Z]$/,
   // Symbols the letter range below takes for letters (× is U+00D7), "vs" between two columns, a version mark ("V2")
   // and a video editor's frame steps ("−1s", "+1f"), the same in every language.

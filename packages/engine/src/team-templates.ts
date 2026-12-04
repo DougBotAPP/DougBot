@@ -8,7 +8,7 @@ import type { AgentAppearance } from "./appearance";
 import { addChannelMember, CHANNEL_NAME_PATTERN } from "./channels";
 import type { ContextDeps } from "./context/summaries";
 import { DOUG_RIGHT_HAND, dougAgents, dougKey } from "./doug-team";
-import { dougTeamOf, dougTeamParams, useDougTeam } from "./doug-team/create";
+import { dougTeamOf, dougTeamParams, type RoutineReads, useDougTeam } from "./doug-team/create";
 import { BUSINESSES, type Business, dougPicksFor } from "./doug-team/picks";
 import { dougTeamTextsLoaded } from "./doug-team/texts";
 import { publishMessageCreated } from "./events";
@@ -307,13 +307,15 @@ export async function listTeamTemplates(
         team: await checkTeam(deps, place, templateInput(id, locale, org, taken), locale),
       })),
     );
-  if (dougTeamTextsLoaded())
+  if (dougTeamTextsLoaded()) {
+    const reads: RoutineReads = new Map();
     return Promise.all(
       BUSINESS_TEMPLATES.map(async (id) => ({
         ...words(id),
-        team: await dougTeamParams(deps, place, dougPicksFor(id), locale, false),
+        team: await dougTeamParams(deps, place, dougPicksFor(id), locale, false, reads),
       })),
     );
+  }
   const blocked = await blockedChannels(deps.db, orgId, userId, locale);
   return Promise.all(
     BUSINESS_TEMPLATES.map(async (id) => {

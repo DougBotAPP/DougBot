@@ -1,13 +1,21 @@
-import { type ServerUpdate, useRequestServerUpdate, useServerUpdate } from "@dougbot/client";
+import { instanceQuery, type ServerUpdate, useRequestServerUpdate, useServerUpdate } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { CLOUD_SERVER, originOf } from "@dougbot/client/lib/server";
 import { Alert, Button, Dialog, DialogBody, DialogFooter, GroupHeading } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { CommandBlock } from "./machine-bits";
 
-/** What the owner runs once in DougBot's folder on the server to turn the button on (deploy/update/doug-update.sh). */
-export const UPDATER_COMMAND =
-  "curl -fsSL https://raw.githubusercontent.com/DougBotAPP/dougbot/main/deploy/update/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install";
+/** What the owner runs once in DougBot's folder on the server to turn the button on (`/install/doug-update.sh`). */
+export function updaterCommand(serverOrigin?: string | null): string {
+  const base = originOf(serverOrigin ?? "") ?? CLOUD_SERVER;
+  return `curl -fsSL ${base}/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install`;
+}
+
+/** Default command when a server address isn't known yet (`/install/doug-update.sh`). */
+export const UPDATER_COMMAND = updaterCommand(CLOUD_SERVER);
 
 const short = (commit: string | null) => (commit ? commit.slice(0, 7) : "");
 
@@ -52,6 +60,8 @@ export function ServerUpdateDialog({
 }) {
   const { t } = useTranslation();
   const ask = useRequestServerUpdate();
+  const instance = useQuery(instanceQuery(useApi())).data;
+  const command = updaterCommand(instance?.url ?? (typeof window === "undefined" ? null : window.location.origin));
   const busy = update.state === "requested" || update.state === "updating";
   const version = update.current
     ? t("serverUpdate.from", { from: short(update.current), to: short(update.latest) })
@@ -91,7 +101,7 @@ export function ServerUpdateDialog({
         {!update.updater && (
           <section className="server-update__setup">
             <p>{t("serverUpdate.setup")}</p>
-            <CommandBlock command={UPDATER_COMMAND} labelled />
+            <CommandBlock command={command} labelled />
           </section>
         )}
       </DialogBody>

@@ -4,6 +4,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Card, EmptyState, Icon, PageHeader, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
+import { TeamTemplatesDialog } from "@/components/TeamPlan";
 import { TeamChart } from "@/components/team/TeamChart";
 import { TeamList } from "@/components/team/TeamList";
 import { TeamMap } from "@/components/team/TeamMap";
@@ -51,6 +53,8 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
   const archived = (former.data ?? []).filter((a) => !a.deleted && a.canManage === true);
   const [deleting, setDeleting] = useState<FormerAgent | null>(null);
   const [commonOpen, setCommonOpen] = useState(false);
+  // A workspace with no team has its way to the ready-made ones here too (the whole Doug team first where offered).
+  const [templates, setTemplates] = useState(false);
   const canEditCommon = can(org, "configure") || can(org, "manage_agents");
   const restore = useUnarchiveAgent(org.id);
   const toast = useToast();
@@ -131,12 +135,22 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
       {view !== "usage" && data && agents.length > 0 && lookupFailed && (
         <ErrorState error={lookupFailed.error} onRetry={() => void lookupFailed.refetch()} />
       )}
+      {maker && <TeamTemplatesDialog open={templates} onClose={() => setTemplates(false)} />}
       {noAgents && (
         <EmptyState
           size="page"
           agent={look}
           title={t(maker ? "team.emptyTitle" : "team.emptyViewerTitle")}
-          actions={makes}
+          actions={
+            makes && (
+              <>
+                <Button icon="members" onClick={() => setTemplates(true)}>
+                  {t(modeKey(org, "teamPlan.start.templates"))}
+                </Button>
+                {makes}
+              </>
+            )
+          }
         >
           {t(maker ? "team.empty" : "team.emptyViewer")}
         </EmptyState>

@@ -393,6 +393,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   offer_feedback: "offeringFeedback",
   contact_support: "askingSupport",
   delete_routine: "deletingRoutine",
+  finish_routine: "updatingRoutine",
   run_routine_now: "runningRoutine",
   propose_team: "proposingTeam",
   propose_settings_change: "proposingChange",
