@@ -24512,7 +24512,17 @@
       "deleted": "Post eliminato.",
       "deleteTitle": "Eliminare questo post?",
       "deleteOf": "Elimina il post {{title}}",
-      "deleteText": "“{{title}}” esce dal portale e il cliente non lo vede più. I file restano nel Drive."
+      "deleteText": "“{{title}}” esce dal portale e il cliente non lo vede più. I file restano nel Drive.",
+      "archive": "Togli dal portale",
+      "archiveOf": "Togli dal portale: {{title}}",
+      "archiveTitle": "Togliere questo post dal portale?",
+      "archiveText": "“{{title}}” esce dalla pagina del cliente e dalla bacheca, e il cliente non viene più avvisato. Nulla viene eliminato e puoi annullare sotto “Tolti dal portale” sotto la bacheca.",
+      "archived": "Post tolto dal portale. Annulla sotto “Tolti dal portale”.",
+      "archivedList": "Tolti dal portale ({{count}})",
+      "restore": "Annulla",
+      "restoreOf": "Riporta nel portale: {{title}}",
+      "restored": "Post di nuovo nel portale.",
+      "archivedWhen": "tolto il"
     },
     "schedule": {
       "action": "Programma post",

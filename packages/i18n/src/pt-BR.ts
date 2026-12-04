@@ -24382,6 +24382,17 @@ export const ptBR = {
       deleteTitle: "Excluir este post?",
       deleteOf: "Excluir o post {{title}}",
       deleteText: "“{{title}}” sai do portal e o cliente deixa de vê-lo. Os arquivos continuam no Drive.",
+      archive: "Retirar do portal",
+      archiveOf: "Retirar do portal: {{title}}",
+      archiveTitle: "Retirar este post do portal?",
+      archiveText:
+        "“{{title}}” sai da página do cliente e do quadro, e o cliente não é mais avisado dele. Nada é apagado e dá para desfazer em “Retirados do portal”, abaixo do quadro.",
+      archived: "Post retirado do portal. Dá para desfazer em “Retirados do portal”.",
+      archivedList: "Retirados do portal ({{count}})",
+      restore: "Desfazer",
+      restoreOf: "Trazer de volta ao portal: {{title}}",
+      restored: "Post de volta ao portal.",
+      archivedWhen: "retirado em",
     },
     schedule: {
       action: "Agendar post",

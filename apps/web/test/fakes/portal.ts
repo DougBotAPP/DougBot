@@ -368,6 +368,36 @@ export function createFakePortal(
         fake.items = fake.items.filter((i) => i !== item);
         fake.cards = fake.cards.filter((c) => c.item !== itemId);
       },
+      archiveItem: async (orgId, client, itemId) => {
+        log("portal.archiveItem", orgId, client, itemId);
+        guard();
+        const item = fake.items.find((i) => i.client === client && i.id === itemId);
+        if (!item) throw new ApiError(404, "not_found", "No such post");
+        if (item.released || item.status === "scheduled" || item.status === "published")
+          throw new ApiError(409, "portal.refused", "Already scheduled");
+        fake.items = fake.items.filter((i) => i !== item);
+        archivedPosts(fake).push({ ...item, archivedAt: "2026-11-28T23:00:00.000Z", archivedBy: "u1" });
+      },
+      restoreItem: async (orgId, client, itemId) => {
+        log("portal.restoreItem", orgId, client, itemId);
+        guard();
+        const list = archivedPosts(fake);
+        const at = list.findIndex((i) => i.client === client && i.id === itemId);
+        if (at < 0) throw new ApiError(404, "not_found", "Not archived");
+        const [item] = list.splice(at, 1);
+        if (item) {
+          const { archivedAt: _at, archivedBy: _by, ...back } = item;
+          fake.items.push(back);
+        }
+      },
+      archived: async (_orgId, client) => {
+        guard();
+        return {
+          items: archivedPosts(fake)
+            .filter((i) => i.client === client)
+            .map((i) => ({ ...i })),
+        };
+      },
       editItem: async (orgId, client, itemId, edit) => {
         log("portal.editItem", orgId, client, itemId, edit);
         guard();
@@ -730,4 +760,16 @@ export function createFakePortal(
     },
   };
   return fake;
+}
+
+/** Posts taken off the fake portal, stored per fake instance. */
+function archivedPosts<T extends { items: object[] }>(fake: T) {
+  const holder = fake as unknown as { archivedPosts?: unknown[] };
+  holder.archivedPosts ??= [];
+  return holder.archivedPosts as (T["items"][number] & {
+    client: string;
+    id: string;
+    archivedAt: string | null;
+    archivedBy: string | null;
+  })[];
 }

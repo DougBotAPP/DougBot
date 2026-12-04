@@ -10,6 +10,7 @@ import {
   labelIdsByName,
   memberIdsByName,
   myPortalWork,
+  PORTAL_ARCHIVE_TOOL,
   PORTAL_BOARD_TOOL,
   PORTAL_CARD_TOOL,
   PORTAL_PLAN_TOOL,
@@ -75,6 +76,7 @@ describe("the portal's tools", () => {
       SEND_NEW_VERSION_TOOL,
       EDIT_PORTAL_POST_TOOL,
       DELETE_PORTAL_POST_TOOL,
+      PORTAL_ARCHIVE_TOOL,
     ]);
     // A routine's run only reads (it tells each person their day); a call with no run gets none.
     // No agent schedules a post: only a person does, at the Portal (ADR 9001, addendum 2026-11-17).

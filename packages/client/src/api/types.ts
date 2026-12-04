@@ -9943,6 +9943,9 @@ export interface PortalBoard {
   };
 }
 
+/** A post taken off the portal without deleting it, with when and by whom. */
+export type PortalArchivedItem = PortalItem & { archivedAt: string | null; archivedBy: string | null };
+
 /** A send for a client's approval (`POST …/portal/send`). */
 export interface PortalSendInput {
   client: string;

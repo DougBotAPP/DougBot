@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { portalClientToken, sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { notArchivedSql } from "./portal-archive";
 import { recordPostEvent } from "./portal-client-page";
 import { fireRoutineEvent } from "./routines";
 
@@ -470,7 +471,7 @@ export async function clientPortalPage(
   const posts = await db
     .select()
     .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, clientRow.orgId), eq(portalPosts.client, clientRow.client)))
+    .where(and(eq(portalPosts.orgId, clientRow.orgId), eq(portalPosts.client, clientRow.client), notArchivedSql))
     .orderBy(desc(portalPosts.updatedAt));
   const ids = posts.map((p) => p.id);
   const files = ids.length
@@ -593,6 +594,7 @@ export async function clientDecision(
         eq(portalPosts.orgId, clientRow.orgId),
         eq(portalPosts.client, clientRow.client),
         eq(portalPosts.id, input.postId),
+        notArchivedSql,
       ),
     );
   if (!post) throw new NotFoundError("Post not found");
@@ -699,6 +701,7 @@ export async function clientPortalFile(
         eq(portalPostFiles.orgId, clientRow.orgId),
         eq(portalPostFiles.id, fileId),
         eq(portalPosts.client, clientRow.client),
+        notArchivedSql,
       ),
     );
   if (!row) return null;
@@ -741,9 +744,17 @@ export async function clientPortalFileRange(
         eq(portalPostFiles.orgId, clientRow.orgId),
         eq(portalPostFiles.id, fileId),
         eq(portalPosts.client, clientRow.client),
+        notArchivedSql,
       ),
     );
   if (!row) return null;
+  // Stream the pre-transcoded web copy beside the original bytes when present so slow links play cleanly, while
+  // downloads keep the original file.
+  if (row.file.contentType.startsWith("video/") && deps.blobs.getRange) {
+    const webKey = `${row.file.blobKey}.portal.mp4`;
+    const probe = await deps.blobs.getRange(webKey, 0, 0).catch(() => null);
+    if (probe) row.file = { ...row.file, blobKey: webKey, size: probe.total, contentType: "video/mp4" };
+  }
   const part = rangePart(range, row.file.size);
   if (part === "bad") return "bad";
   const base = { contentType: row.file.contentType, name: row.file.name };
@@ -781,6 +792,7 @@ export async function clientPortalFileSize(
         eq(portalPostFiles.orgId, clientRow.orgId),
         eq(portalPostFiles.id, fileId),
         eq(portalPosts.client, clientRow.client),
+        notArchivedSql,
       ),
     );
   return row?.size ?? null;
