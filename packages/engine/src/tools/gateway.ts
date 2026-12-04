@@ -75,6 +75,7 @@ import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } f
 import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
+import { repairInput } from "./repair-input";
 import {
   type ApprovalsLevel,
   approvalOrigin,
@@ -1467,6 +1468,15 @@ export function createToolGateway(deps: {
         if (lost) return finish({ content: lost, isError: true, data: { code: "tool.personal_lost" } });
         const content = `${unknownInDirectory ?? `Unknown tool ${call.name}`}${missing}`;
         return finish({ content, isError: true, data: unknown });
+      }
+      // Put right before anything reads it: every check below sees what will really run.
+      const { why: saidWhy, ...bare } = call.input;
+      if (
+        !("why" in ((tool.inputSchema.properties as object | undefined) ?? {})) &&
+        validateJson(tool.inputSchema, bare).length > 0
+      ) {
+        const repaired = repairInput(tool.inputSchema, bare);
+        if (repaired) call = { ...call, input: saidWhy === undefined ? repaired : { ...repaired, why: saidWhy } };
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.

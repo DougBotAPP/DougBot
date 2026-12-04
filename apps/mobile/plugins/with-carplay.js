@@ -17,6 +17,8 @@ const {
 const ENTITLEMENT = "com.apple.developer.carplay-voice-based-conversation";
 const ROLE = "CPTemplateApplicationSceneSessionRoleApplication";
 const SOURCES = ["plugins/carplay/DougCarScene.swift", "plugins/carplay/DougCar.m"];
+/** The Doug's frames on the voice screen (scripts/carplay-faces.ts). */
+const FACES = "plugins/carplay/doug";
 /** The one line the native side says by itself, by language. */
 const WORDS = "plugins/carplay/words.json";
 
@@ -55,7 +57,7 @@ function withCarPlay(config) {
     "ios",
     async (c) => {
       const { projectRoot, platformProjectRoot, projectName } = c.modRequest;
-      for (const file of SOURCES)
+      for (const file of [...SOURCES, ...faces(projectRoot)])
         fs.copyFileSync(path.join(projectRoot, file), path.join(platformProjectRoot, projectName, path.basename(file)));
       return c;
     },
@@ -68,6 +70,14 @@ function withCarPlay(config) {
         filepath: `${projectName}/${path.basename(file)}`,
         groupName: projectName,
         project,
+        verbose: false,
+      });
+    for (const file of faces(projectRoot))
+      IOSConfig.XcodeUtils.addResourceFileToGroup({
+        filepath: `${projectName}/${path.basename(file)}`,
+        groupName: projectName,
+        project,
+        isBuildFile: true,
         verbose: false,
       });
     const words = JSON.parse(fs.readFileSync(path.join(projectRoot, WORDS), "utf8"));
@@ -83,5 +93,14 @@ function withCarPlay(config) {
   });
 }
 
+/** The frames' files, as paths from the app's folder. */
+function faces(projectRoot) {
+  return fs
+    .readdirSync(path.join(projectRoot, FACES))
+    .filter((f) => f.endsWith(".png"))
+    .sort()
+    .map((f) => `${FACES}/${f}`);
+}
+
 module.exports = withCarPlay;
-Object.assign(module.exports, { withCarScene, ENTITLEMENT, ROLE, SOURCES, WORDS });
+Object.assign(module.exports, { withCarScene, faces, ENTITLEMENT, ROLE, SOURCES, WORDS, FACES });

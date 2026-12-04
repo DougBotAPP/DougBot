@@ -1180,6 +1180,8 @@
     "notifications": "通知",
     "pushOff": "通知はオフです",
     "pushOffSub": "アラートを受け取るには、スマートフォンの設定でオンにしてください。",
+    "pushNone": "この端末では通知を受け取れません",
+    "pushNoneHow": "このアプリはこの端末で通知を受け取れません。ブラウザかパソコン用アプリで DougBot を使ってください。",
     "language": "言語",
     "start": "アプリを開いたとき",
     "startHome": "会話",
@@ -4114,6 +4116,9 @@
         "calling": "発信中",
         "ringing": "呼び出し中",
         "in_call": "通話中",
+        "live": "ライブ",
+        "taken_over": "引き継ぎ中",
+        "wrapping_up": "終了処理中",
         "ended": "通話終了",
         "failed": "つながりませんでした"
       },
@@ -4122,7 +4127,15 @@
       "showTranscript": "通話内容を見る",
       "hideTranscript": "隠す",
       "agent": "Doug",
-      "person": "相手"
+      "person": "相手",
+      "youLabel": "あなた",
+      "fromLine": "発信元 {{number}}",
+      "takeOver": "引き継ぐ",
+      "endCall": "通話を切る",
+      "takeoverUnsupported": "この回線ではまだ通話の引き継ぎに対応していません。",
+      "callEnded": "この通話はすでに終了しています。",
+      "callerIdMine": "この通話ではあなたの番号 ({{number}}) が表示されます。",
+      "callerIdBrazil": "ブラジル (+55) 宛ての通話は携帯会社が外部番号を遮断するため {{line}} から発信されます。"
     }
   }
 }

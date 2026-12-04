@@ -128,7 +128,8 @@ export interface MediaApi {
   /** The price from the server, the service's quote when a reference video is in it. */
   quote(orgId: string, input: MediaQuoteInput): Promise<number | null>;
   generate(orgId: string, input: MediaGenerateInput): Promise<{ generation: MediaGenerationView; balance: number }>;
-  topup(orgId: string, pack: string): Promise<{ topup: MediaTopup; checkoutUrl: string }>;
+  /** `returnTo`: the page of this workspace the checkout comes back to (`/org/{orgId}/…`); else the Mídia page. */
+  topup(orgId: string, pack: string, returnTo?: string): Promise<{ topup: MediaTopup; checkoutUrl: string }>;
   topupStatus(orgId: string, id: string): Promise<{ topup: MediaTopup; balance: number }>;
 }
 

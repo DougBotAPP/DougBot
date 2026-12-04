@@ -18,6 +18,7 @@ import {
   ensureAndroidChannel,
   type PushPermission,
   pushPermission,
+  pushSupported,
   pushTurnedOff,
   registerForPush,
   watchPushToken,
@@ -37,12 +38,15 @@ interface PushApi {
   offer: Record<PushOfferMoment, boolean>;
   /** Our sheet opened by itself: counted, so it doesn't open again for the same moment. */
   markOffered: () => void;
+  /** Whether this app can get pushes on this phone at all; null until known. Nothing invites where it can't. */
+  supported: boolean | null;
 }
 
 const PushContext = createContext<PushApi>({
   ask: async () => false,
   offer: { answer: false, approval: false },
   markOffered: () => {},
+  supported: null,
 });
 
 configureForegroundPush();
@@ -77,6 +81,11 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const [offers, setOffers] = useState(() =>
     pushOffersFrom(readValueSync(STORED.pushOffers), readValueSync(STORED.pushAsked) === "1"),
   );
+
+  const [supported, setSupported] = useState<boolean | null>(null);
+  useEffect(() => {
+    void pushSupported().then(setSupported);
+  }, []);
 
   const ask = useCallback(async () => {
     const ok = await registerForPush({ ask: true, locale });
@@ -207,12 +216,17 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<PushApi>(() => {
     const state = { permission, turnedOff, offers };
+    const invites = supported === true;
     return {
       ask,
-      offer: { answer: pushOfferDue(state, "answer"), approval: pushOfferDue(state, "approval") },
+      offer: {
+        answer: invites && pushOfferDue(state, "answer"),
+        approval: invites && pushOfferDue(state, "approval"),
+      },
       markOffered,
+      supported,
     };
-  }, [ask, markOffered, permission, turnedOff, offers]);
+  }, [ask, markOffered, permission, turnedOff, offers, supported]);
   return <PushContext.Provider value={value}>{children}</PushContext.Provider>;
 }
 

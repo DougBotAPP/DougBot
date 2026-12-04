@@ -3,7 +3,7 @@ import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { appPairsWith, connectLink, isLoopback, isTailnet, serverHost } from "@dougbot/client/lib/server";
 import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, ProviderLogo, QrCode } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useNow } from "@/components/missions/MissionBits";
 import { OpenPrefsButton } from "@/components/ThisMac";
@@ -59,7 +59,9 @@ function PhoneCode() {
       q.state.data && !q.state.error && q.state.data.endsAt - RENEW_BEFORE_MS <= Date.now() ? "always" : false,
   });
   const now = useNow(code.isSuccess);
-  const testflight = useQuery(instanceQuery(api)).data?.testflight ?? null;
+  const instance = useQuery(instanceQuery(api)).data;
+  const testflight = instance?.testflight ?? null;
+  const androidApk = instance?.androidApk ?? null;
 
   // A server only its own computer answers at (the desktop app's, with access from other devices off): no code
   // would open on the phone, so the way to turn that access on instead. An older server still mints one: its
@@ -101,6 +103,25 @@ function PhoneCode() {
     );
 
   const server = code.data?.server ?? "";
+  // Where an Android phone gets the APK: this server's own download page, which offers it to a phone's browser.
+  const downloadPage = `${serverHost(server || instance?.url || window.location.origin)}/download`;
+  // At a tailnet address the phone reaches that page only with Tailscale on, so Tailscale comes first.
+  const tailscaleFirst = isTailnet(server) && androidApk !== null;
+  const tailscale = isTailnet(server) && (
+    <li>
+      {/* One grid cell: loose, each link would take the next cell, the number's narrow column. */}
+      <span>
+        {t("openOnPhone.stepTailscale")}{" "}
+        <a className="ac-link" href={TAILSCALE_STORES.appStore} target="_blank" rel="noreferrer">
+          {t("openOnPhone.appStore")}
+        </a>
+        {" · "}
+        <a className="ac-link" href={TAILSCALE_STORES.googlePlay} target="_blank" rel="noreferrer">
+          {t("openOnPhone.googlePlay")}
+        </a>
+      </span>
+    </li>
+  );
   return (
     <div className="phone-code">
       {/* The square keeps its place while the code is made, with the spinner in it (a tailnet can take a moment). */}
@@ -117,18 +138,48 @@ function PhoneCode() {
         </span>
       )}
       <ol className="machine-pair__steps small">
+        {tailscaleFirst && tailscale}
         <li>
-          {/* The phone app is in neither store yet: the iPhone's TestFlight invitation where the server offers it
-              (doug-0055), else each store disabled, with "Em breve". */}
-          {testflight ? (
-            <span className="phone-code__step">
-              <span>{t("openOnPhone.stepAppTestflight", { code: testflight.code })}</span>
-              <Button asChild size="sm">
-                <a href={testflight.url} target="_blank" rel="noopener noreferrer">
-                  <ProviderLogo id="apple" size="xs" />
-                  {t("appsDownload.openInvite")}
-                </a>
-              </Button>
+          {/* The phone app is in neither store yet: the iPhone's TestFlight invitation (doug-0055) and the Android
+              APK where the server offers them, each saying its system, else each store disabled, with "Em breve". */}
+          {testflight || androidApk ? (
+            <span className="phone-code__systems">
+              <span className="phone-code__step">
+                {testflight ? (
+                  <>
+                    <span>{t("openOnPhone.stepAppTestflight", { code: testflight.code })}</span>
+                    <Button asChild size="sm">
+                      <a href={testflight.url} target="_blank" rel="noopener noreferrer">
+                        <ProviderLogo id="apple" size="xs" />
+                        {t("appsDownload.openInvite")}
+                      </a>
+                    </Button>
+                  </>
+                ) : (
+                  <span>{t("openOnPhone.stepIphoneSoon")}</span>
+                )}
+              </span>
+              <span className="phone-code__step">
+                {androidApk ? (
+                  <>
+                    <span>
+                      <Trans
+                        i18nKey="openOnPhone.stepAndroidApk"
+                        values={{ page: downloadPage }}
+                        components={[<b key="page" />]}
+                      />
+                    </span>
+                    <Button asChild size="sm">
+                      <a href={androidApk} download>
+                        <ProviderLogo id="android" size="xs" />
+                        {t("appsDownload.downloadApk")}
+                      </a>
+                    </Button>
+                  </>
+                ) : (
+                  <span>{t("openOnPhone.stepAndroidSoon")}</span>
+                )}
+              </span>
             </span>
           ) : (
             <span className="phone-code__step">
@@ -144,21 +195,7 @@ function PhoneCode() {
             </span>
           )}
         </li>
-        {isTailnet(server) && (
-          <li>
-            {/* One grid cell: loose, each link would take the next cell, the number's narrow column. */}
-            <span>
-              {t("openOnPhone.stepTailscale")}{" "}
-              <a className="ac-link" href={TAILSCALE_STORES.appStore} target="_blank" rel="noreferrer">
-                {t("openOnPhone.appStore")}
-              </a>
-              {" · "}
-              <a className="ac-link" href={TAILSCALE_STORES.googlePlay} target="_blank" rel="noreferrer">
-                {t("openOnPhone.googlePlay")}
-              </a>
-            </span>
-          </li>
-        )}
+        {!tailscaleFirst && tailscale}
         <li>{t("openOnPhone.stepScan")}</li>
       </ol>
       <span className="small muted">{t("openOnPhone.private")}</span>

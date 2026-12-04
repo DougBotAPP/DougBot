@@ -30,7 +30,9 @@ export function startCar() {
     native,
     now: () => Date.now(),
     busy: () => callActive.get(),
-    t: (key) => i18n.t(`mobile.carplay.${key}`),
+    // "Calling {{name}}" is the phone's own line for a call starting (Atalhos).
+    t: (key, values) =>
+      key === "calling" ? i18n.t("mobile.shortcuts.starting", values) : i18n.t(`mobile.carplay.${key}`, values),
     async agents() {
       const place = placeKey();
       if (!(await readCookie(place))) return "signedOut";

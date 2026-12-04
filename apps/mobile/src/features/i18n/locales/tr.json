@@ -1260,6 +1260,8 @@
     "notifications": "Bildirimler",
     "pushOff": "Bildirimler kapalı",
     "pushOffSub": "Uyarı almak için telefonun Ayarlar bölümünden açın.",
+    "pushNone": "Bu cihazda bildirim yok",
+    "pushNoneHow": "Bu uygulama bu cihazda bildirim alamıyor. DougBot’u tarayıcıda veya bilgisayar uygulamasında kullanın.",
     "language": "Dil",
     "start": "Uygulama açıldığında",
     "startHome": "Sohbetler",
@@ -4282,6 +4284,9 @@
         "calling": "Aranıyor",
         "ringing": "Çalıyor",
         "in_call": "Görüşmede",
+        "live": "Canlı",
+        "taken_over": "Devraldınız",
+        "wrapping_up": "Tamamlanıyor",
         "ended": "Görüşme bitti",
         "failed": "Bağlanamadı"
       },
@@ -4290,7 +4295,15 @@
       "showTranscript": "Konuşulanları gör",
       "hideTranscript": "Gizle",
       "agent": "Doug",
-      "person": "Karşı taraf"
+      "person": "Karşı taraf",
+      "youLabel": "Siz",
+      "fromLine": "{{number}} üzerinden",
+      "takeOver": "Devral",
+      "endCall": "Sonlandır",
+      "takeoverUnsupported": "Bu hat henüz canlı aramaları devralmayı desteklemiyor.",
+      "callEnded": "Bu arama zaten sona erdi.",
+      "callerIdMine": "Bu aramada numaranız ({{number}}) görünecek.",
+      "callerIdBrazil": "Operatörler harici numaraları engellediği için Brezilya'ya (+55) yapılan aramalar {{line}} hattından çıkar."
     }
   }
 }

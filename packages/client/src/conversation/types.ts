@@ -61,23 +61,68 @@ export interface SessionMessages {
 
 export type CallTarget = "me" | "other";
 
+export type PhoneLineSource = "none" | "house" | "owner";
+
+export type PhoneCallStatus = "calling" | "live" | "taken_over" | "wrapping_up" | "ended" | "failed";
+
+export const isPhoneCallActive = (s: PhoneCallStatus) =>
+  s === "calling" || s === "live" || s === "taken_over" || s === "wrapping_up";
+
 export interface PhoneCallReadiness {
-  /** `ready`: the Doug can call now; `no_line`: no owner connected a line; `not_allowed`: owners and admins ask. */
+  /** `ready`: the Doug can call now; `no_line`: no owner connected a line and no house line exists; `not_allowed`: owners and admins ask. */
   state: "ready" | "no_line" | "not_allowed";
-  /** This person can connect the line (an owner): the setup card's one tap. */
+  /** This person can connect a custom line (an owner). */
   canSetUp: boolean;
+  source?: PhoneLineSource;
+  fromNumber?: string;
   myNumber: string | null;
+  myNumberVerified?: boolean;
+  useMyNumber?: boolean;
+  canVerifyNumber?: boolean;
+  canTakeOver?: boolean;
+  canEndCall?: boolean;
+}
+
+export interface PhoneCallLineItem {
+  who: "agent" | "person" | "owner";
+  text: string;
+  at?: string;
 }
 
 export interface PhoneCall {
   id: string;
   to: string;
-  status: "calling" | "ended" | "failed";
+  fromNumber?: string | null;
+  name?: string | null;
+  status: PhoneCallStatus;
   seconds: number | null;
-  lines: { who: "agent" | "person"; text: string }[];
+  lines: PhoneCallLineItem[];
   createdAt: string;
+  answeredAt?: string | null;
+  takenOverBy?: string | null;
+  takenOverAt?: string | null;
+  hasRecording?: boolean;
+  canEnd?: boolean;
+  canTakeOver?: boolean;
   endedAt: string | null;
 }
+
+export interface PhoneCallerIdProfile {
+  number: string | null;
+  verified: boolean;
+  useAsCallerId: boolean;
+  pending: { number: string; code: string; expiresAt: string } | null;
+}
+
+export interface PhoneVerifyStart {
+  number: string;
+  code: string;
+  expiresAt: string;
+}
+
+export type PhoneTakeOverResult =
+  | { transport: "relay"; ticket: string; path: string; sampleRate: number; call: PhoneCall }
+  | { transport: "phone"; to: string; call: PhoneCall };
 
 export interface PhoneCallRequest {
   target: CallTarget;

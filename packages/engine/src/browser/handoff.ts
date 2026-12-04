@@ -23,7 +23,7 @@ import {
 import { getAgentCached, workspaceHomeId } from "../agents";
 import { recordAudit } from "../audit";
 import { isChannelMember } from "../channels";
-import { answersAgentsOnly } from "../consultations";
+import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { openPersonAgentDm } from "../dms";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent, publishMessageCreated } from "../events";
@@ -809,7 +809,8 @@ async function runPlace(db: Executor, orgId: string, runId: string | null) {
     .from(agentRuns)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.orgId, orgId)));
   if (!run) return null;
-  return personCardPlace(db, run);
+  const origin = !(await answersAgentsOnly(db, orgId, run.id)) ? await consultationOrigin(db, orgId, run.id) : null;
+  return origin ? { channelId: origin.channelId, threadId: origin.threadId } : personCardPlace(db, run);
 }
 
 /**
@@ -1068,7 +1069,10 @@ export function createBrowserHandoffToolSource(
     // with the agent (a run in a room between agents, or one they aren't in, would leave the request unreachable).
     // Several drivers: one in the conversation keeps it there, else whoever asked for the work's DM; else it stays
     // in the conversation and every driver gets it on the computer (a DM with an arbitrary one would be a stranger's).
-    const runAt = await personCardPlace(ctx.db, run);
+    const origin = !agentsOnly ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
+    const runAt = origin
+      ? { channelId: origin.channelId, threadId: origin.threadId }
+      : await personCardPlace(ctx.db, run);
     let asked = recipient;
     if (!asked && drivers) {
       const [member] = await ctx.db

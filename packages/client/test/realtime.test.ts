@@ -1020,6 +1020,15 @@ describe("user events and resumed runs", () => {
     expect(channel).toEqual([]);
   });
 
+  test("a typing event that lands after the run ended never brings it back", () => {
+    const base = { channelId: "c1", threadId: "m1", runId: "r1", agentId: "ada" };
+    let s = applyChannelEvent(emptyStreams, { type: "agent.run", ...base, status: "running" });
+    s = applyChannelEvent(s, { type: "run.finished", ...base, status: "done" } as ChannelEvent);
+    expect(runsInChannel(s, "c1")).toEqual([]);
+    s = applyChannelEvent(s, { type: "agent.typing", ...base } as ChannelEvent);
+    expect(runsInChannel(s, "c1")).toEqual([]);
+  });
+
   test("a run resumed after an approval works again", () => {
     const base = { channelId: "c1", threadId: "m1", runId: "r1", agentId: "ada" };
     let s = applyChannelEvent(emptyStreams, { type: "agent.typing", ...base } as ChannelEvent);

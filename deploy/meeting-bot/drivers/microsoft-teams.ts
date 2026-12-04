@@ -7,9 +7,58 @@ import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
  * Validated against live `teams.live.com/light-meetings/launch`:
  * - Handles COOP/COEP renderer swaps transparently via `BrowserHandle`.
  * - Waits up to 90 s for Fluent UI pre-join hydration (`data-tid="prejoin-display-name-input"`).
- * - Sends display name without parentheses (`DougBot Notes`), toggles mic off, keeps virtual logo camera if enabled.
+ * - Sends display name without parentheses (`DougBot Notes`), toggles mic off, and turns the virtual logo camera on
+ *   when enabled (Teams often starts the pre-join video toggle off; docs/adr/doug-0127-meetings-hub.md).
  * - Uses Send button (never Enter) and no `@` in notice text so Teams mention picker never hijacks input.
  */
+/** One pre-join control as the page shows it: its test id, its label, and whether it is on. */
+export interface TeamsPreJoinControl {
+  tid: string;
+  label: string;
+  checked: boolean;
+}
+
+/**
+ * Which pre-join controls to click (their indexes): the first mic control that is on (mic always off), and the first
+ * camera control when its state differs from what is wanted (on with the logo camera, off without). One click per kind,
+ * since Teams draws the same toggle as a switch and a button. Plain JavaScript inside so it runs in the page as is.
+ */
+export function teamsPreJoinClicks(controls: TeamsPreJoinControl[], useLogoCamera: boolean): number[] {
+  const picks = [];
+  let micDone = false;
+  let camDone = false;
+  for (let i = 0; i < controls.length; i++) {
+    const c = controls[i];
+    const text = `${c.tid} ${c.label}`;
+    if (!micDone && /toggle-mute|microfone|microphone|\bmic\b|mic-/i.test(text)) {
+      micDone = true;
+      if (c.checked) picks.push(i);
+    } else if (!camDone && /toggle-video|camera|câmera|c[aâ]mera|video/i.test(text)) {
+      camDone = true;
+      if (c.checked !== useLogoCamera) picks.push(i);
+    }
+  }
+  return picks;
+}
+
+/** The page script that reads the pre-join toggles and clicks what `teamsPreJoinClicks` decides. */
+export function teamsPreJoinTogglesScript(useLogoCamera: boolean): string {
+  return `(() => {
+    const decide = ${teamsPreJoinClicks.toString()};
+    const els = [...document.querySelectorAll("input[type='checkbox'], [role='switch'], button")].filter((el) => {
+      const text = (el.getAttribute("data-tid") || "") + " " + (el.getAttribute("aria-label") || el.getAttribute("title") || "");
+      return /toggle-mute|toggle-video|micro|\\bmic|camera|câmera|video/i.test(text) && (el.hasAttribute("aria-checked") || el.hasAttribute("aria-pressed") || el.type === "checkbox");
+    });
+    const controls = els.map((el) => ({
+      tid: el.getAttribute("data-tid") || "",
+      label: (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim(),
+      checked: el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-pressed") === "true" || el.checked === true,
+    }));
+    for (const i of decide(controls, ${JSON.stringify(useLogoCamera)})) els[i].click();
+    return controls.length;
+  })()`;
+}
+
 export const microsoftTeamsDriver: MeetingPlatformDriver = {
   platform: "microsoft_teams",
 
@@ -56,18 +105,8 @@ export const microsoftTeamsDriver: MeetingPlatformDriver = {
     }
     if (!ready) return { ok: false, reason: "platform_changed" };
 
-    // Toggle mic off always; toggle video off unless static DougBot logo camera is enabled
-    await browser.eval(`(() => {
-      const keepCam = ${JSON.stringify(input.useLogoCamera)};
-      for (const el of document.querySelectorAll("input[type='checkbox'], [role='switch'], button")) {
-        const tid = el.getAttribute("data-tid") || "";
-        const label = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
-        const checked = el.getAttribute("aria-checked") === "true" || el.checked === true;
-        if (!checked) continue;
-        if (/toggle-mute|microfone|mic/i.test(tid + " " + label)) el.click();
-        else if (!keepCam && /toggle-video|camera|câmera/i.test(tid + " " + label)) el.click();
-      }
-    })()`);
+    // Mic always off; the camera on with the static DougBot logo when enabled (clicked on if it starts off), else off.
+    await browser.eval(teamsPreJoinTogglesScript(input.useLogoCamera));
 
     const clickedJoin = await browser.eval<boolean>(`(async () => {
       const inp = document.querySelector("input[data-tid='prejoin-display-name-input'], input[placeholder*='nome' i], input[placeholder*='name' i], input[type='text']");

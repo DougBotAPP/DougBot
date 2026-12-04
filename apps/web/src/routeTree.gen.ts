@@ -50,6 +50,7 @@ import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
+import { Route as OrgOrgIdMeetingsRouteImport } from './routes/org.$orgId.meetings'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
 import { Route as OrgOrgIdMemoryRouteImport } from './routes/org.$orgId.memory'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
@@ -296,6 +297,11 @@ const OrgOrgIdMarketplaceRoute = OrgOrgIdMarketplaceRouteImport.update({
 const OrgOrgIdMediaRoute = OrgOrgIdMediaRouteImport.update({
   id: '/media',
   path: '/media',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdMeetingsRoute = OrgOrgIdMeetingsRouteImport.update({
+  id: '/meetings',
+  path: '/meetings',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
@@ -559,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -643,6 +650,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -729,6 +737,7 @@ export interface FileRoutesById {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -816,6 +825,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -900,6 +910,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -985,6 +996,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -1355,6 +1367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMediaRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/meetings': {
+      id: '/org/$orgId/meetings'
+      path: '/meetings'
+      fullPath: '/org/$orgId/meetings'
+      preLoaderRoute: typeof OrgOrgIdMeetingsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/members': {
       id: '/org/$orgId/members'
       path: '/members'
@@ -1660,6 +1679,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
+  OrgOrgIdMeetingsRoute: typeof OrgOrgIdMeetingsRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
   OrgOrgIdMemoryRoute: typeof OrgOrgIdMemoryRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
@@ -1713,6 +1733,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
+  OrgOrgIdMeetingsRoute: OrgOrgIdMeetingsRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
   OrgOrgIdMemoryRoute: OrgOrgIdMemoryRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,

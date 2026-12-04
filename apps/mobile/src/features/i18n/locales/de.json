@@ -1260,6 +1260,8 @@
     "notifications": "Benachrichtigungen",
     "pushOff": "Benachrichtigungen sind aus",
     "pushOffSub": "Schalte sie in den Einstellungen des Handys ein, um Hinweise zu bekommen.",
+    "pushNone": "Keine Benachrichtigungen auf diesem Gerät",
+    "pushNoneHow": "Diese App kann auf diesem Gerät keine Benachrichtigungen empfangen. Nutze DougBot im Browser oder in der Computer-App.",
     "language": "Sprache",
     "start": "Beim Öffnen der App",
     "startHome": "Unterhaltungen",
@@ -4282,6 +4284,9 @@
         "calling": "Ruft an",
         "ringing": "Es klingelt",
         "in_call": "Im Gespräch",
+        "live": "Aktiv",
+        "taken_over": "Übernommen",
+        "wrapping_up": "Wird beendet",
         "ended": "Anruf beendet",
         "failed": "Nicht zustande gekommen"
       },
@@ -4290,7 +4295,15 @@
       "showTranscript": "Ansehen, was gesagt wurde",
       "hideTranscript": "Ausblenden",
       "agent": "Doug",
-      "person": "Die Person"
+      "person": "Die Person",
+      "youLabel": "Du",
+      "fromLine": "Von {{number}}",
+      "takeOver": "Übernehmen",
+      "endCall": "Auflegen",
+      "takeoverUnsupported": "Diese Leitung unterstützt noch keine Übernahme laufender Anrufe.",
+      "callEnded": "Dieser Anruf ist bereits beendet.",
+      "callerIdMine": "Dieser Anruf zeigt deine Nummer ({{number}}).",
+      "callerIdBrazil": "Anrufe nach Brasilien (+55) laufen über {{line}}, da Anbieter fremde Rufnummern blockieren."
     }
   }
 }

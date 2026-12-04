@@ -812,6 +812,18 @@ export const extraIcons = {
     ["circle", { cx: "10", cy: "10", r: "6.75" }],
     ["path", { d: "m7.2 10.1 2 2 3.8-4.4" }],
   ],
+  /** Marketplace: a market stall, its striped awning over the counter and a door. */
+  store: [
+    ["path", { d: "M3.25 7.5 4.5 3.75h11l1.25 3.75" }],
+    [
+      "path",
+      {
+        d: "M3.25 7.5c0 1.1 1 2 2.25 2s2.25-.9 2.25-2c0 1.1 1 2 2.25 2s2.25-.9 2.25-2c0 1.1 1 2 2.25 2s2.25-.9 2.25-2",
+      },
+    ],
+    ["path", { d: "M4.5 9.4v6.85h11V9.4" }],
+    ["path", { d: "M8.25 16.25v-3.5h3.5v3.5" }],
+  ],
   /** Portal: a house with its door. */
   portalHouse: [
     ["path", { d: "M3.5 16.5V8l6.5-4 6.5 4v8.5" }],

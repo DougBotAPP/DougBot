@@ -72,6 +72,8 @@ const LIMITS: [RegExp, number][] = [
   [/\/organizations\/[^/]+\/video-reviews\/[^/]+\/design$/, Math.ceil(DESIGN_SOURCE_BYTES * 1.1) + 64 * 1024],
   // A media generation's reference file, at most a video's 50 MB, and its form (docs/adr/doug-0011-media-generation.md).
   [/\/organizations\/[^/]+\/media\/refs$/, MEDIA_REF_LIMITS.video + MULTIPART_SLACK_BYTES],
+  // Another installation's reference file through the wallet relay, at most a video's 50 MB (doug-0135 §5).
+  [/^\/api\/wallet-relay\/v1\/wallet\/v1\/wallets\/[^/]+\/refs$/, MEDIA_REF_LIMITS.video + 64 * KIB],
 ];
 
 /** The most a request to `path` may send, or null where the route caps it itself. */

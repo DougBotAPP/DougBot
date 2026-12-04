@@ -1146,15 +1146,50 @@ export async function knownToolNames(db: Database, connectionId: string): Promis
  * Our own rules' level for a Composio action the catalog gained after the connection was made: nobody has to review
  * what this server itself chose to offer. A sensitive one asks a person; what someone turned off stays off.
  */
-export async function takeSuggested(db: Database, connectionId: string, names: string[]) {
+export async function takeSuggested(db: Database, connectionId: string, names: string[], thirdParty = false) {
+  // Someone else's server: its reading tools are in, any other asks a person.
+  const free = thirdParty ? sql`('read')` : sql`('read', 'write')`;
   await db
     .update(customTools)
     .set({
-      access: sql`case when ${customTools.sensitive} or ${customTools.suggestedAccess} not in ('read', 'write') then 'approval' else ${customTools.suggestedAccess} end`,
+      access: sql`case when ${customTools.sensitive} or ${customTools.suggestedAccess} not in ${free} then 'approval' else ${customTools.suggestedAccess} end`,
     })
     .where(
       and(eq(customTools.connectionId, connectionId), inArray(customTools.name, names), isNull(customTools.access)),
     );
+}
+
+/** A connection's listed tools nobody decided about yet. */
+export async function undecidedTools(db: Database, connectionId: string): Promise<string[]> {
+  const rows = await db
+    .select({ name: customTools.name })
+    .from(customTools)
+    .where(and(eq(customTools.connectionId, connectionId), isNull(customTools.access), isNull(customTools.removedAt)));
+  return rows.map((r) => r.name);
+}
+
+/**
+ * A connection brought from another workspace (`carried_from_id`) with no tool of its own, because its source wasn't
+ * reviewed yet: the levels a person chose there since. False when there are none.
+ */
+export async function levelsFromSource(db: Database, c: ConnectorConnection): Promise<boolean> {
+  if (!c.carriedFromId || (await knownToolNames(db, c.id)).size > 0) return false;
+  const [source] = await db
+    .select()
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.id, c.carriedFromId), isNull(connectorConnections.revokedAt)));
+  // The source still reaches the same server as the same owner: never another one's choices.
+  if (!source?.reviewedAt || source.serverUrl !== c.serverUrl || source.ownerUserId !== c.ownerUserId) return false;
+  const tools = await db
+    .select()
+    .from(customTools)
+    .where(and(eq(customTools.connectionId, source.id), isNull(customTools.removedAt)));
+  if (tools.length === 0) return false;
+  await db
+    .insert(customTools)
+    .values(tools.map(({ id: _id, firstSeenAt: _seen, ...t }) => ({ ...t, orgId: c.orgId, connectionId: c.id })))
+    .onConflictDoNothing();
+  return true;
 }
 
 export async function classifiedTools(db: Database, connectionId: string) {

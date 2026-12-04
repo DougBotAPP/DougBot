@@ -1,0 +1,260 @@
+# doug-0135: Doug Wallet, one prepaid wallet for every AI that isn't an agent's brain
+
+Status: accepted (2026-12-04) · This instance's own · Builds on doug-0011 (media paid in credits), doug-0036 (the house
+voice), doug-0047 (the house AI), doug-0075 (the fixed IP), ADR 0073 and doug-0105 (Jev's key and its courtesy week),
+and follows the shape of the connector relay (docs/adr/doug-0072-connectors-via-dougbot.md) and the push relay (ADR 0152)
+
+## Context
+
+A workspace plugs in its agents' brains: Claude, ChatGPT/Codex, Gemini and the other model providers, by plan or by key.
+Around the brain there is a dozen smaller paid services: the voice of calls (GPT-Live, the house voice), Jev (who
+answers, the judge, reading a screen), speech to text, web search, page reading, places, the reserve AI, the navigator
+of `web_task`, images and videos. Each one used to ask for a key of its own (an OpenAI key for GPT-Live, a TypeSafe key
+for Jev, a speech key, a Brave key, a Firecrawl key…) or existed only on DougBot's own servers, where the house keys
+and the credit wallet are (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`). A self-hosted server had none of the house services
+and most owners never pasted the other keys, so most of the product stayed dark there.
+
+The owner's decision: people plug in only the brains. Everything else is bought from DougBot by default, from one
+prepaid wallet in credits (provider cost plus a 15% margin), topped up through the Mercado Pago checkout, and it works
+the same on a self-hosted server.
+
+## Decision
+
+### 1. The rule
+
+For every paid service that isn't an agent's brain, one order:
+
+1. **A key of one's own**, where the service takes one (an environment variable, or a key saved in Settings). It always
+   wins, and nothing of that service then touches the wallet.
+2. **What the server's operator already pays**, only on a server that holds the house keys: the platform-billed calls
+   under a workspace's platform cap (ADR 0079 §5) stay as they were.
+3. **Doug Wallet**: the house key answers and the workspace pays in credits.
+4. **The free way or nothing**, as before the wallet (DuckDuckGo for a search, the small model for a judgment, no
+   calls without a voice).
+
+A wallet with no credits changes nothing: the server behaves as it did before. Brains are never paid by the wallet,
+except the reserve AI of doug-0047, which stays what it was.
+
+### 2. Two ways to reach the wallet
+
+- **`direct`**: the server has the wallet service's address and secret (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`) and the
+  house keys in its environment. DougBot's own site.
+- **`relay`**: every other server, unless `WALLET_RELAY_URL=off`. It reaches the wallet and the house keys through
+  DougBot's wallet relay (`WALLET_RELAY_URL`, default `https://dougbot.app/api/wallet-relay/v1`, never this server
+  itself). Nothing to set up: no account, no key.
+- **`off`**: neither. No wallet, as before.
+
+One function says which (`walletModeOf(config)`), and one object carries it into the engine (`DougWallet`, §7).
+
+### 3. Prices: cost plus 15%
+
+- A credit is US$ 0.001 of price (1,000 credits = US$ 1), as in the media catalog.
+- Services with a list price keep it, set in the wallet service: media (its catalog), the fixed IP (a month), the
+  house voice (`qwen-live`, by the minute), phone calls on the house voice (`qwen`), the reserve AI (`deepseek-flash`,
+  by the token).
+- Every other service is charged **what the provider charged plus the margin**: the caller reports the call's cost in
+  nano-USD and the wallet service turns it into credits, `cost × creditsPerUsd × (1 + margin)`, with
+  `creditsPerUsd = 1000` and `margin = 15%` unless its environment says otherwise (`USAGE_CREDITS_PER_USD`,
+  `USAGE_MARGIN_BPS`). Fractions of a credit stay in the wallet and enter the next charge, so a thousand tiny calls
+  cost what they sum to, never a credit each.
+- This server knows provider costs (the constants it already records usage with) and never the margin. For a price on
+  a screen it reads `catalog().usage` (`{ creditsPerUsd, marginBps }`).
+- Only a trusted caller reports a cost: a `direct` server or the relay. A `relay` server never charges anything; the
+  relay meters what it serves.
+
+### 4. The wallet service (Zim Mídia) gets a generic meter
+
+Besides what it has (catalog, quote, balance, references, generations, top-ups, `calls`, `ai`, `proxy`):
+
+- `POST /v1/wallets/:org/usage` `{ idempotencyKey, service, costNanoUsd, calls?, note? }` → `{ credits, unpaid,
+  balance, repeated }`. `service` is a short id (`^[a-z0-9][a-z0-9._-]{0,39}$`). The same key charges once. The balance
+  never goes below zero (`unpaid` is what was left). `calls` (default 1) is how many provider calls the charge sums.
+- `GET /v1/wallets/:org/usage?since=<ISO>` → `{ since, credits, services: [{ service, credits, calls }] }`: what the
+  wallet paid since then (default: the UTC month's start), by service, list-priced ones included under fixed ids
+  (`media`: reserves minus releases, `house-voice`: `qwen-live` calls, `phone`: `qwen` calls, `house-ai`, `fixed-ip`).
+- `GET /v1/catalog` adds `usage: { creditsPerUsd, marginBps }`.
+- A ledger row of kind `usage` carries its `service`.
+- Top-ups stay Mercado Pago Checkout Pro with fixed packs; the item reads as DougBot credits, no longer media only.
+
+### 5. DougBot's wallet relay (`WALLET_RELAY_SERVE=on`, only on a `direct` server)
+
+`apps/server/src/routes/wallet-relay/`, mounted at `/api/wallet-relay/v1`. Server to server, no session or CSRF. The
+logic is `packages/engine/src/wallet/relay.ts`.
+
+- **Identity**, as the connector relay's. `POST instances { publicUrl, version }` registers an installation on its own
+  (limited per address and in total) and answers `{ id, secret }`; only the secret's SHA-256 is kept
+  (`wallet_relay_installations`). Every other call carries `Authorization: Bearer <id>.<secret>`,
+  `x-dougbot-public-url` (kept when it changes) and, where a workspace pays, `x-dougbot-org: <its uuid>`. 401
+  `unauthorized`, 403 `blocked` (the operator set `blocked_at`). A separate registration from the other relays', so
+  one can be cut off without the others.
+- **Namespacing.** An installation's workspace has its own wallet at the wallet service, under a key only the relay
+  builds: `r_<installation id>_<org id>`, both as 22 characters of base64url (`relayWalletKey`). An installation can
+  never name another's wallet, nor one of DougBot's own workspaces (their key is the workspace's uuid).
+- **`GET services`**: what this relay serves now and the hints a screen needs: `{ pricing: { creditsPerUsd, marginBps },
+  services: [{ id, costNanoUsd?, unit? }] }` (§8). Cached five minutes by the installation. Each service's hints come
+  with the service; until then an entry is its id alone.
+- **The wallet itself, passed through.** `ANY wallet/v1/…` forwards an allowlist of the wallet service's own routes
+  with the workspace's key in place of its id: `GET catalog`, `POST quote`, `GET wallets/:org/balance`,
+  `GET wallets/:org/usage`, `POST wallets/:org/refs` (only with at least a credit in the wallet),
+  `POST|GET wallets/:org/generations…` (the file included), `POST|GET wallets/:org/topups…`,
+  `GET|PUT|DELETE wallets/:org/proxy`, `POST wallets/:org/proxy/replace`. Never `calls`, `ai` or `POST usage`
+  (403 `relay_charges`): charging is the relay's own. Status codes and bodies come back as the wallet service gave them.
+  The allowlist is one pure function, `relayPassthrough(method, path, installationId)`: a workspace that isn't a uuid is
+  400 `invalid_org` (so a relayed key, another installation's or one of the relay's own, can never be named), any
+  other route 404 `not_found`, a reference upload with an empty wallet 402 `no_credit` (with `balance`), and a top-up
+  whose `returnUrl` isn't on the installation's own `PUBLIC_URL` 400 `return_url`.
+- **Metered services** (§8). Each one: the wallet must be able to pay (402 `no_credit`, with `balance`), the relay calls
+  the provider with the house key, works out what the call cost and charges the workspace's wallet, then answers what
+  the provider answered. 404 `service_off` for a service this relay has no key for, 429 past a limit, 503
+  `<service>_unavailable` when the house key can't answer (never the installation's fault: it reads as an outage and
+  the next step decides).
+- **Limits.** Per installation: 1,200 requests a minute, registrations as the connector relay's. Each service adds its
+  own where a call is expensive.
+- **Nothing of a call is kept.** No request or answer is stored or logged at the relay: only what it cost, per wallet
+  and service, and the installation's last-seen time.
+- Tables (`packages/db/src/schema/wallet.ts`, created by `EXTRA_COLUMNS`, none a tenant's): `wallet_relay_installations`
+  on the relay, `instance_wallet_relay` (one row, the credentials sealed) on the installation, `wallet_charges` (§6).
+
+### 6. Charges never get lost and never slow a call
+
+A metered call is charged beside the answer, never before it. `WalletCharges.charge({ wallet, service, costNanoUsd,
+key })` writes one `wallet_charges` row (the call's own key, unique, so a retry never charges twice) and returns. The
+workers' `walletCharges` tick sums the rows not yet sent per wallet and service into one `POST …/usage` (its
+idempotency key is the batch's id, written on its rows first), so a thousand Jev calls are one request and one ledger
+line. A batch the wallet service didn't take is sent again with the same key, unless it refused it for good (a 4xx
+other than 404, 408 or 429): that batch is parked (`failed_at`), logged, never sent again and not counted as owed.
+`WalletCharges.canPay(wallet)` reads the balance at most every 15 seconds and takes what is still to be sent off it.
+Sessions billed by time (voice) charge once when they end, by their own id, and are bounded when they start by what the
+wallet holds.
+
+### 7. What the engine sees
+
+- `ZimMedia` (`packages/adapters/src/zim-media.ts`) is the wallet on both kinds of server: `createZimMedia` signs its
+  calls (`direct`), `createZimMediaOver(transport)` sends the same calls through the relay's passthrough (`relay`), so
+  the Mídia page, `generate_image` and `generate_video`, top-ups and the fixed IP run unchanged on a self-hosted
+  server. It says its `mode`, and on a `relay` server whether the relay answered lately (`available()`), which is what
+  the apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
+  only), `usage`.
+- `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, keeps
+  its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), registers again once on a 401, and
+  gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`.
+- `DougWallet` (`packages/engine/src/wallet/`): `mode`, `media`, `relay` (relay servers), `charges` (direct servers),
+  `balance(orgId)` (cached 15 seconds), `forget(orgId)` (after a switch changed),
+  and one question every feature asks before using a house service: `ready(orgId, service)` → `ready`, `off` (the
+  workspace switched it off), `empty` (no credits), `unserved` (this server or its relay doesn't offer it) or
+  `unavailable` (the wallet didn't answer). A feature then goes one of two ways: on a `direct` server it calls the
+  provider with the house key and charges (`charges.charge`); on a `relay` server it calls the relay.
+- On a `relay` server the house AI and the house voice stay off until they go through the relay (§8.2, §8.5): they
+  need the house keys, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a request.
+- Usage rows of a wallet-paid call are `billed_to` `wallet` (never `platform`: the platform cap doesn't count them).
+- A server says at every boot that the wallet's services go through DougBot's relay and how to stop it.
+
+### 8. The services
+
+`WALLET_SERVICES` (`packages/engine/src/wallet/services.ts`) lists them. A service is *served* on a `direct` server
+when its house key is set, and on a `relay` server when the relay lists it.
+
+| id | What it is | House key | Charged | A key of one's own that wins | At the relay |
+| --- | --- | --- | --- | --- | --- |
+| `media` | images and videos (doug-0011) | the wallet service's | its catalog | none | passthrough |
+| `fixed-ip` | the fixed Brazilian IP (doug-0075) | the wallet service's | by the month | none | passthrough |
+| `house-voice` | calls, Ouvir and samples on the house voice (doug-0036) | `EMPIRIO_API_KEY` | `qwen-live`, by the minute | none: it is the engine a workspace picks | `GET voice/house` (a socket) |
+| `gpt-live` | the same on GPT-Live | `LIVE_VOICE_OPENAI_KEY` | its seconds, cost + margin | the workspace's GPT-Live key, the owner's OpenAI speech key | `POST voice/gpt-live/sessions`, `GET voice/gpt-live/sessions/:id/attach` (a socket) |
+| `jev` | who answers, the judge, reading a screen | the server's Jev key | Jev's tokens, cost + margin | `TYPESAFE_API_KEY` or the saved key; the courtesy week | `POST jev/systemone` |
+| `house-ai` | the reserve AI (doug-0047) | `HOUSE_AI_DEEPSEEK_KEY` | `deepseek-flash`, by the token | none | `POST ai/house/…` |
+| `navigator` | `web_task`'s planner | `NAVIGATOR_OPENROUTER_KEY` | what OpenRouter charged + margin | the workspace's OpenRouter key | `POST ai/navigator/…` |
+| `speech` | speech to text: voice messages, dictation, audio and video files, meetings, WhatsApp | the server's speech engines | the engine's price per hour + margin | the environment's engines, the owner's saved speech key | `POST speech/transcribe` |
+| `tts` | the WhatsApp agent's voice notes | `ELEVENLABS_API_KEY` | by the character, cost + margin | the environment's key | `POST speech/speak` |
+| `web-search` | `web_search` and `image_search` on Brave | `BRAVE_SEARCH_API_KEY` | by the query, cost + margin | a Brave key or SearXNG of one's own | `POST web/search` |
+| `web-scrape` | pages a plain read can't open, `web_map`, `web_crawl` on Firecrawl | `FIRECRAWL_API_KEY` | by the page, cost + margin | Firecrawl Local, a Firecrawl key or server of one's own | `POST web/scrape`, `web/map`, `web/crawl`, `GET web/crawl/:id` |
+| `places` | `place_search` on Google Places | `GOOGLE_PLACES_API_KEY` | by the query, cost + margin | a key of one's own | `POST places/search` |
+
+Each service's own rules:
+
+#### 8.1 Media and the fixed IP
+
+Nothing new on a `direct` server. On a `relay` server they come through the passthrough, with the installation's
+`PUBLIC_URL` as the checkout's return address.
+
+#### 8.2 The house voice
+
+On a `relay` server the session's socket to the model opens at the relay (`LiveVoiceDeps.house.open`), which opens the
+model's with the house key and passes frames both ways. The relay counts the seconds in which audio crossed it, never
+the installation's own count, closes the session at what the wallet pays for, and charges once at the end at the
+`qwen-live` price, by the session's key. The installation reads what was charged and records it as it did.
+
+#### 8.3 GPT-Live
+
+A workspace with no GPT-Live key of its own (and no owner's OpenAI speech key) calls on the house key, paid by the
+wallet: `live_voice_sessions.paid_by` says `wallet`. A session starts only with credits for a minute, lasts what the
+wallet pays for, and is charged its seconds at GPT-Live's price plus the margin when it ends, by its id. On a `relay`
+server the session is created at the relay, and its sideband is a socket through the relay, which watches the same
+session to meter it whether or not the installation attaches.
+
+#### 8.4 Jev
+
+Jev's key is the installation's, and the wallet is each workspace's. So the wallet is not a key of the installation:
+`JevKey.forOrg(orgId)` gives a call its source, the installation's own key or week when it has one, else the wallet
+for that workspace, with its own memory of an empty wallet (skipped for a minute, never for every workspace). On a
+`direct` server the wallet pays a workspace's Jev once its platform cap is reached, instead of Jev turning off for it.
+
+#### 8.5 The reserve AI and the navigator
+
+Both are model calls on a house key. On a `relay` server the Model Gateway sends them to the relay in place of the
+provider, which passes them on, reads the answer's usage and charges. The reserve AI keeps its switch, its monthly
+limit and its two callers (doug-0047); on a `relay` server its month's credits are what the price list says for the
+tokens. The navigator's models are the relay's own list.
+
+#### 8.6 Speech
+
+`wallet` is one more speech engine, last in the chain: recordings go to the relay, which transcribes with its own
+engines and charges the hour's price by the recording's length. The agent's WhatsApp voice notes go the same way.
+
+#### 8.7 Web search, page reading and places
+
+`WebToolDeps.wallet` and the place search's twin: asked when the workspace has no key of its own for that service and
+the wallet is ready, before the free way. Results come back in the shape this server's own clients parse.
+
+### 9. Switches and what people see
+
+- Every served service is on by default. Who may `configure` switches one off for the workspace
+  (`organization_settings.wallet_off`, the ids), audited as `wallet.service_changed`. Media keeps its agent allowances,
+  the house voice and the reserve AI their monthly limits.
+- `GET /api/app/organizations/{orgId}/wallet` (any member): `{ mode, available, balance, packs, canTopUp, editable,
+  pricing, month: { since, credits }, services: [{ id, served, on, paidBy: wallet | own | platform | none,
+  monthCredits, price: { unit, credits } | null }] }`. `PUT …/wallet/services/{id}` `{ on }` (`configure`).
+  `GET …/wallet/history` (`manage_billing`): the ledger and the top-ups. Top-ups stay where they were
+  (`POST …/media/topups`), which now takes the page to come back to (`returnTo`, a path of the workspace).
+- The apps show one place for it, **Doug Wallet**: the balance, the button that adds credits (the Mercado Pago
+  checkout), what the wallet pays here with each service's month and switch, and the history. Every "buy credits" in
+  the product leads there. Where a service has a key of one's own (GPT-Live, Jev, speech), its card says first that the
+  wallet pays it, and keeps the key as the advanced way.
+- The phone app shows the balance and the services, and adds credits through the checkout in the browser, as the
+  Mídia screen does.
+
+### 10. Privacy
+
+On a `relay` server, what a wallet-paid service needs passes through dougbot.app to its provider and nothing of it is
+kept there: a call's audio and the agent's instructions (the voices), Jev's questions (the table in SELF_HOSTING.md),
+recordings to transcribe, search queries, addresses to read, the reserve AI's and the navigator's prompts, and what a
+generation was asked. Registering sends the server's `PUBLIC_URL` and version. A service with a key of one's own, or
+switched off, sends nothing; `WALLET_RELAY_URL=off` turns it all off. SELF_HOSTING.md says so in its table of what
+leaves the server.
+
+## Consequences
+
+- A self-hosted server needs only its agents' brains: the rest lights up when its workspace adds credits.
+- DougBot's own keys answer for other installations, so a provider may hold DougBot to what they send. The relay serves
+  only the shapes DougBot's own features send (never an open proxy), keeps counts per installation, and the operator
+  cuts one off (`blocked_at`).
+- The relay carries other servers' voice audio and files. It runs on the same process as DougBot's site.
+- A charge sent after the call means a wallet can end a few credits short (`unpaid`), bounded by what one tick sends.
+- The margin and the worth of a credit are the wallet service's settings: changing a price never changes this server.
+
+## Not done
+
+- Phone calls on the house voice still need the owner's calling service; nothing of them goes through the relay.
+- Embeddings stay a key of one's own: a server's vectors must all come from one model, and indexing would spend
+  credits without anyone asking.
+- GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
+- A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
