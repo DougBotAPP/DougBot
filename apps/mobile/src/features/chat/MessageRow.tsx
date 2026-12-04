@@ -884,9 +884,10 @@ function RowBody({
     ) : null;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
-  // Someone else's bubble: the redesign's neutral glass (a mention of me keeps its amber tint).
-  const theirsGlass = bubbled && !mentionsMe && !isAgent ? bubbleGlass(scheme, false) : null;
-  const behindWords = tinted ?? [bubbled ? (isAgent ? c.bg : bubbleGlass(scheme, false).base) : c.bg];
+  // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
+  // tint). Everyone speaks in bubbles (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04).
+  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false) : null;
+  const behindWords = tinted ?? [bubbled ? bubbleGlass(scheme, false).base : c.bg];
   const messageWords = body ? (
     <MessageText
       body={body}
@@ -900,11 +901,8 @@ function RowBody({
   ) : null;
   // The time ends a bubble of someone else's words (a person's, or a mention of me's), over the corner of its last
   // line: the room it takes there is part of the words' own layout (`stampRoom`), so it fits beside them or breaks
-  // the line in the one pass that also measures the bubble's height. An agent's words keep no bubble (`bare`): they
-  // wear a time only in a group, after the first of a run.
-  const bareAgent = isAgent && !mentionsMe;
-  const theirStamp =
-    bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply && (!bareAgent || (look.names && grouped));
+  // the line in the one pass that also measures the bubble's height. An agent's bubble wears it as a person's does.
+  const theirStamp = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // A text that ends in a card or a table has no last line to share: its time goes under it, in the flow.
   const stampBeside = Boolean(body) && endsInText(body);
   const theirRoom =
@@ -936,13 +934,10 @@ function RowBody({
   ) : null;
   // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
   const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
-  // An agent's words in its own DM read as plain text across the column, no plate behind them: only my side keeps a
-  // bubble (the phone's board, docs/adr/doug-0016-doug-pinned.md). A mention of me keeps its tint.
-  // The redesign (rule 12): an agent's words never sit in a bubble, in a DM or a group; only people's do.
-  const bare = inBubble && isAgent && !mentionsMe;
-  // The row's frame is a bare one for any of an agent's rows, a card's alone included (an approval, a question, a
-  // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
-  // on the other side.
+  // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
+  // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
+  // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
+  // outside the bubble at the mockups' width; the bubble itself keeps the room a person's keeps on the other side.
   const agentFrame = bubbled && isAgent && !mentionsMe;
   const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
@@ -1013,24 +1008,21 @@ function RowBody({
                     {pinLine}
                     {reportOpened}
                     <View
-                      style={
-                        bare
-                          ? lookRows.bare
-                          : [
-                              lookRows.bubble,
-                              OTHER_RUN[run],
-                              theirsGlass
-                                ? {
-                                    backgroundColor: theirsGlass.base,
-                                    ...theirsGlass.look.rim,
-                                    borderWidth: theirsGlass.look.rimWidth,
-                                    overflow: "hidden",
-                                  }
-                                : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
-                            ]
-                      }
+                      style={[
+                        lookRows.bubble,
+                        OTHER_RUN[run],
+                        agentFrame && lookRows.agentBubble,
+                        theirsGlass
+                          ? {
+                              backgroundColor: theirsGlass.base,
+                              ...theirsGlass.look.rim,
+                              borderWidth: theirsGlass.look.rimWidth,
+                              overflow: "hidden",
+                            }
+                          : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
+                      ]}
                     >
-                      {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
+                      {!grouped && (look.names || tagged) ? who(true) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
                       <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
@@ -1685,8 +1677,8 @@ const styles = StyleSheet.create({
   meEnd: { alignSelf: "flex-end" },
   bubble: {
     maxWidth: "100%",
-    paddingVertical: 9,
-    paddingHorizontal: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 20,
     borderWidth: 1,
     borderCurve: "continuous",

@@ -57,8 +57,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop,
     inUpdatesThread,
-    // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): one human line at work,
-    // nothing once done.
+    // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no line but a failure.
     calm: calmChat(org),
   };
   return { t, org, agent, stop, ctx };
@@ -260,8 +259,11 @@ export function ActiveWorkStrip({
   works: readonly WorkView[];
   onJump?: (messageId: string) => void;
 }) {
-  const { me } = useOrg();
+  const { org, me } = useOrg();
   const [expanded, setExpanded] = useState(false);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no bar over the composer, the
+  // dots under the last message say an agent is at work and its name opens what it does and its stop.
+  if (calmChat(org)) return null;
   const active = works
     .filter((w) => !workIsOver(w))
     .sort((a, b) => stripPriority(a, me.user.id) - stripPriority(b, me.user.id));

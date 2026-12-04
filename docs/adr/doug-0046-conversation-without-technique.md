@@ -110,15 +110,15 @@ switch on, every screen stays as this ADR and its addendum of 2026-11-27 describ
 In calm chat, on the web and the phone alike:
 
 - **A reply speaks for itself.** `replyLook` returns `none` for every finished reply (no quiet line, no done card) and
-  `card` only for background work still at work or in line. Its line (`workChatLine` with `calm`) is one human sentence,
-  the agent's last update, else the work's title, else "Trabalhando", with Parar alone: no clock, no estimate, no
-  "Passos", no task number. Done or stopped, nothing; failed, only "Não terminou".
+  `card` only for background work still at work or in line. Its line (`workChatLine` with `calm`) says nothing at
+  all, at work, waiting, in line, paused, done or stopped; failed, only "Não terminou".
 - **What it delivered stays, as deliverables.** `calmProofOf` keeps files, pictures and pages; tasks and outside actions
   are the team's record, not the person's. The proof line sits under the words on its own.
 - **Agents asking each other are their own business.** No pair row before or under a reply, on a reach line or where
   an answer arrived; no question, clock or "Ver" in the bar.
-- **An agent at work is three dots** in a quiet round bubble under the last message (web `CalmTyping`, phone the
-  working line's calm branch with Parar beside it), also while it waits on the agent it asked.
+- **An agent at work is three dots** in a quiet pill at the conversation's end (web `CalmTyping`, phone the working
+  line's calm branch), also while it waits on the agent it asked and while a long work here is at work or in line
+  (`workKeepsBusy`). See "Three dots, nothing else" below.
 - **The technical lines go:** which model answered and why, team checks, action receipts, memory changes it made on its
   own, and the DM header's model picker in the lab shape. What waits for a person's click stays (approvals, memory it
   proposes, secret requests, the reasons someone can't be reached).
@@ -134,3 +134,37 @@ actions and what opens under them start on one edge.
 
 The folded line and the done card of the addendum of 2026-11-27 stay in the code: the switch on shows the steps
 themselves (`shown`), so they no longer show by default.
+
+### Bubbles for everyone, and three dots, nothing else (2026-12-04, later the same day)
+
+The owner looked at the calm conversation on a phone and circled its last two lines: "Conferindo resposta do suporte.
+Parar" under the reply, and the same sentence with the agent's name and Parar again in a bar over the composer. A
+person who wants to know what an agent is doing taps its name (the DM's side panel, the agent's panel, the phone's
+header), where its tasks and their stop already are. In the conversation itself there is never a sentence about the
+work in progress, nor a Parar.
+
+**Three dots, nothing else.** In calm chat, on the web and the phone:
+
+- `workChatLine` with `calm` returns null except for a work that failed ("Não terminou"), so the line under a long
+  work's anchor is gone while it works, waits, sits in line or is paused.
+- The bar of long works over the composer (`ActiveWorkStrip`) is not drawn.
+- Whenever an agent works here (a live run, an agent waiting on the one it asked, or a long work at work or in line,
+  `workKeepsBusy` in packages/client/src/lib/long-work.ts), the conversation's end shows one pill 28 tall of three
+  5-point dots pulsing in turn, on the raised surface with a hairline rim: no words (a screen reader hears "escrevendo"),
+  no name, no clock, no Parar. An agent in its browser is the dots too; its browser card stays in its row.
+- Esc on the web and the agent's own panel still stop it.
+
+With "Mostrar o que os agentes fizeram em cada resposta" on, the working line, the anchor's line with its steps and
+task, and the bar over the composer stay as before.
+
+**Bubbles for everyone.** The owner took the conversation's layout picker away ("todos é com balão"): Confortável,
+Tudo à esquerda and Compacta are no longer offered, on the web's Sua conta › Conversas or the phone's Conversa.
+`chatLookOf` returns `bubbles` for every conversation, as the two reference apps draw it: the other side's words (an
+agent's too) in a rounded bubble on the left, a quiet step off the page with a hairline rim, mine on the right in the
+glass's own color, so the side and the surface both say who spoke. A turn's rows still share their inner corners.
+Cards (a connector, a question, an approval) stay outside the bubble, on its left edge. The other side's bubble keeps
+no time inside where the glass already hid it (the phone width and the lab), and no room for one.
+
+What stays each person's: my bubbles' Clara or Forte, per channels and DMs, the text size, full messages and where a
+conversation opens (and the phone's pull for information). `channelStyle` and `dmStyle` stay valid in stored rows and
+in the API (`chat-prefs.ts`, the route's schema) so an older client's save is still accepted; nothing reads them.

@@ -44,18 +44,23 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(row).toContain("{!calm && isAgent && m.actions?.length ? <Receipts");
     expect(row).toContain("delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,");
     expect(source("ProofLine.tsx")).toContain("const items = (calm ? calmProofOf : proofOf)(message.meta);");
-    // At work: the dots and Parar, never the step, its clock or "ver".
+    // At work (a run, or a long work at work or in line): three small dots, never the step, its clock, "ver" or Parar.
     const live = source("LiveRows.tsx");
     const calm = live.slice(
-      live.indexOf("if (org && calmChat(org) && agents.length > 0)"),
-      live.indexOf("// The one agent it speaks for"),
+      live.indexOf("if (org && calmChat(org) && (agents.length > 0 || busy))"),
+      live.indexOf("if (entries.length === 0) return rest;"),
     );
-    expect(calm).toContain("<TypingDots color={c.muted} large />");
-    expect(calm).toContain('<LineStop runs={stop.runs} onStop={stop.onStop} about={stop.about} place="word" />');
+    expect(calm).toContain("<TypingDots color={c.muted} calm />");
+    expect(calm).not.toContain("LineStop");
     expect(calm).not.toContain("took");
-    // Background work: one human line, nothing once done.
-    expect(source("WorkLine.tsx")).toContain("calm: calmChat(org),");
-    expect(source("WorkLine.tsx")).toContain("if (!view) return null;");
+    expect(live).toContain("calmBubble: {");
+    expect(live).toContain("dotCalm: { width: 5, height: 5, borderRadius: 2.5 },");
+    expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
+    // Background work: nothing in the conversation but a failure, and no bar over the composer.
+    const work = source("WorkLine.tsx");
+    expect(work).toContain("calm: calmChat(org),");
+    expect(work).toContain("if (!view) return null;");
+    expect(work).toContain("if (calmChat(org)) return null;");
     // The connector card and the question card.
     expect(source("../ai/OfferCard.tsx")).toContain('{t("actionCard.connect_app.connector")}');
     const cards = source("cards.tsx");

@@ -149,14 +149,29 @@ describe("the technical view: work under a reply (showActivity on)", () => {
 });
 
 describe("calm chat: the reply speaks for itself (ADR doug-0046 addendum 2026-12-04)", () => {
-  test("long work at it: one human line and Parar, no clock, no steps, no task number", async () => {
+  test("long work at it: three small dots at the end, no sentence, no bar over the composer, no Parar", async () => {
     await open();
-    const working = document.querySelector(".work-chat-line--working") as HTMLElement;
-    expect(working.querySelector(".work-chat-line__text")?.textContent).toBe("Filmes de referência");
-    expect(working.querySelector(".work-chat-line__meta")).toBeNull();
-    expect(within(working).getByRole("button", { name: "Parar" })).toBeTruthy();
-    expect(working.textContent).not.toMatch(/Passos|#97|faltam/);
-    expect(within(working).queryByRole("button", { name: "Abrir tarefa #97" })).toBeNull();
+    // Under its anchor: nothing (the agent's name opens what it does and its stop).
+    expect(document.querySelector(".work-chat-line--working")).toBeNull();
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+    const dots = document.querySelectorAll<HTMLElement>(".calm-typing");
+    expect(dots).toHaveLength(1);
+    const pill = dots[0] as HTMLElement;
+    expect(pill.getAttribute("role")).toBe("status");
+    expect(pill.querySelectorAll(".calm-typing__dots > span")).toHaveLength(3);
+    // Its words only for a screen reader; no button inside.
+    expect(pill.querySelector(".ac-visually-hidden")?.textContent).toBeTruthy();
+    expect(pill.querySelector("button")).toBeNull();
+    const shown = document.querySelector(".channel__messages")?.textContent ?? "";
+    expect(shown).not.toMatch(/Filmes de referência\s*Parar|Passos|#97|faltam/);
+    expect(document.querySelector(".work-chat-line__act--danger")).toBeNull();
+  });
+
+  test("switched on, the technical view keeps the line under the anchor and the bar over the composer", async () => {
+    await open(true);
+    expect(document.querySelector(".work-chat-line--working")).not.toBeNull();
+    expect(document.querySelector(".active-work-strip")).not.toBeNull();
+    expect(document.querySelector(".calm-typing")).toBeNull();
   });
 
   test("done: no Pronto line, no done card, no quiet line; files still show, never the task", async () => {

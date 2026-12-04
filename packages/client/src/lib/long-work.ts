@@ -66,7 +66,7 @@ export interface WorkLineContext {
   inUpdatesThread?: boolean;
   /**
    * Calm chat (`calmChat`, docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): `workChatLine`
-   * says only what a person needs, and nothing once the work is done.
+   * says nothing but a failure: the dots under the last message stand for the work.
    */
   calm?: boolean;
 }
@@ -403,15 +403,14 @@ export interface WorkChatLineView {
 
 /**
  * Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. In calm chat
- * (`c.calm`) one human line while it works (its last update, else what it waits on, else "Trabalhando") with only Parar,
- * and null once it ended well: the reply speaks for itself. A work that didn't finish says only that.
+ * (`c.calm`) null unless the work didn't finish (`calmWorkLine`): the dots say it is at work, the reply speaks for itself.
  */
 export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext & { calm?: false }): WorkChatLineView;
 export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null;
 export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null {
+  if (c.calm) return calmWorkLine(t, w);
   const say = loose(t);
   const line = workLine(t, w, c);
-  if (c.calm) return calmWorkLine(t, w, c, line);
   const now = c.now ?? new Date();
   const since = Date.parse(w.startedAt);
   const plan = workPlanProgress(w);
@@ -482,34 +481,29 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
   };
 }
 
-/** `workChatLine` in calm chat: no clock, no steps, no task number, no estimate, only the stop while it works. */
-function calmWorkLine(t: TFunction, w: WorkView, c: WorkLineContext, line: WorkLineView): WorkChatLineView | null {
+/**
+ * `workChatLine` in calm chat (ADR doug-0046 addendum 2026-12-04, "three dots"): nothing in the conversation while it
+ * works, waits, sits in line or once it ended well. The dots under the last message say an agent is at work, and the
+ * agent's name opens what it is doing and its stop. Only a work that didn't finish says so, in its own words.
+ */
+function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
+  if (w.status !== "failed") return null;
   const say = loose(t);
-  if (w.status === "done" || w.status === "canceled") return null;
-  const quiet = { meta: null, stepsLabel: null, task: null, result: null };
+  const text = say("work.line.failed");
   const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
-  if (w.status === "failed")
-    return {
-      ...quiet,
-      tone: "failed",
-      text: say("work.line.failed"),
-      stop: null,
-      jumpMessageId,
-      strip: say("work.line.failed"),
-    };
-  let text: string;
-  if (w.status === "queued" || w.state === "queued") text = say("work.status.wait.line");
-  else if (w.state === "waiting_approval" || w.state === "waiting_input") {
-    const targetId = (w.state === "waiting_input" ? w.question?.requestedForUserId : null) ?? w.requestedByUserId;
-    const mine = Boolean(c.meId && targetId === c.meId);
-    const name = !mine && targetId ? (c.nameOf?.(targetId) ?? null) : null;
-    text = mine
-      ? say("work.chat.waitingYou")
-      : name
-        ? say("work.chat.waitingOther", { name })
-        : say("work.line.waitingAnswer");
-  } else if (w.state === "waiting_computer" || w.retrying) text = say("work.line.waitingComputer");
-  else if (w.state === "paused") text = say("work.line.paused");
-  else text = (c.inUpdatesThread ? null : w.lastUpdate?.text?.trim()) || w.title.trim() || say("work.card.working");
-  return { ...quiet, tone: line.tone, text, stop: line.stop, jumpMessageId, strip: text };
+  return {
+    tone: "failed",
+    text,
+    meta: null,
+    stepsLabel: null,
+    task: null,
+    stop: null,
+    result: null,
+    jumpMessageId,
+    strip: text,
+  };
 }
+
+/** Calm chat's dots: a long work here still at work or in line, the same as a live run (`CalmTyping`). */
+export const workKeepsBusy = (w: WorkView) =>
+  w.status === "queued" || (w.status === "live" && (w.state === "working" || w.state === "queued"));

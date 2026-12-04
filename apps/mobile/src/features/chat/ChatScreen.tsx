@@ -66,7 +66,7 @@ import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workIsOver } from "@dougbot/client/lib/long-work";
+import { workIsOver, workKeepsBusy } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { isMediaAfterReply, isMediaAlone, mediaTabsOf, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
 import { isEventLine } from "@dougbot/client/lib/notices";
@@ -1754,11 +1754,15 @@ function Chat({
       ),
     [workingRuns.data],
   );
+  // A long work here at work or in line: calm chat's dots show for it as for a live run (ADR doug-0046 addendum
+  // 2026-12-04).
+  const longBusy = shownMessages.some((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
   // The working line's words and what it does, for the timeline's last row (`WorkRow`).
   const workLine: ComponentProps<typeof WorkingLine> | null =
     member && !awayAsk && !waitingFirst
       ? {
           runs,
+          busy: longBusy,
           consults: lineConsults,
           typing,
           plans,

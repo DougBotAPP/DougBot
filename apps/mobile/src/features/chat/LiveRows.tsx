@@ -102,6 +102,7 @@ export function WorkingLine({
   onIdea,
   plans,
   inline = false,
+  busy = false,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -133,6 +134,8 @@ export function WorkingLine({
   >;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
+  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
+  busy?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -152,29 +155,26 @@ export function WorkingLine({
   const now = useNow(asking || solo ? 1000 : 60_000);
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
-  if (entries.length === 0) return rest;
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, or waiting
-  // on the one it asked, is three dots in a quiet bubble and Parar; no step, no clock, no question to another agent.
-  if (org && calmChat(org) && agents.length > 0)
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, waiting on
+  // the one it asked or on a long work, is three small dots in a quiet pill and nothing else: no step, no clock, no
+  // Parar (the agent's name in the header opens what it does and its stop).
+  if (org && calmChat(org) && (agents.length > 0 || busy))
     return (
       <View style={inline ? styles.inline : styles.dock}>
         <Animated.View
           entering={reduced ? undefined : LINE_IN}
           exiting={reduced ? undefined : LINE_OUT}
-          style={styles.calm}
+          style={[styles.calmBubble, { backgroundColor: c.raised, borderColor: c.line2 }]}
           accessible
+          accessibilityRole="text"
           accessibilityLiveRegion="polite"
           accessibilityLabel={t("channel.writing")}
         >
-          <View style={[styles.calmBubble, { backgroundColor: c.bubbleTheirs, borderColor: c.bubbleTheirsEdge }]}>
-            <TypingDots color={c.muted} large />
-          </View>
-          {stop && stop.runs.length > 0 ? (
-            <LineStop runs={stop.runs} onStop={stop.onStop} about={stop.about} place="word" />
-          ) : null}
+          <TypingDots color={c.muted} calm />
         </Animated.View>
       </View>
     );
+  if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
   // What the run says it is doing (`WorkingRun.label`, the server's lay words) first, else its current step.
@@ -796,17 +796,17 @@ function RecordingBar({
  * Three dots rising in turn while only people type (the web's `.ac-typing__dots`); still with Reduce Motion. On the
  * UI thread (`useLoop`).
  */
-function TypingDots({ color, large = false }: { color: string; large?: boolean }) {
+function TypingDots({ color, calm = false }: { color: string; calm?: boolean }) {
   const reduced = useReducedMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
     <View
-      style={[styles.dots, large && styles.dotsLarge]}
+      style={[styles.dots, calm && styles.dotsCalm]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {[0, 1, 2].map((i) => (
-        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} large={large} />
+        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} calm={calm} />
       ))}
     </View>
   );
@@ -817,14 +817,14 @@ function TypingDot({
   phase,
   index,
   still,
-  large = false,
+  calm = false,
 }: {
   color: string;
   phase: SharedValue<number>;
   index: number;
   still: boolean;
-  /** Calm chat's bubble: 8-point dots. */
-  large?: boolean;
+  /** Calm chat's pill: 5-point dots. */
+  calm?: boolean;
 }) {
   const rise = useAnimatedStyle(() => {
     // A 1.2 s round, each dot 0.15 s after the one before: up and bright at 30% of its round.
@@ -832,22 +832,22 @@ function TypingDot({
     const up = still ? 0 : Math.max(0, 1 - Math.abs(at / 1.2 - 0.3) / 0.3);
     return { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
   });
-  return <Animated.View style={[styles.dot, large && styles.dotLarge, { backgroundColor: color }, rise]} />;
+  return <Animated.View style={[styles.dot, calm && styles.dotCalm, { backgroundColor: color }, rise]} />;
 }
 
 const styles = StyleSheet.create({
-  // Calm chat's agent at work: a 40-point round bubble of dots on the words' column, Parar beside it.
-  calm: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40 },
+  // Calm chat's agent at work: a 28-point quiet pill of three small dots on the words' column, nothing beside it.
   calmBubble: {
-    minHeight: 40,
-    paddingHorizontal: 16,
+    alignSelf: "flex-start",
+    height: 28,
+    paddingHorizontal: 11,
     justifyContent: "center",
-    borderRadius: 999,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
   },
-  dotsLarge: { gap: 6 },
-  dotLarge: { width: 8, height: 8, borderRadius: 4 },
+  dotsCalm: { gap: 5 },
+  dotCalm: { width: 5, height: 5, borderRadius: 2.5 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {
     width: 24,

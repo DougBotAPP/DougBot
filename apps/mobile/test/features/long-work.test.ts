@@ -6,6 +6,7 @@ import {
   workAnchorBody,
   workChatLine,
   workContinuable,
+  workKeepsBusy,
   workLine,
   workLineText,
   workStatusText,
@@ -363,29 +364,24 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
     expect(done.jumpMessageId).toBe("r9");
   });
 
-  test("calm chat (ADR doug-0046 addendum 2026-12-04): one human line at work, nothing once it is done", async () => {
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): no line in the conversation but a failure", async () => {
     const t = await translator("pt-BR");
     const calm = { ...ctx, calm: true };
-    const live = workChatLine(t, work({ plan: plan(), estimateAt: soon(4) }), calm);
-    expect(live?.text).toBe("Esquema lido; migrando as tabelas.");
-    expect(live?.strip).toBe("Esquema lido; migrando as tabelas.");
-    expect(live?.meta).toBeNull();
-    expect(live?.stepsLabel).toBeNull();
-    expect(live?.task).toBeNull();
-    expect(live?.result).toBeNull();
-    expect(live?.stop).toEqual({ runId: "r1" });
-    // No update yet: its title, else the plain working word.
-    expect(workChatLine(t, work({ lastUpdate: null }), calm)?.text).toBe("Migrar a cobrança");
-    expect(workChatLine(t, work({ lastUpdate: null, title: " " }), calm)?.text).toBe("Trabalhando");
-    expect(workChatLine(t, work({ status: "queued", state: "queued", queuePosition: 2 }), calm)?.text).toBe("Na fila");
-    expect(workChatLine(t, work({ state: "waiting_input" }), calm)?.text).toBe("Aguardando você");
-    // Done or stopped: the reply speaks for itself. Failed: only that, no time and no task.
+    // At work, waiting, in line or paused: the dots say it, the agent's name opens what it does and its stop.
+    expect(workChatLine(t, work({ plan: plan(), estimateAt: soon(4) }), calm)).toBeNull();
+    expect(workChatLine(t, work({ lastUpdate: null }), calm)).toBeNull();
+    expect(workChatLine(t, work({ status: "queued", state: "queued", queuePosition: 2 }), calm)).toBeNull();
+    expect(workChatLine(t, work({ state: "waiting_input" }), calm)).toBeNull();
+    expect(workChatLine(t, work({ state: "paused" }), calm)).toBeNull();
+    // Done or stopped: the reply speaks for itself.
     expect(
       workChatLine(t, work({ status: "done", state: null, plan: plan(), resultMessageId: "r9" }), calm),
     ).toBeNull();
     expect(workChatLine(t, work({ status: "canceled", state: null }), calm)).toBeNull();
+    // Failed: only that, no time, no task and no stop.
     const failed = workChatLine(t, work({ status: "failed", state: null, resultMessageId: "r9" }), calm);
     expect(failed?.text).toBe("Não terminou");
+    expect(failed?.tone).toBe("failed");
     expect([failed?.meta, failed?.task, failed?.stop, failed?.result, failed?.stepsLabel]).toEqual([
       null,
       null,
@@ -393,7 +389,16 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
       null,
       null,
     ]);
-    for (const view of [live, failed]) expect(view?.text).not.toMatch(/#\d|\d+ min|Passos/);
+    expect(failed?.text).not.toMatch(/#\d|\d+ min|Passos/);
+  });
+
+  test("calm chat's dots: a long work at work or in line keeps the agent busy, nothing else does", () => {
+    expect(workKeepsBusy(work({}))).toBe(true);
+    expect(workKeepsBusy(work({ status: "queued", state: "queued" }))).toBe(true);
+    expect(workKeepsBusy(work({ state: "waiting_input" }))).toBe(false);
+    expect(workKeepsBusy(work({ state: "paused" }))).toBe(false);
+    expect(workKeepsBusy(work({ status: "done", state: null }))).toBe(false);
+    expect(workKeepsBusy(work({ status: "failed", state: null }))).toBe(false);
   });
 
   test("en: matches concise chat-first phrasing without background jargon", async () => {

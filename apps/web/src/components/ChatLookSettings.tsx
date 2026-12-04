@@ -1,6 +1,5 @@
 import { useSetChatPrefs } from "@dougbot/client";
 import {
-  CHAT_STYLES,
   CHAT_TEXT_SIZES,
   type ChatOpenAt,
   type ChatStyle,
@@ -131,9 +130,9 @@ function Choice({
 }
 
 /**
- * Sua conta › Conversa: how conversations look to me, on every device. Channels and DMs each have their own style (a
- * DM has two speakers, so bubbles say who spoke), Bolhas its Clara or Forte, the size of the words in all of them, and
- * where a conversation opens.
+ * Sua conta › Conversa: how conversations look to me, on every device. Every conversation is in bubbles (ADR doug-0046
+ * addendum 2026-12-04: no layout to pick); channels and DMs each have my bubbles' Clara or Forte, then the size of the
+ * words in all of them, and where a conversation opens.
  */
 export function ChatLookSettings() {
   const { t } = useTranslation();
@@ -143,7 +142,7 @@ export function ChatLookSettings() {
   const [kind, setKind] = useState<"channels" | "dms">("channels");
   const dm = kind === "dms";
   const prefs = org.chatPrefs;
-  // What shows checked is what the conversations use: in a personal workspace, bubbles for channels too (ADR 0159).
+  // What the conversations use: bubbles everywhere, my bubbles' tone per kind (ADR doug-0046 addendum 2026-12-04).
   const { style, tone } = chatLookOf(prefs, dm, isPersonal(org));
   const textSize = textSizeOf(prefs);
   const openAt = openAtOf(prefs);
@@ -168,12 +167,6 @@ export function ChatLookSettings() {
     { who: "agent", text: t("settings.account.chat.sample.new3"), time: "13:05", run: "mid" },
     { who: "agent", text: t("settings.account.chat.sample.new4"), time: "13:06", run: "end" },
   ];
-  const names: Record<ChatStyle, string> = {
-    comfortable: t("settings.account.chat.comfortable"),
-    left: t("settings.account.chat.left"),
-    bubbles: t("settings.account.chat.bubbles"),
-    compact: t("settings.account.chat.compact"),
-  };
   const sizes: Record<ChatTextSize, string> = {
     xs: t("settings.account.chat.textXs"),
     sm: t("settings.account.chat.textSm"),
@@ -200,9 +193,9 @@ export function ChatLookSettings() {
           <div className="chat-look__top ac-actline">
             <span className="settings-row__text">
               <span className="ac-hintline">
-                <span className="settings-row__label">{t("settings.account.chat.density")}</span>
-                <InfoHint name={t("common.about", { label: t("settings.account.chat.density") })}>
-                  {t("settings.account.chat.densityHelp")}
+                <span className="settings-row__label">{t(toneLabel)}</span>
+                <InfoHint name={t("common.about", { label: t(toneLabel) })}>
+                  {t(dm ? "settings.account.chat.toneDmsHelp" : "settings.account.chat.toneChannelsHelp")}
                 </InfoHint>
               </span>
             </span>
@@ -217,51 +210,18 @@ export function ChatLookSettings() {
               ]}
             />
           </div>
-          <RadioGroup
-            className="chat-look__cards chat-look__cards--styles"
-            aria-label={t("settings.account.chat.density")}
-            value={style}
-            onValueChange={(v: ChatStyle) => save(dm ? { dmStyle: v } : { channelStyle: v })}
-          >
-            {CHAT_STYLES.map((s) => (
-              <Choice key={s} id={`chat-look-${s}`} value={s} checked={s === style} title={names[s]}>
-                <MessageLookContext.Provider value={lookOf(s)}>
-                  <Mini look={s} size={DEFAULT_TEXT_SIZE} faces={facesShown(s, dm)}>
-                    <SampleRows lines={talk} />
-                  </Mini>
-                </MessageLookContext.Provider>
-              </Choice>
-            ))}
-          </RadioGroup>
+          <Segmented
+            size="sm"
+            block
+            label={t(toneLabel)}
+            value={tone}
+            onValueChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
+            options={[
+              { value: "light", label: t("settings.account.chat.toneLight") },
+              { value: "strong", label: t("settings.account.chat.toneStrong") },
+            ]}
+          />
         </div>
-        {style === "bubbles" && (
-          <div className="settings-row ac-actrow">
-            <span className="settings-row__text ac-actrow__text">
-              <span className="ac-hintline">
-                <span className="settings-row__label">{t(toneLabel)}</span>
-                <InfoHint
-                  name={t("common.about", {
-                    label: t(toneLabel),
-                  })}
-                >
-                  {t(dm ? "settings.account.chat.toneDmsHelp" : "settings.account.chat.toneChannelsHelp")}
-                </InfoHint>
-              </span>
-            </span>
-            <div className="settings-row__end">
-              <Segmented
-                size="sm"
-                label={t(toneLabel)}
-                value={tone}
-                onValueChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
-                options={[
-                  { value: "light", label: t("settings.account.chat.toneLight") },
-                  { value: "strong", label: t("settings.account.chat.toneStrong") },
-                ]}
-              />
-            </div>
-          </div>
-        )}
         <div className="chat-look__group">
           <span className="settings-row__text ac-actrow__text">
             <span className="ac-hintline">

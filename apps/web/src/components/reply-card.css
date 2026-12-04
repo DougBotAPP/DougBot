@@ -588,12 +588,13 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
   }
 }
 
-/* Calm chat's agent at work (addendum 2026-12-04): three dots in a quiet bubble, 40 tall and fully round as a label. */
+/* Calm chat's agent at work (addendum 2026-12-04): three small dots in a quiet pill, 28 tall, no words and no stop (the
+   agent's name opens what it does). Fully round: a label nobody presses. */
 .calm-typing {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
-  padding: 0 var(--space-4);
+  min-height: 28px;
+  padding: 0 var(--space-3);
   box-sizing: border-box;
   border-radius: var(--radius-full);
   background: var(--raised);
@@ -602,11 +603,11 @@ html:not([data-pointer]) .active-work-strip__act:focus-visible {
 .calm-typing__dots {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 .calm-typing__dots span {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
   border-radius: var(--radius-full);
   background: var(--muted);
   opacity: 0.45;

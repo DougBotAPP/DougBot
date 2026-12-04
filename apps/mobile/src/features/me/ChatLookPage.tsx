@@ -1,7 +1,6 @@
 import { useSetChatPrefs } from "@dougbot/client";
 import {
   CHAT_RHYTHM,
-  CHAT_STYLES,
   CHAT_TEXT_SIZES,
   type ChatPrefs,
   type ChatStyle,
@@ -18,13 +17,13 @@ import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, haptics, Icon, Segmented, Text, useTheme, useToast } from "@/ui";
+import { GroupedHeader, GroupedList, GroupedRow, haptics, Segmented, Text, useTheme, useToast } from "@/ui";
 import {
   BUBBLES_FACE,
   CHAT_TEXT,
@@ -220,120 +219,6 @@ function ChatPreview({ style, tone, size, dm }: { style: ChatStyle; tone: ChatTo
   );
 }
 
-/** A schematic of a style: squares for faces, thin bars for names and words, pills for bubbles. No words, any size. */
-function StyleGlyph({ style }: { style: ChatStyle }) {
-  const c = useColors();
-  const ink = c.faint;
-  const soft = c.line2;
-  const bar = (width: number | `${number}%`, color = soft, height = 3) => (
-    <View style={{ width, height, borderRadius: 2, backgroundColor: color }} />
-  );
-  const dot = (size = 8) => (
-    <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: ink }} />
-  );
-  const pill = (width: `${number}%`, color: string) => (
-    <View style={{ width, height: 9, borderRadius: 4.5, backgroundColor: color }} />
-  );
-  const left = (words: `${number}%`) => (
-    <View style={glyph.row}>
-      {dot()}
-      <View style={glyph.lines}>
-        {bar("40%", ink, 2)}
-        {bar(words)}
-      </View>
-    </View>
-  );
-  if (style === "comfortable")
-    return (
-      <View style={glyph.box}>
-        <View style={glyph.end}>{pill("46%", soft)}</View>
-        {left("72%")}
-        <View style={glyph.end}>{pill("34%", soft)}</View>
-      </View>
-    );
-  if (style === "left")
-    return (
-      <View style={glyph.box}>
-        {left("58%")}
-        {left("74%")}
-        {left("44%")}
-      </View>
-    );
-  if (style === "bubbles")
-    return (
-      <View style={glyph.box}>
-        <View style={glyph.end}>{pill("46%", c.chip)}</View>
-        <View style={glyph.row}>
-          {dot()}
-          {pill("56%", soft)}
-        </View>
-        <View style={glyph.end}>{pill("34%", c.chip)}</View>
-      </View>
-    );
-  return (
-    <View style={[glyph.box, glyph.tight]}>
-      {(["62%", "74%", "50%", "68%"] as const).map((w) => (
-        <View key={w} style={glyph.row}>
-          {bar(6, ink, 2)}
-          {dot(5)}
-          {bar(w)}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The four styles side by side, each a schematic, its name and a check on the chosen one. */
-function StylePicker({
-  value,
-  names,
-  onPick,
-}: {
-  value: ChatStyle;
-  names: Record<ChatStyle, string>;
-  onPick: (style: ChatStyle) => void;
-}) {
-  const c = useColors();
-  return (
-    <View style={[styles.card, styles.choices, { backgroundColor: c.raised }]} accessibilityRole="radiogroup">
-      {CHAT_STYLES.map((s) => {
-        const on = s === value;
-        return (
-          <Pressable
-            key={s}
-            onPress={() => {
-              if (on) return;
-              haptics.selection();
-              onPick(s);
-            }}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={names[s]}
-            style={({ pressed }) => [styles.choice, pressed && !on && styles.pressed]}
-          >
-            <View style={[styles.glyphFrame, { backgroundColor: c.bg, borderColor: c.line2 }]}>
-              <StyleGlyph style={s} />
-            </View>
-            <Text
-              variant="footnote"
-              tone={on ? "ink" : "muted"}
-              style={[styles.choiceName, on && styles.semibold]}
-              numberOfLines={2}
-            >
-              {names[s]}
-            </Text>
-            <View
-              style={[styles.check, on ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line2 }]}
-            >
-              {on ? <Icon name="check" size={13} color={c.raised} /> : null}
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 const THUMB = 26;
 
 /**
@@ -479,8 +364,9 @@ function SizeSlider({
 
 /**
  * Conversa, as Sua conta has it on the web: how conversations look to me on every device. One preview on top shows
- * exactly what a conversation will look like; under it the style (Canais and DMs each have their own, Bolhas its Clara
- * or Forte), the size of the words, and where a conversation opens.
+ * exactly what a conversation will look like, always in bubbles (ADR doug-0046 addendum 2026-12-04: no layout to pick);
+ * under it my bubbles' Clara or Forte (Canais and DMs each their own), the size of the words, and where a conversation
+ * opens.
  */
 export function ChatLookPage() {
   const { t } = useTranslation();
@@ -491,7 +377,7 @@ export function ChatLookPage() {
   const [kind, setKind] = useState<"channels" | "dms">("channels");
   const dm = kind === "dms";
   const prefs = org?.chatPrefs;
-  // A personal workspace's channels are its group conversations, in bubbles until the person picks (ADR 0159).
+  // Bubbles everywhere; my bubbles' tone per kind (ADR doug-0046 addendum 2026-12-04).
   const { style, tone } = chatLookOf(prefs, dm, isPersonal(org));
   const textSize = textSizeOf(prefs);
   // While the slider moves the preview follows it; the size is saved when the thumb lands.
@@ -509,12 +395,6 @@ export function ChatLookPage() {
       },
     });
   const toneLabel = t(dm ? "settings.account.chat.toneDms" : modeKey(org, "settings.account.chat.toneChannels"));
-  const names: Record<ChatStyle, string> = {
-    comfortable: t("settings.account.chat.comfortable"),
-    left: t("settings.account.chat.left"),
-    bubbles: t("settings.account.chat.bubbles"),
-    compact: t("settings.account.chat.compact"),
-  };
   const sizes: Record<ChatTextSize, string> = {
     xs: t("settings.account.chat.textXs"),
     sm: t("settings.account.chat.textSm"),
@@ -559,35 +439,22 @@ export function ChatLookPage() {
       <ChatPreview style={style} tone={tone} size={shownSize} dm={dm} />
       <GroupedHeader
         hint={{
-          name: t("common.about", { label: t("settings.account.chat.density") }),
-          text: t("settings.account.chat.densityHelp"),
+          name: t("common.about", { label: toneLabel }),
+          // Mine is the brand's green everywhere on the phone (`ownBubble`), not the web's agent color or blue.
+          text: t("mobile.chat.toneGreen"),
         }}
       >
-        {t("settings.account.chat.density")}
+        {toneLabel}
       </GroupedHeader>
-      <StylePicker value={style} names={names} onPick={(s) => save(dm ? { dmStyle: s } : { channelStyle: s })} />
-      {style === "bubbles" ? (
-        <>
-          <GroupedHeader
-            hint={{
-              name: t("common.about", { label: toneLabel }),
-              // Mine is the brand's green everywhere on the phone (`ownBubble`), not the web's agent color or blue.
-              text: t("mobile.chat.toneGreen"),
-            }}
-          >
-            {toneLabel}
-          </GroupedHeader>
-          <Segmented
-            wide
-            items={[
-              { key: "light", label: t("settings.account.chat.toneLight") },
-              { key: "strong", label: t("settings.account.chat.toneStrong") },
-            ]}
-            value={tone}
-            onChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
-          />
-        </>
-      ) : null}
+      <Segmented
+        wide
+        items={[
+          { key: "light", label: t("settings.account.chat.toneLight") },
+          { key: "strong", label: t("settings.account.chat.toneStrong") },
+        ]}
+        value={tone}
+        onChange={(v) => save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })}
+      />
       <GroupedHeader
         hint={{
           name: t("common.about", { label: t("settings.account.chat.textSize") }),
@@ -628,14 +495,6 @@ export function ChatLookPage() {
   );
 }
 
-const glyph = StyleSheet.create({
-  box: { flex: 1, justifyContent: "center", gap: 7, paddingHorizontal: 8 },
-  tight: { gap: 5 },
-  row: { flexDirection: "row", alignItems: "center", gap: 4 },
-  lines: { flex: 1, gap: 3 },
-  end: { alignItems: "flex-end" },
-});
-
 const styles = StyleSheet.create({
   gap: { height: 8 },
   previewGap: { height: 16 },
@@ -655,27 +514,6 @@ const styles = StyleSheet.create({
   meTime: { flexDirection: "row", justifyContent: "flex-end", minHeight: 16 },
   // A grouped card, as `GroupedList`'s.
   card: { borderRadius: 14, overflow: "hidden" },
-  choices: { flexDirection: "row", paddingHorizontal: 4 },
-  choice: { flex: 1, alignItems: "center", gap: 8, paddingVertical: 12, paddingHorizontal: 4 },
-  pressed: { opacity: 0.6 },
-  glyphFrame: {
-    width: "100%",
-    maxWidth: 72,
-    aspectRatio: 0.82,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  choiceName: { textAlign: "center" },
-  semibold: { fontWeight: "600" },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   sizeCard: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
   sizeRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   smallA: { fontSize: 13, lineHeight: 18, fontWeight: "500" },

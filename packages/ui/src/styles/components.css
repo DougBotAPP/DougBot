@@ -1337,9 +1337,9 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
  */
 :root,
 [data-text-size="md"] {
-  --msg-text: 14px;
-  --msg-line: 24px;
-  --msg-line-tight: 20px;
+  --msg-text: 15px;
+  --msg-line: 25px;
+  --msg-line-tight: 22px;
 }
 /* 18px at the least: a reader's face (`.ac-avatar--xs`) and Compacta's face stand on that line. */
 [data-text-size="xs"] {

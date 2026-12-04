@@ -91,14 +91,13 @@ describe("someone else's bubble", () => {
 });
 
 describe("the rows follow the same choice as the web", () => {
-  test("defaults: channels and DMs in bubbles; a person's own choice stays", () => {
+  test("bubbles for everyone (ADR doug-0046 addendum 2026-12-04): a layout stored before is read by nobody", () => {
     expect(chatLookOf(undefined, false).style).toBe("bubbles");
     expect(chatLookOf({}, false).style).toBe("bubbles");
     expect(chatLookOf(undefined, true).style).toBe("bubbles");
-    // Whoever picked another look keeps it, on the phone as on the web: never overridden.
-    expect(chatLookOf({ channelStyle: "left" }, false).style).toBe("left");
-    expect(chatLookOf({ channelStyle: "left" }, true).style).toBe("bubbles");
-    expect(mineOnRight("left")).toBe(false);
+    expect(chatLookOf({ channelStyle: "left" }, false).style).toBe("bubbles");
+    expect(chatLookOf({ dmStyle: "compact" }, true).style).toBe("bubbles");
+    expect(mineOnRight("bubbles")).toBe(true);
   });
 
   test("the phone and the web read the same choice, through the same rule", async () => {
@@ -107,10 +106,10 @@ describe("the rows follow the same choice as the web", () => {
     expect(web).toContain("chatLookOf(org.chatPrefs, inDm, isPersonal(org))");
   });
 
-  test("a personal workspace opens every conversation in bubbles; the person's choice wins (ADR 0159)", async () => {
+  test("a personal workspace's conversations are bubbles too (ADR 0159, ADR doug-0046 addendum 2026-12-04)", async () => {
     expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
     expect(chatLookOf(undefined, true, true).style).toBe("bubbles");
-    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("compact");
+    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("bubbles");
     // Every conversation and the preview read the workspace's mode.
     expect(await read("chat/look.ts")).toContain("chatLookOf(org?.chatPrefs, dm, isPersonal(org))");
     const page = await read("me/ChatLookPage.tsx");
@@ -194,7 +193,10 @@ describe("the rows follow the same choice as the web", () => {
     expect(await read("me/MeScreen.tsx")).toContain('onPress={() => open("/me/chat-look")}');
     const page = await read("me/ChatLookPage.tsx");
     expect(page).toContain("useSetChatPrefs(orgId)");
-    expect(page).toContain("save(dm ? { dmStyle: s } : { channelStyle: s })");
+    // No layout to pick: only my bubbles' tone, per channels and DMs.
+    expect(page).not.toContain("StylePicker");
+    expect(page).not.toContain("dmStyle");
+    expect(page).toContain("save(dm ? { dmTone: v as ChatTone } : { channelTone: v as ChatTone })");
   });
 
   test("a conversation opens at the last read message until the person picks the newest, as on the web", async () => {

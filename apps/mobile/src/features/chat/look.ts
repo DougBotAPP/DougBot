@@ -123,13 +123,14 @@ export const lookRows = StyleSheet.create({
   bubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
-    paddingVertical: 9,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 22,
     borderWidth: 1,
     borderCurve: "continuous",
   },
-  // An agent's words in its DM, with no bubble: the column's whole width, a little in from the screen's edge.
+  // An agent's row: its cards the column's whole width, a little in from the screen's edge (`bareRow`); its bubble
+  // keeps the room a person's row keeps on the other side (`bubblesRow`'s 44 less this row's 16).
   bareRow: { paddingLeft: 16, paddingRight: 16 },
-  bare: { alignSelf: "stretch", paddingHorizontal: 2, paddingTop: 2 },
+  agentBubble: { marginRight: 28 },
 });

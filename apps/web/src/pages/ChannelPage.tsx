@@ -146,7 +146,13 @@ import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/clie
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workAnchorBody, workContinuable, workDuration, workIsOver } from "@dougbot/client/lib/long-work";
+import {
+  workAnchorBody,
+  workContinuable,
+  workDuration,
+  workIsOver,
+  workKeepsBusy,
+} from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
@@ -3197,6 +3203,7 @@ function ChannelView({
                             consultBlocks={consultGroups.nearEnd}
                             member={isMember}
                             inlineSlot={inlineSlot}
+                            longWorking={activeLongWorks.some(workKeepsBusy)}
                             named={!side}
                             onSeePane={(agentId) => {
                               if (side) {
@@ -4791,6 +4798,7 @@ function ActivityBar({
   consultBlocks,
   member,
   inlineSlot,
+  longWorking = false,
   named = true,
   onSeePane,
 }: {
@@ -4821,6 +4829,8 @@ function ActivityBar({
   member: boolean;
   /** Under the last message: where the agents' quiet working line goes (null until the timeline drew). */
   inlineSlot?: HTMLElement | null;
+  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
+  longWorking?: boolean;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -4872,7 +4882,8 @@ function ActivityBar({
     ),
   }));
   asking.current = consults.length > 0;
-  // Calm chat: an agent waiting on the one it asked is still at work for the person reading (the dots).
+  // Calm chat: an agent waiting on the one it asked, or a long work at work or in line, is still at work for the person
+  // reading (the dots, and nothing else in the conversation).
   const helped = calm && heard.some((c) => c.status === "asking");
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now, me.user.id, threadId);
   // At work, its row shows only what it has to show meanwhile (its browser card): the bar says what it does, for how
@@ -4913,7 +4924,7 @@ function ActivityBar({
   // An agent working in its browser: the bar says so, and a click opens its browser card in the conversation.
   // Its row in view draws its browser card itself.
   const browsing = runs.find((r) => usesBrowser(r) && !rowInView(r));
-  const openBrowser = browsing ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
+  const openBrowser = browsing && !calm ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
   const askName = ask ? (dir.anyAgent(ask.agentId)?.name ?? t("channel.unknownAgent")) : "";
@@ -4922,7 +4933,8 @@ function ActivityBar({
   // Agents simply at work say it under the last message, not here: the bar keeps people typing, a question one agent
   // asked another and an agent in its browser.
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
-  const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
+  // Calm chat: an agent in its browser is the dots too (its browser card is in its row).
+  const quietWork = Boolean(inlineSlot) && (calm || (!agents.some((a) => a.consult) && !browsing));
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
   // side by side, "BIA, CAIO e DUDA · … · Rafa está digitando"), so the bar keeps them only with no agent there.
   const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0 && !calm;
@@ -5143,7 +5155,7 @@ function ActivityBar({
         )}
       {inlineSlot &&
         quietWork &&
-        (working.length > 0 || helped) &&
+        (working.length > 0 || (calm && (helped || longWorking))) &&
         createPortal(
           <div className="vd-inl-list">
             {calm ? (

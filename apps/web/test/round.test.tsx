@@ -31,14 +31,18 @@ const pick = async (combobox: HTMLElement, option: RegExp | string) => {
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
 
-describe("receipt on the right of the header line", () => {
-  test("a person's message carries the check in the header aside", async () => {
-    // Rows with a header line (DougBot draws bubbles unless the person picks another look; a bubble ends in its check).
+describe("a person's message carries its check", () => {
+  test("at the bubble's end, or on my group's line over it (bubbles for everyone, ADR doug-0046, 2026-12-04)", async () => {
+    // A layout an older app stored changes nothing: every conversation is in bubbles.
     await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "comfortable" }));
     const ask = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("o login está devolvendo 401")) as HTMLElement;
-    expect(ask.querySelector(".ac-msg__head .ac-msg__aside .ac-receipt__check")).not.toBeNull();
+    expect(ask.dataset.look).toBe("bubbles");
+    expect(
+      ask.querySelector(":is(.ac-msg__text .ac-msg__stamp, .ac-msg__own-head) .ac-msg__aside .ac-receipt__check"),
+    ).not.toBeNull();
+    expect(ask.querySelector(".ac-msg__head .ac-msg__aside .ac-receipt__check")).toBeNull();
   });
 });
 

@@ -2,9 +2,11 @@ import type { Message, ThreadInfo } from "../api/types";
 import { landedAfter } from "./timeline";
 
 /**
- * How a person's conversations look (`chatPrefs` on their membership, on every device). `comfortable` is the original
- * layout (mine in a gray bubble on the right), `left` is one row for everyone, `bubbles` is a chat app's, `compact` puts
- * the time, a small face, the name and the text on one line. Mirrored in packages/engine/src/chat-prefs.ts.
+ * The conversation layouts the code still knows (`chatPrefs` on their membership, on every device). `comfortable` is
+ * the original layout (mine in a gray bubble on the right), `left` is one row for everyone, `bubbles` is a chat app's,
+ * `compact` puts the time, a small face, the name and the text on one line. Since ADR doug-0046's addendum of 2026-12-04
+ * every conversation shows `bubbles` (`chatLookOf`); the others stay readable from stored rows. Mirrored in
+ * packages/engine/src/chat-prefs.ts.
  */
 export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
 export type ChatStyle = (typeof CHAT_STYLES)[number];
@@ -110,16 +112,16 @@ export const defaultChannelStyle = (personal = false): ChatStyle =>
 
 /**
  * What a conversation shows. A DM has two speakers; anything with more, or with no one person across, is a channel.
- * `personal`: the workspace is personal (ADR 0159), where a channel opens in bubbles too; the person's choice wins.
+ * Every conversation is in bubbles, the other side's on the left and mine on the right (ADR doug-0046 addendum
+ * 2026-12-04: the owner took the layout picker away). A `channelStyle` or `dmStyle` stored before stays in the row and
+ * is read by nobody; only my bubbles' tone is still each person's, per channels and DMs. `personal` is kept for callers.
  */
 export function chatLookOf(
   prefs: ChatPrefs | undefined,
   dm: boolean,
-  personal = false,
+  _personal = false,
 ): { style: ChatStyle; tone: ChatTone } {
-  return dm
-    ? { style: prefs?.dmStyle ?? DEFAULT_DM_STYLE, tone: prefs?.dmTone ?? DEFAULT_CHAT_TONE }
-    : { style: prefs?.channelStyle ?? defaultChannelStyle(personal), tone: prefs?.channelTone ?? DEFAULT_CHAT_TONE };
+  return { style: "bubbles", tone: (dm ? prefs?.dmTone : prefs?.channelTone) ?? DEFAULT_CHAT_TONE };
 }
 
 /** Whether my own rows stand apart on the right. In the others, a row of mine is a row like anyone's. */
