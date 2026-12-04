@@ -203,7 +203,7 @@ import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
 import { PersonStatusCard } from "../status/StatusCard";
 import { retryVoice, type VoiceRefusal } from "../voice/outbox";
-import { useDictation } from "../voice/useDictation";
+import { type PreparedVoiceSend, useDictation } from "../voice/useDictation";
 import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
 import type { ReplyAnswers } from "./Answers";
 import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStrip";
@@ -1518,6 +1518,27 @@ function Chat({
       sendingFiles.current = false;
     }
   };
+  const prepareVoiceSend = async (): Promise<PreparedVoiceSend> => {
+    const files = pending;
+    if (files.length === 0) {
+      const replyTo = quote?.id ?? null;
+      if (quote) setQuote(null);
+      return { artifacts: [], replyTo };
+    }
+    if (sendingFiles.current) return null;
+    sendingFiles.current = true;
+    try {
+      const refs = await uploadPending(files);
+      if (!refs) return null;
+      const replyTo = quote?.id ?? null;
+      if (quote) setQuote(null);
+      const sent = new Set(files.map((f) => f.id));
+      setPending((now) => now.filter((f) => !sent.has(f.id)));
+      return { artifacts: refs, replyTo };
+    } finally {
+      sendingFiles.current = false;
+    }
+  };
   // What another app shared ("Compartilhar com…" picked this agent): it goes at once, through this conversation's own
   // sending, so the photos show in the strip while they upload and the agent starts reading as soon as it lands.
   const shareIn = useShareHandoff(channelId);
@@ -2567,6 +2588,8 @@ function Chat({
   const plusFromField = useLatest(openPlus);
   const longFromField = useLatest(longAsFile);
   const removeFromStrip = useLatest(removePending);
+  const prepareVoiceFromField = useLatest(prepareVoiceSend);
+  const voiceSentFromField = useLatest(() => toEnd());
   const cancelQuote = useCallback(() => setQuote(null), []);
   const quoteName = quote ? dir.nameOf(quote.author) : null;
   const canAttach = pending.length < MAX_PENDING;
@@ -3486,6 +3509,8 @@ function Chat({
                       threadId={threadId ?? null}
                       authorId={meId ?? null}
                       voiceOn={voiceOn}
+                      prepareVoiceSend={prepareVoiceFromField}
+                      onVoiceSent={voiceSentFromField}
                       // The green button at the field's end records a voice message; where they are off, it says
                       // how to turn them on (live voice is the waveform in the bar).
                       {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
@@ -3556,6 +3581,8 @@ const ChatComposer = memo(function ChatComposer({
   threadId,
   authorId,
   voiceOn,
+  prepareVoiceSend,
+  onVoiceSent,
   ...composer
 }: Omit<ComposerProps, "dictation" | "insert"> & {
   orgId: string;
@@ -3567,9 +3594,22 @@ const ChatComposer = memo(function ChatComposer({
   /** Who records: the voice message's author until the server's message replaces it. */
   authorId: string | null;
   voiceOn: boolean;
+  prepareVoiceSend?: () => Promise<PreparedVoiceSend>;
+  onVoiceSent?: () => void;
 }) {
   // The microphone records a voice message: the audio goes, and the agent reads its words (ADR 0100).
-  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn, green: true });
+  const dictation = useDictation({
+    orgId,
+    channelId,
+    agentId,
+    threadId,
+    authorId,
+    enabled: voiceOn,
+    green: !composer.sendEmpty,
+    hasAttachments: Boolean(composer.sendEmpty),
+    prepareSend: prepareVoiceSend,
+    onSent: onVoiceSent,
+  });
   return <Composer {...composer} dictation={dictation} />;
 });
 
