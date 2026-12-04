@@ -12320,6 +12320,10 @@
       "replies_few": "{{count}} odpowiedzi",
       "replies_many": "{{count}} odpowiedzi",
       "replies_other": "{{count}} odpowiedzi",
+      "replying_one": "{{names}} odpowiada w wątku",
+      "replying_few": "{{names}} odpowiadają w wątku",
+      "replying_many": "{{names}} odpowiadają w wątku",
+      "replying_other": "{{names}} odpowiadają w wątku",
       "taskReplies_one": "Zadanie #{{number}} · {{count}} odpowiedź",
       "taskReplies_few": "Zadanie #{{number}} · {{count}} odpowiedzi",
       "taskReplies_many": "Zadanie #{{number}} · {{count}} odpowiedzi",
@@ -12984,7 +12988,33 @@
     "agentTitle": "Umiejętności",
     "agentSubtitle": "Co {{name}} może otworzyć w razie potrzeby.",
     "agentEmpty": "{{name}} nie ma jeszcze umiejętności.",
-    "manage": "Zarządzaj umiejętnościami"
+    "manage": "Zarządzaj umiejętnościami",
+    "fromRun": {
+      "action": "Zapisz jako umiejętność",
+      "title": "Zapisz jako umiejętność",
+      "subtitle": "Zamień te kroki w wielokrotnie używaną umiejętność dla swoich agentów.",
+      "name": "Nazwa umiejętności",
+      "description": "Kiedy używać",
+      "steps_one": "1 krok",
+      "steps_few": "{{count}} kroki",
+      "steps_many": "{{count}} kroków",
+      "steps_other": "{{count}} kroku",
+      "variables": "Zmienne (opcjonalnie)",
+      "addVariable": "Dodaj zmienną",
+      "varNamePlaceholder": "Nazwa (np. klient)",
+      "varExamplePlaceholder": "Przykład lub wartość domyślna",
+      "removeVariable": "Usuń zmienną",
+      "personalOnly": "Zapisz tylko dla mnie",
+      "personalNote": "Zapisano w twoich osobistych umiejętnościach.",
+      "updating": "Już zapisano jako {{name}}. Zapisanie zaktualizuje ją.",
+      "save": "Zapisz umiejętność",
+      "saving": "Zapisywanie…",
+      "saved": "Umiejętność {{name}} zapisana.",
+      "open": "Otwórz",
+      "undo": "Cofnij",
+      "undone": "Umiejętność usunięta.",
+      "empty": "Ta odpowiedź nie ma wielokrotnie używanych kroków do zapisania."
+    }
   },
   "edit": {
     "unsaved": "Niezapisane zmiany",
@@ -18955,7 +18985,11 @@
       "noLink": "Z linku aktualizuje się tylko umiejętność z niego zainstalowana.",
       "noPendingUpdate": "Żadna aktualizacja tej umiejętności nie czeka.",
       "fileTooLarge": "{{name}} jest za duży na plik .zip umiejętności.",
-      "notASkillFile": "{{name}} nie jest umiejętnością. Wyślij folder umiejętności jako .zip albo jej plik SKILL.md."
+      "notASkillFile": "{{name}} nie jest umiejętnością. Wyślij folder umiejętności jako .zip albo jej plik SKILL.md.",
+      "nameTaken": "Umiejętność o nazwie {{name}} już istnieje. Wybierz inną nazwę.",
+      "runNoSteps": "Ta odpowiedź nie ma kroków do zapisania jako umiejętność.",
+      "duplicateInput": "Dwie zmienne mają tę samą nazwę ({{name}}).",
+      "stepRequired": "Inny wybrany krok zależy od tego kroku."
     },
     "agentGroup": {
       "notFound": "Ten dział już nie istnieje.",
@@ -21399,7 +21433,8 @@
       "missing": "Tej rozmowy już tu nie ma.",
       "helping": "pomaga agentowi {{name}}",
       "helping_female": "pomaga agentce {{name}}",
-      "see": "Zobacz rozmowę"
+      "see": "Zobacz rozmowę",
+      "relay": "Odpowiedź od {{name}}: {{excerpt}}. Zobacz rozmowę"
     },
     "unshown": "Nie udało się wyświetlić tej wiadomości",
     "unshownPart": "Nie udało się wyświetlić części tej wiadomości",

@@ -219,6 +219,7 @@ const ASKING_TOOLS = new Set([
   "send_feedback",
   "contact_support",
   ADMIN_TOOL,
+  "meeting_join",
 ]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   tool.connectionId ? tool.name === "request_branch_push" && serverGitTool(tool) : ASKING_TOOLS.has(tool.name);

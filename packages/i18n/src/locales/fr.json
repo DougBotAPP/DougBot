@@ -11951,6 +11951,9 @@
       "replies_one": "{{count}} réponse",
       "replies_many": "{{count}} réponses",
       "replies_other": "{{count}} réponses",
+      "replying_one": "{{names}} répond dans le fil",
+      "replying_many": "{{names}} répondent dans le fil",
+      "replying_other": "{{names}} répondent dans le fil",
       "taskReplies_one": "Tâche #{{number}} · {{count}} réponse",
       "taskReplies_many": "Tâche #{{number}} · {{count}} réponses",
       "taskReplies_other": "Tâche #{{number}} · {{count}} réponses",
@@ -12585,7 +12588,31 @@
     "agentTitle": "Compétences",
     "agentSubtitle": "Ce que {{name}} peut ouvrir au besoin.",
     "agentEmpty": "{{name}} n'a pas encore de compétences.",
-    "manage": "Gérer les compétences"
+    "manage": "Gérer les compétences",
+    "fromRun": {
+      "action": "Enregistrer comme compétence",
+      "title": "Enregistrer comme compétence",
+      "subtitle": "Transformez ces étapes en une compétence réutilisable pour vos agents.",
+      "name": "Nom de la compétence",
+      "description": "Quand l’utiliser",
+      "steps_one": "1 étape",
+      "steps_other": "{{count}} étapes",
+      "variables": "Variables (facultatif)",
+      "addVariable": "Ajouter une variable",
+      "varNamePlaceholder": "Nom (ex. client)",
+      "varExamplePlaceholder": "Exemple ou valeur par défaut",
+      "removeVariable": "Supprimer la variable",
+      "personalOnly": "Enregistrer uniquement pour moi",
+      "personalNote": "Enregistrée dans vos compétences personnelles.",
+      "updating": "Déjà enregistrée sous {{name}}. L’enregistrement la met à jour.",
+      "save": "Enregistrer la compétence",
+      "saving": "Enregistrement…",
+      "saved": "Compétence {{name}} enregistrée.",
+      "open": "Ouvrir",
+      "undo": "Annuler",
+      "undone": "Compétence supprimée.",
+      "empty": "Cette réponse n’a aucune étape réutilisable à enregistrer."
+    }
   },
   "edit": {
     "unsaved": "Modifications non enregistrées",
@@ -18390,7 +18417,11 @@
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
       "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
       "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",
-      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md."
+      "notASkillFile": "{{name}} n’est pas une compétence. Envoyez le dossier de la compétence en .zip, ou son SKILL.md.",
+      "nameTaken": "Une compétence nommée {{name}} existe déjà. Choisissez un autre nom.",
+      "runNoSteps": "Cette réponse n’a aucune étape réutilisable à enregistrer comme compétence.",
+      "duplicateInput": "Deux variables ont le même nom ({{name}}).",
+      "stepRequired": "Une autre étape sélectionnée dépend de cette étape."
     },
     "agentGroup": {
       "notFound": "Ce service n'existe plus.",
@@ -20803,7 +20834,8 @@
       "missing": "Cette conversation n'est plus là.",
       "helping": "aide {{name}}",
       "helping_female": "aide {{name}}",
-      "see": "Voir la conversation"
+      "see": "Voir la conversation",
+      "relay": "Réponse de {{name}} : {{excerpt}}. Voir la conversation"
     },
     "unshown": "Ce message n'a pas pu être affiché",
     "unshownPart": "Une partie de ce message n'a pas pu être affichée",
