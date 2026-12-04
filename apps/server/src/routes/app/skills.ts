@@ -45,6 +45,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { MarketplaceOrigin } from "./schemas";
 
 const tags = ["Skills"];
 const Skill = z
@@ -112,6 +113,9 @@ const Skill = z
     agentsImprove: z.boolean().nullable().openapi({
       description:
         "Agents change it at once when they fix it (a new version, with undo) instead of proposing; files that run always wait. Null: the workspace's setting.",
+    }),
+    marketplace: MarketplaceOrigin.nullable().optional().openapi({
+      description: "Marketplace origin and safe 3-way sync status (null when authored locally or hidden).",
     }),
     createdAt: z.string(),
     updatedAt: z.string(),
