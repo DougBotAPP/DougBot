@@ -46,6 +46,7 @@ export const ROUTINE_CODE_TEXT: Record<string, string> = {
   waiting_computer: "Replaced: it was waiting for the agent's computer",
   waiting_plan: "Replaced: it was waiting for the agent's plan to reset",
   waiting_budget: "Replaced: it was waiting for the agent's budget to renew",
+  usage_cap: "Skipped: usage cap reached",
   superseded: "Replaced by the next run",
   stale: "Missed: the computer came back too late",
   waiting_plan_late: "Missed: the plan reset too late",

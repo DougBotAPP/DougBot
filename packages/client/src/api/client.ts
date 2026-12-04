@@ -116,6 +116,7 @@ import type {
   AgentStyle,
   AgentTwins,
   AgentUsage,
+  AgentUsageCapsView,
   AiAccounts,
   AiLimit,
   AiStatus,
@@ -436,6 +437,7 @@ import type {
   SeriesScope,
   ServerTelemetry,
   ServerUpdate,
+  SetUsageCapsInput,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -483,6 +485,8 @@ import type {
   UndoAllResult,
   UnreadFile,
   UnreadTask,
+  UsageCapLimits,
+  UsageCapsView,
   UsageQueue,
   UsageReport,
   WaitingList,
@@ -986,6 +990,8 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    usageCaps(orgId: string): Promise<UsageCapsView>;
+    setUsageCaps(orgId: string, input: SetUsageCapsInput): Promise<UsageCapsView>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
@@ -1049,6 +1055,8 @@ export interface ApiClient {
     list(orgId: string): Promise<Agent[]>;
     /** Its month by account and day, and the account it thinks with now (ADR 0063). */
     planUsage(orgId: string, agentId: string): Promise<AgentPlanUsage>;
+    usageCaps(orgId: string, agentId: string): Promise<AgentUsageCapsView>;
+    setUsageCaps(orgId: string, agentId: string, limits: UsageCapLimits): Promise<AgentUsageCapsView>;
     /** The agents as a team: grouped by person, with who consulted whom in the last day. */
     team(orgId: string): Promise<Team>;
     /**

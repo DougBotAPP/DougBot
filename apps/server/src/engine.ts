@@ -312,6 +312,7 @@ export function buildEngine(o: EngineOptions) {
     },
     embeddings,
     errors: o.errors,
+    ...(o.log ? { log: o.log } : {}),
   });
   const context: ContextDeps = {
     db,

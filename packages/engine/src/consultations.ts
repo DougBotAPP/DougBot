@@ -46,6 +46,7 @@ import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
 import { noAgentText } from "./team";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { checkUsageCap, formatUsageCapMessage } from "./usage-caps";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { personCardPlace, workHomeById } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
@@ -244,6 +245,13 @@ export function createAskAgentToolSource(
       // The answering run is one more that agents start on their own (ADR 0089).
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
+      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (cap.blocked) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
 
       const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
@@ -511,9 +519,16 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       if (same) return same;
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
+      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (cap.blocked) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
       let waitsForRoom = false;
       // Nobody asked for it directly: the note meets the brakes on unrequested work before it wakes anyone (ADR 0131).
-      const braked = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind !== "person";
+      const braked = !personWaiting;
       const inDm = Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
       const headsUp = input.heads_up === true;
       const sent = await sendNote(db, {

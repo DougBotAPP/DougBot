@@ -187,6 +187,7 @@ const KNOWN = {
   "machine.timeout": "errors.machine.timeout",
   "machine.exec_disabled": "errors.mission.execDisabled",
   budget_exceeded: "agentPage.activity.errors.budget_exceeded",
+  usage_cap: "agentPage.activity.errors.usage_cap",
   "agent_group.not_found": "errors.agentGroup.notFound",
   "agent_group.ambiguous": "errors.agentGroup.ambiguous",
   "agent_group.too_many": "errors.agentGroup.tooMany",

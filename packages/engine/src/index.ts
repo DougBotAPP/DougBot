@@ -558,6 +558,7 @@ export * from "./turn-failure";
 export * from "./untrusted";
 export * from "./uploads";
 export * from "./usage";
+export * from "./usage-caps";
 export * from "./usage-pause";
 export * from "./usage-queue";
 export * from "./usage-tools";

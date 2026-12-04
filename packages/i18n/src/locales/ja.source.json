@@ -18041,6 +18041,9 @@
   "agentPage.activity.errors.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
   },
+  "agentPage.activity.errors.usage_cap": {
+    "value": "A usage cap was reached. Waiting for reset."
+  },
   "agentPage.activity.errors.org_paused": {
     "value": "The workspace's agents are paused."
   },
@@ -24187,6 +24190,9 @@
   "routines.webhook.outcome.rate_limited": {
     "value": "Refused: too many calls a minute"
   },
+  "routines.webhook.outcome.usage_cap": {
+    "value": "Refused: usage cap reached"
+  },
   "routines.setup.title": {
     "value": "{{provider}} webhook"
   },
@@ -25627,6 +25633,9 @@
   },
   "routines.code.person_limit": {
     "value": "Didn't run: its creator reached their usage limit for this month"
+  },
+  "routines.code.usage_cap": {
+    "value": "Skipped: usage cap reached"
   },
   "routines.code.org_paused": {
     "value": "Didn't run: the workspace's agents were paused"
@@ -50611,6 +50620,9 @@
   "chat.body.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
   },
+  "chat.body.usage_cap": {
+    "value": "Usage cap reached."
+  },
   "chat.body.no_ai_signed_out": {
     "value": "I can't answer yet: my AI is signed out."
   },
@@ -63456,5 +63468,104 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
+  },
+  "usageCaps.title": {
+    "value": "Usage caps"
+  },
+  "usageCaps.subtitle": {
+    "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
+  },
+  "usageCaps.agentTitle": {
+    "value": "Agent usage caps"
+  },
+  "usageCaps.agentSubtitle": {
+    "value": "Optional daily and monthly limits for this agent"
+  },
+  "usageCaps.stopsLabel": {
+    "value": "When a cap is reached"
+  },
+  "usageCaps.stopsUnattended": {
+    "value": "Unattended work"
+  },
+  "usageCaps.stopsEverything": {
+    "value": "Everything"
+  },
+  "usageCaps.stopsUnattendedHelp": {
+    "value": "Stops recurring tasks, webhooks, integrations, and agent handoffs, never human messages in chat"
+  },
+  "usageCaps.stopsEverythingHelp": {
+    "value": "Also blocks new chat turns and manual runs after any cap is reached"
+  },
+  "usageCaps.dailyUsd": {
+    "value": "Daily spend cap (USD)"
+  },
+  "usageCaps.monthlyUsd": {
+    "value": "Monthly spend cap (USD)"
+  },
+  "usageCaps.dailyTokens": {
+    "value": "Daily token cap"
+  },
+  "usageCaps.monthlyTokens": {
+    "value": "Monthly token cap"
+  },
+  "usageCaps.placeholderNone": {
+    "value": "No cap"
+  },
+  "usageCaps.utcHint": {
+    "value": "Counts fresh input and output tokens across all models. Leave blank or zero to remove a cap"
+  },
+  "usageCaps.todaySummary": {
+    "value": "Today (UTC): {{tokens}}"
+  },
+  "usageCaps.monthSummary": {
+    "value": "This month (UTC): {{tokens}}"
+  },
+  "usageCaps.scopeWorkspace": {
+    "value": "Workspace cap"
+  },
+  "usageCaps.scopeAgent": {
+    "value": "Agent cap"
+  },
+  "usageCaps.periodDailyUsd": {
+    "value": "Daily USD"
+  },
+  "usageCaps.periodMonthlyUsd": {
+    "value": "Monthly USD"
+  },
+  "usageCaps.periodDailyTokens": {
+    "value": "Daily tokens"
+  },
+  "usageCaps.periodMonthlyTokens": {
+    "value": "Monthly tokens"
+  },
+  "usageCaps.resetsAt": {
+    "value": "Resets {{when}}"
+  },
+  "usageCaps.nearLimit": {
+    "value": "80% reached"
+  },
+  "usageCaps.atLimit": {
+    "value": "Cap reached"
+  },
+  "usageCaps.workspaceBlockedNote": {
+    "value": "A workspace cap is currently reached, blocking unattended work until {{when}}"
+  },
+  "usageCaps.agentsConfigured": {
+    "value": "Agents with caps"
+  },
+  "usageCaps.saved": {
+    "value": "Usage caps saved."
+  },
+  "usageCaps.invalid": {
+    "value": "Enter zero or a valid positive limit."
+  },
+  "usageCaps.notice.workspace": {
+    "value": "Workspace usage cap reached"
+  },
+  "usageCaps.notice.agent": {
+    "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.resets": {
+    "value": "Resets {{when}}"
   }
 }

@@ -236,6 +236,13 @@ export const NOTIFICATION_KINDS = [
    */
   "usage_limit",
   /**
+   * A workspace or agent daily/monthly usage cap (USD or tokens) was reached (docs/adr/doug-0133-usage-caps.md):
+   * sent once per cap, UTC period and limit to admins/owners (`source.agentId` when agent-scoped), with
+   * `latest.reason`, `latest.statusTo` (`unattended` | `everything`), `latest.expiresAt`, `latest.percent`, and
+   * `latest.limitUsd` or `latest.limitTokens`.
+   */
+  "usage_cap",
+  /**
    * A company asked for DougBot on the installation's public page ("Quero o DougBot na minha empresa"): its owner,
    * waiting, one row per request (`source.companyRequestId`), the company's name in `source.label`, the person's in
    * `latest.title` and their name in `latest.text`. Never the rest of the form. Done once the team moves it on.
@@ -452,6 +459,8 @@ export interface NotificationLatest {
   percent?: number;
   /** `usage_limit` to who decides: the limit, what "Aumentar" raises it to, where it comes from, this month's requests. */
   limitUsd?: number;
+  /** `usage_cap`: the token limit reached (`limitUsd` holds the USD cap when monetary). */
+  limitTokens?: number;
   raiseToUsd?: number;
   limitFrom?: string;
   runs?: number;

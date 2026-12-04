@@ -44,6 +44,7 @@ import { fireRoutineEvent } from "../routines";
 import { enabledSkills } from "../skills";
 import { classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
 import { untrustedBlock } from "../untrusted";
+import { checkUsageCap } from "../usage-caps";
 import {
   accountToken,
   gatewayOrNull,
@@ -944,6 +945,7 @@ export type WhatsAppAgentOutcome =
   | "not_on"
   | "no_agent"
   | "limit"
+  | "usage_cap"
   | "failed"
   | "wait"
   | "interrupted"
@@ -1012,6 +1014,8 @@ export async function answerWhatsAppChat(
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
     return (await relayToMember(deps, account, chat, deps.relay, agent.id)) ? "relayed" : "stale";
   }
+  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now: now() });
+  if (cap.blocked) return "usage_cap";
   const day = new Date(now().getTime() - 24 * 3600_000);
   const [inChat, onNumber] = await Promise.all([
     sentSince(deps, eq(messages.chatId, chat.id), day),

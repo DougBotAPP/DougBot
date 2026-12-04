@@ -19,6 +19,7 @@ import {
   tellRoutineFinished,
 } from "./routine-state";
 import { type AgentRun, canceledBy, runErrorDetail } from "./runs";
+import { USAGE_CAP_ERROR } from "./usage-caps";
 
 const { routineRuns, routines, agentRuns, outbox } = schema;
 
@@ -385,7 +386,7 @@ export async function afterRoutineRunEnded(
     if (status === "reported" || status === "silent") {
       await db.update(routines).set({ failuresInRow: 0 }).where(eq(routines.id, ended.routineId));
       await resolveRoutineTrouble(deps, ended.orgId, ended.routineId).catch(() => {});
-    } else if (status === "failed") {
+    } else if (status === "failed" && ended.code !== USAGE_CAP_ERROR) {
       const [r] = await db
         .update(routines)
         .set({ failuresInRow: sql`${routines.failuresInRow} + 1` })
@@ -413,7 +414,7 @@ export async function afterRoutineRunEnded(
     // The run that finished its own routine and told nobody, however it ended (silent, failed, let go): its people
     // still hear that it stopped.
     if (ended.endedItsRoutine && status !== "reported") await tellRoutineFinished(deps, ended).catch(() => {});
-    await retireSpentOnce(db, ended.routineId);
+    if (ended.code !== USAGE_CAP_ERROR) await retireSpentOnce(db, ended.routineId);
     if (
       ["failed", "canceled", "superseded", "missed"].includes(ended.status) &&
       ended.event?.type === "email.received"

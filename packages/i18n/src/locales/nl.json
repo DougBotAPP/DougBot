@@ -7391,6 +7391,7 @@
         "model_unlisted": "OpenRouter biedt {{model}} niet meer aan. Kies een ander model in de instellingen van de agent.",
         "no_ai": "De agent had geen AI beschikbaar.",
         "person_limit": "Wie het vroeg, heeft de gebruikslimiet voor deze maand bereikt.",
+        "usage_cap": "Een gebruikslimiet is bereikt. Wachten op reset.",
         "org_paused": "De agents van de werkruimte zijn gepauzeerd.",
         "org_suspended": "De werkruimte is niet beschikbaar.",
         "org_deleting": "De werkruimte wordt verwijderd.",
@@ -10070,7 +10071,8 @@
         "duplicate": "Herhaling, genegeerd",
         "bad_signature": "Geweigerd: verkeerde handtekening",
         "too_large": "Geweigerd: groter dan 256 KB",
-        "rate_limited": "Geweigerd: te veel aanroepen per minuut"
+        "rate_limited": "Geweigerd: te veel aanroepen per minuut",
+        "usage_cap": "Geweigerd: gebruikslimiet bereikt"
       }
     },
     "setup": {
@@ -10715,6 +10717,7 @@
       "interrupted": "Onderbroken door een herstart van de server",
       "no_ai": "De agent had geen AI beschikbaar",
       "person_limit": "Niet uitgevoerd: wie hem maakte, heeft de gebruikslimiet voor deze maand bereikt",
+      "usage_cap": "Overgeslagen: gebruikslimiet bereikt",
       "org_paused": "Niet gedraaid: de agents van de werkruimte waren gepauzeerd",
       "org_suspended": "Niet gedraaid: de werkruimte was niet beschikbaar",
       "org_deleting": "Niet gedraaid: de werkruimte werd verwijderd",
@@ -20722,6 +20725,7 @@
       "work_computer_resumed": "Ik ben weer terug. ik pak op waar ik gebleven was.",
       "no_ai": "Ik kan nog niet antwoorden: ik heb geen AI gekoppeld.",
       "person_limit": "Wie het vroeg, heeft de gebruikslimiet voor deze maand bereikt.",
+      "usage_cap": "Gebruikslimiet bereikt.",
       "no_ai_signed_out": "Ik kan nog niet antwoorden: mijn AI is uitgelogd.",
       "no_ai_not_signed_in": "Ik kan nog niet antwoorden: {{brain}} is niet ingelogd op mijn computer.",
       "no_ai_computer_away": "Ik kan nu niet antwoorden: de computer van mijn abonnement is niet bereikbaar.",
@@ -26246,5 +26250,42 @@
     "components": "Gemeten onderdelen",
     "relative": "{{n}}× de referentie-Mac",
     "findings": "Wat je dag verandert"
+  },
+  "usageCaps": {
+    "title": "Gebruikslimieten",
+    "subtitle": "Dagelijkse en maandelijkse limieten in USD of tokens, gereset op UTC-dag of -maand",
+    "agentTitle": "Gebruikslimieten van agent",
+    "agentSubtitle": "Optionele dagelijkse en maandelijkse limieten voor deze agent",
+    "stopsLabel": "Wanneer een limiet is bereikt",
+    "stopsUnattended": "Autonoom werk",
+    "stopsEverything": "Alles",
+    "stopsUnattendedHelp": "Stopt geplande taken, webhooks, integraties en autonome overdrachten, nooit menselijke chatberichten",
+    "stopsEverythingHelp": "Blokkeert ook nieuwe chatbeurten en handmatige runs zodra een limiet is bereikt",
+    "dailyUsd": "Dagelijkse uitgavenlimiet (USD)",
+    "monthlyUsd": "Maandelijkse uitgavenlimiet (USD)",
+    "dailyTokens": "Dagelijkse tokenlimiet",
+    "monthlyTokens": "Maandelijkse tokenlimiet",
+    "placeholderNone": "Geen limiet",
+    "utcHint": "Telt nieuwe invoer- en uitvoertokens voor alle modellen. Laat leeg of vul nul in om te verwijderen",
+    "todaySummary": "Vandaag (UTC): {{tokens}}",
+    "monthSummary": "Deze maand (UTC): {{tokens}}",
+    "scopeWorkspace": "Werkruimtelimiet",
+    "scopeAgent": "Agentlimiet",
+    "periodDailyUsd": "USD per dag",
+    "periodMonthlyUsd": "USD per maand",
+    "periodDailyTokens": "Tokens per dag",
+    "periodMonthlyTokens": "Tokens per maand",
+    "resetsAt": "Reset {{when}}",
+    "nearLimit": "80% bereikt",
+    "atLimit": "Limiet bereikt",
+    "workspaceBlockedNote": "Een werkruimtelimiet is bereikt, autonoom werk is geblokkeerd tot {{when}}",
+    "agentsConfigured": "Agenten met limieten",
+    "saved": "Gebruikslimieten opgeslagen.",
+    "invalid": "Voer nul of een geldige positieve limiet in.",
+    "notice": {
+      "workspace": "Gebruikslimiet van werkruimte bereikt",
+      "agent": "{{name}} heeft zijn gebruikslimiet bereikt",
+      "resets": "Reset {{when}}"
+    }
   }
 }

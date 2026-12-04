@@ -23,6 +23,7 @@ import { isSayNow } from "./say-now";
 import { runStretchOf } from "./stretch";
 import { HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+import { parseUsageCapRunError } from "./usage-caps";
 
 /**
  * The continuation controller (ADR 0097): every turn of every run kind that reaches its final answer ends in exactly
@@ -941,7 +942,7 @@ export async function reportRunFailure(
   reason: string,
   cause?: { code?: string; plan?: string },
 ) {
-  if (run.background || UNREPORTED.has(reason)) return;
+  if (run.background || UNREPORTED.has(reason) || parseUsageCapRunError(reason)) return;
   try {
     const channel = await getChannelCached(deps.db, run.orgId, run.channelId);
     if (!channel) return;

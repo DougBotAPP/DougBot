@@ -233,6 +233,7 @@ import type {
   SearchKind,
   SectorName,
   SeriesScope,
+  SetUsageCapsInput,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -260,6 +261,7 @@ import type {
   ThreadPatch,
   ToolDecision,
   UnreadEvent,
+  UsageCapLimits,
   WebhookProvider,
   WebhookSetup,
   WifiPairing,
@@ -3998,6 +4000,24 @@ export const usePlanUsage = (orgId: string) => {
   return useQuery({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
 };
 
+/** Daily/monthly usage caps in USD or tokens for this workspace and its agents. */
+export const useUsageCaps = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.usageCaps(orgId), queryFn: () => api.orgs.usageCaps(orgId), enabled });
+};
+
+export const useSetUsageCaps = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SetUsageCapsInput) => api.orgs.setUsageCaps(orgId, input),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.usageCaps(orgId), data);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "usage-caps"] });
+    },
+  });
+};
+
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
 export const usePeopleUsage = (orgId: string, period: { since?: string; until?: string } = {}, enabled = true) => {
   const api = useApi();
@@ -4088,6 +4108,27 @@ export const useAgentPlanUsage = (orgId: string, agentId: string) => {
   return useQuery({
     queryKey: keys.agentPlanUsage(orgId, agentId),
     queryFn: () => api.agents.planUsage(orgId, agentId),
+  });
+};
+
+export const useAgentUsageCaps = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentUsageCaps(orgId, agentId),
+    queryFn: () => api.agents.usageCaps(orgId, agentId),
+    enabled,
+  });
+};
+
+export const useSetAgentUsageCaps = (orgId: string, agentId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (limits: UsageCapLimits) => api.agents.setUsageCaps(orgId, agentId, limits),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.agentUsageCaps(orgId, agentId), data);
+      void qc.invalidateQueries({ queryKey: keys.usageCaps(orgId) });
+    },
   });
 };
 

@@ -7339,6 +7339,7 @@
         "model_unlisted": "OpenRouter artık {{model}} sunmuyor. Ajanın ayarlarından başka bir model seçin.",
         "no_ai": "Ajanın kullanılabilir bir yapay zekâsı yoktu.",
         "person_limit": "İsteyen kişi bu ayki kullanım limitine ulaştı.",
+        "usage_cap": "Kullanım sınırı aşıldı. Sıfırlanması bekleniyor.",
         "org_paused": "Çalışma alanının ajanları duraklatıldı.",
         "org_suspended": "Çalışma alanı kullanılamıyor.",
         "org_deleting": "Çalışma alanı siliniyor.",
@@ -9981,7 +9982,8 @@
         "duplicate": "Tekrar, yok sayıldı",
         "bad_signature": "Reddedildi: yanlış imza",
         "too_large": "Reddedildi: 256 KB'tan büyük",
-        "rate_limited": "Reddedildi: dakikada çok fazla çağrı"
+        "rate_limited": "Reddedildi: dakikada çok fazla çağrı",
+        "usage_cap": "Reddedildi: kullanım sınırına ulaşıldı"
       }
     },
     "setup": {
@@ -10626,6 +10628,7 @@
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi",
       "no_ai": "Ajanın kullanılabilir bir yapay zekâsı yoktu",
       "person_limit": "Çalışmadı: oluşturan kişi bu ayki kullanım limitine ulaştı",
+      "usage_cap": "Atlandı: kullanım sınırına ulaşıldı",
       "org_paused": "Çalışmadı: çalışma alanının ajanları duraklatılmıştı",
       "org_suspended": "Çalışmadı: çalışma alanı kullanılamıyordu",
       "org_deleting": "Çalışmadı: çalışma alanı siliniyordu",
@@ -20576,6 +20579,7 @@
       "work_computer_resumed": "Geri döndüm. yarım kalan işe devam ediyorum.",
       "no_ai": "Henüz yanıt veremiyorum: bağlı bir yapay zekam yok.",
       "person_limit": "İsteyen kişi bu ayki kullanım limitine ulaştı.",
+      "usage_cap": "Kullanım sınırına ulaşıldı.",
       "no_ai_signed_out": "Henüz yanıt veremiyorum: yapay zekamın oturumu kapalı.",
       "no_ai_not_signed_in": "Henüz yanıt veremiyorum: bilgisayarımda {{brain}} oturumu açık değil.",
       "no_ai_computer_away": "Şu an yanıt veremiyorum: planımın bilgisayarına ulaşılamıyor.",
@@ -25990,5 +25994,42 @@
     "components": "Ölçülen parçalar",
     "relative": "Referans Mac'in {{n}} katı",
     "findings": "Gününüzü değiştirenler"
+  },
+  "usageCaps": {
+    "title": "Kullanım sınırları",
+    "subtitle": "UTC gününe veya ayına göre sıfırlanan USD veya token cinsinden günlük ve aylık sınırlar",
+    "agentTitle": "Ajan kullanım sınırları",
+    "agentSubtitle": "Bu ajan için isteğe bağlı günlük ve aylık sınırlar",
+    "stopsLabel": "Sınıra ulaşıldığında",
+    "stopsUnattended": "Otonom görevler",
+    "stopsEverything": "Her şey",
+    "stopsUnattendedHelp": "Zamanlanmış görevleri, webhook'ları, entegrasyonları ve otonom devirleri durdurur, insan sohbet mesajlarını asla engellemez",
+    "stopsEverythingHelp": "Herhangi bir sınıra ulaşıldığında yeni sohbet turlarını ve manuel çalıştırmaları da engeller",
+    "dailyUsd": "Günlük harcama sınırı (USD)",
+    "monthlyUsd": "Aylık harcama sınırı (USD)",
+    "dailyTokens": "Günlük token sınırı",
+    "monthlyTokens": "Aylık token sınırı",
+    "placeholderNone": "Sınır yok",
+    "utcHint": "Tüm modellerde yeni giriş ve çıkış token'larını sayar. Kaldırmak için boş bırakın veya sıfır girin",
+    "todaySummary": "Bugün (UTC): {{tokens}}",
+    "monthSummary": "Bu ay (UTC): {{tokens}}",
+    "scopeWorkspace": "Çalışma alanı sınırı",
+    "scopeAgent": "Ajan sınırı",
+    "periodDailyUsd": "Günlük USD",
+    "periodMonthlyUsd": "Aylık USD",
+    "periodDailyTokens": "Günlük token",
+    "periodMonthlyTokens": "Aylık token",
+    "resetsAt": "{{when}} sıfırlanır",
+    "nearLimit": "%80 ulaşıldı",
+    "atLimit": "Sınıra ulaşıldı",
+    "workspaceBlockedNote": "Bir çalışma alanı sınırına ulaşıldı, otonom görevler {{when}} tarihine kadar engellendi",
+    "agentsConfigured": "Sınırlı ajanlar",
+    "saved": "Kullanım sınırları kaydedildi.",
+    "invalid": "Sıfır veya geçerli pozitif bir sınır girin.",
+    "notice": {
+      "workspace": "Çalışma alanı kullanım sınırına ulaşıldı",
+      "agent": "{{name}} kullanım sınırına ulaştı",
+      "resets": "{{when}} sıfırlanır"
+    }
   }
 }

@@ -156,6 +156,7 @@ import { sayTeamHello } from "./team-templates";
 import { postTeamWeek, TEAM_DAY_JOB, TEAM_WEEK_JOB } from "./team-week";
 import { isAgentesCloud } from "./telemetry";
 import { assessThread } from "./thread-assess";
+import { notifyUsageCapReached, USAGE_CAP_JOB } from "./usage-caps";
 import { runVaultSync, VAULT_SYNC_JOB, type VaultDeps } from "./vault";
 import { makeLightCopy, REVIEW_LIGHT_JOB, type VideoReviewDeps } from "./video-reviews";
 import { transcribeVoiceClip, VOICE_JOB, type VoiceDeps } from "./voice";
@@ -1430,6 +1431,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         level: job.payload.level === "reached" ? "reached" : "warning",
         period: String(job.payload.period),
       });
+    },
+    [USAGE_CAP_JOB]: async (job) => {
+      await notifyUsageCapReached({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), job.payload);
     },
     // In-app notifications of a message: mentions, thread replies, DMs.
     "notifications.message": async (job) => {

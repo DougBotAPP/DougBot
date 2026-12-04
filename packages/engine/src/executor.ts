@@ -273,6 +273,7 @@ import {
   MissingCredentialError,
   NotFoundError,
   PersonLimitError,
+  UsageCapExceededError,
   ValidationError,
 } from "./errors";
 import {
@@ -497,6 +498,7 @@ import {
   type TurnFailureCause,
 } from "./turn-failure";
 import { neutralizeUntrusted } from "./untrusted";
+import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
   budgetUsedPercent,
   continuesPastPlan,
@@ -1321,6 +1323,7 @@ const STUCK_TEXT = "I got stuck and stopped before finishing.";
 const userFacing = (error: unknown): string | null => {
   if (error instanceof BrainFailure) return error.retryable ? null : error.code;
   if (error instanceof BudgetExceededError) return "budget_exceeded";
+  if (error instanceof UsageCapExceededError) return usageCapRunError({ resetsAt: error.resetsAt });
   // The message says what to do ("Add an API key…"); the UI shows it translated by its code (`runErrorDetail`).
   if (error instanceof MissingCredentialError) return error.message;
   if (error instanceof ValidationError || error instanceof NotFoundError) return error.message;
@@ -2156,6 +2159,15 @@ async function executeRunInner(
       (await billingHold(db, run.orgId)) !== null &&
       (await getMessage(db, run.orgId, run.triggerMessageId))?.authorType === "person";
     return kept ? failNoAi("plan_hold") : fail(refusal.message);
+  }
+
+  // Usage caps: checked ONLY before starting a brand-new run's first turn (never cuts a turn mid-flight or on resume).
+  if (run.turns === 0 && !backFromWait && !run.transcript) {
+    const authority = await runAuthority(db, run);
+    const personWaiting =
+      authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
+    const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
+    if (cap.blocked) return fail(usageCapRunError(cap.blocked));
   }
 
   const ctx: ToolContext = {
@@ -6874,6 +6886,7 @@ async function executeRunInner(
           .catch(() => {});
         // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
         if (error instanceof PersonLimitError) return failPersonLimit(error.personId);
+        if (error instanceof UsageCapExceededError) return fail(usageCapRunError({ resetsAt: error.resetsAt }));
         if (error instanceof BudgetExceededError) {
           return waitForUsage({ code: "budget", message: error.message, soon: error.byReservations });
         }

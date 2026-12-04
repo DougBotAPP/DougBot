@@ -22,6 +22,7 @@ import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { Loaded, PushedHeader } from "../shared/parts";
 import { AccountHead, PlanMeter, PlanModels, Swatch, UsageCard, UsageDays } from "./parts";
+import { AgentUsageCapsCard } from "./UsageCapsCard";
 
 /*
  * An agent's Uso, as the web's tab (ADR 0063): one sentence with the month by account, the month day by day colored
@@ -80,6 +81,7 @@ export function AgentUsageScreen({ agentId }: { agentId: string }) {
                     apiTone={apiTone}
                   />
                 ) : null}
+                <AgentUsageCapsCard agentId={agentId} />
               </View>
             </Loaded>
           ) : null}

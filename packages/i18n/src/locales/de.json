@@ -7357,6 +7357,7 @@
         "model_unlisted": "OpenRouter bietet {{model}} nicht mehr an. Wähle in den Einstellungen des Agenten ein anderes Modell.",
         "no_ai": "Der Agent hatte keine KI verfügbar.",
         "person_limit": "Die anfragende Person hat ihr Nutzungslimit für diesen Monat erreicht.",
+        "usage_cap": "Ein Nutzungslimit wurde erreicht. Warte auf Zurücksetzen.",
         "org_paused": "Die Agenten des Workspace sind pausiert.",
         "org_suspended": "Der Workspace ist nicht verfügbar.",
         "org_deleting": "Der Workspace wird gelöscht.",
@@ -10022,7 +10023,8 @@
         "duplicate": "Wiederholung, ignoriert",
         "bad_signature": "Abgelehnt: falsche Signatur",
         "too_large": "Abgelehnt: über 256 KB",
-        "rate_limited": "Abgelehnt: zu viele Aufrufe pro Minute"
+        "rate_limited": "Abgelehnt: zu viele Aufrufe pro Minute",
+        "usage_cap": "Abgelehnt: Nutzungslimit erreicht"
       }
     },
     "setup": {
@@ -10670,6 +10672,7 @@
       "interrupted": "Durch einen Serverneustart unterbrochen",
       "no_ai": "Der Agent hatte keine KI verfügbar",
       "person_limit": "Nicht gelaufen: Die erstellende Person hat ihr Nutzungslimit für diesen Monat erreicht",
+      "usage_cap": "Übersprungen: Nutzungslimit erreicht",
       "org_paused": "Nicht gelaufen: Die Agenten des Workspace waren pausiert",
       "org_suspended": "Nicht gelaufen: Der Workspace war nicht verfügbar",
       "org_deleting": "Nicht gelaufen: Der Workspace wurde gerade gelöscht",
@@ -20647,6 +20650,7 @@
       "work_computer_resumed": "Ich bin wieder da und mache dort weiter, wo ich aufgehört habe.",
       "no_ai": "Ich kann noch nicht antworten: Ich habe keine KI verbunden.",
       "person_limit": "Die anfragende Person hat ihr Nutzungslimit für diesen Monat erreicht.",
+      "usage_cap": "Nutzungslimit erreicht.",
       "no_ai_signed_out": "Ich kann noch nicht antworten: Meine KI ist abgemeldet.",
       "no_ai_not_signed_in": "Ich kann noch nicht antworten: {{brain}} ist auf meinem Computer nicht angemeldet.",
       "no_ai_computer_away": "Ich kann gerade nicht antworten: Der Computer, auf dem mein Abo angemeldet ist, ist nicht erreichbar.",
@@ -26062,5 +26066,42 @@
     "components": "Gemessene Komponenten",
     "relative": "{{n}}× der Referenz-Mac",
     "findings": "Was deinen Tag verändert"
+  },
+  "usageCaps": {
+    "title": "Nutzungslimits",
+    "subtitle": "Tägliche und monatliche Limits in USD oder Token, zurückgesetzt nach UTC-Tag oder -Monat",
+    "agentTitle": "Nutzungslimits des Agenten",
+    "agentSubtitle": "Optionale Tages- und Monatslimits für diesen Agenten",
+    "stopsLabel": "Wenn ein Limit erreicht ist",
+    "stopsUnattended": "Autonome Arbeit",
+    "stopsEverything": "Alles stoppen",
+    "stopsUnattendedHelp": "Stoppt geplante Aufgaben, Webhooks, Integrationen und autonome Übergaben, niemals menschliche Chat-Nachrichten",
+    "stopsEverythingHelp": "Blockiert außerdem neue Chat-Züge und manuelle Läufe, sobald ein Limit erreicht ist",
+    "dailyUsd": "Tägliches Ausgabenlimit (USD)",
+    "monthlyUsd": "Monatliches Ausgabenlimit (USD)",
+    "dailyTokens": "Tägliches Token-Limit",
+    "monthlyTokens": "Monatliches Token-Limit",
+    "placeholderNone": "Kein Limit",
+    "utcHint": "Zählt neue Eingabe- und Ausgabe-Token über alle Modelle. Leer lassen oder Null eingeben zum Entfernen",
+    "todaySummary": "Heute (UTC): {{tokens}}",
+    "monthSummary": "Dieser Monat (UTC): {{tokens}}",
+    "scopeWorkspace": "Workspace-Limit",
+    "scopeAgent": "Agenten-Limit",
+    "periodDailyUsd": "USD täglich",
+    "periodMonthlyUsd": "USD monatlich",
+    "periodDailyTokens": "Token täglich",
+    "periodMonthlyTokens": "Token monatlich",
+    "resetsAt": "Setzt zurück {{when}}",
+    "nearLimit": "80% erreicht",
+    "atLimit": "Limit erreicht",
+    "workspaceBlockedNote": "Ein Workspace-Limit ist erreicht, autonome Arbeit ist bis {{when}} blockiert",
+    "agentsConfigured": "Agenten mit Limits",
+    "saved": "Nutzungslimits gespeichert.",
+    "invalid": "Null oder ein gültiges positives Limit eingeben.",
+    "notice": {
+      "workspace": "Workspace-Nutzungslimit erreicht",
+      "agent": "{{name}} hat sein Nutzungslimit erreicht",
+      "resets": "Setzt zurück {{when}}"
+    }
   }
 }
