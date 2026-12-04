@@ -382,7 +382,16 @@ test("a computer brain that keeps doing real work between promises gets both con
     typeof s.data.nudged === "string" ? [s.data.nudged] : [],
   );
   expect(nudged).toEqual(["promise", "promise"]);
-  expect((await timeline(f)).at(-1)?.body).toBe("Tudo verde.");
+  // Its first line stays in the channel; what it says after goes in that line's thread (ADR 0261): the last is its end.
+  const said = (await f.db.select().from(schema.messages).orderBy(schema.messages.createdAt)).filter(
+    (m) => m.authorType === "agent",
+  );
+  expect(said.map((m) => m.body)).toEqual([
+    "Rodei os testes; vou corrigir o lint.",
+    "Corrigi o lint; vou rodar os testes de novo.",
+    "Tudo verde.",
+  ]);
+  expect(said.slice(1).every((m) => m.threadId === said[0]?.id)).toBe(true);
 });
 
 test("computer sessions: the conversation's session stays alive across big input and idle gaps; a routine run starts fresh", async () => {
