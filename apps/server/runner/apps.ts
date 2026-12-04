@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
@@ -19,6 +18,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import type { ControlAppUse } from "@dougbot/adapters/runner-control";
 import { RunnerError } from "./errors";
+import { spawn } from "./spawn";
 
 /**
  * The person's own apps, for agents (ADR 0258): the pinned `agent-desktop` CLI reads an app's accessibility tree
