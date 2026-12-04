@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBot heeft {{permission}} nodig",
+    "done": "Ik heb het toegestaan",
+    "later": "Niet nu",
+    "trayTitle": "Wacht op {{permission}}",
+    "why": {
+      "app_management": "Agents hebben dit nodig om apps op deze {{device}} te wijzigen.",
+      "screen": "Agents hebben dit nodig om schermafbeeldingen van deze {{device}} te maken.",
+      "accessibility": "Agents hebben dit nodig om in apps op deze {{device}} te klikken en te typen.",
+      "disk": "Agents hebben dit nodig om je bestanden te openen zonder dat macOS per map vraagt.",
+      "network": "Agents hebben dit nodig om telefoons en apparaten op je netwerk te bereiken.",
+      "camera": "Agents hebben dit nodig om de camera van deze {{device}} te gebruiken.",
+      "microphone": "Agents hebben dit nodig om de microfoon van deze {{device}} te gebruiken.",
+      "automation": "Agents hebben dit nodig om andere apps op deze {{device}} te besturen."
+    },
+    "by": "Gevraagd door {{agent}}",
+    "how": "Zo sta je het toe",
+    "steps": {
+      "settings": "Open Systeeminstellingen › Privacy en beveiliging › {{pane}}.",
+      "prefs": "Open Systeemvoorkeuren › Beveiliging en privacy › Privacy › {{pane}} en klik op het slotje om wijzigingen aan te brengen.",
+      "turnOn": "Zet DougBot aan.",
+      "turnOnAdd": "Zet DougBot aan. Niet in de lijst? Klik op + en kies DougBot in Apps.",
+      "automation": "Zet onder DougBot de app aan die de agent wil bedienen.",
+      "reopen": "Kies Stop en open opnieuw als macOS erom vraagt: DougBot opent hier weer en de agent gaat vanzelf verder.",
+      "back": "Kom hier terug en klik op Ik heb het toegestaan."
+    },
+    "panes": {
+      "screen": "Schermopname",
+      "screen15": "Scherm- en systeemaudio-opname",
+      "disk": "Volledige schijftoegang",
+      "accessibility": "Toegankelijkheid",
+      "automation": "Automatisering",
+      "app_management": "Appbeheer",
+      "network": "Lokaal netwerk",
+      "camera": "Camera",
+      "microphone": "Microfoon"
+    },
+    "onTitle": "{{permission}} staat aan",
+    "goesOn": "{{agent}} gaat verder waar het was.",
+    "goOn": "De agents die erop wachtten gaan verder waar ze waren.",
+    "ok": "Klaar"
+  },
   "device": {
     "mac": "Mac",
     "windows": "pc",
@@ -139,7 +181,13 @@
     "quitTitle": "DougBot afsluiten?",
     "quitBody": "Agents kunnen deze {{device}} niet gebruiken terwijl de app gesloten is. Wat al draait, wordt afgemaakt en stuurt het resultaat zodra je de app weer opent.",
     "quitHereBody": "DougBot stopt op deze {{device}}: niemand kan het gebruiken, hier, op je telefoon of die van je teamgenoten, tot je de app weer opent.",
-    "quitConfirm": "Afsluiten"
+    "quitConfirm": "Afsluiten",
+    "apps": {
+      "title": "{{agent}} gebruikt {{app}}",
+      "detail": "Je muis en toetsenbord blijven van jou",
+      "stop": "Stoppen",
+      "stopped": "{{agent}} gebruikt je apps niet meer"
+    }
   },
   "first": {
     "addTitle": "Een werkruimte toevoegen",
@@ -584,7 +632,23 @@
     "open": "Openen",
     "openApp": "DougBot openen",
     "someAgent": "Een agent",
-    "stop": "Stoppen"
+    "stop": "Stoppen",
+    "pin": "Open vastzetten",
+    "unpin": "Losmaken",
+    "collapse": "Inklappen",
+    "tasks": "Taken",
+    "all": "Alle",
+    "agents": "Agents",
+    "workspaces": "Werkruimten",
+    "commands": "Opdrachten",
+    "longest": "Langste",
+    "latest": "Nieuwste",
+    "running": "Actief",
+    "environment": "Omgeving",
+    "activity": "Activiteit",
+    "activeTime": "Actieve tijd",
+    "inProgress": "Bezig",
+    "online": "Verbonden"
   },
   "prefs": {
     "nav": {

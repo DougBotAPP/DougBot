@@ -986,6 +986,87 @@ export function portalRoutes(deps: AppDeps) {
     },
   );
 
+  // Take a post off the portal without deleting it, list taken-off posts, and bring one back.
+  const ArchivedItem = Item.extend({ archivedAt: z.string().nullable(), archivedBy: z.string().nullable() });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/portal/clients/{client}/archived",
+      tags,
+      security,
+      summary: "A client's posts taken off the portal, the latest first (members)",
+      request: { params: OrgParams.extend({ client: ClientId }) },
+      responses: { 200: json(z.object({ items: z.array(ArchivedItem) })), 502: unavailable, ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client } = c.req.valid("param");
+      await requirePermission(db, c.get("user").id, orgId, "read");
+      const portal = await portalFor(c);
+      if (!portal) return portalOff(c);
+      try {
+        return c.json({ items: portal.archivedItems ? await portal.archivedItems(client) : [] }, 200);
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/archive",
+      tags,
+      security,
+      summary: "Take a post off the portal without deleting it, undone by restore (assign_work)",
+      description:
+        "The client no longer sees it, nor is told of it. Its files, notes and card stay. A post already released for publication is refused.",
+      request: {
+        params: OrgParams.extend({ client: ClientId, itemId: ItemId }),
+        body: body(z.object({ reason: z.string().max(300).optional() })),
+      },
+      responses: { ...noContent, 502: unavailable, ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client, itemId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const portal = await portalFor(c);
+      if (!portal?.archiveItem) return portalOff(c);
+      try {
+        await portal.archiveItem(client, itemId, user.id, c.req.valid("json").reason);
+        return c.body(null, 204);
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}/restore",
+      tags,
+      security,
+      summary: "Bring back a post taken off the portal, as it was (assign_work)",
+      request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
+      responses: { ...noContent, 502: unavailable, ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client, itemId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const portal = await portalFor(c);
+      if (!portal?.restoreItem) return portalOff(c);
+      try {
+        await portal.restoreItem(client, itemId, user.id);
+        return c.body(null, 204);
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
   app.openapi(
     createRoute({
       method: "post",

@@ -261,10 +261,6 @@
   "approval": {
     "asksIn": "prosi o zatwierdzenie · #{{channel}}",
     "asksYou": "prosi o zatwierdzenie",
-    "expiresIn_one": "wygasa za {{count}} min",
-    "expiresIn_few": "wygasa za {{count}} min",
-    "expiresIn_many": "wygasa za {{count}} min",
-    "expiresIn_other": "wygasa za {{count}} min",
     "refuse": "Odrzuć",
     "approve": "Zatwierdź",
     "hold": "Przytrzymaj, aby zatwierdzić",
@@ -320,6 +316,13 @@
       "expired": "Wygasło bez odpowiedzi.",
       "canceled": "Agent anulował prośbę.",
       "scheduled": "Zatwierdzono. Akcja wykona się sama {{when}}."
+    },
+    "fromMailbox": "z {{from}}",
+    "details": {
+      "does": "Co zrobi {{name}}",
+      "exact": "Tylko ten raz i z tymi wartościami. Dokładne wywołanie: `{{call}}`",
+      "from": "Skąd pochodzi",
+      "asked": "Zgłoszono"
     }
   },
   "chats": {
@@ -2159,7 +2162,6 @@
       "forgotten": "Zapomniane"
     },
     "thinks": "Myśli za pomocą",
-    "asksApproval": "Prosi o twoje zatwierdzenie",
     "uses": {
       "title": "Czego może używać",
       "title_female": "Czego może używać",

@@ -11068,6 +11068,12 @@
   "deliveryProof.showAll": {
     "value": "Show all"
   },
+  "hiddenInstructions.line": {
+    "value": {
+      "one": "{{sites}} had hidden instructions for AI agents. They were ignored.",
+      "other": "{{sites}} had hidden instructions for AI agents. They were ignored."
+    }
+  },
   "agentActions.issue.created": {
     "value": "Created task <b>#{{number}}</b> · {{title}}"
   },
@@ -13771,7 +13777,7 @@
     "value": "Approve all"
   },
   "approval.all.refuse": {
-    "value": "Not now for all"
+    "value": "Refuse all"
   },
   "approval.all.partial": {
     "value": "You can decide {{mine}} of {{count}}: Approve all covers only those. The rest wait for {{who}}."
@@ -14119,7 +14125,7 @@
     "value": "Approve {{target}}"
   },
   "approval.titles.github.merge_pull_request": {
-    "value": "Merge PR #{{number}} in {{repo}}"
+    "value": "Merge PR #{{number}}"
   },
   "approval.titles.github.pull_request_review_write": {
     "value": "Review PR #{{number}} in {{repo}}"
@@ -15577,7 +15583,7 @@
     "value": "Undo"
   },
   "approvals.review.deadline": {
-    "value": "Time left"
+    "value": "Valid until"
   },
   "approvals.review.decides": {
     "value": "Who decides"
@@ -53494,10 +53500,10 @@
     "value": "Offline since {{time}}"
   },
   "agentComputer.ask.banner": {
-    "value": "{{name}} needs you: “{{ask}}” · {{time}}"
+    "value": "{{name}} needs you: “{{ask}}”"
   },
   "agentComputer.ask.bannerOther": {
-    "value": "{{name}} asked {{person}}: “{{ask}}” · {{time}}"
+    "value": "{{name}} asked {{person}}: “{{ask}}”"
   },
   "agentComputer.state.opening": {
     "value": "Opening {{name}}'s computer…"
@@ -57598,6 +57604,36 @@
   "portal.post.deleteTitle": "Delete this post?",
   "portal.post.deleteOf": "Delete the post {{title}}",
   "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+  "portal.post.archive": {
+    "value": "Take off the portal"
+  },
+  "portal.post.archiveOf": {
+    "value": "Take off the portal: {{title}}"
+  },
+  "portal.post.archiveTitle": {
+    "value": "Take this post off the portal?"
+  },
+  "portal.post.archiveText": {
+    "value": "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board."
+  },
+  "portal.post.archived": {
+    "value": "Post taken off the portal. Undo it under “Taken off the portal”."
+  },
+  "portal.post.archivedList": {
+    "value": "Taken off the portal ({{count}})"
+  },
+  "portal.post.restore": {
+    "value": "Undo"
+  },
+  "portal.post.restoreOf": {
+    "value": "Bring back to the portal: {{title}}"
+  },
+  "portal.post.restored": {
+    "value": "Post back at the portal."
+  },
+  "portal.post.archivedWhen": {
+    "value": "taken off"
+  },
   "portal.schedule.action": {
     "value": "Schedule post"
   },
@@ -63432,5 +63468,191 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
+  },
+  "toolNames.label.apps_list": {
+    "value": "See the open apps"
+  },
+  "toolNames.label.apps_read": {
+    "value": "Read an app"
+  },
+  "toolNames.label.apps_act": {
+    "value": "Use an app"
+  },
+  "devices.permission.title": {
+    "value": "Waiting for {{permission}} on {{computer}}"
+  },
+  "devices.permission.next": {
+    "value": "Allow it in the DougBot app there."
+  },
+  "devices.permission.askedBy": {
+    "value": "Asked by {{agent}} to run {{trigger}}"
+  },
+  "devices.permission.asked": {
+    "value": "Needed to run {{trigger}}"
+  },
+  "devices.permission.names.app_management": {
+    "value": "App Management"
+  },
+  "devices.permission.names.screen": {
+    "value": "Screen Recording"
+  },
+  "devices.permission.names.accessibility": {
+    "value": "Accessibility"
+  },
+  "devices.permission.names.disk": {
+    "value": "Full Disk Access"
+  },
+  "devices.permission.names.network": {
+    "value": "Local Network"
+  },
+  "devices.permission.names.camera": {
+    "value": "Camera"
+  },
+  "devices.permission.names.microphone": {
+    "value": "Microphone"
+  },
+  "devices.permission.names.automation": {
+    "value": "Automation"
+  },
+  "builtinTools.product_help.label": {
+    "value": "Read the help pages"
+  },
+  "builtinTools.product_help.description": {
+    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
+  },
+  "secret.accountShort": {
+    "value": "account {{username}}"
+  },
+  "vault.card.saveFor": {
+    "value": "Save to the Vault for {{agent}}"
+  },
+  "approval.change.description": {
+    "value": "New description"
+  },
+  "approval.change.comment": {
+    "value": "Comment"
+  },
+  "approval.change.message": {
+    "value": "Message"
+  },
+  "approval.change.text": {
+    "value": "Text"
+  },
+  "approval.warning.production": {
+    "value": "Goes to production"
+  },
+  "approval.warning.leaves": {
+    "value": "Leaves the company · can't be undone"
+  },
+  "approval.warning.leavesPersonal": {
+    "value": "Goes to someone else · can't be undone"
+  },
+  "approval.warning.noUndo": {
+    "value": "Can't be undone"
+  },
+  "approval.warning.revert": {
+    "value": "Can be undone with a revert"
+  },
+  "approval.warning.unsent": {
+    "value": "Stays in drafts: nothing is sent"
+  },
+  "approval.seeAll": {
+    "value": "See all"
+  },
+  "approval.seeRequest": {
+    "value": "See the whole request"
+  },
+  "approval.seeWholeText": {
+    "value": "See the whole text"
+  },
+  "approval.requestDetails": {
+    "value": "Request details"
+  },
+  "approval.validUntil": {
+    "value": "Valid until {{when}}"
+  },
+  "approval.asksYou": {
+    "value": "<b>{{name}}</b> asks for your approval"
+  },
+  "approval.asksAny": {
+    "value": "<b>{{name}}</b> asks for an approval"
+  },
+  "approval.openIn": {
+    "value": "Open in {{service}}"
+  },
+  "approval.from": {
+    "value": "from {{mailbox}}"
+  },
+  "approval.nextTime": {
+    "value": "Next time"
+  },
+  "approval.titles.github.pull.body": {
+    "value": "Update the description of PR #{{number}}"
+  },
+  "approval.titles.github.pull.title": {
+    "value": "Rename PR #{{number}}"
+  },
+  "approval.titles.github.pull.close": {
+    "value": "Close PR #{{number}}"
+  },
+  "approval.titles.github.pull.reopen": {
+    "value": "Reopen PR #{{number}}"
+  },
+  "approval.titles.github.pull.other": {
+    "value": "Change PR #{{number}}"
+  },
+  "approval.titles.github.issue.body": {
+    "value": "Update the description of issue #{{number}}"
+  },
+  "approval.titles.github.issue.title": {
+    "value": "Rename issue #{{number}}"
+  },
+  "approval.titles.github.issue.close": {
+    "value": "Close issue #{{number}}"
+  },
+  "approval.titles.github.issue.reopen": {
+    "value": "Reopen issue #{{number}}"
+  },
+  "approval.titles.github.issue.other": {
+    "value": "Change issue #{{number}}"
+  },
+  "approval.titles.github.comment": {
+    "value": "Comment on issue #{{number}}"
+  },
+  "approval.titles.github.createIssue": {
+    "value": "Create the issue “{{title}}”"
+  },
+  "approval.titles.github.createPull": {
+    "value": "Open the PR “{{title}}”"
+  },
+  "notifications.what.approvalDoing": {
+    "value": "<b>{{name}}</b> wants to {{doing}}"
+  },
+  "approvalsLevel.whenAsks": {
+    "value": "Ask before acting"
+  },
+  "approvalsLevel.always.when": {
+    "value": "Always"
+  },
+  "approvalsLevel.risky.when": {
+    "value": "Only when risky"
+  },
+  "approvalsLevel.never.when": {
+    "value": "Never"
+  },
+  "approvalsLevel.likeWorkspace": {
+    "value": "like the workspace"
+  },
+  "approvalsLevel.whenAsksLine": {
+    "value": "Ask before acting: {{level}}"
+  },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
+    }
+  },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
   }
 }

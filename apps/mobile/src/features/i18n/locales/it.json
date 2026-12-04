@@ -256,9 +256,6 @@
   "approval": {
     "asksIn": "chiede la tua approvazione · #{{channel}}",
     "asksYou": "chiede la tua approvazione",
-    "expiresIn_one": "scade tra {{count}} min",
-    "expiresIn_many": "scade tra {{count}} min",
-    "expiresIn_other": "scade tra {{count}} min",
     "refuse": "Rifiuta",
     "approve": "Approva",
     "hold": "Tieni premuto per approvare",
@@ -314,6 +311,13 @@
       "expired": "Scaduta senza risposta.",
       "canceled": "L'agente ha annullato la richiesta.",
       "scheduled": "Approvata. L'azione si avvia da sola {{when}}."
+    },
+    "fromMailbox": "da {{from}}",
+    "details": {
+      "does": "Cosa farà {{name}}",
+      "exact": "Solo questa volta e con questi valori. La chiamata esatta: `{{call}}`",
+      "from": "Da dove arriva",
+      "asked": "Richiesta"
     }
   },
   "chats": {
@@ -2048,7 +2052,6 @@
       "forgotten": "Dimenticato"
     },
     "thinks": "Pensa con",
-    "asksApproval": "Chiede la tua approvazione",
     "uses": {
       "title": "Cosa può usare",
       "title_female": "Cosa può usare",

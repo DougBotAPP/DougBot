@@ -566,12 +566,6 @@
   "approval.asksYou": {
     "value": "asks for your approval"
   },
-  "approval.expiresIn": {
-    "value": {
-      "one": "expires in {{count}} min",
-      "other": "expires in {{count}} min"
-    }
-  },
   "approval.refuse": {
     "value": "Decline"
   },
@@ -4788,9 +4782,6 @@
   },
   "intentAgents.thinks": {
     "value": "Thinks with"
-  },
-  "intentAgents.asksApproval": {
-    "value": "Asks your approval"
   },
   "intentAgents.uses.title": {
     "value": "What he can use",
@@ -10414,5 +10405,20 @@
   },
   "vidro.phone.person": {
     "value": "Them"
+  },
+  "approval.fromMailbox": {
+    "value": "from {{from}}"
+  },
+  "approval.details.does": {
+    "value": "What {{name}} will do"
+  },
+  "approval.details.exact": {
+    "value": "Only this once and with these values. The exact call: `{{call}}`"
+  },
+  "approval.details.from": {
+    "value": "Where it came from"
+  },
+  "approval.details.asked": {
+    "value": "Asked"
   }
 }

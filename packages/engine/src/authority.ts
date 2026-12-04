@@ -138,6 +138,9 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
       const runId = notice.refs?.runId;
       return { kind: "routine_report", backgroundRunId: typeof runId === "string" ? runId : null };
     }
+    if (notice?.kind === "team_incident" && m.meta.incidentRetry !== true) {
+      return { kind: "agent" };
+    }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
     // person, not who asked for the work.

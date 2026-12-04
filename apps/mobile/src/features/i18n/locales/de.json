@@ -251,8 +251,6 @@
   "approval": {
     "asksIn": "bittet um deine Freigabe · #{{channel}}",
     "asksYou": "bittet um deine Freigabe",
-    "expiresIn_one": "läuft in {{count}} Min. ab",
-    "expiresIn_other": "läuft in {{count}} Min. ab",
     "refuse": "Ablehnen",
     "approve": "Freigeben",
     "hold": "Zum Freigeben gedrückt halten",
@@ -308,6 +306,13 @@
       "expired": "Ohne Antwort abgelaufen.",
       "canceled": "Der Agent hat die Anfrage zurückgezogen.",
       "scheduled": "Freigegeben. Die Aktion läuft {{when}} von selbst."
+    },
+    "fromMailbox": "von {{from}}",
+    "details": {
+      "does": "Was {{name}} tun wird",
+      "exact": "Nur dieses Mal und mit diesen Werten. Der genaue Aufruf: `{{call}}`",
+      "from": "Woher es kommt",
+      "asked": "Angefragt"
     }
   },
   "chats": {
@@ -1949,7 +1954,6 @@
       "forgotten": "Vergessen"
     },
     "thinks": "Denkt mit",
-    "asksApproval": "Bittet um deine Freigabe",
     "uses": {
       "title": "Was er nutzen kann",
       "title_female": "Was sie nutzen kann",

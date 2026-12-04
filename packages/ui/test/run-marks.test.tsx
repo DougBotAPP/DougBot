@@ -8,7 +8,6 @@ import {
   BrowserMark,
   BrowserStrip,
   CriteriaPixels,
-  ExpiryFuse,
   MonthRuns,
   PageSilhouette,
   PlanStrip,
@@ -61,7 +60,7 @@ describe("an agent's work at a glance, without pixels", () => {
     expect(container.querySelector(".ac-run-lane__bot .ac-bot, .ac-run-lane__bot svg")).toBeTruthy();
   });
 
-  test("RunMark, RunKey, MonthRuns, browser marks, the page and the fuse: elements with their state", () => {
+  test("RunMark, RunKey, MonthRuns, browser marks, and the page: elements with their state", () => {
     const { container } = render(
       <div>
         <RunMark status="failed" />
@@ -77,7 +76,6 @@ describe("an agent's work at a glance, without pixels", () => {
         <BrowserStrip kinds={["open", "act", "failed"]} rows={7} />
         <BrowserMark kind="shot" />
         <PageSilhouette />
-        <ExpiryFuse left={0.25} />
       </div>,
     );
     expect(container.querySelector("canvas")).toBeNull();
@@ -94,7 +92,6 @@ describe("an agent's work at a glance, without pixels", () => {
     expect(browser.style.height).toBe("14px");
     expect([...browser.children].map((c) => c.getAttribute("data-kind"))).toEqual(["open", "act", "failed"]);
     expect(container.querySelectorAll(".ac-page-silhouette > i").length).toBeGreaterThan(0);
-    expect((container.querySelector(".ac-expiry-fuse") as HTMLElement).style.getPropertyValue("--left")).toBe("0.2500");
   });
 
   test("CriteriaPixels: a pill per criterion, done ones marked", () => {

@@ -23,6 +23,7 @@ import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
 import { pgSafeStringify } from "./format";
+import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import { insertMessage, type Message, messageView } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
@@ -92,7 +93,7 @@ export interface RunWhere {
 
 /** Where a run's events and cards go (`replyThreadOf`). */
 export function runWhere(
-  run: Pick<AgentRun, "id" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "id" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
 ): RunWhere {
   return { channelId: run.channelId, threadId: replyThreadOf(run), agentId: run.agentId, runId: run.id };
 }
@@ -159,6 +160,11 @@ export interface ToolSideEffects {
   pick?: string;
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
   goal?: RunGoal;
+  /**
+   * Sites whose pages hid instructions for AI agents (ADR 0117, addendum), for the line under the next reply
+   * (`meta.hiddenInstructions`): hosts only, at most `HIDDEN_HOSTS_MAX`.
+   */
+  hiddenInstructions?: string[];
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -309,13 +315,18 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   const off = data.toolOff as { machineId?: unknown; tool?: unknown } | undefined;
   if (off && typeof off.machineId === "string" && typeof off.tool === "string")
     t.toolOff = { machineId: off.machineId, tool: off.tool };
-  const said = data.saidNow as { text?: unknown; messageId?: unknown } | undefined;
+  const said = data.saidNow as { text?: unknown; messageId?: unknown; main?: unknown } | undefined;
   if (said && typeof said.text === "string" && typeof said.messageId === "string")
-    t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
+    t.saidNow = [
+      ...(t.saidNow ?? []),
+      { text: said.text, messageId: said.messageId, ...(said.main === true ? { main: true as const } : {}) },
+    ];
   const picked = data.pick as { artifactId?: unknown } | undefined;
   if (picked && typeof picked.artifactId === "string") t.pick = picked.artifactId;
   const goal = goalOf(data.goal);
   if (goal) t.goal = goal;
+  const hidden = hiddenHostsOf(data.hiddenInstructions);
+  if (hidden.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hidden);
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -341,6 +352,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.pick) t.pick = e.pick;
   if (e.goal) t.goal = e.goal;
+  if (e.hiddenInstructions?.length) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, e.hiddenInstructions);
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -361,7 +373,8 @@ const hasEffects = (e: ToolSideEffects) =>
       e.toolOff ||
       e.saidNow?.length ||
       e.pick ||
-      e.goal,
+      e.goal ||
+      e.hiddenInstructions?.length,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
@@ -692,6 +705,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       channelId: run.channelId,
       threadRootId: run.threadRootId,
       triggerMessageId: run.triggerMessageId,
+      replyInThread: run.replyInThread,
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
       loadedGroups: loadedGroupsOf(run.transcript),

@@ -257,8 +257,6 @@ export const featureKeysEn = {
   approval: {
     asksIn: "asks for your approval · #{{channel}}",
     asksYou: "asks for your approval",
-    expiresIn_one: "expires in {{count}} min",
-    expiresIn_other: "expires in {{count}} min",
     refuse: "Decline",
     approve: "Approve",
     hold: "Hold to approve",
@@ -281,6 +279,16 @@ export const featureKeysEn = {
       why: "Why",
       service: "Service",
       nextTime: "Next time",
+    },
+    /** Under an email's title on its card and its screen: the mailbox it goes from. */
+    fromMailbox: "from {{from}}",
+    /** "Request details", pushed from the request's screen: what it runs with and where it came from. */
+    details: {
+      does: "What {{name}} will do",
+      /** Under the values: the exact call, between backticks so it reads as code. */
+      exact: "Only this once and with these values. The exact call: `{{call}}`",
+      from: "Where it came from",
+      asked: "Asked",
     },
     whyPlaceholderF: "Why? Optional, but {{name}} learns from it",
     whyPlaceholderM: "Why? Optional, but {{name}} learns from it",
@@ -2039,8 +2047,6 @@ export const featureKeysEn = {
       forgotten: "Forgotten",
     },
     thinks: "Thinks with",
-    /** The kind line of the request card on the profile: the agent's name is right above it. */
-    asksApproval: "Asks your approval",
     uses: {
       title: "What he can use",
       title_female: "What she can use",

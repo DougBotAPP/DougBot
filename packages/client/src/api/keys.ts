@@ -26,6 +26,7 @@ export const keys = {
   invitation: (token: string) => ["invitation", token] as const,
   invitationState: (token: string) => ["invitation", token, "state"] as const,
   org: (orgId: string) => ["org", orgId] as const,
+  boot: (orgId: string) => ["org", orgId, "boot"] as const,
   members: (orgId: string) => ["org", orgId, "members"] as const,
   /** The workspace's roles (ADR 0085). */
   roles: (orgId: string) => ["org", orgId, "roles"] as const,
@@ -98,6 +99,7 @@ export const keys = {
   /** Whether the agent has a run going now (its newest running run, if any). */
   runningRuns: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "runs", "running"] as const,
   run: (orgId: string, runId: string) => ["org", orgId, "run", runId] as const,
+  runSkillDraft: (orgId: string, runId: string) => ["org", orgId, "run", runId, "skill-draft"] as const,
   /** The questions agents asked other agents from a conversation (drawn inside the replies that asked). */
   consultations: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "consultations"] as const,
   /** Under `consultations`: reloading the list reloads an open one too. */

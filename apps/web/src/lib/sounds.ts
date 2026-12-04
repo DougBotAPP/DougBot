@@ -37,6 +37,22 @@ let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();
 const lastPlayed = new Map<SoundName, number>();
+let unlocked = false;
+/** Suspend the AudioContext this long after the last sound ends so idle tabs release audio hardware (ADR 0228). */
+const RELEASE_MS = 1500;
+/** Drop queued sounds if context resume takes longer than this (late cue is worse than none). */
+const LATE_MS = 1000;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+let playingUntil = 0;
+
+function releaseLater(c: AudioContext) {
+  clearTimeout(releaseTimer);
+  const left = Math.max(0, playingUntil - c.currentTime) * 1000;
+  releaseTimer = setTimeout(() => {
+    releaseTimer = undefined;
+    if (c.state === "running") c.suspend().catch(() => {});
+  }, left + RELEASE_MS);
+}
 
 function audio(): AudioContext | null {
   if (ctx) return ctx;
@@ -64,14 +80,22 @@ function play(name: SoundName) {
   if (choice === "off") return;
   const c = audio();
   // Before the first click or key the browser keeps audio off: nothing plays (late is worse than none).
-  if (!c || !out || c.state !== "running") return;
+  if (!c || !out || !unlocked) return;
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
   lastPlayed.set(name, now);
-  const source = c.createBufferSource();
-  source.buffer = buffer(c, choice, name);
-  source.connect(out);
-  source.start();
+  const sound = buffer(c, choice, name);
+  const start = () => {
+    if (!out || c.state !== "running" || performance.now() - now > LATE_MS) return;
+    const source = c.createBufferSource();
+    source.buffer = sound;
+    source.connect(out);
+    source.start();
+    playingUntil = Math.max(playingUntil, c.currentTime + sound.duration);
+    releaseLater(c);
+  };
+  if (c.state === "running") start();
+  else c.resume().then(start, () => {});
 }
 
 /**
@@ -102,8 +126,11 @@ export function installSounds() {
     c.resume()
       .then(() => {
         if (c.state !== "running") return;
+        unlocked = true;
         window.removeEventListener("pointerdown", unlock, true);
         window.removeEventListener("keydown", unlock, true);
+        // Suspend right away after unlock until a real cue needs audio output.
+        releaseLater(c);
       })
       .catch(() => {});
   };

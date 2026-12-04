@@ -507,6 +507,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011): the apps show the Mídia page.",
             }),
+            localApps: z.boolean().openapi({
+              description:
+                "Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, docs/adr/doug-0133-mini-apps.md): the apps show Mini-apps and Save as app. Off by default.",
+            }),
             billingUrl: z.string().nullable().openapi({
               description:
                 "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
@@ -574,6 +578,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortal: Boolean(deps.adapters.approvalPortal),
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
+          localApps: config.LOCAL_APPS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),

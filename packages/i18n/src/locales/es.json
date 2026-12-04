@@ -4291,15 +4291,18 @@
     "lead": "Cuándo {{name}} pregunta a una persona antes de actuar.",
     "always": {
       "title": "Preguntar siempre",
-      "text": "Pregunta antes de cambiar cualquier cosa, aquí, en su computadora o en una app."
+      "text": "Pregunta antes de cambiar cualquier cosa, aquí, en su computadora o en una app.",
+      "when": "Siempre"
     },
     "risky": {
       "title": "Solo lo arriesgado",
-      "text": "Pregunta antes de borrar, enviar o pagar."
+      "text": "Pregunta antes de borrar, enviar o pagar.",
+      "when": "Solo si es arriesgado"
     },
     "never": {
       "title": "No preguntar nunca",
-      "text": "No pregunta nada, tampoco en merge, deploy, pagos y rutinas."
+      "text": "No pregunta nada, tampoco en merge, deploy, pagos y rutinas.",
+      "when": "Nunca"
     },
     "change": "Cambiar cuándo pregunta",
     "now": "{{name}} ahora: {{level}}.",
@@ -4312,7 +4315,10 @@
     "workspaceHelp": "Cada agente sigue esta elección hasta que alguien cambie la suya en la página del agente.",
     "ownAgents_one": "{{count}} agente tiene su propia elección y no cambia.",
     "ownAgents_many": "{{count}} agentes tienen su propia elección y no cambian.",
-    "ownAgents_other": "{{count}} agentes tienen su propia elección y no cambian."
+    "ownAgents_other": "{{count}} agentes tienen su propia elección y no cambian.",
+    "whenAsks": "Preguntar antes de actuar",
+    "likeWorkspace": "como el workspace",
+    "whenAsksLine": "Preguntar antes de actuar: {{level}}"
   },
   "agentTwins": {
     "title": "En tus otros workspaces",
@@ -4701,6 +4707,11 @@
     "group": "Lo que entregó",
     "screenshot": "Captura",
     "showAll": "Mostrar todo"
+  },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} tenía instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_many": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_other": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron."
   },
   "agentActions": {
     "issue": {
@@ -5278,7 +5289,8 @@
     "failed": "No se pudo entregar. ¿La computadora del agente está encendida?",
     "changed": "Esta solicitud cambió mientras respondías. No se envió nada. Envíala de nuevo.",
     "empty": "Escribe el valor.",
-    "tooLarge": "Demasiado grande (16 KB como máximo)."
+    "tooLarge": "Demasiado grande (16 KB como máximo).",
+    "accountShort": "cuenta {{username}}"
   },
   "agentSecrets": {
     "title": "Secretos",
@@ -5696,7 +5708,8 @@
       "codeBox": "Dígito {{n}} de {{total}}",
       "codeShort_one": "Escribe el {{count}} dígito.",
       "codeShort_other": "Escribe los {{count}} dígitos.",
-      "codeWhere": "Solo el navegador de {{agent}} lo escribe, en {{host}}."
+      "codeWhere": "Solo el navegador de {{agent}} lo escribe, en {{host}}.",
+      "saveFor": "Guardar en el Vault para {{agent}}"
     }
   },
   "question": {
@@ -5814,7 +5827,7 @@
     "askManyOther_other": "Necesito un OK para seguir con estas {{count}}:",
     "all": {
       "approve": "Aprobar todo",
-      "refuse": "Ahora no para todo",
+      "refuse": "Rechazar todo",
       "partial": "Puedes decidir {{mine}} de {{count}}: Aprobar todo cubre solo esas. El resto espera a {{who}}.",
       "partialAdmin": "un admin",
       "waitingCount_one": "{{count}} pendiente",
@@ -5914,7 +5927,6 @@
     "refusedByYou": "Rechazado por ti · {{when}}",
     "expiresIn": "Vence en {{time}}",
     "expired": "Vencida",
-    "expiresDetail": "vence en {{time}}",
     "ahead": {
       "line": "Aprueba una acción futura: se ejecuta sola {{when}}, sin volver a preguntar",
       "scheduled": "Programada para {{when}}",
@@ -5952,12 +5964,53 @@
         "other": "Aprobar {{target}}"
       },
       "github": {
-        "merge_pull_request": "Hacer merge del PR #{{number}} en {{repo}}",
+        "merge_pull_request": "Hacer merge del PR #{{number}}",
         "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
         "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
-        "delete_repository": "Eliminar el repositorio {{repo}}"
+        "delete_repository": "Eliminar el repositorio {{repo}}",
+        "pull": {
+          "body": "Actualizar la descripción del PR #{{number}}",
+          "title": "Renombrar el PR #{{number}}",
+          "close": "Cerrar el PR #{{number}}",
+          "reopen": "Reabrir el PR #{{number}}",
+          "other": "Cambiar el PR #{{number}}"
+        },
+        "issue": {
+          "body": "Actualizar la descripción de la issue #{{number}}",
+          "title": "Renombrar la issue #{{number}}",
+          "close": "Cerrar la issue #{{number}}",
+          "reopen": "Reabrir la issue #{{number}}",
+          "other": "Cambiar la issue #{{number}}"
+        },
+        "comment": "Comentar en la issue #{{number}}",
+        "createIssue": "Crear la issue “{{title}}”",
+        "createPull": "Abrir el PR “{{title}}”"
       }
-    }
+    },
+    "change": {
+      "description": "Nueva descripción",
+      "comment": "Comentario",
+      "message": "Mensaje",
+      "text": "Texto"
+    },
+    "warning": {
+      "production": "Va a producción",
+      "leaves": "Sale de la empresa · no se puede deshacer",
+      "leavesPersonal": "Va a otra persona · no se puede deshacer",
+      "noUndo": "No se puede deshacer",
+      "revert": "Se puede deshacer con un revert",
+      "unsent": "Queda en borradores: no se envía nada"
+    },
+    "seeAll": "Ver todo",
+    "seeRequest": "Ver la solicitud completa",
+    "seeWholeText": "Ver el texto completo",
+    "requestDetails": "Detalles de la solicitud",
+    "validUntil": "Válida hasta {{when}}",
+    "asksYou": "<b>{{name}}</b> pide tu aprobación",
+    "asksAny": "<b>{{name}}</b> pide una aprobación",
+    "openIn": "Abrir en {{service}}",
+    "from": "desde {{mailbox}}",
+    "nextTime": "La próxima vez"
   },
   "home": {
     "apps": {
@@ -6284,7 +6337,8 @@
       "usageLimitReached": "<b>{{name}}</b> llegó al límite de {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> llegó al límite de {{amount}} y pide más",
       "usageLimitRaised": "<b>{{name}}</b> subió tu límite de este mes",
-      "usageLimitRefused": "<b>{{name}}</b> rechazó tu pedido de más uso"
+      "usageLimitRefused": "<b>{{name}}</b> rechazó tu pedido de más uso",
+      "approvalDoing": "<b>{{name}}</b> quiere {{doing}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} pedido este mes",
@@ -6427,7 +6481,6 @@
     "summary_one": "{{count}} solicitud te espera",
     "summary_many": "{{count}} solicitudes te esperan",
     "summary_other": "{{count}} solicitudes te esperan",
-    "urgent": "la más urgente vence en {{time}}",
     "nothing": "Nada te espera ahora.",
     "search": "Buscar solicitudes",
     "filters": "Filtrar",
@@ -6451,8 +6504,6 @@
       "draft": "quiere guardar un borrador de correo",
       "other": "pide aprobación"
     },
-    "left": "{{time}} para decidir",
-    "leftUrgent": "vence en {{time}}",
     "trait": {
       "production": "Producción",
       "irreversible": "No se puede deshacer",
@@ -6575,7 +6626,7 @@
         "readsOnly": "Solo lee"
       },
       "undo": "Deshacer",
-      "deadline": "Tiempo restante",
+      "deadline": "Válida hasta",
       "decides": "Quién decide",
       "state": "Estado",
       "why": "Por qué {{name}} lo pide",
@@ -11849,6 +11900,9 @@
       "replies_one": "{{count}} respuesta",
       "replies_many": "{{count}} respuestas",
       "replies_other": "{{count}} respuestas",
+      "replying_one": "{{names}} está respondiendo en el hilo",
+      "replying_many": "{{names}} están respondiendo en el hilo",
+      "replying_other": "{{names}} están respondiendo en el hilo",
       "taskReplies_one": "Tarea #{{number}} · {{count}} respuesta",
       "taskReplies_many": "Tarea #{{number}} · {{count}} respuestas",
       "taskReplies_other": "Tarea #{{number}} · {{count}} respuestas",
@@ -12483,7 +12537,31 @@
     "agentTitle": "Habilidades",
     "agentSubtitle": "Lo que {{name}} puede abrir cuando lo necesita.",
     "agentEmpty": "{{name}} aún no tiene habilidades.",
-    "manage": "Gestionar habilidades"
+    "manage": "Gestionar habilidades",
+    "fromRun": {
+      "action": "Guardar como habilidad",
+      "title": "Guardar como habilidad",
+      "subtitle": "Convierte estos pasos en una habilidad reutilizable para tus agentes.",
+      "name": "Nombre de la habilidad",
+      "description": "Cuándo usarla",
+      "steps_one": "1 paso",
+      "steps_other": "{{count}} pasos",
+      "variables": "Variables (opcional)",
+      "addVariable": "Agregar variable",
+      "varNamePlaceholder": "Nombre (ej. cliente)",
+      "varExamplePlaceholder": "Ejemplo o valor por defecto",
+      "removeVariable": "Quitar variable",
+      "personalOnly": "Guardar solo para mí",
+      "personalNote": "Guardada en tus habilidades personales.",
+      "updating": "Ya guardada como {{name}}. Al guardar se actualiza.",
+      "save": "Guardar habilidad",
+      "saving": "Guardando…",
+      "saved": "Habilidad {{name}} guardada.",
+      "open": "Abrir",
+      "undo": "Deshacer",
+      "undone": "Habilidad eliminada.",
+      "empty": "Esta respuesta no tiene pasos reutilizables para guardar."
+    }
   },
   "edit": {
     "unsaved": "Cambios sin guardar",
@@ -16912,7 +16990,10 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "apps_list": "Ver las apps abiertas",
+      "apps_read": "Leer una app",
+      "apps_act": "Usar una app"
     }
   },
   "toolReview": {
@@ -18263,7 +18344,11 @@
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
       "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
       "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",
-      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md."
+      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md.",
+      "nameTaken": "Ya existe una habilidad llamada {{name}}. Elige otro nombre.",
+      "runNoSteps": "Esta respuesta no tiene pasos reutilizables para guardar como habilidad.",
+      "duplicateInput": "Dos variables tienen el mismo nombre ({{name}}).",
+      "stepRequired": "Otro paso seleccionado depende de este paso."
     },
     "agentGroup": {
       "notFound": "Este departamento ya no existe.",
@@ -18575,6 +18660,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Esperando {{permission}} en {{computer}}",
+      "next": "Permítelo en la app DougBot de ese equipo.",
+      "askedBy": "Lo pidió {{agent}} para ejecutar {{trigger}}",
+      "asked": "Hace falta para ejecutar {{trigger}}",
+      "names": {
+        "app_management": "Gestión de apps",
+        "screen": "Grabación de pantalla",
+        "accessibility": "Accesibilidad",
+        "disk": "Acceso total al disco",
+        "network": "Red local",
+        "camera": "Cámara",
+        "microphone": "Micrófono",
+        "automation": "Automatización"
+      }
+    },
     "leadCloud": "Donde trabajan tus agentes: la computadora del espacio de trabajo y los dispositivos que conectan las personas.",
     "lead": "Donde trabajan tus agentes: las computadoras y los teléfonos que conectan las personas.",
     "connect": "Conectar un dispositivo",
@@ -20665,7 +20766,8 @@
       "talk": "Hablar con {{name}}",
       "missing": "Esta conversación ya no está aquí.",
       "helping": "ayudando a {{name}}",
-      "see": "Ver conversación"
+      "see": "Ver conversación",
+      "relay": "Respuesta de {{name}}: {{excerpt}}. Ver la conversación"
     },
     "unshown": "Este mensaje no se pudo mostrar",
     "unshownPart": "Parte de este mensaje no se pudo mostrar",
@@ -21258,6 +21360,10 @@
       "label": "Abrir elemento",
       "description": "Abre un recuerdo o mensaje completo."
     },
+    "product_help": {
+      "label": "Leer las páginas de ayuda",
+      "description": "Consulta cómo funciona DougBot en sus páginas de ayuda, para responder preguntas sobre la app."
+    },
     "remember": {
       "label": "Recordar",
       "description": "Guarda lo que aprendió: una corrección, una preferencia, un dato."
@@ -21767,7 +21873,6 @@
     },
     "card": {
       "group": "Pedido de ayuda de {{name}} en el navegador",
-      "left": "Quedan {{time}}",
       "where": "En el navegador de {{name}}",
       "open": "Abrir",
       "openHint": "Abre la página de {{name}} en vivo. Quien la abra primero hace lo que se pidió y presiona Listo.",
@@ -22566,8 +22671,8 @@
       "offline": "Desconectada desde {{time}}"
     },
     "ask": {
-      "banner": "{{name}} te necesita: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} le preguntó a {{person}}: “{{ask}}” · {{time}}"
+      "banner": "{{name}} te necesita: “{{ask}}”",
+      "bannerOther": "{{name}} le preguntó a {{person}}: “{{ask}}”"
     },
     "state": {
       "opening": "Abriendo la computadora de {{name}}…",
@@ -24355,7 +24460,17 @@
       "deleted": "Publicación eliminada.",
       "deleteTitle": "¿Eliminar esta publicación?",
       "deleteOf": "Eliminar la publicación {{title}}",
-      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive."
+      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive.",
+      "archive": "Quitar del portal",
+      "archiveOf": "Quitar del portal: {{title}}",
+      "archiveTitle": "¿Quitar esta publicación del portal?",
+      "archiveText": "“{{title}}” sale de la página del cliente y del tablero, y el cliente ya no recibe avisos sobre ella. No se borra nada y puedes deshacerlo en “Quitadas del portal”, debajo del tablero.",
+      "archived": "Publicación quitada del portal. Puedes deshacerlo en “Quitadas del portal”.",
+      "archivedList": "Quitadas del portal ({{count}})",
+      "restore": "Deshacer",
+      "restoreOf": "Volver a poner en el portal: {{title}}",
+      "restored": "Publicación de vuelta en el portal.",
+      "archivedWhen": "quitada el"
     },
     "schedule": {
       "action": "Programar publicación",

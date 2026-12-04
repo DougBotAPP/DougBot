@@ -46,6 +46,7 @@ import { provenReadOnly } from "../databases/guard";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
+import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { PAYMENT_REFUSED, paymentStepOf, takePurchasePermit } from "../purchases";
@@ -218,6 +219,7 @@ const ASKING_TOOLS = new Set([
   "send_feedback",
   "contact_support",
   ADMIN_TOOL,
+  "meeting_join",
 ]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   tool.connectionId ? tool.name === "request_branch_push" && serverGitTool(tool) : ASKING_TOOLS.has(tool.name);
@@ -356,9 +358,22 @@ const ownTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) 
  * early. The result is already capped (`MAX_RESULT_CHARS`), so the envelope doesn't cut it again.
  */
 export const wrapExternal = (source: string, text: string) => untrustedBlock(source, text, MAX_RESULT_CHARS + 100);
-/** What run steps and approvals keep: the text people see, without the model's envelope. */
-const shown = (text: string) =>
-  cutText(text.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
+/**
+ * A result whose pages hid instructions for agents (ADR 0117, addendum) says so to the model, after the envelope: the
+ * server's own words, never the page's.
+ */
+const withHiddenCue = (output: ToolOutput): ToolOutput =>
+  hiddenHostsOf(output.data?.hiddenInstructions).length > 0
+    ? { ...output, content: `${output.content}\n${HIDDEN_INSTRUCTIONS_CUE}` }
+    : output;
+
+/** What run steps and approvals keep: the text people see, without the model's envelope or the server's note to it. */
+const shown = (text: string) => {
+  // Only the one at the end is the server's: a page may write the same words.
+  const cue = `\n${HIDDEN_INSTRUCTIONS_CUE}`;
+  const own = text.endsWith(cue) ? text.slice(0, -cue.length) : text;
+  return cutText(own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
+};
 
 /**
  * An approved action already claimed (it runs at most once): what it returned, or, with nothing recorded
@@ -772,7 +787,7 @@ export function createToolGateway(deps: {
         ...output,
         content: text.length > MAX_RESULT_CHARS ? `${cutText(text, MAX_RESULT_CHARS)}\n[truncated]` : text,
       };
-      return tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content) } : capped;
+      return withHiddenCue(tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content) } : capped);
     } catch (error) {
       const message = pgSafeText(error instanceof Error ? error.message : String(error));
       // Our own reading of a failed connector call opens the message; only the rest is the server's.

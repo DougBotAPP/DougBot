@@ -4,14 +4,25 @@ import { isIdHandle } from "@dougbot/ui/names";
 import { createAgent, freeHandle, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "../agents";
 import { editsAgent, isPlaybook, seesAgentDetails } from "../audience";
 import { recordAudit } from "../audit";
-import { insertContextItem, looksLikeSecret } from "../context/items";
+import { caches } from "../cache";
+import { type ContextItem, insertContextItem, looksLikeSecret } from "../context/items";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { can, requirePermission } from "../organizations";
 import { personLocale } from "../requester";
 import { isRightHand } from "../right-hand";
 import { SKILL_NAME, type SkillDeps, type SkillDetail, saveSkill, skillDetail, skillsOf } from "../skills";
-import { catalogForLocale } from "./catalog";
+import { type CatalogLocale, catalogForLocale } from "./catalog";
+import { marketplaceOriginForAgents, marketplaceOriginForSkills } from "./origin";
+import {
+  botReleaseHash,
+  botReleaseValues,
+  CURATED_ITEM_VERSION,
+  normalizeBundledSkills,
+  normalizeWrittenKnowledge,
+  pair,
+  skillReleaseHash,
+} from "./parts";
 import {
   type ImportMarketplaceBotInput,
   type ImportMarketplaceBotResult,
@@ -44,8 +55,8 @@ import {
 const { agents, agentSkills, contextItems, marketplaceInstalls, marketplaceListings, organizations, skills, users } =
   schema;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ALLOWED_KNOWLEDGE_KINDS = new Set<MarketplaceKnowledgeItem["kind"]>([
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const ALLOWED_KNOWLEDGE_KINDS = new Set<MarketplaceKnowledgeItem["kind"]>([
   "rule",
   "lesson",
   "fact",
@@ -77,12 +88,12 @@ function slugify(value: string, fallback: string): string {
   return clean || fallback;
 }
 
-function normalizeCategory(raw?: string | null): MarketplaceCategory {
+export function normalizeCategory(raw?: string | null): MarketplaceCategory {
   const clean = raw?.trim().toLowerCase() ?? "";
   return CATEGORY_SET.has(clean) ? (clean as MarketplaceCategory) : "productivity";
 }
 
-function normalizeTags(raw?: string[]): string[] {
+export function normalizeTags(raw?: string[]): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
@@ -112,15 +123,19 @@ function parseListingId(itemId: string): string | null {
   return UUID_RE.test(raw) ? raw : null;
 }
 
-function isBotPayload(payload: MarketplaceBotPayload | MarketplaceSkillPayload): payload is MarketplaceBotPayload {
+export function isBotPayload(
+  payload: MarketplaceBotPayload | MarketplaceSkillPayload,
+): payload is MarketplaceBotPayload {
   return "handle" in payload && "instructions" in payload;
 }
 
-function isSkillPayload(payload: MarketplaceBotPayload | MarketplaceSkillPayload): payload is MarketplaceSkillPayload {
+export function isSkillPayload(
+  payload: MarketplaceBotPayload | MarketplaceSkillPayload,
+): payload is MarketplaceSkillPayload {
   return "slug" in payload && "body" in payload && !("handle" in payload);
 }
 
-async function defaultAuthorName(db: Database, actorId: string, orgId: string): Promise<string> {
+export async function defaultAuthorName(db: Database, actorId: string, orgId: string): Promise<string> {
   const [[org], [user]] = await Promise.all([
     db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)),
     db.select({ name: users.name }).from(users).where(eq(users.id, actorId)),
@@ -148,7 +163,7 @@ function matchesSearch(fields: readonly string[], query: string): boolean {
   return needle.split(/\s+/).every((part) => haystack.includes(part));
 }
 
-function listingSummary(row: typeof marketplaceListings.$inferSelect): MarketplaceListingSummary {
+export function listingSummary(row: typeof marketplaceListings.$inferSelect): MarketplaceListingSummary {
   return {
     id: row.id,
     itemId: listingItemId(row.id),
@@ -161,6 +176,7 @@ function listingSummary(row: typeof marketplaceListings.$inferSelect): Marketpla
     tags: row.tags,
     visibility: row.visibility,
     authorName: row.authorName,
+    version: row.version,
     installCount: row.installCount,
     createdAt: row.createdAt.toISOString(),
   };
@@ -313,9 +329,21 @@ export async function listMarketplaceCatalog(
 
   const canManage = can(membership, "manage_agents");
 
+  const visibleAgentsForOrigin = activeAgents.filter((a) => visibleAgentIds.has(a.id) && a.marketplaceSource !== null);
+  const stampedSkillsForOrigin = activeSkills.filter((s) => s.marketplaceSource !== null);
+  const [botOrigins, skillOrigins] = await Promise.all([
+    marketplaceOriginForAgents(db, orgId, visibleAgentsForOrigin),
+    marketplaceOriginForSkills(db, orgId, stampedSkillsForOrigin),
+  ]);
+  const activeAgentById = new Map(activeAgents.map((a) => [a.id, a]));
+
   const allBots: MarketplaceBotView[] = [];
   for (const bot of curated.bots) {
-    const installedAgentId = installedBotAgent.get(bot.id) ?? null;
+    const installedAgentId =
+      installedBotAgent.get(bot.id) ??
+      visibleAgentsForOrigin.find((a) => a.marketplaceSource?.itemKey === bot.id)?.id ??
+      null;
+    const origin = installedAgentId ? botOrigins.get(installedAgentId) : undefined;
     allBots.push({
       id: bot.id,
       slug: bot.slug,
@@ -333,8 +361,12 @@ export async function listMarketplaceCatalog(
       authorName: bot.authorName,
       source: "builtin",
       visibility: "curated",
+      version: CURATED_ITEM_VERSION,
       installed: installedAgentId !== null,
       installedAgentId,
+      installedVersion: origin?.installedVersion ?? null,
+      updateAvailable: origin?.status === "update_available",
+      canPublishVersion: false,
       installCount: installCounts.get(bot.id) ?? 0,
       canDelete: false,
       createdAt: null,
@@ -344,7 +376,13 @@ export async function listMarketplaceCatalog(
   for (const listing of listings) {
     if (listing.kind !== "bot" || !isBotPayload(listing.payload)) continue;
     const itemId = listingItemId(listing.id);
-    const installedAgentId = installedBotAgent.get(itemId) ?? null;
+    const installedAgentId =
+      installedBotAgent.get(itemId) ??
+      visibleAgentsForOrigin.find((a) => a.marketplaceSource?.itemKey === itemId)?.id ??
+      null;
+    const origin = installedAgentId ? botOrigins.get(installedAgentId) : undefined;
+    const ownOrg = listing.orgId === orgId;
+    const isManagerOrAuthor = ownOrg && (canManage || listing.createdByUserId === actorId);
     allBots.push({
       id: itemId,
       slug: listing.slug,
@@ -362,10 +400,16 @@ export async function listMarketplaceCatalog(
       authorName: listing.authorName,
       source: "listing",
       visibility: listing.visibility,
+      version: listing.version,
       installed: installedAgentId !== null,
       installedAgentId,
+      installedVersion: origin?.installedVersion ?? null,
+      updateAvailable: origin?.status === "update_available",
+      canPublishVersion:
+        isManagerOrAuthor && Boolean(listing.sourceAgentId && activeAgentById.has(listing.sourceAgentId)),
+      ...(ownOrg ? { sourceAgentId: listing.sourceAgentId } : {}),
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
-      canDelete: listing.orgId === orgId && (canManage || listing.createdByUserId === actorId),
+      canDelete: isManagerOrAuthor,
       createdAt: listing.createdAt.toISOString(),
     });
   }
@@ -388,6 +432,8 @@ export async function listMarketplaceCatalog(
   for (const skill of curated.skills) {
     const matched = skillBySlug.get(skill.slug);
     const installedSkillId = matched?.id ?? installedSkillByItem.get(skill.id) ?? null;
+    const origin =
+      matched && matched.marketplaceSource?.itemKey === skill.id ? skillOrigins.get(matched.id) : undefined;
     allSkills.push({
       id: skill.id,
       slug: skill.slug,
@@ -400,8 +446,12 @@ export async function listMarketplaceCatalog(
       authorName: skill.authorName,
       source: "builtin",
       visibility: "curated",
+      version: CURATED_ITEM_VERSION,
       installed: installedSkillId !== null,
       installedSkillId,
+      installedVersion: origin?.installedVersion ?? null,
+      updateAvailable: origin?.status === "update_available",
+      canPublishVersion: false,
       assignedAgentIds: [...(agentsBySkillSlug.get(skill.slug) ?? [])],
       installCount: installCounts.get(skill.id) ?? 0,
       usedByBots: botsUsingSlug.get(skill.slug) ?? [],
@@ -416,6 +466,9 @@ export async function listMarketplaceCatalog(
     const slug = listing.payload.slug;
     const matched = skillBySlug.get(slug);
     const installedSkillId = matched?.id ?? installedSkillByItem.get(itemId) ?? null;
+    const origin = matched && matched.marketplaceSource?.itemKey === itemId ? skillOrigins.get(matched.id) : undefined;
+    const ownOrg = listing.orgId === orgId;
+    const isManagerOrAuthor = ownOrg && (canManage || listing.createdByUserId === actorId);
     allSkills.push({
       id: itemId,
       slug,
@@ -428,12 +481,17 @@ export async function listMarketplaceCatalog(
       authorName: listing.authorName,
       source: "listing",
       visibility: listing.visibility,
+      version: listing.version,
       installed: installedSkillId !== null,
       installedSkillId,
+      installedVersion: origin?.installedVersion ?? null,
+      updateAvailable: origin?.status === "update_available",
+      canPublishVersion: isManagerOrAuthor && Boolean(listing.sourceSkillId && skillById.has(listing.sourceSkillId)),
+      ...(ownOrg ? { sourceSkillId: listing.sourceSkillId } : {}),
       assignedAgentIds: [...(agentsBySkillSlug.get(slug) ?? [])],
       installCount: Math.max(listing.installCount, installCounts.get(itemId) ?? 0),
       usedByBots: botsUsingSlug.get(slug) ?? [],
-      canDelete: listing.orgId === orgId && (canManage || listing.createdByUserId === actorId),
+      canDelete: isManagerOrAuthor,
       createdAt: listing.createdAt.toISOString(),
     });
   }
@@ -492,6 +550,12 @@ interface ResolvedBot {
   itemId: string;
   listingId: string | null;
   source: "builtin" | "listing";
+  sourceName: string;
+  authorName: string;
+  visibility: "curated" | "org" | "public";
+  version: number;
+  releaseHash: string;
+  locale?: CatalogLocale;
   name: string;
   handle: string;
   role: string;
@@ -517,6 +581,12 @@ async function resolveMarketplaceBot(
       itemId: bot.id,
       listingId: null,
       source: "builtin",
+      sourceName: bot.name,
+      authorName: bot.authorName,
+      visibility: "curated",
+      version: CURATED_ITEM_VERSION,
+      releaseHash: botReleaseHash(bot),
+      locale: catalog.locale,
       name: bot.name,
       handle: bot.handle,
       role: bot.role,
@@ -543,6 +613,19 @@ async function resolveMarketplaceBot(
     itemId: listingItemId(listing.id),
     listingId: listing.id,
     source: "listing",
+    sourceName: listing.name,
+    authorName: listing.authorName,
+    visibility: listing.visibility,
+    version: listing.version,
+    releaseHash:
+      listing.releaseHash ||
+      botReleaseHash({
+        name: listing.name,
+        role: listing.payload.role,
+        instructions: listing.payload.instructions,
+        skills: listing.payload.skills,
+        knowledge: listing.payload.knowledge,
+      }),
     name: listing.name,
     handle: listing.payload.handle,
     role: listing.payload.role,
@@ -556,6 +639,13 @@ async function resolveMarketplaceBot(
 interface ResolvedSkill {
   itemId: string;
   listingId: string | null;
+  source: "builtin" | "listing";
+  sourceName: string;
+  authorName: string;
+  visibility: "curated" | "org" | "public";
+  version: number;
+  releaseHash: string;
+  locale?: CatalogLocale;
   slug: string;
   name: string;
   description: string;
@@ -578,6 +668,13 @@ async function resolveMarketplaceSkill(
     return {
       itemId: skill.id,
       listingId: null,
+      source: "builtin",
+      sourceName: skill.name,
+      authorName: skill.authorName,
+      visibility: "curated",
+      version: CURATED_ITEM_VERSION,
+      releaseHash: skillReleaseHash(skill),
+      locale: catalog.locale,
       slug: skill.slug,
       name: skill.name,
       description: skill.description,
@@ -600,6 +697,18 @@ async function resolveMarketplaceSkill(
   return {
     itemId: listingItemId(listing.id),
     listingId: listing.id,
+    source: "listing",
+    sourceName: listing.name,
+    authorName: listing.authorName,
+    visibility: listing.visibility,
+    version: listing.version,
+    releaseHash:
+      listing.releaseHash ||
+      skillReleaseHash({
+        slug: listing.payload.slug,
+        description: listing.payload.description,
+        body: listing.payload.body,
+      }),
     slug: listing.payload.slug,
     name: listing.name,
     description: listing.payload.description,
@@ -658,6 +767,11 @@ export async function importMarketplaceBot(
   const skillDeps: SkillDeps = { db, blobs: deps.blobs, pubsub: deps.pubsub };
   const canManage = can(membership, "manage_agents");
   const attachedSkills: SkillDetail[] = [];
+  const autoUpdate = input.autoUpdate !== false;
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
+  const bundledStamps: Record<string, schema.MarketplaceBundledSkillStamp> = {};
+  const attachedReleasedPayload: MarketplaceBundledSkill[] = [];
 
   if (input.includeSkills !== false && bot.skills.length > 0) {
     for (const bundled of bot.skills) {
@@ -668,8 +782,12 @@ export async function importMarketplaceBot(
         .where(and(eq(skills.orgId, orgId), eq(skills.slug, bundled.slug), skillsOf(null), isNull(skills.deletedAt)));
 
       let detail: SkillDetail;
+      let existingStamp: schema.SkillMarketplaceStamp | null = null;
+      let createdSkillHere = false;
+
       if (teamRow) {
         detail = await skillDetail(db, teamRow);
+        existingStamp = teamRow.marketplaceSource;
       } else if (canManage) {
         detail = await saveSkill(skillDeps, actorId, orgId, {
           name: bundled.slug,
@@ -679,6 +797,7 @@ export async function importMarketplaceBot(
           source: "manual",
           resetDeletedAssignments: true,
         });
+        createdSkillHere = true;
       } else {
         const [personalRow] = await db
           .select()
@@ -686,19 +805,67 @@ export async function importMarketplaceBot(
           .where(
             and(eq(skills.orgId, orgId), eq(skills.slug, bundled.slug), skillsOf(actorId), isNull(skills.deletedAt)),
           );
-        detail = personalRow
-          ? await skillDetail(db, personalRow)
-          : await saveSkill(skillDeps, actorId, orgId, {
-              name: bundled.slug,
-              description: bundled.description,
-              body: bundled.body,
-              metadata: { ...(bundled.metadata ?? {}), marketplaceBot: bot.itemId },
-              source: "manual",
-              owner: actorId,
-              autoEnablePersonal: false,
-              resetDeletedAssignments: true,
-            });
+        if (personalRow) {
+          detail = await skillDetail(db, personalRow);
+          existingStamp = personalRow.marketplaceSource;
+        } else {
+          detail = await saveSkill(skillDeps, actorId, orgId, {
+            name: bundled.slug,
+            description: bundled.description,
+            body: bundled.body,
+            metadata: { ...(bundled.metadata ?? {}), marketplaceBot: bot.itemId },
+            source: "manual",
+            owner: actorId,
+            autoEnablePersonal: false,
+            resetDeletedAssignments: true,
+          });
+          createdSkillHere = true;
+        }
       }
+
+      if (createdSkillHere) {
+        const skillStamp: schema.SkillMarketplaceStamp = {
+          stampVersion: 1,
+          itemKey: bot.itemId,
+          listingId: bot.listingId,
+          sourceKind: "bot_bundle",
+          bundledSlug: bundled.slug,
+          source: bot.source,
+          sourceName: bot.sourceName,
+          authorName: bot.authorName,
+          visibility: bot.visibility,
+          version: bot.version,
+          releaseHash: skillReleaseHash(bundled),
+          ...(bot.locale ? { locale: bot.locale } : {}),
+          autoUpdate,
+          parts: {
+            name: pair(bundled.slug, detail.name),
+            description: pair(bundled.description, detail.description),
+            instructions: pair(bundled.body, detail.body),
+          },
+          installedAt: nowIso,
+          syncedAt: nowIso,
+        };
+        await db.update(skills).set({ marketplaceSource: skillStamp }).where(eq(skills.id, detail.id));
+        bundledStamps[bundled.slug] = {
+          skillId: detail.id,
+          description: skillStamp.parts.description,
+          instructions: skillStamp.parts.instructions,
+        };
+      } else if (existingStamp?.itemKey === bot.itemId) {
+        bundledStamps[bundled.slug] = {
+          skillId: detail.id,
+          description: existingStamp.parts.description,
+          instructions: existingStamp.parts.instructions,
+        };
+      }
+
+      attachedReleasedPayload.push({
+        slug: detail.name,
+        name: detail.name,
+        description: detail.description,
+        body: detail.body,
+      });
 
       await db
         .insert(agentSkills)
@@ -709,6 +876,7 @@ export async function importMarketplaceBot(
   }
 
   let knowledgeCount = 0;
+  const insertedKnowledgeRows: ContextItem[] = [];
   if (input.includeKnowledge !== false && bot.knowledge.length > 0) {
     const safeItems = bot.knowledge.filter(
       (item) =>
@@ -717,14 +885,13 @@ export async function importMarketplaceBot(
         !looksLikeSecret(`${item.title}\n${item.content}`),
     );
     if (safeItems.length > 0) {
-      const nowIso = new Date().toISOString();
       await db.transaction(async (tx) => {
         for (const item of safeItems) {
           // Both rulesForPerson (requires createdByKind = 'person') and retrieveForRun (excludes kind = 'rule') ignore
           // non-person rules, so every imported rule is stored as a lesson with job evidence: agents read it in runs
           // without elevating it into a standing approval.
           const kind = item.kind === "rule" ? "lesson" : item.kind;
-          await insertContextItem(tx, {
+          const inserted = await insertContextItem(tx, {
             orgId,
             kind,
             scopeType: "agent",
@@ -740,11 +907,56 @@ export async function importMarketplaceBot(
             createdByKind: "job",
             createdById: actorId,
           });
+          insertedKnowledgeRows.push(inserted);
           knowledgeCount += 1;
         }
       });
     }
   }
+
+  const released = botReleaseValues(bot);
+  const customNameGiven = Boolean(input.name?.trim() && input.name.trim() !== bot.name);
+  const includeSkills = input.includeSkills !== false;
+  const includeKnowledge = input.includeKnowledge !== false;
+  const botStamp: schema.AgentMarketplaceStamp = {
+    stampVersion: 1,
+    itemKey: bot.itemId,
+    listingId: bot.listingId,
+    source: bot.source,
+    sourceName: bot.sourceName,
+    authorName: bot.authorName,
+    visibility: bot.visibility,
+    version: bot.version,
+    releaseHash: bot.releaseHash,
+    ...(bot.locale ? { locale: bot.locale } : {}),
+    autoUpdate,
+    installedByUserId: actorId,
+    includeSkills,
+    includeKnowledge,
+    parts: {
+      name: pair(released.name, customNameGiven ? bot.name : agent.name),
+      description: pair(released.description, agent.role),
+      instructions: pair(released.instructions, agent.instructions),
+      skills: pair(released.skills, includeSkills ? normalizeBundledSkills(attachedReleasedPayload) : released.skills),
+      knowledge: pair(
+        released.knowledge,
+        includeKnowledge ? normalizeWrittenKnowledge(insertedKnowledgeRows) : released.knowledge,
+      ),
+    },
+    releasedSkillSlugs: bot.skills.map((s) => s.slug),
+    bundledSkills: bundledStamps,
+    knowledgeItemIds: insertedKnowledgeRows.map((row) => row.id),
+    installedAt: nowIso,
+    syncedAt: nowIso,
+  };
+
+  const [stampedAgent] = await db
+    .update(agents)
+    .set({ marketplaceSource: botStamp })
+    .where(and(eq(agents.id, agent.id), eq(agents.orgId, orgId)))
+    .returning();
+  caches.agents.delete(`${orgId}:${agent.id}`);
+  caches.agents.delete(`${orgId}:team`);
 
   const [install] = await db
     .insert(marketplaceInstalls)
@@ -755,6 +967,10 @@ export async function importMarketplaceBot(
       listingId: bot.listingId,
       agentId: agent.id,
       installedByUserId: actorId,
+      version: bot.version,
+      releaseHash: bot.releaseHash,
+      partHashes: botStamp.parts,
+      syncedAt: nowDate,
     })
     .returning({ id: marketplaceInstalls.id });
   if (!install) throw new Error("marketplace install insert returned nothing");
@@ -773,6 +989,7 @@ export async function importMarketplaceBot(
     target: { type: "agent", id: agent.id },
     details: {
       itemId: bot.itemId,
+      version: bot.version,
       handle: agent.handle,
       renamedHandle,
       skillsCount: attachedSkills.length,
@@ -782,7 +999,7 @@ export async function importMarketplaceBot(
   await publishAgentsChanged(deps.pubsub, orgId);
 
   return {
-    agent,
+    agent: stampedAgent ?? { ...agent, marketplaceSource: botStamp },
     skills: attachedSkills,
     knowledgeCount,
     renamedHandle,
@@ -859,7 +1076,10 @@ export async function importMarketplaceSkill(
 
   let detail: SkillDetail;
   let created = false;
+  let stampedPartHashes: schema.MarketplacePartHashes | null = null;
   const applyDefaultForNewAgents = owner === null && canManage && input.defaultForNewAgents !== undefined;
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
 
   if (existingRow && !input.overwrite) {
     let row = existingRow;
@@ -885,6 +1105,39 @@ export async function importMarketplaceSkill(
       ...(applyDefaultForNewAgents ? { defaultForNewAgents: input.defaultForNewAgents } : {}),
     });
     created = !existingRow;
+
+    const skillStamp: schema.SkillMarketplaceStamp = {
+      stampVersion: 1,
+      itemKey: item.itemId,
+      listingId: item.listingId,
+      sourceKind: "skill",
+      source: item.source,
+      sourceName: item.sourceName,
+      authorName: item.authorName,
+      visibility: item.visibility,
+      version: item.version,
+      releaseHash: item.releaseHash,
+      ...(item.locale ? { locale: item.locale } : {}),
+      autoUpdate: input.autoUpdate !== false,
+      parts: {
+        name: pair(item.slug, detail.name),
+        description: pair(item.description, detail.description),
+        instructions: pair(item.body, detail.body),
+      },
+      installedAt: nowIso,
+      syncedAt: nowIso,
+    };
+    const [stampedRow] = await db
+      .update(skills)
+      .set({ marketplaceSource: skillStamp })
+      .where(eq(skills.id, detail.id))
+      .returning();
+    if (stampedRow) detail = await skillDetail(db, stampedRow);
+    stampedPartHashes = {
+      name: skillStamp.parts.name,
+      description: skillStamp.parts.description,
+      instructions: skillStamp.parts.instructions,
+    };
   }
 
   const assignedAgentIds: string[] = [];
@@ -927,6 +1180,10 @@ export async function importMarketplaceSkill(
       skillId: detail.id,
       targetAgentIds: targetIds,
       installedByUserId: actorId,
+      version: item.version,
+      releaseHash: item.releaseHash,
+      partHashes: stampedPartHashes,
+      syncedAt: stampedPartHashes ? nowDate : null,
     })
     .returning({ id: marketplaceInstalls.id });
   if (!install) throw new Error("marketplace install insert returned nothing");
@@ -962,7 +1219,7 @@ export async function importMarketplaceSkill(
   };
 }
 
-function validatePublishAuthor(rawAuthor: string | undefined): string | undefined {
+export function validatePublishAuthor(rawAuthor: string | undefined): string | undefined {
   const clean = rawAuthor?.trim();
   if (clean && /^dougbot$/i.test(clean)) {
     throw new ValidationError("That author name is reserved for the curated catalog", "marketplace.reserved_author");
@@ -970,7 +1227,7 @@ function validatePublishAuthor(rawAuthor: string | undefined): string | undefine
   return clean || undefined;
 }
 
-async function collectPublishableBotSnapshot(db: Database, actorId: string, orgId: string, agentId: string) {
+export async function collectPublishableBotSnapshot(db: Database, actorId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, actorId, orgId, "read");
 
   const [agent] = await db
@@ -1134,6 +1391,13 @@ export async function publishBotToMarketplace(
 
   const slug = await nextListingSlug(db, orgId, "bot", slugify(name || agent.handle, "bot"));
   const visibility = input.visibility === "public" ? "public" : "org";
+  const releaseHash = botReleaseHash({
+    name,
+    role: agent.role,
+    instructions: agent.instructions,
+    skills: bundledSkills,
+    knowledge,
+  });
 
   const [created] = await db
     .insert(marketplaceListings)
@@ -1151,6 +1415,8 @@ export async function publishBotToMarketplace(
       authorName,
       sourceAgentId: agent.id,
       createdByUserId: actorId,
+      version: 1,
+      releaseHash,
     })
     .returning();
   if (!created) throw new Error("marketplace listing insert returned nothing");
@@ -1228,6 +1494,11 @@ export async function publishSkillToMarketplace(
 
   const slug = await nextListingSlug(db, orgId, "skill", slugify(skill.slug, "skill"));
   const visibility = input.visibility === "public" ? "public" : "org";
+  const releaseHash = skillReleaseHash({
+    slug: skill.slug,
+    description: skill.description,
+    body: skill.body,
+  });
 
   const [created] = await db
     .insert(marketplaceListings)
@@ -1245,6 +1516,8 @@ export async function publishSkillToMarketplace(
       authorName,
       sourceSkillId: skill.id,
       createdByUserId: actorId,
+      version: 1,
+      releaseHash,
     })
     .returning();
   if (!created) throw new Error("marketplace listing insert returned nothing");

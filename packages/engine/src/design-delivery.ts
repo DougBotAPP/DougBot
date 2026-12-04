@@ -19,7 +19,16 @@ import { rightHandId } from "./right-hand";
 import type { VideoReviewDeps } from "./video-reviews";
 import { onDisk, putFromDisk, reviewVersionFile } from "./video-reviews";
 
-const { artifacts, artifactVersions, issues, portalClientSettings, users, videoReviews, videoReviewVersions } = schema;
+const {
+  artifacts,
+  artifactVersions,
+  issues,
+  portalClientSettings,
+  portalJobs,
+  users,
+  videoReviews,
+  videoReviewVersions,
+} = schema;
 
 /*
  * What follows "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8): the approved slides go to the
@@ -477,7 +486,9 @@ export async function designDeliverSkipReason(
     const cards = opts?.strictPortal ? await portal.cards(client) : await portal.cards(client).catch(() => null);
     const card = cards?.find((c) => c.id === cardId);
     if (card) {
-      if (card.item) return "already_sent";
+      // Portals that support in-place replacement via archiveItem handle re-sends on an existing post directly
+      // (updating it to a new version or refusing with an explanation once the client approved).
+      if (card.item && !portal.archiveItem) return "already_sent";
       if (card.type === "reel") return "video_post";
       if (await hasVideoArtifact(db, review.orgId, card.files ?? [])) return "video_post";
     }
@@ -678,8 +689,9 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
 
   const plan = await inspectDesignDelivery({ db: deps.db, portal }, review, pages.length);
   if (!plan) return;
-  // The card already went to the portal (its reel, or this piece): never a second post for it.
-  if (plan.card?.item) return;
+  // The card already went to the portal (its reel, or this piece): never a second post for it unless the portal
+  // replaces the piece in place.
+  if (plan.card?.item && !portal.archiveItem) return;
   // A cover for a video post with no video ready to go with it: it waits on the video, never goes up alone.
   if (skip === "video_post" && plan.kind !== "reel_with_video") {
     if (pages.length === 1 && pages[0]) {
@@ -738,6 +750,20 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
     const caption =
       review.post?.caption?.trim() || plan.card?.caption?.trim() || (await cardCaptionOf(deps.db, portal, review));
 
+    // Identify the post an earlier version of this review went to so the portal updates it in place instead of
+    // creating a duplicate post.
+    const [earlier] = await deps.db
+      .select({ item: portalJobs.item })
+      .from(portalJobs)
+      .where(
+        and(
+          eq(portalJobs.orgId, review.orgId),
+          eq(portalJobs.state, "done"),
+          sql`${portalJobs.key} like ${`review:${review.id}:v%`}`,
+        ),
+      )
+      .orderBy(desc(portalJobs.createdAt))
+      .limit(1);
     if (plan.kind === "reel_with_video") {
       // Case (a): reel cover whose card has a video -> send REEL with card's video + cover in cover field + card caption.
       const coverArtifactId = pages[0]?.artifactId as string;
@@ -772,6 +798,7 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
         ...(caption ? { caption } : {}),
         ...(plan.card?.editor ? { editor: plan.card.editor } : {}),
         card: plan.cardId ?? undefined,
+        replaces: earlier?.item ?? undefined,
         key: `review:${review.id}:v${version}`,
         by: decider?.name ?? undefined,
       });
@@ -791,6 +818,7 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
         title: review.title,
         ...(caption ? { caption } : {}),
         card: plan.cardId ?? undefined,
+        replaces: earlier?.item ?? undefined,
         key: `review:${review.id}:v${version}`,
         by: decider?.name ?? undefined,
       });

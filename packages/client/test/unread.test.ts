@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
 import { applyUnreadEvent, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "../src/api/queries";
 import type { Channel, DirectMessage, ThreadInfo } from "../src/api/types";
-import { looksUnread, titledWithUnread, unreadTotal } from "../src/lib/unread";
+import { looksUnread, titledWithUnread, unreadThreadsOf, unreadTotal } from "../src/lib/unread";
 
 const channel = (id: string, extra: Partial<Channel> = {}) =>
   ({ id, name: id, isMember: true, unreadCount: 0, mentionCount: 0, muted: false, ...extra }) as Channel;
@@ -128,5 +128,13 @@ describe("live unread on my own topic", () => {
     } finally {
       random.mockRestore();
     }
+  });
+});
+
+describe("unreadThreadsOf", () => {
+  test("reads count and waiting together and defaults older payloads lacking waiting to 0", () => {
+    expect(unreadThreadsOf({ count: 5, waiting: 2 })).toEqual({ count: 5, waiting: 2 });
+    expect(unreadThreadsOf({ count: 4 })).toEqual({ count: 4, waiting: 0 });
+    expect(unreadThreadsOf({})).toEqual({ count: 0, waiting: 0 });
   });
 });

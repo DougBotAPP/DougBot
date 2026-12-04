@@ -18,7 +18,6 @@ import {
   approvalLetterTo,
   approvalRuleServer,
   approvalRuleWords,
-  approvalSummary,
   approvalTitle,
   approvalValues,
   approvalWaitsFor,
@@ -141,21 +140,31 @@ describe("Aprovar sempre in words", () => {
 });
 
 describe("an approval's values", () => {
-  test("its summary tells two requests for one tool apart: labeled values, numbers in the locale's format", () => {
+  test("approvalValues tells two requests for one tool apart: labeled values, numbers in the locale's format", () => {
     const goal = (month: string) => ({
       params: { role: "seller", month, revenue_goal: 97000.5, year: 2026 },
       connector: "panel",
       email: null,
     });
-    expect(approvalSummary(goal("2026-10"), "pt-BR")).toBe(
-      "Role: seller · Month: 2026-10 · Revenue goal: 97.000,5 · Year: 2026",
-    );
-    expect(approvalSummary(goal("2026-11"), "en")).toBe(
-      "Role: seller · Month: 2026-11 · Revenue goal: 97,000.5 · Year: 2026",
-    );
-    expect(approvalSummary({ params: { a: 1, b: 2, c: 3, d: 4, e: 5 }, connector: "x" }, "en")).toBe(
-      "A: 1 · B: 2 · C: 3 · D: 4",
-    );
+    expect(approvalValues(goal("2026-10"), { long: true, locale: "pt-BR" })).toEqual([
+      ["Role", "seller"],
+      ["Month", "2026-10"],
+      ["Revenue goal", "97.000,5"],
+      ["Year", "2026"],
+    ]);
+    expect(approvalValues(goal("2026-11"), { long: true, locale: "en" })).toEqual([
+      ["Role", "seller"],
+      ["Month", "2026-11"],
+      ["Revenue goal", "97,000.5"],
+      ["Year", "2026"],
+    ]);
+    expect(approvalValues({ params: { a: 1, b: 2, c: 3, d: 4, e: 5 }, connector: "x" }, { locale: "en" })).toEqual([
+      ["A", "1"],
+      ["B", "2"],
+      ["C", "3"],
+      ["D", "4"],
+      ["E", "5"],
+    ]);
   });
 
   test("on an engine whose Intl takes useGrouping as a boolean (Hermes), a year still reads as is", () => {
@@ -165,9 +174,10 @@ describe("an approval's values", () => {
     }
     Intl.NumberFormat = hermes as unknown as typeof Intl.NumberFormat;
     try {
-      expect(approvalSummary({ params: { year: 2026, revenue: 97000 }, connector: "x" }, "pt-BR")).toBe(
-        "Year: 2026 · Revenue: 97.000",
-      );
+      expect(approvalValues({ params: { year: 2026, revenue: 97000 }, connector: "x" }, { locale: "pt-BR" })).toEqual([
+        ["Year", "2026"],
+        ["Revenue", "97.000"],
+      ]);
     } finally {
       Intl.NumberFormat = Real;
     }
@@ -217,9 +227,7 @@ describe("an approval's title", () => {
   test("a catalog action says what it touches in the person's words", () => {
     const merge = { tool: "github_merge_pull_request", connector: "github", email: null };
     const params = { pullNumber: 42, owner: "acme", repo: "app" };
-    expect(approvalTitle(pt, { ...merge, title: "Merge PR #42 in acme/app", params })).toBe(
-      "Fazer merge do PR #42 em acme/app",
-    );
+    expect(approvalTitle(pt, { ...merge, title: "Merge PR #42 in acme/app", params })).toBe("Fazer merge do PR #42");
     expect(
       approvalTitle(pt, {
         tool: "github_actions_run_trigger",

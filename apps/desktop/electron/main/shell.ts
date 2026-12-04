@@ -14,6 +14,7 @@ import { type AppHooks, registerHooks, type WindowName } from "./hooks";
 import { register } from "./ipc";
 import * as island from "./island";
 import { type AppExit, beginQuit, reopen } from "./lifecycle";
+import * as localApps from "./local-apps";
 import { mainWindow } from "./main-ref";
 import * as main from "./main-window";
 import * as menuActions from "./menu-actions";
@@ -39,6 +40,7 @@ export function windowHooks(): Partial<AppHooks> {
     resizePage: ui.resizePage,
     mainPageUrl: main.pageUrl,
     showUrl: main.showUrl,
+    openLocalApp: (orgId, appId) => localApps.openLocalAppWindow({ orgId, appId }),
     openMain: (page) => {
       if (page) {
         try {
@@ -66,6 +68,7 @@ export function windowHooks(): Partial<AppHooks> {
       win?.hide();
       notch.window()?.hide();
       ui.hideAll();
+      localApps.closeAllLocalAppWindows();
     },
     details: graphics.details,
     welcomeHidden: ui.welcomeHidden,
@@ -116,6 +119,7 @@ export function installShell(): void {
 
   registerWindowCommands(app);
   main.installChannels();
+  localApps.installLocalAppIpc();
 
   // Nothing but the app's own code attaches a web view to a window, and every page it opens is one it made.
   app.on("web-contents-created", (_event, contents) => {
