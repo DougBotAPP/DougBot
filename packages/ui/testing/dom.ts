@@ -256,6 +256,9 @@ function state(): DomState {
 /** The happy-dom window used by every DOM test. */
 export const domWindow = () => state().window;
 
+/** A window apart from that one, for a script that listens on its window for good: what it leaves there goes with it. */
+export const ownWindow = () => new Window({ url: HOME });
+
 export function attachDom() {
   const s = state();
   if (s.attached) return;
