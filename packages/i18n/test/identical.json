@@ -3443,7 +3443,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3677,7 +3678,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3900,7 +3902,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.whatsappJid"
     ],
     "id": [
       "approval.draft.bcc",
@@ -5219,7 +5222,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "crm.fields.email"
     ]
   },
   "mobile-base": {
