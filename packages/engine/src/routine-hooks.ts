@@ -476,6 +476,8 @@ async function accept(
       {
         event: mergeWebhookCalls(NO_CALLS, { calls: [callOf(call)] }) as RoutineEventPayload,
         merge: mergeWebhookCalls,
+        // Test is a person waiting: it doesn't wait for the routine's cooldown.
+        immediate: call.test,
       },
     );
     await logCall(tx, hook, {

@@ -17,6 +17,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { moveInGroups } from "../lib/agent-groups";
+import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
@@ -114,6 +115,7 @@ import type {
   AppNotification,
   Approval,
   ApprovalCoverInput,
+  ApprovalDraftEdits,
   ApprovalsLevel,
   Artifact,
   ArtifactContent,
@@ -2614,7 +2616,14 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
  */
 function keepOwnRights(previous: Approval | undefined, approval: Approval): Approval {
   if (!previous) return approval;
-  if (approval.status === "pending") return { ...approval, canDecide: previous.canDecide };
+  // A waiting request's call never changes: what we may edit of it stays too.
+  if (approval.status === "pending") {
+    return {
+      ...approval,
+      canDecide: previous.canDecide,
+      editableDraft: approval.editableDraft ?? previous.editableDraft,
+    };
+  }
   if (approval.status === "approved" && approval.runAt && !approval.executedAt) {
     return { ...approval, canCancel: approval.canCancel || previous.canCancel };
   }
@@ -2635,7 +2644,10 @@ export function useApprovalsDeciding(orgId: string, ids: readonly string[]) {
   return deciding > 0;
 }
 
-/** `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. */
+/**
+ * `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. An approval goes with what was
+ * edited of its message (`edits`, else what `approvalDrafts` keeps for it).
+ */
 export function useDecideApproval(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
@@ -2647,17 +2659,23 @@ export function useDecideApproval(orgId: string) {
       decision,
       reason,
       always,
+      edits,
     }: {
       id: string;
       decision: "approve" | "refuse";
       reason?: string;
       always?: boolean;
-    }) =>
-      decision === "approve"
-        ? api.approvals.approve(orgId, id, reason, always, via)
-        : api.approvals.refuse(orgId, id, reason, via),
+      edits?: ApprovalDraftEdits;
+    }) => {
+      if (decision === "refuse") return api.approvals.refuse(orgId, id, reason, via);
+      const changes = edits ?? pendingDraftEdits(id);
+      return changes
+        ? api.approvals.approve(orgId, id, reason, always, via, changes)
+        : api.approvals.approve(orgId, id, reason, always, via);
+    },
     onSuccess: (approval, { decision, always }) => {
       playSound(decision === "approve" ? "approved" : "error");
+      approvalDrafts.discard(approval.id);
       cacheApproval(qc, orgId, approval);
       void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
@@ -2691,11 +2709,37 @@ export function useDecideApprovals(orgId: string) {
   const via = useCardVia();
   return useMutation({
     mutationKey: decidingKey(orgId),
-    mutationFn: (input: { ids: string[]; decision: "approve" | "refuse"; reason?: string; only?: "routine" }) =>
-      api.approvals.decideMany(orgId, via ? { ...input, via } : input),
+    mutationFn: async (input: { ids: string[]; decision: "approve" | "refuse"; reason?: string; only?: "routine" }) => {
+      const batch = (ids: string[]) =>
+        ids.length
+          ? api.approvals.decideMany(orgId, via ? { ...input, ids, via } : { ...input, ids })
+          : Promise.resolve({ approvals: [] as Approval[], skipped: [] as string[] });
+      const edited = input.decision === "approve" ? input.ids.filter((id) => pendingDraftEdits(id)) : [];
+      if (edited.length === 0) return batch(input.ids);
+      const rest = input.ids.filter((id) => !edited.includes(id));
+      // A batch carries no edits. The routine's one tap never decides a message the person changed: it stays waiting.
+      if (input.only) {
+        const out = await batch(rest);
+        return { approvals: out.approvals, skipped: [...out.skipped, ...edited] };
+      }
+      // Each edited one is approved on its own, in the card's order, and the rest only once every one of them went.
+      const done: Approval[] = [];
+      for (const id of edited) {
+        const approval = await api.approvals.approve(orgId, id, input.reason, false, via, pendingDraftEdits(id));
+        approvalDrafts.discard(id);
+        cacheApproval(qc, orgId, approval);
+        done.push(approval);
+      }
+      const out = await batch(rest);
+      return { approvals: [...done, ...out.approvals], skipped: out.skipped };
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: keys.approvals(orgId) }),
     onSuccess: (result, { decision }) => {
       playSound(decision === "approve" ? "approved" : "error");
-      for (const approval of result.approvals) cacheApproval(qc, orgId, approval);
+      for (const approval of result.approvals) {
+        approvalDrafts.discard(approval.id);
+        cacheApproval(qc, orgId, approval);
+      }
       void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
     },
