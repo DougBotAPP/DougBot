@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { kitSvg, stillFaceSpec } from "../brand/bot-still";
 import DougBot, { type DougBotEstado, type DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
-
-const escapeXml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+import { useDocumentFundo } from "../hooks/useDocumentFundo";
 
 /** Each drawing's picture once, kept: faces alike get the same address, so the browser decodes it once. */
 const pictures = new Map<string, string>();
@@ -37,26 +36,42 @@ function pictureOf(svg: string): string {
 }
 
 /**
- * A DougBot drawn by the identity's code (`dougbot-avatar.js`, IDENTIDADE.md §8): SVG in the DOM, never an image.
- * It reads its own size: under 60 px the Doug's head fills his piece, under 44 px the light on the floor goes out
- * (§7 "Tamanhos"). `guess` is the size before the first measure (the class's), so the first paint is already right.
+ * The face as SVG: the avatar kit's own figure, so a still face and a living one (`BotVivo`) are the same bot
+ * (docs/adr/doug-0083-bot-alive.md). `marca` is the product's mark instead: the Doug peeking from his green piece.
+ */
+function drawing(
+  bot: DougBotOpcoes,
+  o: { estado: DougBotEstado; px: number; claro: boolean; id: string; marca: boolean },
+): string {
+  if (!o.marca) return kitSvg(stillFaceSpec(bot), { estado: o.estado, size: o.px, claro: o.claro, id: o.id });
+  return (
+    DougBot.avatar({ ...bot, estado: o.estado, tamanho: o.px, brilho: false, id: o.id })
+      .replace(/ width="\d+(\.\d+)?" height="\d+(\.\d+)?"/, "")
+      // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
+      .replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ' aria-hidden="true" focusable="false">')
+  );
+}
+
+/**
+ * A DougBot standing still, drawn by code: SVG in the DOM, never an image. It reads its own size (under 60 px the
+ * Doug's head fills his piece). `guess` is the size before the first measure (the class's), so the first paint is
+ * already right.
  */
 export function BotFace({
   bot,
   estado = "ok",
   guess = 36,
-  titulo,
-  semBrilho,
+  marca = false,
   className,
 }: {
   bot: DougBotOpcoes;
   estado?: DougBotEstado;
   guess?: number;
-  titulo?: string;
-  /** No light on the floor at any size (a light ground, a busy row). */
-  semBrilho?: boolean;
+  /** The product's own mark (the boot's Doug), in the identity's drawing. */
+  marca?: boolean;
   className?: string;
 }) {
+  const claro = useDocumentFundo() === "claro";
   const box = useRef<HTMLSpanElement>(null);
   const [px, setPx] = useState(guess);
   // Read by a single shared observer, which reports after layout and before the frame is painted: reading
@@ -72,54 +87,28 @@ export function BotFace({
       ro.unobserve(el);
     };
   }, []);
-  // At work its eyes scan and its body bobs (doug.css animates parts of the drawing): the drawing itself in the page.
-  // Otherwise a picture of it: the browser draws its blurs once and every face alike shares it, instead of hundreds of
-  // filtered drawings repainted with the page (the chat's and the sidebar's faces were most of a heavy page's paint).
-  // From 44 px the drawing's light and glow reach past its box (`overflow: visible`), which a picture would cut: few
-  // faces are that big, and they stay drawn in the page.
+  // At work its body bobs (doug.css): the drawing itself in the page. Otherwise a picture of it: the browser draws it
+  // once and every face alike shares it. From 44 px it stays drawn in the page, crisp while it is scaled.
   const live = estado === "trabalhando" || px >= 44;
   // Ids inside the SVG are per drawing when it is in the page (two bots never share a gradient); a picture keeps its
   // own, so one id makes every picture of the same face one and the same.
   const ownId = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const staticKey = live
     ? null
-    : `${bot.bot ?? ""}|${bot.forma ?? ""}|${bot.cor ?? ""}|${bot.olhos ?? ""}|${bot.acessorio ?? ""}|${estado}|${px}|${semBrilho ? 1 : 0}`;
+    : `${bot.bot ?? ""}|${bot.forma ?? ""}|${bot.cor ?? ""}|${bot.olhos ?? ""}|${bot.acessorio ?? ""}|${estado}|${px}|${claro ? 1 : 0}|${marca ? 1 : 0}`;
   const picture = useMemo(() => {
     if (!staticKey) return null;
     const cached = staticPictures.get(staticKey);
     if (cached) return cached;
-    const svg = DougBot.avatar({
-      ...bot,
-      estado,
-      tamanho: px,
-      brilho: false,
-      id: "b",
-      // The name is a person's words: escaped, as everything put in the markup.
-      titulo: titulo ? escapeXml(titulo) : undefined,
-    })
-      .replace(/ width="\d+(\.\d+)?" height="\d+(\.\d+)?"/, "")
-      // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
-      .replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ' aria-hidden="true" focusable="false">');
+    const svg = drawing(bot, { estado, px, claro, id: "b", marca });
     const url = pictureOf(svg);
     if (staticPictures.size > 400) staticPictures.clear();
     staticPictures.set(staticKey, url);
     return url;
-  }, [staticKey, bot, estado, px, titulo]);
+  }, [staticKey, bot, estado, px, claro, marca]);
   const svg = useMemo(
-    () =>
-      live
-        ? DougBot.avatar({
-            ...bot,
-            estado,
-            tamanho: px,
-            brilho: !semBrilho && px >= 44,
-            id: ownId,
-            titulo: titulo ? escapeXml(titulo) : undefined,
-          })
-            .replace(/ width="\d+(\.\d+)?" height="\d+(\.\d+)?"/, "")
-            .replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ' aria-hidden="true" focusable="false">')
-        : "",
-    [live, bot, estado, px, semBrilho, ownId, titulo],
+    () => (live ? drawing(bot, { estado, px, claro, id: ownId, marca }) : ""),
+    [live, bot, estado, px, claro, ownId, marca],
   );
   if (picture) {
     return (
@@ -133,7 +122,7 @@ export function BotFace({
       ref={box}
       className={cx("ac-bot", className)}
       data-estado={estado}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: the identity's own drawing (fixed shapes and colors); the one word from outside, the title, is escaped
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: the kit's own drawing: fixed shapes and colors, no word from outside
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
