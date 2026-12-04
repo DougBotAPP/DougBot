@@ -57,6 +57,7 @@ import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
+import { activeMeetingContextLine } from "./meetings";
 import { type DescribedMessage, describeMessages } from "./message-links";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
@@ -95,6 +96,7 @@ import {
 } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { othersHere } from "./run-inbox";
+import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
@@ -825,8 +827,8 @@ export async function buildRunContext(
   // was posted after it.
   const upToTrigger = postedBySql(messages, trigger);
   const rootIsTrigger = run.threadRootId === trigger.id;
-  // Asked in the main timeline: the run answers there, not in a thread.
-  const flat = rootIsTrigger;
+  // Asked in the main timeline: the run answers there, not in a thread, unless its channel or turn replies in threads (ADR 0214 / 0261).
+  const flat = rootIsTrigger && !run.replyInThread;
   // The agent's other runs in this conversation, read once (`othersHere`): what they wait on a decision for, and the
   // ones at work in sessions of their own (docs/adr/doug-0038-parallel-work.md), whose work it neither redoes nor
   // answers.
@@ -1007,9 +1009,7 @@ export async function buildRunContext(
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
-  const sameConversation = flat
-    ? sql`r.thread_root_id = r.trigger_message_id`
-    : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const actionRows = rowsOf<ActionRow>(
     await db.execute(sql`with here_readers as materialized ${channelReadersSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`)}
       (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
@@ -1199,6 +1199,7 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  const activeMeetingLine = await activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null);
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1294,6 +1295,7 @@ export async function buildRunContext(
             .join("\n\n"),
     },
     ...(capabilities ? [{ text: capabilities }] : []),
+    ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(team ? [{ conversation: true, text: team }] : []),
     ...(options.skills && options.skills.length > 0

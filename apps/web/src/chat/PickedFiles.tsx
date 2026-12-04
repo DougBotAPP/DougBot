@@ -1,23 +1,26 @@
 import type { ArtifactRef, Message } from "@dougbot/client";
+import { filesShown } from "@dougbot/client/lib/artifacts";
 import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
 import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
+import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { useChannelActions } from "@/components/channel-actions";
 
 /** The conversation's open offer (`openPickOf`): the only message whose options show "Usar a 1ª" and "Mudar algo". */
 export const OpenPickContext = createContext<string | null>(null);
 
 /**
- * A message's files (docs/adr/doug-0055-redesign-vidro.md, as the mock's covers): with several, the one the agent would
- * use (`meta.pick`, else the first) has the lime rim and a check; on the open offer, "Usar a 1ª" answers with that
- * choice and "Mudar algo" puts the message in the box as the one being answered; under them, what its proof says was
- * saved ("Salvei as 3 em Arquivos").
+ * A message's files (docs/adr/doug-0055-redesign-vidro.md, as the mock's covers): past 5, "+ N files" opens the
+ * viewer on the rest; with several agent options, the one the agent would use (`meta.pick`, else the first) has the
+ * lime rim and a check; on the open offer, "Usar a 1ª" answers with that choice and "Mudar algo" puts the message in
+ * the box as the one being answered; under them, what its proof says was saved ("Salvei as 3 em Arquivos").
  */
 export function PickedFiles({ message, refs }: { message: Message; refs: ArtifactRef[] }) {
   const { t } = useTranslation();
   const actions = useChannelActions();
+  const viewer = useMaybeArtifactViewer();
   const open = useContext(OpenPickContext) === message.id;
   // Options only when the agent marked the one it would use: several files alone are a delivery, shown as files.
   const options = message.author.type === "agent" && refs.length >= 2 && offersOptions(message.meta);
@@ -25,24 +28,38 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
   const chosen = options ? (refs.find((r) => r.id === marked) ?? refs[0]) : undefined;
   const n = chosen ? refs.indexOf(chosen) + 1 : 1;
   const saved = message.author.type === "agent" ? savedFilesOf(message.meta) : 0;
+  const shown = options ? refs : refs.slice(0, filesShown(refs.length));
+  const hidden = refs.length - shown.length;
+  const openRest = () => {
+    const first = refs.slice(shown.length).find((r) => !r.deleted);
+    const set = refs.flatMap((r) => (r.deleted ? [] : [{ id: r.id, version: r.version }]));
+    if (first) viewer?.open(first.id, first.version, set);
+  };
   return (
     <>
-      <div className="artifact-cards" data-options={options || undefined}>
-        {refs.map((r) =>
-          !options ? (
-            <ArtifactCard key={`${r.id}@${r.version}`} artifact={r} />
-          ) : (
-            <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
-              <ArtifactCard artifact={r} />
-              {r === chosen && (
-                <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
-                  <Icon name="check" size={14} />
-                </span>
-              )}
-            </div>
-          ),
-        )}
-      </div>
+      <ImageSet refs={refs}>
+        <div className="artifact-cards" data-options={options || undefined}>
+          {shown.map((r) =>
+            !options ? (
+              <ArtifactCard key={`${r.id}@${r.version}`} artifact={r} />
+            ) : (
+              <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
+                <ArtifactCard artifact={r} />
+                {r === chosen && (
+                  <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
+                    <Icon name="check" size={14} />
+                  </span>
+                )}
+              </div>
+            ),
+          )}
+          {hidden > 0 && (
+            <button type="button" className="artifact-tile artifact-tile--more" onClick={openRest}>
+              {t("artifacts.moreFiles", { count: hidden })}
+            </button>
+          )}
+        </div>
+      </ImageSet>
       {options && open && actions && (
         <div className="pick-acts">
           <Button

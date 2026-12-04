@@ -46,6 +46,8 @@ export interface ChannelActions {
   jumpTo?: (messageId: string) => void;
   /** "Mudar algo" on a mission's plan: the next message goes to its executor ("Respondendo: Plano"). */
   replyToMission?: (missionId: string, label: string) => void;
+  /** Open the 1-click "Save as Skill" dialog for an agent run. */
+  saveSkill?: (runId: string) => void;
 }
 export const ChannelActionsContext = createContext<ChannelActions | null>(null);
 export const useChannelActions = () => useContext(ChannelActionsContext);

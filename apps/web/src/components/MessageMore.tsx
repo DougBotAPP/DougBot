@@ -100,7 +100,7 @@ export function PersonMessageActions({
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { feedback?: boolean; agentName?: string; readOnly?: boolean } = {},
+  options: { feedback?: boolean; agentName?: string; readOnly?: boolean; onSaveSkill?: () => void } = {},
 ) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -274,6 +274,17 @@ export function useMessageMenu(
           ] satisfies MenuEntry[])
         : []),
       ...(words ? [wiki(text)] : []),
+      ...(options.onSaveSkill
+        ? ([
+            {
+              kind: "item",
+              id: "save-skill",
+              label: t("skills.fromRun.action"),
+              icon: "bulb",
+              run: options.onSaveSkill,
+            },
+          ] satisfies MenuEntry[])
+        : []),
       // Another's message, a person's or an agent's: what the stores' rules for a place like this one ask for.
       ...(canReport(message, meId)
         ? ([

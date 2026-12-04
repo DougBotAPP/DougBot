@@ -9,7 +9,7 @@
  * workspace's GitHub connection reads it (`github()`: that connection, none or one GitHub refuses). Scripts are listed
  * as `ignored`. "Revisão de PR" was changed by Ada since its link last wrote it, so its update from its link waits.
  */
-import { type ApiClient, ApiError, type SkillDetail } from "@dougbot/client";
+import { type ApiClient, ApiError, type RunSkillDraft, type SkillDetail } from "@dougbot/client";
 import { clone, type MockContext, MockNotFoundError, mockId, perOrg } from "./context";
 
 const CHOICES = [
@@ -26,10 +26,15 @@ const SKIPPED = [
   },
 ];
 
+export type FakeRunSkillDraftEntry =
+  | RunSkillDraft
+  | { error: { status: number; code: string; message: string; params?: Record<string, unknown> } };
+
 export function createFakeSkills(
   ctx: MockContext,
   log: (method: string, ...args: unknown[]) => void,
   github: () => "none" | "refused" | "ok" = () => "none",
+  draftOfRun?: (runId: string) => FakeRunSkillDraftEntry | undefined,
 ): ApiClient["skills"] {
   const assigned = new Map<string, Set<string>>();
   /** Names of skills removed here: a pick named like one replaces it, as the server says. */
@@ -331,6 +336,140 @@ export function createFakeSkills(
       log("skills.setForAgent", orgId, agentId, skills);
       assigned.set(agentId, new Set(skills.filter((s) => s.enabled).map((s) => s.skillId)));
       return forAgent(orgId, agentId);
+    },
+    draftFromRun: async (orgId, runId) => {
+      log("skills.draftFromRun", orgId, runId);
+      const seeded = draftOfRun?.(runId);
+      if (seeded && "error" in seeded) {
+        throw new ApiError(seeded.error.status, seeded.error.code, seeded.error.message, seeded.error.params);
+      }
+      const list = await store(orgId);
+      const existing = list.find((s) => (s.metadata as Record<string, unknown>).fromRunId === runId);
+      if (seeded) {
+        return {
+          ...clone(seeded),
+          existingSkill: existing
+            ? {
+                id: existing.id,
+                name: existing.name,
+                version: existing.version,
+                ownerUserId: existing.ownerUserId ?? null,
+              }
+            : seeded.existingSkill,
+        };
+      }
+      const agents = await ctx.lookup.agents(orgId);
+      return {
+        runId,
+        agentId: agents[0]?.id ?? "a-1",
+        suggestedName: "sync-weekly-report",
+        suggestedDescription: "Collect metrics and send the weekly summary.",
+        worthy: true,
+        steps: [
+          {
+            id: "s1",
+            kind: "app",
+            summary: "Linear: list issues",
+            tool: "LINEAR_LIST_ISSUES",
+            app: "linear",
+            appLabel: "Linear",
+            read: true,
+            deterministic: true,
+            dependsOn: [],
+          },
+          {
+            id: "s2",
+            kind: "app",
+            summary: "Slack: send channel message",
+            tool: "SLACK_SEND_MESSAGE",
+            app: "slack",
+            appLabel: "Slack",
+            read: false,
+            deterministic: true,
+            dependsOn: ["s1"],
+          },
+        ],
+        inputs: [{ name: "channel", label: "Channel", example: "#general", kind: "text" }],
+        existingSkill: existing
+          ? {
+              id: existing.id,
+              name: existing.name,
+              version: existing.version,
+              ownerUserId: existing.ownerUserId ?? null,
+            }
+          : null,
+      };
+    },
+    saveFromRun: async (orgId, runId, input = {}) => {
+      log("skills.saveFromRun", orgId, runId, input);
+      const list = await store(orgId);
+      const me = await ctx.lookup.me();
+      const ownerUserId = input.personal ? me?.user.id : undefined;
+      const seeded = draftOfRun?.(runId);
+      const baseName = seeded && !("error" in seeded) ? seeded.suggestedName : "sync-weekly-report";
+      const baseDesc =
+        seeded && !("error" in seeded) ? seeded.suggestedDescription : "Collect metrics and send the weekly summary.";
+      const slugOf = (v: string) =>
+        v
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+      const name = slugOf(input.name?.trim() || baseName);
+      if (!name) throw new ApiError(400, "skill.invalid_name", "Invalid name");
+
+      const collision = list.find(
+        (s) =>
+          slugOf(s.name) === name &&
+          (s.ownerUserId ?? undefined) === ownerUserId &&
+          (s.metadata as Record<string, unknown>).fromRunId !== runId,
+      );
+      if (collision) {
+        throw new ApiError(409, "skill.name_taken", `A skill named ${name} already exists`, { name });
+      }
+
+      const existing = list.find(
+        (s) =>
+          (s.metadata as Record<string, unknown>).fromRunId === runId && (s.ownerUserId ?? undefined) === ownerUserId,
+      );
+      const description = input.description?.trim() || baseDesc;
+      const at = ctx.now().toISOString();
+      const workflowBytes = JSON.stringify({ version: 1, input }, null, 2).length;
+      if (existing) {
+        existing.name = name;
+        existing.description = description;
+        existing.body = `# ${name}\n\n${description}`;
+        existing.version += 1;
+        existing.updatedAt = at;
+        return clone(existing);
+      }
+
+      const skill: SkillDetail = {
+        ...(ownerUserId ? { ownerUserId } : {}),
+        id: mockId("skill"),
+        name,
+        description,
+        body: `# ${name}\n\n${description}`,
+        version: 1,
+        source: "manual",
+        sourceUrl: null,
+        defaultForNewAgents: input.personal ? false : Boolean(input.defaultForNewAgents),
+        metadata: {
+          workflow: true,
+          tags: ["workflow"],
+          fromRunId: runId,
+          fromAgentId: seeded && !("error" in seeded) ? seeded.agentId : undefined,
+        },
+        createdAt: at,
+        updatedAt: at,
+        files: [
+          { path: "SKILL.md", size: description.length + name.length + 6, mime: "text/markdown", status: "stored" },
+          { path: "workflow.json", size: workflowBytes, mime: "application/json", status: "stored" },
+        ],
+      };
+      list.push(skill);
+      return clone(skill);
     },
   };
 }
