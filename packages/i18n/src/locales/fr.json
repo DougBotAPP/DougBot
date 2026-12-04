@@ -24192,8 +24192,7 @@
       "feedback": {
         "title": "Vos retours décident de la suite",
         "text": "Dites-nous ce qui a manqué ou gêné. Nous lisons tout."
-      },
-      "where": "Pour nous écrire, utilisez Envoyer un retour, en bas de la barre latérale."
+      }
     },
     "stage": {
       "ready": "Votre équipe est prête",
