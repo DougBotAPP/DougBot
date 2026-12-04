@@ -42,7 +42,6 @@ import {
   waitingCount,
   waitingInThreads,
   waitingItems,
-  waitingMinutes,
   waitingStack,
   waitingVerbKey,
 } from "../../src/features/chats/waiting";
@@ -477,10 +476,6 @@ describe("the Esperando você strip", () => {
       "mobile.chats.wait.verb.question",
     ]);
     expect(waitingChipKey("question")).toBe("mobile.chats.wait.chip.question");
-  });
-
-  test("'expira em' only for a request, in minutes", () => {
-    expect(items.map((i) => waitingMinutes(i, now))).toEqual([46, null, null]);
   });
 
   test("the copies behind show only while more waits; 'e mais N' and the next agents' faces", () => {

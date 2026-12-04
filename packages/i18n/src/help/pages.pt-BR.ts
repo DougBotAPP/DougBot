@@ -450,7 +450,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "Uma ação na caixa de e-mail de alguém espera só essa pessoa. Um acesso novo para um agente espera quem gerencia agentes.",
-          "O Doug, seu braço direito, também pode aprovar por você os agentes novos que outros agentes propõem e mudanças de modelo, orçamento e canais de um agente, só quando foi você quem pediu. Quem cobre você e o que o Doug aprova ficam em **Configurações\u00a0›\u00a0Você\u00a0›\u00a0Aprovações**.",
+          "O Doug, seu braço direito, também pode aprovar por você os agentes novos que outros agentes propõem e mudanças de modelo, orçamento e canais de um agente, só quando foi você quem pediu. Quem cobre você e o que o Doug aprova ficam em **Configurações\u00a0›\u00a0Sua conta\u00a0›\u00a0Aprovações**.",
         ],
       },
       {
@@ -769,7 +769,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "owner",
         heading: "A sua conta",
         blocks: [
-          "Abra o endereço do servidor e crie a sua conta: a primeira conta vira a dona. Depois disso o cadastro fecha, e as pessoas entram por convite, em **Configurações\u00a0›\u00a0Membros e convites**.",
+          "Abra o endereço do servidor e crie a sua conta: a primeira conta vira a dona. Depois disso o cadastro fecha, e as pessoas entram por convite, em **Configurações\u00a0›\u00a0Membros\u00a0›\u00a0Convites**.",
           "No Tailscale, quem você convida também precisa estar na sua tailnet. Convide primeiro em https://console.tailscale.com/admin/users e depois no agentes.chat.",
         ],
       },
@@ -849,6 +849,51 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "O guia completo",
         blocks: [
           "Todas as configurações, um proxy seu como o nginx, rodar sem Docker, um roteiro para agentes de IA que instalam sozinhos e o que fazer quando algo falha estão no `SELF_HOSTING.md`, no repositório do agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "Planos e contas de IA",
+    summary: "Com o que seus agentes pensam, quando um login serve para todos e como trocar a conta de um agente.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Conectar uma IA",
+        blocks: [
+          "Um agente pensa com uma conta de IA: um plano que você já paga, com login feito uma vez, ou uma chave de API. Os planos são Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code e MiniMax.",
+          "Toque em **Conectar uma IA** em **Configurações\u00a0›\u00a0IA e uso**. Essa página lista todas as contas de IA do workspace, com o uso de cada uma.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Um login para todos os seus agentes",
+        blocks: [
+          "Um login fica no computador onde foi feito. Lá, um login do Claude, do ChatGPT, do Gemini ou do Grok pensa por todos os agentes seus a que você o der. Uma chave de API também. Você nunca precisa de um plano por agente.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin e OpenCode",
+        blocks: [
+          "Onde cada agente trabalha como um usuário próprio do computador, como no [computador do workspace](/help/workspace-computer), Cursor, Devin e OpenCode pedem um login por agente. É a mesma conta e o mesmo plano, com login feito de novo para cada agente, e eles dividem os limites dele. **Conectar uma IA para o time** marca esses planos com **Um login por agente** e conduz o login de cada agente, um de cada vez.",
+          "Num computador onde os agentes trabalham como você, como o app no seu próprio computador, um login desses também pensa por todos eles.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Trocar a conta de um agente",
+        blocks: [
+          "Na página do agente, toque na IA depois de **Pensa com**. Escolha outra conta já conectada, ou conecte outra IA.",
+          "Ao trocar, **Todos nesta conta** muda também seus outros agentes que ainda estão na conta antiga. Se uma conta saiu, toque em **Entrar de novo** nela em **Configurações\u00a0›\u00a0IA e uso**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limites e custo",
+        blocks: [
+          "O que roda num plano conta nos limites do próprio plano, e uma chave é cobrada por uso. Quando um plano chega ao limite, o agente pode pensar com outra conta já conectada até o plano renovar.",
+          "O que os termos de um plano cobrem é entre você e o provedor dele, e a escolha entre plano e chave é sua.",
         ],
       },
     ],

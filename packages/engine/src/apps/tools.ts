@@ -585,7 +585,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
   const urls = appsUrls(deps.publicUrl);
   const server = new McpServer(
     {
-      name: "agentes-chat",
+      name: "dougbot",
       title: BRAND_NAME,
       version,
       websiteUrl: urls.issuer,

@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import type { SkillMarketplaceStamp } from "./marketplace-stamp";
 import { organizations } from "./tenancy";
 
 /**
@@ -154,6 +155,11 @@ export const skills = pgTable(
      * skill, however often it changes later. Created by `EXTRA_COLUMNS`.
      */
     learnedSaidAt: timestamp({ withTimezone: true }),
+    /**
+     * Marketplace origin & 3-way part-hash stamp (`r`/`w`) for safe updates (docs/adr/doug-0114-marketplace-bots-skills.md).
+     * Never exposed directly on wire responses. Created by `EXTRA_COLUMNS`.
+     */
+    marketplaceSource: jsonb().$type<SkillMarketplaceStamp | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp({ withTimezone: true }),

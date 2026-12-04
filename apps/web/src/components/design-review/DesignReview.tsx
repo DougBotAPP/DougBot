@@ -221,6 +221,8 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const [history, setHistory] = useState({ changes: 0, undo: false, redo: false });
   const [saveNote, setSaveNote] = useState("");
   const [discarding, setDiscarding] = useState(false);
+  const [confirmDiscardDraft, setConfirmDiscardDraft] = useState(false);
+  const [confirmApproveUnsent, setConfirmApproveUnsent] = useState(false);
   const pending = useRef<{ req: number; resolve: (html: string) => void } | null>(null);
   const dirty = history.changes > 0;
 
@@ -350,7 +352,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   }, [dirty]);
 
   const go = (n: number) => {
-    setDraft(null);
+    leaveDraft();
     setSlide(Math.max(1, Math.min(count, n)));
   };
   const setLayer = (patch: LayerPatch) => {
@@ -423,6 +425,26 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       { onSuccess: closeDraft, onError: failed },
     );
   };
+  // A typed draft is saved when leaving it (Esc, slide or version switch, mode toggle) so comments aren't lost silently.
+  const leftAt = useRef(0);
+  const leaveDraft = () => {
+    if (draft && draftReady && !addNote.isPending) {
+      if (Date.now() - leftAt.current < 800) return;
+      leftAt.current = Date.now();
+      const payload = {
+        version,
+        atMs: null,
+        page: draft.page,
+        kind: draft.kind,
+        x: draft.x,
+        y: draft.y,
+        attachments: draftFiles.inputs,
+        body: draftText.trim(),
+      };
+      closeDraft();
+      addNote.mutate(payload, { onError: failed });
+    } else closeDraft();
+  };
   const wholeReady = !wholeFiles.busy && (wholeText.trim() !== "" || wholeFiles.count > 0);
   const saveWhole = () => {
     if (!wholeReady) return;
@@ -437,7 +459,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       },
     );
   };
-  const decideAs = (decision: "approve" | "changes") =>
+  const runDecide = (decision: "approve" | "changes") =>
     decide.mutate(
       {
         decision,
@@ -446,6 +468,17 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       },
       { onSuccess: () => setMessage(""), onError: failed },
     );
+  const decideAs = (decision: "approve" | "changes") => {
+    // Confirm before approving when unsent notes or an active draft still exist so they aren't discarded silently.
+    if (
+      decision === "approve" &&
+      (notes.some((n) => !n.sent) || (draft && (draftReady || Boolean(draftText.trim()))))
+    ) {
+      setConfirmApproveUnsent(true);
+      return;
+    }
+    return runDecide(decision);
+  };
 
   const voiceFor = useRef<"draft" | "whole" | "changes">("draft");
   const recorder = useNoteRecorder(
@@ -561,7 +594,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     else if (key === "ArrowLeft") go(slide - 1);
     else if ((key === "e" || key === "E") && canEdit && !shift) setMode("edit");
     else if ((key === "c" || key === "C") && !shift) setMode("comment");
-    else if (key === "Escape") closeDraft();
+    else if (key === "Escape") leaveDraft();
     else return false;
     return true;
   };
@@ -614,7 +647,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             size="sm"
             value={mode}
             onValueChange={(v) => {
-              closeDraft();
+              leaveDraft();
               if (v === "edit" && !canEdit) return;
               setMode(v);
             }}
@@ -814,7 +847,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                     e.preventDefault();
                     saveDraft();
                   }
-                  if (e.key === "Escape") closeDraft();
+                  if (e.key === "Escape") leaveDraft();
                 }}
               />
               <AttachEditor at={draftFiles} w={w} />
@@ -829,7 +862,14 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                   {addVoice.isPending ? w.transcribing : recorder.recording ? w.stop : w.talk}
                 </Button>
                 {voiceFor.current === "draft" && <RecordingLevel recorder={recorder} />}
-                <Button size="sm" variant="ghost" onClick={closeDraft}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    if (draftReady) setConfirmDiscardDraft(true);
+                    else closeDraft();
+                  }}
+                >
                   {w.cancel}
                 </Button>
                 <Button
@@ -921,7 +961,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 value={String(version)}
                 onValueChange={(v) => {
                   if (dirty) return;
-                  closeDraft();
+                  leaveDraft();
                   setVersion(Number(v));
                 }}
                 options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
@@ -933,6 +973,25 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
               <Button size="sm" variant="ghost" icon="download" asChild>
                 <a href={pageUrl(version, slide)} download={`${review.title} V${version} ${slide}.png`}>
                   {w.download}
+                </a>
+              </Button>
+            )}
+            {pages.length > 1 && (
+              <Button size="sm" variant="ghost" icon="download" asChild>
+                <a
+                  href={
+                    api.videoReviews?.pagesZipUrl?.(org.id, review.id, version, {
+                      name: `${review.title} V${version}`,
+                    }) ??
+                    (() => {
+                      const [path, query] = pageUrl(version, 1).split("?");
+                      const name = `name=${encodeURIComponent(`${review.title} V${version}`)}`;
+                      return `${(path ?? "").replace(/\/pages\/1$/, "/pages.zip")}?${query ? `${query}&` : ""}${name}`;
+                    })()
+                  }
+                  download={`${review.title} V${version}.zip`}
+                >
+                  {d.downloadAll}
                 </a>
               </Button>
             )}
@@ -1140,6 +1199,48 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
           <Button onClick={() => setDiscarding(false)}>{w.cancel}</Button>
           <Button variant="danger" onClick={discard}>
             {d.discard}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+      <Dialog
+        open={confirmDiscardDraft}
+        onOpenChange={setConfirmDiscardDraft}
+        title={d.discardNoteTitle}
+        description={d.discardNoteText}
+        closeLabel={w.cancel}
+        width={420}
+      >
+        <DialogFooter>
+          <Button onClick={() => setConfirmDiscardDraft(false)}>{w.cancel}</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setConfirmDiscardDraft(false);
+              closeDraft();
+            }}
+          >
+            {d.discard}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+      <Dialog
+        open={confirmApproveUnsent}
+        onOpenChange={setConfirmApproveUnsent}
+        title={d.approveUnsentTitle}
+        description={d.approveUnsentText}
+        closeLabel={w.cancel}
+        width={460}
+      >
+        <DialogFooter>
+          <Button onClick={() => setConfirmApproveUnsent(false)}>{w.cancel}</Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setConfirmApproveUnsent(false);
+              runDecide("approve");
+            }}
+          >
+            {d.approveAnyway}
           </Button>
         </DialogFooter>
       </Dialog>

@@ -29,6 +29,7 @@ export * from "./live-voice";
 export * from "./machines";
 export * from "./mail";
 export * from "./marketplace";
+export * from "./marketplace-stamp";
 export * from "./media";
 export * from "./missions";
 export * from "./notifications";
