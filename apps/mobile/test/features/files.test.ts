@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ArtifactDetail } from "@dougbot/client";
+import { filesShown, MESSAGE_VIDEOS_SHOWN } from "@dougbot/client/lib/artifacts";
 import { pictureRatio } from "@dougbot/client/lib/files";
 import {
   decodeFileList,
@@ -311,5 +312,21 @@ describe("Baixar is on every place a file opens", () => {
   });
   test("the … menu never goes through Android's alert, which holds three buttons", () => {
     expect(src("files/actions.ts")).not.toContain("Alert.alert");
+  });
+});
+
+describe("a message with many files", () => {
+  const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
+
+  test("folds as the web does: five and '+ N', and past three videos (full width) two", () => {
+    expect([1, 5, 6, 7, 97].map((n) => filesShown(n))).toEqual([1, 5, 6, 5, 5]);
+    expect([3, 4, 97].map((n) => filesShown(n, MESSAGE_VIDEOS_SHOWN))).toEqual([3, 2, 2]);
+    const message = src("files/MessageFiles.tsx");
+    expect(message).toContain("videoNames > MESSAGE_VIDEOS_SHOWN + 1 ? MESSAGE_VIDEOS_SHOWN : MESSAGE_FILES_SHOWN");
+    // Only the shown files mount and load details; '+ N' opens /images when rest are all pictures, else reveals in place.
+    expect(message).toContain("const live = files.filter((f) => !f.deleted);");
+    expect(message).toMatch(/label=\{t\("artifacts\.moreFiles", \{ count: hidden \}\)\} onPress=\{openRest\}/);
+    expect(message).toContain("!rest.every((f) => IMAGE_EXT.has(extensionOf(f.title)))");
+    expect(message).toContain("files = canFold");
   });
 });

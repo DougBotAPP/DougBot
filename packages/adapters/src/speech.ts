@@ -160,6 +160,7 @@ export function cleanTerms(terms: string[], max: number, words: number): string[
 const extensionOf = (contentType: string) => {
   const type = contentType.split(";")[0]?.trim() ?? "";
   if (type === "audio/webm") return "webm";
+  if (type === "audio/ogg" || type === "application/ogg") return "ogg";
   if (type === "audio/wav" || type === "audio/x-wav") return "wav";
   if (type === "audio/mpeg") return "mp3";
   return "m4a";

@@ -40,6 +40,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
+import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -56,6 +57,7 @@ import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
+import { activeMeetingContextLine } from "./meetings";
 import { type DescribedMessage, describeMessages } from "./message-links";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
@@ -94,6 +96,7 @@ import {
 } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { othersHere } from "./run-inbox";
+import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
@@ -137,11 +140,11 @@ export const ROUTINE_NO_REPLY = "NO_REPLY";
 
 /** Memory guidance when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
 export const MEMORY_REVIEW_TURN_LINE =
-  "- A background review updates your memory after conversations: when a person corrects how you do a task, apply the fix right away without calling memory tools or announcing that you will remember it, unless they explicitly ask you to remember or forget something.";
+  "- Background review updates memory after chats: apply general feedback without memory tools unless asked, while lasting rules for how to do a task go into that task's skill in the same turn via update_skill/create_skill.";
 
-/** In-turn single-step skill revision guidance, active only in `automatic` skill learning mode (doug-0096). */
+/** In-turn skill revision guidance, active only in `automatic` skill learning mode (doug-0096, doug-0133). */
 export const SKILL_REVISION_TURN_LINE =
-  "- When you loaded one of your own skills in this turn and the user corrects how to follow it, or a step fails and you find the fix, revise only that step in your skill with `update_skill`.";
+  "- When a person corrects or adds how to do a task (in their words), patch that loaded skill with `update_skill` (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) right away.";
 
 /**
  * Approval someone else gives (ADR 0126): the agent's instructions or the workspace's rules say a person or a role
@@ -713,7 +716,7 @@ export async function buildRunContext(
      */
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
-    skills?: { name: string; description: string; houseSkill?: string | null }[];
+    skills?: PromptSkillEntry[];
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -824,8 +827,8 @@ export async function buildRunContext(
   // was posted after it.
   const upToTrigger = postedBySql(messages, trigger);
   const rootIsTrigger = run.threadRootId === trigger.id;
-  // Asked in the main timeline: the run answers there, not in a thread.
-  const flat = rootIsTrigger;
+  // Asked in the main timeline: the run answers there, not in a thread, unless its channel or turn replies in threads (ADR 0214 / 0261).
+  const flat = rootIsTrigger && !run.replyInThread;
   // The agent's other runs in this conversation, read once (`othersHere`): what they wait on a decision for, and the
   // ones at work in sessions of their own (docs/adr/doug-0038-parallel-work.md), whose work it neither redoes nor
   // answers.
@@ -1006,9 +1009,7 @@ export async function buildRunContext(
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
   // A channel's conversations: its main timeline (runs asked there answer there) and each thread.
-  const sameConversation = flat
-    ? sql`r.thread_root_id = r.trigger_message_id`
-    : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const sameConversation = flat ? inChannelRun(sql`r`) : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
   const actionRows = rowsOf<ActionRow>(
     await db.execute(sql`with here_readers as materialized ${channelReadersSql(sql`${run.orgId}::uuid`, sql`${run.channelId}::uuid`)}
       (select s.data, s.created_at, a.handle, false as elsewhere, c.kind, c.name, r.id as run_id
@@ -1198,6 +1199,7 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  const activeMeetingLine = await activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null);
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1293,16 +1295,13 @@ export async function buildRunContext(
             .join("\n\n"),
     },
     ...(capabilities ? [{ text: capabilities }] : []),
+    ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(team ? [{ conversation: true, text: team }] : []),
     ...(options.skills && options.skills.length > 0
       ? [
           {
-            text: [
-              "# Available skills",
-              ...options.skills.map((s) => `- ${s.name}: ${skillBlurb(s.description)}`),
-              "When the task matches a skill, load it with `load_skill` before acting and follow its instructions.",
-            ].join("\n"),
+            text: skillsPromptBlock(options.skills, skillBlurb),
           },
         ]
       : []),

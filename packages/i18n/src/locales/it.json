@@ -11964,6 +11964,9 @@
       "replies_one": "{{count}} risposta",
       "replies_many": "{{count}} risposte",
       "replies_other": "{{count}} risposte",
+      "replying_one": "{{names}} sta rispondendo nel thread",
+      "replying_many": "{{names}} stanno rispondendo nel thread",
+      "replying_other": "{{names}} stanno rispondendo nel thread",
       "taskReplies_one": "Attività #{{number}} · {{count}} risposta",
       "taskReplies_many": "Attività #{{number}} · {{count}} risposte",
       "taskReplies_other": "Attività #{{number}} · {{count}} risposte",
@@ -12598,7 +12601,31 @@
     "agentTitle": "Skill",
     "agentSubtitle": "Cosa può aprire {{name}} quando serve.",
     "agentEmpty": "{{name}} non ha ancora skill.",
-    "manage": "Gestisci skill"
+    "manage": "Gestisci skill",
+    "fromRun": {
+      "action": "Salva come skill",
+      "title": "Salva come skill",
+      "subtitle": "Trasforma questi passaggi in una skill riutilizzabile per i tuoi agenti.",
+      "name": "Nome della skill",
+      "description": "Quando usarla",
+      "steps_one": "1 passaggio",
+      "steps_other": "{{count}} passaggi",
+      "variables": "Variabili (facoltativo)",
+      "addVariable": "Aggiungi variabile",
+      "varNamePlaceholder": "Nome (es. cliente)",
+      "varExamplePlaceholder": "Esempio o valore predefinito",
+      "removeVariable": "Rimuovi variabile",
+      "personalOnly": "Salva solo per me",
+      "personalNote": "Salvata nelle tue skill personali.",
+      "updating": "Già salvata come {{name}}. Salvando la aggiorni.",
+      "save": "Salva skill",
+      "saving": "Salvataggio…",
+      "saved": "Skill {{name}} salvata.",
+      "open": "Apri",
+      "undo": "Annulla",
+      "undone": "Skill rimossa.",
+      "empty": "Questa risposta non ha passaggi riutilizzabili da salvare."
+    }
   },
   "edit": {
     "unsaved": "Modifiche non salvate",
@@ -18399,7 +18426,11 @@
       "noLink": "Solo una skill installata da un link si aggiorna da lì.",
       "noPendingUpdate": "Nessun aggiornamento di questa skill è in attesa.",
       "fileTooLarge": "{{name}} è troppo grande per lo .zip di una skill.",
-      "notASkillFile": "{{name}} non è una skill. Invia la cartella della skill come .zip, oppure il suo SKILL.md."
+      "notASkillFile": "{{name}} non è una skill. Invia la cartella della skill come .zip, oppure il suo SKILL.md.",
+      "nameTaken": "Esiste già una skill chiamata {{name}}. Scegli un altro nome.",
+      "runNoSteps": "Questa risposta non ha passaggi riutilizzabili da salvare come skill.",
+      "duplicateInput": "Due variabili hanno lo stesso nome ({{name}}).",
+      "stepRequired": "Un altro passaggio selezionato dipende da questo passaggio."
     },
     "agentGroup": {
       "notFound": "Questo reparto non esiste più.",
@@ -20806,7 +20837,8 @@
       "missing": "Questa conversazione non c'è più.",
       "helping": "aiuta {{name}}",
       "helping_female": "aiuta {{name}}",
-      "see": "Vedi conversazione"
+      "see": "Vedi conversazione",
+      "relay": "Risposta di {{name}}: {{excerpt}}. Vedi la conversazione"
     },
     "unshown": "Questo messaggio non si può mostrare",
     "unshownPart": "Una parte di questo messaggio non si può mostrare",

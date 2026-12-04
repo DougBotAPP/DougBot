@@ -39,7 +39,7 @@ import {
   approvalWaitsFor,
   decisionOutcome,
 } from "@dougbot/client/lib/approval-words";
-import { nextLabel, whenAt } from "@dougbot/client/lib/format";
+import { joinNames, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { importantApproval } from "@dougbot/ui/motion/micro";
@@ -925,6 +925,53 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
               ? ` · ${held}`
               : ""
             : ` · ${when.short(thread.lastActivityAt)}`}
+      </Text>
+      <Icon name="right" size={15} color={c.faint} />
+    </Pressable>
+  );
+}
+
+/**
+ * Under a message of a channel whose agents answer in a thread (ADR 0214 / 0261), before its thread has a reply:
+ * "Ada está respondendo na thread", opening it. The thread's own link takes its place with the first reply.
+ */
+export function ThreadReplyingLink({
+  channelId,
+  threadId,
+  agentIds,
+}: {
+  channelId: string;
+  threadId: string;
+  agentIds: string[];
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
+  const surface = useSurface();
+  const label = t("threads.line.replying", {
+    count: agentIds.length,
+    names: joinNames(
+      agentIds.map((id) => dir.agentById.get(id)?.name ?? ""),
+      t,
+    ),
+  });
+  return (
+    <Pressable
+      onPress={() => router.push(chatHref(channelId, threadId))}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [styles.tlink, surface, pressed && styles.pressed]}
+    >
+      <View style={styles.faces}>
+        {agentIds.map((id, i) => (
+          <View key={id} style={i > 0 ? styles.overlap : undefined}>
+            <Face who={{ type: "agent", id }} size={20} live={false} />
+          </View>
+        ))}
+      </View>
+      <Text variant="small" tone="ink2" numberOfLines={1} style={styles.shrink}>
+        {label}
       </Text>
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>

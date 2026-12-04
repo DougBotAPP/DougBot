@@ -561,7 +561,7 @@ export async function statusCandidates(
   db: Database,
   run: Pick<
     AgentRunRow,
-    "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "issueId" | "background"
+    "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "issueId" | "background"
   >,
   tools: ToolDefinition[],
 ): Promise<StatusCandidate[]> {
@@ -573,7 +573,7 @@ export async function statusCandidates(
           .where(and(eq(issues.orgId, run.orgId), eq(issues.id, run.issueId)))
           .then((r) => r[0] ?? null)
       : null,
-    run.threadRootId && run.threadRootId !== run.triggerMessageId
+    run.threadRootId && (run.replyInThread || run.threadRootId !== run.triggerMessageId)
       ? db
           .select({ title: missions.title, agentId: missions.agentId, channelId: missions.channelId })
           .from(missions)

@@ -179,6 +179,7 @@ export async function jobSkills(db: Executor, orgId: string, agentId: string) {
       ),
     )
     .orderBy(
+      sql`coalesce((coalesce(${skillRevisions.metadata}, ${skills.metadata})->>'personRules')::boolean, false) desc`,
       sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
       desc(skills.useCount),
       sql`(${skills.houseSkill} is not null) desc`,

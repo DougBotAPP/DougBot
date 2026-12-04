@@ -228,8 +228,10 @@ import type {
   RoutineInput,
   RoutinePatch,
   RowHolders,
+  RunSkillDraft,
   S3Input,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   SearchFilterInput,
   SearchKind,
   SectorName,
@@ -2954,6 +2956,8 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
   qc.setQueryData<Approval>(keys.approval(orgId, approval.id), (prev) => keepOwnRights(prev, approval));
   // One prepared ahead is also on its routine's page (approved, ran, withdrawn).
   if (approval.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+  // One in a thread is in the Threads entry's red count: decided elsewhere, nothing is posted there to refresh it.
+  if (approval.threadId) void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
 }
 
 /**
@@ -6413,6 +6417,42 @@ export const useLearnedSkills = (orgId: string, agentId: string) => {
   });
 };
 
+/** Preview a reusable skill drafted from a completed run's steps. */
+export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery<RunSkillDraft>({
+    queryKey: keys.runSkillDraft(orgId, runId ?? ""),
+    queryFn: () => {
+      if (!api.skills.draftFromRun || !runId) {
+        return Promise.reject(new ApiError(404, "not_found", "Run skill draft unavailable"));
+      }
+      return api.skills.draftFromRun(orgId, runId);
+    },
+    enabled: enabled && Boolean(runId),
+    retry: false,
+  });
+};
+
+/** Save a completed run as a reusable skill (`silent`: caller handles dialog inline error). */
+export function useSaveRunSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ runId, input }: { runId: string; input?: SaveRunSkillInput }) => {
+      if (!api.skills.saveFromRun) {
+        return Promise.reject(new ApiError(404, "not_found", "Saving run as skill unavailable"));
+      }
+      return api.skills.saveFromRun(orgId, runId, input);
+    },
+    onSuccess: (_saved, vars) => {
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.runSkillDraft(orgId, vars.runId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    },
+  });
+}
+
 /** Which agents use each skill (the API lists skills per agent): skillId → agents. */
 export function useSkillUsage(orgId: string, enabled: boolean) {
   const api = useApi();
@@ -8122,13 +8162,16 @@ function refreshThreadUnread(qc: QueryClient, orgId: string) {
   void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
 }
 
-/** How many threads I follow have a reply I haven't read (the Threads entry's mark); live via `applyUnreadEvent`. */
-export function useUnreadThreads(orgId: string) {
+/**
+ * The Threads entry's marks: how many threads I follow have a reply I haven't read, and how many wait on me; read again
+ * with the thread lists (`keys.threads`).
+ */
+export function useUnreadThreads(orgId: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.unreadThreads(orgId),
     queryFn: () => part(api, "reads").unreadThreads(orgId),
-    enabled: Boolean(api.reads),
+    enabled: enabled && Boolean(api.reads),
     staleTime: 30_000,
     refetchOnMount: unlessBooting,
   });

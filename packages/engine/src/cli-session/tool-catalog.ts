@@ -27,6 +27,8 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "search_context",
   "remember",
   "load_skill",
+  "update_skill",
+  "create_skill",
   "create_artifact",
   "create_issue",
   "update_issue",
