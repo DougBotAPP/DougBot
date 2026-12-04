@@ -35,6 +35,8 @@ import { blurHere, useReducedTransparency } from "@/ui/transparency";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useConnection, useDirectory, useOrgId } from "../shared/hooks";
+import { carCall } from "./active";
+import { speechLanguage } from "./language";
 import { CALL_BAR_H, callBarRoom, callBarShown, callLevel, elapsedText } from "./logic";
 import { PhoneAgentCall } from "./phone-agent-call";
 import { PhoneRoom } from "./phone-room";
@@ -70,12 +72,6 @@ interface CallApi {
 
 const CallContext = createContext<CallApi | null>(null);
 export const useCalls = () => useContext(CallContext);
-
-/** The app's language as speech engines name it ("pt-BR"). */
-export function speechLanguage(lang: string) {
-  if (lang.startsWith("pt")) return "pt-BR";
-  return lang || "pt-BR";
-}
 
 const RING_MS = 45_000;
 
@@ -118,6 +114,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (current) hangUp();
+      carCall.end();
       const call = new PhoneRoom({
         api,
         orgId,
@@ -143,6 +140,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (current) hangUp();
+      carCall.end();
       const call = new PhoneAgentCall({ api, orgId, agentId, channelId, language });
       if (options?.speaker) call.setRoute("speaker");
       setCurrent({ kind: "agent", call, channelId, title });

@@ -3,6 +3,33 @@
     "failed": "Itu tidak berhasil. Coba lagi.",
     "send": "Kirim"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Memanggil",
+      "listening": "Mendengarkan",
+      "thinking": "Sedang mengerjakan",
+      "speaking": "Berbicara",
+      "muted": "Mikrofon mati"
+    },
+    "notice": {
+      "signedOut": "DougBot belum masuk ke akun",
+      "noMic": "DougBot tidak punya akses mikrofon",
+      "voiceOff": "Suara tidak tersedia di workspace ini",
+      "noCredits": "Kredit suara sudah habis",
+      "offline": "Tidak ada koneksi sekarang",
+      "noAgent": "Tidak ada agen untuk diajak bicara di sini",
+      "busy": "Sudah ada panggilan di ponsel",
+      "failed": "Tidak berhasil",
+      "paused": "Dijeda",
+      "ended": "Siap berbicara"
+    },
+    "current": "Dipilih",
+    "mute": "Bisukan",
+    "unmute": "Bunyikan",
+    "end": "Akhiri",
+    "agents": "Agen",
+    "talk": "Bicara"
+  },
   "shortcuts": {
     "title": "Pintasan",
     "on": "Bicara dengan agen di luar aplikasi",

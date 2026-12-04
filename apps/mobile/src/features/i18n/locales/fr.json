@@ -3,6 +3,33 @@
     "failed": "Ça n'a pas marché. Réessayez.",
     "send": "Envoyer"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Appel en cours",
+      "listening": "À l’écoute",
+      "thinking": "Au travail",
+      "speaking": "En train de parler",
+      "muted": "Micro coupé"
+    },
+    "notice": {
+      "signedOut": "DougBot n’est pas connecté à un compte",
+      "noMic": "DougBot n’a pas accès au micro",
+      "voiceOff": "La voix n’est pas disponible dans cet espace de travail",
+      "noCredits": "Les crédits vocaux sont épuisés",
+      "offline": "Pas de connexion pour le moment",
+      "noAgent": "Aucun agent à qui parler ici",
+      "busy": "Un appel est déjà en cours sur le téléphone",
+      "failed": "Ça n’a pas marché",
+      "paused": "En pause",
+      "ended": "Prêt à parler"
+    },
+    "current": "Choisi",
+    "mute": "Couper le micro",
+    "unmute": "Activer le micro",
+    "end": "Terminer",
+    "agents": "Les agents",
+    "talk": "Parler"
+  },
   "shortcuts": {
     "title": "Raccourcis",
     "on": "Parler à un agent hors de l’app",

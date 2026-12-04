@@ -4056,6 +4056,9 @@
       "when": "Tidak pernah"
     },
     "change": "Ubah kapan bertanya",
+    "whenAsks": "Tanya sebelum bertindak",
+    "likeWorkspace": "seperti workspace",
+    "whenAsksLine": "Tanya sebelum bertindak: {{level}}",
     "now": "{{name}} sekarang: {{level}}.",
     "nowEveryAgent": "Semua agen sekarang: {{level}}.",
     "undo": "Urungkan",
@@ -4064,10 +4067,7 @@
     "edit": "Ubah",
     "workspaceLead": "Kapan agen bertanya kepada seseorang sebelum bertindak.",
     "workspaceHelp": "Setiap agen mengikuti pilihan ini sampai seseorang mengubah pilihannya di halaman agen.",
-    "ownAgents_other": "{{count}} agen punya pilihan sendiri dan tidak berubah.",
-    "whenAsks": "Tanya sebelum bertindak",
-    "likeWorkspace": "seperti workspace",
-    "whenAsksLine": "Tanya sebelum bertindak: {{level}}"
+    "ownAgents_other": "{{count}} agen punya pilihan sendiri dan tidak berubah."
   },
   "agentTwins": {
     "title": "Di workspace kamu yang lain",
@@ -4984,6 +4984,7 @@
     "labelFile": "File {{path}}",
     "placeholder": "Ketik di sini",
     "account": "Akun: {{username}}.",
+    "accountShort": "akun {{username}}",
     "private": "Dikirim terenkripsi langsung ke komputer. Nilainya tidak masuk ke chat dan tidak terlihat oleh agen.",
     "send": "Kirim",
     "decline": "Tolak",
@@ -5006,8 +5007,7 @@
     "failed": "Tidak bisa dikirim. Apakah komputer agen menyala?",
     "changed": "Permintaan ini berubah saat kamu menjawab. Tidak ada yang terkirim. Kirim lagi.",
     "empty": "Ketik nilainya.",
-    "tooLarge": "Terlalu besar (maks. 16 KB).",
-    "accountShort": "akun {{username}}"
+    "tooLarge": "Terlalu besar (maks. 16 KB)."
   },
   "agentSecrets": {
     "title": "Rahasia",
@@ -5394,6 +5394,7 @@
     },
     "card": {
       "save": "Simpan ke Vault",
+      "saveFor": "Simpan ke Vault untuk {{agent}}",
       "saveText": "Lain kali agenmu menggunakannya tanpa bertanya kepadamu.",
       "scope": "Simpan sebagai",
       "personalText": "Hanya kamu yang melihatnya",
@@ -5407,8 +5408,7 @@
       "notSaved": "Terkirim, tapi tidak disimpan ke Vault",
       "codeBox": "Digit {{n}} dari {{total}}",
       "codeShort_other": "Ketik semua {{count}} digitnya.",
-      "codeWhere": "Hanya browser {{agent}} yang mengetiknya, di {{host}}.",
-      "saveFor": "Simpan ke Vault untuk {{agent}}"
+      "codeWhere": "Hanya browser {{agent}} yang mengetiknya, di {{host}}."
     }
   },
   "question": {
@@ -5617,6 +5617,30 @@
     "refusedByYou": "Ditolak olehmu · {{when}}",
     "expiresIn": "Kedaluwarsa dalam {{time}}",
     "expired": "Kedaluwarsa",
+    "change": {
+      "description": "Deskripsi baru",
+      "comment": "Komentar",
+      "message": "Pesan",
+      "text": "Teks"
+    },
+    "warning": {
+      "production": "Masuk ke produksi",
+      "leaves": "Keluar dari perusahaan · tidak bisa dibatalkan",
+      "leavesPersonal": "Ke orang lain · tidak bisa dibatalkan",
+      "noUndo": "Tidak bisa dibatalkan",
+      "revert": "Bisa dibatalkan dengan revert",
+      "unsent": "Tetap di draf: tidak ada yang dikirim"
+    },
+    "seeAll": "Lihat semua",
+    "seeRequest": "Lihat seluruh permintaan",
+    "seeWholeText": "Lihat seluruh teks",
+    "requestDetails": "Detail permintaan",
+    "validUntil": "Berlaku sampai {{when}}",
+    "asksYou": "<b>{{name}}</b> meminta persetujuanmu",
+    "asksAny": "<b>{{name}}</b> meminta persetujuan",
+    "openIn": "Buka di {{service}}",
+    "from": "dari {{mailbox}}",
+    "nextTime": "Lain kali",
     "ahead": {
       "line": "Menyetujui tindakan di masa depan: tindakan ini berjalan sendiri {{when}}, tanpa bertanya lagi",
       "scheduled": "Dijadwalkan untuk {{when}}",
@@ -5653,9 +5677,6 @@
       },
       "github": {
         "merge_pull_request": "Lakukan merge PR #{{number}}",
-        "pull_request_review_write": "Tinjau PR #{{number}} di {{repo}}",
-        "actions_run_trigger": "Jalankan {{method}} di {{repo}}",
-        "delete_repository": "Hapus repositori {{repo}}",
         "pull": {
           "body": "Perbarui deskripsi PR #{{number}}",
           "title": "Ganti nama PR #{{number}}",
@@ -5672,33 +5693,12 @@
         },
         "comment": "Komentari issue #{{number}}",
         "createIssue": "Buat issue “{{title}}”",
-        "createPull": "Buka PR “{{title}}”"
+        "createPull": "Buka PR “{{title}}”",
+        "pull_request_review_write": "Tinjau PR #{{number}} di {{repo}}",
+        "actions_run_trigger": "Jalankan {{method}} di {{repo}}",
+        "delete_repository": "Hapus repositori {{repo}}"
       }
-    },
-    "change": {
-      "description": "Deskripsi baru",
-      "comment": "Komentar",
-      "message": "Pesan",
-      "text": "Teks"
-    },
-    "warning": {
-      "production": "Masuk ke produksi",
-      "leaves": "Keluar dari perusahaan · tidak bisa dibatalkan",
-      "leavesPersonal": "Ke orang lain · tidak bisa dibatalkan",
-      "noUndo": "Tidak bisa dibatalkan",
-      "revert": "Bisa dibatalkan dengan revert",
-      "unsent": "Tetap di draf: tidak ada yang dikirim"
-    },
-    "seeAll": "Lihat semua",
-    "seeRequest": "Lihat seluruh permintaan",
-    "seeWholeText": "Lihat seluruh teks",
-    "requestDetails": "Detail permintaan",
-    "validUntil": "Berlaku sampai {{when}}",
-    "asksYou": "<b>{{name}}</b> meminta persetujuanmu",
-    "asksAny": "<b>{{name}}</b> meminta persetujuan",
-    "openIn": "Buka di {{service}}",
-    "from": "dari {{mailbox}}",
-    "nextTime": "Lain kali"
+    }
   },
   "home": {
     "apps": {
@@ -5927,6 +5927,7 @@
       "issueStatus": "<b>{{name}}</b> memindahkan tugas yang kamu ikuti",
       "issueDone": "<b>{{name}}</b> menyelesaikan tugas yang kamu ikuti",
       "approval": "<b>{{name}}</b> meminta persetujuan",
+      "approvalDoing": "<b>{{name}}</b> ingin {{doing}}",
       "missionFinished": "<b>{{name}}</b> menyelesaikan misi",
       "missionStopped": "<b>{{name}}</b> menghentikan misi",
       "routineFinished": "<b>{{name}}</b> menyelesaikan rutinitas",
@@ -5980,8 +5981,7 @@
       "usageLimitReached": "<b>{{name}}</b> mencapai batas {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> mencapai batas {{amount}} dan meminta tambahan",
       "usageLimitRaised": "<b>{{name}}</b> menaikkan batasmu bulan ini",
-      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu",
-      "approvalDoing": "<b>{{name}}</b> ingin {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu"
     },
     "usageLimit": {
       "runs_other": "{{count}} permintaan bulan ini",
@@ -15949,6 +15949,9 @@
       "desktop_read": "Baca layar",
       "desktop_screenshot": "Ambil tangkapan layar",
       "desktop_ask_person": "Minta seseorang mengambil alih komputer",
+      "apps_list": "Lihat aplikasi yang terbuka",
+      "apps_read": "Baca aplikasi",
+      "apps_act": "Gunakan aplikasi",
       "computer_use": "Gunakan komputer",
       "computer_status": "Periksa komputer",
       "left_click": "Klik",
@@ -16085,10 +16088,7 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf",
-      "apps_list": "Lihat aplikasi yang terbuka",
-      "apps_read": "Baca aplikasi",
-      "apps_act": "Gunakan aplikasi"
+      "upload_draft": "Kirim ke draf"
     }
   },
   "toolReview": {
@@ -20274,6 +20274,7 @@
       "usage_wait_anyway": "{{name}} memintaku tetap menjawab.",
       "usage_paused": "{{agent}} menjeda pekerjaan ini · paket {{plan}} di {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} menjeda pekerjaan ini · anggaran bulanan di {{percent}}%",
+      "screen_in_use": "Seseorang sedang memakai layar saya. Kembalikan, lalu saya lanjutkan dari sini.",
       "work_auto_moved": "Ini akan makan waktu, jadi aku lanjutkan di latar belakang. Aku akan memposting kabar di sini, berikutnya sekitar {{minutes}} menit lagi.",
       "work_auto_movedOver": "Ini akan makan waktu, jadi aku lanjutkan di latar belakang. Aku akan memposting kabar di sini.",
       "moved_on": "Berlanjut di {{link}}",

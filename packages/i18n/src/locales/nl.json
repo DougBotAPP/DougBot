@@ -4188,6 +4188,9 @@
       "when": "Nooit"
     },
     "change": "Wijzigen wanneer hij vraagt",
+    "whenAsks": "Vragen voordat er iets gebeurt",
+    "likeWorkspace": "zoals de workspace",
+    "whenAsksLine": "Vragen voordat er iets gebeurt: {{level}}",
     "now": "{{name}} nu: {{level}}.",
     "nowEveryAgent": "Alle agents nu: {{level}}.",
     "undo": "Ongedaan maken",
@@ -4197,10 +4200,7 @@
     "workspaceLead": "Wanneer agents iemand vragen voordat ze iets doen.",
     "workspaceHelp": "Elke agent volgt deze keuze tot iemand die van de agent wijzigt op zijn pagina.",
     "ownAgents_one": "{{count}} agent heeft een eigen keuze en verandert niet.",
-    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet.",
-    "whenAsks": "Vragen voordat er iets gebeurt",
-    "likeWorkspace": "zoals de workspace",
-    "whenAsksLine": "Vragen voordat er iets gebeurt: {{level}}"
+    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet."
   },
   "agentTwins": {
     "title": "In je andere workspaces",
@@ -5132,6 +5132,7 @@
     "labelFile": "Het bestand {{path}}",
     "placeholder": "Typ het hier",
     "account": "Gebruiker: {{username}}.",
+    "accountShort": "gebruiker {{username}}",
     "private": "Versleuteld rechtstreeks naar de computer gestuurd. Het blijft buiten de chat en uit handen van de agent.",
     "send": "Sturen",
     "decline": "Weigeren",
@@ -5154,8 +5155,7 @@
     "failed": "Kon het niet leveren. Staat de computer van de agent aan?",
     "changed": "Dit verzoek is gewijzigd terwijl je antwoordde. Er is niets verzonden. Stuur het opnieuw.",
     "empty": "Typ de waarde.",
-    "tooLarge": "Te groot (maximaal 16 KB).",
-    "accountShort": "gebruiker {{username}}"
+    "tooLarge": "Te groot (maximaal 16 KB)."
   },
   "agentSecrets": {
     "title": "Geheimen",
@@ -5559,6 +5559,7 @@
     },
     "card": {
       "save": "Opslaan in de Vault",
+      "saveFor": "Opslaan in de Vault voor {{agent}}",
       "saveText": "De volgende keer gebruiken je agenten het zonder het jou te vragen.",
       "scope": "Opslaan als",
       "personalText": "Alleen jij ziet het",
@@ -5573,8 +5574,7 @@
       "codeBox": "Cijfer {{n}} van {{total}}",
       "codeShort_one": "Typ het cijfer.",
       "codeShort_other": "Typ alle {{count}} cijfers.",
-      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}.",
-      "saveFor": "Opslaan in de Vault voor {{agent}}"
+      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}."
     }
   },
   "question": {
@@ -5788,6 +5788,30 @@
     "refusedByYou": "Geweigerd door jou · {{when}}",
     "expiresIn": "Verloopt over {{time}}",
     "expired": "Verlopen",
+    "change": {
+      "description": "Nieuwe beschrijving",
+      "comment": "Reactie",
+      "message": "Bericht",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Gaat naar productie",
+      "leaves": "Verlaat het bedrijf · kan niet ongedaan worden gemaakt",
+      "leavesPersonal": "Gaat naar iemand anders · kan niet ongedaan worden gemaakt",
+      "noUndo": "Kan niet ongedaan worden gemaakt",
+      "revert": "Kan ongedaan worden gemaakt met een revert",
+      "unsent": "Blijft bij de concepten: er wordt niets verstuurd"
+    },
+    "seeAll": "Alles bekijken",
+    "seeRequest": "Hele verzoek bekijken",
+    "seeWholeText": "Hele tekst bekijken",
+    "requestDetails": "Details van het verzoek",
+    "validUntil": "Geldig tot {{when}}",
+    "asksYou": "<b>{{name}}</b> vraagt om je goedkeuring",
+    "asksAny": "<b>{{name}}</b> vraagt om goedkeuring",
+    "openIn": "Openen in {{service}}",
+    "from": "vanaf {{mailbox}}",
+    "nextTime": "Volgende keer",
     "ahead": {
       "line": "Keurt een toekomstige actie goed: die wordt {{when}} vanzelf uitgevoerd, zonder opnieuw te vragen",
       "scheduled": "Gepland voor {{when}}",
@@ -5825,9 +5849,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} mergen",
-        "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
-        "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
-        "delete_repository": "Repository {{repo}} verwijderen",
         "pull": {
           "body": "Beschrijving van PR #{{number}} bijwerken",
           "title": "PR #{{number}} hernoemen",
@@ -5844,33 +5865,12 @@
         },
         "comment": "Reageren op issue #{{number}}",
         "createIssue": "Issue “{{title}}” aanmaken",
-        "createPull": "PR “{{title}}” openen"
+        "createPull": "PR “{{title}}” openen",
+        "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
+        "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
+        "delete_repository": "Repository {{repo}} verwijderen"
       }
-    },
-    "change": {
-      "description": "Nieuwe beschrijving",
-      "comment": "Reactie",
-      "message": "Bericht",
-      "text": "Tekst"
-    },
-    "warning": {
-      "production": "Gaat naar productie",
-      "leaves": "Verlaat het bedrijf · kan niet ongedaan worden gemaakt",
-      "leavesPersonal": "Gaat naar iemand anders · kan niet ongedaan worden gemaakt",
-      "noUndo": "Kan niet ongedaan worden gemaakt",
-      "revert": "Kan ongedaan worden gemaakt met een revert",
-      "unsent": "Blijft bij de concepten: er wordt niets verstuurd"
-    },
-    "seeAll": "Alles bekijken",
-    "seeRequest": "Hele verzoek bekijken",
-    "seeWholeText": "Hele tekst bekijken",
-    "requestDetails": "Details van het verzoek",
-    "validUntil": "Geldig tot {{when}}",
-    "asksYou": "<b>{{name}}</b> vraagt om je goedkeuring",
-    "asksAny": "<b>{{name}}</b> vraagt om goedkeuring",
-    "openIn": "Openen in {{service}}",
-    "from": "vanaf {{mailbox}}",
-    "nextTime": "Volgende keer"
+    }
   },
   "home": {
     "apps": {
@@ -6118,6 +6118,7 @@
       "issueStatus": "<b>{{name}}</b> heeft een taak verplaatst die je volgt",
       "issueDone": "<b>{{name}}</b> heeft een taak afgerond die je volgt",
       "approval": "<b>{{name}}</b> heeft om goedkeuring gevraagd",
+      "approvalDoing": "<b>{{name}}</b> wil {{doing}}",
       "missionFinished": "<b>{{name}}</b> heeft een missie afgerond",
       "missionStopped": "<b>{{name}}</b> heeft een missie gestopt",
       "routineFinished": "<b>{{name}}</b> heeft een routine afgerond",
@@ -6175,8 +6176,7 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
-      "approvalDoing": "<b>{{name}}</b> wil {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -16519,6 +16519,9 @@
       "desktop_read": "Scherm lezen",
       "desktop_screenshot": "Screenshot maken",
       "desktop_ask_person": "Vragen of iemand de computer overneemt",
+      "apps_list": "Geopende apps bekijken",
+      "apps_read": "Een app lezen",
+      "apps_act": "Een app gebruiken",
       "computer_use": "Computer gebruiken",
       "computer_status": "Computer controleren",
       "left_click": "Klikken",
@@ -16655,10 +16658,7 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen",
-      "apps_list": "Geopende apps bekijken",
-      "apps_read": "Een app lezen",
-      "apps_act": "Een app gebruiken"
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {
@@ -20926,6 +20926,7 @@
       "usage_wait_anyway": "{{name}} vroeg me om toch te antwoorden.",
       "usage_paused": "{{agent}} heeft dit werk gepauzeerd · {{plan}}-abonnement op {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} heeft dit werk gepauzeerd · maandbudget op {{percent}}%",
+      "screen_in_use": "Iemand gebruikt nu mijn scherm. Geef het terug, dan ga ik hier verder.",
       "work_auto_moved": "Dit duurt even, dus ik ga op de achtergrond verder. Ik post hier updates, de volgende over ongeveer {{minutes}} min.",
       "work_auto_movedOver": "Dit duurt even, dus ik ga op de achtergrond verder. Ik post hier updates.",
       "moved_on": "Gaat verder in {{link}}",

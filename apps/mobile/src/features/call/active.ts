@@ -24,3 +24,15 @@ export const callActive = {
 };
 
 export const useCallActive = () => useSyncExternalStore(callActive.subscribe, callActive.get, callActive.get);
+
+/** The conversation in the car (docs/adr/doug-0130-carplay-voice.md): a call started in the phone app ends it. */
+let endCar: (() => void) | null = null;
+export const carCall = {
+  set(end: () => void) {
+    endCar = end;
+  },
+  end() {
+    endCar?.();
+    endCar = null;
+  },
+};
