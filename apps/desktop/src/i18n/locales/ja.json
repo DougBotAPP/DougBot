@@ -579,7 +579,23 @@
     "open": "開く",
     "openApp": "DougBotを開く",
     "someAgent": "エージェント",
-    "stop": "停止"
+    "stop": "停止",
+    "pin": "開いたまま固定",
+    "unpin": "固定を解除",
+    "collapse": "折りたたむ",
+    "tasks": "タスク",
+    "all": "すべて",
+    "agents": "エージェント",
+    "workspaces": "ワークスペース",
+    "commands": "コマンド",
+    "longest": "最長",
+    "latest": "最新",
+    "running": "実行中",
+    "environment": "環境",
+    "activity": "アクティビティ",
+    "activeTime": "稼働時間",
+    "inProgress": "進行中",
+    "online": "接続済み"
   },
   "prefs": {
     "nav": {
