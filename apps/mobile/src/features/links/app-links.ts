@@ -23,6 +23,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   account: "/me/account",
   notifications: "/me/notifications",
   apps: "/settings/apps",
+  integrations: "/settings/integrations",
   general: "/settings/general",
   members: "/me/members",
   invites: "/settings/invites",

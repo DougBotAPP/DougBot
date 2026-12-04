@@ -49,7 +49,7 @@ import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/rep
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { PAYMENT_REFUSED, paymentStepOf, takePurchasePermit } from "../purchases";
-import { routineCreatorOf } from "../requester";
+import { relayedRefusal, routineCreatorOf } from "../requester";
 import { isRightHand, isRightHandId, RIGHT_HAND_NOT_OFFERED } from "../right-hand";
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
@@ -818,6 +818,8 @@ export function createToolGateway(deps: {
   ): Promise<AheadOutcome> {
     const no = (message: string): AheadOutcome => ({ ok: false, message });
     if (authority?.kind !== "person") return no("Only a person's request can have an action approved ahead.");
+    // An approval asked ahead stands until its time (ADR 0250): only for a request the person typed in DougBot's apps.
+    if (authority.relayed) return no(relayedRefusal().content);
     const tool = (await allToolsWith(ctx, request.tool.trim())).get(request.tool.trim());
     if (!tool)
       return no(`No tool named "${request.tool}": use its exact name (a big connector's find_tools gives it).`);

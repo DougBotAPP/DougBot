@@ -248,7 +248,7 @@ export async function relayToMember(
     userId: string,
     orgId: string,
     channelId: string,
-    input: { body: string; meta: Record<string, unknown>; attachments?: string[] },
+    input: { body: string; meta: Record<string, unknown>; origin?: "whatsapp"; attachments?: string[] },
   ) => Promise<unknown>,
   /** Who answers them: the number's agent, or the Doug when it is on for the team (`teamDougHere`). */
   agentId: string | null = account.agentId,
@@ -275,7 +275,11 @@ export async function relayToMember(
   const relayed = { upTo: last.at.toISOString(), ids: rows.filter((m) => m.at >= last.at).map((m) => m.waId) };
   await post(chat.memberUserId, account.orgId, dm.id, {
     body: said.join("\n"),
-    meta: { whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) } },
+    origin: "whatsapp",
+    meta: {
+      readOutside: true,
+      whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) },
+    },
     ...(attachments.length > 0 ? { attachments } : {}),
   });
   return dm.id;

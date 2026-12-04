@@ -8,6 +8,7 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
   lte,
   or,
   rowsOf,
@@ -31,10 +32,19 @@ import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
 import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
 import { announceMessageMemories } from "../message-memories";
+import { ownTyped } from "../message-origin";
+import type { ReplyRef } from "../messages";
 import { quietNoticeSql } from "../notices";
 import { can, getMembership } from "../organizations";
 import { personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestination } from "../outside";
-import { personBehindCall, wikiActorOfCall } from "../requester";
+import {
+  personBehindCall,
+  relayedRefusal,
+  relayedRequest,
+  triggerPerson,
+  typedPersonBehindCall,
+  wikiActorOfCall,
+} from "../requester";
 import { isRightHandId, rightHandReader } from "../right-hand";
 import { parseSchedule } from "../schedule";
 import {
@@ -73,10 +83,13 @@ import {
   personSaid,
   RECHECK_AFTER_DAYS,
   savedReceiptLine,
+  saysSentences,
+  saysWords,
   supersede,
   TEAM_KINDS,
   teamMemorySql,
   teamWideSql,
+  wordList,
 } from "./items";
 import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
@@ -84,7 +97,7 @@ import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
-const { agentRuns, contextItems, messages, outcomes } = schema;
+const { agentQuestions, agentRuns, contextItems, messages, outcomes } = schema;
 
 /**
  * How an item is labeled when shown to a model (defense against memory poisoning): its source and saved date. `by`:
@@ -703,8 +716,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           // A rule's authority is the person who wrote this run's message: another agent's or a page's words give none.
           if (rule && !said) return { content: NOT_THEIR_RULE, isError: true };
           // Trust comes from the item's own source (ADR 0167): the person's own message vouches for it, also in a run
-          // that read outside content, where their exact words are what agents read and the agent's only the title.
-          const quote = said && outside ? quoteOf(author?.body ?? "") : null;
+          // that read outside content, where only text the person wrote or agreed to is kept (`vouchedText`).
+          const vouched =
+            said && outside && person ? await vouchedText(ctx, person, author?.body ?? "", content) : null;
+          if (vouched === "neither") return { content: NOT_VOUCHED, isError: true };
+          const quote = vouched === "theirs" || vouched === "message";
+          const text = vouched === "message" ? quoteOf(author?.body ?? "") : content;
           // Another agent's words carry no person's (ADR 0167): a copy kept here would hold only in this DM.
           if (!said && input.basis !== "found" && (await triggerFromAgent(ctx)))
             return { content: RELAYED_SAVE, isError: true };
@@ -715,8 +732,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               kind: str(input.kind),
               title: quote ? str(input.title) || cutText(content, 200) : str(input.title),
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
-              content: quote ?? content,
-              quoted: quote !== null,
+              content: text,
+              quoted: quote,
               everywhere: isolated ? false : input.everywhere !== false,
               isolated,
             });
@@ -733,7 +750,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               agentId: ctx.agentId,
               title: quote ? str(input.title) || cutText(content, 200) : str(input.title),
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
-              content: quote ?? content,
+              content: text,
               sourceIds: [ctx.triggerMessageId],
               // Isolated channels force channelIds = [ctx.channelId] and reach = 'here' (doug-0097 §4).
               channelIds: isolated
@@ -814,7 +831,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const requester = await personRequester(ctx);
+        // Only what a person typed changes memory as theirs (ADR 0250): a relayed request changes the agent's own alone.
+        const requester = await typedPersonBehindCall(ctx);
         const item = await changeableItem(ctx, str(input.item_id), requester);
         if (typeof item === "string") return { content: item, isError: true };
         try {
@@ -822,11 +840,22 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (item.kind !== "rule") await checkPermissionText(judgeOf(deps), ctx.orgId, str(input.content));
           const learned = await learnTrust(ctx);
           const trust = requester ? ("high" as const) : learned.trust;
-          // Like `remember` (ADR 0167): after outside content, the person's own message is the new text, after the old
-          // one when that was a person's words too (a rule's change reads with the rule it changes).
+          // Like `remember` (ADR 0167): after outside content, the new text is one the person wrote or agreed to.
           const author = requester && learned.outside ? await triggerPerson(ctx) : null;
-          const said = author?.id === requester ? quoteOf(author.body) : null;
-          const quote = said && item.trust === "high" && personSaid(item) ? `${item.content}\n${said}` : said;
+          const vouched =
+            author && author.id === requester
+              ? await vouchedText(ctx, requester, author.body, str(input.content))
+              : null;
+          if (vouched === "neither") return { content: NOT_VOUCHED, isError: true };
+          const quote = vouched === "theirs" || vouched === "message";
+          // Their whole message after the old text, when that was a person's words too: a change reads with what it
+          // changes.
+          const said = author && vouched === "message" ? quoteOf(author.body) : null;
+          const text = said
+            ? item.trust === "high" && personSaid(item)
+              ? `${item.content}\n${said}`
+              : said
+            : str(input.content);
           const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const next = await ctx.db.transaction(async (tx) => {
             const row = await supersede(tx, item, {
@@ -838,7 +867,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: item.subjectKey,
               // A title describing the old text would be shown above the new one: none rather than a stale one.
               title: quote ? str(input.title).trim() || cutText(str(input.content), 200) : str(input.title).trim(),
-              content: quote ?? str(input.content),
+              content: text,
               sourceIds: [...item.sourceIds, ctx.triggerMessageId],
               channelIds: isolated
                 ? [ctx.channelId]
@@ -897,7 +926,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const requester = await personRequester(ctx);
+        const requester = await typedPersonBehindCall(ctx);
         const item = await changeableItem(ctx, str(input.item_id), requester);
         if (typeof item === "string") return { content: item, isError: true };
         await ctx.db.transaction(async (tx) => {
@@ -999,6 +1028,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       async execute(input, ctx) {
         const requester = await personRequester(ctx);
         if (!requester) return notRequested;
+        if (await relayedRequest(ctx)) return relayedRefusal();
         const fail = (content: string) => ({ content, isError: true });
         try {
           const target = str(input.target);
@@ -1262,11 +1292,17 @@ async function dmWithRunPerson(ctx: ToolContext): Promise<string | null> {
 async function askerDm(ctx: ToolContext): Promise<{ channelId: string; name: string } | null> {
   if (!UUID.test(ctx.runId) || !UUID.test(ctx.triggerMessageId)) return null;
   const [trigger] = await ctx.db
-    .select({ authorType: messages.authorType, authorUserId: messages.authorUserId, meta: messages.meta })
+    .select({
+      authorType: messages.authorType,
+      authorUserId: messages.authorUserId,
+      meta: messages.meta,
+      origin: messages.origin,
+    })
     .from(messages)
     .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
-  const person = trigger?.authorType === "person" ? trigger.authorUserId : null;
-  if (!person || trigger?.meta?.readOutside === true || (await personBehindCall(ctx)) !== person) return null;
+  // Typed by them in DougBot's apps (ADR 0250): a relayed message would carry their private DM to whoever wrote it.
+  const person = trigger && ownTyped(trigger) ? trigger.authorUserId : null;
+  if (!person || (await personBehindCall(ctx)) !== person) return null;
   const dms = schema.channels;
   const [row] = await ctx.db
     .select({ id: dms.id, name: schema.users.name })
@@ -1296,19 +1332,122 @@ const notRequested = {
 };
 
 /**
- * Who wrote the message this run answers, when a person did in their own words: one sent through an AI app carries
- * `meta.readOutside` and counts as outside content (ADR 0119).
+ * In a run that read outside content, what vouches for the text to keep (ADR 0167): `theirs` when the person's own
+ * message says it in whole sentences (`saysSentences`), `agreed` when the message of this agent's they answered (the
+ * one they quoted, else the one right before theirs) or a card of this run they said yes to (`agreedOnCard`) proposed
+ * it, `message` when their whole message is to be kept as their words instead, and `neither` when that can't be it: a
+ * quote reply to this agent, or a message with fewer words than the text (a "yes, keep it").
+ * Case, accents, punctuation and markdown don't count.
  */
-async function triggerPerson(ctx: ToolContext): Promise<{ id: string; body: string } | null> {
+async function vouchedText(
+  ctx: ToolContext,
+  person: string,
+  words: string,
+  text: string,
+): Promise<"theirs" | "agreed" | "message" | "neither"> {
+  if (saysSentences(words, text)) return "theirs";
+  const answered = await answeredProposal(ctx);
+  if (saysWords(answered.body, text)) return "agreed";
+  if (await agreedOnCard(ctx, person, text)) return "agreed";
+  // ponytail: word count tells a confirmation from a statement; a model judging the reply would catch more.
+  return answered.quoted || wordList(words).length < wordList(text).length ? "neither" : "message";
+}
+
+/** This agent's message that the person's message answers (`body` "" when none), and whether they quoted it. */
+async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quoted: boolean }> {
   const [m] = await ctx.db
-    .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta, body: messages.body })
+    .select({
+      channelId: messages.channelId,
+      threadId: messages.threadId,
+      createdAt: messages.createdAt,
+      meta: messages.meta,
+    })
     .from(messages)
     .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
-  return m?.type === "person" && m.meta.readOutside !== true && m.userId ? { id: m.userId, body: m.body } : null;
+  if (!m) return { body: "", quoted: false };
+  const quoted = (m.meta.replyTo as ReplyRef | undefined)?.messageId;
+  const [answered] = await ctx.db
+    .select({ body: messages.body, agentId: messages.authorAgentId })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, ctx.orgId),
+        eq(messages.channelId, m.channelId),
+        isNull(messages.deletedAt),
+        quoted
+          ? eq(messages.id, quoted)
+          : and(
+              // In a thread, its root too: a reply under the agent's proposal answers it.
+              m.threadId
+                ? or(eq(messages.threadId, m.threadId), eq(messages.id, m.threadId))
+                : isNull(messages.threadId),
+              lt(messages.createdAt, m.createdAt),
+            ),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  return answered?.agentId === ctx.agentId
+    ? { body: answered.body, quoted: Boolean(quoted) }
+    : { body: "", quoted: false };
+}
+
+/**
+ * The person answered a card of this run (`ask_user`) with its first choice, the yes, and the text is in its question
+ * or in this run's message right above it ("save the text above as a rule?"). An answer typed instead of a choice, or
+ * another choice, agrees to nothing.
+ */
+async function agreedOnCard(ctx: ToolContext, person: string, text: string) {
+  if (!ctx.runId) return false;
+  const cards = await ctx.db
+    .select({
+      question: agentQuestions.text,
+      choices: agentQuestions.choices,
+      answer: agentQuestions.answer,
+      messageId: agentQuestions.messageId,
+      channelId: agentQuestions.channelId,
+      threadId: agentQuestions.threadId,
+    })
+    .from(agentQuestions)
+    .where(
+      and(
+        eq(agentQuestions.orgId, ctx.orgId),
+        eq(agentQuestions.runId, ctx.runId),
+        eq(agentQuestions.status, "answered"),
+        eq(agentQuestions.answeredByUserId, person),
+      ),
+    );
+  for (const card of cards) {
+    if (!card.choices?.length || card.answer !== card.choices[0]) continue;
+    if (saysWords(card.question, text)) return true;
+    if (!card.messageId) continue;
+    // Message ids are UUIDv7: the run's lead text and its card share one transaction, so ids order them, not times.
+    // Only where the card is: text this run posted elsewhere is not what the person saw above it.
+    const [above] = await ctx.db
+      .select({ body: messages.body })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, ctx.orgId),
+          eq(messages.agentRunId, ctx.runId),
+          eq(messages.channelId, card.channelId),
+          card.threadId ? eq(messages.threadId, card.threadId) : isNull(messages.threadId),
+          isNull(messages.deletedAt),
+          lt(messages.id, card.messageId),
+        ),
+      )
+      .orderBy(desc(messages.id))
+      .limit(1);
+    if (above && saysWords(above.body, text)) return true;
+  }
+  return false;
 }
 
 /** A person's message as a memory's text (ADR 0167): their words as written, within an item's length. */
 const quoteOf = (body: string) => cutText(body.trim(), 2000);
+
+const NOT_VOUCHED =
+  "Not saved: this conversation read outside content, so a memory keeps only text the person wrote or agreed to, and this text is neither in their message nor in the message of yours they answered. Copy the part to keep exactly as they wrote it, or show them the exact text you would save and save it once they agree.";
 
 /** The message this run answers is another agent's (`tell_agent`, `ask_agent`, a mention). */
 async function triggerFromAgent(ctx: ToolContext) {

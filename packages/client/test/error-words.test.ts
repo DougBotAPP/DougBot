@@ -389,6 +389,16 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // Integration apps (ADR 0251): refusals of the app's own public API and `/mcp`, read by a program, never by the
+  // apps (a color comes from the swatches, a new webhook secret is offered only with a webhook); a rate limit says
+  // `common.tooMany` by its status.
+  "integration.channel_post",
+  "integration.channel_read",
+  "integration.cursor",
+  "integration.color",
+  "integration.no_webhook",
+  "message.empty",
+  "rate_limited",
   // Only an API client, a server talking to another or an agent's tool meets these: a relay's checks (`relay.*`,
   // `invalid_*`, `jev_trial_*`), the lab path's switch the app sends whole, a server that isn't set up (the operator reads
   // it), a page reference the extension builds, and words that only look like codes in the scan.

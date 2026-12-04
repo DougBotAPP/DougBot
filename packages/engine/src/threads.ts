@@ -23,6 +23,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
 import { followsThreadSql, threadReadAtSql } from "./follows";
+import { authorIdOf } from "./integrations/author";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMeta, readableBody } from "./message-preview";
 import { type Message, messageView, replyExcerpt } from "./messages";
@@ -84,7 +85,8 @@ export interface ThreadDeps {
   pubsub?: PubSub;
 }
 
-type Actor = { type: "person" | "agent"; id: string | null };
+/** An app (ADR 0251) shows by its `meta.app`: in a thread's faces only through its latest message. */
+type Actor = { type: "person" | "agent" | "app"; id: string | null };
 
 export interface ThreadContextView {
   channelId: string;
@@ -961,7 +963,7 @@ interface ThreadSqlRow {
   created_at: Date | string;
   body: string;
   root_meta: Record<string, unknown> | null;
-  author_type: "person" | "agent";
+  author_type: "person" | "agent" | "app";
   author_user_id: string | null;
   author_agent_id: string | null;
   reply_count: number | string;
@@ -1352,7 +1354,7 @@ function toView(
     lastActivityAt: toDate(r.last_at).toISOString(),
     lastMessage: last
       ? {
-          author: { type: last.authorType, id: last.authorType === "person" ? last.authorUserId : last.authorAgentId },
+          author: { type: last.authorType, id: authorIdOf(last) },
           excerpt: replyExcerpt(readableBody(last.body, last.meta)),
           meta: previewMeta(last.meta),
           createdAt: last.createdAt.toISOString(),

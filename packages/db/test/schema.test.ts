@@ -102,12 +102,17 @@ describe("messages partitioning", () => {
 });
 
 describe("constraints", () => {
-  test("a message author is either a person or an agent", async () => {
+  test("a message author is either a person, an agent, or an integration app", async () => {
     const { org, channel } = await seed();
     const [agent] = await db
       .insert(schema.agents)
       .values({ orgId: org.id, name: "Dev", handle: "dev", model: "claude-sonnet-5-5" })
       .returning();
+    const [user] = await db
+      .insert(schema.users)
+      .values({ id: "app-test-user", email: "app-test@example.com", name: "App Test" })
+      .returning();
+    if (!user) throw new Error("no user");
     await expect(
       Promise.resolve(
         db.insert(schema.messages).values({
@@ -119,6 +124,52 @@ describe("constraints", () => {
         }),
       ),
     ).rejects.toThrow();
+    await expect(
+      Promise.resolve(
+        db.insert(schema.messages).values({
+          orgId: org.id,
+          channelId: channel.id,
+          authorType: "app",
+          authorUserId: user.id,
+          body: "x",
+        }),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      Promise.resolve(
+        db.insert(schema.messages).values({
+          orgId: org.id,
+          channelId: channel.id,
+          authorType: "app",
+          authorAgentId: agent?.id,
+          body: "x",
+        }),
+      ),
+    ).rejects.toThrow();
+    const [appMessage] = await db
+      .insert(schema.messages)
+      .values({
+        orgId: org.id,
+        channelId: channel.id,
+        authorType: "app",
+        origin: "integration",
+        body: "hello from app",
+      })
+      .returning();
+    expect(appMessage?.authorType).toBe("app");
+    expect(appMessage?.origin).toBe("integration");
+
+    const [defaultOrigin] = await db
+      .insert(schema.messages)
+      .values({
+        orgId: org.id,
+        channelId: channel.id,
+        authorType: "person",
+        authorUserId: user.id,
+        body: "legacy",
+      })
+      .returning();
+    expect(defaultOrigin?.origin).toBe("unknown");
   });
 
   test("a channel member is exactly one of person or agent", async () => {
