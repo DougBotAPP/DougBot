@@ -1,5 +1,13 @@
 import { createCalibrationApi } from "../calibration/api";
-import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
+import type {
+  ConversationSession,
+  PhoneCall,
+  PhoneCallerIdProfile,
+  PhoneCallReadiness,
+  PhoneTakeOverResult,
+  PhoneVerifyStart,
+  SessionMessages,
+} from "../conversation/types";
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
@@ -699,6 +707,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           json: input,
         }),
       get: (orgId, callId) => request<PhoneCall>(`${org(orgId)}/phone-calls/${enc(callId)}`),
+      end: (orgId, callId) => request<PhoneCall>(`${org(orgId)}/phone-calls/${enc(callId)}/end`, { json: {} }),
+      takeOver: (orgId, callId, input) =>
+        request<PhoneTakeOverResult>(`${org(orgId)}/phone-calls/${enc(callId)}/takeover`, {
+          json: input ?? {},
+        }),
+      recordingUrl: (orgId, callId) => `${base}${org(orgId)}/phone-calls/${enc(callId)}/recording`,
+      callerId: (orgId) => request<PhoneCallerIdProfile>(`${org(orgId)}/phone-caller-id`),
+      verifyCallerId: (orgId, number) =>
+        request<PhoneVerifyStart>(`${org(orgId)}/phone-caller-id/verify`, { json: { number } }),
+      setUseCallerId: (enabled) =>
+        request<{ useAsCallerId: boolean }>("/api/app/account/phone/caller-id", { method: "PUT", json: { enabled } }),
       myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
       saveMyNumber: (number) =>
         request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),

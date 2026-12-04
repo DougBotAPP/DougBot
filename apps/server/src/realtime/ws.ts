@@ -35,6 +35,10 @@ import {
   NotFoundError,
   type OrgEvent,
   openHouseRelay,
+  openPhoneRelay,
+  PHONE_RELAY_PATH,
+  type PhoneRelayClient,
+  phoneRelayWaiting,
   profileIdOfKey,
   publishTyping,
   readRefusal,
@@ -168,9 +172,16 @@ export interface RelaySocketData {
   pinger?: ReturnType<typeof setInterval>;
 }
 
+export interface PhoneRelaySocketData {
+  kind: "phone.relay";
+  ticket: string;
+  relay: ReturnType<typeof openPhoneRelay>;
+  pinger?: ReturnType<typeof setInterval>;
+}
+
 /**
  * Every socket of the server: browsers (`/api/ws`), runners (`/api/machines/connect`), streams (ADR 0058), house voice
- * relays and live files (ADR 0196).
+ * relays, phone takeover relays and live files (ADR 0196).
  */
 export type SocketData =
   | BrowserSocketData
@@ -178,6 +189,7 @@ export type SocketData =
   | StreamSocketData
   | FrameSocketData
   | RelaySocketData
+  | PhoneRelaySocketData
   | LiveSocketData;
 
 type BrowserSocket = Bun.ServerWebSocket<BrowserSocketData>;
@@ -188,6 +200,8 @@ const isFrames = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocke
   ws.data.kind === "browser.frames";
 const isRelay = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<RelaySocketData> =>
   ws.data.kind === "live.relay";
+const isPhoneRelay = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<PhoneRelaySocketData> =>
+  ws.data.kind === "phone.relay";
 const isStream = (ws: Bun.ServerWebSocket<SocketData>): ws is StreamSocket =>
   ws.data.kind === "stream.viewer" || ws.data.kind === "stream.data";
 const isLive = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<LiveSocketData> =>
@@ -610,6 +624,42 @@ export function createRealtime(deps: RealtimeDeps) {
     },
   };
 
+  /** `GET /api/phone-calls/relay?ticket=`: live takeover audio relay for a phone call (docs/adr/doug-0035-phone-calls.md). */
+  function upgradePhoneRelay(req: Request, server: Bun.Server<SocketData>): Response | undefined {
+    const ticket = new URL(req.url).searchParams.get("ticket") ?? "";
+    if (!ticket || !phoneRelayWaiting(ticket)) return new Response("Unknown or expired ticket", { status: 403 });
+    const data: PhoneRelaySocketData = { kind: "phone.relay", ticket, relay: null };
+    return server.upgrade(req, { data }) ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+  }
+
+  const phoneRelaySocket = {
+    open(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
+      const client: PhoneRelayClient = {
+        text: (data) => {
+          if (socket.readyState === 1) socket.send(data);
+        },
+        binary: (pcm) => {
+          if (socket.readyState === 1) socket.sendBinary(pcm);
+        },
+        close: (code = 1000, reason = "ended") => {
+          if (socket.readyState === 1) socket.close(code, reason);
+        },
+      };
+      socket.data.relay = openPhoneRelay(socket.data.ticket, client, {
+        onClose: () => clearInterval(socket.data.pinger),
+      });
+      if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
+      socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
+    },
+    message(socket: Bun.ServerWebSocket<PhoneRelaySocketData>, raw: string | Buffer) {
+      socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+    },
+    close(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
+      clearInterval(socket.data.pinger);
+      socket.data.relay?.close();
+    },
+  };
+
   /** Rates (`browser.fps`) one socket keeps for watches still starting: a few more than the browsers it may watch. */
   const MAX_KEPT_RATES = MAX_WATCHED_BROWSERS * 4;
 
@@ -794,6 +844,7 @@ export function createRealtime(deps: RealtimeDeps) {
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
       if (path === HOUSE_RELAY_PATH && deps.liveVoice?.house) return upgradeRelay(req, server);
+      if (path === PHONE_RELAY_PATH) return upgradePhoneRelay(req, server);
       if (deps.machines && path === deps.machines.path) {
         return deps.machines.upgrade(req, server as unknown as Bun.Server<MachineSocketData>);
       }
@@ -837,6 +888,7 @@ export function createRealtime(deps: RealtimeDeps) {
       async open(socket: Bun.ServerWebSocket<SocketData>) {
         if (isFrames(socket)) return frameSocket.open(socket);
         if (isRelay(socket)) return relaySocket.open(socket);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.open(socket);
         if (isMachine(socket)) return deps.machines?.open(socket);
         if (isStream(socket)) return deps.streams?.open(socket);
         if (isLive(socket)) return deps.live?.open(socket);
@@ -928,6 +980,7 @@ export function createRealtime(deps: RealtimeDeps) {
       async message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): Promise<void> {
         if (isFrames(socket)) return frameSocket.message(socket, raw);
         if (isRelay(socket)) return relaySocket.message(socket, raw);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.message(socket, raw);
         if (isMachine(socket)) return deps.machines?.message(socket, raw);
         if (isStream(socket)) return deps.streams?.message(socket, raw);
         if (isLive(socket)) return deps.live?.message(socket, raw);
@@ -1017,6 +1070,7 @@ export function createRealtime(deps: RealtimeDeps) {
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);
         if (isRelay(socket)) return relaySocket.close(socket);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.close(socket);
         if (isMachine(socket)) return deps.machines?.close(socket, code, reason);
         if (isStream(socket)) return deps.streams?.close(socket, code);
         if (isLive(socket)) return deps.live?.close(socket);

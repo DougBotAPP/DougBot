@@ -1785,16 +1785,16 @@
       "question": "wacht op je antwoord",
       "mission": "wacht tot je het nakijkt"
     },
+    "rowWaitLine": {
+      "approval": "Wacht op jou",
+      "question": "Wacht op je antwoord",
+      "mission": "Wacht tot je het nakijkt"
+    },
     "doingLabel": "aan het werk: {{what}}",
     "first": {
       "subtitle": "Hij verschijnt hier, als gesprek.",
       "create": "Mijn eerste agent aanmaken",
       "examples": "Of begin met een van deze"
-    },
-    "rowWaitLine": {
-      "approval": "Wacht op jou",
-      "question": "Wacht op je antwoord",
-      "mission": "Wacht tot je het nakijkt"
     }
   },
   "activityNow": {
@@ -4275,6 +4275,9 @@
         "calling": "Bellen",
         "ringing": "Gaat over",
         "in_call": "In gesprek",
+        "live": "Actief",
+        "taken_over": "Overgenomen",
+        "wrapping_up": "Afronden",
         "ended": "Gesprek beëindigd",
         "failed": "Niet gelukt"
       },
@@ -4283,7 +4286,15 @@
       "showTranscript": "Bekijk wat er gezegd is",
       "hideTranscript": "Verbergen",
       "agent": "Doug",
-      "person": "Zij"
+      "person": "Zij",
+      "youLabel": "Jij",
+      "fromLine": "Vanaf {{number}}",
+      "takeOver": "Overnemen",
+      "endCall": "Ophangen",
+      "takeoverUnsupported": "Deze lijn ondersteunt het overnemen van lopende gesprekken nog niet.",
+      "callEnded": "Dit gesprek is al beëindigd.",
+      "callerIdMine": "Dit gesprek toont jouw nummer ({{number}}).",
+      "callerIdBrazil": "Gesprekken naar Brazilië (+55) gaan via {{line}} omdat providers externe nummers blokkeren."
     }
   }
 }

@@ -9,6 +9,7 @@ import {
   applyUnreadEvent,
   applyWorkspaceEvent,
   cacheApproval,
+  callKeys,
   isNotificationEvent,
   keys,
   type NotificationCount,
@@ -108,6 +109,11 @@ export function useUserEvents() {
       }
       if (event.type.startsWith("mission.") && "missionId" in event && typeof event.missionId === "string")
         refreshMission(qc, orgId, event.missionId);
+      if (event.type === "phone.caller_id") {
+        void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
+        void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
+        void qc.invalidateQueries({ queryKey: callKeys.myNumber });
+      }
     });
     // Missed while offline: the inbox, its badge and the requests catch up.
     const offReconnect = connection.onReconnect(() => {

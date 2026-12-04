@@ -1785,16 +1785,16 @@
       "question": "yanıtınızı bekliyor",
       "mission": "incelemenizi bekliyor"
     },
+    "rowWaitLine": {
+      "approval": "Sizi bekliyor",
+      "question": "Yanıtınızı bekliyor",
+      "mission": "İncelemenizi bekliyor"
+    },
     "doingLabel": "çalışıyor: {{what}}",
     "first": {
       "subtitle": "Burada bir sohbet olarak görünür.",
       "create": "İlk ajanımı oluştur",
       "examples": "Ya da bunlardan biriyle başlayın"
-    },
-    "rowWaitLine": {
-      "approval": "Sizi bekliyor",
-      "question": "Yanıtınızı bekliyor",
-      "mission": "İncelemenizi bekliyor"
     }
   },
   "activityNow": {
@@ -4275,6 +4275,9 @@
         "calling": "Aranıyor",
         "ringing": "Çalıyor",
         "in_call": "Görüşmede",
+        "live": "Canlı",
+        "taken_over": "Devraldınız",
+        "wrapping_up": "Tamamlanıyor",
         "ended": "Görüşme bitti",
         "failed": "Bağlanamadı"
       },
@@ -4283,7 +4286,15 @@
       "showTranscript": "Konuşulanları gör",
       "hideTranscript": "Gizle",
       "agent": "Doug",
-      "person": "Karşı taraf"
+      "person": "Karşı taraf",
+      "youLabel": "Siz",
+      "fromLine": "{{number}} üzerinden",
+      "takeOver": "Devral",
+      "endCall": "Sonlandır",
+      "takeoverUnsupported": "Bu hat henüz canlı aramaları devralmayı desteklemiyor.",
+      "callEnded": "Bu arama zaten sona erdi.",
+      "callerIdMine": "Bu aramada numaranız ({{number}}) görünecek.",
+      "callerIdBrazil": "Operatörler harici numaraları engellediği için Brezilya'ya (+55) yapılan aramalar {{line}} hattından çıkar."
     }
   }
 }

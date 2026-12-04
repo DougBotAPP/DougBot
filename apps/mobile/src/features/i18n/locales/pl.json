@@ -1993,16 +1993,16 @@
       "question": "czeka na twoją odpowiedź",
       "mission": "czeka na twoją ocenę"
     },
+    "rowWaitLine": {
+      "approval": "Czeka na ciebie",
+      "question": "Czeka na twoją odpowiedź",
+      "mission": "Czeka na twoją ocenę"
+    },
     "doingLabel": "pracuje: {{what}}",
     "first": {
       "subtitle": "Pojawi się tutaj jako czat.",
       "create": "Utwórz mojego pierwszego agenta",
       "examples": "Albo zacznij od jednego z tych"
-    },
-    "rowWaitLine": {
-      "approval": "Czeka na ciebie",
-      "question": "Czeka na twoją odpowiedź",
-      "mission": "Czeka na twoją ocenę"
     }
   },
   "activityNow": {
@@ -4611,6 +4611,9 @@
         "calling": "Dzwoni",
         "ringing": "Dzwoni sygnał",
         "in_call": "W rozmowie",
+        "live": "Na żywo",
+        "taken_over": "Przejęto",
+        "wrapping_up": "Kończenie",
         "ended": "Rozmowa zakończona",
         "failed": "Nie udało się połączyć"
       },
@@ -4619,7 +4622,15 @@
       "showTranscript": "Zobacz, co powiedziano",
       "hideTranscript": "Ukryj",
       "agent": "Doug",
-      "person": "Rozmówca"
+      "person": "Rozmówca",
+      "youLabel": "Ty",
+      "fromLine": "Z {{number}}",
+      "takeOver": "Przejmij",
+      "endCall": "Zakończ",
+      "takeoverUnsupported": "Ta linia nie obsługuje jeszcze przejmowania rozmów na żywo.",
+      "callEnded": "To połączenie już się zakończyło.",
+      "callerIdMine": "To połączenie pokaże Twój numer ({{number}}).",
+      "callerIdBrazil": "Połączenia do Brazylii (+55) wychodzą z {{line}}, ponieważ operatorzy blokują zewnętrzne numery."
     }
   }
 }

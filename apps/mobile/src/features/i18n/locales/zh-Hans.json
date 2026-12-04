@@ -1681,16 +1681,16 @@
       "question": "等你回答",
       "mission": "等你审阅"
     },
+    "rowWaitLine": {
+      "approval": "等你处理",
+      "question": "等你回答",
+      "mission": "等你审阅"
+    },
     "doingLabel": "工作中：{{what}}",
     "first": {
       "subtitle": "它会以聊天的形式出现在这里。",
       "create": "创建我的第一个智能体",
       "examples": "或从下面这些开始"
-    },
-    "rowWaitLine": {
-      "approval": "等你处理",
-      "question": "等你回答",
-      "mission": "等你审阅"
     }
   },
   "activityNow": {
@@ -4107,6 +4107,9 @@
         "calling": "正在拨号",
         "ringing": "响铃中",
         "in_call": "通话中",
+        "live": "进行中",
+        "taken_over": "你已接管",
+        "wrapping_up": "正在结束",
         "ended": "通话已结束",
         "failed": "未接通"
       },
@@ -4115,7 +4118,15 @@
       "showTranscript": "查看通话内容",
       "hideTranscript": "隐藏",
       "agent": "Doug",
-      "person": "对方"
+      "person": "对方",
+      "youLabel": "你",
+      "fromLine": "来自 {{number}}",
+      "takeOver": "接管",
+      "endCall": "挂断",
+      "takeoverUnsupported": "此线路暂不支持接管实时通话。",
+      "callEnded": "该通话已结束。",
+      "callerIdMine": "本次通话将显示你的号码 ({{number}})。",
+      "callerIdBrazil": "由于运营商屏蔽外部主叫号码，拨往巴西 (+55) 的电话将通过 {{line}} 呼出。"
     }
   }
 }

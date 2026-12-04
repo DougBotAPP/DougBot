@@ -13,12 +13,15 @@ import {
   handleComposioWebhook,
   handleMetaCallback,
   handleMetaWhatsAppWebhook,
+  handlePhoneCallEvent,
   handlePhoneCallReport,
+  handlePhoneVerifyReport,
   handleTelegramWebhook,
   handleWebhook,
   handleWhatsAppEvent,
   NotFoundError,
   openConnectorMedia,
+  type PhoneCallEventPayload,
   type PhoneCallReport,
   PORTAL_NOTICE_KEY_MAX,
   PORTAL_NOTICE_PHONE,
@@ -58,6 +61,8 @@ import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./app/whatsapp";
 
 /** A call's transcript: up to 400 lines of 2,000 characters, with room for the JSON around them. */
 const PHONE_REPORT_MAX = 1024 * 1024;
+const PHONE_EVENT_MAX = 256 * 1024;
+const PHONE_VERIFY_MAX = 16 * 1024;
 
 import { githubAccess } from "./github-app";
 import { readWebhookBytes, readWebhookText } from "./webhook-body";
@@ -353,6 +358,40 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     }
     if (!report || typeof report !== "object") return c.json({ error: "invalid body" }, 400);
     const ok = await handlePhoneCallReport(phone, callId, c.req.param("secret"), report as PhoneCallReport);
+    return ok ? c.json({ ok: true }, 200) : c.json({ error: "not found" }, 404);
+  });
+  // Incremental live events during a phone call (answered, spoken line, taken_over, wrapping_up).
+  api.post("/webhooks/phone-call/:callId/:secret/event", async (c) => {
+    const phone = deps.extras?.phone;
+    const callId = c.req.param("callId");
+    if (!phone || !/^[0-9a-f-]{36}$/i.test(callId)) return c.json({ error: "not found" }, 404);
+    const raw = await readWebhookText(c.req.raw, PHONE_EVENT_MAX);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    let event: unknown;
+    try {
+      event = JSON.parse(raw);
+    } catch {
+      return c.json({ error: "invalid body" }, 400);
+    }
+    if (!event || typeof event !== "object") return c.json({ error: "invalid body" }, 400);
+    const ok = await handlePhoneCallEvent(phone, callId, c.req.param("secret"), event as PhoneCallEventPayload);
+    return ok ? c.json({ ok: true }, 200) : c.json({ error: "not found" }, 404);
+  });
+  // Verification outcome for a person's Verified Caller ID check.
+  api.post("/webhooks/phone-verify/:userId/:secret", async (c) => {
+    const phone = deps.extras?.phone;
+    const userId = c.req.param("userId");
+    if (!phone || !userId || userId.length > 128) return c.json({ error: "not found" }, 404);
+    const raw = await readWebhookText(c.req.raw, PHONE_VERIFY_MAX);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      return c.json({ error: "invalid body" }, 400);
+    }
+    if (!payload || typeof payload !== "object") return c.json({ error: "invalid body" }, 400);
+    const ok = await handlePhoneVerifyReport(phone, userId, c.req.param("secret"), payload as { status?: unknown });
     return ok ? c.json({ ok: true }, 200) : c.json({ error: "not found" }, 404);
   });
   // The approval portal's notices on WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-11-16): the

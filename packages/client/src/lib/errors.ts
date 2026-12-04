@@ -419,6 +419,10 @@ const KNOWN = {
   "phone.not_allowed": "errors.phone.notAllowed",
   "phone.number_invalid": "errors.phone.numberInvalid",
   "phone.number_needed": "errors.phone.numberNeeded",
+  "phone.verify_unsupported": "errors.phone.verifyUnsupported",
+  "phone.verify_failed": "errors.phone.verifyFailed",
+  "phone.takeover_unsupported": "errors.phone.takeoverUnsupported",
+  "phone.call_ended": "errors.phone.callEnded",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",

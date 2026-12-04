@@ -459,6 +459,16 @@ export function PhoneCallDialog({
             <Field label={target === "me" ? t("places.call.aboutMine") : t("places.call.about")}>
               <Textarea value={about} rows={3} onChange={(e) => setAbout(e.target.value)} />
             </Field>
+            {target === "other" && ready.data?.myNumber && ready.data.myNumberVerified && ready.data.useMyNumber && (
+              <p className="vd-muted" style={{ fontSize: "12.5px", margin: 0 }}>
+                {to
+                  .trim()
+                  .replace(/[\s().-]/g, "")
+                  .startsWith("+55")
+                  ? t("places.call.callerIdBrazil", { line: ready.data.fromNumber || "Doug" })
+                  : t("places.call.callerIdMine", { number: ready.data.myNumber })}
+              </p>
+            )}
             {request.error && <Alert tone="danger">{errorText(t, request.error)}</Alert>}
           </div>
         )}
