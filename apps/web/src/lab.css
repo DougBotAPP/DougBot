@@ -734,6 +734,11 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* The column scrolls, its blocks are never squeezed to fit it: one that clips itself (the Doug's lens) has no size of
+   its own to hold on to, and a long team pressed it down to a sliver of its face with the name gone. */
+.lab-side__scroll > * {
+  flex-shrink: 0;
+}
 .lab-side__list {
   display: flex;
   flex-direction: column;
@@ -1111,6 +1116,8 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   list-style: none;
 }
 .lab-folder__row {
+  /* A name on two lines keeps its row: the list scrolls rather than pressing rows back to their floor of 40. */
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
