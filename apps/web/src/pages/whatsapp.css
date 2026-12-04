@@ -1324,7 +1324,7 @@ html:not([data-pointer]) .wa-filter:focus-visible {
 .wa-qr-mgr__item-btns {
   display: flex;
   flex: none;
-  gap: 2px;
+  gap: var(--space-2);
 }
 .wa-qr-mgr__empty {
   margin: 0;
