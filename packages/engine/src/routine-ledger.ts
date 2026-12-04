@@ -6,21 +6,17 @@ import { publishDelivery } from "./delivery";
 import { publishRoutineRuns } from "./events";
 import { deliverRoutineReport, routineDeliveryBlock } from "./hand-off";
 import { releaseRoutineEmails } from "./mail/inbound";
-import {
-  notifyRoutineFailed,
-  notifyRoutineFinished,
-  notifyRoutinePaused,
-  resolveRoutineTrouble,
-} from "./notification-producers";
+import { notifyRoutineFailed, notifyRoutineFinished, resolveRoutineTrouble } from "./notification-producers";
 import { enqueue } from "./outbox";
 import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
 import { startGatheredRun, startGatheredRuns } from "./routine-events";
 import {
+  endedItsRoutine,
   pauseRoutine,
   ROUTINE_FATIGUE_LIMIT,
   retireSpentOnce,
-  routineCodeText,
   routineJobAlive,
+  tellRoutineFinished,
 } from "./routine-state";
 import { type AgentRun, canceledBy, runErrorDetail } from "./runs";
 
@@ -288,7 +284,7 @@ async function reportEveryTime(
   });
   if (outcome.block) {
     // The report of a run that had finished its routine couldn't go out: its people still hear that it stopped.
-    if (endedItsRoutine(row)) await tellFinishedQuietly(deps, ref).catch(() => {});
+    if (endedItsRoutine(row)) await tellRoutineFinished(deps, ref).catch(() => {});
     return outcome.block;
   }
   if (outcome.delivered) await publishDelivery(deps.pubsub, outcome.delivered).catch(() => {});
@@ -346,13 +342,6 @@ async function finishRoutineRow(deps: LedgerDeps, ref: RoutineRunRef, end: Routi
   });
   return row;
 }
-
-/**
- * Whether this still-open run is the one that finished its own routine and has reported nothing yet: the mark
- * `finishRoutineFromRun` leaves in its code (docs/adr/doug-0128-finite-routines-and-cooldown.md).
- */
-const endedItsRoutine = (run: { status: string; code: string | null } | undefined) =>
-  run?.code === "completed" && (run.status === "starting" || run.status === "started");
 
 /**
  * Ends a routine run that has no agent run (it never started one: stopped while queued, lost, …)
@@ -423,7 +412,7 @@ export async function afterRoutineRunEnded(
     }
     // The run that finished its own routine and told nobody, however it ended (silent, failed, let go): its people
     // still hear that it stopped.
-    if (ended.endedItsRoutine && status !== "reported") await tellFinishedQuietly(deps, ended).catch(() => {});
+    if (ended.endedItsRoutine && status !== "reported") await tellRoutineFinished(deps, ended).catch(() => {});
     await retireSpentOnce(db, ended.routineId);
     if (
       ["failed", "canceled", "superseded", "missed"].includes(ended.status) &&
@@ -435,33 +424,6 @@ export async function afterRoutineRunEnded(
     await startGatheredRun(deps, ended.routineId).catch(() => false);
     await publishRoutineRuns(deps.pubsub, ended.orgId, ended.routineId);
   }
-}
-
-/**
- * A routine its own run turned off without handing anything off: its creator and the agent's owner hear it once.
- * Nothing when a person has since resumed or deleted it (both clear the reason).
- */
-async function tellFinishedQuietly(deps: LedgerDeps, ended: RoutineRunRef) {
-  const [r] = await deps.db
-    .select({
-      name: routines.name,
-      agentId: routines.agentId,
-      creator: routines.createdByUserId,
-      reason: routines.pausedReason,
-    })
-    .from(routines)
-    .where(and(eq(routines.id, ended.routineId), eq(routines.orgId, ended.orgId)));
-  if (r?.reason !== "completed") return;
-  await notifyRoutinePaused(deps, {
-    orgId: ended.orgId,
-    routineId: ended.routineId,
-    name: r.name,
-    agentId: r.agentId,
-    creatorUserId: r.creator,
-    reason: "completed",
-    text: routineCodeText("completed"),
-    key: ended.routineRunId,
-  });
 }
 
 /**
