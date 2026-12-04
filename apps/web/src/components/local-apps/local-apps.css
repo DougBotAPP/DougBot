@@ -106,6 +106,9 @@
   gap: var(--space-1);
   min-width: 0;
 }
+.la-rename > .ac-input {
+  height: var(--control-h-sm);
+}
 
 .la-undo {
   display: flex;

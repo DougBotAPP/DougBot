@@ -1,0 +1,630 @@
+/**
+ * Everything the setup says, in English. `pt.ts` says the same in Brazilian Portuguese, key for key (`Text` is this
+ * object's type, and a test holds the two together). A text with a value in it is a function that takes it already
+ * formatted. No imports of the setup's own code: addresses and names come in as arguments.
+ */
+import type { TermWords } from "../term";
+
+export const en = {
+  /** The marks' own words, for `createTerm`. */
+  term: {
+    yes: "Yes",
+    no: "No",
+    yesKey: "y",
+    canceled: "Canceled",
+    stopped: "Stopped",
+    answerNeeded: "An answer is needed.",
+  } satisfies TermWords as TermWords,
+
+  /** A decimal number, as `toFixed` writes it, in this language's way. */
+  number: (value: string) => value,
+
+  options: {
+    unreadable: (message: string) => `${message}. Run with --help for the options.`,
+    unknown: (option: string) => `Unknown option '${option}'. Run with --help for the options.`,
+    value: (message: string) => `${message}. Run with --help for the options.`,
+    unexpected: (message: string) => `${message}. Run with --help for the options.`,
+    lang: "--lang is pt or en.",
+    langEnv: "DOUGBOT_LANG is pt or en.",
+    network: "--network is tailscale, domain or local.",
+    email: "--email is skip, smtp or api.",
+    computer: "--computer is yes or no.",
+    computerCommands: "--computer-commands is yes or no.",
+    requirements: (list: string) => `--requirements is all, none, or some of ${list} (comma-separated).`,
+    telemetry: "--telemetry is on or off.",
+    timeout: "--timeout is a number of seconds.",
+    seeHelp: "Run with --help for the options.",
+  },
+
+  help: (
+    guide: string,
+    tag: string,
+    hostname: string,
+    apiUrl: string,
+    sender: string,
+    keys: string,
+    simpleUser: string,
+    requirements: string,
+  ) => `DougBot setup: a self-hosted DougBot with Docker, in the current directory.
+
+Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options]
+
+It asks only for what it needs and fills in only what's missing, so running it again is safe.
+
+  --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
+                                      computer's locale, Portuguese when the locale names none.
+  --network <tailscale|domain|local>  How people reach it. tailscale (the default): private HTTPS on
+                                      your tailnet, no domain or open port. domain: a public domain with
+                                      Caddy on ports 80 and 443. local: http://localhost on this machine.
+                                      Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
+                                      stays as it is.
+  --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
+  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${tag})
+  --hostname <name>                   The server's name on the tailnet (default ${hostname})
+  --domain <host>                     The public domain, with --network domain
+  --email <skip|smtp|api>             Email for invitations and password resets (default skip)
+  --smtp-url <url>                    smtps://user:password@smtp.example.com:465
+  --email-api-key <key>               Key of a Resend-compatible API (MillionSend, Resend)
+  --email-api-url <url>               That API's address (default ${apiUrl})
+  --email-from <sender>               "${sender}"
+  --computer <yes|no>                 This machine as your agents' computer. Default yes on a Mac, and
+                                      on Linux as root with systemd (built with BPF_FRAMEWORK), apt-get
+                                      and 4 GB of memory or more.
+  --computer-commands <yes|no>        Whether agents may run commands there (default yes. On a Mac
+                                      they work as you, on Linux each agent is its own user).
+                                      Linux without BPF_FRAMEWORK (Ubuntu) offers simple mode instead:
+                                      every agent as the user ${simpleUser}, without sudo
+  --requirements <all|none|list>      What to install there for the agents when missing, without
+                                      asking: ${requirements} (default: asked once, yes)
+  --telemetry <on|off>                Send anonymous usage statistics to DougBot (default on)
+  --typesafe-key <key>                TypeSafe key for Jev, or an OpenRouter key (sk-or-…), optional (${keys})
+  --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
+                                      the owner link's token, as OWNER_CLAIM_SHA256. Only
+                                      <address>/owner#claim=<token> creates the first account.
+  --invite <code>                     The code of the DougBot invitation this install came from, as
+                                      TELEMETRY_INVITE: the daily usage report carries it, so who
+                                      invited you sees this server's counts. Never names or content.
+  --operator-port <port>              Turns on the operator API for your own automation: an
+                                      OPERATOR_API_TOKEN in .env (made once, never printed) and
+                                      docker-compose.override.yml publishing it on 127.0.0.1:<port>.
+  --no-start                          Write .env and docker-compose.yml, start nothing
+  --timeout <seconds>                 How long each wait may take (default 300)
+  --tailscale-status <file|->         Finish from \`tailscale status --json\` (setup inside the image)
+  --dry-run                           Print the plan and change nothing
+  --json                              No questions. The result as JSON on stdout, progress on stderr
+  -h, --help
+
+Every option can come from the environment too: DOUGBOT_SETUP_<OPTION>, like
+DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
+stdin, and an empty line or the end of the input takes the default.
+
+Guide: ${guide}`,
+
+  /** What's wrong with a typed or given value; starts lowercase, after `--flag: ` (`sentence` starts it). */
+  answers: {
+    tailscaleApiToken:
+      "that's an API access token. Paste an auth key (tskey-auth-…) or an OAuth client secret (tskey-client-…).",
+    tailscaleKey:
+      "that isn't a Tailscale auth key: one starts with tskey-auth- (or tskey-client- for an OAuth client secret) and has no spaces.",
+    tag: "a tag looks like tag:dougbot.",
+    hostname: "a device name has lowercase letters, digits and dashes, like dougbot.",
+    domainTailnet: "a ts.net name comes from Tailscale: choose Tailscale instead.",
+    domain: "that isn't a domain name like chat.example.com.",
+    smtpUrl:
+      "that isn't an SMTP URL like smtps://user:password@smtp.example.com:465 (percent-encode special characters in the user and password).",
+    httpUrl: "that isn't an address like https://api.resend.com.",
+    emailFrom: (example: string) => `that isn't a sender like "${example}".`,
+    ownerClaim: "the SHA-256 of the owner link's token, 64 hex characters.",
+    invite: "the invitation's code, 8 to 64 letters, digits, - or _.",
+    port: "a port, from 1 to 65535.",
+    jevKey: (keys: string, openRouterKeys: string) =>
+      `that isn't a whole key. Copy it again from ${keys}, or ${openRouterKeys} for an OpenRouter key.`,
+  },
+
+  /** The top of a .env the setup creates. */
+  envHeader: (guide: string) => `# DougBot settings, written by its installer (running it again is safe). The guide:
+# ${guide}. DOUGBOT_SECRET encrypts the keys stored in the
+# database: back it up apart from the database, and never change it.
+`,
+
+  tailscale: {
+    magicDnsError: "MagicDNS is off in your tailnet, so devices can't find this server by name.",
+    magicDnsFix: (dns: string) => `Open ${dns} and click "Enable MagicDNS".`,
+    httpsError: "HTTPS certificates are off in your tailnet.",
+    httpsFix: (dns: string) => `Open ${dns}, under "HTTPS Certificates" click "Enable HTTPS" and confirm.`,
+    keyError: "Tailscale refused the auth key: it expired, was revoked, or was a one-off key that's already used.",
+    keyFix: (keys: string) => `Generate a new one at ${keys} ("Generate auth key"), then run the setup again with it.`,
+    keyMissingError: "Tailscale needs an auth key to add this server to your tailnet.",
+    keyMissingFix: (keys: string) =>
+      `Generate one at ${keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or DOUGBOT_SETUP_TAILSCALE_KEY). In a terminal, the setup also signs in with a link.`,
+    approvalError: "This server is waiting for approval in your tailnet.",
+    approvalFix: (machines: string) =>
+      `Open ${machines}, find the server marked "Needs approval", and choose Approve in its … menu. A pre-approved auth key skips this.`,
+    tagError: (tag: string) => `Tailscale refused the tag ${tag} for this key.`,
+    tagFix: (policy: string) =>
+      `Pass the tag the OAuth client was created with (--tailscale-tag), and list it under "tagOwners" in ${policy}.`,
+
+    introTitle: "Tailscale (free)",
+    intro: (hostname: string) =>
+      `Your server gets a private address, https://${hostname}.<your tailnet>.ts.net, with a real certificate. Only your own devices (your "tailnet") reach it: no domain, no open port.`,
+    twoWays: "Two ways to connect this server",
+    byLink:
+      "Easiest: press Enter. A link and a QR code come next: open it, sign in (or sign up) and approve this server.",
+    byKey: (keys: string) => `With a key: make one at ${keys} ("Generate auth key") and paste it.`,
+    console: "In the Tailscale admin console",
+    consoleDns: (dns: string) =>
+      `DNS page, ${dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm.`,
+    consoleKeys: (keys: string) =>
+      `Keys page, ${keys}: click "Generate auth key", copy the key (tskey-auth-…) and paste it below.`,
+    askKeyOrLink: "Paste an auth key, or press Enter to sign in with a link",
+    askNewKeyOrLink: "Paste a new auth key, or press Enter to sign in with a link",
+    askKey: "Paste the auth key",
+    enterIsLink: "Enter = sign in with a link",
+    withLink: "Sign in with a link",
+    starting: "Starting Tailscale (docker compose up -d tailscale)",
+    joined: (host: string) => `On your tailnet as ${host}`,
+    renamed: (host: string) => `Renamed on your tailnet: ${host}`,
+    certificateReady: "HTTPS certificate ready",
+    linkError: (why: string) => `Tailscale didn't give a sign-in link: ${why}`,
+    linkFix: (keys: string) =>
+      `Run the setup again, or make an auth key at ${keys} and pass it: --tailscale-key tskey-auth-….`,
+    gettingLink: "Getting your Tailscale sign-in link",
+    linkReady: "Sign-in link ready",
+    linkHeading: "Sign in to Tailscale (free) to connect this server: open this link, or scan the code",
+    linkNote: "Sign up or sign in there, then press Connect. This goes on by itself.",
+    waitingSignIn: (minutes: string) => `Waiting for you to sign in (up to ${minutes} minutes)`,
+    nobodySignedIn: (minutes: string) => `Nobody signed in to Tailscale within ${minutes} minutes.`,
+    newLinkFix: "Run the setup again: it shows a new link.",
+    signedIn: "Signed in to Tailscale",
+    settingGoesOn: "The setup goes on once it's on.",
+    waitingSetting: "Waiting for that setting",
+    waitingApproval: "Waiting for approval",
+    approvalStep: (machines: string) =>
+      `Open ${machines}, find the server marked "Needs approval", and choose Approve in its … menu.`,
+    waitingJoin: "Waiting for Tailscale to join your tailnet",
+    joinTimeout: "Tailscale didn't join your tailnet in time.",
+    joinTimeoutFix:
+      "docker compose logs tailscale shows why. Run the setup again once it's fixed (--timeout waits longer).",
+    applyingProxy: "Applying the HTTPS proxy (docker compose restart tailscale)",
+    serveError: "Tailscale didn't turn on the HTTPS proxy for this server.",
+    serveFix:
+      'docker compose logs tailscale shows why (the lines with "serve proxy"). Run the setup again once it\'s fixed.',
+    gettingCertificate: (host: string) => `Getting the HTTPS certificate for ${host}`,
+    certificateError: (host: string, why: string) => `Tailscale couldn't get an HTTPS certificate for ${host}: ${why}`,
+    certificateFix: (dns: string) =>
+      `Check that HTTPS is on (${dns}, "HTTPS Certificates"), then run the setup again. Let's Encrypt limits how often one name gets a certificate, so after many tries wait a few hours.`,
+    notYet: "Tailscale isn't on your tailnet yet.",
+    notYetFix:
+      "Wait a minute and run the same command again. To see what it's doing, run docker compose logs tailscale.",
+    noEnvError: "There's no .env here.",
+    noEnvFix: 'Run it in the directory with your .env and docker-compose.yml (that\'s what -v "$PWD":/work does).',
+    statusPlan: (url: string) => `.env: PUBLIC_URL=${url}`,
+    statusPlanKey: (url: string) => `.env: PUBLIC_URL=${url}, TS_AUTHKEY emptied`,
+    statusStart: "Run docker compose up -d: it starts the app with this address.",
+  },
+
+  docker: {
+    missingError: "Docker isn't installed.",
+    missingFixLinux:
+      "Install it with Docker's script, curl -fsSL https://get.docker.com | sudo sh, then run the setup again.",
+    missingFixDesktop: (url: string) => `Install Docker Desktop (${url}), open it, then run the setup again.`,
+    composeError: "Docker Compose v2 (docker compose) isn't installed.",
+    composeFixLinux:
+      "Install it with Docker's script, curl -fsSL https://get.docker.com | sudo sh (it includes Compose), or see https://docs.docker.com/compose/install/linux/. Then run the setup again.",
+    composeFixMac:
+      "Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn $(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run the setup again.",
+    composeFixWindows: "Update Docker Desktop, which includes Compose, then run the setup again.",
+    oldError: (version: string, min: string) =>
+      `Docker Compose ${version} is too old: this compose file needs ${min} or newer.`,
+    oldFixLinux:
+      "Update Docker (on Debian or Ubuntu with Docker's repository: sudo apt-get update && sudo apt-get install docker-compose-plugin), then run the setup again.",
+    oldFixWindows: "Update Docker Desktop, then run the setup again.",
+    downError: "Docker is installed but not running.",
+    downFixLinux: "Start it with sudo systemctl start docker, then run the setup again.",
+    downFixMac:
+      "Open Docker Desktop or OrbStack, or run colima start, wait until it's running, then run the setup again.",
+    downFixWindows: "Open Docker Desktop and wait until it says it's running, then run the setup again.",
+    permissionError: "Your user can't use Docker (permission denied on /var/run/docker.sock).",
+    permissionFix:
+      "Add yourself to the docker group, sudo usermod -aG docker $USER, log out and back in, then run the setup again.",
+    portWebError: (port: string) =>
+      `Port ${port} on this machine is in use by another program, and a public domain needs ports 80 and 443.`,
+    portWebFix: (who: string) => `Stop that program (${who} shows which), then run the setup again.`,
+    portError: (port: string) => `Port ${port} on this machine is in use by another program.`,
+    portFix: (who: string) =>
+      `Set HOST_PORT to a free port in .env (HOST_PORT=3001), or stop that program (${who} shows which), then run the setup again.`,
+    anImage: "an image",
+    refusedError: (image: string) => `Docker couldn't download ${image}: the registry refused it.`,
+    refusedFix: (registry: string) =>
+      `It may be private: sign in with docker login ${registry} (with a token that can read packages), or set DOUGBOT_IMAGE in .env to an image this computer can download. Then run the setup again.`,
+    found: (engine: string, compose: string) => `Docker ${engine} with Compose ${compose}`,
+    runAgain: "Run the setup again.",
+    upFailed: (why: string) => `docker compose up failed: ${why}`,
+    upFix: "Fix what the output above says, then run the setup again.",
+  },
+
+  disk: {
+    roomLinux:
+      "Free some space (docker system prune removes unused images) or make this machine's disk bigger (20 GB or more is comfortable)",
+    roomDesktop:
+      "Docker keeps a disk of its own here. Docker Desktop: raise Settings › Resources › Virtual disk limit. Colima: colima stop, then colima start --disk 40. OrbStack: free space on this computer. docker system prune removes unused images",
+    lowError: (free: string, need: string) =>
+      `Not enough disk space: Docker has ${free} GB free, and downloading DougBot needs about ${need} GB.`,
+    lowFix: (room: string) => `${room}. Then run the setup again: your answers are kept in .env.`,
+    fullError: "This machine is out of disk space (No space left on device).",
+    fullFix: (room: string) => `${room}. Then run the setup again.`,
+    checking: "Checking the disk space Docker has",
+    free: (free: string) => `Disk space: ${free} GB free for Docker`,
+  },
+
+  app: {
+    configError: "The app refused its configuration.",
+    configErrorWith: (issues: string) => `The app refused its configuration: ${issues}.`,
+    configFix: (service: string) =>
+      `Fix those values in .env, then run the setup again. docker compose logs ${service} shows the whole message.`,
+    passwordError: "The database here is from an earlier install, and it refuses the POSTGRES_PASSWORD in .env.",
+    passwordFix: (user: string, service: string) =>
+      `Your data is still there. Best: put the earlier install's .env back in this folder (it also holds the DOUGBOT_SECRET that reads your saved keys), then run the setup again. If that file is lost, give the database the new password instead: docker compose exec postgres psql -U ${user} -d postgres -c '\\password ${user}' (type the POSTGRES_PASSWORD from .env), then docker compose up -d --force-recreate ${service}. AI keys saved before then have to be entered again.`,
+    healthError: (seconds: string) => `The app didn't answer /api/health within ${seconds} seconds.`,
+    healthFix: (service: string) =>
+      `docker compose logs ${service} shows why. Run the setup again once it's fixed (--timeout waits longer).`,
+    starting: "Starting DougBot (docker compose up -d)",
+    startingDetail: "The first time downloads about 1.5 GB, which takes about 6 GB of disk.",
+    startingPrivately: "Starting DougBot privately first (docker compose up -d)",
+    up: (version: string) => `DougBot ${version} is up`,
+    upHere: (version: string) => `DougBot ${version} is up, on this server only`,
+    waiting: "Waiting for DougBot to answer",
+  },
+
+  /** The usage statistics question: the web app's switch's words (Settings → General), so every place says the same. */
+  telemetry: {
+    text: [
+      "Send anonymous usage statistics to DougBot: counts such as people, agents,",
+      "machine sizes, AI tokens used and how much data the agents' browsers send and",
+      "receive. Never messages, files, names or sites.",
+    ],
+    title: "Usage statistics",
+    ask: "Send them?",
+    listed: "usage statistics",
+  },
+
+  jev: {
+    refused: (who: string) => `${who} didn't accept --typesafe-key.`,
+    refusedFix: (keys: string) =>
+      `Copy the key again from ${keys}, or leave the option out and add it later in Settings › AI accounts.`,
+    ok: "Jev: key checked",
+    noCredit: (where: string) =>
+      `Jev: the key works but has no credit. Add credit at ${where} and Jev starts by itself.`,
+    unchecked: (who: string) =>
+      `Jev: ${who} didn't answer, so the key wasn't checked. DougBot checks it when it uses it.`,
+  },
+
+  computer: {
+    later: "connect a computer later in Settings › Devices",
+    imageError: "Inside the image, the setup can't make this machine the agents' computer.",
+    imageFix: (guide: string) =>
+      `Run the installer on the server for this folder instead, with --dir <folder> --computer yes: ${guide}#computers`,
+    signupError:
+      "Sign-up is open here (ALLOW_SIGNUP=true), and this machine works for agents only while people join by invitation.",
+    signupFix: (later: string) => `Set ALLOW_SIGNUP=false in .env, or ${later}.`,
+    provisionedError:
+      "Each workspace here gets a computer of its own from a provisioner (MACHINE_PROVISIONING=external), and no other computer joins it.",
+    provisionedFix: "Set MACHINE_PROVISIONING=off in .env to use this machine instead.",
+    platformError: "The agents' computer runs on Linux or a Mac.",
+    laterFix: (later: string) => `So ${later}.`,
+    rootError: "Making this machine your agents' computer needs root: the setup adds users and a service for them.",
+    rootFix: (url: string, dir: string, later: string) =>
+      `Run it as root, in this folder (curl -fsSL ${url} | sudo sh -s -- --dir ${dir} --computer yes), or ${later}.`,
+    systemdError: "The agents' computer runs as a system service, and systemd isn't running here.",
+    connectedError:
+      "This machine is already connected to DougBot as a computer, so it can't also be this server's own.",
+    connectedFix: (later: string) => `Its connection stays as it is. So ${later}.`,
+    noApt: "This machine has no apt-get, so the packages agents' screens and browsers need would be yours to install.",
+    smallMemory: (gb: string) =>
+      `This machine has ${gb} GB of memory. Each agent's screen needs about 0.2 GB, and its browser 0.6 GB more.`,
+    conflictError: (setting: string) =>
+      `DougBot doesn't start with this machine's token (HOST_COMPUTER_TOKEN in .env) and ${setting} together.`,
+    conflictFix: (setting: string) => `Set ${setting} in .env, or run the setup again with --computer no.`,
+    simpleWhy: (user: string) => [
+      "This machine can't give each agent a user of its own: its systemd isn't built with BPF_FRAMEWORK (Ubuntu's isn't; Debian 13's is).",
+      `In simple mode all agents work as one user, ${user}, without sudo: they can see each other's folders, but not yours or the server's.`,
+    ],
+    offError: "DougBot runs without this machine's token (HOST_COMPUTER_TOKEN in .env).",
+    offFix: "Run docker compose up -d --force-recreate, then the setup again.",
+    tokenRefusedError:
+      "DougBot refused this machine's token: host-computer-token and HOST_COMPUTER_TOKEN in .env differ.",
+    tokenRefusedFix: "Run the setup again: it writes the file from .env.",
+    noTokenError: "The agents' computer can't read its token, host-computer-token.",
+    skipped: (why: string) => `Agents' computer: skipped. ${why}`,
+
+    title: "Agents' computer",
+    thisMac: "this Mac",
+    thisMachine: "this machine",
+    listed: (what: string) => `${what} as your agents' computer`,
+    listedSimple: (what: string, user: string) =>
+      `${what} as your agents' computer (simple mode: every agent as the user ${user})`,
+    askMac: "Use this Mac as your agents' computer? They work as you, in folders of their own.",
+    askSimple: "Use this machine as your agents' computer, in simple mode?",
+    ask: "Use this machine as your agents' computer?",
+    whyMac: "Agents need a computer to work on: a browser and a folder each. This Mac can be it.",
+    why: "Agents need a computer to work on: their own screen, a browser and a folder each. This machine can be it. Each agent gets a user of its own here, with about 0.2 GB of memory for its screen (0.6 GB more while its browser is open).",
+    commandsListed: "whether agents may run commands on this Mac",
+    commandsTitle: "Commands on this Mac",
+    commandsAsk: "Can they run commands here too?",
+    commandsWhy: "Commands run as you and can reach your files.",
+    removing: "This machine stops being your agents' computer once DougBot restarts. To remove what ran them here:",
+
+    userError: (user: string, why: string) => `Making the user ${user} failed: ${why}`,
+    userFix: (user: string) =>
+      `Make it yourself (useradd -m -s /bin/bash ${user}), then run the setup again: DougBot itself is up.`,
+    servicesError: (user: string, why: string) =>
+      `The user ${user}'s services didn't start (loginctl enable-linger ${user}): ${why}`,
+    noBus: (bus: string) => `no ${bus}`,
+    servicesFix: "Check that systemd-logind runs here, then run the setup again: DougBot itself is up.",
+    downloadError: (url: string, why: string) =>
+      `Couldn't download the agents' computer's installer from ${url}: ${why}`,
+    downloadFix: "Run the setup again: DougBot itself is up.",
+    installing: (list: string) => `Installing for the agents: ${list}`,
+    installingDetail: "A few minutes the first time.",
+    installError: (why: string) => `Installing what the agents need failed: ${why}`,
+    installFix: (command: string) =>
+      `Fix what the output above says, then run the setup again (or ${command}): DougBot itself is up.`,
+    installed: (list: string) => `Installed for the agents: ${list}`,
+    checking: (what: string) => `Checking ${what} as your agents' computer`,
+    ready: (what: string) => `Agents' computer: ${what}`,
+    readySimple: (what: string, user: string) => `Agents' computer: ${what} (simple mode, as ${user})`,
+    settingUp: (what: string) => `Setting up ${what} for your agents`,
+    settingUpSimple: (user: string) => `In simple mode, as the user ${user}.`,
+    settingUpDetail: "A user and a screen for each, and the packages they need: a few minutes the first time.",
+    setupError: (why: string) => `Setting up the agents' computer failed: ${why}`,
+    setupFix: "Fix what the output above says, then run the setup again: DougBot itself is up.",
+    waiting: (what: string) => `Waiting for ${what} to answer DougBot`,
+    silent: (where: string) =>
+      `Agents' computer: set up, but it hasn't answered DougBot yet. It keeps trying. Its log: ${where}`,
+  },
+
+  /** What the agents need on a machine. What comes before " (" is the short name. */
+  requirements: {
+    claude: "Claude Code (for agents that think with a Claude plan)",
+    codex: "Codex (for agents that think with a ChatGPT plan)",
+    chromium: "Chromium (the agents' browser; Google makes no Chrome for Linux on ARM)",
+    chrome: "Google Chrome (the agents' browser)",
+    desktop: "A screen for each agent (Xtigervnc and XFCE, about 300 MB)",
+    box: "A box for the agents' computer (bubblewrap, passt and nftables: their coding CLIs then work with full access inside it, safely)",
+    missingApt: (names: string) =>
+      `Not installed: ${names}. The package manager couldn't bring it (see above). DougBot works, and agents here go without it until you install what's missing and run the setup again.`,
+    missingAptMany: (names: string) =>
+      `Not installed: ${names}. The package manager couldn't bring it (see above). DougBot works, and agents here go without them until you install what's missing and run the setup again.`,
+    missingNoApt: (names: string) =>
+      `Not installed: ${names}. The computers' installer installs these with apt, which this machine doesn't have. DougBot works, and agents here go without it: Debian or Ubuntu bring all of it.`,
+    missingNoAptMany: (names: string) =>
+      `Not installed: ${names}. The computers' installer installs these with apt, which this machine doesn't have. DougBot works, and agents here go without them: Debian or Ubuntu bring all of it.`,
+    noBox:
+      "Without the box (not used under SELinux, Fedora's and AlmaLinux's default) their coding CLIs keep their own sandboxes.",
+    present: (names: string) => `Already here for the agents: ${names}`,
+    listed: (names: string) => `install ${names}`,
+    title: "For the agents",
+    ask: "Install what's missing?",
+  },
+
+  ssh: {
+    server: "<server-address>",
+    user: "<user>",
+  },
+
+  /** A public domain's first start, and what the person does once the setup is done. */
+  next: {
+    tunnel: (command: string) => `From your computer, open a tunnel to this server:\n$ ${command}`,
+    tunnelAccount: (port: string, domain: string) =>
+      `Open http://localhost:${port} and create your account: the first one owns the instance. It has to be port ${port} on your computer too: until ${domain} goes live, sign-up works only at that address.`,
+    signIn: "sign in",
+    claim: "create the owner's account with the owner link (/owner#claim=…), the only way in until then",
+    create: "create your account: the first one owns this instance",
+    iphone: (url: string, code: string) =>
+      `iPhone: install TestFlight from the App Store, then open ${url} on the iPhone or type the code ${code} in TestFlight`,
+    android: (url: string) => `Android: download ${url}`,
+    phoneApp: "install the DougBot app",
+    phoneAppFrom: (stores: string) => `install the DougBot app (${stores})`,
+    desktop: (url: string) =>
+      `Mac or Windows: install the DougBot app from ${url}, then open the App link above on that computer.`,
+    /** The phone app's sign-in screen (apps/mobile i18n, `auth.server`): its English labels and the Portuguese ones. */
+    scan: `tap "Change" next to the server, then "Scan QR code" ("Trocar" and "Escanear QR code" in Portuguese)`,
+    tailnetComputer: (download: string, url: string, account: string) =>
+      `On your computer, install Tailscale (${download}) and sign in with the same account. Then open ${url} and ${account}.`,
+    tailnetPhone: (download: string, phoneApp: string, scan: string) =>
+      `Phone: install Tailscale (${download}), sign in to your tailnet, and ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
+    tailnetPeople: (users: string, machines: string) =>
+      `People you invite need your tailnet too: invite them to it (${users}, "Invite users"), or share this server with theirs (its … menu in ${machines}, "Share").`,
+    keyExpiry: (machines: string, date: string) =>
+      `In ${machines}, open this server's … menu and choose "Disable Key Expiry", or it leaves your tailnet on ${date}.`,
+    open: (url: string, account: string) => `Open ${url} and ${account}.`,
+    phone: (phoneApp: string, scan: string) =>
+      `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
+    localTunnel: (command: string) => `On a server, open it from your computer through an SSH tunnel:\n$ ${command}`,
+  },
+
+  /** The plan: what `--dry-run` prints. */
+  plan: {
+    title: "The plan (--dry-run: nothing is written or started)",
+    image: "Docker: not checked here (setup inside the image)",
+    asks: (list: string) => `asks: ${list}`,
+    reach: (current: string) => `how people reach it (${current} unless you choose otherwise)`,
+    domain: "the domain",
+    email: "email for invitations and password resets (skip by default)",
+    unlessYes: (what: string) => `${what} (yes unless you choose otherwise)`,
+    unlessNo: (what: string) => `${what} (no unless you choose otherwise)`,
+    envKeep: ".env: keep it and add only what's missing",
+    envKeepAdd: (names: string) => `.env: keep it and add only what's missing (${names})`,
+    envCreate: (names: string) => `.env: create it, readable by you only, with ${names} generated`,
+    and: " and ",
+    tailscale: (hostname: string) => `network: Tailscale, COMPOSE_PROFILES=tailscale, device name ${hostname}`,
+    tailscaleGiven: "Tailscale: join the tailnet with the key given",
+    tailscaleEnv: "Tailscale: join the tailnet with the key in .env",
+    tailscaleJoined: "Tailscale: already on the tailnet, no key needed",
+    tailscaleAsk: "Tailscale: sign in with a link (or paste an auth key)",
+    tailscaleMissing: "Tailscale: stop, an auth key is needed (--tailscale-key)",
+    asked: "(asked)",
+    publicDomain: (domain: string) => `network: public domain ${domain}, HTTPS by Caddy on ports 80 and 443`,
+    proxy: (url: string) => `network: your own proxy or tunnel at ${url} (PUBLIC_URL and COMPOSE_PROFILES stay)`,
+    local: "network: this machine only, http://localhost",
+    url: (next: string) => `PUBLIC_URL: ${next}`,
+    urlReplacing: (next: string, now: string) => `PUBLIC_URL: ${next}, replacing ${now}`,
+    emailSkip: "email: none for now (set SMTP_URL or MILLIONSEND_API_KEY later)",
+    emailSmtp: "email: an SMTP server",
+    emailApi: "email: a Resend-compatible API",
+    emailSet: "email: keep what .env has",
+    computerStops: (file: string) =>
+      `agents' computer: not this machine any more (HOST_COMPUTER_TOKEN emptied, ${file} removed)`,
+    computerOff: "agents' computer: not this machine (connect one later in Settings › Devices)",
+    computerSkipped: (why: string) => `agents' computer: skipped. ${why}`,
+    computerMac: "this Mac, agents working as you in folders of their own, commands on",
+    computerMacNoCommands: "this Mac, agents working as you in folders of their own, commands off",
+    computerSimple: (user: string) =>
+      `this machine in simple mode, every agent as the user ${user} (no sudo), commands on`,
+    computerSimpleNoCommands: (user: string) =>
+      `this machine in simple mode, every agent as the user ${user} (no sudo), commands off`,
+    computerSystem: "this machine, each agent a user of its own with a screen",
+    computerOn: (who: string, file: string) => `agents' computer: ${who} (HOST_COMPUTER_TOKEN, also in ${file})`,
+    present: (list: string) => `already here for the agents: ${list}`,
+    telemetryKept: (value: string) => `usage statistics: keep what .env has (TELEMETRY=${value})`,
+    telemetryOn: "usage statistics: sent to DougBot (TELEMETRY=on)",
+    telemetryOff: "usage statistics: not sent (TELEMETRY=off)",
+    jevKept: "Jev: keep what .env has (TYPESAFE_API_KEY)",
+    jevGiven: "Jev: TYPESAFE_API_KEY from --typesafe-key, checked when the setup runs",
+    composeUse: (file: string) => `compose: use ${file}`,
+    composeDownload: (url: string) => `compose: download docker-compose.yml from ${url}`,
+    printCommands: "start: print the commands to run (docker compose up -d) and how to finish",
+    stop: (command: string) => `stop: docker ${command}, the way in it no longer uses`,
+    startTailscale: "start: docker compose up -d tailscale, wait until it's on the tailnet with HTTPS",
+    tailnetUrl: "PUBLIC_URL: write the address Tailscale gives it (https://<device>.<tailnet>.ts.net)",
+    startCertificate: "start: docker compose up -d, wait for the HTTPS certificate and /api/health",
+    startDomain: (domain: string) => `start: docker compose up -d, wait for https://${domain}`,
+    startPrivately: "start: docker compose up -d on localhost first, wait for /api/health",
+    owner: "owner: wait for the first account (through an SSH tunnel), so nobody else can take the instance",
+    domainLive: (domain: string) =>
+      `PUBLIC_URL: https://${domain}, COMPOSE_PROFILES=https, then wait for the certificate`,
+    anyDomain: "<domain>",
+    start: "start: docker compose up -d, wait for /api/health",
+    install: (command: string) => `install for the agents: ${command}`,
+    simpleUser: (user: string, file: string) =>
+      `user ${user}: create it if missing (no sudo), keep its services running (loginctl enable-linger), give it ${file}`,
+    runComputer: (command: string, seconds: string) =>
+      `agents' computer: ${command}, then wait up to ${seconds} s for it to answer`,
+    keptComputer: (command: string, seconds: string) =>
+      `agents' computer: if it isn't running and up to date, ${command}, then wait up to ${seconds} s for it to answer`,
+    finishLinked:
+      "finish: the address, the link that opens the DougBot phone or desktop app on it with its QR code, and what to do next",
+    finish: "finish: the address and what to do next",
+    ownerClaim: "OWNER_CLAIM_SHA256: only the owner link creates the first account",
+    invite: "TELEMETRY_INVITE: the invitation's code, carried by the daily usage report",
+    operatorKept: (port: string, file: string) =>
+      `operator API: OPERATOR_API_TOKEN in .env (kept), published on 127.0.0.1:${port} by ${file}`,
+    operatorMade: (port: string, file: string) =>
+      `operator API: OPERATOR_API_TOKEN in .env (made), published on 127.0.0.1:${port} by ${file}`,
+  },
+
+  /** What the terminal's side of the setup says. */
+  ui: {
+    setupTitle: "setup",
+    done: "Done",
+    unexpectedFix: (issues: string) =>
+      `Run it again. If it fails the same way, open an issue with this output: ${issues}`,
+    answerNeeded: "an answer is needed.",
+    choose: "Choose",
+    chooseNumber: (count: string) => `type a number from 1 to ${count}.`,
+    yesNoHint: "[Y/n]",
+    noYesHint: "[y/N]",
+    answerYesNo: (prompt: string) => `${prompt}: answer y or n.`,
+    answerYesNoAgain: "Answer y or n.",
+    found: (files: string, dir: string) => `Found ${files} in ${dir}: only what's missing is filled in.`,
+    and: " and ",
+    settingUp: (dir: string) => `Setting up in ${dir}.`,
+    envWriteError: (where: string, why: string) => `Can't write ${where}: ${why}`,
+    envIn: (dir: string) => `.env in ${dir}`,
+    envWriteFix: "Run the setup as the user who owns this directory and its .env (ls -l shows who).",
+    envWritten: (keys: string) => `.env: ${keys} (readable by you only)`,
+    envKept: ".env kept as it was (readable by you only)",
+    reach: "How will people reach this instance?",
+    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port (recommended)",
+    reachDomain: "A public domain, with HTTPS on ports 80 and 443",
+    reachLocal: "This machine only (http://localhost)",
+    reachProxy: (url: string) => `Keep ${url}: your own proxy or tunnel`,
+    domainMissing: "A public domain is needed.",
+    domainMissingFix: "Pass --domain chat.example.com.",
+    domainAsk: "A public domain",
+    domainLabel: "Domain",
+    domainRecord: "Point a DNS A record for it (and AAAA if this server has IPv6) at this server's public IP.",
+    domainPorts: "Open ports 80 and 443 in the server's firewall: Caddy gets a Let's Encrypt certificate on them.",
+    removing: (command: string) => `Removing the way in .env no longer uses (docker ${command})`,
+    removed: (command: string) => `Removed the way in .env no longer uses (docker ${command})`,
+    removeError: (command: string, why: string) => `docker ${command} failed: ${why}`,
+    removeFix: (command: string) => `Fix that, run docker ${command} yourself, then run the setup again.`,
+    overrideError: (file: string) => `${file} is your own, so the setup leaves it as it is.`,
+    overrideFix: (port: string, service: string) =>
+      `Add "${port}" under services.${service}.ports in it, then run the setup again without --operator-port.`,
+    override: (file: string, port: string) => `${file}: the operator API on 127.0.0.1:${port}`,
+    email: "Email for invitations and password resets (optional)",
+    emailSkip: "Skip for now: invitation links can be copied in the app",
+    emailSmtp: "An SMTP server",
+    emailApi: "A Resend-compatible API (MillionSend, Resend)",
+    emailMissing: (what: string, kind: string) => `${what} is needed for ${kind} email.`,
+    pass: (flag: string) => `Pass ${flag}.`,
+    smtpUrl: "SMTP URL (smtps://user:password@host:465)",
+    apiKey: "API key",
+    apiAddress: "API address",
+    sender: "Sender",
+    outdatedError: (file: string, service: string) => `${file} has no ${service} service: it's from an older release.`,
+    outdatedFix: (url: string) =>
+      `Download the current one (your settings live in .env): curl -fsSLO ${url}, then run the setup again.`,
+    outdatedAsk: "Download the current one over it? Settings stay in .env.",
+    downloading: (file: string) => `Downloading ${file}`,
+    notCompose: "what came back isn't a compose file",
+    composeError: (why: string) => `Couldn't download docker-compose.yml: ${why}`,
+    composeFix: (url: string) =>
+      `Download it into this directory yourself, curl -fsSLO ${url}, then run the setup again.`,
+    downloaded: (file: string) => `${file} downloaded`,
+    commandsTitle: "Next, in this directory",
+    stopCommand: (command: string) => `docker ${command} (the way in .env no longer uses)`,
+    startTailscale: "docker compose up -d tailscale",
+    writeAddress: (command: string) =>
+      `Once Tailscale is on your tailnet (about a minute), write its address into .env:\n$ ${command}`,
+    startWithAddress: "docker compose up -d (starts the app with that address)",
+    thenDomain: (domain: string) =>
+      `Then in .env set PUBLIC_URL=https://${domain} and add https to COMPOSE_PROFILES, and run docker compose up -d.`,
+    againComputer:
+      "Run the setup again: it waits for the instance, makes this machine the agents' computer and prints its address.",
+    again: "Run the setup again: it waits for the instance and prints its address.",
+    isUp: "DougBot is up",
+    address: "DougBot's address",
+    appLabel: "App:",
+    appNote: "Open the App link where the DougBot app is installed, or point your phone's camera here.",
+    afterwards: "Afterwards",
+    now: "Do this now",
+  },
+
+  domain: {
+    dnsError: (domain: string) => `${domain} doesn't resolve to an address yet.`,
+    dnsFix:
+      "Add a DNS A record for it pointing at this server's public IP (AAAA for IPv6), wait a few minutes, then run the setup again.",
+    points: (domain: string, addresses: string) =>
+      `${domain} points at ${addresses}: it has to be this server's public IP`,
+    againComputer: (domain: string) =>
+      `Run the setup again: it turns on HTTPS for ${domain} and makes this machine the agents' computer.`,
+    again: (domain: string) => `Run the setup again: it turns on HTTPS for ${domain}.`,
+    nextTitle: "Next",
+    createFirst: (domain: string) => `Create your account before ${domain} goes live`,
+    waitingAccount: (minutes: string) => `Waiting for the account (up to ${minutes} minutes)`,
+    noAccount: (minutes: string) => `No account was created within ${minutes} minutes.`,
+    noAccountFix: (domain: string) =>
+      `Create it through the tunnel (the steps above), then run the setup again: it turns on HTTPS for ${domain}.`,
+    accountCreated: "Account created",
+    live: (url: string) => `.env: PUBLIC_URL=${url}, https in COMPOSE_PROFILES`,
+    waiting: (url: string) => `Waiting for ${url} (Caddy gets its certificate)`,
+    notAnswering: (url: string, why: string) => `${url} doesn't answer yet (${why}).`,
+    notAnsweringFix:
+      "Ports 80 and 443 must be open to the internet, and the DNS record must point here. To see why the certificate failed, run docker compose logs caddy. Then run the setup again.",
+    answers: (url: string) => `${url} answers with a valid certificate`,
+  },
+};
+
+export type Text = typeof en;

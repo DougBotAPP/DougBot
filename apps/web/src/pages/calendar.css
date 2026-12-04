@@ -18,6 +18,10 @@
   gap: 8px 12px;
   min-width: 0;
 }
+.cal-page__tools .ac-filtertoggle {
+  min-height: 0;
+  height: var(--control-h-sm);
+}
 .cal-page__new .ac-kbd {
   margin-left: 6px;
   background: color-mix(in srgb, currentColor 16%, transparent);
