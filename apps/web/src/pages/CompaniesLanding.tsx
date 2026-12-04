@@ -120,7 +120,7 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
             <span className="cl-join__team" aria-hidden="true">
               {TEAM.map((b, i) => (
                 <span key={b} className="cl-join__face" style={{ "--beat": `${-i * 0.45}s` } as CSSProperties}>
-                  <BotFace bot={BOTS[b]} guess={40} semBrilho />
+                  <BotFace bot={BOTS[b]} guess={40} />
                 </span>
               ))}
             </span>
@@ -207,7 +207,7 @@ function Emblem() {
           {ORBIT.map((b, i) => (
             <span key={b} className="cl-emblem__sat" style={{ "--i": i, "--n": ORBIT.length } as CSSProperties}>
               <span className="cl-emblem__bot">
-                <BotFace bot={BOTS[b]} guess={44} semBrilho />
+                <BotFace bot={BOTS[b]} guess={44} />
               </span>
             </span>
           ))}
@@ -279,7 +279,7 @@ function Hero() {
               style={{ "--z": f.z } as CSSProperties}
               aria-hidden="true"
             >
-              <BotFace bot={BOTS[f.bot]} guess={32} semBrilho className="cl-float__face" />
+              <BotFace bot={BOTS[f.bot]} guess={32} className="cl-float__face" />
               <span className="cl-float__words">
                 <span className="cl-float__text">{t(`companies.landing.activity.items.${f.key}` as never)}</span>
                 <span className="cl-state" data-state={f.state}>
@@ -325,7 +325,7 @@ function AppWindow() {
           <span className="cl-window__group">{t("companies.landing.stage.team")}</span>
           {(["doug", "rosa", "sony", "mark"] as const).map((b) => (
             <span key={b} className="cl-window__member">
-              <BotFace bot={BOTS[b]} guess={20} semBrilho className="cl-window__mini" />
+              <BotFace bot={BOTS[b]} guess={20} className="cl-window__mini" />
               {NAMES[b]}
               <span className="cl-window__dot" data-bot={b} />
             </span>
@@ -339,12 +339,12 @@ function AppWindow() {
           <div className="cl-window__chat">
             <ChatLine face={<Avatar kind="person" name="Ana" size="md" />} name="Ana" text={t(`${k}.ask` as never)} />
             <ChatLine
-              face={<BotFace bot={BOTS.doug} guess={36} semBrilho className="cl-msg__bot" />}
+              face={<BotFace bot={BOTS.doug} guess={36} className="cl-msg__bot" />}
               name="Doug"
               text={t(`${k}.plan` as never)}
             />
             <ChatLine
-              face={<BotFace bot={BOTS.rosa} guess={36} semBrilho className="cl-msg__bot" />}
+              face={<BotFace bot={BOTS.rosa} guess={36} className="cl-msg__bot" />}
               name="Rosa"
               text={t(`${k}.delivered` as never)}
             >
@@ -355,7 +355,7 @@ function AppWindow() {
               </span>
             </ChatLine>
             <ChatLine
-              face={<BotFace bot={BOTS.mark} guess={36} semBrilho className="cl-msg__bot" />}
+              face={<BotFace bot={BOTS.mark} guess={36} className="cl-msg__bot" />}
               name="Mark"
               text={t(`${k}.askApproval` as never)}
             >
@@ -413,7 +413,7 @@ function Activity() {
     <ul className="cl-strip__list" aria-hidden={copy || undefined}>
       {ACTIVITY.map((a) => (
         <li key={a.key} className="cl-strip__item">
-          <BotFace bot={BOTS[a.bot]} guess={24} semBrilho className="cl-strip__face" />
+          <BotFace bot={BOTS[a.bot]} guess={24} className="cl-strip__face" />
           <span className="cl-strip__text">{t(`companies.landing.activity.items.${a.key}` as never)}</span>
           <span className="cl-state" data-state={a.state}>
             {t(`companies.landing.stage.${a.state}` as never)}
@@ -444,7 +444,7 @@ function Compare() {
       <span className="cl-versus__name">
         {us ? (
           <>
-            <BotFace bot={BOTS.doug} guess={28} semBrilho className="cl-versus__face" />
+            <BotFace bot={BOTS.doug} guess={28} className="cl-versus__face" />
             DougBot
           </>
         ) : (

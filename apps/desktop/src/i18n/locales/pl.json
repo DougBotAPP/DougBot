@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBot potrzebuje uprawnienia {{permission}}",
+    "done": "Zezwoliłem",
+    "later": "Nie teraz",
+    "trayTitle": "Czeka na {{permission}}",
+    "why": {
+      "app_management": "Agenci potrzebują tego, by zmieniać aplikacje na tym {{device}}.",
+      "screen": "Agenci potrzebują tego, by robić zrzuty ekranu tego {{device}}.",
+      "accessibility": "Agenci potrzebują tego, by klikać i pisać w aplikacjach na tym {{device}}.",
+      "disk": "Agenci potrzebują tego, by otwierać Twoje pliki bez pytania macOS o każdy folder.",
+      "network": "Agenci potrzebują tego, by łączyć się z telefonami i urządzeniami w Twojej sieci.",
+      "camera": "Agenci potrzebują tego, by używać kamery tego {{device}}.",
+      "microphone": "Agenci potrzebują tego, by używać mikrofonu tego {{device}}.",
+      "automation": "Agenci potrzebują tego, by sterować innymi aplikacjami na tym {{device}}."
+    },
+    "by": "Prośba od: {{agent}}",
+    "how": "Jak zezwolić",
+    "steps": {
+      "settings": "Otwórz Ustawienia systemowe › Prywatność i ochrona › {{pane}}.",
+      "prefs": "Otwórz Preferencje systemowe › Ochrona i prywatność › Prywatność › {{pane}} i kliknij kłódkę, aby wprowadzić zmiany.",
+      "turnOn": "Włącz DougBot.",
+      "turnOnAdd": "Włącz DougBot. Nie ma na liście? Kliknij +, a potem wybierz DougBot w Aplikacjach.",
+      "automation": "Pod DougBot włącz aplikację, którą agent chce sterować.",
+      "reopen": "Gdy macOS zapyta, wybierz Zakończ i otwórz ponownie: DougBot otworzy się tu znowu, a agent sam będzie kontynuować.",
+      "back": "Wróć tutaj i kliknij Zezwoliłem."
+    },
+    "panes": {
+      "screen": "Nagrywanie ekranu",
+      "screen15": "Nagrywanie ekranu i dźwięku systemowego",
+      "disk": "Pełny dostęp do dysku",
+      "accessibility": "Dostępność",
+      "automation": "Automatyzacja",
+      "app_management": "Zarządzanie aplikacjami",
+      "network": "Sieć lokalna",
+      "camera": "Kamera",
+      "microphone": "Mikrofon"
+    },
+    "onTitle": "Uprawnienie {{permission}} jest włączone",
+    "goesOn": "{{agent}} wraca do tego, co robił.",
+    "goOn": "Agenci, którzy czekali, wracają do swojej pracy.",
+    "ok": "Gotowe"
+  },
   "device": {
     "mac": "Mac",
     "windows": "PC",
@@ -145,7 +187,13 @@
     "quitTitle": "Zakończyć DougBot?",
     "quitBody": "Agenci nie mogą korzystać z tego urządzenia ({{device}}), gdy aplikacja jest zamknięta. To, co już działa, skończy się i wyśle wynik, gdy znowu ją otworzysz.",
     "quitHereBody": "DougBot zatrzymuje się na tym urządzeniu ({{device}}): nikt nie może z niego korzystać, ani tutaj, ani z twojego telefonu, ani z telefonów zespołu, dopóki znowu nie otworzysz aplikacji.",
-    "quitConfirm": "Zakończ"
+    "quitConfirm": "Zakończ",
+    "apps": {
+      "title": "{{agent}} używa aplikacji {{app}}",
+      "detail": "Mysz i klawiatura zostają Twoje",
+      "stop": "Zatrzymaj",
+      "stopped": "{{agent}} przestał(a) używać Twoich aplikacji"
+    }
   },
   "first": {
     "addTitle": "Dodaj przestrzeń roboczą",
@@ -594,7 +642,25 @@
     "open": "Otwórz",
     "openApp": "Otwórz DougBot",
     "someAgent": "Agent",
-    "stop": "Zatrzymaj"
+    "stop": "Zatrzymaj",
+    "pin": "Przypnij otwarte",
+    "unpin": "Odepnij",
+    "collapse": "Zwiń",
+    "tasks": "Zadania",
+    "all": "Wszystkie",
+    "agents": "Agenci",
+    "workspaces": "Obszary",
+    "commands": "Polecenia",
+    "longest": "Najdłuższe",
+    "latest": "Najnowsze",
+    "running": "W trakcie",
+    "environment": "Środowisko",
+    "activity": "Aktywność",
+    "activeTime": "Czas aktywny",
+    "inProgress": "W toku",
+    "online": "Połączono",
+    "tasksWord": "zadania",
+    "agentsWord": "agenci"
   },
   "prefs": {
     "nav": {

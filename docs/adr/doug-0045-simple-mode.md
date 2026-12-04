@@ -276,3 +276,84 @@ the middle, slim floating rail on the right) and keeping Modo Dev (`vidro.css`) 
    - Staggered Bento tile entrance (`--tile-delay`) in `apps/web/src/pages/lab-home.css` via `@starting-style`.
    All transitions, keyframes, and pointer tracking honor `prefers-reduced-motion: reduce` and
    `prefers-reduced-transparency: reduce`.
+5. **Cross-platform alignment across Desktop and Mobile.** `apps/desktop/src/lab.css` mirrors the same directional
+   specular `border-box` bevels, `#ffffff` light-mode highlights, and inner clearances across native windows (`.dk-pop`,
+   `.dk-pbody`, `.dk-card`, `.dk-pnav`), while Desktop's main conversation view loads Web `LabShell` directly. On mobile,
+   `apps/mobile/src/ui/glass-look.ts` upgrades flat single-color rims to zero-cost directional per-side specular borders
+   (`#FFFFFF` top bevel in Light Mode, bright translucent top bevel in Dark Mode, zero `boxShadow`), and
+   `apps/mobile/src/ui/Composer.tsx` + `apps/mobile/src/features/chat/ChatScreen.tsx` align the `"Fale com o Doug"`
+   pill with Web's composer: a 56pt glass pill with generous 6pt clearance around the quiet microphone and tactile lime
+   live-voice waveform button side-by-side (hiding smoothly when typing, attaching files, or recording).
+
+## Addendum 2026-12-04: Mobile UI Kit Specular Depth, Edge-Clearance & Spring Motion Parity
+
+Extended the Web `LabShell` three-layer depth, specular clarity, edge-clearance, and motion grammar across the shared
+mobile UI kit (`apps/mobile/src/ui/` and shell chrome), keeping zero per-frame offscreen GPU layers (zero `boxShadow`
+or `BlurView` inside scroll lists):
+
+1. **Three tactile depth layers (`glass-look.ts`, `surfaces.ts`).** Added `GlassKind` `"well"` (recessed `#0E100F` /
+   `#E6E9E4` fill with inverted bottom specular catchlight) and `focusRim(scheme)` for focused inputs, differentiated
+   Light `plate` (`#F3F5F2`) from elevated `clear` (`#F8F9F7`), and gave `panelSurface`, `pillSurface`, `chosenSurface`,
+   and `chosenBorder` directional per-side rims without `boxShadow`.
+2. **Legacy `boxShadow` removal and specular controls.** Upgraded `Card`, `OptionTile` (`PressScale` + sunken `well` +
+   lime check badge), `HoldButton`, `Toggle`, `Chip`, `Token`, `Filters`, `SearchField`, `TabScreen` (`TitleRow` /
+   `SmallSearchField`), `GlassMenu`, `Grouped`, `Toast`, `Sheet`, and `Composer` suggestion pills/toolbar to use zero-cost
+   per-side specular rims and generous inner clearances (`Button.md` 44pt/18pt padding, `SearchField` 15pt, `Filters`
+   14pt, `FloatingMenu` 16pt, `ToolsScreen` `CARD_PAD`, `Toast` `SCREEN_X`).
+3. **Reduced-motion-safe springs (`mass: 1`).** Upgraded `Segmented` sliding lens, `TabScreen` inline search expansion,
+   `FloatingMenu` popover entrance (migrated from deprecated `runOnJS` to `scheduleOnRN`), `Toast` entrance, and
+   `HomeDailyBar` chevron rotation/drawer fade to Reanimated `withSpring(..., { mass: 1, ... })` guarded by
+   `reducedMotion`.
+
+## Addendum 2026-12-04: Conversas on the phone starts with the list
+
+The owner, on the phone's home: the names were too small, the previews too big, and the screen full and heavy. A first
+pass that only resized the rows and added chips read as the same screen. This one, approved for the launch build:
+
+1. **The list starts the screen.** No title in sight (the tab bar says "Conversas"; screen readers still hear it), the
+   search alone on its row (`TabScreen` `titleless`). "Hoje" is no longer a bar over the list: it is a small count beside
+   the workspace's name (`HojeBadge`), and its sheet holds the day (`HomeDailyBar` `panel`) under its title, after the
+   notices that stopped someone's work. The AI account at its limit and the computer offline with agents waiting move
+   there from the top of the list, counted in the badge. Nothing pushes the conversations down: at least seven show on
+   an iPhone 15. Modo Dev keeps its sections, its title and its notices where they were.
+2. **A conversation's row as a chat app's** (`ListRow` `compact`, every list of conversations): a 54 face, the name at
+   17 semibold, one line of preview at 15 in the quiet tone, the time small at the right and green when something is
+   new, the unread ball with its count, no hairlines, and no presence dot on an agent (its words say what it does).
+   With the largest system text the row's words grow at most twice, the name wrapping rather than ending in "…".
+3. **Categories show once the person makes them.** Without one, no strip over the list; with one, a thin strip of chips
+   over it, Todas, Não lidas, the person's categories (held: Editar, Excluir) and "+". The first comes from a
+   conversation's long press ("Mover para categoria", then "Nova categoria"). A category is made or edited on one screen,
+   its name and its conversations ticked under Agentes, Grupos and Pessoas (`CategoryEditScreen`, the same conversations
+   as the list, `useLabSource`). They are the web's tabs, `SidebarView.folders`, saved on the server.
+4. **An older app no longer empties them.** `setMySidebarView` keeps the saved `folders` and `hiddenAgents` when a
+   request leaves them out (an app from before them pinning a conversation sent the view without them, and the server
+   read the absence as empty).
+5. **A page's title stays whole.** Beside the small search while it fits, else the search takes a row of its own under
+   it; titles grow at most twice with the system's text size ("Conversas" was cut to "Co…" at the largest size).
+
+## Addendum 2026-12-04: Conversas from the owner's reference, in the kit's glass
+
+The owner sent a picture of the home as a reference (not to copy), then, in front of the iPhone, asked for the kit's
+glass and no black fills on the light stage, the faces without squares behind them, no AI account beside the title, and
+a widget over the list that is useful and each person's own. This replaces points 1 to 3 above:
+
+1. **The top bar** (every tab root, `TabTop`): one line, the workspace's own logo (DougBot's where it has none) and its
+   name in bold with its chevron, then the person's face on the system's Liquid Glass (`Glass liquid`). Conversas puts
+   a round glass search before it (`IconButton plate`, `onSearch`) that opens the search in the title's place, with
+   "Cancelar". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
+   (docs/adr/doug-0070-native-chrome.md), so the list keeps the kit's flat glass. The launch's walk lands on the same
+   logo (`TAB_LOGO`).
+2. **The person's widgets over the title.** The home's widgets (the redesign's rule 11, the web's: Decisões, Alterações,
+   Time agora and Agenda by default, held to edit, "+ Widget"), each person's own and kept on the server
+   (`chatPrefs.homeWidgets`), take the place of "Hoje". What stopped work (an AI account at its limit, a computer
+   offline) is one line over the list, its sheet holding the notices whole (`StoppedLine`). Then the large title
+   "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
+3. **Chips from the first day**: Todas, Não lidas, the person's categories and "+", the kit's own, so the way to make a
+   category is in sight before the first one.
+4. **A conversation's row**: the face alone at 56 with its presence badge, the name at 18 in bold with a dot when
+   something is new, the preview at 15, the time in the code face, a thin line between rows from the words' edge. At
+   its right only what the app knows (`rowStatus`, `features/chats/row-status.ts`): what waits on the person as a small
+   glass button with the action's own word ("Publicar ↗", which opens it), the percent and bar of a planned work in the
+   agent's own color (`botColor`), only where the run's plan counts its steps, "Em pausa · limite da IA" (or the AI
+   down, the month's budget, its computer off) in place of the last line, and "OK" for an agent at rest that says in
+   its own words what it watches over.

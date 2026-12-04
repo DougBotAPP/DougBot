@@ -3,6 +3,117 @@
     "failed": "잘 안 됐어요. 다시 시도해 주세요.",
     "send": "보내기"
   },
+  "carplay": {
+    "state": {
+      "connecting": "연결 중",
+      "listening": "듣는 중",
+      "thinking": "작업 중",
+      "speaking": "말하는 중",
+      "muted": "마이크 꺼짐"
+    },
+    "notice": {
+      "signedOut": "DougBot이 로그아웃되어 있습니다",
+      "noMic": "DougBot에 마이크 권한이 없습니다",
+      "voiceOff": "이 워크스페이스에서는 음성을 쓸 수 없습니다",
+      "noCredits": "음성 크레딧이 다 떨어졌습니다",
+      "offline": "지금은 연결되지 않습니다",
+      "noAgent": "여기에는 대화할 에이전트가 없습니다",
+      "busy": "휴대폰에서 이미 통화 중입니다",
+      "failed": "잘되지 않았습니다",
+      "paused": "일시 정지됨",
+      "ended": "대화할 준비가 됐습니다"
+    },
+    "current": "선택됨",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "end": "종료",
+    "agents": "에이전트",
+    "talk": "말하기"
+  },
+  "shortcuts": {
+    "title": "단축키",
+    "on": "앱 밖에서 에이전트와 대화",
+    "agent": "에이전트",
+    "agentDefault": "오른팔",
+    "agentDefaultSub": "열려 있는 워크스페이스를 이끄는 에이전트",
+    "yourAgent": "내 에이전트",
+    "modeTitle": "눌렀을 때",
+    "modeVoice": "음성으로 대화",
+    "modeVoiceSub": "대화를 열면 에이전트가 바로 듣기 시작해요.",
+    "modeDictate": "메시지 말로 쓰기",
+    "modeDictateSub": "대화를 열고 바로 녹음해요. 끝나면 직접 보내요.",
+    "test": "지금 테스트",
+    "open": "단축키 열기",
+    "write": "글로 쓰기",
+    "startTalk": "말하기 시작",
+    "startDictate": "메시지 말로 쓰기",
+    "turnOnVoice": "음성 켜기",
+    "starting": "{{name}} 호출 중",
+    "signInTitle": "에이전트와 대화하려면 로그인하세요",
+    "signInBody": "로그인하면 바로 대화가 시작돼요.",
+    "bar": {
+      "connecting": "호출 중",
+      "speaking": "말하는 중",
+      "listening": "듣는 중",
+      "muted": "마이크 꺼짐",
+      "failed": "연결되지 않음",
+      "stop": "말 멈추기"
+    },
+    "ios": {
+      "title": "이 iPhone에서",
+      "action": "동작 버튼",
+      "actionSteps": "iPhone 설정에서 동작 버튼을 열고 단축어를 고른 다음 에이전트와 대화 또는 에이전트에게 말로 보내기를 누르세요.",
+      "lock": "잠금 화면 버튼",
+      "lockSteps": "잠금 화면을 길게 누르고 사용자화를 누른 뒤 아래 버튼 하나를 빼고 +를 눌러 단축어를 고르세요. iOS 18 이상.",
+      "siri": "Siri로",
+      "siriSteps": "이렇게 말하세요: DougBot에서 내 에이전트와 대화.",
+      "backTap": "iPhone 뒷면",
+      "backTapSteps": "iPhone 설정에서 손쉬운 사용, 터치, 뒷면 탭을 열고 단축어를 고르세요.",
+      "openApp": "단축어 앱 열기",
+      "locked": "iPhone이 잠겨 있으면 먼저 Face ID나 암호를 물어요. 그다음 대화가 저절로 시작돼요."
+    },
+    "stop": {
+      "confirm": {
+        "title": "{{name}}와(과) 대화할까요?",
+        "body": "링크가 이 화면을 열었어요. 버튼을 누를 때까지 마이크는 꺼져 있어요."
+      },
+      "off": {
+        "title": "단축키가 꺼져 있어요",
+        "body": "앱 밖에서 에이전트와 대화하려면 켜세요."
+      },
+      "gone": {
+        "title": "이 워크스페이스는 이 휴대폰에 없어요",
+        "body": "단축키에서 다른 에이전트를 고르거나 그 계정으로 로그인하세요."
+      },
+      "agentGone": {
+        "title": "이 에이전트는 이제 없어요",
+        "body": "단축키에서 다른 에이전트를 고르세요."
+      },
+      "agentLocked": {
+        "title": "{{name}}와(과) 대화할 수 없어요",
+        "body": "단축키에서 다른 에이전트를 고르세요."
+      },
+      "voiceOff": {
+        "title": "이 워크스페이스는 음성 통화가 꺼져 있어요",
+        "body": "{{name}}에게 말로 보내거나 글을 쓸 수 있어요. 워크스페이스 관리자가 음성을 켤 수 있어요."
+      },
+      "dictateOff": {
+        "title": "이 워크스페이스는 음성 메시지가 꺼져 있어요",
+        "body": "{{name}}에게 글은 쓸 수 있어요."
+      },
+      "micBlocked": {
+        "title": "마이크가 차단됐어요",
+        "body": "휴대폰 설정에서 마이크를 허용하세요. 돌아오면 대화가 시작돼요."
+      },
+      "offline": {
+        "title": "서버가 응답하지 않아요",
+        "body": "연결을 확인하고 다시 시도하세요."
+      },
+      "failed": {
+        "title": "대화가 시작되지 않았어요"
+      }
+    }
+  },
   "categories": {
     "title": "카테고리",
     "where": "#{{channel}}이(가) 표시되는 곳",
@@ -90,6 +201,15 @@
     "more": "{{count}}줄 모두 보기",
     "gone": "이 코드는 더 이상 열려 있지 않아요."
   },
+  "table": {
+    "label_other": "표 · {{count}}행",
+    "title": "표",
+    "rows_other": "{{count}}행",
+    "copy": "표 복사",
+    "copied": "표를 복사했어요",
+    "more": "{{count}}행 모두 보기",
+    "gone": "이 표는 더 이상 열려 있지 않아요."
+  },
   "time": {
     "today": "오늘",
     "yesterday": "어제",
@@ -135,7 +255,6 @@
   "approval": {
     "asksIn": "승인을 요청해요 · #{{channel}}",
     "asksYou": "승인을 요청해요",
-    "expiresIn_other": "{{count}}분 후 만료",
     "refuse": "거절",
     "approve": "승인",
     "hold": "길게 눌러 승인",
@@ -154,6 +273,13 @@
       "why": "이유",
       "service": "서비스",
       "nextTime": "다음부터"
+    },
+    "fromMailbox": "{{from}}에서 보냄",
+    "details": {
+      "does": "{{name}}이(가) 할 일",
+      "exact": "이번 한 번만, 이 값으로 실행해요. 정확한 호출: `{{call}}`",
+      "from": "요청 출처",
+      "asked": "요청 시각"
     },
     "whyPlaceholderF": "이유가 뭔가요? 선택 사항이지만 {{name}}이(가) 배워요",
     "whyPlaceholderM": "이유가 뭔가요? 선택 사항이지만 {{name}}이(가) 배워요",
@@ -205,6 +331,13 @@
       "agents": "에이전트",
       "channels": "그룹",
       "people": "사람"
+    },
+    "ok": "정상",
+    "paused": {
+      "limit": "일시 중지 · AI 한도",
+      "provider": "일시 중지 · AI 중단",
+      "budget": "일시 중지 · 이번 달 예산",
+      "computer": "일시 중지 · {{computer}} 꺼짐"
     },
     "seeAll": {
       "agents": "모든 에이전트 보기",
@@ -1548,6 +1681,11 @@
       "subtitle": "여기에 채팅으로 나타나요.",
       "create": "첫 에이전트 만들기",
       "examples": "또는 이 중 하나로 시작하기"
+    },
+    "rowWaitLine": {
+      "approval": "내 확인 대기",
+      "question": "답변을 기다려요",
+      "mission": "검토를 기다려요"
     }
   },
   "activityNow": {
@@ -1733,7 +1871,6 @@
       "forgotten": "잊었어요"
     },
     "thinks": "사용하는 AI",
-    "asksApproval": "승인을 요청해요",
     "uses": {
       "title": "사용할 수 있는 것",
       "title_female": "사용할 수 있는 것",
@@ -3599,6 +3736,30 @@
       "editHint": "이 부분을 편집해요",
       "notHere": "이 부분은 컴퓨터에서 편집해요"
     }
+  },
+  "talkAndroid": {
+    "title": "이 휴대전화의 버튼",
+    "longPress": "앱 아이콘",
+    "longPressSteps": "DougBot 아이콘을 길게 눌러 말하기나 받아쓰기를 선택하세요. 끌어내면 홈 화면에 둘 수 있습니다.",
+    "tile": "빠른 설정",
+    "tileAdd": "탭하면 위에서 내리는 패널에 말하기 타일을 추가합니다.",
+    "tileThere": "말하기 타일이 이미 패널에 있습니다.",
+    "tileSteps": "위에서 두 번 쓸어내리고 연필을 탭한 다음 에이전트와 말하기를 끌어 놓으세요.",
+    "widget": "홈 화면 위젯",
+    "widgetAdd": "탭하면 홈 화면에 말하기와 받아쓰기를 추가합니다.",
+    "widgetSteps": "홈 화면의 빈 곳을 길게 누르고 위젯에서 DougBot을 선택하세요.",
+    "keys": "휴대전화 버튼",
+    "icon": "앱 목록의 말하기 아이콘",
+    "iconSub": "앱을 여는 버튼과 제스처에 쓰입니다. 어떤 앱이든 열 수 있으므로 말하기 화면을 열고 탭을 기다립니다.",
+    "iconSamsung": "측면 버튼용입니다. 여기서 켠 다음 설정, 유용한 기능, 측면 버튼, 두 번 누르기, 앱 열기에서 DougBot 말하기를 선택하세요. 어떤 앱이든 열 수 있으므로 탭을 기다립니다.",
+    "routines": "모드 및 루틴",
+    "routinesSteps": "루틴을 만들고 앱 열기 또는 앱 동작 실행에서 DougBot과 말하기를 선택하세요. 이 방법은 바로 시작됩니다.",
+    "gesture": "휴대전화 뒷면 탭",
+    "gestureSteps": "Pixel에서는 설정, 시스템, 동작, 빠른 탭, 앱 열기로 가세요. DougBot 설정에 말하기가 있으면 선택하세요.",
+    "assistant": "휴대전화 어시스턴트로 사용",
+    "assistantSub": "휴대전화 어시스턴트 대신 DougBot을 선택할 수 있습니다. 기존 어시스턴트는 버튼에 응답하지 않게 됩니다. 헤드셋의 음성 버튼에도 응답합니다. 탭을 기다립니다.",
+    "choose": "어시스턴트 선택",
+    "locked": "잠겨 있으면 먼저 잠금을 해제합니다. 잠금 화면에는 대화가 표시되지 않습니다."
   },
   "vidro": {
     "place": {

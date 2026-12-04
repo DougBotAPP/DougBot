@@ -27,3 +27,14 @@ export function chatTitleWidthLeft(screen: number, buttons: number): number {
   const right = MARGIN + Math.max(1, buttons) * BAR_BUTTON;
   return Math.max(TITLE_LEAD, Math.min(TITLE_MAX, screen - left - right));
 }
+
+/** Concise unread-topic indicator shown in the chat header subtitle when followed threads have unread replies. */
+export function unreadTopicsLine(lang: string | undefined, count: number): string | null {
+  if (typeof count !== "number" || !Number.isFinite(count) || count <= 0) return null;
+  const n = Math.floor(count);
+  if (n <= 0) return null;
+  if (lang?.toLowerCase().startsWith("pt")) {
+    return n === 1 ? "1 tópico não lido" : `${n} tópicos não lidos`;
+  }
+  return n === 1 ? "1 unread topic" : `${n} unread topics`;
+}

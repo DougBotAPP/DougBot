@@ -11,15 +11,15 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import type { Expression } from "../agent/engine.js";
-import { addLiveAgent, drawLive, type LiveAgent } from "../agent/live";
+import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { PIXEL_ART } from "../brand/doug";
 import DougBot, { type DougBotEstado } from "../brand/dougbot-avatar.js";
 import type { EstadoDoKit } from "../brand/dougbot-avatares.js";
 import { type AgenteParaBot, botDoAgente, corDoBot } from "../brand/dougbot-time";
 import { cx } from "../cx";
+import { useDocumentFundo } from "../hooks/useDocumentFundo";
 import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
@@ -35,31 +35,6 @@ import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
  */
 const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
 
-function readDocumentFundo(): "claro" | "escuro" {
-  if (typeof document === "undefined") return "escuro";
-  return document.documentElement.getAttribute("data-theme") === "light" ? "claro" : "escuro";
-}
-const fundoListeners = new Set<() => void>();
-let fundoObserver: MutationObserver | null = null;
-function subscribeFundo(listener: () => void): () => void {
-  fundoListeners.add(listener);
-  if (!fundoObserver && typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
-    fundoObserver = new MutationObserver(() => {
-      for (const fn of fundoListeners) fn();
-    });
-    fundoObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  }
-  return () => {
-    fundoListeners.delete(listener);
-    if (fundoListeners.size === 0 && fundoObserver) {
-      fundoObserver.disconnect();
-      fundoObserver = null;
-    }
-  };
-}
-function useDocumentFundo(): "claro" | "escuro" {
-  return useSyncExternalStore(subscribeFundo, readDocumentFundo, () => "escuro");
-}
 function isMacDesktop(): boolean {
   return typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
 }
@@ -211,7 +186,10 @@ function AgentBody({
   const { color, eyes, accessory } = look.current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
-    if (live.current) drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
+    if (live.current) {
+      drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
+      wakeLiveAgents();
+    }
   }, [color, eyes, accessory, state, expression, framed]);
   return <canvas className="ac-avatar__canvas" ref={canvas} />;
 }
@@ -376,11 +354,11 @@ export function Avatar({
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
         ) : canDrawPortraits() && size !== "xs" && !macIdle ? (
-          <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />}>
+          <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} />}>
             <BotVivoWithFundo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} guess={GUESS[size]} />
           </Suspense>
         ) : (
-          <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />
+          <BotFace bot={spec} estado={look} guess={GUESS[size]} />
         )
       ) : agent ? (
         <AgentBody

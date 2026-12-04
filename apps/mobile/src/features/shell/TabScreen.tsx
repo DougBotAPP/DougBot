@@ -12,12 +12,13 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  Easing,
+  FadeIn,
   interpolate,
   type SharedValue,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,9 +29,10 @@ import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
-import { GlassCard } from "@/ui/GlassCard";
-import { barTint, glassInk, glassLook } from "@/ui/glass-look";
+import { Glass } from "@/ui/Glass";
+import { barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
+import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
 import {
   backdropShift,
@@ -46,25 +48,40 @@ import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
+import { HeaderStatusPill } from "./HeaderStatusPill";
+import { HeaderUsageRing } from "./HeaderUsageRing";
 import { tabRootEnd } from "./places";
 
 export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 
 /**
- * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
- * opens the settings sheet (rule 4). Fixed: clear at rest over the stage, a solid bar fading in once the list passes
- * under it (UI thread, `y`). No blur of ours (docs/adr/doug-0070-native-chrome.md): a blur here was redrawn on every
- * frame the list moved.
+ * The top of every tab root (rule 5; the owner, 4 December 2026): one line, the workspace's own logo (DougBot's where
+ * it has none) and its name in bold with the chevron to the others, then the person's face, which opens the settings
+ * sheet (rule 4). A page that searches from here (Conversas) puts a round search button before the face (`onSearch`).
+ * Both are the system's own Liquid Glass (`Glass liquid`, iOS 26), cheap on this fixed bar; a blur of ours, never.
+ * Fixed: clear at rest over the stage, a solid bar fading in once the list passes under it (UI thread, `y`;
+ * docs/adr/doug-0070-native-chrome.md: a blur here was redrawn on every frame the list moved).
  */
-export function TabTop({ y }: { y?: SharedValue<number> }) {
+export function TabTop({
+  y,
+  onSearch,
+  paused = false,
+}: {
+  y?: SharedValue<number>;
+  onSearch?: () => void;
+  /** The tab isn't on show: the reconnect pill's timer and spinner stop. */
+  paused?: boolean;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
   const ink = glassInk(scheme);
   const me = useMyFace();
-  const orgName = useOrg().org?.name ?? "";
+  const org = useOrg().org;
+  const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
     <View style={[styles.top, { paddingTop: safe.top + TOP_GAP, height: tabHeaderHeight(safe.top) }]}>
@@ -73,8 +90,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
       <View style={styles.row}>
-        {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`): the logo, the
-            workspace's name with its chevron, "DougBot" small under it. */}
+        {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
         <PressScale
           onPress={() => router.push("/workspaces-sheet")}
           accessibilityRole="button"
@@ -83,51 +99,43 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
           style={styles.switcherPress}
         >
           <View style={styles.switcher}>
-            <View style={styles.logo}>
-              <DougLogo size={28} />
-            </View>
-            <View style={styles.names}>
-              <View style={styles.nameLine}>
-                <RNText
-                  accessibilityRole="header"
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                  style={[styles.brand, { color: ink.ink }]}
-                >
-                  {orgName || "DougBot"}
-                </RNText>
-                <Icon name="chev" size={14} color={ink.ink2} />
-              </View>
-              {orgName ? (
-                <RNText
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                  style={[styles.product, { color: ink.ink3 }]}
-                >
-                  DougBot
-                </RNText>
-              ) : null}
-            </View>
+            {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+            <RNText
+              accessibilityRole="header"
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={[styles.brand, { color: ink.ink }]}
+            >
+              {orgName || "DougBot"}
+            </RNText>
+            <Icon name="chev" size={14} color={ink.ink2} />
           </View>
         </PressScale>
         <View style={styles.right}>
+          <SectionErrorBoundary component="HeaderStatusPill" silent>
+            <HeaderStatusPill paused={paused} />
+          </SectionErrorBoundary>
+          <SectionErrorBoundary component="HeaderUsageRing" silent>
+            <HeaderUsageRing />
+          </SectionErrorBoundary>
+          {onSearch ? <IconButton plate icon="search" label={t("mobile.vidro.search")} onPress={onSearch} /> : null}
           {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
           <PressScale
             onPress={() => router.push("/settings-sheet")}
             accessibilityRole="button"
             accessibilityLabel={t("mobile.vidro.settings")}
-            hitSlop={5}
+            hitSlop={4}
             style={styles.round}
           >
             {me.photo ? (
-              <PersonAvatar name={me.name} size={34} radius={17} photo={me.photo} />
+              <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
             ) : (
-              // The mockups' `.orb`: the person's initials on a small glass sphere.
-              <GlassCard kind="clear" radius={17} style={styles.roundFace}>
+              // The person's initials on the same glass as the search beside it.
+              <Glass liquid intensity={40} style={styles.roundFace}>
                 <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
                   {initialsOf(me.name)}
                 </RNText>
-              </GlassCard>
+              </Glass>
             )}
           </PressScale>
         </View>
@@ -135,6 +143,11 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
     </View>
   );
 }
+
+/** The workspace's logo (the launch's walk lands on it, `LaunchSplash`), and the round glass buttons (the kit's 40, 8 apart, rule 8). */
+export const TAB_LOGO = 32;
+const LOGO = TAB_LOGO;
+const ROUND = ICON_BUTTON_SIZE;
 
 /** "Ana Ribeiro" → "AR": the first letters of the first and last names. */
 export function initialsOf(name: string): string {
@@ -160,6 +173,45 @@ export interface TabSearch {
 }
 
 /**
+ * The most the page's title grows with the system's text size: twice its 22, so the longest one ("Ferramentas") still
+ * reads whole on one line of a phone at the largest size, where it took over three times and broke inside the word.
+ */
+const TITLE_MAX_SCALE = 2;
+
+/** The room a header action takes beside the title: its 32 box and the row's 10 gap. */
+const ACTION_ROOM = 32 + 10;
+
+/**
+ * Whether the page's title fits on one line beside the small search field (`actions`: how many header actions sit
+ * beside it; null with no field). At a large text size it doesn't ("Conversas" was cut to "Co…" at the largest one), so
+ * the field takes a row of its own under the title, the row's whole width, and the title stays whole above it (rule 1:
+ * the search never squeezes what's beside it). The title is measured on one line, unseen, in the row (`measure`).
+ */
+function useTitleFit(title: string, actions: number | null) {
+  const [rowWidth, setRowWidth] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(0);
+  const room = rowWidth - 2 * PAGE_X - SEARCH_W - CANCEL_GAP - (actions ?? 0) * ACTION_ROOM;
+  const stacked = actions !== null && rowWidth > 0 && titleWidth > 0 && titleWidth > room;
+  const measure = (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={styles.measure}
+    >
+      <RNText
+        maxFontSizeMultiplier={TITLE_MAX_SCALE}
+        style={styles.title}
+        onLayout={(e) => setTitleWidth(Math.ceil(e.nativeEvent.layout.width))}
+      >
+        {title}
+      </RNText>
+    </View>
+  );
+  return { stacked, measure, onRowWidth: (width: number) => setRowWidth((w) => (w === width ? w : width)) };
+}
+
+/**
  * The page's title, small (≈22 Manrope 800), with the small search field beside it (rule 5). With `find`, the field
  * is the page's own search: a tap grows it over the title, full width with "Cancelar" beside it, and the page
  * filters as the words come; "Cancelar" clears them and puts the title back. Without it, the field opens the
@@ -170,23 +222,57 @@ export function TitleRow({
   actions,
   search = true,
   find,
+  titleless = false,
+  large = false,
+  autoFocus = false,
+  onClose,
 }: {
   title: string;
   actions?: HeaderAction[];
   search?: boolean;
   find?: TabSearch;
+  /** No title in sight: the search alone, the row's whole width (Conversas while its search is open). */
+  titleless?: boolean;
+  /** The large title (Conversas): no field beside it, the search is the top bar's button. */
+  large?: boolean;
+  /** The search opened from the top bar: its field takes the keyboard at once, and "Cancelar" closes it. */
+  autoFocus?: boolean;
+  onClose?: () => void;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const sunk = scheme === "dark";
-  const clear = glassLook(scheme, "clear");
-  const well = sunk
-    ? styles.sunk
-    : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" };
-  const words = (
+  const wellLook = glassLook(scheme, "well");
+  const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
+  const measured = useTitleFit(title, search ? (actions?.length ?? 0) : null);
+  if (large)
+    return (
+      // Whole, never cut with "…" (rule 17): it wraps when it must.
+      <View style={styles.largeRow}>
+        <RNText
+          accessibilityRole="header"
+          maxFontSizeMultiplier={TITLE_MAX_SCALE}
+          style={[styles.largeTitle, { color: ink.ink }]}
+        >
+          {title}
+        </RNText>
+      </View>
+    );
+  // Titleless, the field has the row to itself, as when the title doesn't fit beside it.
+  const fit = titleless ? { ...measured, stacked: true, measure: null } : measured;
+  const words = titleless ? (
+    <RNText accessibilityRole="header" style={styles.unseen}>
+      {title}
+    </RNText>
+  ) : (
     <>
-      <RNText accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: ink.ink }]}>
+      {/* Whole, never cut with "…": stacked over the field, it wraps when it must (rule 17). */}
+      <RNText
+        accessibilityRole="header"
+        numberOfLines={fit.stacked ? undefined : 1}
+        maxFontSizeMultiplier={TITLE_MAX_SCALE}
+        style={[styles.title, { color: ink.ink }]}
+      >
         {title}
       </RNText>
       {(actions ?? []).map((a) => (
@@ -206,20 +292,33 @@ export function TitleRow({
   );
   if (find && search)
     return (
-      <SearchInPlace find={find} well={well}>
+      <SearchInPlace
+        find={find}
+        well={well}
+        stacked={fit.stacked}
+        titleless={titleless}
+        onRowWidth={fit.onRowWidth}
+        measure={fit.measure}
+        autoFocus={autoFocus}
+        {...(onClose ? { onClose } : {})}
+      >
         {words}
       </SearchInPlace>
     );
   return (
-    <View style={styles.titleRow}>
-      {words}
+    <View
+      style={[styles.titleRow, fit.stacked ? styles.titleStacked : null]}
+      onLayout={(e) => fit.onRowWidth(e.nativeEvent.layout.width)}
+    >
+      {fit.measure}
+      {fit.stacked ? <View style={styles.titleWords}>{words}</View> : words}
       {search ? (
         <Pressable
           onPress={() => router.push("/search")}
           accessibilityRole="search"
           accessibilityLabel={t("mobile.vidro.search")}
           hitSlop={6}
-          style={[styles.search, well]}
+          style={[styles.search, well, fit.stacked ? styles.searchStacked : null]}
         >
           <Icon name="search" size={14} color={ink.ink3} />
           <RNText
@@ -240,7 +339,32 @@ export function TitleRow({
  * row's width over the title as the title fades, "Cancelar" coming in quietly at its end; the caret and selection in
  * the lime. One shared value drives the three, on the UI thread.
  */
-function SearchInPlace({ find, well, children }: { find: TabSearch; well: object; children: ReactNode }) {
+function SearchInPlace({
+  find,
+  well,
+  stacked,
+  onRowWidth,
+  measure,
+  titleless = false,
+  autoFocus = false,
+  onClose,
+  children,
+}: {
+  find: TabSearch;
+  well: object;
+  /** The title doesn't fit beside the field (a large text size): the field has its own row under the title. */
+  stacked: boolean;
+  onRowWidth: (width: number) => void;
+  /** The title's measure (`useTitleFit`), laid out unseen in the row. */
+  measure: ReactNode;
+  /** No title in sight: the field alone on the row, nearer the top bar. */
+  titleless?: boolean;
+  /** Opened from the top bar's button: the keyboard comes at once. */
+  autoFocus?: boolean;
+  /** "Cancelar" pressed: the page puts its title back. */
+  onClose?: () => void;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -251,14 +375,21 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
   const [cancelWidth, setCancelWidth] = useState(64);
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) });
+    progress.value = reduced
+      ? withTiming(open ? 1 : 0, { duration: 0 })
+      : withSpring(open ? 1 : 0, { mass: 1, damping: 24, stiffness: 300 });
   }, [open, reduced, progress]);
   const full = Math.max(SEARCH_W, rowWidth - 2 * PAGE_X - cancelWidth - CANCEL_GAP);
+  // Stacked, the field starts at the row's whole width and only makes room for "Cancelar".
+  const start = stacked ? Math.max(SEARCH_W, rowWidth - 2 * PAGE_X) : SEARCH_W;
+  // Both keys every time: an animated style keeps a key it stops returning, and a `right` left over from beside the
+  // title shifted the stacked field off the page's side.
   const fieldStyle = useAnimatedStyle(() => ({
-    width: SEARCH_W + progress.value * (full - SEARCH_W),
-    right: PAGE_X + progress.value * (cancelWidth + CANCEL_GAP),
+    width: start + progress.value * (full - start),
+    right: stacked ? 0 : PAGE_X + progress.value * (cancelWidth + CANCEL_GAP),
   }));
-  const titleStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  // Beside the title the field grows over it, so the title fades; stacked, the title stays.
+  const titleStyle = useAnimatedStyle(() => ({ opacity: stacked ? 1 : 1 - progress.value }));
   const cancelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ translateX: (1 - progress.value) * 16 }],
@@ -267,18 +398,38 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
     find.onQuery("");
     input.current?.blur();
     setOpen(false);
+    onClose?.();
   };
   const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
     <View>
-      <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+      <View
+        style={[styles.titleRow, stacked ? styles.titleStacked : null, titleless ? styles.titlelessRow : null]}
+        onLayout={(e) => {
+          setRowWidth(e.nativeEvent.layout.width);
+          onRowWidth(e.nativeEvent.layout.width);
+        }}
+      >
+        {measure}
+        {titleless ? (
+          children
+        ) : (
+          <Animated.View
+            pointerEvents={open && !stacked ? "none" : "auto"}
+            style={[styles.titleWords, stacked ? null : { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
+          >
+            {children}
+          </Animated.View>
+        )}
         <Animated.View
-          pointerEvents={open ? "none" : "auto"}
-          style={[styles.titleWords, { marginRight: SEARCH_W + CANCEL_GAP }, titleStyle]}
+          style={[
+            styles.search,
+            stacked ? styles.searchUnder : styles.searchOver,
+            well,
+            open ? focusRim(scheme) : null,
+            fieldStyle,
+          ]}
         >
-          {children}
-        </Animated.View>
-        <Animated.View style={[styles.search, styles.searchOver, well, fieldStyle]}>
           <Icon name="search" size={14} color={ink.ink3} />
           <TextInput
             ref={input}
@@ -292,6 +443,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
+            autoFocus={autoFocus}
             clearButtonMode="while-editing"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
             keyboardAppearance={scheme}
@@ -300,7 +452,15 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
           />
         </Animated.View>
-        <Animated.View pointerEvents={open ? "auto" : "none"} style={[styles.cancel, cancelStyle]}>
+        <Animated.View
+          pointerEvents={open ? "auto" : "none"}
+          style={[
+            styles.cancel,
+            stacked ? styles.cancelUnder : null,
+            titleless ? styles.cancelTitleless : null,
+            cancelStyle,
+          ]}
+        >
           <Pressable onPress={cancel} accessibilityRole="button" hitSlop={8}>
             <RNText
               onLayout={(e) => setCancelWidth(Math.ceil(e.nativeEvent.layout.width))}
@@ -332,16 +492,9 @@ export function SmallSearchField({
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const clear = glassLook(scheme, "clear");
+  const wellLook = glassLook(scheme, "well");
   return (
-    <View
-      style={[
-        styles.search,
-        scheme === "dark"
-          ? styles.sunk
-          : { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" },
-      ]}
-    >
+    <View style={[styles.search, { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid }]}>
       <Icon name="search" size={14} color={ink.ink3} />
       <TextInput
         value={value}
@@ -380,6 +533,11 @@ export function useTabScroll() {
 
 export interface TabScreenProps {
   title: string;
+  /**
+   * The owner's pass of 4 December 2026 (Conversas): the large title, the search a round glass button in the top bar
+   * that opens the field in the title's place, and no carbon behind the top.
+   */
+  large?: boolean;
   actions?: HeaderAction[];
   /** No search field beside the title. */
   noSearch?: boolean;
@@ -387,6 +545,10 @@ export interface TabScreenProps {
   find?: TabSearch;
   /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
   above?: ReactNode;
+  /** Render prop receiving the scroll `y` shared value so UI-thread hero overscroll avoids extra scroll handlers. */
+  aboveWithScroll?: (y: SharedValue<number>) => ReactNode;
+  /** Suppress `PullDoug` when an above hero drives Doug's own overscroll reaction. */
+  hidePullDoug?: boolean;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -411,14 +573,18 @@ export function TabScreen({
   noSearch,
   find,
   above,
+  aboveWithScroll,
+  hidePullDoug = false,
   below,
   children,
   refreshControl,
   onScrollBeginDrag,
   scrollEnabled = true,
+  large = false,
 }: TabScreenProps) {
   const safe = useSafeAreaInsets();
   const focused = useIsFocused();
+  const reducedMotion = useReducedMotion();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
   // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
@@ -428,8 +594,14 @@ export function TabScreen({
   useScrollToTop(list);
   const route = usePathname();
   const search = find ? observeSearch(find, route) : null;
+  // A large page's search opens from the top bar's button, in the title's place, until "Cancelar"; the two fade into
+  // each other once it was opened (never as the page first draws).
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const topSearch = large && search && !noSearch ? search : null;
+  const swap = searched && !reducedMotion ? FadeIn.duration(160) : undefined;
   const headerH = tabHeaderHeight(safe.top);
-  const backdropH = headerBackdropHeight(safe.top, Boolean(above));
+  const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
   const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
@@ -437,12 +609,14 @@ export function TabScreen({
       <Stage />
       {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once, outside
           the list. It goes up with the list as it scrolls, and stays put while the list is pulled down: only the Doug
-          moves on a pull to refresh. */}
-      <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
-        <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
-          <HeaderCarbonBackdrop height={backdropH} />
-        </SectionErrorBoundary>
-      </Animated.View>
+          moves on a pull to refresh. A large page (the owner's reference) stays on the plain stage. */}
+      {large ? null : (
+        <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
+          <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
+            <HeaderCarbonBackdrop height={backdropH} />
+          </SectionErrorBoundary>
+        </Animated.View>
+      )}
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
@@ -463,12 +637,22 @@ export function TabScreen({
           }}
         >
           {above}
-          <TitleRow
-            title={title}
-            {...(actions ? { actions } : {})}
-            {...(search ? { find: search.find } : {})}
-            search={!noSearch}
-          />
+          {aboveWithScroll?.(y)}
+          {topSearch && searching ? (
+            <Animated.View entering={swap}>
+              <TitleRow title={title} titleless find={topSearch.find} autoFocus onClose={() => setSearching(false)} />
+            </Animated.View>
+          ) : (
+            <Animated.View entering={swap}>
+              <TitleRow
+                title={title}
+                large={large}
+                {...(actions ? { actions } : {})}
+                {...(search && !topSearch ? { find: search.find } : {})}
+                search={!noSearch && !topSearch}
+              />
+            </Animated.View>
+          )}
           {below}
           {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
               never the top bar, the tab bar or the other tabs (§0104's addendum). */}
@@ -490,12 +674,23 @@ export function TabScreen({
         />
       ) : null}
       {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
-      {refreshControl ? (
+      {refreshControl && !hidePullDoug ? (
         <SectionErrorBoundary component="PullDoug" screen={route} silent>
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
-      <TabTop y={y} />
+      <TabTop
+        y={y}
+        paused={!focused}
+        {...(topSearch
+          ? {
+              onSearch: () => {
+                setSearched(true);
+                setSearching(true);
+              },
+            }
+          : {})}
+      />
       {foot?.node}
     </View>
   );
@@ -526,17 +721,13 @@ const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },
-  logo: { borderRadius: 8, overflow: "hidden" },
-  brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 16, lineHeight: 18, letterSpacing: -0.32 },
+  brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 22, letterSpacing: -0.36 },
   switcherPress: { flexShrink: 1, minWidth: 0 },
-  switcher: { flexDirection: "row", alignItems: "center", gap: 9, minWidth: 0 },
-  names: { flexShrink: 1, minWidth: 0 },
-  nameLine: { flexDirection: "row", alignItems: "center", gap: 4 },
-  product: { fontFamily: DB_FONTES.texto500, fontSize: 11, lineHeight: 13 },
-  initials: { fontFamily: DB_FONTES.titulo700, fontSize: 13 },
+  switcher: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
+  initials: { fontFamily: DB_FONTES.titulo700, fontSize: 14 },
   right: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
-  round: { width: 34, height: 34, borderRadius: 17 },
-  roundFace: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2 },
+  roundFace: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: "center", justifyContent: "center" },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -546,6 +737,17 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
+  // The large title: 16 under what is above it, 12 over the chips.
+  largeRow: { paddingHorizontal: PAGE_X, paddingTop: 16, paddingBottom: 12 },
+  largeTitle: { fontFamily: DB_FONTES.titulo800, fontSize: 30, lineHeight: 36, letterSpacing: -0.9 },
+  // The title over the search field, when they don't fit side by side (`useTitleFit`): 8 between them.
+  titleStacked: { flexDirection: "column", alignItems: "stretch", gap: 8 },
+  // A titleless page's row: the field 8 under the top bar and 8 over what follows.
+  titlelessRow: { paddingTop: 8, paddingBottom: 8 },
+  // Said to screen readers, never seen (a titleless page's title).
+  unseen: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
+  // Where the title is measured on one line: far wider than any screen, never seen.
+  measure: { position: "absolute", left: 0, top: 0, width: 4000, flexDirection: "row", opacity: 0 },
   action: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   search: {
     marginLeft: "auto",
@@ -554,15 +756,21 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 11,
+    gap: 8,
+    paddingHorizontal: 13,
   },
-  sunk: { backgroundColor: "rgba(0, 0, 0, 0.28)", borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.05)" },
   // Over the row's right end, grown by `SearchInPlace` (its `right` and `width` animated).
   // The row's 14 on top, the 32 well centered on the 32 of the title's line.
   searchOver: { position: "absolute", top: 14, marginLeft: 0 },
+  // Stacked: the field in the row's flow under the title, from its start.
+  searchUnder: { marginLeft: 0, alignSelf: "flex-start" },
+  // The pushed search's pill, stacked: the row's whole width.
+  searchStacked: { marginLeft: 0, width: "100%" },
   titleWords: { flex: 1, minWidth: 0, minHeight: 32, flexDirection: "row", alignItems: "center", gap: 10 },
   cancel: { position: "absolute", right: PAGE_X, top: 14, height: 32, justifyContent: "center" },
+  // Stacked: beside the field on its own row, the row's 10 from the bottom.
+  cancelUnder: { top: undefined, bottom: 10 },
+  cancelTitleless: { bottom: 8 },
   cancelText: { fontFamily: DB_FONTES.texto500, fontSize: 14, lineHeight: 20 },
   chips: { paddingBottom: 8 },
   // `minWidth: 0`: a field's own width never squeezes the magnifier beside it out of the pill.

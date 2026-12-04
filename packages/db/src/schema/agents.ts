@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { machineAccounts, machines } from "./machines";
+import type { AgentMarketplaceStamp } from "./marketplace-stamp";
 import { organizationMembers, organizations } from "./tenancy";
 import { whatsappAccounts } from "./whatsapp";
 
@@ -452,6 +453,11 @@ export const agents = pgTable(
      * in-flight background review whose snapshot came from an older epoch discards its writes. Created by `EXTRA_COLUMNS`.
      */
     memoryReviewEpoch: integer().notNull().default(0),
+    /**
+     * Marketplace origin & 3-way part-hash stamp (`r`/`w`) for safe updates (docs/adr/doug-0114-marketplace-bots-skills.md).
+     * Never exposed directly on wire responses. Created by `EXTRA_COLUMNS`.
+     */
+    marketplaceSource: jsonb().$type<AgentMarketplaceStamp | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),
@@ -530,6 +536,22 @@ export const organizationSettings = pgTable("organization_settings", {
    * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
    */
   phoneEngine: text().notNull().default("gpt-live"),
+  /**
+   * External meeting bot settings (docs/adr/doug-0126-meeting-bot.md). Created by `EXTRA_COLUMNS`.
+   * - `meetingSpeech`: `local_only` (default when local STT is first) or `chain`.
+   * - `meetingEgressMode`: `direct` or `fixed_ip` (strict, requires `doug-0075` fixed IP).
+   * - `meetingPlatforms`: per-platform kill-switch (`google_meet`, `microsoft_teams`).
+   * - `meetingDisplayName`: bot display name without parentheses (default `DougBot Notes`).
+   * - `meetingLogoCamera`: whether to expose the static 1 FPS DougBot logo virtual camera frame.
+   */
+  meetingSpeech: text().$type<"local_only" | "chain">(),
+  meetingEgressMode: text().$type<"direct" | "fixed_ip">().notNull().default("direct"),
+  meetingPlatforms: jsonb()
+    .$type<{ google_meet: boolean; microsoft_teams: boolean }>()
+    .notNull()
+    .default({ google_meet: true, microsoft_teams: true }),
+  meetingDisplayName: text().notNull().default("DougBot Notes"),
+  meetingLogoCamera: boolean().notNull().default(true),
   /** Model that writes thread/period summaries. Null = `SUMMARY_MODEL` of the deployment. */
   summaryModel: text(),
   /** IANA time zone used as the default for routines, e.g. `America/Sao_Paulo`. */
@@ -670,6 +692,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * eligible public multi-agent channels). Created by `EXTRA_COLUMNS`.
    */
   channelLeadMode: text().$type<"off" | "explicit" | "doug_default">().notNull().default("off"),
+  /**
+   * Daily and monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md):
+   * `{ stops?: "unattended" | "everything", workspace?: UsageCapLimits, agents?: Record<string, UsageCapLimits> }`.
+   * Created by `EXTRA_COLUMNS`.
+   */
+  usageCaps: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

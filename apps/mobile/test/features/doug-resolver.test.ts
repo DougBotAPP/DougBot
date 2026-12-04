@@ -54,7 +54,8 @@ describe("proof on delivery (doug-0040)", () => {
     // Under the files it shows, only on an agent's reply.
     const row = await source("features/chat/MessageRow.tsx");
     expect(row.indexOf("<MessageFiles files={files} />")).toBeLessThan(row.indexOf("<ProofLine message={m} />"));
-    expect(row).toContain('{isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}');
+    // Calm chat keeps it under the words whatever the reply's look (ADR doug-0046 addendum 2026-12-04).
+    expect(row).toContain('{isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}');
   });
 });
 
@@ -68,6 +69,8 @@ describe("every language the phone speaks", () => {
       "actionCard.connect_app.continuing",
       "actionCard.connect_app.asked",
       "actionCard.connect_app.expired",
+      "actionCard.connect_app.connector",
+      "question.orAnswerInChat",
       "mobile.activity.kind.admin_ask_connector",
       "chat.body.first_task_ask",
       "taskManager.tasks_other",

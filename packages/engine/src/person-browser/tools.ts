@@ -1,7 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
 import { getAgentCached } from "../agents";
-import { MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
+import { CONTACT_STEP_PROPS, MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
+import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
 import { personBehindCall } from "../requester";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../screen";
 import type { JsonSchema } from "../tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import { contactForPlan, type VaultDeps } from "../vault";
 import {
   callTab,
   TAB_ACT_MS,
@@ -39,6 +41,8 @@ export interface PersonBrowserDeps {
   vision?: () => boolean;
   targets?: TargetCache;
   now?: () => number;
+  /** The Vault (ADR 0144 §12): a `fill_contact` step fills a saved contact. Without it, those steps are refused. */
+  vault?: VaultDeps;
 }
 
 const VERBS: readonly ScreenVerb[] = [
@@ -57,6 +61,7 @@ const VERBS: readonly ScreenVerb[] = [
   "wait",
   "back",
   "read",
+  "fill_contact",
 ];
 
 const targetProp = {
@@ -80,6 +85,7 @@ const STEP_SCHEMA: JsonSchema = {
     },
     value: { type: "string", description: "`select`: the option's value or visible text.", maxLength: 1000 },
     key: { type: "string", description: "`press`: `Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
+    ...CONTACT_STEP_PROPS,
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     pixels: { type: "integer", minimum: 50, maximum: 10_000 },
     until: { type: "string", description: "`wait`: until this is true on the page, in words.", maxLength: 500 },
@@ -186,13 +192,21 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
   async function plan(ctx: ToolContext, steps: ScreenStep[]): Promise<ToolOutput> {
     const linked = await linkFor(ctx);
     if (!linked.ok) return { content: linked.text, isError: true };
+    // Pages the plan looked at that hid instructions for agents (ADR 0117, addendum).
+    const screened = createLookScreen();
     const report = await runPlan(
       {
         judge,
         orgId: ctx.orgId,
         agentId: ctx.agentId,
         runId: ctx.runId,
-        surface: personTabSurface({ link: linked.link, onLook: (o) => seen.remember(linked.key, o) }),
+        surface: personTabSurface({
+          link: linked.link,
+          onLook: (o) => {
+            seen.remember(linked.key, o);
+            screened.look(o);
+          },
+        }),
         cache: targets,
         scope: `person:${linked.key}`,
         signal: ctx.signal,
@@ -201,22 +215,25 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         vision: deps.vision?.() === true,
         // A dialog in the person's own browser may be theirs ("Leave this page?"): never closed on a guess.
         dismiss: false,
+        contact: (id) => contactForPlan(deps.vault, ctx, id),
         now,
       },
       steps,
     );
     const f = formatPlanReport(report);
-    const content = `${f.summary}${f.screen ? `\n${wrapPage(f.screen)}` : ""}`;
+    const shown = f.screen ? screenPageText(report.after?.url, f.screen).text : null;
+    const content = `${f.summary}${shown ? `\n${wrapPage(shown)}` : ""}`;
     const nothingDone = report.steps.every((s) => s.status !== "done" && !s.ran);
     return {
       content,
       ...(f.failed && nothingDone ? { isError: true } : {}),
       data: {
         personBrowser: true,
+        ...hiddenData(screened.found),
         trail: report.steps
           .filter((s) => s.status !== "skipped")
           .map((s) => ({
-            tool: `person_browser_${s.step.do}`,
+            tool: `person_browser_${s.step.do === "fill_contact" ? "fill" : s.step.do}`,
             ...(s.status === "failed" && !s.ran ? { failed: true } : {}),
           })),
       },
@@ -248,6 +265,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         if (!look.look) return { content: "The person's browser didn't return the page.", isError: true };
         const page = observationOfTab(look.look);
         seen.remember(linked.key, page);
+        const read = screenPageText(look.look.url, `${look.look.title ?? ""}\n${look.look.snapshot}`);
+        const hidden = hiddenResult([read.report]);
         const question = typeof input.find === "string" ? input.find.trim() : "";
         if (question && deps.judge) {
           const found = await findInPage({
@@ -258,16 +277,21 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
             question,
             observation: page,
           }).catch(() => null);
-          if (found && found.answered !== "no") return { content: wrapPage(found.text) };
-          if (found) return { content: `Nothing on the page answers "${question}". Read it whole (no \`find\`).` };
+          if (found && found.answered !== "no") {
+            return { content: wrapPage(screenPageText(look.look.url, found.text).text), ...hidden };
+          }
+          if (found) {
+            return { content: `Nothing on the page answers "${question}". Read it whole (no \`find\`).`, ...hidden };
+          }
         }
         const head = `Now in ${look.look.url ?? "a page"}${look.look.title ? ` — ${look.look.title}` : ""}`;
-        return { content: wrapPage(`${head}\n${look.look.snapshot.trim() || "(the page is empty)"}`) };
+        const snapshot = screenPageText(look.look.url, look.look.snapshot.trim()).text;
+        return { content: wrapPage(`${head}\n${snapshot || "(the page is empty)"}`), ...hidden };
       },
     },
     {
       name: "person_browser_do",
-      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed.`,
+      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed. A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing.`,
       inputSchema: {
         type: "object",
         properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },

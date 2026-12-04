@@ -308,6 +308,8 @@ export function createFakeComposioClient(
     /** Files tools link to, by URL; `fetched`: the URLs downloaded. */
     files: new Map<string, Uint8Array>(),
     fetched: [] as string[],
+    /** Files stored for tools, by key. */
+    uploads: new Map<string, { filename: string; contentType: string; data: Uint8Array }>(),
     failWith: null as Error | null,
   };
   let seq = 0;
@@ -357,6 +359,15 @@ export function createFakeComposioClient(
       const answer = state.answers.get(slug);
       if (answer instanceof Error) throw answer;
       return typeof answer === "function" ? answer(args) : (answer ?? {});
+    },
+    async createUpload(input) {
+      return { key: `files/${input.md5}`, url: null };
+    },
+    async uploadFile(input, data) {
+      if (state.failWith) throw state.failWith;
+      const key = `files/${++seq}`;
+      state.uploads.set(key, { filename: input.filename, contentType: input.contentType, data });
+      return key;
     },
     async fetchFile(url) {
       const file = state.files.get(url);

@@ -17,8 +17,9 @@ import {
   groupsByRun,
   openableConsultation,
   pairItemOf,
+  type RelayedAnswer,
 } from "@dougbot/client/lib/consult-group";
-import { consultSubject, consultTimeText, withoutRelayLine } from "@dougbot/client/lib/consultations";
+import { consultSubject, consultTimeText, previewOf, withoutRelayLine } from "@dougbot/client/lib/consultations";
 import { joinNames, namesText } from "@dougbot/client/lib/format";
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useQueryClient } from "@tanstack/react-query";
@@ -271,6 +272,37 @@ export function ConsultPairRow({
   );
 }
 
+/**
+ * At the top of an agent's message that passes on what another agent answered it (`relayedAnswers`): that agent's
+ * face, @name and the start of its words, as a quote plate; a tap opens the two agents' conversation (`ConsultationScreen`).
+ */
+export function RelayQuote({ relay, channelId }: { relay: RelayedAnswer<Message>; channelId: string }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
+  const { message: m, consultation: q } = relay;
+  const name = dir.nameOf(m.author) || t("mobile.chat.someone");
+  const excerpt = previewOf(m.body);
+  return (
+    <Pressable
+      onPress={() => router.push(consultationHref(q.id, channelId, [q.id]))}
+      accessibilityRole="button"
+      accessibilityLabel={t("chat.consultPanel.relay", { name, excerpt })}
+      style={({ pressed }) => [styles.plate, { backgroundColor: c.sunken }, pressed && styles.pressed]}
+    >
+      <View style={styles.relayLine}>
+        {m.author.id ? <AgentFace agentId={m.author.id} size={16} live={false} /> : null}
+        <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.relayWho}>
+          @{name}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1} style={styles.relayWords}>
+          {excerpt}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 /** The width from which the question's subject shows between the names and how it went (the web's 420). */
 const SUBJECT_ROOM = 420;
 /** The pair's faces. */
@@ -291,22 +323,30 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
+    // Nothing spills past the rim on a narrow phone: what gives way is cut inside it, the time always whole.
+    minWidth: 0,
+    overflow: "hidden",
   },
   pressed: { opacity: 0.7 },
   // The whole width it is in, so the pill's `maxWidth` holds there (a reach line's column hugs its content).
   room: { alignSelf: "stretch" },
-  // Always one line: the subject gives way first ("…"), then the asker's name, then the other's; how it went and its
+  // Always one line: the subject gives way first ("…"), then the asker's name and how it went, then the other's; the
   // time never. The other's share of a shrink is next to nothing while the asker's name has room to give: a short name
   // ("SONY") stays whole, not cut by a fraction of a point.
-  from: { fontWeight: "600", flexShrink: 1 },
-  name: { fontWeight: "600", flexShrink: 0.0001 },
+  from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },
+  name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },
   subject: { flexShrink: 100000 },
   faces: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   stacked: { marginLeft: -6, borderLeftWidth: 1.5, borderRadius: 6 },
   off: { opacity: 0.45 },
   keep: { flexShrink: 0 },
-  word: { fontWeight: "600", flexShrink: 0 },
+  // How it went gives way with the names when even they can't fit ("esperando uma resp…"), so its time stays inside.
+  word: { fontWeight: "600", flexShrink: 0.5, minWidth: 0 },
   // The wait mark in the arrows' 13-point place, so the names don't move.
   mark: { width: 13, height: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   time: { fontVariant: ["tabular-nums"], flexShrink: 0 },
+  plate: { alignSelf: "stretch", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, marginBottom: 4 },
+  relayLine: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 20 },
+  relayWho: { flexShrink: 0, maxWidth: "50%", fontWeight: "600" },
+  relayWords: { flexShrink: 1 },
 });

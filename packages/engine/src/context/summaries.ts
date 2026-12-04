@@ -3,6 +3,7 @@ import { and, type Database, desc, eq, gte, inArray, isNull, lt, schema } from "
 import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import { createLlmJudge, type Judge } from "../judge";
+import { ownTyped } from "../message-origin";
 import type { Message } from "../messages";
 import { enqueue } from "../outbox";
 import { cheapModelForOrg } from "../router";
@@ -83,10 +84,12 @@ export async function summaryModelReady(
 
 /**
  * Content from outside the org (webhooks, system notices) is untrusted, and so is an agent's message
- * relaying what it read outside (`meta.readOutside`, ADR 0117): memory built from it stays low trust.
+ * relaying what it read outside (`meta.readOutside`, ADR 0117), and a person's message they didn't type in DougBot's
+ * apps (`ownTyped`, ADR 0250: a token's, an AI app's, WhatsApp, Approval Portal, a bridge): memory built from it
+ * stays low trust.
  */
-export const isTrustedMessage = (m: Pick<Message, "authorType"> & { meta?: Message["meta"] | null }) =>
-  (m.authorType === "person" || m.authorType === "agent") && m.meta?.readOutside !== true;
+export const isTrustedMessage = (m: Pick<Message, "authorType" | "origin"> & { meta?: Message["meta"] | null }) =>
+  m.authorType === "person" ? ownTyped(m) : m.authorType === "agent" && m.meta?.readOutside !== true;
 
 export interface ThreadView {
   root: Message;

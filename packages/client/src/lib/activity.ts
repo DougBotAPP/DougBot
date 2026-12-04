@@ -134,6 +134,10 @@ export type ActivityKind =
   | "creatingVideo"
   | "readingWhatsApp"
   | "sendingWhatsApp"
+  | "joiningMeeting"
+  | "followingMeeting"
+  | "leavingMeeting"
+  | "retryingThread"
   | "readingBoards"
   | "updatingBoard"
   | "usingCrm"
@@ -241,6 +245,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   search_context: "searchingMemory",
   expand: "searchingMemory",
   get_summary: "searchingMemory",
+  product_help: "readingWiki",
   remember: "updatingMemory",
   forget: "updatingMemory",
   update_memory: "updatingMemory",
@@ -364,6 +369,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   send_for_approval: "sendingForApproval",
   send_new_version: "sendingForApproval",
   delete_portal_post: "usingPortal",
+  portal_archive: "usingPortal",
   edit_portal_post: "usingPortal",
   schedule_post: "schedulingPost",
   work_in_background: "startingWork",
@@ -403,6 +409,13 @@ const BUILTIN: Record<string, ActivityKind> = {
   // The right hand's catalog of what a person can do: a look for the action, the change at once, or its card.
   workspace_action: "workingOnWorkspace",
   update_thread: "updatingThread",
+  // The right hand's retry of a conversation that failed or stalled (team incidents).
+  retry_thread: "retryingThread",
+  // A meeting the agent joins, follows and leaves (ADR doug-0006 meetings).
+  meeting_join: "joiningMeeting",
+  meeting_read_live: "followingMeeting",
+  meeting_status: "followingMeeting",
+  meeting_leave: "leavingMeeting",
   add_agent_to_channel: "addingAgent",
   publish_bot_to_marketplace: "publishingMarketplace",
   publish_skill_to_marketplace: "publishingMarketplace",

@@ -44,20 +44,37 @@ export function withShim(html: string): string {
   return isolatedPage(html, SHIM);
 }
 
-type Load = "blob" | "data" | "failed";
+type Load = "blob" | "data" | "base64" | "failed";
 
-/** How a page gets into its frame: a blob URL, a data URL where that is refused, and `failed` if neither started. */
-export function usePageUrl(page: string, ready: boolean) {
-  const [load, setLoad] = useState<Load>("blob");
+/** `page` as a base64 data URL: a third longer, whatever it is written in, so a large one stays an address. */
+function base64Url(page: string) {
+  const bytes = new TextEncoder().encode(page);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:text/html;charset=utf-8;base64,${btoa(binary)}`;
+}
+
+/**
+ * How a page gets into its frame: a blob URL, a data URL where that is refused, and `failed` if neither started.
+ * `nullOrigin`: a data URL alone. In a sandboxed blob frame `location.origin` still reads as our own address, which
+ * libraries written for MCP apps take for a real one and break on; in a data URL it reads `"null"`.
+ */
+export function usePageUrl(page: string, ready: boolean, { nullOrigin = false } = {}) {
+  const first: Load = nullOrigin ? "base64" : "blob";
+  const [load, setLoad] = useState<Load>(first);
   const [url, setUrl] = useState<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts over from a blob URL
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts over
   useEffect(() => {
-    setLoad("blob");
+    setLoad(first);
   }, [page]);
 
   useEffect(() => {
     if (load === "failed" || !page) return;
+    if (load === "base64") {
+      setUrl(base64Url(page));
+      return;
+    }
     if (load === "data" || typeof URL.createObjectURL !== "function") {
       setUrl(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
       return;
@@ -70,7 +87,9 @@ export function usePageUrl(page: string, ready: boolean) {
   // Some browsers refuse a blob page in a sandboxed frame: try a data URL, then say so.
   useEffect(() => {
     if (ready || load === "failed" || !url) return;
-    const timer = setTimeout(() => setLoad(load === "blob" ? "data" : "failed"), READY_MS);
+    // With one way in, it gets both waits: a large page on a busy machine isn't a refused one.
+    const wait = load === "base64" ? 2 * READY_MS : READY_MS;
+    const timer = setTimeout(() => setLoad(load === "blob" ? "data" : "failed"), wait);
     return () => clearTimeout(timer);
   }, [ready, load, url]);
 

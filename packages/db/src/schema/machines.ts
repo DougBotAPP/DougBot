@@ -84,6 +84,8 @@ export interface MachineExecutors {
   terminal?: { available: boolean; reason?: string; code?: string };
   /** `hello.desktopUse` (ADR 0062): whether agents can use their desktops there; absent = not reported. */
   desktopUse?: { available: boolean; reason?: string; code?: string };
+  /** `hello.apps` (ADR 0258): whether agents can use the person's apps there; absent = not reported. */
+  apps?: { available: boolean; reason?: string; code?: string };
   /** `hello.mode` (ADR 0058 §10): each agent works as its own OS user; absent = all as the runner's user. */
   mode?: "system";
   /** `hello.claudeLoginMethods` (protocol 50): what a new Claude sign-in for all agents can use there; absent: older. */
@@ -94,6 +96,11 @@ export interface MachineExecutors {
   authEgressGroup?: true;
   /** `hello.toolchains` (bring your own devices): what it can build and drive phones with, by tool, its version. */
   toolchains?: Record<string, string>;
+  /**
+   * `hello.permissions` and `permissions.changed`: the OS permissions its agents' work waits on there (macOS's Full
+   * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.
+   */
+  permissions?: { permission: string; trigger: string; agentId?: string; since: string }[];
   /** The usage of the computer's own sign-ins (protocol 19), by brain; kept across reconnects. */
   ownUsage?: {
     claude_code?: MachinePlanUsage;
@@ -411,6 +418,11 @@ export const machineAccounts = pgTable(
      * every placed one, oldest first. Only the person who connected it sets it.
      */
     useOrder: integer(),
+    /**
+     * How hard it thinks while it stands in for another account (a `BrainEffort`; ADR doug-0003, addendum 2026-12-03).
+     * Null: automatic. Never for an agent whose own account this is. Only the person who connected it sets it.
+     */
+    standInEffort: text(),
     /**
      * How it signs in (protocol 50): `cli_login`, `setup_token` or `api_key`. Set when its sign-in starts and from
      * what the runner reports, never cleared by a report that doesn't say; null: unknown.

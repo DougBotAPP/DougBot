@@ -793,6 +793,21 @@ describe("take over", () => {
     expect(lastText(f.provider.calls.at(-1)?.request as ModelRequest)).toContain("handed it back");
   });
 
+  test("a run stopped on a person using its screen says so once, and goes on when it is handed back", async () => {
+    await start();
+    const t = await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id);
+    await post("@dev probe the page");
+    await drainOutbox(f.db, f.handlers);
+    const said = async () =>
+      (await f.db.select().from(schema.messages)).filter((m) => m.meta.bodyCode === "screen_in_use");
+    expect(await said()).toHaveLength(1);
+    expect((await runs())[0]?.status).toBe("waiting_input");
+    await finishHandoff(deps(), f.owner.id, f.org.id, t.id, { result: "done" });
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs())[0]?.status).toBe("done");
+    expect(await said()).toHaveLength(1);
+  });
+
   test("Assumir from a run's card binds the take over to that run: its conversation hears it, the tray links there", async () => {
     await start();
     const heard: RealtimeEvent[] = [];

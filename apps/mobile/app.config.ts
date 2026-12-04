@@ -27,6 +27,9 @@ const suffix = variant === "production" ? "" : `.${variant}`;
 // extension. Off until their identifiers exist on the Apple team (see `plugins`), and `NSSupportsLiveActivities` is declared
 // only with them: an app that says it starts Live Activities but ships no widget for them is declaring what it can't do.
 const appleTargets = process.env.DOUGBOT_APPLE_TARGETS === "1";
+// The app in CarPlay (docs/adr/doug-0130-carplay-voice.md). Off until Apple gives the team the entitlement: with it on, a
+// device build asks for a provisioning profile that has it.
+const carPlay = process.env.DOUGBOT_CARPLAY === "1";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://dougbot.app";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
 // files (apps/server/src/app-links.ts).
@@ -147,6 +150,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/settings/account",
   "/org/*/settings/notifications",
   "/org/*/settings/apps",
+  "/org/*/settings/integrations",
   "/org/*/settings/general",
   "/org/*/settings/members",
   "/org/*/settings/invites",
@@ -353,8 +357,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/with-android-release-signing",
     // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
     ["./plugins/with-local-network", { variant }],
+    // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
+    "./plugins/with-talk-entry",
     // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
     "./plugins/with-app-icons",
+    // "Falar com o agente" for the Action Button, Siri and Shortcuts (docs/adr/doug-0126-talk-from-the-button.md).
+    "./plugins/with-talk-shortcuts",
     [
       "expo-image-picker",
       {
@@ -414,6 +422,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
     // the App Store Connect key can't register an identifier, and EAS stops the whole build on it. Turned on by
     // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
+    // CarPlay: the car's scene, its entitlement and its Swift, all of it only with `DOUGBOT_CARPLAY=1`.
+    ...(carPlay ? ["./plugins/with-carplay"] : []),
     ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:

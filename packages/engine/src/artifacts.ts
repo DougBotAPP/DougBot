@@ -26,6 +26,7 @@ import {
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
 import { type BlockSpec, BlockSpecError, blockSpecText, dryRunBlock, parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit } from "./audit";
@@ -65,6 +66,8 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { syncLocalAppFromArtifact } from "./local-apps/sync";
+import { validateUses } from "./local-apps/types";
 import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
 import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
@@ -177,12 +180,13 @@ export type ArtifactContent =
   | { kind: "table"; columns: string[]; rows: string[][] }
   | { kind: "diff"; files: { path: string; patch: string }[] }
   | { kind: "diagram"; mermaid: string }
-  | { kind: "html"; html: string }
+  | { kind: "html"; html: string; uses?: string[] }
   /**
    * A live block (ADR 0113): parts the apps draw (`spec`), or, when no part can show it, the agent's own page (`html`),
-   * which runs only when a person asks. Exactly one of the two.
+   * which runs only when a person asks. Exactly one of the two. With `app`, the `html` is a connected server's view of
+   * one call (docs/adr/doug-0133-mcp-apps-inline-cards.md), made only by `createMcpAppArtifact`.
    */
-  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string }
+  | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[]; app?: McpAppInfo }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
   | { kind: "choices"; questions: ChoiceQuestion[] }
   | FileContent
@@ -371,7 +375,8 @@ export function validateContent(raw: unknown): TextContent {
     case "html": {
       if (typeof c.html !== "string") throw new ValidationError("html needs html");
       if (bytes(c.html) > ARTIFACT_LIMITS.htmlBytes) throw tooBig("html page");
-      return { kind: "html", html: c.html };
+      const uses = validateUses(c.uses);
+      return uses.length > 0 ? { kind: "html", html: c.html, uses } : { kind: "html", html: c.html };
     }
     case "block": {
       const subtitle = typeof c.subtitle === "string" ? c.subtitle.trim().slice(0, 120) : "";
@@ -393,7 +398,8 @@ export function validateContent(raw: unknown): TextContent {
       }
       if (typeof c.html !== "string" || !c.html.trim()) throw new ValidationError("a block needs a spec or html");
       if (bytes(c.html) > ARTIFACT_LIMITS.blockBytes) throw tooBig("block");
-      return { kind: "block", html: c.html, ...more };
+      const uses = validateUses(c.uses);
+      return { kind: "block", html: c.html, ...more, ...(uses.length > 0 ? { uses } : {}) };
     }
     case "poll": {
       const options = Array.isArray(c.options) ? c.options.map((o) => String(o).trim()).filter(Boolean) : [];
@@ -486,11 +492,22 @@ function documentMarkdown(c: Record<string, unknown>): string {
 function encode(content: TextContent): { body: Uint8Array; contentType: string } {
   const text = (s: string, contentType: string) => ({ body: new TextEncoder().encode(s), contentType });
   switch (content.kind) {
-    case "html":
-      return text(content.html, "text/html; charset=utf-8");
+    case "html": {
+      const html =
+        content.uses?.length && !/dougbot-uses/i.test(content.html)
+          ? `<!-- dougbot-uses:${JSON.stringify(content.uses)} -->\n${content.html}`
+          : content.html;
+      return text(html, "text/html; charset=utf-8");
+    }
     case "block":
       return text(
-        JSON.stringify({ spec: content.spec, html: content.html, subtitle: content.subtitle }),
+        JSON.stringify({
+          spec: content.spec,
+          html: content.html,
+          subtitle: content.subtitle,
+          ...(content.uses?.length ? { uses: content.uses } : {}),
+          app: content.app,
+        }),
         "application/json",
       );
     case "poll":
@@ -515,7 +532,10 @@ function decode(kind: Exclude<ArtifactKind, "file" | LiveArtifactKind>, body: Ui
     case "html":
       return { kind, html: s };
     case "block":
-      return { kind, ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string }) };
+      return {
+        kind,
+        ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string; uses?: string[]; app?: McpAppInfo }),
+      };
     case "poll":
       return { kind, ...(JSON.parse(s) as { question: string; options: string[]; multiple: boolean }) };
     case "choices":
@@ -751,17 +771,19 @@ function excerptOf(content: ArtifactContent): string {
       ? content.name
       : content.kind === "block" && content.spec
         ? blockSpecText(content.spec)
-        : content.kind === "html" || content.kind === "block"
-          ? tagsAsSpaces(content.html ?? "")
-          : content.kind === "poll"
-            ? [content.question, ...content.options].join("\n")
-            : content.kind === "choices"
-              ? choicesText(content.questions)
-              : content.kind === "diagram"
-                ? content.mermaid
-                : content.kind === "table"
-                  ? [content.columns.join(" "), ...content.rows.map((r) => r.join(" "))].join("\n")
-                  : content.files.map((f) => f.path).join("\n");
+        : content.kind === "block" && content.app
+          ? [content.app.title, content.app.server, ...content.app.result.content.map((c) => c.text)].join("\n")
+          : content.kind === "html" || content.kind === "block"
+            ? tagsAsSpaces(content.html ?? "")
+            : content.kind === "poll"
+              ? [content.question, ...content.options].join("\n")
+              : content.kind === "choices"
+                ? choicesText(content.questions)
+                : content.kind === "diagram"
+                  ? content.mermaid
+                  : content.kind === "table"
+                    ? [content.columns.join(" "), ...content.rows.map((r) => r.join(" "))].join("\n")
+                    : content.files.map((f) => f.path).join("\n");
   return s.replace(/\s+/g, " ").trim().slice(0, 20_000);
 }
 
@@ -1569,6 +1591,34 @@ export async function createConversationArtifact(
   return detail(artifact, 1, content);
 }
 
+/**
+ * A connected server's view of one call (docs/adr/doug-0133-mcp-apps-inline-cards.md): a block on the agent's reply,
+ * its page the server's and what it was told beside it. A new one for every call.
+ */
+export async function createMcpAppArtifact(
+  deps: ArtifactDeps,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  input: { html: string; app: McpAppInfo },
+): Promise<ArtifactDetailView> {
+  const place = await placeNew(deps.db, actor, orgId, { title: input.app.title });
+  const content = { kind: "block" as const, html: input.html, subtitle: input.app.server, app: input.app };
+  const { artifact } = await insertArtifact(deps, actor, orgId, {
+    ...place,
+    kind: "block",
+    untrusted: true,
+    inDrive: false,
+    excerpt: excerptOf(content),
+    stored: encode(content),
+  });
+  return detail(artifact, 1, content);
+}
+
+async function isAppView(deps: ArtifactDeps, a: ArtifactRow) {
+  const content = await contentOf(deps, a, await versionRow(deps.db, a));
+  return content.kind === "block" && content.app !== undefined;
+}
+
 /** "Guardar no Drive": a block a person wants to keep joins the Drive and search (ADR 0113). */
 export async function keepBlock(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string) {
   const actor: ArtifactActor = { type: "person", userId };
@@ -1611,6 +1661,10 @@ export async function updateArtifact(
   if (isLiveArtifactKind(current.kind)) throw liveOnly(current.kind);
   const content = validateContent(input.content);
   if (content.kind !== current.kind) throw new ValidationError(`this artifact is a ${current.kind}`);
+  // A connected app's view is the record of one call: nothing replaces it (`show_block` with its id included).
+  if (current.kind === "block" && (await isAppView(deps, current))) {
+    throw new ValidationError("this is a connected app's view of one call and can't be changed: show a new block");
+  }
   if (actor.type === "person" && !editableKind(current.kind)) {
     throw new ForbiddenError("Only documents and tables can be edited here");
   }
@@ -1623,6 +1677,7 @@ export async function updateArtifact(
     note: input.note,
     title: input.title,
   });
+  await syncLocalAppFromArtifact(deps.db, deps.pubsub, orgId, artifactId, version, content).catch(() => {});
   return detail(artifact, version, content);
 }
 

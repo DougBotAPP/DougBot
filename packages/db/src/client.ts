@@ -143,6 +143,8 @@ export const EXTRA_COLUMNS = [
   // stand-in one (ADR doug-0003, addendum 2026-11-20): a stand-in place moves over once and leaves the old column.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "use_order" integer`,
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
+  // How hard an account thinks while it stands in (ADR doug-0003, addendum 2026-12-03); null: automatic.
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_effort" text`,
   // A routine named from its instructions was cut at 60 characters mid-word ("…nesta DM privada com"): the same name cut
   // at its last whole word with "…" (`routineNameOf` in packages/engine/src/routines.ts). Once: the new name no longer
   // matches its instructions' first 60 characters. Reminders (`once`) keep theirs: the app shows their text.
@@ -703,6 +705,15 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_posts_client" ON "portal_posts" ("org_id", "client", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "portal_post_archive" (
+    "post_id" uuid PRIMARY KEY REFERENCES "portal_posts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "archived_by" text,
+    "reason" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_archive_org_client" ON "portal_post_archive" ("org_id", "client", "archived_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_post_files" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1713,6 +1724,228 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_org_idx" ON "marketplace_installs" ("org_id")`,
   `CREATE INDEX IF NOT EXISTS "marketplace_installs_item_idx" ON "marketplace_installs" ("org_id", "item_key")`,
+  // Calmer defaults (ADR 0261 / PR #1841): channels reply inline by default; a run's turn thread tracks reply_in_thread.
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "reply_in_threads" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "reply_in_thread" boolean NOT NULL DEFAULT false`,
+  // Marketplace 3-way hash stamping and versioned sync (docs/adr/doug-0114-marketplace-bots-skills.md).
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "version" integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "release_hash" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "part_hashes" jsonb`,
+  `ALTER TABLE "marketplace_installs" ADD COLUMN IF NOT EXISTS "synced_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_listing_idx" ON "marketplace_installs" ("listing_id") WHERE "listing_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_agent_idx" ON "marketplace_installs" ("agent_id") WHERE "agent_id" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "marketplace_installs_skill_idx" ON "marketplace_installs" ("skill_id") WHERE "skill_id" IS NOT NULL`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "marketplace_source" jsonb`,
+  // Message origin (ADR 0250): how each message reached DougBot; pre-origin rows default to 'unknown'.
+  `ALTER TABLE "messages" ADD COLUMN IF NOT EXISTS "origin" text DEFAULT 'unknown' NOT NULL`,
+  // Integration apps (ADR 0251): apps post as author_type='app' with dedicated token & webhook tables.
+  `ALTER TYPE "public"."author_type" ADD VALUE IF NOT EXISTS 'app'`,
+  `CREATE TABLE IF NOT EXISTS "integration_apps" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "name" text NOT NULL,
+    "color" text DEFAULT 'graphite' NOT NULL,
+    "token_hash" text UNIQUE,
+    "token_hint" text,
+    "token_created_at" timestamp with time zone,
+    "webhook_url" text,
+    "webhook_secret_ciphertext" text,
+    "webhook_wrapped_data_key" text,
+    "webhook_kek_id" text,
+    "webhook_last_at" timestamp with time zone,
+    "webhook_last_error" text,
+    "created_by_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "last_used_at" timestamp with time zone,
+    CONSTRAINT "integration_apps_name" CHECK (char_length("name") between 1 and 64)
+  )`,
+  `CREATE INDEX IF NOT EXISTS "integration_apps_org_id_index" ON "integration_apps" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "integration_app_channels" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "app_id" uuid NOT NULL REFERENCES "integration_apps"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "can_post" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "integration_app_channels_app_id_channel_id_pk" PRIMARY KEY("app_id","channel_id"),
+    CONSTRAINT "integration_app_channels_org_id_channel_id_channels_org_id_id_fk" FOREIGN KEY ("org_id","channel_id") REFERENCES "channels"("org_id","id") ON DELETE cascade
+  )`,
+  `CREATE INDEX IF NOT EXISTS "integration_app_channels_channel_id_index" ON "integration_app_channels" USING btree ("channel_id")`,
+  // Widen messages_author once so author_type = 'app' requires both author_user_id and author_agent_id to be null.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = 'messages_author'
+        AND conrelid = 'messages'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%''app''%'
+    ) THEN
+      ALTER TABLE "messages" DROP CONSTRAINT IF EXISTS "messages_author";
+      ALTER TABLE "messages" ADD CONSTRAINT "messages_author" CHECK (
+        ("author_type" = 'person' and "author_agent_id" is null)
+        or ("author_type" = 'agent' and "author_user_id" is null)
+        or ("author_type" = 'app' and "author_user_id" is null and "author_agent_id" is null)
+      ) NOT VALID;
+    END IF;
+  END $$`,
+  // External meeting bot (docs/adr/doug-0126-meeting-bot.md, `schema/meetings.ts`).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_speech" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_egress_mode" text NOT NULL DEFAULT 'direct'`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_platforms" jsonb NOT NULL DEFAULT '{"google_meet":true,"microsoft_teams":true}'::jsonb`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_display_name" text NOT NULL DEFAULT 'DougBot Notes'`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "meeting_logo_camera" boolean NOT NULL DEFAULT true`,
+  `CREATE TABLE IF NOT EXISTS "meeting_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "channel_id" uuid NOT NULL,
+    "thread_id" uuid,
+    "trigger_message_id" uuid,
+    "card_message_id" uuid,
+    "summary_message_id" uuid,
+    "transcript_artifact_id" uuid,
+    "requested_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "source" text NOT NULL DEFAULT 'tool',
+    "platform" text NOT NULL,
+    "url_hash" text NOT NULL,
+    "url_ciphertext" text NOT NULL,
+    "url_wrapped_data_key" text NOT NULL,
+    "url_kek_id" text NOT NULL,
+    "url_label" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "display_name" text NOT NULL DEFAULT 'DougBot Notes',
+    "egress_mode" text NOT NULL DEFAULT 'direct',
+    "speech_mode" text NOT NULL DEFAULT 'local_only',
+    "status" text NOT NULL DEFAULT 'requested',
+    "failure_reason" text,
+    "session_code" text NOT NULL,
+    "transparency_posted_at" timestamp with time zone,
+    "last_transparency_at" timestamp with time zone,
+    "worker_id" text,
+    "worker_url" text,
+    "worker_boot_id" text,
+    "lease_owner" text,
+    "lease_expires_at" timestamp with time zone,
+    "last_event_seq" integer NOT NULL DEFAULT 0,
+    "participants" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "duration_seconds" integer NOT NULL DEFAULT 0,
+    "speech_cost_nano_usd" bigint NOT NULL DEFAULT 0,
+    "started_at" timestamp with time zone,
+    "ended_at" timestamp with time zone,
+    "finalized_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_org_created_idx" ON "meeting_sessions" ("org_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_org_status_idx" ON "meeting_sessions" ("org_id", "status")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_sessions_status_lease_idx" ON "meeting_sessions" ("status", "lease_expires_at")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_sessions_active_worker_uidx" ON "meeting_sessions" ("worker_id") WHERE "worker_id" IS NOT NULL AND "status" NOT IN ('ended', 'interrupted', 'failed')`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_sessions_active_org_url_uidx" ON "meeting_sessions" ("org_id", "url_hash") WHERE "status" NOT IN ('ended', 'interrupted', 'failed')`,
+  `CREATE TABLE IF NOT EXISTS "meeting_segments" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "session_id" uuid NOT NULL REFERENCES "meeting_sessions"("id") ON DELETE CASCADE,
+    "seq" integer NOT NULL,
+    "kind" text NOT NULL DEFAULT 'speech',
+    "speaker_name" text NOT NULL DEFAULT '',
+    "speaker_confidence" text NOT NULL DEFAULT 'medium',
+    "text" text NOT NULL,
+    "start_ms" integer NOT NULL DEFAULT 0,
+    "end_ms" integer NOT NULL DEFAULT 0,
+    "stt_provider" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "meeting_segments_session_seq_uidx" ON "meeting_segments" ("session_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "meeting_segments_org_session_idx" ON "meeting_segments" ("org_id", "session_id")`,
+  `CREATE TABLE IF NOT EXISTS "meeting_usage" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "session_id" uuid NOT NULL,
+    "platform" text NOT NULL,
+    "duration_seconds" integer NOT NULL DEFAULT 0,
+    "audio_seconds" integer NOT NULL DEFAULT 0,
+    "speech_cost_nano_usd" bigint NOT NULL DEFAULT 0,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "meeting_usage_org_started_idx" ON "meeting_usage" ("org_id", "started_at")`,
+  // Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md, adapted from OpenMausBot)
+  `CREATE TABLE IF NOT EXISTS "local_apps" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "id" text NOT NULL,
+    "name" text NOT NULL,
+    "icon" text,
+    "agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL,
+    "channel_id" uuid,
+    "thread_id" uuid,
+    "artifact_id" uuid REFERENCES "artifacts"("id") ON DELETE SET NULL,
+    "owner_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "sample" boolean NOT NULL DEFAULT false,
+    "pinned_rev" integer,
+    "manifest" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "local_apps_org_updated_idx" ON "local_apps" ("org_id", "updated_at")`,
+  `CREATE INDEX IF NOT EXISTS "local_apps_org_artifact_idx" ON "local_apps" ("org_id", "artifact_id")`,
+  `CREATE TABLE IF NOT EXISTS "local_app_versions" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "app_id" text NOT NULL,
+    "rev" integer NOT NULL,
+    "html" text NOT NULL,
+    "source_version" integer,
+    "uses" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "app_id", "rev"),
+    FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS "local_app_removed_starters" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "starter_id" text NOT NULL,
+    "removed_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "starter_id")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "local_app_states" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "app_id" text NOT NULL,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "key" text NOT NULL,
+    "value" jsonb NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "app_id", "user_id", "key"),
+    FOREIGN KEY ("org_id", "app_id") REFERENCES "local_apps"("org_id", "id") ON DELETE CASCADE
+  )`,
+  // Automatic team incident response and recovery limits (`schema/incidents.ts`).
+  `CREATE TABLE IF NOT EXISTS "team_incidents" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "target_agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE CASCADE,
+    "channel_id" uuid NOT NULL REFERENCES "channels"("id") ON DELETE CASCADE,
+    "thread_root_id" uuid,
+    "run_id" uuid,
+    "routine_id" uuid,
+    "routine_run_id" uuid,
+    "kind" text NOT NULL,
+    "error_code" text,
+    "detail" text NOT NULL,
+    "non_retryable" boolean NOT NULL DEFAULT false,
+    "status" text NOT NULL DEFAULT 'reported',
+    "woke_right_hand" boolean NOT NULL DEFAULT false,
+    "retry_count" integer NOT NULL DEFAULT 0,
+    "retried_run_id" uuid,
+    "incident_channel_id" uuid,
+    "incident_thread_id" uuid,
+    "accountable_user_id" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_thread_idx" ON "team_incidents" ("org_id", "channel_id", "thread_root_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_created_idx" ON "team_incidents" ("org_id", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
+  // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

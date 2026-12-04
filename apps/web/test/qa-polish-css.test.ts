@@ -36,3 +36,11 @@ test("the phone's tab bar is dense enough to hide the page's words behind it", (
 test("the newer server's notice is one line on a phone", () => {
   expect(rule(read("apps/web/src/responsive.css"), "  .server-outdated")).toContain("auto minmax(0, 1fr) auto auto");
 });
+
+test("the sidebar's column scrolls and never squeezes the Doug on top, or any other block of it", () => {
+  const css = read("apps/web/src/lab.css");
+  expect(rule(css, "\n.lab-side__scroll > *")).toContain("flex-shrink: 0");
+  expect(rule(css, "\n.lab-folder__row")).toContain("flex-shrink: 0");
+  // The lens clips itself, so it has no least height of its own: nothing may let it shrink again.
+  expect(css).not.toMatch(/\.lab-side__doug[^{}]*\{[^}]*flex(-shrink)?:\s*[1-9]/);
+});

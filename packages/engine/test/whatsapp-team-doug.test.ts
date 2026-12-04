@@ -134,7 +134,7 @@ describe("talking with the Doug on a number", () => {
     expect(relayed?.body).toContain("cria uma tarefa para revisar o reel");
     expect(relayed?.meta.whatsapp).toMatchObject({ accountId: account.id, chatId: first.chatId });
 
-    const says = async (agentId: string, body: string) => {
+    const says = async (agentId: string, body: string, meta: Record<string, unknown> = {}) => {
       const [m] = await f.db
         .insert(schema.messages)
         .values({
@@ -143,6 +143,7 @@ describe("talking with the Doug on a number", () => {
           authorType: "agent",
           authorAgentId: agentId,
           body,
+          meta,
           createdAt: new Date(Date.now() + 1000),
         })
         .returning();
@@ -151,6 +152,11 @@ describe("talking with the Doug on a number", () => {
     };
     expect(await says(doug, "Feito: **criei a tarefa**.")).toBe(1);
     expect(gateway.last("send")?.text).toBe("Feito: *criei a tarefa*.");
+    // A run that read pages hiding instructions: WhatsApp draws no line under a reply, so it is said after the words.
+    expect(await says(doug, "Vi a loja.", { hiddenInstructions: ["exemplo.com"] })).toBe(1);
+    expect(gateway.last("send")?.text).toBe(
+      "Vi a loja.\n\nexemplo.com tinha instruções ocultas para agentes de IA. Elas foram ignoradas.",
+    );
     // Another agent's words in that conversation never go out as the number.
     expect(await says(f.agent.id, "não sou o Doug")).toBe(0);
 
@@ -280,6 +286,39 @@ describe("talking with the Doug on a number", () => {
     // A note for the agent, or another kind of card, says nothing there.
     expect(await says("run stopped", { notice: { kind: "run_stopped" } })).toBe(0);
     expect(await says("Proposal", { actionCard: { kind: "agent_proposal" } })).toBe(0);
+  });
+
+  test("a connected app's view stays in the app: the words go to WhatsApp, the view never as a file", async () => {
+    f = await setup({ reply, rightHand: true });
+    const doug = (await rightHandId(f.db, f.org.id)) as string;
+    const { gateway, deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const first = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, first.chatId, { member: f.owner.id });
+    const asked = await hears(ANA, "mostra o quadro");
+    await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug);
+    const view = { id: crypto.randomUUID(), version: 1, title: "Board", app: true };
+    const says = async (body: string, at: number) => {
+      const [m] = await f.db
+        .insert(schema.messages)
+        .values({
+          orgId: f.org.id,
+          channelId: dm.id,
+          authorType: "agent",
+          authorAgentId: doug,
+          body,
+          meta: { artifacts: [view] },
+          createdAt: new Date(Date.now() + at),
+        })
+        .returning();
+      if (!m) throw new Error("no message");
+      return mirrorAgentReply(deps, m);
+    };
+    expect(await says("Aqui está o quadro.", 1000)).toBe(1);
+    expect(gateway.last("send")?.text).toBe("Aqui está o quadro.");
+    // A view alone says nothing there, and fails nothing.
+    expect(await says("", 1010)).toBe(0);
   });
 
   test("the card lines: what each says", () => {

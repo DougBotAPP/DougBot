@@ -132,14 +132,28 @@ describe("Option 3A daily bar on Conversas", () => {
     expect(`${pt.tapOpen}${pt.seeAgenda}${en.tapOpen}`).not.toMatch(/[;—]/);
   });
 
-  test("HomeDailyBar uses flat GlassCard surface with no boxShadow or BlurView and wires into TabScreen above", () => {
+  test("HomeDailyBar uses flat GlassCard surface with no boxShadow or BlurView", () => {
     const bar = src("features/chats/HomeDailyBar.tsx");
     expect(bar).toContain("<GlassCard");
     expect(bar).not.toContain("boxShadow");
     expect(bar).not.toContain("BlurView");
-
-    const chats = src("features/chats/ChatsScreen.tsx");
-    expect(chats).toContain("<HomeDailyBar waitingItems={waiting.items} />");
     expect(src("features/shell/TabScreen.tsx")).toContain("{above}");
+  });
+
+  test("Conversas: the person's own widgets over the title, what stopped work one line with its notices in a sheet", () => {
+    const chats = src("features/chats/ChatsScreen.tsx");
+    // No bar of the day over the list: the home's widgets (Decisões, Time agora, Agenda; held to edit) instead.
+    expect(chats).not.toContain("<HomeDailyBar");
+    expect(chats).toMatch(/above: \(\s*<SectionErrorBoundary component="HomeWidgets" screen="\/">/);
+    // The notices that stopped work are one line in the lab's list, not cards on top of it.
+    expect(chats).toContain("{lab ? <StoppedLine /> : null}");
+    expect(chats).toContain("{lab ? null : <AiLimitNotices />}");
+    expect(chats).toContain("{lab ? null : <OutageNotices />}");
+    const line = src("features/chats/StoppedLine.tsx");
+    expect(line).toContain("<AiLimitNotices flush />");
+    expect(line).toContain("<OutageNotices flush />");
+    // Closed ones stay closed, as in the notices themselves.
+    expect(line).toContain("shownAiLimits(ai, closedAi)");
+    expect(line).toContain("!closedOutages.includes(outageKey(o))");
   });
 });

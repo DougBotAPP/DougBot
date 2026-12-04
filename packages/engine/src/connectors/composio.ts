@@ -18,6 +18,7 @@ import { composioUserId, orgOfComposioUser } from "../mail/accounts";
 import { notifyComposioLimit } from "../notification-producers";
 import { requirePermission } from "../organizations";
 import { actionLevel, POSTING_ACTIONS } from "./classify";
+import { fileInputs } from "./composio-files";
 import {
   type ConnectOutcome,
   type ConnectorConnection,
@@ -95,7 +96,8 @@ export function composioMcpTool(way: ComposioWay, tool: ComposioTool): McpTool {
   return {
     name: composioToolName(way, tool.slug),
     description: tool.description,
-    inputSchema: tool.inputSchema,
+    // A file goes in as a Drive file's id (`withStoredFiles` in mcp.ts).
+    inputSchema: fileInputs(tool.inputSchema),
     readOnlyHint: !asks && tool.tags.includes("readOnlyHint") ? true : null,
     destructiveHint: asks ? true : null,
   };

@@ -11,7 +11,6 @@ import {
   type ConsultLineState,
   type ConsultNoticeFold,
   type ConsultPairItem,
-  type ConsultRow,
   consultAskedKey,
   consultBlocksNearEnd,
   consultLineKey,
@@ -21,10 +20,13 @@ import {
   groupsByRun,
   openableConsultation,
   pairItemOf,
+  type RelayedAnswer,
+  relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import { consultSubject, consultTimeText, previewOf, withoutRelayLine } from "@dougbot/client/lib/consultations";
 import { joinNames, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { cx, Icon, Tip } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -55,6 +57,12 @@ export interface ConsultGroups {
   open: string | null;
   /** By the consulted agent's run: the question it answers, so its cards here say whom it helps. */
   helping: ReadonlyMap<string, RunConsultation>;
+  /** By the asking agent's message: the consulted agent's words it passes on, quoted at its top (`relayedAnswers`). */
+  relays: ReadonlyMap<string, RelayedAnswer<Message>>;
+  /** The consulted agents' messages here: no row of their own (a quote, a pair row in place of one, or nothing). */
+  relayed: ReadonlySet<string>;
+  /** By a consulted agent's message no asker's message quotes: the question whose pair row takes its place. */
+  standIns: ReadonlyMap<string, RunConsultation>;
 }
 
 const EMPTY: ConsultGroups = {
@@ -65,6 +73,9 @@ const EMPTY: ConsultGroups = {
   live: new Set(),
   open: null,
   helping: new Map(),
+  relays: new Map(),
+  relayed: new Set(),
+  standIns: new Map(),
 };
 const ConsultGroupsContext = createContext<ConsultGroups>(EMPTY);
 export const ConsultGroupsProvider = ConsultGroupsContext.Provider;
@@ -82,7 +93,7 @@ const RELOAD_ON = new Set(["agent.consulting", "agent.consulted", "agent.consult
  */
 export function useConsultGroups(
   channelId: string,
-  rows: readonly ConsultRow[],
+  rows: readonly Message[],
   live: ReadonlySet<string>,
   open: string | null = null,
 ): ConsultGroups {
@@ -102,9 +113,14 @@ export function useConsultGroups(
     return out;
   }, [list.data]);
   return useMemo(() => {
-    const all = asExchanges(list.data ?? []);
+    const raw = list.data ?? [];
+    const all = asExchanges(raw);
+    const relayed = relayedAnswers(rows, raw);
     // A reply's `meta.consulted` row still shows pressed while its question is open beside the conversation.
-    if (all.length === 0) return open === null && live.size === 0 ? EMPTY : { ...EMPTY, live, open };
+    if (all.length === 0) {
+      if (open === null && live.size === 0 && relayed.relayed.size === 0) return EMPTY;
+      return { ...EMPTY, live, open, ...relayed };
+    }
     return {
       byRun: groupsByRun(all),
       listed: new Set(all.map((c) => c.id)),
@@ -113,6 +129,7 @@ export function useConsultGroups(
       live,
       open,
       helping,
+      ...relayed,
     };
   }, [list.data, rows, live, open, helping]);
 }
@@ -224,9 +241,7 @@ export function ConsultPairRow({ askerId, items }: { askerId: string; items: rea
               <span className="consult-pair__name">{from}</span>
             </span>
             {pair.tone === "you" ? (
-              <span className="consult-pair__swap consult-pair__wait">
-                <WaitMark />
-              </span>
+              <WaitMark />
             ) : (
               <Icon name="swap" size={16} className="consult-pair__swap" label={t("newAgent.and")} />
             )}
@@ -329,21 +344,45 @@ function ConsultInPlace({
 }
 
 /**
- * An answer to a question asked in a reply farther up (`consultNoticeFolds`): the same pair row where the answer
- * arrived, opening the two agents' conversation. The words of the answer stay there, not here.
+ * An answer to a question asked in a reply farther up (`consultNoticeFolds`), or a consulted agent's words posted
+ * here that no message of its asker quotes (`relayedAnswers`): the same pair row where they arrived, opening the two
+ * agents' conversation. Their words stay there, not here.
  */
-export function ConsultAnswerLine({
-  message,
-  fold,
-}: {
-  message: Message;
-  fold: Extract<ConsultNoticeFold, { fold: "line" }>;
-}) {
-  const c = fold.consultation;
+export function ConsultAnswerLine({ message, consultation: c }: { message: Message; consultation: RunConsultation }) {
+  const { org } = useOrg();
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): agents asking each other
+  // stay out of the conversation; the anchor stays for a jump to it.
+  return <div data-message-id={message.id}>{!calmChat(org) && <ConsultPairRow askerId={c.agentId} items={[c]} />}</div>;
+}
+
+/**
+ * At the top of an agent's message that passes on what another agent answered it (`relayedAnswers`): that agent's
+ * face, @name and the start of its words, as a reply quotes the message it answers. Opens the two agents'
+ * conversation over the channel, where those words stay whole.
+ */
+export function RelayQuote({ relay }: { relay: RelayedAnswer<Message> }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const actions = useChannelActions();
+  const { message: m, consultation: c } = relay;
+  const name = dir.agentById.get(m.author.id ?? "")?.name ?? t("channel.unknownAgent");
+  const excerpt = previewOf(m.body);
   return (
-    <div data-message-id={message.id}>
-      <ConsultPairRow askerId={c.agentId} items={[c]} />
-    </div>
+    <button
+      type="button"
+      className="msg-quote"
+      aria-label={t("chat.consultPanel.relay", { name, excerpt })}
+      onClick={() => actions?.openConsultation?.(c.id)}
+    >
+      <AgentAvatar agentId={m.author.id ?? undefined} name={name} size="xs" state="idle" />
+      <span className="msg-quote__who" aria-hidden="true">
+        @{name}
+      </span>
+      <span className="msg-quote__excerpt" aria-hidden="true">
+        {excerpt}
+      </span>
+    </button>
   );
 }
 

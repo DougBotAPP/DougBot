@@ -48,6 +48,7 @@ const account = (
   shared: true,
   serves: "everyone",
   useOrder: null,
+  standInEffort: null,
   movable: true,
   machineId: machine[0],
   computer: machine[1],
@@ -69,6 +70,8 @@ export const ACCOUNTS = [
     usedBy: ["Junin"],
     usedByIds: ["a-junin"],
     usage: usage(34, 52),
+    useOrder: 2,
+    standInEffort: "low",
   }),
   account(3, "claude_code", "Claude 3", "financeiro.estudiofarol@outlook.com", "pro", STUDIO, {
     usage: usage(8, 12),
@@ -77,6 +80,7 @@ export const ACCOUNTS = [
     usedBy: ["Kiara"],
     usedByIds: ["a-kiara"],
     usage: usage(46, 20),
+    useOrder: 3,
   }),
   account(5, "codex", "ChatGPT 2", "contato@estudiofarol.com.br", "pro", STUDIO, { usage: usage(3, 9) }),
 ];
@@ -248,10 +252,8 @@ export const AI_FIXTURES: Fixture[] = [
         until: ahead(95),
         since: ago(5),
         mine: true,
-        agents: [
-          { id: "a-sony", name: "Sony" },
-          { id: "a-rosa", name: "Rosa" },
-        ],
+        // Rosa stopped on it (her row "Em pausa · limite da IA"); Sony thinks on another account, still at work.
+        agents: [{ id: "a-rosa", name: "Rosa" }],
         backup: null,
       },
     ],

@@ -258,6 +258,17 @@ export function AiAccountsScreen() {
             </View>
           </View>
         ) : null}
+        {/* "Contas reserva": whose order it is and how hard each thinks while it stands in, on its own screen. */}
+        {rows.filter((a) => a.mine).length > 1 ? (
+          <GroupedList>
+            <GroupedRow
+              icon="repeat"
+              label={t("usageViews.standIn.title")}
+              chevron
+              onPress={() => router.push("/backup-accounts" as never)}
+            />
+          </GroupedList>
+        ) : null}
         {again ? (
           // On the page, not in a card: the steps draw their own.
           <View style={styles.again}>

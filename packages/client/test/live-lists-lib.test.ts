@@ -62,11 +62,15 @@ test("a file saved or changed in the open conversation: its cards and viewer rea
   expect(stale(qc, keys.messages("o1", "c1"))).toBe(false);
 });
 
-test("a file deleted in the open conversation: its cards say so (the conversation reads again)", () => {
+test("a file deleted in the open conversation: its cards say so in place, the loaded lists kept (ADR 0268)", () => {
   const qc = filled([keys.messages("o1", "c1"), keys.messages("o1", "c2")]);
+  qc.setQueryData(keys.messages("o1", "c1"), [{ id: "m1", meta: { artifacts: [{ id: "f1", title: "Relatório" }] } }]);
   const event = { type: "artifact.deleted", channelId: "c1", artifactId: "f1" } as unknown as ChannelEvent;
   expect(applyConversationEvent(qc, "o1", event)).toBe(true);
-  expect(stale(qc, keys.messages("o1", "c1"))).toBe(true);
+  expect(qc.getQueryData(keys.messages("o1", "c1"))).toEqual([
+    { id: "m1", meta: { artifacts: [{ id: "f1", deleted: true, title: "Relatório" }] } },
+  ]);
+  expect(stale(qc, keys.messages("o1", "c1"))).toBe(false);
   expect(stale(qc, keys.messages("o1", "c2"))).toBe(false);
 });
 

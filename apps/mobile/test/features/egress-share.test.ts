@@ -32,3 +32,11 @@ test("letting a computer join on the phone says it will lend its internet, as th
   expect(parts).toContain("{joinFacts(t, r)} </Text> <JoinInternetLine />");
   expect(flat("features/devices/notices.tsx")).toContain("{joinFacts(t, request)} </Text> <JoinInternetLine />");
 });
+
+test("a computer waiting on an OS permission, on the phone: the same lines as the web's, under its state", () => {
+  const parts = flat("features/devices/parts.tsx");
+  expect(parts).toContain("permissionWaitLines(t, need, device.name, agent || undefined)");
+  expect(parts).toContain("sub={words.asked ? `${words.next} ${words.asked}` : words.next}");
+  const screen = flat("features/settings/MachineScreen.tsx");
+  expect(screen).toContain("{device?.permissions?.length ? ( <> <Gap /> <PermissionWaits device={device} />");
+});

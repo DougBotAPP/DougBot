@@ -21,6 +21,7 @@ import {
   clearProviderFailure,
   noteProviderFailure,
   providerFailureHeld,
+  standInEffortOf,
 } from "../brains/select";
 import type { BrainKind } from "../brains/types";
 import {
@@ -44,6 +45,7 @@ import { fireRoutineEvent } from "../routines";
 import { enabledSkills } from "../skills";
 import { classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
 import { untrustedBlock } from "../untrusted";
+import { checkUsageCap } from "../usage-caps";
 import {
   accountToken,
   gatewayOrNull,
@@ -90,7 +92,7 @@ export interface WhatsAppAgentDeps extends WhatsAppFilesDeps {
     userId: string,
     orgId: string,
     channelId: string,
-    input: { body: string; meta: Record<string, unknown>; attachments?: string[] },
+    input: { body: string; meta: Record<string, unknown>; origin?: "whatsapp"; attachments?: string[] },
   ) => Promise<unknown>;
   /** GIF search (docs/adr/doug-0008-whatsapp-gif.md): the agent may send one now and then. Absent: it doesn't. */
   gifs?: GifProvider | null;
@@ -576,7 +578,7 @@ interface RouteSeat {
   kind: RoutePlan;
   machineId: string;
   account: string | null;
-  /** The agent's own model and effort, where they are its own plan's; a stand-in's CLI answers with its smallest. */
+  /** The agent's own model and effort, where they are its own plan's; a stand-in's CLI answers with its smallest, at the level its owner chose. */
   model?: string | null;
   effort?: string | null;
 }
@@ -668,6 +670,8 @@ export async function whatsappStandIns(
       kind: machineAccounts.kind,
       machineId: machineAccounts.machineId,
       usage: machineAccounts.usage,
+      useOrder: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
     })
     .from(machineAccounts)
     .innerJoin(
@@ -697,7 +701,12 @@ export async function whatsappStandIns(
         planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0 &&
         !providerFailureHeld(accountFailureKey(r.machineId, r.kind as BrainKind, r.id), now),
     )
-    .map((r) => ({ kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id }));
+    .map((r) => {
+      // `brain.route` knows low, medium and high: what is above is high.
+      const { standInEffort: level } = standInEffortOf(r);
+      const effort = level === "xhigh" || level === "max" ? "high" : level;
+      return { kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id, ...(effort ? { effort } : {}) };
+    });
 }
 
 /**
@@ -944,6 +953,7 @@ export type WhatsAppAgentOutcome =
   | "not_on"
   | "no_agent"
   | "limit"
+  | "usage_cap"
   | "failed"
   | "wait"
   | "interrupted"
@@ -1012,6 +1022,8 @@ export async function answerWhatsAppChat(
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
     return (await relayToMember(deps, account, chat, deps.relay, agent.id)) ? "relayed" : "stale";
   }
+  const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now: now() });
+  if (cap.blocked) return "usage_cap";
   const day = new Date(now().getTime() - 24 * 3600_000);
   const [inChat, onNumber] = await Promise.all([
     sentSince(deps, eq(messages.chatId, chat.id), day),

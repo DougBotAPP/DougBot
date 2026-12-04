@@ -320,6 +320,31 @@ describe("the working line while an agent asks another", () => {
     expect(typingBar().querySelector(".ac-typing__to")).toBeNull();
   });
 
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): no question in the bar, no pair row, only the dots", async () => {
+    const state = withReply({
+      consulted: [{ agentId: ATLAS_ID, consultationId: "k1", status: "answered", question: QUESTION, answer: ANSWER }],
+    });
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    const { socket } = await open(state);
+    // The reply speaks for itself: who it asked on the way stays out.
+    expect(pairOf("Já subi o fix")).toBeNull();
+    expect(document.querySelector(".consult-pair")).toBeNull();
+    const run = { threadId: null, runId: "r-ask", agentId: ADA_ID };
+    await push(socket, { type: "agent.thinking", ...run });
+    await settle();
+    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+    expect(lines()).toEqual([]);
+    await push(socket, { type: "agent.tool", ...run, tool: "ask_agent" });
+    await push(socket, { type: "agent.consulting", ...run, consultedAgentId: ATLAS_ID });
+    await push(socket, { type: "agent.idle", ...run });
+    await push(socket, { type: "run.finished", ...run, status: "waiting_input" });
+    await settle();
+    expect(bar()).toBe("");
+    expect(typingBar().querySelector(".ac-typing__clock")).toBeNull();
+    expect(document.querySelectorAll(".calm-typing")).toHaveLength(1);
+  });
+
   test("several agents: one line under the messages, side by side; one goes as it finishes", async () => {
     const { socket } = await open();
     await push(socket, { type: "agent.thinking", threadId: null, runId: "r-a", agentId: ADA_ID });

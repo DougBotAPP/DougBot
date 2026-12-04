@@ -16,6 +16,11 @@ export interface ChannelActions {
   focusComposer: () => void;
   /** A suggestion picked above the conversation (a first task): the composer gets its text, unsent. */
   fillComposer?: (text: string) => void;
+  /**
+   * Words a card proposes (a connected app's view): added after what the box holds, focused, unsent. Absent where
+   * nothing can be written.
+   */
+  addToComposer?: (text: string) => void;
   /** A streaming reply grew: stay at the bottom if the person is there. */
   followBottom?: () => void;
   /** A message opened in place ("Ver mais"): the list stops following its end, so the reader stays on the words. */
@@ -46,6 +51,8 @@ export interface ChannelActions {
   jumpTo?: (messageId: string) => void;
   /** "Mudar algo" on a mission's plan: the next message goes to its executor ("Respondendo: Plano"). */
   replyToMission?: (missionId: string, label: string) => void;
+  /** Open the 1-click "Save as Skill" dialog for an agent run. */
+  saveSkill?: (runId: string) => void;
 }
 export const ChannelActionsContext = createContext<ChannelActions | null>(null);
 export const useChannelActions = () => useContext(ChannelActionsContext);

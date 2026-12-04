@@ -18,6 +18,7 @@ import {
   registerComposioRelay,
   relayConnectLink,
   relayCreateMailTrigger,
+  relayCreateUpload,
   relayDeleteAccount,
   relayDeleteTrigger,
   relayExecute,
@@ -130,6 +131,7 @@ export function composioRelayRoutes(deps: ComposioRelayRouteDeps) {
     return { ok: true };
   });
   route("/tools/list", async (_i, body) => ({ tools: await relayListTools(relay, body) }));
+  route("/files/upload", (_i, body) => relayCreateUpload(relay, body));
   route("/tools/execute", async (i, body) => ({ data: await relayExecute(relay, i, body) }));
   route("/triggers/mail", (i, body) => relayCreateMailTrigger(relay, i, body));
   route("/triggers/delete", async (i, body) => {

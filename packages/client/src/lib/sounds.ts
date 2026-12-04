@@ -32,6 +32,7 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   change_request: "attention",
   proposal_waiting: "attention",
   usage_limit: "attention",
+  usage_cap: "attention",
   browser_profile_request: "attention",
   skill_update: "done",
   invitation_accepted: "done",

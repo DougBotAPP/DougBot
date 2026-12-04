@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBotに{{permission}}が必要です",
+    "done": "許可しました",
+    "later": "今はしない",
+    "trayTitle": "{{permission}}の許可を待っています",
+    "why": {
+      "app_management": "エージェントがこの{{device}}のアプリを変更するのに必要です。",
+      "screen": "エージェントがこの{{device}}のスクリーンショットを撮るのに必要です。",
+      "accessibility": "エージェントがこの{{device}}のアプリでクリックや入力をするのに必要です。",
+      "disk": "macOSがフォルダごとに確認しなくても、エージェントがファイルを開けるようにします。",
+      "network": "エージェントがネットワーク上のスマートフォンや機器に接続するのに必要です。",
+      "camera": "エージェントがこの{{device}}のカメラを使うのに必要です。",
+      "microphone": "エージェントがこの{{device}}のマイクを使うのに必要です。",
+      "automation": "エージェントがこの{{device}}の他のアプリを操作するのに必要です。"
+    },
+    "by": "{{agent}}からの依頼",
+    "how": "許可する方法",
+    "steps": {
+      "settings": "システム設定 › プライバシーとセキュリティ › {{pane}} を開きます。",
+      "prefs": "システム環境設定 › セキュリティとプライバシー › プライバシー › {{pane}} を開き、鍵をクリックして変更できるようにします。",
+      "turnOn": "DougBot をオンにします。",
+      "turnOnAdd": "DougBot をオンにします。一覧にない場合は + をクリックし、アプリケーションから DougBot を選びます。",
+      "automation": "DougBot の下で、エージェントが操作したいアプリをオンにします。",
+      "reopen": "macOS に聞かれたら「終了して再度開く」を選びます。DougBot がここに戻り、エージェントは自動で続けます。",
+      "back": "ここに戻り、「許可しました」をクリックします。"
+    },
+    "panes": {
+      "screen": "画面収録",
+      "screen15": "画面収録とシステムオーディオ録音",
+      "disk": "フルディスクアクセス",
+      "accessibility": "アクセシビリティ",
+      "automation": "オートメーション",
+      "app_management": "App管理",
+      "network": "ローカルネットワーク",
+      "camera": "カメラ",
+      "microphone": "マイク"
+    },
+    "onTitle": "{{permission}}がオンになりました",
+    "goesOn": "{{agent}}は作業を続けます。",
+    "goOn": "待っていたエージェントは作業を続けます。",
+    "ok": "完了"
+  },
   "device": {
     "mac": "Mac",
     "windows": "PC",
@@ -136,7 +178,13 @@
     "quitTitle": "DougBotを終了しますか？",
     "quitBody": "アプリを閉じている間、エージェントはこの{{device}}を使えません。すでに実行中のものは完了し、次にアプリを開いたときに結果を送ります。",
     "quitHereBody": "この{{device}}でDougBotが停止します。再びアプリを開くまで、ここでも、あなたやチームメイトのスマートフォンからも、誰も使えません。",
-    "quitConfirm": "終了"
+    "quitConfirm": "終了",
+    "apps": {
+      "title": "{{agent}}が{{app}}を使用中",
+      "detail": "マウスとキーボードはそのまま使えます",
+      "stop": "停止",
+      "stopped": "{{agent}}はアプリの使用をやめました"
+    }
   },
   "first": {
     "addTitle": "ワークスペースを追加",
@@ -579,7 +627,25 @@
     "open": "開く",
     "openApp": "DougBotを開く",
     "someAgent": "エージェント",
-    "stop": "停止"
+    "stop": "停止",
+    "pin": "開いたまま固定",
+    "unpin": "固定を解除",
+    "collapse": "折りたたむ",
+    "tasks": "タスク",
+    "all": "すべて",
+    "agents": "エージェント",
+    "workspaces": "ワークスペース",
+    "commands": "コマンド",
+    "longest": "最長",
+    "latest": "最新",
+    "running": "実行中",
+    "environment": "環境",
+    "activity": "アクティビティ",
+    "activeTime": "稼働時間",
+    "inProgress": "進行中",
+    "online": "接続済み",
+    "tasksWord": "タスク",
+    "agentsWord": "エージェント"
   },
   "prefs": {
     "nav": {

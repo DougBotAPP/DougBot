@@ -3,6 +3,117 @@
     "failed": "Non ha funzionato. Riprova.",
     "send": "Invia"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Chiamata in corso",
+      "listening": "In ascolto",
+      "thinking": "Ci sta lavorando",
+      "speaking": "Sta parlando",
+      "muted": "Microfono spento"
+    },
+    "notice": {
+      "signedOut": "DougBot non ha effettuato l’accesso",
+      "noMic": "DougBot non ha accesso al microfono",
+      "voiceOff": "La voce non è disponibile in questo workspace",
+      "noCredits": "I crediti vocali sono finiti",
+      "offline": "Nessuna connessione al momento",
+      "noAgent": "Nessun agente con cui parlare qui",
+      "busy": "C’è già una chiamata sul telefono",
+      "failed": "Non ha funzionato",
+      "paused": "In pausa",
+      "ended": "Pronto a parlare"
+    },
+    "current": "Scelto",
+    "mute": "Disattiva microfono",
+    "unmute": "Attiva microfono",
+    "end": "Termina",
+    "agents": "Agenti",
+    "talk": "Parla"
+  },
+  "shortcuts": {
+    "title": "Comandi rapidi",
+    "on": "Parla con un agente fuori dall’app",
+    "agent": "Agente",
+    "agentDefault": "Braccio destro",
+    "agentDefaultSub": "Chi guida il workspace aperto",
+    "yourAgent": "il tuo agente",
+    "modeTitle": "Quando premi",
+    "modeVoice": "Parla a voce",
+    "modeVoiceSub": "Apre la conversazione con l’agente già in ascolto.",
+    "modeDictate": "Detta un messaggio",
+    "modeDictateSub": "Apre la conversazione già in registrazione. Invii quando hai finito.",
+    "test": "Prova ora",
+    "open": "Apri Comandi rapidi",
+    "write": "Scrivi",
+    "startTalk": "Inizia a parlare",
+    "startDictate": "Detta un messaggio",
+    "turnOnVoice": "Attiva la voce",
+    "starting": "Chiamo {{name}}",
+    "signInTitle": "Accedi per parlare con il tuo agente",
+    "signInBody": "La conversazione inizia appena accedi.",
+    "bar": {
+      "connecting": "Chiamata",
+      "speaking": "Parla",
+      "listening": "Ascolta",
+      "muted": "Microfono spento",
+      "failed": "Non connesso",
+      "stop": "Smetti di parlare"
+    },
+    "ios": {
+      "title": "Su questo iPhone",
+      "action": "Tasto Azione",
+      "actionSteps": "Nelle Impostazioni dell’iPhone apri Tasto Azione, scegli Comando rapido e tocca Parla con l’agente o Detta all’agente.",
+      "lock": "Tasto della schermata di blocco",
+      "lockSteps": "Tieni premuta la schermata di blocco, tocca Personalizza, togli uno dei tasti in basso, tocca + e scegli Comando rapido. iOS 18 o successivo.",
+      "siri": "Con Siri",
+      "siriSteps": "Di’: Parla con il mio agente in DougBot.",
+      "backTap": "Retro dell’iPhone",
+      "backTapSteps": "Nelle Impostazioni dell’iPhone apri Accessibilità, Tocco, Tocco posteriore e scegli il comando.",
+      "openApp": "Apri l’app Comandi rapidi",
+      "locked": "Con l’iPhone bloccato, prima chiede Face ID o il codice. Poi la conversazione inizia da sola."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Vuoi parlare con {{name}}?",
+        "body": "Un link ha aperto questa schermata. Il microfono resta spento finché non tocchi il tasto."
+      },
+      "off": {
+        "title": "I comandi rapidi sono disattivati",
+        "body": "Attivali per parlare con un agente fuori dall’app."
+      },
+      "gone": {
+        "title": "Questo workspace non è su questo telefono",
+        "body": "Scegli un altro agente in Comandi rapidi o accedi a quell’account."
+      },
+      "agentGone": {
+        "title": "Questo agente non esiste più",
+        "body": "Scegline un altro in Comandi rapidi."
+      },
+      "agentLocked": {
+        "title": "Non puoi parlare con {{name}}",
+        "body": "Scegli un altro agente in Comandi rapidi."
+      },
+      "voiceOff": {
+        "title": "Le chiamate vocali sono disattivate in questo workspace",
+        "body": "Puoi dettare o scrivere a {{name}}. Chi gestisce il workspace può attivare la voce."
+      },
+      "dictateOff": {
+        "title": "I messaggi vocali sono disattivati in questo workspace",
+        "body": "Puoi ancora scrivere a {{name}}."
+      },
+      "micBlocked": {
+        "title": "Il microfono è bloccato",
+        "body": "Consenti il microfono nelle Impostazioni del telefono. La conversazione inizia quando torni."
+      },
+      "offline": {
+        "title": "Il server non risponde",
+        "body": "Controlla la connessione e riprova."
+      },
+      "failed": {
+        "title": "La conversazione non è iniziata"
+      }
+    }
+  },
   "categories": {
     "title": "Categorie",
     "where": "Dove appare #{{channel}}",
@@ -94,6 +205,19 @@
     "more": "Vedi tutte le {{count}} righe",
     "gone": "Questo codice non è più aperto."
   },
+  "table": {
+    "label_one": "Tabella · {{count}} riga",
+    "label_many": "Tabella · {{count}} righe",
+    "label_other": "Tabella · {{count}} righe",
+    "title": "Tabella",
+    "rows_one": "{{count}} riga",
+    "rows_many": "{{count}} righe",
+    "rows_other": "{{count}} righe",
+    "copy": "Copia la tabella",
+    "copied": "Tabella copiata",
+    "more": "Vedi tutte le {{count}} righe",
+    "gone": "Questa tabella non è più aperta."
+  },
   "time": {
     "today": "Oggi",
     "yesterday": "Ieri",
@@ -145,9 +269,6 @@
   "approval": {
     "asksIn": "chiede la tua approvazione · #{{channel}}",
     "asksYou": "chiede la tua approvazione",
-    "expiresIn_one": "scade tra {{count}} min",
-    "expiresIn_many": "scade tra {{count}} min",
-    "expiresIn_other": "scade tra {{count}} min",
     "refuse": "Rifiuta",
     "approve": "Approva",
     "hold": "Tieni premuto per approvare",
@@ -166,6 +287,13 @@
       "why": "Perché",
       "service": "Servizio",
       "nextTime": "La prossima volta"
+    },
+    "fromMailbox": "da {{from}}",
+    "details": {
+      "does": "Cosa farà {{name}}",
+      "exact": "Solo questa volta e con questi valori. La chiamata esatta: `{{call}}`",
+      "from": "Da dove arriva",
+      "asked": "Richiesta"
     },
     "whyPlaceholderF": "Perché? Facoltativo, ma {{name}} impara da questo",
     "whyPlaceholderM": "Perché? Facoltativo, ma {{name}} impara da questo",
@@ -217,6 +345,13 @@
       "agents": "Agenti",
       "channels": "Gruppi",
       "people": "Persone"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "In pausa · limite dell'IA",
+      "provider": "In pausa · IA non disponibile",
+      "budget": "In pausa · budget del mese",
+      "computer": "In pausa · {{computer}} spento"
     },
     "seeAll": {
       "agents": "Vedi tutti gli agenti",
@@ -1742,6 +1877,11 @@
       "subtitle": "Compare qui, come una chat.",
       "create": "Crea il mio primo agente",
       "examples": "Oppure inizia con uno di questi"
+    },
+    "rowWaitLine": {
+      "approval": "Ti aspetta",
+      "question": "Aspetta la tua risposta",
+      "mission": "Aspetta la tua revisione"
     }
   },
   "activityNow": {
@@ -1937,7 +2077,6 @@
       "forgotten": "Dimenticato"
     },
     "thinks": "Pensa con",
-    "asksApproval": "Chiede la tua approvazione",
     "uses": {
       "title": "Cosa può usare",
       "title_female": "Cosa può usare",
@@ -3894,6 +4033,30 @@
       "editHint": "Modifica questa parte",
       "notHere": "Questa parte si modifica sul computer"
     }
+  },
+  "talkAndroid": {
+    "title": "Pulsanti di questo telefono",
+    "longPress": "Icona dell'app",
+    "longPressSteps": "Tieni premuta l'icona di DougBot e scegli Parla o Detta. Trascinane una per lasciarla nella schermata Home.",
+    "tile": "Impostazioni rapide",
+    "tileAdd": "Tocca per aggiungere il riquadro Parla al pannello che scende dall'alto.",
+    "tileThere": "Il riquadro Parla è già nel pannello.",
+    "tileSteps": "Scorri due volte dall'alto, tocca la matita e trascina Parla con il tuo agente.",
+    "widget": "Widget nella schermata Home",
+    "widgetAdd": "Tocca per aggiungere Parla e Detta alla schermata Home.",
+    "widgetSteps": "Tieni premuto uno spazio vuoto della schermata Home, tocca Widget e scegli DougBot.",
+    "keys": "Tasti del telefono",
+    "icon": "Icona Parla nell'elenco delle app",
+    "iconSub": "Per tasti e gesti che aprono un'app. Apre la schermata per parlare e aspetta un tocco, perché qualsiasi app potrebbe aprirla.",
+    "iconSamsung": "Per il tasto laterale: attiva qui, poi vai in Impostazioni, Funzioni avanzate, Tasto laterale, Doppia pressione, Apri applicazione, e scegli DougBot Parla. Aspetta un tocco, perché qualsiasi app potrebbe aprirla.",
+    "routines": "Modalità e Routine",
+    "routinesSteps": "Crea una routine, scegli Apri un'app o esegui un'azione, poi DougBot e Parla. Questa parte da sola.",
+    "gesture": "Tocco sul retro del telefono",
+    "gestureSteps": "Su un Pixel: Impostazioni, Sistema, Gesti, Tocco rapido, Apri app. Nelle opzioni di DougBot scegli Parla, se c'è.",
+    "assistant": "Usa come assistente del telefono",
+    "assistantSub": "Permette di scegliere DougBot al posto dell'assistente del telefono, che smette di rispondere al suo tasto. Risponde anche al pulsante vocale delle cuffie. Aspetta un tocco.",
+    "choose": "Scegli l'assistente",
+    "locked": "Con il telefono bloccato, prima lo sblocchi. Nessuna conversazione appare nella schermata di blocco."
   },
   "vidro": {
     "place": {

@@ -73,28 +73,27 @@ test('"Automático" out of quota answers the same run with another model on the 
   expect(w.asked().slice(2)).not.toContain(first);
 });
 
-test('"Automático": a passing failure first, and the spent quota on the retry, still goes to another model', async () => {
+test('"Automático" on a model the provider says is overloaded (a long 503) answers at once with another of the key', async () => {
   let first = "";
-  let tries = 0;
   const w = await world("auto", (model) => {
     first ||= model;
-    if (model !== first) return null;
-    tries += 1;
-    return tries === 1 ? new ProviderError("provider error", true, 503) : spent(Date.now() + 3600_000);
+    return model === first ? new ProviderError("The model is overloaded. Please try again later.", true, 503) : null;
   });
   await w.say("oi");
-  // Only the job's own retry is brought forward: a run parked for the reset is the failure this holds.
-  for (let i = 0; i < 4 && !["done", "waiting_input"].includes((await w.runs())[0]?.status ?? ""); i++) {
-    await w.fx.db
-      .update(schema.outbox)
-      .set({ nextAttemptAt: new Date(0) })
-      .where(eq(schema.outbox.status, "pending"));
-    clearProviderFailures();
-    await drainOutbox(w.fx.db, w.handlers);
-  }
+  // No park, no waiting note: the same run answers on a sibling, on the same key.
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
-  expect(tries).toBeGreaterThan(1);
-  expect(w.asked().at(-1)).not.toBe(first);
+  expect(w.asked()).toHaveLength(2);
+  expect(w.asked()[1]).not.toBe(first);
+  expect(new Set(w.fx.provider.calls.map((c) => c.apiKey)).size).toBe(1);
+  // The next run skips the overloaded model while it is held.
+  await w.say("e agora?");
+  expect(w.asked().slice(2)).not.toContain(first);
+});
+
+test("a fixed model on an overloaded provider doesn't change by itself", async () => {
+  const w = await world("gemini-3.8-flash", () => new ProviderError("The model is overloaded.", true, 503));
+  await w.say("oi");
+  expect(new Set(w.asked())).toEqual(new Set(["gemini-3.8-flash"]));
 });
 
 test("a fixed model never changes: it waits for the reset, says until when, and a new AI wakes it at once", async () => {

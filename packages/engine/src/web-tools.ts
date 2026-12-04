@@ -5,6 +5,14 @@ import { siteOf } from "@dougbot/ui/answer/cards";
 import { nextAnswerIds } from "./answer-cards";
 import { MODEL_IMAGE_BYTES } from "./avatars";
 import { cutMarked, cutText, stringsOf } from "./format";
+import {
+  type HiddenInstructions,
+  hiddenData,
+  screenHtmlPage,
+  screenMarkdownPage,
+  screenPageText,
+  screenRenderedPage,
+} from "./hidden-instructions";
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
@@ -120,6 +128,8 @@ export interface WebToolDeps {
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BYTES = 2 * 1024 * 1024;
+/** The most of a rendered page's Markdown that is screened and kept, far past what a result shows. */
+const MAX_MARKDOWN_CHARS = 200_000;
 const MAX_PAGE_CHARS = 20_000;
 const MAX_REDIRECTS = 5;
 const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
@@ -136,6 +146,9 @@ const MAP_TIMEOUT_MS = 45_000;
 const MAP_LIMIT = { max: 100, usual: 40 };
 /** `web_crawl`: how often the job is asked, how long it may take in all, and the most text it gives back. */
 const CRAWL_POLL_MS = 500;
+/** The wait between checks grows by `CRAWL_POLL_MS` for every this many characters of HTML an answer carries. */
+const CRAWL_POLL_PER_CHARS = 1024 * 1024;
+const CRAWL_POLL_MAX_MS = 5000;
 const CRAWL_MAX_MS = 60_000;
 const CRAWL_LIMIT = { max: 15, usual: 5 };
 const CRAWL_DEPTH = { max: 3, usual: 2 };
@@ -444,13 +457,21 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         const scraped = await scrape(cloudOf(deps.firecrawl), page.ok ? page.url : asked, ctx);
         if (scraped.ok) {
           await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
-          return { content: scraped.text, data: { url: scraped.url, status: scraped.status, via: "firecrawl" } };
+          return {
+            content: scraped.text,
+            data: {
+              url: scraped.url,
+              status: scraped.status,
+              via: "firecrawl",
+              ...hiddenData([page.ok ? page.hidden : null, scraped.hidden]),
+            },
+          };
         }
         if (scraped.billed) await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
         if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
       }
       if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
-      return { content: page.text, data: { url: page.url, status: page.status } };
+      return { content: page.text, data: { url: page.url, status: page.status, ...hiddenData([page.hidden]) } };
     },
   };
 
@@ -496,7 +517,14 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const body = await readCapped(res);
       const type = res.headers.get("content-type") ?? "";
       const isMarkup = /html|xml/i.test(type) || /^\s*</.test(body);
-      const text = isMarkup ? htmlToText(body) : body;
+      // What the page hid for agents is cut out before anything reads it, and said to the people.
+      const markup = isMarkup ? screenHtmlPage(at.toString(), body) : null;
+      const screened =
+        markup ??
+        (isMarkdownFile(at.toString(), type)
+          ? screenMarkdownPage(at.toString(), body)
+          : screenPageText(at.toString(), body));
+      const text = screened.text;
       if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 503 || blockedPage(text)) {
         return {
           ok: false,
@@ -504,7 +532,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         };
       }
       if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };
-      const media = isMarkup ? extractPageMedia(body, at.toString()) : [];
+      const media = markup ? extractPageMedia(markup.html, at.toString()) : [];
       const mediaBlock = media.length > 0 ? `\n\nMedia found on page:\n${media.map((u) => `- ${u}`).join("\n")}` : "";
       const mainBudget = Math.max(2000, MAX_PAGE_CHARS - mediaBlock.length);
       const mainText = cutText(text.trim() || "(the page is empty)", mainBudget);
@@ -514,6 +542,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         url: at.toString(),
         body: text,
         text: `Page: ${at.toString()}\n${mainText}${mediaBlock}`,
+        hidden: screened.report,
       };
     }
   }
@@ -527,7 +556,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   async function fetchLocalFirst(asked: string, ctx: ToolContext): Promise<ToolOutput> {
     const answer = (page: PageRead, why: string[] = []): ToolOutput =>
       page.ok
-        ? { content: page.text, data: { url: page.url, status: page.status } }
+        ? { content: page.text, data: { url: page.url, status: page.status, ...hiddenData([page.hidden]) } }
         : {
             content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
             isError: true,
@@ -556,7 +585,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (ctx.signal?.aborted) break;
       const scraped = await scrape(at, asked, ctx);
       if (scraped.ok || (scraped.billed && at.nanoUsd > 0)) await record(ctx, at.via, at.nanoUsd);
-      if (scraped.ok) return { content: scraped.text, data: { url: scraped.url, status: scraped.status, via: at.via } };
+      if (scraped.ok) {
+        const hidden = hiddenData([page?.ok ? page.hidden : null, scraped.hidden]);
+        return { content: scraped.text, data: { url: scraped.url, status: scraped.status, via: at.via, ...hidden } };
+      }
       why.push(`${at.label}: ${scraped.text}`);
     }
     return answer(page ?? (await read()), why);
@@ -610,7 +642,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     at: Firecrawl,
     url: string,
     ctx: Pick<ToolContext, "signal">,
-  ): Promise<{ ok: true; text: string; url: string; status: number } | { ok: false; text: string; billed: boolean }> {
+  ): Promise<
+    | { ok: true; text: string; url: string; status: number; hidden: HiddenInstructions }
+    | { ok: false; text: string; billed: boolean }
+  > {
     const got = await callFirecrawl(at, "/v2/scrape", {
       body: { url, ...SCRAPE_OPTIONS, timeout: FIRECRAWL_TIMEOUT_MS - 5000 },
       timeoutMs: FIRECRAWL_TIMEOUT_MS,
@@ -768,7 +803,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         // What it read is what it cost, a stopped job's pages too.
         if (job.read > 0) await record(ctx, at.via, at.nanoUsd * job.read);
         if (ctx.signal?.aborted) break;
-        const pages: { url: string; title: string; text: string }[] = [];
+        const pages: { url: string; title: string; text: string; hidden: HiddenInstructions }[] = [];
         for (const raw of job.pages) {
           const page = scrapedPage(raw, "");
           // A page that ended up at an address this server wouldn't open (a redirect) is left out.
@@ -780,7 +815,13 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         }
         return {
           content: crawledPages(asked, pages, job.why),
-          data: { url: asked, pages: pages.length, via: at.via, ...(job.why ? { partial: true } : {}) },
+          data: {
+            url: asked,
+            pages: pages.length,
+            via: at.via,
+            ...(job.why ? { partial: true } : {}),
+            ...hiddenData(pages.map((p) => p.hidden)),
+          },
         };
       }
       return {
@@ -819,16 +860,41 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         if (Array.isArray(got.body.data)) pages = got.body.data;
         read = Math.max(whole(got.body.creditsUsed) ?? 0, pages.length);
         const status = text(got.body.status);
-        if (status === "completed") return { pages, read };
+        if (status === "completed") return { pages: await restOfCrawl(at, got.body, pages, left()), read };
         if (status === "failed" || status === "cancelled") return { pages, read, why: `the crawl ${status}` };
       } else if (++failures >= CRAWL_FAILED_POLLS) {
         why = got.text;
         break;
       }
-      await pause(Math.min(CRAWL_POLL_MS, until - Date.now()), signal);
+      // Every answer carries every page read so far, its HTML too: a heavy one is asked for less often.
+      const heavy = Math.min(
+        CRAWL_POLL_MAX_MS,
+        CRAWL_POLL_MS * (1 + Math.floor(htmlSize(pages) / CRAWL_POLL_PER_CHARS)),
+      );
+      await pause(Math.min(heavy, until - Date.now()), signal);
     }
     await callFirecrawl(at, job, { method: "DELETE", timeoutMs: 3000 });
     return { pages, read, why: signal?.aborted ? "stopped" : why };
+  }
+
+  /** The pages of a finished crawl: a hosted answer over its size comes in parts, each saying where the next is. */
+  async function restOfCrawl(
+    at: Firecrawl,
+    first: Record<string, unknown>,
+    pages: unknown[],
+    timeoutMs: number,
+  ): Promise<unknown[]> {
+    const all = [...pages];
+    for (let body = first; all.length < CRAWL_LIMIT.max; ) {
+      const next = text(body.next);
+      const from = next.indexOf("/v2/crawl/");
+      if (from < 0) break;
+      const got = await callFirecrawl(at, next.slice(from), { method: "GET", timeoutMs });
+      if (!got.ok || !Array.isArray(got.body.data) || got.body.data.length === 0) break;
+      all.push(...got.body.data);
+      body = got.body;
+    }
+    return all;
   }
 
   const imageProviders: ImageProvider[] = [];
@@ -977,7 +1043,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
 
 /** One page read by this server's own GET. */
 type PageRead =
-  | { ok: true; text: string; body: string; url: string; status: number }
+  | { ok: true; text: string; body: string; url: string; status: number; hidden: HiddenInstructions }
   | { ok: false; text: string; guarded?: true };
 
 /** A Firecrawl to ask: where, with which key, and what one page costs (nothing on this server's own). */
@@ -997,14 +1063,16 @@ const cloudOf = (fc: { key?: string | null; url?: string | null }): Firecrawl =>
   nanoUsd: FIRECRAWL_SCRAPE_NANO_USD,
 });
 
-/** How every page is read: its main content, as Markdown. */
-const SCRAPE_OPTIONS = { formats: ["markdown"], onlyMainContent: true };
+/** How every page is read: its main content, as Markdown, with the HTML it came from to see what it hid. */
+const SCRAPE_OPTIONS = { formats: ["markdown", "rawHtml"], onlyMainContent: true };
 
 /** One page of a Firecrawl's answer, or why it shows nothing to read. */
 function scrapedPage(
   raw: unknown,
   asked: string,
-): { ok: true; text: string; title: string; url: string; status: number } | { ok: false; text: string } {
+):
+  | { ok: true; text: string; title: string; url: string; status: number; hidden: HiddenInstructions }
+  | { ok: false; text: string } {
   const data = obj(raw);
   const meta = obj(data.metadata);
   const status = whole(meta.statusCode) ?? 200;
@@ -1014,8 +1082,28 @@ function scrapedPage(
   if (!markdown || blockedPage(markdown)) {
     return { ok: false, text: "read in a browser, the page showed nothing or a bot check" };
   }
-  return { ok: true, status, url, title: oneLine(meta.title), text: markdown };
+  const screened = screenedScrape(
+    url,
+    markdown.slice(0, MAX_MARKDOWN_CHARS),
+    text(data.rawHtml).slice(0, MAX_BYTES),
+    text(meta.contentType),
+  );
+  return { ok: true, status, url, title: oneLine(meta.title), text: screened.text, hidden: screened.report };
 }
+
+/** A Markdown file by its address or its type: its comments are the part nobody is shown. */
+const isMarkdownFile = (url: string, contentType: string) =>
+  /markdown/i.test(contentType) || /\.(?:md|mdx|markdown)(?:$|[?#])/i.test(url);
+
+/** A Firecrawl's page, screened for what it hid: from its HTML when it is a web page, else as the file it is. */
+function screenedScrape(url: string, markdown: string, html: string, contentType: string) {
+  const isPage = contentType ? /html|xml/i.test(contentType) : /^\s*<(?:!doctype|!--|html|head|body)/i.test(html);
+  if (!isPage && isMarkdownFile(url, contentType)) return screenMarkdownPage(url, markdown);
+  return screenRenderedPage(url, markdown, isPage ? html : null);
+}
+
+/** The HTML a crawl's pages carry, in characters. */
+const htmlSize = (pages: unknown[]) => pages.reduce<number>((n, raw) => n + text(obj(raw).rawHtml).length, 0);
 
 /** A map's addresses (strings, or with a title), each once, the ones with `search` in them when it's given. */
 function mapLinks(body: Record<string, unknown>, base: string, search: string): { url: string; title: string }[] {

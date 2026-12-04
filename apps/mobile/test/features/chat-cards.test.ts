@@ -19,7 +19,7 @@ describe("a reply's tools sit last", () => {
     expect(
       ascending(
         at(row, [
-          "{openerPart}\n                    {words}\n                  </>\n                )}",
+          "{openerPart}\n                    {relayQuote}\n                    {words}\n                  </>\n                )}",
           "<Receipts message={m} onTap={onTap} onLongPress={press} />",
           "{cards}\n            {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}\n            {/* Its tools after",
           "<TurnTools",
@@ -99,10 +99,11 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
     expect(pill).toContain("borderWidth: StyleSheet.hairlineWidth,");
     expect(pill).not.toContain("boxShadow");
     expect(pill).toContain("accessibilityLabel={label}");
-    // How it went and its time never shrink; the names give way.
+    // Its time never shrinks; the names and how it went give way, inside the rim.
     expect(pill).toContain('time: { fontVariant: ["tabular-nums"], flexShrink: 0 },');
-    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1 },');
-    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001 },');
+    expect(pill).toContain('from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },');
+    expect(pill).toContain('name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },');
+    expect(pill).toContain('overflow: "hidden",');
   });
 
   test("live: the working line carries the pair, the one asking and the one asked, while the turn works", () => {
@@ -120,7 +121,11 @@ describe("agents it talked to: one round pill under the reply it belongs to", ()
   });
 
   test("the row says no answer: only faces, names, a short word and the time", () => {
-    const pair = source("ConsultGroup.tsx");
+    const group = source("ConsultGroup.tsx");
+    const pair = group.slice(
+      group.indexOf("export function ConsultPairRow("),
+      group.indexOf("export function RelayQuote("),
+    );
     expect(pair).not.toContain("previewOf");
     expect(pair).not.toContain(".answer");
     expect(pair).toContain('<Icon name="swap"');
@@ -281,12 +286,17 @@ describe("what an agent changed wraps whole, on a card as wide as its words", ()
 describe("a shared approval card with actions approved ahead", () => {
   test("each waiting item says it approves a future action; an approved one says when and can be canceled", () => {
     const cards = source("cards.tsx");
-    // Each item of a shared card is drawn by its own component.
+    // Each item of a shared card is drawn by its own component, and uses useApprovalAnswer -> AskResult once decided.
     const start = cards.indexOf("function ApprovalGroupItem(");
-    const group = cards.slice(start, cards.indexOf("\nfunction ", start + 1));
+    const group = cards.slice(start, cards.indexOf("\n/**\n * An approval in the conversation", start + 1));
     expect(group).toContain("<ApprovalAheadLine approval={a} />");
-    expect(group).toContain('t("approval.ahead.scheduled"');
-    expect(group).toContain("cancelAhead.cancel(a.id)");
+    expect(group).toContain("const answer = useApprovalAnswer(a);");
+    const answerFn = cards.slice(
+      cards.indexOf("function useApprovalAnswer("),
+      cards.indexOf("function ApprovalGroupAsk("),
+    );
+    expect(answerFn).toContain('t("approval.ahead.scheduled"');
+    expect(answerFn).toContain("cancelAhead.cancel(a.id)");
   });
 });
 
@@ -366,15 +376,13 @@ describe("an approval card's layout", () => {
   const cards = source("cards.tsx");
   const fn = (name: string) => {
     const start = cards.indexOf(`function ${name}(`);
-    return cards.slice(start, cards.indexOf("\nfunction ", start + 1));
+    const next = cards.indexOf("\nfunction ", start + 1);
+    return next === -1 ? cards.slice(start) : cards.slice(start, next);
   };
 
-  test("the buttons sit in one row (a grouped request's at its row's end), Aprovar, Aprovar sempre and its ⓘ on a grouped request, Recusar, and only buttons there: what it covers opens from the ⓘ, under them", () => {
+  test("the buttons sit in one row under the item words: Aprovar and Recusar on a lone card; Aprovar, Aprovar sempre with its ⓘ, and Recusar on a grouped item", () => {
     const rows: [string, string[]][] = [
-      [
-        "ApprovalAsk",
-        ['variant="primary"', 'label={seeing ? t("mobile.approval.refuse") : t("mobile.vidro.chat.seeFirst")}'],
-      ],
+      ["ApprovalAsk", ['variant="primary"', 'label={t("mobile.approval.refuse")}']],
       [
         "ApprovalGroupItem",
         [
@@ -391,34 +399,19 @@ describe("an approval card's layout", () => {
       const card = fn(name);
       const row = card.slice(card.indexOf("<View style={styles.itemActs}>"));
       expect([name, ascending(at(row, pieces))]).toEqual([name, true]);
-      // Never a wide button stretched beside the text: each its own width, left-aligned in the row; the single
-      // request's main action takes the row's room beside "Ver antes" (the redesign's card, `.b.p { flex: 1 }`).
-      if (name !== "ApprovalAsk")
-        expect([name, row.slice(0, row.indexOf("</View>")).includes(" wide")]).toEqual([name, false]);
+      expect([name, row.slice(0, row.indexOf("</View>")).includes(" wide")]).toEqual([name, false]);
     }
-    // One request's card has only the two: its "Aprovar sempre" is a switch in the request's sheet.
+    // One request's card has only Approve and Refuse: "Always approve" is a switch in the request's sheet.
     const ask = fn("ApprovalAsk");
     expect(ask.slice(...at(ask, ["foot={", "</AskFoot>"]))).not.toContain("ApproveAlways");
     expect(cards).toContain('itemActs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }');
-    // A grouped request: its words and its buttons on one line while the words fit theirs, the buttons under the
-    // words otherwise (the action line), its words whole and their code drawn as code.
+    // A grouped request stacks its title+chevron and WhereLine above its action buttons (ADR 0273).
     const item = fn("ApprovalGroupItem");
-    // A replaced request returns its one quiet line first; the line with buttons is the main return.
-    const live = item.slice(item.indexOf("<ApproveAlwaysInfo"));
     expect(
-      ascending(
-        at(live, [
-          "<View style={[ACT_LINE.row, styles.itemWrap]}>",
-          "<View style={ACT_LINE.text}>",
-          "<View style={styles.itemActs}>",
-        ]),
-      ),
+      ascending(at(item, ["<View style={styles.itemTitle}>", "<WhereLine", "<View style={styles.itemActs}>"])),
     ).toBe(true);
     expect(item.slice(0, item.indexOf("<View style={styles.itemActs}>"))).not.toContain("numberOfLines");
-    expect(item).toContain("<Spans inline={parseInline(detail)} />");
     expect(item).toContain("<Spans inline={parseInline(own.why)} />");
-    // A run's head too.
-    expect(fn("ApprovalGroupAsk")).toContain("<View style={[ACT_LINE.row, styles.itemWrap]}>");
     expect(cards).not.toContain("flexBasis: 160");
   });
 
@@ -455,28 +448,17 @@ describe("the secret card on the phone", () => {
     expect(card).toContain('t("secret.seeNewer")');
   });
 
-  test('the name line reads whole (never cut mid-sentence), its 52-point tile beside it, "Ver …" under the words, the deadline at the foot', () => {
+  test("the heading reads whole with inline SiteIcon mark, no encryption note, no deadline countdown (ADR 0273)", () => {
     const asks = source("asks.tsx");
-    const line = asks.slice(asks.indexOf("const line = well ? ("), asks.indexOf("const opened ="));
-    // The title and the detail wrap whole ("Ver …" is one word on one line).
-    expect(line.slice(0, line.indexOf("{more &&"))).not.toContain("numberOfLines");
-    expect(line.slice(line.indexOf("{well.detail"), line.indexOf("{more &&"))).not.toContain("numberOfLines");
-    // The redesign's card head (`.card .h`): the 52-point tile (a picture, else the mark in clear glass), the words
-    // beside it, "Ver …" under them unless the foot carries it.
-    expect(asks).toContain('wellRow: { flexDirection: "row", alignItems: "center", gap: 11 }');
-    expect(asks).toMatch(/wellTile: \{\s*width: 52,\s*height: 52,\s*borderRadius: 14,/);
-    expect(line.indexOf("{more &&")).toBeGreaterThan(line.indexOf("{well.detail"));
-    expect(asks).toContain(
-      'lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 63',
-    );
-    // The agent's words and the detail are formatted text: code between backticks is drawn as code.
-    expect(line).toContain("<Spans inline={parseInline(well.detail)} />");
+    expect(card).toContain("heading={{");
+    expect(card).toContain("mark: host ? <SiteIcon host={host} size={WHERE_MARK} /> : undefined");
+    expect(card).not.toContain("ExpiryLine");
+    expect(card).not.toContain("secretWhere");
+    const heading = asks.slice(asks.indexOf("{heading ? ("), asks.indexOf("{lead && !folded"));
+    expect(heading).not.toContain("numberOfLines");
+    expect(asks).toContain("<WhereLine where={heading.where} mark={heading.mark} />");
     expect(asks).toContain("<Spans inline={parseInline(lead)} />");
-    // The fuse and the time left under the decision, never on the card's top line.
-    expect(asks).toContain('{waitsFor === "you" && expiry ? <View style={styles.expiryRow}>{expiry}</View> : null}');
-    // From the card's edge, as the buttons above it: never floating at the other end on a line of its own.
-    expect(asks).toContain('expiryRow: { flexDirection: "row", marginTop: 10 },');
-    expect(asks).toContain('{waitsFor && waitsFor !== "you" && !ended ? (');
+    expect(asks).not.toContain("expiryRow");
   });
 });
 

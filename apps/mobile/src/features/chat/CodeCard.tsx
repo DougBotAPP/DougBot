@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon, IconButton, PressScale, Text, useReducedMotion, useTheme } from "@/ui";
+import { Icon, IconButton, PressScale, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors } from "../shared/hooks";
 import { copyText, MONO } from "../shared/parts";
@@ -61,42 +61,64 @@ export const CodeCard = memo(function CodeCard({ lang, text }: { lang: string; t
           <RawToggle on={raw} onPress={() => setRaw((r) => !r)} />
         ) : null}
         <CopyButton text={code} />
-        <PressScale
-          to={0.88}
-          onPress={() => openFull(lang, code)}
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.code.fullScreen")}
-          hitSlop={6}
-          style={styles.tool}
-          contentStyle={styles.toolIn}
-        >
-          <Icon name="expand" size={18} color={c.muted} />
-        </PressScale>
+        <FullScreenButton onPress={() => openFull(lang, code)} />
       </View>
       {pretty ? (
         <View style={styles.body}>
           <CodeText lines={shown} wrap />
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.body}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.sideways}
+          contentContainerStyle={styles.body}
+        >
           <CodeText lines={shown} />
         </ScrollView>
       )}
       {shown.length < lines.length ? (
-        <PressScale
-          onPress={() => openFull(lang, code)}
-          accessibilityRole="button"
-          style={[styles.more, { borderTopColor: c.line }]}
-          contentStyle={styles.center}
-        >
-          <Text variant="footnote" tone="muted">
-            {t("mobile.code.more", { count: lines.length })}
-          </Text>
-        </PressScale>
+        <CardMore label={t("mobile.code.more", { count: lines.length })} onPress={() => openFull(lang, code)} />
       ) : null}
     </View>
   );
 });
+
+/** Full screen, in a card's head (a code card's, a table's). */
+export function FullScreenButton({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  return (
+    <PressScale
+      to={0.88}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={t("mobile.code.fullScreen")}
+      hitSlop={6}
+      style={styles.tool}
+      contentStyle={styles.toolIn}
+    >
+      <Icon name="expand" size={18} color={c.muted} />
+    </PressScale>
+  );
+}
+
+/** A card's last row ("See all N lines", "See all N rows"): what it leaves out, opened in full screen. */
+export function CardMore({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <PressScale
+      onPress={onPress}
+      accessibilityRole="button"
+      style={[styles.more, { borderTopColor: c.line }]}
+      contentStyle={[styles.center, styles.moreIn]}
+    >
+      <Text variant="footnote" tone="muted">
+        {label}
+      </Text>
+    </PressScale>
+  );
+}
 
 /** "Original": a formatted block (JSON) shown as it was written while on. */
 export function RawToggle({ on, onPress }: { on: boolean; onPress: () => void }) {
@@ -174,17 +196,24 @@ export function CodeText({
   );
 }
 
-/** Copy; then the icon turns into a check and "Copiado" shows beside it for a moment. */
-function CopyButton({ text, plate = false }: { text: string; plate?: boolean }) {
+/**
+ * Copy; then the icon turns into a check and "Copiado" shows beside it for a moment. When the system refuses, a toast
+ * says so (the button itself stays as it was). `label`: what it copies, to a screen reader (the code by default).
+ */
+export function CopyButton({ text, plate = false, label }: { text: string; plate?: boolean; label?: string }) {
   const { t } = useTranslation();
   const c = useColors();
+  const toast = useToast();
   const reduced = useReducedMotion();
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
     void copyText(text).then((ok) => {
-      if (!ok) return;
+      if (!ok) {
+        toast({ title: t("mobile.app.failed"), icon: "x" });
+        return;
+      }
       setDone(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setDone(false), 1400);
@@ -195,7 +224,7 @@ function CopyButton({ text, plate = false }: { text: string; plate?: boolean }) 
       to={0.88}
       onPress={copy}
       accessibilityRole="button"
-      accessibilityLabel={done ? t("mobile.code.copied") : t("mobile.code.copy")}
+      accessibilityLabel={done ? t("mobile.code.copied") : (label ?? t("mobile.code.copy"))}
       hitSlop={6}
       style={[styles.tool, done ? styles.toolDone : null, plate ? { backgroundColor: c.plate } : null]}
       contentStyle={styles.toolIn}
@@ -281,8 +310,10 @@ const styles = StyleSheet.create({
   toolIn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   center: { alignItems: "center", justifyContent: "center" },
   toolDone: { paddingHorizontal: 10 },
+  sideways: { flexGrow: 0 },
   body: { paddingHorizontal: 14, paddingBottom: 12 },
-  more: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
+  more: { borderTopWidth: StyleSheet.hairlineWidth },
+  moreIn: { minHeight: 38, paddingVertical: 8 },
   mono: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
   wrap: { flexShrink: 1 },
   italic: { fontStyle: "italic" },

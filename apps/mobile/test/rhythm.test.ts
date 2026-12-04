@@ -65,7 +65,10 @@ test("an icon button in a row or a heading is the toolbar's 32, its target still
 });
 
 test("a strip that scrolls sideways under a screen's title runs edge to edge, its first item on the title's line", () => {
-  expect(source("Filters.tsx")).toContain("paddingHorizontal: PAGE_X");
+  const filters = source("Filters.tsx");
+  expect(filters).toContain("paddingLeft: PAGE_X, paddingRight: add ? 8 : PAGE_X");
+  // A "+" at its end stays in sight, the page's side from the screen's edge, as the last chip would be.
+  expect(filters).toContain("addSpot: { marginRight: PAGE_X }");
   const tasks = readFileSync(join(SRC, "features/issues/IssuesScreen.tsx"), "utf8");
   expect(tasks).toContain("paddingLeft: SCREEN_X");
   expect(tasks).toContain("width - PEEK - SCREEN_X");

@@ -5,6 +5,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
 import { openPersonAgentDm } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { hiddenInstructionsText } from "../message-preview";
 import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
@@ -248,7 +249,7 @@ export async function relayToMember(
     userId: string,
     orgId: string,
     channelId: string,
-    input: { body: string; meta: Record<string, unknown>; attachments?: string[] },
+    input: { body: string; meta: Record<string, unknown>; origin?: "whatsapp"; attachments?: string[] },
   ) => Promise<unknown>,
   /** Who answers them: the number's agent, or the Doug when it is on for the team (`teamDougHere`). */
   agentId: string | null = account.agentId,
@@ -275,7 +276,11 @@ export async function relayToMember(
   const relayed = { upTo: last.at.toISOString(), ids: rows.filter((m) => m.at >= last.at).map((m) => m.waId) };
   await post(chat.memberUserId, account.orgId, dm.id, {
     body: said.join("\n"),
-    meta: { whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) } },
+    origin: "whatsapp",
+    meta: {
+      readOutside: true,
+      whatsapp: { accountId: account.id, chatId: chat.id, relayed, ...(spoke ? { voice: true } : {}) },
+    },
     ...(attachments.length > 0 ? { attachments } : {}),
   });
   return dm.id;
@@ -372,7 +377,10 @@ export async function mirrorAgentReply(
   // They asked by voice: a short, sayable answer goes back as a voice note; a voice that fails is written.
   // A reply's cards (docs/adr/doug-0054-rich-answers.md) go as their words: WhatsApp draws none.
   const shownCards = Array.isArray(message.meta?.cards) ? (message.meta.cards as AnswerCard[]) : null;
-  const said = card ?? whatsappText(answerCardsAsText(message.body, shownCards));
+  // WhatsApp draws no line under a reply: pages that hid instructions from it are said after its words (ADR 0117).
+  const said = [card ?? whatsappText(answerCardsAsText(message.body, shownCards)), hiddenInstructionsText(message.meta)]
+    .filter(Boolean)
+    .join("\n\n");
   if (
     !card &&
     files.length === 0 &&
@@ -547,9 +555,12 @@ async function answererOf(deps: Pick<WhatsAppDeps, "db">, account: WhatsAppAccou
   return teamDougHere(account, chat) ? await rightHandId(deps.db, account.orgId) : account.agentId;
 }
 
-/** The ids of the files on a message (`meta.artifacts`), in order. */
+/** The ids of the files on a message (`meta.artifacts`), in order. A connected app's view lives in the app only. */
 function filesOf(meta: unknown): string[] {
   const list = (meta as { artifacts?: unknown } | null | undefined)?.artifacts;
   if (!Array.isArray(list)) return [];
-  return list.flatMap((f) => (f && typeof (f as { id?: unknown }).id === "string" ? [(f as { id: string }).id] : []));
+  return list.flatMap((f) => {
+    const file = f as { id?: unknown; app?: unknown } | null;
+    return file && typeof file.id === "string" && file.app !== true ? [file.id] : [];
+  });
 }

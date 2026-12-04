@@ -1,13 +1,15 @@
 import type { Channel, PortalItem, ThreadInfo } from "@dougbot/client";
 import {
+  MISSIONS_WAITING_COUNT,
   useChannels,
   useDms,
+  useMissionList,
   useNotificationCount,
   usePortalOverview,
   usePortalToSchedule,
   useSidebarView,
   useTasksUnread,
-  useThreadList,
+  useUnreadThreads,
   useVideoReviews,
 } from "@dougbot/client";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
@@ -224,9 +226,6 @@ export function mobileTabItems(
   });
 }
 
-/** My threads and missions, the latest 50 (same query as `apps/mobile/src/features/shared/queries.ts`). */
-const MOBILE_THREAD_LIST = { tab: "all", mine: true, limit: 50 } as const;
-
 /** Minimum viewport shrink (px) treated as an open on-screen keyboard on mobile browsers. */
 const KEYBOARD_SHRINK_PX = 140;
 
@@ -276,7 +275,8 @@ export function PlacesTabBar() {
   const channels = useChannels(org.id).data ?? [];
   const dms = useDms(org.id).data ?? [];
   const sidebarView = useSidebarView(org.id);
-  const threads = useThreadList(org.id, MOBILE_THREAD_LIST, shown);
+  const threadMarks = useUnreadThreads(org.id, shown).data;
+  const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT, shown).data;
   const waiting = useNotificationCount(org.id).data?.waiting ?? 0;
   const toScheduleQuery = usePortalToSchedule(org.id, shown && portalOn && can(org, "assign_work"));
   const reviews = useVideoReviews(org.id).data ?? [];
@@ -290,7 +290,7 @@ export function PlacesTabBar() {
   if (!shown) return null;
 
   const unreadConversations = dir.loading ? 0 : countUnreadConversations({ channels, dms, hiddenAgents });
-  const unreadThreads = countUnreadThreads(threads.data?.pages.flatMap((page) => page.threads) ?? []);
+  const waitingThreads = (threadMarks?.waiting ?? 0) + (missions?.counts.waitingYou ?? 0);
   const toSchedule = portalOn ? countToSchedule(toScheduleQuery.data?.items ?? []) : 0;
   const inReview = reviews.filter((review) => review.status === "in_review").length;
 
@@ -299,7 +299,7 @@ export function PlacesTabBar() {
     org.id,
     pathname,
     {
-      conversations: unreadConversations + unreadThreads,
+      conversations: unreadConversations + waitingThreads,
       portal: toSchedule,
       decisions: waiting + toSchedule,
       review: inReview,

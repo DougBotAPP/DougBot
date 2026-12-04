@@ -4,6 +4,7 @@ import { type EffortLevel, effortOf } from "./brain-advanced";
 import type { ChatPrefs } from "./chat-look";
 import { planLabel, planOfAccount } from "./no-ai";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
+import { showsActivity } from "./work";
 
 /**
  * Whether this person's screens stay simple: no code, no tool names, no raw values a tool got or gave, only what an
@@ -11,6 +12,16 @@ import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
  * simple unless the person picked "technical".
  */
 export const simpleScreens = (org: Pick<OrgSummary, "agentStyle">) => org.agentStyle !== "technical";
+
+/**
+ * Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the conversation as a person
+ * with no technical background reads it, the default for everyone who didn't turn on "Mostrar o que os agentes fizeram
+ * em cada resposta" (`showActivity`). A reply is its words and what it delivered (files, pictures, pages): no step
+ * counts, no clocks, no task numbers, no agents asking each other, no receipts. An agent at work is three quiet dots,
+ * or one human line for background work; a connector is a card with its app and one button; a question is a card with
+ * lettered choices. With the switch on, everything shows as before.
+ */
+export const calmChat = (org: Pick<OrgSummary, "showActivity"> | null | undefined) => !showsActivity(org);
 
 /*
  * Simple mode (docs/adr/doug-0045-simple-mode.md): what an agent's page and the settings show by default, and
@@ -67,6 +78,7 @@ export const SIMPLE_SETTINGS_PARTS: Readonly<Record<string, string>> = {
   invites: "members",
   roles: "members",
   apps: "connectors",
+  integrations: "connectors",
   billing: "usage",
   notifications: "account",
   download: "account",

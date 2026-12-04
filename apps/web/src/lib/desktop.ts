@@ -442,6 +442,95 @@ export const desktopPicksAppIcon = () =>
 export const desktopRevealsFiles = () =>
   inDesktopApp() && (window as { __agentesDesktop?: { files?: unknown } }).__agentesDesktop?.files === true;
 
+/** Installed Mini-App record returned by Desktop IPC. */
+export interface LocalAppInstalledEntry {
+  orgId: string;
+  appId: string;
+  name: string;
+  launcherPath: string;
+  iconPath: string | null;
+  desktopPath: string | null;
+  bundleId: string;
+  installedAt: string;
+  updatedAt: string;
+}
+
+interface StandaloneBridge {
+  openChat(input: { orgId: string; channelId: string; threadId?: string | null }): Promise<void>;
+  install(input: { orgId: string; appId: string; name: string }): Promise<LocalAppInstalledEntry>;
+  uninstall(input: { orgId: string; appId: string }): Promise<{ removed: boolean }>;
+  addToDesktop(input: { orgId: string; appId: string; name: string }): Promise<LocalAppInstalledEntry>;
+  removeFromDesktop(input: { orgId: string; appId: string }): Promise<LocalAppInstalledEntry | null>;
+  listInstalled(input: { orgId: string }): Promise<LocalAppInstalledEntry[]>;
+}
+
+const standaloneBridge = (): StandaloneBridge | null =>
+  typeof window !== "undefined"
+    ? ((window as { __dougbotLocalApp?: StandaloneBridge }).__dougbotLocalApp ?? null)
+    : null;
+
+/** Running inside a standalone Desktop Mini-App window (`local-app-window.cjs`). */
+export const inLocalAppWindow = () => standaloneBridge() !== null;
+
+/** Desktop app supports standalone Mini-App windows & OS launcher / Desktop shortcuts. */
+export const desktopHasLocalApps = () =>
+  inLocalAppWindow() ||
+  (inDesktopApp() && (window as { __agentesDesktop?: { localApps?: unknown } }).__agentesDesktop?.localApps === true);
+
+export const localAppDesktop = {
+  openWindow: async (orgId: string, appId: string, title?: string): Promise<void> => {
+    if (desktopHasLocalApps() && inDesktopApp()) {
+      await invoke<unknown>({ kind: "localAppOpenWindow", orgId, appId, ...(title ? { title } : {}) });
+      return;
+    }
+    const url = `/local-app/${encodeURIComponent(orgId)}/${encodeURIComponent(appId)}`;
+    window.open(url, `dougbot-app-${appId}`, "width=1080,height=760,noopener");
+  },
+  openChat: async (
+    orgId: string,
+    channelId: string,
+    threadId?: string | null,
+    fallbackNavigate?: () => void,
+  ): Promise<void> => {
+    const bridge = standaloneBridge();
+    if (bridge) {
+      await bridge.openChat({ orgId, channelId, threadId });
+      return;
+    }
+    fallbackNavigate?.();
+  },
+  install: async (orgId: string, appId: string, name: string): Promise<LocalAppInstalledEntry> => {
+    const bridge = standaloneBridge();
+    if (bridge) return bridge.install({ orgId, appId, name });
+    return invoke<LocalAppInstalledEntry>({ kind: "localAppInstall", orgId, appId, name });
+  },
+  uninstall: async (orgId: string, appId: string): Promise<{ removed: boolean }> => {
+    const bridge = standaloneBridge();
+    if (bridge) return bridge.uninstall({ orgId, appId });
+    return invoke<{ removed: boolean }>({ kind: "localAppUninstall", orgId, appId });
+  },
+  addToDesktop: async (orgId: string, appId: string, name: string): Promise<LocalAppInstalledEntry> => {
+    const bridge = standaloneBridge();
+    if (bridge) return bridge.addToDesktop({ orgId, appId, name });
+    return invoke<LocalAppInstalledEntry>({ kind: "localAppAddToDesktop", orgId, appId, name });
+  },
+  removeFromDesktop: async (orgId: string, appId: string): Promise<LocalAppInstalledEntry | null> => {
+    const bridge = standaloneBridge();
+    if (bridge) return bridge.removeFromDesktop({ orgId, appId });
+    return invoke<LocalAppInstalledEntry | null>({ kind: "localAppRemoveFromDesktop", orgId, appId });
+  },
+  listInstalled: async (orgId: string): Promise<LocalAppInstalledEntry[]> => {
+    const bridge = standaloneBridge();
+    if (bridge) return bridge.listInstalled({ orgId });
+    if (!desktopHasLocalApps()) return [];
+    return invoke<LocalAppInstalledEntry[]>({ kind: "localAppListInstalled", orgId });
+  },
+  cleanup: async (orgId: string, keepIds: string[]): Promise<void> => {
+    if (!desktopHasLocalApps() || !inDesktopApp()) return;
+    await invoke<unknown>({ kind: "localAppCleanup", orgId, keepIds }).catch(() => {});
+  },
+};
+
 /**
  * The app's "Show QR code" (Preferences › Servers) opens the site with `?open=phone`: "Open on your phone"
  * opens once the account button is on screen.

@@ -55,6 +55,7 @@ import {
   createSayNowToolSource,
   createScheduleToolSource,
   createSkillToolSource,
+  createTeamIncidentsToolSource,
   createToolGateway,
   createWikiToolSource,
   createWorkToolSource,
@@ -236,6 +237,8 @@ export async function setup(
     scheduleTools?: boolean;
     /** Keep the workspace's right hand (ADR 0137). Off: its only agent is `@dev`. */
     rightHand?: boolean;
+    /** Add the right hand's `retry_thread` tool source (defaults to on when `rightHand` is true). */
+    teamIncidents?: boolean;
     /** Each workspace gets its own computer (`MACHINE_PROVISIONING=external`). */
     workspaceComputer?: WorkspaceComputer;
     /** Add the wiki tools (search_wiki, read_wiki_page, create_wiki_page…). */
@@ -438,6 +441,7 @@ export async function setup(
           }),
         ]
       : []),
+    ...(options.rightHand || options.teamIncidents ? [createTeamIncidentsToolSource({ pubsub })] : []),
     ...(options.toolSources ?? []),
   ];
   const tools: ToolGateway | undefined =

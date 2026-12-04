@@ -1447,6 +1447,19 @@ test("a follow-up does what the work left undone, as the person who asked, where
   expect(work.requestedByUserId).toBe(f.owner.id);
 });
 
+test("a follow-up of an ask bridged in from an outside chat answers for them, never as their own words (ADR 0250)", async () => {
+  f = await setup({ workTools: true, toolSources: [createPassToolSource()] });
+  const bia = await member("bia");
+  const { run, asked } = await passedOn("depois posta o resumo no #time", bia.id);
+  await f.db.update(schema.messages).set({ origin: "surface" }).where(eq(schema.messages.id, asked));
+  await endWork(deps(), await finishRun(run.id), "done");
+  await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, "agent_run.execute"));
+  await drainOutbox(f.db, f.handlers);
+  const [notice] = await followUpNotices();
+  const followUp = (await runs()).find((r) => r.triggerMessageId === notice?.id) as AgentRun;
+  expect(await runAuthority(f.db, followUp)).toEqual({ kind: "person", personId: bia.id, relayed: true });
+});
+
 test("two people pass asks on to one work: one follow-up each, on their own authority, and no card decided for the other", async () => {
   const isDecision = (req: ModelRequest) => JSON.stringify(req.system).includes("workspace's right hand. ");
   f = await setup({
@@ -2259,4 +2272,37 @@ test("personCardPlace and cardPlace route interactive cards to homeThreadId", as
       triggerMessageId: threadRefreshed.triggerMessageId,
     }),
   ).toEqual({ channelId: f.general.id, threadId: root.id });
+});
+
+test("steer_work wakes a work stopped on a Connect card; stopped on an approval, it says so instead of 'reads it now'", async () => {
+  f = await setup({ workTools: true });
+  const run = await working("@dev abre as PRs");
+  const { work, anchor } = await moved(run);
+  const stop = (call: Record<string, unknown>, status: "waiting_input" | "waiting_approval") =>
+    f.db
+      .update(schema.agentRuns)
+      .set({
+        status,
+        transcript: {
+          ...((run.transcript as Record<string, unknown> | null) ?? {}),
+          pending: { calls: [{ toolUseId: "t1", name: "x", ...call }] },
+        },
+      })
+      .where(eq(schema.agentRuns.id, run.id));
+  const reply = await workingAs(f.owner.id, "já entrei no GitHub", anchor.id);
+  await stop({ waitId: `connection:${Bun.randomUUIDv7()}` }, "waiting_input");
+  expect(await workBrief(f.db, reply)).toContain("STOPPED now, waiting on an app to be connected");
+  expect(await steerWork(deps(), reply, work.id)).toMatchObject({ delivered: 1, waitingOn: null });
+  const woke = await runById(run.id);
+  expect((woke?.transcript as { detachedWaits?: unknown[] } | null | undefined)?.detachedWaits).toHaveLength(1);
+  expect(woke?.pendingMessageIds).toContain(reply.triggerMessageId);
+  await finishRun(reply.id);
+
+  await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+  const again = await workingAs(f.owner.id, "e aí?", anchor.id);
+  await stop({ approvalId: Bun.randomUUIDv7() }, "waiting_approval");
+  expect(await steerWork(deps(), again, work.id)).toMatchObject({
+    delivered: 1,
+    waitingOn: "a person's approval on its card",
+  });
 });

@@ -54,6 +54,7 @@ import {
   cacheTask,
   cacheTeamCard,
   catchUpChannel,
+  catchUpWorkspace,
   consultSeeds,
   createBrowserLiveConnection,
   desktopPointerOf,
@@ -127,6 +128,7 @@ import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
 import { notificationAudience } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
+import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
 
 /** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
@@ -470,12 +472,12 @@ export function RealtimeProvider({
     const offReconnect = conn.onReconnect(() => {
       // A reconnect is often a deploy: is this tab still on the app the server serves?
       void checkAppVersion();
+      countReconnect();
       // Reactions heard live may be stale now: the refetched message lists carry them again.
       qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
-      // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
-      // is on screen reads again now, the rest when it is shown.
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
+      // Nothing sent while the socket was down reached this tab: what is on screen reads again now (the first-screen
+      // lists in one `boot`), the rest when it is shown.
+      void catchUpWorkspace(qc, true);
     });
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.

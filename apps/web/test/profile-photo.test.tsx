@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { PIXEL_ART } from "@dougbot/ui";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
@@ -6,9 +6,8 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { clampCrop, cropRect, encode, VIEW_PX } from "@/components/ProfilePhoto";
-import { toggleSidebar } from "@/components/Sidebar";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, withCollapsedSidebar } from "./render";
 
 afterEach(() => cleanup());
 
@@ -28,12 +27,7 @@ const openAccountMenu = async () => {
 describe("profile photo", () => {
   // DougBot: the full sidebar has the person on top, opening the workspace's full-screen menu; the account's own menu
   // (this file's) is the collapsed sidebar's, at its foot.
-  beforeAll(() => {
-    if (globalThis.localStorage?.getItem("agentes.sidebar.collapsed") !== "1") toggleSidebar();
-  });
-  afterAll(() => {
-    if (globalThis.localStorage?.getItem("agentes.sidebar.collapsed") === "1") toggleSidebar();
-  });
+  withCollapsedSidebar();
 
   test("crop math: the image always covers the square; the rect maps back to image pixels", () => {
     // 1000×500 at zoom 1 → scale 240/500 = 0.48 → 480×240 on screen.

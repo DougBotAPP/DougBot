@@ -67,7 +67,7 @@ const isPlace = (value: unknown): value is SidebarPlace =>
  * What an admin may take out of a workspace's sidebar for everyone: its tools, plus WhatsApp and video review, which
  * the dock shows on its own. Mirrors `WORKSPACE_TOOLS` in packages/client/src/lib/sidebar-items.ts.
  */
-export const WORKSPACE_TOOLS = [...SIDEBAR_ITEMS, "whatsapp", "review", "marketplace"] as const;
+export const WORKSPACE_TOOLS = [...SIDEBAR_ITEMS, "whatsapp", "review", "marketplace", "localApps"] as const;
 export type WorkspaceTool = (typeof WORKSPACE_TOOLS)[number];
 
 /**
@@ -416,12 +416,16 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
   return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
 }
 
-/** Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. */
+/**
+ * Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. A field an older app
+ * doesn't send (`hiddenAgents`, `folders`: it doesn't know them) keeps what was saved: pinning a conversation on an
+ * older phone never empties the person's categories or the agents they hid (the owner's pass of 4 December 2026).
+ */
 export async function setMySidebarView(
   db: Database,
   orgId: string,
   userId: string,
-  // `hiddenAgents` may be left out and `agentSort` be the old default (older apps): `sidebarViewOf` reads them.
+  // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
   view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
@@ -429,7 +433,12 @@ export async function setMySidebarView(
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
-  const clean = sidebarViewOf(view);
+  const saved = view.hiddenAgents && view.folders ? null : await mySidebarView(db, orgId, userId);
+  const clean = sidebarViewOf({
+    ...view,
+    hiddenAgents: view.hiddenAgents ?? saved?.hiddenAgents,
+    folders: view.folders ?? saved?.folders,
+  });
   const items = organizationMembers.sidebarItems;
   await db
     .update(organizationMembers)

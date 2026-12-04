@@ -3,6 +3,117 @@
     "failed": "Ça n'a pas marché. Réessayez.",
     "send": "Envoyer"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Appel en cours",
+      "listening": "À l’écoute",
+      "thinking": "Au travail",
+      "speaking": "En train de parler",
+      "muted": "Micro coupé"
+    },
+    "notice": {
+      "signedOut": "DougBot n’est pas connecté à un compte",
+      "noMic": "DougBot n’a pas accès au micro",
+      "voiceOff": "La voix n’est pas disponible dans cet espace de travail",
+      "noCredits": "Les crédits vocaux sont épuisés",
+      "offline": "Pas de connexion pour le moment",
+      "noAgent": "Aucun agent à qui parler ici",
+      "busy": "Un appel est déjà en cours sur le téléphone",
+      "failed": "Ça n’a pas marché",
+      "paused": "En pause",
+      "ended": "Prêt à parler"
+    },
+    "current": "Choisi",
+    "mute": "Couper le micro",
+    "unmute": "Activer le micro",
+    "end": "Terminer",
+    "agents": "Les agents",
+    "talk": "Parler"
+  },
+  "shortcuts": {
+    "title": "Raccourcis",
+    "on": "Parler à un agent hors de l’app",
+    "agent": "Agent",
+    "agentDefault": "Bras droit",
+    "agentDefaultSub": "Qui mène l’espace ouvert",
+    "yourAgent": "ton agent",
+    "modeTitle": "À l’appui",
+    "modeVoice": "Parler de vive voix",
+    "modeVoiceSub": "Ouvre la conversation, l’agent t’écoute déjà.",
+    "modeDictate": "Dicter un message",
+    "modeDictateSub": "Ouvre la conversation et enregistre déjà. Tu envoies quand tu as fini.",
+    "test": "Essayer maintenant",
+    "open": "Ouvrir Raccourcis",
+    "write": "Écrire",
+    "startTalk": "Commencer à parler",
+    "startDictate": "Dicter un message",
+    "turnOnVoice": "Activer la voix",
+    "starting": "Appel de {{name}}",
+    "signInTitle": "Connecte-toi pour parler à ton agent",
+    "signInBody": "La conversation commence dès que tu es connecté.",
+    "bar": {
+      "connecting": "Appel",
+      "speaking": "Parle",
+      "listening": "Écoute",
+      "muted": "Micro coupé",
+      "failed": "Pas de connexion",
+      "stop": "Arrêter de parler"
+    },
+    "ios": {
+      "title": "Sur cet iPhone",
+      "action": "Bouton Action",
+      "actionSteps": "Dans les Réglages de l’iPhone, ouvre Bouton Action, choisis Raccourci puis Parler à l’agent ou Dicter à l’agent.",
+      "lock": "Bouton de l’écran verrouillé",
+      "lockSteps": "Maintiens l’écran verrouillé, touche Personnaliser, retire un des boutons du bas, touche + et choisis Raccourci. iOS 18 ou plus récent.",
+      "siri": "Avec Siri",
+      "siriSteps": "Dis : Parler à mon agent dans DougBot.",
+      "backTap": "Dos de l’iPhone",
+      "backTapSteps": "Dans les Réglages de l’iPhone, ouvre Accessibilité, Toucher, Toucher le dos de l’appareil et choisis le raccourci.",
+      "openApp": "Ouvrir l’app Raccourcis",
+      "locked": "iPhone verrouillé, il demande d’abord Face ID ou le code. Puis la conversation commence toute seule."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Parler à {{name}} ?",
+        "body": "Un lien a ouvert cet écran. Le micro reste coupé tant que tu ne touches pas le bouton."
+      },
+      "off": {
+        "title": "Les raccourcis sont désactivés",
+        "body": "Active-les pour parler à un agent hors de l’app."
+      },
+      "gone": {
+        "title": "Cet espace n’est pas sur ce téléphone",
+        "body": "Choisis un autre agent dans Raccourcis ou connecte-toi à ce compte."
+      },
+      "agentGone": {
+        "title": "Cet agent n’existe plus",
+        "body": "Choisis-en un autre dans Raccourcis."
+      },
+      "agentLocked": {
+        "title": "Tu ne peux pas parler à {{name}}",
+        "body": "Choisis un autre agent dans Raccourcis."
+      },
+      "voiceOff": {
+        "title": "Les appels vocaux sont désactivés dans cet espace",
+        "body": "Tu peux dicter ou écrire à {{name}}. La personne qui gère l’espace peut activer la voix."
+      },
+      "dictateOff": {
+        "title": "Les messages vocaux sont désactivés dans cet espace",
+        "body": "Tu peux encore écrire à {{name}}."
+      },
+      "micBlocked": {
+        "title": "Le micro est bloqué",
+        "body": "Autorise le micro dans les Réglages du téléphone. La conversation commence à ton retour."
+      },
+      "offline": {
+        "title": "Le serveur ne répond pas",
+        "body": "Vérifie ta connexion et réessaie."
+      },
+      "failed": {
+        "title": "La conversation n’a pas commencé"
+      }
+    }
+  },
   "categories": {
     "title": "Catégories",
     "where": "Où #{{channel}} apparaît",
@@ -94,6 +205,19 @@
     "more": "Voir les {{count}} lignes",
     "gone": "Ce code n'est plus ouvert."
   },
+  "table": {
+    "label_one": "Tableau · {{count}} ligne",
+    "label_many": "Tableau · {{count}} lignes",
+    "label_other": "Tableau · {{count}} lignes",
+    "title": "Tableau",
+    "rows_one": "{{count}} ligne",
+    "rows_many": "{{count}} lignes",
+    "rows_other": "{{count}} lignes",
+    "copy": "Copier le tableau",
+    "copied": "Tableau copié",
+    "more": "Voir les {{count}} lignes",
+    "gone": "Ce tableau n'est plus ouvert."
+  },
   "time": {
     "today": "Aujourd'hui",
     "yesterday": "Hier",
@@ -145,9 +269,6 @@
   "approval": {
     "asksIn": "demande votre approbation · #{{channel}}",
     "asksYou": "demande votre approbation",
-    "expiresIn_one": "expire dans {{count}} min",
-    "expiresIn_many": "expire dans {{count}} min",
-    "expiresIn_other": "expire dans {{count}} min",
     "refuse": "Refuser",
     "approve": "Approuver",
     "hold": "Maintenir pour approuver",
@@ -166,6 +287,13 @@
       "why": "Pourquoi",
       "service": "Service",
       "nextTime": "La prochaine fois"
+    },
+    "fromMailbox": "depuis {{from}}",
+    "details": {
+      "does": "Ce que {{name}} va faire",
+      "exact": "Seulement cette fois et avec ces valeurs. L'appel exact : `{{call}}`",
+      "from": "D'où ça vient",
+      "asked": "Demandée"
     },
     "whyPlaceholderF": "Pourquoi ? Facultatif, mais {{name}} en tire des leçons",
     "whyPlaceholderM": "Pourquoi ? Facultatif, mais {{name}} en tire des leçons",
@@ -217,6 +345,13 @@
       "agents": "Agents",
       "channels": "Groupes",
       "people": "Personnes"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "En pause · limite de l'IA",
+      "provider": "En pause · IA indisponible",
+      "budget": "En pause · budget du mois",
+      "computer": "En pause · {{computer}} éteint"
     },
     "seeAll": {
       "agents": "Voir tous les agents",
@@ -1742,6 +1877,11 @@
       "subtitle": "Il apparaît ici, comme une discussion.",
       "create": "Créer mon premier agent",
       "examples": "Ou commencez avec l'un de ceux-ci"
+    },
+    "rowWaitLine": {
+      "approval": "Vous attend",
+      "question": "Attend votre réponse",
+      "mission": "Attend votre avis"
     }
   },
   "activityNow": {
@@ -1937,7 +2077,6 @@
       "forgotten": "Oublié"
     },
     "thinks": "Réfléchit avec",
-    "asksApproval": "Demande votre approbation",
     "uses": {
       "title": "Ce qu'il peut utiliser",
       "title_female": "Ce qu'elle peut utiliser",
@@ -3894,6 +4033,30 @@
       "editHint": "Modifie cette partie",
       "notHere": "Cette partie se modifie sur ordinateur"
     }
+  },
+  "talkAndroid": {
+    "title": "Boutons de ce téléphone",
+    "longPress": "Icône de l'app",
+    "longPressSteps": "Maintenez l'icône DougBot et choisissez Parler ou Dicter. Faites-en glisser une pour la garder sur l'écran d'accueil.",
+    "tile": "Réglages rapides",
+    "tileAdd": "Touchez pour ajouter la tuile Parler au panneau qui descend du haut de l'écran.",
+    "tileThere": "La tuile Parler est déjà dans le panneau.",
+    "tileSteps": "Balayez deux fois depuis le haut, touchez le crayon et faites glisser Parler à votre agent.",
+    "widget": "Widget de l'écran d'accueil",
+    "widgetAdd": "Touchez pour ajouter Parler et Dicter à l'écran d'accueil.",
+    "widgetSteps": "Maintenez un espace vide de l'écran d'accueil, touchez Widgets et choisissez DougBot.",
+    "keys": "Touches du téléphone",
+    "icon": "Icône Parler dans la liste des apps",
+    "iconSub": "Pour les touches et les gestes qui ouvrent une app. Ouvre l'écran pour parler et attend un appui, car n'importe quelle app pourrait l'ouvrir.",
+    "iconSamsung": "Pour la touche latérale : activez ceci, puis ouvrez Paramètres, Fonctions avancées, Touche latérale, Appuyer deux fois, Ouvrir une application, et choisissez DougBot Parler. Attend un appui, car n'importe quelle app pourrait l'ouvrir.",
+    "routines": "Modes et routines",
+    "routinesSteps": "Créez une routine, choisissez Ouvrir une app ou effectuer une action, puis DougBot et Parler. Celle-ci démarre seule.",
+    "gesture": "Appui au dos du téléphone",
+    "gestureSteps": "Sur un Pixel : Paramètres, Système, Gestes, Appui rapide, Ouvrir une app. Dans les options de DougBot, choisissez Parler, si c'est proposé.",
+    "assistant": "Utiliser comme assistant du téléphone",
+    "assistantSub": "Permet de choisir DougBot à la place de l'assistant du téléphone, qui ne répond plus à sa touche. Répond aussi au bouton vocal d'un casque. Attend un appui.",
+    "choose": "Choisir l'assistant",
+    "locked": "Si le téléphone est verrouillé, déverrouillez-le d'abord. Aucune conversation ne s'affiche sur l'écran de verrouillage."
   },
   "vidro": {
     "place": {

@@ -9,9 +9,10 @@
 const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/gu;
 /**
  * Unicode tag characters, an invisible ASCII side channel, except inside an emoji subdivision flag
- * (U+1F3F4, tags, cancel tag), which stays whole.
+ * (U+1F3F4, a region and subdivision code of 3 to 7 tag digits or small letters, cancel tag), which stays whole.
+ * Longer or other tag text between the flag and the cancel tag is no flag: it would carry a sentence.
  */
-const STRAY_TAGS = /(\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F})|[\u{E0000}-\u{E007F}]/gu;
+const STRAY_TAGS = /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{3,7}\u{E007F})|[\u{E0000}-\u{E007F}]/gu;
 
 /**
  * Outside text without the characters that hide or reorder text (bidi overrides and isolates, stray tag
@@ -81,38 +82,66 @@ const CONFUSABLES: Record<string, string> = {
   "⧸": "/",
 };
 
+/** A character as a marker finder reads it: nothing when it is invisible, else its plain form. */
+const foldedChar = (ch: string) => (SKIPPED_IN_MARKERS.test(ch) ? "" : (CONFUSABLES[ch] ?? ch.normalize("NFKC")));
+
+/** `text` as a marker finder reads it: invisible characters skipped, NFKC and look-alike letters folded. */
+export function foldDisguised(text: string): string {
+  let out = "";
+  for (const ch of text) out += foldedChar(ch);
+  return out;
+}
+
 /**
- * `text` with every match of `pattern` (global) replaced, matching on a folded copy (invisible characters
- * skipped, NFKC and look-alike letters folded) so a disguised marker is found, while the rest of the text stays as
- * written. The replaced span covers the disguise.
+ * Where `pattern` (global) matches the folded copy of `text` (`foldDisguised`), as spans of `text` as written, the
+ * disguise included. In order, none overlapping.
  */
-export function replaceDisguised(text: string, pattern: RegExp, replacement: string): string {
+export function disguisedSpans(text: string, pattern: RegExp): { start: number; end: number }[] {
   let folded = "";
   const from: number[] = [];
   const to: number[] = [];
   let i = 0;
   for (const ch of text) {
     const end = i + ch.length;
-    if (!SKIPPED_IN_MARKERS.test(ch)) {
-      const f = CONFUSABLES[ch] ?? ch.normalize("NFKC");
-      folded += f;
-      for (let k = 0; k < f.length; k++) {
-        from.push(i);
-        to.push(end);
-      }
+    const f = foldedChar(ch);
+    folded += f;
+    for (let k = 0; k < f.length; k++) {
+      from.push(i);
+      to.push(end);
     }
     i = end;
   }
-  let out = "";
+  const out: { start: number; end: number }[] = [];
   let last = 0;
   for (const m of folded.matchAll(pattern)) {
     const start = from[m.index] ?? text.length;
-    const stop = to[m.index + m[0].length - 1] ?? text.length;
+    const end = to[m.index + m[0].length - 1] ?? text.length;
     if (start < last) continue;
-    out += text.slice(last, start) + replacement;
-    last = stop;
+    out.push({ start, end });
+    last = end;
   }
-  return last === 0 ? text : out + text.slice(last);
+  return out;
+}
+
+/** `text` without each of `spans` (in order, none overlapping), `replacement` in its place. */
+export function replaceSpans(text: string, spans: readonly { start: number; end: number }[], replacement: string) {
+  if (spans.length === 0) return text;
+  let out = "";
+  let last = 0;
+  for (const span of spans) {
+    out += text.slice(last, span.start) + replacement;
+    last = span.end;
+  }
+  return out + text.slice(last);
+}
+
+/**
+ * `text` with every match of `pattern` (global) replaced, matching on a folded copy (invisible characters
+ * skipped, NFKC and look-alike letters folded) so a disguised marker is found, while the rest of the text stays as
+ * written. The replaced span covers the disguise.
+ */
+export function replaceDisguised(text: string, pattern: RegExp, replacement: string): string {
+  return replaceSpans(text, disguisedSpans(text, pattern), replacement);
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -491,6 +520,71 @@ function withoutTags(html: string): string {
   return out + html.slice(from);
 }
 
+// Links, images and the tags that become line breaks are rewritten by index too, exactly as these patterns do it:
+//   /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi
+//   /<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi
+//   /<li\b[^>]*>/gi (and the same for `BLOCK_TAGS`, opening or closing)
+
+/** `html` with each link, from `<a` through the first `</a>` after its tag, as `put` writes it; one left open stays. */
+function replaceLinks(html: string, put: (attrs: string, inner: string) => string): string {
+  const open = /<a\b/gi;
+  const close = /<\/a\s*>/gi;
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const gt = html.indexOf(">", m.index + 2);
+    if (gt < 0) break;
+    close.lastIndex = gt + 1;
+    const end = close.exec(html);
+    // No `</a>` after this tag: none after a later one either.
+    if (!end) break;
+    out += html.slice(from, m.index) + put(html.slice(m.index + 2, gt), html.slice(gt + 1, end.index));
+    from = close.lastIndex;
+    open.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
+const IMG_WITH_ALT = /<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/iy;
+
+/** `html` with each image that has a quoted `alt` as that text in brackets. */
+function replaceImages(html: string): string {
+  const open = /<img\b/gi;
+  let out = "";
+  let from = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    IMG_WITH_ALT.lastIndex = m.index;
+    const hit = IMG_WITH_ALT.exec(html);
+    if (hit) {
+      const alt = (hit[1] ?? hit[2] ?? "").trim();
+      out += html.slice(from, m.index) + (alt ? `[${alt}]` : "");
+      from = IMG_WITH_ALT.lastIndex;
+      open.lastIndex = from;
+      continue;
+    }
+    // No `alt` before this tag's first `>`: a later `<img` before that `>` has none either.
+    const gt = html.indexOf(">", m.index + 4);
+    if (gt < 0) break;
+    open.lastIndex = gt + 1;
+  }
+  return out + html.slice(from);
+}
+
+/** `html` with each tag that `opening` (global) starts, through the first `>` after it, as `put`. */
+function replaceTags(html: string, opening: RegExp, put: string): string {
+  opening.lastIndex = 0;
+  let out = "";
+  let from = 0;
+  for (let m = opening.exec(html); m; m = opening.exec(html)) {
+    const gt = html.indexOf(">", m.index + m[0].length);
+    if (gt < 0) break;
+    out += html.slice(from, m.index) + put;
+    from = gt + 1;
+    opening.lastIndex = from;
+  }
+  return out + html.slice(from);
+}
+
 /** Whether `text` has `doctype` at `at`, in any case of its ASCII letters (as `/doctype/i` reads it). */
 function doctypeAt(text: string, at: number): boolean {
   const word = "doctype";
@@ -525,6 +619,168 @@ function withoutDoctypes(html: string): string {
   return out + html.slice(from);
 }
 
+/** One part of a page that a person looking at it doesn't read. */
+export interface ConcealedPart {
+  /**
+   * `comment`: an HTML comment. `unread`: a `noscript` or a plain-text `script`. `template`: a `template`.
+   * `attribute`, `aria`, `style`: an element hidden by `hidden`, by `aria-hidden="true"` alone, or by its inline style.
+   */
+  by: "comment" | "unread" | "template" | "attribute" | "aria" | "style";
+  /** The whole part's range in the page, its own markup included. */
+  start: number;
+  end: number;
+  /** What it holds, as written. */
+  inner: string;
+  /** The words its own tag carries for who doesn't see it (`alt`, `title`, a hidden field's `value`). */
+  words: string;
+}
+
+/** Zero width and height together: nothing of it shows, also without `overflow: hidden`. */
+function styleCollapses(style: string): boolean {
+  const size = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;!]+)`, "i").exec(style)?.[1]?.trim();
+  const width = size("width");
+  const height = size("height");
+  return width !== undefined && height !== undefined && isZero(width) && isZero(height);
+}
+
+/** How an element is concealed from a person, or null when they see it. */
+function concealment(name: string, raw: string): ConcealedPart["by"] | null {
+  if (name === "template") return "template";
+  const attrs = attributes(raw);
+  if (attrs.has("hidden")) return "attribute";
+  const style = attrs.get("style");
+  // Text filled with a gradient is transparent by its style and read by everyone.
+  if (style && !/background-clip\s*:\s*text/i.test(style) && (styleHides(style) || styleCollapses(style)))
+    return "style";
+  if (name === "input" && attrs.get("type")?.toLowerCase() === "hidden") return "attribute";
+  return attrs.get("aria-hidden")?.toLowerCase() === "true" ? "aria" : null;
+}
+
+function tagWords(raw: string): string {
+  const attrs = attributes(raw);
+  return [attrs.get("alt"), attrs.get("title"), attrs.get("value")].filter(Boolean).join(" ");
+}
+
+/**
+ * Comments and the elements a reader never sees as text, each read by index, and the page with them (and with styles
+ * and scripts) blanked out, same length, for a walk of the tags that are left.
+ */
+function unreadParts(html: string): { parts: ConcealedPart[]; masked: string } {
+  const parts: ConcealedPart[] = [];
+  const blank: { start: number; end: number }[] = [];
+  const lower = html.toLowerCase();
+  // Lowercasing may change the length of a few characters (İ): then closing tags are looked for as written.
+  const search = lower.length === html.length ? lower : html;
+  let noCommentEnd = false;
+  for (let at = html.indexOf("<"); at >= 0; ) {
+    if (html.startsWith("<!--", at)) {
+      const end = noCommentEnd ? -1 : html.indexOf("-->", at + 4);
+      if (end < 0) noCommentEnd = true;
+      else {
+        parts.push({ by: "comment", start: at, end: end + 3, inner: html.slice(at + 4, end), words: "" });
+        blank.push({ start: at, end: end + 3 });
+        at = html.indexOf("<", end + 3);
+        continue;
+      }
+    }
+    const name = ["script", "style", "noscript"].find((n) => nameAt(html, at + 1, n));
+    if (name && !isWordChar(html.charAt(at + 1 + name.length))) {
+      const tagEnd = html.indexOf(">", at + 1 + name.length);
+      if (tagEnd < 0) break;
+      let close = search.indexOf(`</${name}`, tagEnd + 1);
+      // One never closed holds the rest of the page, as in a browser.
+      if (close < 0) close = html.length;
+      const gt = html.indexOf(">", close);
+      const end = gt < 0 ? html.length : gt + 1;
+      const type =
+        name === "script"
+          ? attributes(html.slice(at + 7, tagEnd))
+              .get("type")
+              ?.toLowerCase()
+          : undefined;
+      if (name === "noscript" || type?.startsWith("text/plain")) {
+        parts.push({ by: "unread", start: at, end, inner: html.slice(tagEnd + 1, close), words: "" });
+      }
+      blank.push({ start: at, end });
+      at = html.indexOf("<", end);
+      continue;
+    }
+    at = html.indexOf("<", at + 1);
+  }
+  let masked = "";
+  let last = 0;
+  for (const b of blank) {
+    masked += html.slice(last, b.start) + " ".repeat(b.end - b.start);
+    last = b.end;
+  }
+  return { parts, masked: masked + html.slice(last) };
+}
+
+/**
+ * Every part of a page a person looking at it doesn't read: comments, `noscript`, plain-text scripts, and the
+ * outermost elements concealed as `dropHidden` reads them (also by zero width and height), each with what it holds.
+ * Styles and other scripts are code, never listed. In the page's order of their kinds: comments and unread first.
+ */
+export function concealedParts(html: string): ConcealedPart[] {
+  const { parts, masked } = unreadParts(html);
+  let open: {
+    name: string;
+    depth: number;
+    by: ConcealedPart["by"];
+    start: number;
+    from: number;
+    words: string;
+  } | null = null;
+  const close = (end: number, to: number) => {
+    if (!open) return;
+    parts.push({ by: open.by, start: open.start, end, inner: html.slice(open.from, to), words: open.words });
+    open = null;
+  };
+  for (const tag of tags(masked)) {
+    const name = tag.name.toLowerCase();
+    const selfClosing = VOID_TAGS.has(name) || tag.raw.trimEnd().endsWith("/");
+    if (open) {
+      if (name !== open.name) continue;
+      if (tag.closing) open.depth--;
+      else if (!selfClosing) open.depth++;
+      if (open.depth === 0) close(tag.end, tag.start);
+      continue;
+    }
+    if (tag.closing) continue;
+    const by = concealment(name, tag.raw);
+    if (!by) continue;
+    const words = tagWords(tag.raw);
+    if (selfClosing) parts.push({ by, start: tag.start, end: tag.end, inner: "", words });
+    else open = { name, depth: 1, by, start: tag.start, from: tag.end, words };
+  }
+  // An unclosed hidden element hides the rest of the page.
+  close(html.length, html.length);
+  return parts;
+}
+
+/** `html` without the content of its scripts and styles (code, not the page's words); comments stay. */
+export function withoutCode(html: string): string {
+  const lower = html.toLowerCase();
+  const search = lower.length === html.length ? lower : html;
+  let out = "";
+  let from = 0;
+  for (let at = html.indexOf("<"); at >= 0; ) {
+    const name = ["script", "style"].find((n) => nameAt(html, at + 1, n));
+    if (name && !isWordChar(html.charAt(at + 1 + name.length))) {
+      const tagEnd = html.indexOf(">", at + 1 + name.length);
+      if (tagEnd < 0) break;
+      let close = search.indexOf(`</${name}`, tagEnd + 1);
+      if (close < 0) close = html.length;
+      out += html.slice(from, tagEnd + 1);
+      from = close;
+      at = html.indexOf("<", close + 1);
+      continue;
+    }
+    at = html.indexOf("<", at + 1);
+  }
+  return out + html.slice(from);
+}
+
 /**
  * HTML to readable plain text: drops head/style/script and comments and every element a person can't see
  * (`dropHidden`), turns blocks and `<br>` into line breaks, list items into "- ", table cells into tabs,
@@ -534,7 +790,7 @@ function withoutDoctypes(html: string): string {
 export function htmlToText(html: string): string {
   let text = withoutDoctypes(withoutUnreadElements(withoutComments(html)));
   text = dropHidden(text);
-  text = text.replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, (_match, attrs: string, inner: string) => {
+  text = replaceLinks(text, (attrs, inner) => {
     const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
     const url = decodeEntities((href?.[1] ?? href?.[2] ?? href?.[3] ?? "").trim());
     const label = withoutTags(inner).replace(/\s+/g, " ").trim();
@@ -544,18 +800,10 @@ export function htmlToText(html: string): string {
     if (!labelText || labelText === url || labelText === shownUrl) return shownUrl;
     return `${label} (${shownUrl})`;
   });
-  text = text.replace(/<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi, (_m, a?: string, b?: string) => {
-    const alt = (a ?? b ?? "").trim();
-    return alt ? `[${alt}]` : "";
-  });
-  text = withoutTags(
-    text
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<li\b[^>]*>/gi, "\n- ")
-      .replace(/<\/(td|th)\s*>/gi, "\t")
-      .replace(new RegExp(`</?(${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n")
-      .replace(/<\/li\s*>/gi, ""),
-  );
+  text = replaceImages(text).replace(/<br\s*\/?>/gi, "\n");
+  text = replaceTags(text, /<li\b/gi, "\n- ").replace(/<\/(td|th)\s*>/gi, "\t");
+  text = replaceTags(text, new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi"), "\n");
+  text = withoutTags(text.replace(/<\/li\s*>/gi, ""));
   text = decodeEntities(text).replace(/ /g, " ");
   return cleanOutside(text)
     .split("\n")

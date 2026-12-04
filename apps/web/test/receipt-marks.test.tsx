@@ -30,6 +30,11 @@ const said = (id: string, body: string, minutes: number, over: Partial<Message> 
     ...over,
   }) as Message;
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
+/**
+ * Where my row's mark stands, in bubbles for everyone (ADR doug-0046 addendum 2026-12-04): on a group's line over the
+ * run's first bubble ("Você · 13:14"), else at the bubble's end with its time.
+ */
+const MARK = ":is(.ac-msg__own-head, .ac-msg__stamp)";
 /** What a row lays out in its text's column: everything but what only screen readers get. */
 const parts = (id: string) =>
   [...(row(id).querySelector(".ac-msg__body")?.children ?? [])]
@@ -38,7 +43,7 @@ const parts = (id: string) =>
 
 describe("a receipt never changes a message's height", () => {
   test("sent into a task at work: the mark where the check goes, the same parts as a message without it", async () => {
-    const state = comfortable(seedState());
+    const state = seedState();
     const answering = {
       seenBy: [ADA_ID],
       pickedBy: [],
@@ -75,11 +80,11 @@ describe("a receipt never changes a message's height", () => {
     await settle(4);
     // My own rows: the mark ends the time's line. Waiting for the next pause: no mark (it was sent; a spinner or a
     // clock there reads as a message that never arrived).
-    expect(row("s1").querySelector(".ac-msg__own-foot .ac-receipt__check")).toBeNull();
+    expect(row("s1").querySelector(`${MARK} .ac-receipt__check`)).toBeNull();
     expect(row("s1").querySelector("canvas.ac-pixspin")).toBeNull();
     // Read: the double check every read message has, in the same place and size, and no face in the bubble. Who
     // read it is in the mark's words.
-    const read = row("s2").querySelector(".ac-msg__own-foot .ac-receipt__check");
+    const read = row("s2").querySelector(`${MARK} .ac-receipt__check`);
     expect(read?.getAttribute("data-steer")).toBe("read");
     expect(read?.querySelector(".ac-avatar")).toBeNull();
     const says = [
@@ -88,19 +93,19 @@ describe("a receipt never changes a message's height", () => {
     ];
     expect(says).toContain("Ada leu");
     // The same drawing and no size of its own (an inline size would beat the CSS that sizes the plain check).
-    const plain = row("p3").querySelector(".ac-msg__own-foot .ac-receipt__check");
+    const plain = row("p3").querySelector(`${MARK} .ac-receipt__check`);
     expect(plain?.querySelector("svg")).not.toBeNull();
     expect(read?.querySelector("svg")?.outerHTML).toBe(plain?.querySelector("svg")?.outerHTML as string);
     expect(read?.querySelector("svg")?.getAttribute("style")).toBeNull();
     expect(read?.querySelectorAll("svg.ac-icon")).toHaveLength(1);
     // Nothing under the text: the same parts as the messages beside them that no task read.
     expect(parts("s1")).toEqual(parts("p1"));
-    expect(parts("s2")).toEqual(parts("p3"));
+    expect(parts("s2")).toEqual(parts("p2"));
     expect(document.querySelector(".msg-steer")).toBeNull();
   });
 
   test("while the author's plan picks who answers: the clock where the check goes, nothing under the text", async () => {
-    const state = comfortable(seedState());
+    const state = seedState();
     state.messages = [said("k1", "Revisa o PR?", 2)];
     const { sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
@@ -114,14 +119,14 @@ describe("a receipt never changes a message's height", () => {
       }),
     );
     await settle(2);
-    const clock = row("k1").querySelector(".ac-msg__own-foot .ac-receipt__check") as HTMLElement;
+    const clock = row("k1").querySelector(`${MARK} .ac-receipt__check`) as HTMLElement;
     expect(clock.getAttribute("aria-label")).toBe("Escolhendo quem responde");
     expect(clock.querySelector("path")?.getAttribute("d")).toBe("M10 6v4l2.6 1.8");
     expect(row("k1").querySelector(".ac-msg__foot")?.childNodes.length).toBe(0);
   });
 
   test("in a DM between people, who read my latest message is their face where its check goes, in a slot each turn's time line keeps", async () => {
-    const state = comfortable(seedState());
+    const state = seedState();
     state.dms = [{ channelId: DM_ID, with: { type: "person", id: "u-joao", name: "João", handle: null } }];
     state.channelMembers[DM_ID] = [
       { type: "person", id: "u-walter" },
@@ -137,21 +142,20 @@ describe("a receipt never changes a message's height", () => {
     api.dms.reads = async () => [{ userId: "u-joao", lastReadAt: NOW.toISOString() }];
     await renderApp(`/org/${ORG_ID}/dm/person/u-joao`, { api });
     await settle(8);
-    const seen = row("d3").querySelector(".ac-msg__own-foot .ac-receipt__seen");
+    const seen = row("d3").querySelector(`${MARK} .ac-receipt__seen`);
     expect(seen).not.toBeNull();
     expect((seen as HTMLElement).querySelector(".ac-avatar")).not.toBeNull();
-    // The turn's other bubbles have no time line, so no mark.
+    // The turn's other bubbles keep the slot at their end (each bubble ends in its time), never a face.
     expect(row("d2").className).toContain("ac-msg--grouped");
-    for (const id of ["d1", "d2"]) expect(row(id).querySelector(".ac-receipt__seen")).toBeNull();
+    for (const id of ["d1", "d2"]) expect(row(id).querySelector(".ac-receipt__seen .ac-avatar")).toBeNull();
     // Not on João's: no face ever comes there.
     expect(row("j1").querySelector(".ac-receipt__seen")).toBeNull();
-    // No line after it: the row ends the list as the one before it ends its own, but for the time a run's last bubble
-    // has under it, face or not.
-    expect(parts("d3").filter((part) => part !== "ac-msg__own-foot")).toEqual(parts("d2"));
+    // No line after it: the face is inside the bubble's end, so the row has the same parts as the one before it.
+    expect(parts("d3")).toEqual(parts("d2"));
     expect(screen().queryByText("Visto")).toBeNull();
     expect(document.querySelector(".channel__seen")).toBeNull();
     // I write again: the face leaves until João reads it, and a message still sending has its sending state in the
-    // time line's place (the same box, so the row keeps its size when the time comes), and no face's slot yet.
+    // time line's place (the same box, so the row keeps its size when the time comes), and no face yet.
     let release = () => {};
     state.holdPosts = new Promise<void>((r) => {
       release = r;
@@ -165,8 +169,8 @@ describe("a receipt never changes a message's height", () => {
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Mais uma coisa.")) as HTMLElement;
     expect(sending.className).toContain("ac-msg--pending");
-    expect(sending.querySelector(".ac-msg__own-foot > .ac-msg__status")?.textContent).toContain("enviando");
-    expect(sending.querySelector(".ac-msg__own-foot .ac-receipt__seen")).toBeNull();
+    expect(sending.querySelector(`${MARK} .ac-msg__status`)?.textContent).toContain("enviando");
+    expect(sending.querySelector(`${MARK} .ac-receipt__seen .ac-avatar`)).toBeNull();
     await act(async () => release());
     await settle(2);
   });
@@ -228,7 +232,7 @@ describe("a receipt never changes a message's height", () => {
 
 describe("its words stay reachable", () => {
   test("screen readers hear what became of it as it changes; the mark is named and opens the words", async () => {
-    const state = comfortable(seedState());
+    const state = seedState();
     state.messages = [
       said("s1", "Olha também o refresh.", 2, {
         receipts: {
@@ -274,7 +278,7 @@ describe("its words stay reachable", () => {
   });
 
   test("in a DM, who read it is a button that says it, from the keyboard or a tap, and to screen readers as it shows", async () => {
-    const state = comfortable(seedState());
+    const state = seedState();
     state.dms = [{ channelId: DM_ID, with: { type: "person", id: "u-joao", name: "João", handle: null } }];
     state.channelMembers[DM_ID] = [
       { type: "person", id: "u-walter" },
@@ -286,7 +290,7 @@ describe("its words stay reachable", () => {
     await renderApp(`/org/${ORG_ID}/dm/person/u-joao`, { api });
     await settle(8);
     // The slot is a polite live region that is there before the face, so the face coming in is said.
-    const seen = row("d1").querySelector(".ac-msg__own-foot .ac-receipt__seen") as HTMLElement;
+    const seen = row("d1").querySelector(`${MARK} .ac-receipt__seen`) as HTMLElement;
     expect(seen.getAttribute("aria-live")).toBe("polite");
     const face = within(seen).getByRole("button", { name: "Vista por João" });
     expect(face.querySelector(".ac-avatar")?.getAttribute("aria-hidden")).toBe("true");

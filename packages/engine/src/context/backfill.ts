@@ -1,6 +1,7 @@
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { caches, rulesPresenceKey } from "../cache";
 import { isAgentOnlyDm } from "../dms";
+import { ownTypedSql } from "../message-origin";
 import { unaskedDestination } from "../outside";
 import { enqueueIndex } from "../search";
 import { howToChannels, howToSql, isVerified } from "./items";
@@ -52,14 +53,7 @@ export async function backfillMemoryTrust(db: Database): Promise<TrustBackfill> 
     ? await db
         .select({ id: messages.id, orgId: messages.orgId, userId: messages.authorUserId, body: messages.body })
         .from(messages)
-        .where(
-          and(
-            inArray(messages.id, refs),
-            eq(messages.authorType, "person"),
-            isNull(messages.deletedAt),
-            sql`coalesce(${messages.meta}->>'readOutside', '') <> 'true'`,
-          ),
-        )
+        .where(and(inArray(messages.id, refs), ownTypedSql(), isNull(messages.deletedAt)))
     : [];
   const byId = new Map(said.map((m) => [m.id, m]));
   const refused = new Set(

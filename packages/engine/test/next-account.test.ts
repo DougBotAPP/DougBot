@@ -469,6 +469,27 @@ test("a turn the plan cut after it worked goes on with the next account at once,
   expect(await notes(fx, "plan_account_moved")).toHaveLength(1);
 });
 
+test("the account a run moves to thinks at the level its owner chose, and the agent's own level is back on its own", async () => {
+  const { fx, account, usage } = await world({ brainEffort: "max" });
+  await account(OWN2, fx.owner.id, { useOrder: 1, standInEffort: "low" });
+  const { brain, seen } = scripted((n) =>
+    n === 0 ? [{ type: "error", code: "plan_limit", message: "You've hit your limit" }] : answers,
+  );
+  await ask(fx);
+  const handlers = handlersWith(fx, brain);
+  await drainOutbox(fx.db, handlers);
+  expect(seen.map((t) => [t.account?.id, t.effort])).toEqual([
+    [OWN1, "max"],
+    [OWN2, "low"],
+  ]);
+  // Back to its own account: its own level.
+  clearPlanLimits();
+  await usage(OWN2, 100, iso(3600_000));
+  await ask(fx, "@dev e agora?");
+  await drainOutbox(fx.db, handlers);
+  expect([seen.at(-1)?.account?.id, seen.at(-1)?.effort]).toEqual([OWN1, "max"]);
+});
+
 test("a run that moved resumes on the account it moved to, in its session there", async () => {
   const { fx, account, usage } = await world();
   await account(OWN2, fx.owner.id);

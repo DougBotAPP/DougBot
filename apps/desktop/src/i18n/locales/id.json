@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBot memerlukan {{permission}}",
+    "done": "Sudah saya izinkan",
+    "later": "Nanti saja",
+    "trayTitle": "Menunggu {{permission}}",
+    "why": {
+      "app_management": "Agen memerlukannya untuk mengubah app di {{device}} ini.",
+      "screen": "Agen memerlukannya untuk mengambil tangkapan layar {{device}} ini.",
+      "accessibility": "Agen memerlukannya untuk mengeklik dan mengetik di app pada {{device}} ini.",
+      "disk": "Agen memerlukannya untuk membuka file Anda tanpa macOS bertanya untuk setiap folder.",
+      "network": "Agen memerlukannya untuk menjangkau ponsel dan perangkat di jaringan Anda.",
+      "camera": "Agen memerlukannya untuk memakai kamera {{device}} ini.",
+      "microphone": "Agen memerlukannya untuk memakai mikrofon {{device}} ini.",
+      "automation": "Agen memerlukannya untuk mengendalikan app lain di {{device}} ini."
+    },
+    "by": "Diminta oleh {{agent}}",
+    "how": "Cara mengizinkannya",
+    "steps": {
+      "settings": "Buka Pengaturan Sistem › Privasi & Keamanan › {{pane}}.",
+      "prefs": "Buka Preferensi Sistem › Keamanan & Privasi › Privasi › {{pane}}, lalu klik gembok untuk membuat perubahan.",
+      "turnOn": "Aktifkan DougBot.",
+      "turnOnAdd": "Aktifkan DougBot. Tidak ada di daftar? Klik +, lalu pilih DougBot di Aplikasi.",
+      "automation": "Di bawah DougBot, aktifkan app yang ingin dikendalikan agen.",
+      "reopen": "Saat macOS bertanya, pilih Keluar & Buka Ulang: DougBot terbuka lagi di sini dan agen lanjut sendiri.",
+      "back": "Kembali ke sini dan klik Sudah saya izinkan."
+    },
+    "panes": {
+      "screen": "Perekaman Layar",
+      "screen15": "Perekaman Layar & Audio Sistem",
+      "disk": "Akses Disk Penuh",
+      "accessibility": "Aksesibilitas",
+      "automation": "Otomatisasi",
+      "app_management": "Manajemen App",
+      "network": "Jaringan Lokal",
+      "camera": "Kamera",
+      "microphone": "Mikrofon"
+    },
+    "onTitle": "{{permission}} sudah aktif",
+    "goesOn": "{{agent}} melanjutkan pekerjaannya.",
+    "goOn": "Agen yang menunggu melanjutkan pekerjaan mereka.",
+    "ok": "Selesai"
+  },
   "device": {
     "mac": "Mac",
     "windows": "PC",
@@ -136,7 +178,13 @@
     "quitTitle": "Keluar dari DougBot?",
     "quitBody": "Agen tidak bisa memakai {{device}} ini selama aplikasi tertutup. Yang sudah berjalan akan selesai dan mengirim hasilnya saat kamu membukanya lagi.",
     "quitHereBody": "DougBot berhenti di {{device}} ini: tidak ada yang bisa memakainya, di sini, di ponselmu, atau di ponsel rekan timmu, sampai kamu membuka aplikasinya lagi.",
-    "quitConfirm": "Keluar"
+    "quitConfirm": "Keluar",
+    "apps": {
+      "title": "{{agent}} sedang menggunakan {{app}}",
+      "detail": "Mouse dan keyboard tetap milik Anda",
+      "stop": "Hentikan",
+      "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
+    }
   },
   "first": {
     "addTitle": "Tambah ruang kerja",
@@ -579,7 +627,25 @@
     "open": "Buka",
     "openApp": "Buka DougBot",
     "someAgent": "Seorang agen",
-    "stop": "Hentikan"
+    "stop": "Hentikan",
+    "pin": "Sematkan tetap terbuka",
+    "unpin": "Lepas sematan",
+    "collapse": "Ciutkan",
+    "tasks": "Tugas",
+    "all": "Semua",
+    "agents": "Agen",
+    "workspaces": "Ruang kerja",
+    "commands": "Perintah",
+    "longest": "Terlama",
+    "latest": "Terbaru",
+    "running": "Berjalan",
+    "environment": "Lingkungan",
+    "activity": "Aktivitas",
+    "activeTime": "Waktu aktif",
+    "inProgress": "Sedang berjalan",
+    "online": "Terhubung",
+    "tasksWord": "tugas",
+    "agentsWord": "agen"
   },
   "prefs": {
     "nav": {

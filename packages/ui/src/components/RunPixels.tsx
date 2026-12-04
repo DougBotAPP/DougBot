@@ -137,12 +137,7 @@ export function RunLane({
       </span>
       {(running || next !== undefined) && (
         <span className="ac-run-lane__bot" style={{ left }} data-running={running || undefined}>
-          <BotFace
-            bot={botDoAgente(who ?? { name: "" })}
-            estado={running ? "trabalhando" : "ok"}
-            guess={20}
-            semBrilho
-          />
+          <BotFace bot={botDoAgente(who ?? { name: "" })} estado={running ? "trabalhando" : "ok"} guess={20} />
         </span>
       )}
     </span>
@@ -360,30 +355,6 @@ export function PlanStrip({
         <span key={i} data-cell={kind} title={hints?.[i] ?? undefined} />
       ))}
     </span>
-  );
-}
-
-/**
- * A request's fuse: a line along the bottom of its holder (`position: relative`) that burns down to the deadline.
- * What is left (`left`, 0–1) is lime, its end a soft glow that breathes; the spent part is the line's faint well.
- */
-export function ExpiryFuse({
-  left,
-  className,
-}: {
-  left: number;
-  /** Kept for callers: no longer tints the fuse. */
-  color?: AgentColor;
-  className?: string;
-}) {
-  const rem = Math.max(0, Math.min(1, left));
-  return (
-    <span
-      aria-hidden="true"
-      className={cx("ac-expiry-fuse", className)}
-      data-spent={rem === 0 || undefined}
-      style={{ "--left": rem.toFixed(4) } as Vars}
-    />
   );
 }
 

@@ -3,10 +3,13 @@ import {
   useArchivedChannels,
   useChannelCategories,
   useChannels,
+  useMe,
   useMuteChannel,
   usePortalOverview,
+  useServerUpdate,
 } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
+import { FOLDER_LIMIT } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -17,9 +20,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
+import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
+import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, SwipeRow, Text, useTheme } from "@/ui";
+import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -34,7 +39,7 @@ import { useMachineOutages } from "../outages/queries";
 import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
-import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -43,11 +48,10 @@ import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
-import { HomeDailyBar } from "./HomeDailyBar";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { type LabRow, labHome } from "./lab-list";
-import { useLabMenus } from "./lab-menus";
+import { type LabRow, labHome, splitUnreadLab, unreadSectionWords } from "./lab-list";
+import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
   type ConversationRow,
@@ -61,22 +65,15 @@ import {
   withRightHand,
 } from "./logic";
 import { usePins } from "./pins";
+import { StoppedLine } from "./StoppedLine";
+import { UpdateHero } from "./UpdateHero";
+import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
 import { useAgentRowStates } from "./useHomeNow";
+import { useHidesQuietGeneral, useLabSource } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
 
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
-
-/**
- * Whether the lists leave a quiet #general out (ADR 0159): in a personal workspace while its person is the only member
- * (or while the members load), as the web's sidebar. With family in it, #general shows.
- */
-export function useHidesQuietGeneral(): boolean {
-  const { org } = useOrg();
-  const meId = useMeId();
-  const { memberById } = useDirectory();
-  return isPersonal(org) && ![...memberById.keys()].some((id) => id !== meId);
-}
 
 /**
  * Início, the home (docs/adr/doug-0014-latest-first.md): no large title and no greeting, the bar holds DougBot's
@@ -92,6 +89,9 @@ export function useHidesQuietGeneral(): boolean {
  * 0159) calls its channels group conversations and, while its person is alone in it, leaves a quiet #general out.
  */
 const OTHER_CHANNELS = "otherChannels";
+/** The chips over the lab's list that aren't a category of the person's: Todas and Não lidas. */
+const ALL_TAB = "all";
+const UNREAD_TAB = "unread";
 
 export function ChatsScreen() {
   return (
@@ -102,8 +102,10 @@ export function ChatsScreen() {
 }
 
 function Home() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
+  const ink = glassInk(scheme);
   const orgId = useOrgId();
   const { org } = useOrg();
   const personal = isPersonal(org);
@@ -179,24 +181,22 @@ function Home() {
   // Modo Dev and a personal workspace keep the sections below.
   const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId);
-  // The category chip chosen over the list (null: Todas); one that went falls back to Todas.
+  const labSource = useLabSource();
+  // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, or one of the person's categories; one
+  // that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
-  const openFolder = labTab ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
-  const labList = lab
-    ? labHome(
-        [
-          ...withoutQuietGeneral(allRows, hideGeneral).filter(
-            (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
-          ),
-          ...agentStarters(dir.agents, hidden),
-        ],
-        pins.pins,
-        labMenus.folders,
-        pinnedId,
-        labMenus.nameOf,
-        openFolder?.id ?? null,
-      )
+  const unreadOnly = labTab === UNREAD_TAB;
+  const openFolder = labTab && !unreadOnly ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
+  const chosenTab = unreadOnly ? UNREAD_TAB : (openFolder?.id ?? ALL_TAB);
+  const unreadCount = allRows.filter((r) => r.unread > 0).length;
+  const everyLab = lab
+    ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, openFolder?.id ?? null)
     : null;
+  // Não lidas: only what has something new in it, the pinned rows too, still newest first.
+  const labList =
+    everyLab && unreadOnly
+      ? { pinned: everyLab.pinned.filter((r) => r.row.unread > 0), rest: everyLab.rest.filter((r) => r.row.unread > 0) }
+      : everyLab;
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
   const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
@@ -233,14 +233,13 @@ function Home() {
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
-  const rowOf = (r: ConversationRow, i: number, shown: boolean, pinned: boolean) => {
+  const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean, divider = false) => {
     const view = (
       <ConversationRowView
         key={r.key}
         row={r}
-        divider={i > 0}
-        compact
         live={shown}
+        divider={divider}
         agent={agentStates.get(r.key)}
         pinned={pinned}
         onHold={rowMenus.openRowMenu}
@@ -277,53 +276,142 @@ function Home() {
       </SwipeRow>
     );
   };
-  // The lab's list: Todas and each of the person's categories as chips (only once one exists), then one list, the
-  // pinned rows first, the rest by its last message. A chosen category's options ("⋯": rename, delete) at the foot.
-  const labRowsOf = (rows: readonly LabRow[], pinned: boolean) =>
-    rows.map((r, i) => rowOf(r.row, i, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
+  // The lab's list (the owner's passes of 4 December 2026): one list, the unread conversations grouped on top when
+  // viewing Todas, the pinned rows, and the rest by latest message, a thin line between rows. Over it, the web's tabs
+  // as the kit's chips from the first day: Todas, Não lidas, the person's categories (held: Editar, Excluir) and the
+  // round "+" that makes one, choosing its conversations as it is made (or from a conversation's long press, "Mover
+  // para categoria").
+  const labRowsOf = (rows: readonly LabRow[], pinned: boolean, after: boolean) =>
+    rows.map((r, i) =>
+      rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
+    );
+  const unreadWords = unreadSectionWords(i18n.language);
+  const unreadSplit = labList && !openFolder && !unreadOnly ? splitUnreadLab(labList.pinned, labList.rest) : null;
+  const unreadPillBg = scheme === "dark" ? "#9CFA05" : "#CFF57F";
+  const unreadPillInk = scheme === "dark" ? "#0A0A0A" : "#173A00";
+  const labReady = lab && !org?.deletion && !failed && !empty && !list.loading;
+  const labChips = labReady ? (
+    <View style={styles.chips}>
+      <Filters
+        items={[
+          { key: ALL_TAB, label: t("lab.all") },
+          { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
+          ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
+        ]}
+        value={chosenTab}
+        onChange={(k) => setLabTab(k === ALL_TAB ? null : k)}
+        onHold={{
+          keys: labMenus.folders.map((f) => f.id),
+          label: (k) => t("lab.folders.options", { name: labMenus.folders.find((f) => f.id === k)?.name ?? "" }),
+          run: (k) => {
+            const folder = labMenus.folders.find((f) => f.id === k);
+            if (folder) labMenus.folderMenu(folder);
+          },
+        }}
+        // At the most categories there may be (`FOLDER_LIMIT`), no "+": one goes before another comes.
+        {...(labMenus.folders.length < FOLDER_LIMIT
+          ? { add: { label: t("lab.folders.new"), onPress: labMenus.newFolder } }
+          : {})}
+      />
+    </View>
+  ) : undefined;
+  const labNothing = labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false;
   const labView = labList ? (
     <>
-      {labMenus.folders.length > 0 ? (
-        <Filters
-          items={[{ key: "all", label: t("lab.all") }, ...labMenus.folders.map((f) => ({ key: f.id, label: f.name }))]}
-          value={openFolder?.id ?? "all"}
-          onChange={(k) => setLabTab(k === "all" ? null : k)}
-        />
-      ) : null}
-      {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen)}</View> : null}
-      {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false)}</View> : null}
-      {openFolder && labList.pinned.length === 0 && labList.rest.length === 0 ? (
+      {unreadSplit && unreadSplit.unread.length > 0 ? (
+        <View>
+          <View style={styles.unreadHead}>
+            <RNText
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.3}
+              style={[styles.unreadLabel, { color: ink.ink3 }]}
+            >
+              {unreadWords.unread.toUpperCase()}
+            </RNText>
+            <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
+              <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
+                {String(unreadSplit.unread.length)}
+              </RNText>
+            </View>
+          </View>
+          {labRowsOf(unreadSplit.unread, false, false)}
+          {unreadSplit.pinned.length > 0 || unreadSplit.rest.length > 0 ? (
+            <SectionLabel text={unreadWords.all} />
+          ) : null}
+          {unreadSplit.pinned.length > 0 ? <View>{labRowsOf(unreadSplit.pinned, pins.chosen, false)}</View> : null}
+          {unreadSplit.rest.length > 0 ? (
+            <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
+          {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
+        </>
+      )}
+      {labNothing && (openFolder || unreadOnly) ? (
         <Text variant="small" tone="faint" style={styles.folderEmpty}>
-          {t("lab.folders.empty")}
+          {openFolder ? t("lab.folders.empty") : t("lab.noUnread")}
         </Text>
       ) : null}
-      {openFolder ? (
-        <SeeAllRow
-          label={t("lab.folders.options", { name: openFolder.name })}
-          onPress={() => labMenus.folderMenu(openFolder)}
-        />
+      {/* An empty category's way to fill it, as the web's: the screen that made it. */}
+      {labNothing && openFolder ? (
+        <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
       ) : null}
-      <SeeAllRow label={t("lab.folders.new")} onPress={labMenus.newFolder} />
     </>
   ) : null;
+
+  const me = useMe();
+  const serverUpdate = useServerUpdate();
+  const [, setHeroRev] = useState(0);
+  const heroModel = resolveUpdateHero({
+    notice: me.data?.updateAvailable ?? null,
+    serverUpdate: serverUpdate.data ?? null,
+    locale: i18n.language,
+  });
+  const showHero = Boolean(heroModel && !query.trim() && !org?.deletion && !failed && !list.loading);
 
   return (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
-      // No large title and no greeting: the signature in the island says where you are, the tools lead.
       bare
       {...header}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
+      hidePullDoug={showHero}
       find={{
         query,
         onQuery: setQuery,
         chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
       }}
-      above={
-        lab && !query.trim() && !org?.deletion && !failed && !empty && !list.loading ? (
-          <HomeDailyBar waitingItems={waiting.items} />
-        ) : undefined
+      // The owner on 4 December 2026: over the large title, the home's widgets (each person's own, the web's: Decisões,
+      // Time agora, Agenda, held to edit), the search a round glass button in the top bar.
+      large={lab}
+      {...(labReady
+        ? {
+            above: (
+              <SectionErrorBoundary component="HomeWidgets" screen="/">
+                <View style={styles.widgets}>
+                  <HomeWidgets />
+                </View>
+              </SectionErrorBoundary>
+            ),
+          }
+        : {})}
+      below={query.trim() ? undefined : labChips}
+      aboveWithScroll={
+        showHero && heroModel
+          ? (scrollY) => (
+              <UpdateHero
+                model={heroModel}
+                scrollY={scrollY}
+                onDismiss={() => {
+                  dismissUpdateHero(heroModel.key);
+                  setHeroRev((n) => n + 1);
+                }}
+              />
+            )
+          : undefined
       }
     >
       {query.trim() ? (
@@ -336,15 +424,18 @@ function Home() {
           ) : (
             <>
               <SetupNotice />
-              <OutageNotices />
-              <AiLimitNotices />
+              {/* In the lab's list what stopped work is one line, its notices whole in its sheet: nothing pushes the
+                  conversations down. */}
+              {lab ? <StoppedLine /> : null}
+              {lab ? null : <OutageNotices />}
+              {lab ? null : <AiLimitNotices />}
             </>
           )}
           {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}
           {failed || empty || list.loading ? null : (
             <>
               {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
-                  lab's list is the conversations alone, as a chat app's. */}
+                  lab's list has them over its title. */}
               {lab ? null : (
                 <SectionErrorBoundary component="HomeWidgets" screen="/">
                   <HomeWidgets />
@@ -356,7 +447,6 @@ function Home() {
                   <SectionLabel text={t("mobile.vidro.home.pinned")} />
                   <ConversationRowView
                     row={pinnedRow}
-                    compact={false}
                     live
                     agent={agentStates.get(pinnedRow.key)}
                     {...(pinnedRow.kind === "dm" && !pinnedRow.channelId ? { onStart: startDm } : {})}
@@ -401,7 +491,7 @@ function Home() {
               const off = collapsed.includes(s.key);
               const row = (r: ConversationRow, i: number, shown: boolean) =>
                 // The pin mark only for what the person pinned, not day one's default (every agent they made).
-                rowOf(r, i, shown, pins.chosen && i < (s.pinned ?? 0));
+                rowOf(r, shown, pins.chosen && i < (s.pinned ?? 0));
               const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
               return (
                 <CollapsibleSection
@@ -454,4 +544,35 @@ function Home() {
 
 const styles = StyleSheet.create({
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
+  // The chips sit 4 under the title's row and 8 over the first conversation.
+  chips: { paddingTop: 0, paddingBottom: 6 },
+  // The widgets 8 under the top bar.
+  widgets: { paddingTop: 8 },
+  unreadHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: SCREEN_X + 6,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  unreadLabel: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
+  },
+  unreadCountPill: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unreadCountText: {
+    fontFamily: DB_FONTES.texto700,
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontVariant: ["tabular-nums"],
+  },
 });

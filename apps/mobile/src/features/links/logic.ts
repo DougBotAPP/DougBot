@@ -15,10 +15,14 @@ export type AppHref =
   | `/chat/${string}?m=${string}`
   | `/chat/${string}?thread=${string}&m=${string}`
   | `/approval/${string}`
+  | `/approval/${string}?mode=refuse`
+  | `/approval-details/${string}`
+  | `/approval-text/${string}`
   | `/mission/${string}`
   | `/chat/${string}?handoff=${string}`
   | `/chat/${string}?thread=${string}&handoff=${string}`
   | `/agent/${string}`
+  | `/agent-usage/${string}`
   | `/agent-model/${string}`
   | `/computer/${string}`
   | `/handoff/${string}`
@@ -367,6 +371,7 @@ export function notificationHref(
   if (n.kind === "org_standing") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return "/usage";
+  if (n.kind === "usage_cap") return isSafeId(s.agentId) ? `/agent-usage/${s.agentId}` : "/usage";
   // A person's monthly limit (ADR 0141): Uso, where the people's months and one's own are.
   if (n.kind === "usage_limit") return "/usage";
   // A widget's alert or failure opens the widget; an agent asking to publish a dashboard, the dashboard (ADR 0135).

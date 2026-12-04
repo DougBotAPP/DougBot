@@ -1,4 +1,4 @@
-import { usePrefetchRecent, useSendWaiting } from "@dougbot/client";
+import { useBoot, usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
 import type { ReactElement } from "react";
@@ -12,6 +12,7 @@ import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
 import { useAppIconBadge } from "@/features/shared/queries";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { useUserEvents } from "@/features/shared/userEvents";
+import { TalkInbox } from "@/features/shortcuts/useTalk";
 import { useVaultEvents } from "@/features/vault/live";
 import { useVoiceOutbox } from "@/features/voice/useVoiceOutbox";
 import { useSounds } from "@/lib/sounds";
@@ -84,6 +85,8 @@ export default function AppLayout() {
       <WorkspaceSwitch />
       {/* What other apps share through the system's share sheet opens "Compartilhar com…". */}
       <ShareInbox />
+      {/* "Falar com o agente" from the Action Button, Siri, a widget or a tile. */}
+      <TalkInbox />
     </CallProvider>
   );
 }
@@ -99,6 +102,8 @@ function AppStack() {
   useSounds();
   useRememberAgentLooks();
   const { orgId } = useOrg();
+  // Seed all shared first-screen caches in one boot call before child tabs trigger individual requests (ADR 0268).
+  useBoot(orgId);
   // The unread and latest conversations load while the app is idle: opening them is instant.
   usePrefetchRecent(orgId);
   // What I sent while the connection was down goes out once it's back, whatever screen is open.
@@ -141,6 +146,7 @@ function AppStack() {
       <Stack.Screen name="conversations/[kind]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="channel-category" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="channel-category-new" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="conversation-category" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="sector-new" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="sector/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="channel-categories" options={{ ...pushed, ...scrollUnder }} />
@@ -149,6 +155,7 @@ function AppStack() {
       <Stack.Screen name="agent/[id]" options={{ ...pushed, ...coverBarOptions }} />
       <Stack.Screen name="account-delete" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="ai-accounts" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="backup-accounts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="usage" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-usage/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-ai/[id]" options={{ ...pushed, ...scrollUnder }} />
@@ -265,6 +272,8 @@ function AppStack() {
         options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
       />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
+      <Stack.Screen name="approval-details/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="approval-text/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="join-requests" options={requestsSheet} />
       <Stack.Screen name="switch-computer/[machineId]" options={switchSheet} />
       <Stack.Screen name="agent-switch/[id]" options={switchSheet} />
@@ -307,6 +316,7 @@ function AppStack() {
       <Stack.Screen name="me/agent-style" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/chat-look" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/sounds" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/shortcuts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/appearance" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/app-icon" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/language" options={{ ...pushed, ...scrollUnder }} />
@@ -359,6 +369,7 @@ function AppStack() {
       <Stack.Screen name="settings/apps" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-connect" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-token" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/integrations" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/media" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/voice" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/storage" options={{ ...pushed, ...scrollUnder }} />
@@ -379,6 +390,8 @@ function AppStack() {
       <Stack.Screen name="file-share" options={requestsSheet} />
       <Stack.Screen name="code" options={formSheet} />
       <Stack.Screen name="chart" options={formSheet} />
+      {/* A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it. */}
+      <Stack.Screen name="table" options={pushed} />
       <Stack.Screen
         name="images"
         options={{
@@ -390,6 +403,7 @@ function AppStack() {
       />
       {/* A bare link to a browser request: finds its conversation and replaces itself with it. */}
       <Stack.Screen name="handoff/[id]" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
+      <Stack.Screen name="talk" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
       <Stack.Screen name="link" options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }} />
       <Stack.Screen
         name="file/[id]"

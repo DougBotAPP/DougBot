@@ -2,6 +2,53 @@ import type { Widen } from "@dougbot/i18n/widen";
 
 /** The desktop app's own strings in English, the source: every other language follows this shape. */
 export const desktopEn = {
+  permissionAsk: {
+    title: "DougBot needs {{permission}}",
+    done: "I allowed it",
+    later: "Not now",
+    trayTitle: "Waiting for {{permission}}",
+    why: {
+      app_management: "Agents need it to change apps on this {{device}}.",
+      screen: "Agents need it to take screenshots of this {{device}}.",
+      accessibility: "Agents need it to click and type in apps on this {{device}}.",
+      disk: "Agents need it to open your files without macOS asking for each folder.",
+      network: "Agents need it to reach phones and devices on your network.",
+      camera: "Agents need it to use this {{device}}'s camera.",
+      microphone: "Agents need it to use this {{device}}'s microphone.",
+      automation: "Agents need it to control other apps on this {{device}}.",
+    },
+    by: "Asked by {{agent}}",
+    how: "How to allow it",
+    /** The steps in System Settings, in order; `{{pane}}` is one of `panes`, as macOS names it. */
+    steps: {
+      settings: "Open System Settings\u00a0›\u00a0Privacy & Security\u00a0›\u00a0{{pane}}.",
+      /** macOS 11 and 12. */
+      prefs:
+        "Open System Preferences\u00a0›\u00a0Security & Privacy\u00a0›\u00a0Privacy\u00a0›\u00a0{{pane}}, and click the lock to make changes.",
+      turnOn: "Turn on DougBot.",
+      turnOnAdd: "Turn on DougBot. Not in the list? Click +, then choose DougBot in Applications.",
+      automation: "Under DougBot, turn on the app the agent wants to control.",
+      reopen: "When macOS asks, choose Quit & Reopen: DougBot opens again here, and the agent goes on by itself.",
+      back: "Come back here and click I allowed it.",
+    },
+    /** The panes as macOS names them in this language. */
+    panes: {
+      screen: "Screen Recording",
+      screen15: "Screen & System Audio Recording",
+      disk: "Full Disk Access",
+      accessibility: "Accessibility",
+      automation: "Automation",
+      app_management: "App Management",
+      network: "Local Network",
+      camera: "Camera",
+      microphone: "Microphone",
+    },
+    /** Opened again by macOS after the person allowed it. */
+    onTitle: "{{permission}} is on",
+    goesOn: "{{agent}} goes on with what it was doing.",
+    goOn: "The agents that waited on it go on with what they were doing.",
+    ok: "Done",
+  },
   device: { mac: "Mac", windows: "PC", linux: "computer" },
   /** The app's own windows by name (the Dock's list, the Window menu, Mission Control). */
   windowTitle: { welcome: "Welcome", prefs: "Preferences" },
@@ -88,6 +135,12 @@ export const desktopEn = {
     /** With the DougBot this computer runs: pausing the agents leaves it up (ADR 0158). */
     pauseHintServer: "What is already running finishes normally. The server stays up.",
     resume: "Resume the agents",
+    apps: {
+      title: "{{agent}} is using {{app}}",
+      detail: "Your mouse and keyboard stay yours",
+      stop: "Stop",
+      stopped: "{{agent}} stopped using your apps",
+    },
     open: "Open DougBot",
     prefs: "Preferences…",
     quit: "Quit DougBot",
@@ -659,6 +712,24 @@ export const desktopEn = {
     open: "Open",
     openApp: "Open DougBot",
     someAgent: "An agent",
+    pin: "Pin open",
+    unpin: "Unpin",
+    collapse: "Collapse",
+    tasks: "Tasks",
+    all: "All",
+    agents: "Agents",
+    tasksWord: "tasks",
+    agentsWord: "agents",
+    workspaces: "Workspaces",
+    commands: "Commands",
+    longest: "Longest",
+    latest: "Latest",
+    running: "Running",
+    environment: "Environment",
+    activity: "Activity",
+    activeTime: "Active time",
+    inProgress: "In progress",
+    online: "Online",
   },
   prefs: {
     nav: {

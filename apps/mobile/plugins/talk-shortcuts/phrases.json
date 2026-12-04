@@ -1,0 +1,86 @@
+{
+  "en": {
+    "Talk to my agent in ${applicationName}": "Talk to my agent in ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Talk to ${agent} in ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Dictate to my agent in ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Dictate to ${agent} in ${applicationName}"
+  },
+  "pt-BR": {
+    "Talk to my agent in ${applicationName}": "Falar com meu agente no ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Falar com ${agent} no ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Ditar para meu agente no ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Ditar para ${agent} no ${applicationName}"
+  },
+  "es": {
+    "Talk to my agent in ${applicationName}": "Hablar con mi agente en ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Hablar con ${agent} en ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Dictar a mi agente en ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Dictar a ${agent} en ${applicationName}"
+  },
+  "fr": {
+    "Talk to my agent in ${applicationName}": "Parler à mon agent dans ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Parler à ${agent} dans ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Dicter à mon agent dans ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Dicter à ${agent} dans ${applicationName}"
+  },
+  "de": {
+    "Talk to my agent in ${applicationName}": "Mit meinem Agenten in ${applicationName} sprechen",
+    "Talk to ${agent} in ${applicationName}": "Mit ${agent} in ${applicationName} sprechen",
+    "Dictate to my agent in ${applicationName}": "Meinem Agenten in ${applicationName} diktieren",
+    "Dictate to ${agent} in ${applicationName}": "${agent} in ${applicationName} diktieren"
+  },
+  "it": {
+    "Talk to my agent in ${applicationName}": "Parla con il mio agente in ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Parla con ${agent} in ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Detta al mio agente in ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Detta a ${agent} in ${applicationName}"
+  },
+  "nl": {
+    "Talk to my agent in ${applicationName}": "Praat met mijn agent in ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Praat met ${agent} in ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Dicteer aan mijn agent in ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Dicteer aan ${agent} in ${applicationName}"
+  },
+  "ja": {
+    "Talk to my agent in ${applicationName}": "${applicationName}でエージェントと話す",
+    "Talk to ${agent} in ${applicationName}": "${applicationName}で${agent}と話す",
+    "Dictate to my agent in ${applicationName}": "${applicationName}でエージェントに音声入力",
+    "Dictate to ${agent} in ${applicationName}": "${applicationName}で${agent}に音声入力"
+  },
+  "ko": {
+    "Talk to my agent in ${applicationName}": "${applicationName}에서 내 에이전트와 대화",
+    "Talk to ${agent} in ${applicationName}": "${applicationName}에서 ${agent}와 대화",
+    "Dictate to my agent in ${applicationName}": "${applicationName}에서 내 에이전트에게 말로 보내기",
+    "Dictate to ${agent} in ${applicationName}": "${applicationName}에서 ${agent}에게 말로 보내기"
+  },
+  "zh-Hans": {
+    "Talk to my agent in ${applicationName}": "在${applicationName}中与我的智能体对话",
+    "Talk to ${agent} in ${applicationName}": "在${applicationName}中与${agent}对话",
+    "Dictate to my agent in ${applicationName}": "在${applicationName}中向我的智能体口述",
+    "Dictate to ${agent} in ${applicationName}": "在${applicationName}中向${agent}口述"
+  },
+  "id": {
+    "Talk to my agent in ${applicationName}": "Bicara dengan agen saya di ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Bicara dengan ${agent} di ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Dikte ke agen saya di ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Dikte ke ${agent} di ${applicationName}"
+  },
+  "tr": {
+    "Talk to my agent in ${applicationName}": "${applicationName} ile ajanımla konuş",
+    "Talk to ${agent} in ${applicationName}": "${applicationName} ile ${agent} ile konuş",
+    "Dictate to my agent in ${applicationName}": "${applicationName} ile ajanıma dikte et",
+    "Dictate to ${agent} in ${applicationName}": "${applicationName} ile ${agent} için dikte et"
+  },
+  "pl": {
+    "Talk to my agent in ${applicationName}": "Porozmawiaj z moim agentem w ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Porozmawiaj z ${agent} w ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Podyktuj mojemu agentowi w ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Podyktuj ${agent} w ${applicationName}"
+  },
+  "ru": {
+    "Talk to my agent in ${applicationName}": "Поговорить с моим агентом в ${applicationName}",
+    "Talk to ${agent} in ${applicationName}": "Поговорить с ${agent} в ${applicationName}",
+    "Dictate to my agent in ${applicationName}": "Продиктовать моему агенту в ${applicationName}",
+    "Dictate to ${agent} in ${applicationName}": "Продиктовать ${agent} в ${applicationName}"
+  }
+}

@@ -24,6 +24,7 @@ import {
   type VideoReviewDeps,
   type VideoReviewSummary,
 } from "./video-reviews";
+import { zip } from "./zip";
 
 const { videoReviewNotes, videoReviews, videoReviewVersions } = schema;
 
@@ -395,6 +396,33 @@ export async function designPage(
   });
   inFlightPreviews.set(cacheId, load);
   return load;
+}
+
+/** Packs every slide of a design version into one `.zip` archive, in order, for download. */
+export async function designPagesZip(
+  deps: Pick<VideoReviewDeps, "db" | "artifacts">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+): Promise<Uint8Array> {
+  const review = await designReview(deps, userId, orgId, reviewId);
+  const v = await versionRow(deps, review.id, version);
+  const pages = v.pages ?? [];
+  if (pages.length === 0) throw new NotFoundError("No slides");
+  const entries: [string, Uint8Array][] = [];
+  for (let i = 0; i < pages.length; i++) {
+    const slide = pages[i];
+    if (!slide) continue;
+    const file = await reviewVersionFile(deps, orgId, slide.artifactId);
+    if (!file) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+    const object = await file.store.get(file.blobKey);
+    if (!object) throw new NotFoundError("The file of this version was removed", "video_review.file_removed");
+    const type = object.contentType || "image/png";
+    const ext = type.includes("jpeg") ? "jpg" : type.includes("webp") ? "webp" : type.includes("pdf") ? "pdf" : "png";
+    entries.push([`${String(i + 1).padStart(2, "0")}.${ext}`, object.body]);
+  }
+  return zip(entries, { store: () => true });
 }
 
 /** A version's editable page, as text: the editor runs it in a frame cut off from the app and the network. */

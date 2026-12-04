@@ -50,7 +50,8 @@ describe("Aprovações", () => {
     expect(pills()).toEqual(["Esperando você2", "Aprovados1", "Recusados", "Expirados", "Todos3"]);
     const merge = row("ap-merge");
     expect(merge.textContent).toContain("Ada");
-    expect(merge.querySelector(".ap-li__left")?.textContent).toMatch(/^\d+ h$/);
+    expect(merge.querySelector(".ap-li__when")?.textContent).toBeTruthy();
+    expect(merge.querySelector(".ap-li__left")).toBeNull();
     // Deploy, closest to expiring, opens first. It is high risk: the button asks for a hold.
     const deploy = pane("Fazer um deploy");
     expect(within(deploy).getByRole("button", { name: "Aprovar deploy: segure para confirmar" })).toBeTruthy();

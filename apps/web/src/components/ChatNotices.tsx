@@ -16,6 +16,7 @@ import {
   stopperOf,
 } from "@dougbot/client/lib/notices";
 import { type RoutineReply, routineReportOf } from "@dougbot/client/lib/routines";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import {
@@ -148,14 +149,16 @@ export function NoticeLine({ message }: { message: Message }) {
   // Another agent's answer with its consultation, its reply not here: the same pair row a reply has (who asked
   // whom), never the text written for the asking agent; a click opens what they said.
   const consulted = consultationOfNotice(message.meta);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): agents asking each other
+  // stay out of the conversation; the anchor stays for a jump to it.
   if (consulted)
     return (
       <div data-message-id={message.id}>
-        <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />
+        {!calmChat(org) && <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />}
       </div>
     );
   const view = noticeView(message, {
-    author: dir.authorName(message.author),
+    author: dir.authorName(message.author, message.meta),
     agentByHandle: (handle) => dir.agentByHandle.get(handle.toLowerCase())?.name ?? null,
   });
   if (!view) return null;
@@ -357,7 +360,8 @@ function StoppedLine({ message, notice }: { message: Message; notice: StoppedNot
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   if (useStopShownInReply(notice.runId)) return null;
-  const agent = message.author.type === "agent" ? dir.authorName(message.author) : t("channel.unknownAgent");
+  const agent =
+    message.author.type === "agent" ? dir.authorName(message.author, message.meta) : t("channel.unknownAgent");
   return (
     <div data-message-id={message.id}>
       <StopPill
@@ -427,6 +431,25 @@ export function RoutineTag({
         <button type="button" className="cn-line__toggle cn-report__toggle" aria-expanded={open} onClick={onToggle}>
           {open ? t("channel.routineReportHide") : t("channel.routineReport")}
         </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * An integration app's message (ADR 0251): its name, the "App" tag, and the outside sender it passed on, if any. Never a
+ * profile: an app is no member.
+ */
+export function AppAuthorTags({ name, sender }: { name: string; sender: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span title={t("integrations.appTip", { name })}>{name}</span>
+      <span className="msg-reminder">{t("integrations.badge")}</span>
+      {sender && (
+        <span className="msg-reminder" title={t("integrations.senderTip", { sender, name })}>
+          {t("integrations.sender", { sender })}
+        </span>
       )}
     </>
   );

@@ -4,6 +4,7 @@ import {
   activityAudience,
   addChannelMember,
   countUnreadThreads,
+  countWaitingThreads,
   createThreadFromRange,
   getThread,
   insertMessage,
@@ -195,6 +196,22 @@ describe("threads I follow", () => {
     expect((await getThread(f.db, bia.id, f.org.id, root.id)).unread).toBe(1);
     expect(await countUnreadThreads(f.db, bia.id, f.org.id)).toBe(1);
     expect((await general(bia.id)).unreadCount).toBe(0);
+  });
+
+  test("only a reply that mentions me makes a thread wait on me; reading it there clears it", async () => {
+    f = await setup();
+    const bia = await withBia();
+    const root = await post(bia.id, f.general.id, "Release checklist");
+    await nextMillisecond();
+    await post(f.owner.id, f.general.id, "a reply", root.id);
+    // Unread, followed, and nothing for her: the red count stays empty.
+    expect(await countUnreadThreads(f.db, bia.id, f.org.id)).toBe(1);
+    expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(0);
+    await post(f.owner.id, f.general.id, "@bia can you check?", root.id);
+    expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(1);
+    expect(await countWaitingThreads(f.db, f.owner.id, f.org.id)).toBe(0);
+    await markThreadRead(deps(), bia.id, f.org.id, root.id);
+    expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(0);
   });
 
   test("a thread I don't follow is never unread", async () => {

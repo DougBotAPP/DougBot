@@ -9,6 +9,7 @@ import { EmptyState, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
+import { CARD_PAD, SCREEN_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { todayGlance } from "../calendar/agenda";
 import { useAgenda } from "../calendar/hooks";
@@ -101,10 +102,10 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
 });
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 16, gap: 10 },
-  // Two to a row: half the row less half the gap.
-  cell: { width: "48.5%", flexGrow: 1 },
-  tile: { minHeight: 118, padding: 14 },
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SCREEN_X, gap: 12 },
+  // Two to a row: half the row less the gap.
+  cell: { width: "47.5%", flexGrow: 1 },
+  tile: { minHeight: 122, padding: CARD_PAD },
   head: { flexDirection: "row", alignItems: "flex-start" },
   glyph: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   count: { marginLeft: "auto", fontFamily: DB_FONTES.titulo800, fontSize: 20, lineHeight: 24, letterSpacing: -0.6 },

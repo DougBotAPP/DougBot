@@ -15,6 +15,18 @@ export function noteSpentModel(key: string, error: Pick<ProviderError, "quota" |
   spent.set(key, { until: error.quota?.retryAt ?? now + SPENT_MODEL_MS, lacked: keyLacksModel(error) });
 }
 
+/**
+ * How long an overloaded model (a 5xx "overloaded" or "unavailable") stays aside for "Automático": long enough that the
+ * next runs don't hit it again, short enough to come back once the provider has room (docs/adr/doug-0122, addendum
+ * 2026-12-04).
+ */
+export const OVERLOADED_MODEL_MS = 10 * 60_000;
+
+/** An "Automático" model the provider says is overloaded: aside for a while, never as one the key lacks. */
+export function noteOverloadedModel(key: string, now = Date.now()) {
+  spent.set(key, { until: now + OVERLOADED_MODEL_MS, lacked: false });
+}
+
 export function modelSpent(key: string, now = Date.now()): boolean {
   const held = spent.get(key);
   if (!held) return false;

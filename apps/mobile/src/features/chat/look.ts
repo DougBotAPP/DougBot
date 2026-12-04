@@ -7,12 +7,12 @@ import {
   textSizeOf,
 } from "@dougbot/client/lib/chat-look";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useTheme } from "@/ui";
 import { keepSize, keptSize } from "./kept-sizes";
-import { BUBBLES_FACE, BUBBLES_GAP, BUBBLES_INSET, CHAT_TEXT, ownBubble, quietInset } from "./logic";
+import { BUBBLES_END, BUBBLES_FACE, BUBBLES_GAP, BUBBLES_INSET, CHAT_TEXT, ownBubble, quietInset } from "./logic";
 
 /** How this conversation's rows are drawn (`chatLookOf`, as on the web's `MessageLook`). */
 export interface RowLook {
@@ -108,12 +108,27 @@ export const useOwnTop = (marginTop: number) => (useContext(RowPartContext) === 
 /** `useOwnTop` for a card, the one thing in a body with room of its own: `CHAT_RHYTHM`'s `card` under words. */
 export const useCardTop = (marginTop = 0) => ({ marginTop: useContext(RowPartContext) ?? marginTop });
 
+/**
+ * A message with no words whose one card is a request (an approval, a question, a secret): the card dates the message
+ * (`time`, while the request waits; once it ends, when it ended instead), and in bubbles its name (`who`) leads the
+ * card's top line. Null elsewhere.
+ */
+export interface BubbleHead {
+  /** The message's name line, in bubbles; null in the other looks, where it stays over the card. */
+  who: ReactNode;
+  time: string;
+}
+
+export const BubbleHeadContext = createContext<BubbleHead | null>(null);
+
+export const useBubbleHead = () => useContext(BubbleHeadContext);
+
 /** `quietInset` in this conversation's look. */
 export const useQuietInset = () => quietInset(useRowLook());
 
 /** The rows' frames per style. */
 export const lookRows = StyleSheet.create({
-  bubblesRow: { paddingLeft: BUBBLES_INSET, paddingRight: 44, gap: BUBBLES_GAP },
+  bubblesRow: { paddingLeft: BUBBLES_INSET, paddingRight: BUBBLES_END, gap: BUBBLES_GAP },
   bubblesSlot: { width: BUBBLES_FACE, paddingTop: 0 },
   compactRow: { paddingLeft: 10, paddingRight: 12, gap: 6 },
   compactSlot: { width: 18, paddingTop: 1 },
@@ -123,13 +138,14 @@ export const lookRows = StyleSheet.create({
   bubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
-    paddingVertical: 9,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 22,
     borderWidth: 1,
     borderCurve: "continuous",
   },
-  // An agent's words in its DM, with no bubble: the column's whole width, a little in from the screen's edge.
+  // An agent's row: its cards the column's whole width, a little in from the screen's edge (`bareRow`); its bubble
+  // keeps the room a person's row keeps on the other side (`bubblesRow`'s 44 less this row's 16).
   bareRow: { paddingLeft: 16, paddingRight: 16 },
-  bare: { alignSelf: "stretch", paddingHorizontal: 2, paddingTop: 2 },
+  agentBubble: { marginRight: 28 },
 });

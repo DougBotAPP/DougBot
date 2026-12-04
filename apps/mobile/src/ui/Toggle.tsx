@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
@@ -51,37 +52,35 @@ export function ToggleSwitch({ value }: { value: boolean }) {
   useEffect(() => {
     k.value = reducedMotion ? withTiming(value ? 1 : 0, { duration: 0 }) : withSpring(value ? 1 : 0, motion.pop);
   }, [value, reducedMotion, motion.pop, k]);
-  // The redesign's switch (docs/adr/doug-0057-redesign-vidro-celular.md): round, lime when on, a silver knob; its edges are
-  // borders, never shadows, as it sits in lists.
+  // The redesign's switch (docs/adr/doug-0057-redesign-vidro-celular.md): recessed well when off, tactile lime when on,
+  // pure white knob with directional top specular rim and zero box shadows.
   const off = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
   const on = "#A6F516";
+  const trackRim = value ? glassLook(scheme, "green").rim : glassLook(scheme, "well").rim;
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: 16 * k.value }] }));
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(k.value, [0, 1], [off, on]) }));
   return (
-    <Animated.View
-      style={[
-        switchStyles.track,
-        { borderColor: scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.08)" },
-        track,
-      ]}
-    >
+    <Animated.View style={[switchStyles.track, trackRim, track]}>
       <Animated.View style={[switchStyles.knob, knob]} />
     </Animated.View>
   );
 }
 
 const switchStyles = StyleSheet.create({
-  track: { width: 40, height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  track: { width: 40, height: 24, borderRadius: 12, borderWidth: 1 },
   knob: {
     position: "absolute",
-    top: 2.5,
-    left: 2.5,
+    top: 2,
+    left: 2,
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "#F4F6F8",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(0, 0, 0, 0.18)",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(0, 0, 0, 0.14)",
+    borderBottomColor: "rgba(0, 0, 0, 0.22)",
   },
 });
 

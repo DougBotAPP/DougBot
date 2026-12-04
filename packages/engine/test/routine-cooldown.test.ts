@@ -232,7 +232,15 @@ describe("event cooldown", () => {
     f = await setup();
     const [trigger] = await f.db
       .insert(schema.messages)
-      .values({ orgId: f.org.id, channelId: f.general.id, authorType: "person", authorUserId: f.owner.id, body: "oi" })
+      .values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "oi",
+        // typed in DougBot's own app: only such a request may set a routine (ADR 0250)
+        origin: "app",
+      })
       .returning();
     const [run] = await f.db
       .insert(schema.agentRuns)

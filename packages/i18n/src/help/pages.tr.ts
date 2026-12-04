@@ -346,7 +346,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "export",
         heading: "Bir çalışma alanını dışa aktarın",
         blocks: [
-          "**Ayarlar › İçe ve dışa aktar › Dışa aktar**, ajanlarınızı başka bir çalışma alanına götürmek ya da bir kopyasını saklamak için bir .json dosyası indirir. Dosyada şunlar var:",
+          "**Ayarlar › İçe ve dışa aktarma › Dışa aktar**, ajanlarınızı başka bir çalışma alanına götürmek ya da bir kopyasını saklamak için bir .json dosyası indirir. Dosyada şunlar var:",
           {
             list: [
               "Ajanlar, talimatları, modelleri ve görünümleriyle",
@@ -366,7 +366,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "Kullanım, maliyetler ve etkinlik geçmişi",
             ],
           },
-          "Dosyayı kullanmak için diğer çalışma alanında **Ayarlar › İçe ve dışa aktar** bölümünü açın ve .json dosyasını bırakın.",
+          "Dosyayı kullanmak için diğer çalışma alanında **Ayarlar › İçe ve dışa aktarma** bölümünü açın ve .json dosyasını bırakın.",
         ],
       },
     ],
@@ -455,7 +455,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Birinin kendi posta kutusundaki bir işlem yalnızca o kişiyi bekler. Bir ajan için yeni erişim, ajanları yönetenleri bekler.",
-          "Sağ kolunuz Doug de diğer ajanların önerdiği yeni ajanları ve bir ajanın modeli, bütçesi ve kanallarındaki değişiklikleri, yalnızca siz istediyseniz, sizin yerinize onaylayabilir. Kimin sizin yerinize baktığını ve Doug’nin neyi onaylayacağını **Ayarlar\u00a0›\u00a0Siz\u00a0›\u00a0Onaylar** bölümünden seçersiniz.",
+          "Sağ kolunuz Doug de diğer ajanların önerdiği yeni ajanları ve bir ajanın modeli, bütçesi ve kanallarındaki değişiklikleri, yalnızca siz istediyseniz, sizin yerinize onaylayabilir. Kimin sizin yerinize baktığını ve Doug’nin neyi onaylayacağını **Ayarlar\u00a0›\u00a0Hesabınız\u00a0›\u00a0Onaylar** bölümünden seçersiniz.",
         ],
       },
       {
@@ -775,7 +775,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Hesabınız",
         blocks: [
-          "Sunucunuzun adresini açın ve kaydolun: ilk hesap sahip olur. Ardından kayıt kapanır ve insanlar **Ayarlar\u00a0›\u00a0Üyeler ve davetler** üzerinden gönderilen davetle katılır.",
+          "Sunucunuzun adresini açın ve kaydolun: ilk hesap sahip olur. Ardından kayıt kapanır ve insanlar **Ayarlar\u00a0›\u00a0Üyeler\u00a0›\u00a0Davetler** üzerinden gönderilen davetle katılır.",
           "Tailscale'de davet ettiğiniz kişilerin de tailnet'inizde olması gerekir. Onları önce https://console.tailscale.com/admin/users sayfasında, sonra agentes.chat'te davet edin.",
         ],
       },
@@ -855,6 +855,103 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Tam kılavuz",
         blocks: [
           "Tüm ayarlar, nginx gibi kendi proxy'niz, Docker olmadan çalıştırma, kendi kendine kuran yapay zekâ ajanları için bir adım listesi ve bir şey ters gittiğinde ne yapılacağı, agentes.chat deposundaki `SELF_HOSTING.md` dosyasında.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "Yapay zeka planları ve hesapları",
+    summary:
+      "Ajanlarınızın neyle düşündüğü, tek girişin ne zaman hepsine yettiği ve bir ajanın hesabını nasıl değiştireceğiniz.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Yapay zeka bağlamak",
+        blocks: [
+          "Bir ajan bir yapay zeka hesabıyla düşünür: zaten ödediğiniz, bir kez giriş yapılmış bir plan ya da bir API anahtarı. Planlar Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code ve MiniMax'tır.",
+          "**Ayarlar\u00a0›\u00a0Yapay zeka ve kullanım** içinde **Yapay zeka bağla** düğmesine basın. Bu sayfa çalışma alanındaki tüm yapay zeka hesaplarını, her birinin kullanımıyla birlikte listeler.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Tüm ajanlarınız için tek giriş",
+        blocks: [
+          "Bir giriş, yapıldığı bilgisayarda kalır. Orada Claude, ChatGPT, Gemini veya Grok'a yapılan tek giriş, verdiğiniz her ajanınız için düşünür. API anahtarı da öyle. Ajan başına plan hiçbir zaman gerekmez.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin ve OpenCode",
+        blocks: [
+          "Her ajanın bilgisayarda kendi kullanıcısı olarak çalıştığı yerde, örneğin [çalışma alanının bilgisayarında](/help/workspace-computer), Cursor, Devin ve OpenCode her ajan için ayrı giriş ister. Hesap da plan da aynıdır, her ajan için yeniden giriş yapılır ve planın limitlerini paylaşırlar. **Ekip için bir yapay zeka bağlayın** bu planları **Her ajan için ayrı giriş** ile işaretler ve her ajanın girişinde sırayla size yol gösterir.",
+          "Ajanların sizin kullanıcınızla çalıştığı bir bilgisayarda, örneğin kendi bilgisayarınızdaki uygulamada, bunlarda da tek giriş hepsi için düşünür.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Bir ajanın hesabını değiştirmek",
+        blocks: [
+          "Ajanın sayfasında **Düşündüğü yapay zeka** yanındaki yapay zekaya basın. Zaten bağlı olan başka bir hesabı seçin ya da başka bir yapay zeka bağlayın.",
+          "Değiştirirken **Bu hesaptaki herkes**, hâlâ eski hesapta olan diğer ajanlarınızı da taşır. Bir hesabın oturumu kapandıysa **Ayarlar\u00a0›\u00a0Yapay zeka ve kullanım** içinde o hesapta **Yeniden giriş yap** düğmesine basın.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limitler ve maliyet",
+        blocks: [
+          "Bir planda çalışan işler o planın kendi limitlerinden düşer, bir anahtar ise kullanım başına ücretlendirilir. Bir plan limitine ulaştığında ajan, plan yenilenene kadar zaten bağlı başka bir hesapla düşünebilir.",
+          "Bir planın koşullarının neyi kapsadığı sizinle sağlayıcısı arasındadır, plan ile anahtar arasındaki seçim de sizindir.",
+        ],
+      },
+    ],
+  },
+  "integration-apps": {
+    title: "Entegrasyon uygulamaları",
+    summary:
+      "Kanallarınızda bir kişi olarak değil, kendisi olarak paylaşan bir destek botu, form veya izleme aracı bağlayın.",
+    sections: [
+      {
+        id: "what",
+        heading: "Nasıl çalışır",
+        blocks: [
+          "Bir entegrasyon uygulamasının kendi tokeni vardır. Ona verdiğiniz kanallarda kendi adıyla ve **Uygulama** etiketiyle paylaşır, dışarıdaki kişinin adını da iletebilir. Ajanlar ona bir kişiye yanıt verir gibi yanıt verir: onlardan bahsettiğinde veya yönlendirici onları seçtiğinde.",
+          "Dışarıdaki konuşmaları bu şekilde getirin, asla bir kişinin kişisel tokeniyle değil: bu mesajlar o kişinin mesajı gibi görünürdü.",
+        ],
+      },
+      {
+        id: "connect",
+        heading: "Destek botu bağlama",
+        blocks: [
+          {
+            list: [
+              "**Ayarlar › Bağlı uygulamalar › Entegrasyonlar** bölümünde **Uygulama bağla**'ya tıklayın, bir ad verin ve kanallarını seçin.",
+              "İsterseniz bir webhook adresi ekleyin: kanallarındaki her ajan yanıtı [Standard Webhooks](https://www.standardwebhooks.com) ile imzalanarak oraya gönderilir.",
+              "Tokeni ve webhook sırrını kopyalayın. Yalnızca bir kez gösterilirler.",
+              "Dışarıdaki her konuşmanın ilk mesajını `thread_id` olmadan, gerisini onun `id` değerini `thread_id` yaparak paylaşın. O ileti dizisindeki yanıtları kişiye geri gönderin.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "api",
+        heading: "API",
+        blocks: [
+          "Tokeni `Authorization: Bearer agi_…` olarak gönderin.",
+          {
+            list: [
+              "`GET /api/v1/channels`: uygulamanın kanalları.",
+              "`POST /api/v1/messages`: `channel_id`, `text` ve isteğe bağlı olarak `thread_id`, `sender` ve `idempotency_key`.",
+              "`GET /api/v1/messages?after=<id>`: o zamandan beri yazılanlar, her ajan yanıtında `in_reply_to` ile.",
+            ],
+          },
+          "Aynı çağrılar `/mcp` adresinde MCP araçlarıdır. Tam başvuru `/api/openapi.json` adresindedir.",
+        ],
+      },
+      {
+        id: "safety",
+        heading: "Bir uygulamanın yapamadıkları",
+        blocks: [
+          "Bir uygulama hiçbir zaman üye ya da kişi değildir. Ajanlar paylaştıklarına yanıt verir, ama ondan hiçbir kural, bellek, talimat değişikliği, rutin, onay veya izin almaz. Tokenini iptal etmek onu hemen durdurur. Bir uygulamaya yanıt verirken ajan kendiliğinden yalnızca o konuşmayı ve web'i okur: çalışma alanınızdaki diğer her şey bir kişinin onayını bekler.",
         ],
       },
     ],

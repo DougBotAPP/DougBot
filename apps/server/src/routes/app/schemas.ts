@@ -19,6 +19,38 @@ import {
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@dougbot/providers";
 import { z } from "@hono/zod-openapi";
 
+/** Provenance and 3-way sync status for an agent or skill installed from the Marketplace (ADR doug-0114). */
+export const MarketplaceOrigin = z
+  .object({
+    itemKey: z.string(),
+    listingId: z.string().nullable(),
+    source: z.enum(["builtin", "listing"]),
+    sourceName: z.string(),
+    authorName: z.string(),
+    visibility: z.enum(["curated", "org", "public"]),
+    installedVersion: z.number().int(),
+    latestVersion: z.number().int().nullable(),
+    status: z.enum(["up_to_date", "update_available", "source_removed"]),
+    customizedParts: z.array(z.string()),
+    pendingUpdateParts: z.array(z.string()),
+    conflictingParts: z.array(z.string()),
+    autoUpdate: z.boolean(),
+    installedAt: z.string(),
+    syncedAt: z.string().nullable(),
+    lastSync: z
+      .object({
+        at: z.string(),
+        fromVersion: z.number().int(),
+        toVersion: z.number().int(),
+        updatedParts: z.array(z.string()),
+        keptCustomParts: z.array(z.string()),
+        addedSkills: z.array(z.string()).optional(),
+        preservedDisabledSkills: z.array(z.string()).optional(),
+      })
+      .nullable(),
+  })
+  .openapi("MarketplaceOrigin");
+
 /** Who a task or a wiki page is for (ADR 0151): "only me" is a list of one. Administrators always see it. */
 export const AudienceChoice = z
   .discriminatedUnion("mode", [
@@ -703,6 +735,9 @@ export const Agent = z
       })
       .optional()
       .openapi({ description: "Who thinks for it (ADR 0032), to show next to its name." }),
+    marketplace: MarketplaceOrigin.nullable().optional().openapi({
+      description: "Marketplace origin and safe 3-way sync status (null when authored locally or hidden).",
+    }),
   })
   .openapi("Agent");
 
@@ -784,7 +819,7 @@ export const Channel = z
     lastMessage: z
       .object({
         id: z.uuid(),
-        authorType: z.enum(["person", "agent"]),
+        authorType: z.enum(["person", "agent", "app"]),
         authorId: z.string().nullable(),
         authorName: z.string().nullable().openapi({ description: "Null when the author was deleted." }),
         preview: z.string().openapi({ description: "Plain text, at most 140 characters." }),
@@ -910,7 +945,7 @@ const MessageBase = z.object({
   id: z.uuid(),
   channelId: z.uuid(),
   threadId: z.uuid().nullable(),
-  author: z.object({ type: z.enum(["person", "agent"]), id: z.string().nullable() }),
+  author: z.object({ type: z.enum(["person", "agent", "app"]), id: z.string().nullable() }),
   body: z.string(),
   mentionedAgentIds: z.array(z.uuid()),
   mentionedUserIds: z.array(z.string()).openapi({ description: "People mentioned by handle who are in the channel." }),
@@ -993,7 +1028,7 @@ const MessageBase = z.object({
     .openapi({ description: "People's messages: agents that saw it, picked it up, and how their runs ended." }),
   meta: z.record(z.string(), z.unknown()).openapi({
     description:
-      'Attachments, e.g. `{ approvalId }` on an approval card (see /approvals). `media` (ADR 0091): a GIF `{ kind: "gif", provider, id, title, width, height }` (load it with `GET …/gifs/{id}/media`) or a sticker `{ kind: "sticker", agentId, mood }`, and the body may be empty then. `mediaAfter`: on the sticker or GIF an agent added after its own reply, that reply\'s id.',
+      'Attachments, e.g. `{ approvalId }` on an approval card (see /approvals). `media` (ADR 0091): a GIF `{ kind: "gif", provider, id, title, width, height }` (load it with `GET …/gifs/{id}/media`) or a sticker `{ kind: "sticker", agentId, mood }`, and the body may be empty then. `mediaAfter`: on the sticker or GIF an agent added after its own reply, that reply\'s id. `hiddenInstructions` (ADR 0117, addendum): on an agent\'s message, the sites (hosts only, at most 5) whose pages its run read that hid instructions for AI agents, which were ignored.',
   }),
   usage: MessageUsage.optional(),
   reactions: z
@@ -1224,6 +1259,10 @@ export const MachineAccount = z
     useOrder: z.number().int().nullable().openapi({
       description:
         "Its place in its owner's order of use (1 first; ADR 0041 §6, one order with the stand-ins of ADR doug-0003, addendum 2026-11-20): from 90% of a window an agent's account gives way to the first placed one with room, of any brain; at a plan's limit a run goes on with the next account of its CLI that serves its agent, its owner's placed ones first. Null: no place.",
+    }),
+    standInEffort: BrainEffort.nullable().openapi({
+      description:
+        "How hard it thinks while it stands in for another account, only for its owner (ADR doug-0003, addendum 2026-12-03). Null: automatic.",
     }),
     movable: z.boolean().openapi({
       description:

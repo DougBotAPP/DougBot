@@ -5,7 +5,9 @@
  * disk are allowed without asking. Full Disk Access has no prompt: people turn the app on in System Settings. Local
  * Network has no state at all, only whether the app asked. An ad-hoc signed app loses every grant when it updates.
  */
+import type { OsPermission, PermissionNeed } from "@dougbot/adapters/machine-protocol";
 import type { Host } from "../host/types";
+import type { Home } from "./store";
 
 export const MAC_PERMISSIONS = ["screen", "disk", "accessibility", "automation", "network"] as const;
 export type MacPermission = (typeof MAC_PERMISSIONS)[number];
@@ -65,9 +67,76 @@ export const viaSettings = (p: MacPermission, grant: Grant) =>
  * kept in the app's data folder (`prepare.ts`) so the app reopens it: the pairing window's Prepare step for `org`, or
  * Preferences. `resumed`: the app reopened it at launch.
  */
-export type SetupState = ({ step: "prepare"; org: string; server: string } | { step: "prefs" }) & {
+export type SetupState = (
+  | { step: "prepare"; org: string; server: string }
+  | { step: "prefs" }
+  | { step: "permission"; permission: OsPermission; agent?: string }
+) & {
   resumed?: boolean;
 };
 
+/** What macOS applies only once the app opens again, which it offers to do ("Quit & Reopen"). */
+export const reopensApp = (p: OsPermission) => p === "screen" || p === "disk";
+
+/** One step of "How to allow", by its key under `desktop.permissionAsk.steps`, with the pane's key to name. */
+export interface AllowStep {
+  step: "settings" | "prefs" | "turnOn" | "turnOnAdd" | "automation" | "reopen" | "back";
+  pane?: string;
+}
+
+/**
+ * The three steps in System Settings for `p` on this macOS (`system`, "15.5"): where (System Preferences before macOS
+ * 13; Screen Recording is Screen & System Audio Recording from 15), what to turn on (+ for the panes that list only
+ * apps added by hand), and what comes after (Quit & Reopen, or back here). Unread, the latest macOS's.
+ */
+export function allowSteps(p: OsPermission, system?: string | null): AllowStep[] {
+  const major = Number.parseInt(system ?? "", 10);
+  const before13 = major > 0 && major < 13;
+  const pane = p === "screen" && !(major < 15) ? "screen15" : p;
+  const turn: AllowStep["step"] =
+    p === "automation"
+      ? "automation"
+      : p === "screen" || p === "disk" || p === "accessibility" || p === "app_management"
+        ? "turnOnAdd"
+        : "turnOn";
+  return [{ step: before13 ? "prefs" : "settings", pane }, { step: turn }, { step: reopensApp(p) ? "reopen" : "back" }];
+}
+
 /** The site's This computer paired it: the welcome window takes this once and shows the Prepare step. */
 export const PREPARE_PREF = "prepare";
+
+/**
+ * An OS permission a runner of this app waits on (an agent's command macOS refused): the dialog asks the person, and
+ * the web, the phone and the agent see "waiting for permission" until it ends here (`permission.clear`).
+ */
+export interface PermissionAsk {
+  homeId: string;
+  need: PermissionNeed;
+  /** The asking agent's name, when the runner knows it. */
+  agent?: string;
+}
+
+/** Every wait of every paired home, in the homes' order. */
+export const permissionAsks = (homes: readonly Home[]): PermissionAsk[] =>
+  homes.flatMap((h) =>
+    (h.status?.permissions ?? []).map((need) => {
+      const agent = need.agentId ? h.status?.agents.find((a) => a.id === need.agentId)?.name : undefined;
+      return { homeId: h.homeId, need, ...(agent ? { agent } : {}) };
+    }),
+  );
+
+export const askKey = (a: PermissionAsk) => `${a.homeId}:${a.need.permission}`;
+
+/**
+ * Whether the permission is on, where macOS says so without asking (Screen Recording, Full Disk Access, Accessibility);
+ * null where only the person knows (App Management, Automation and the rest have no read the app may make).
+ */
+export async function permissionOn(host: Host, p: OsPermission): Promise<boolean | null> {
+  if (p === "screen") return host.screenAccess();
+  if (p === "disk") return host.diskAccess();
+  if (p === "accessibility") return host.accessibilityAccess();
+  return null;
+}
+
+/** The welcome window shows the permission dialog (set by the tray's window when a new wait comes). */
+export const PERMISSION_ASK_PREF = "permissionAsk";

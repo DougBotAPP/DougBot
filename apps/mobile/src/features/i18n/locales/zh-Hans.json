@@ -3,6 +3,117 @@
     "failed": "操作失败，请重试。",
     "send": "发送"
   },
+  "carplay": {
+    "state": {
+      "connecting": "正在呼叫",
+      "listening": "正在听",
+      "thinking": "正在处理",
+      "speaking": "正在说话",
+      "muted": "麦克风已关闭"
+    },
+    "notice": {
+      "signedOut": "DougBot 未登录",
+      "noMic": "DougBot 没有麦克风权限",
+      "voiceOff": "此工作区无法使用语音",
+      "noCredits": "语音额度已用完",
+      "offline": "现在没有网络连接",
+      "noAgent": "这里没有可以对话的智能体",
+      "busy": "手机上已有通话",
+      "failed": "没有成功",
+      "paused": "已暂停",
+      "ended": "可以说话了"
+    },
+    "current": "已选择",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "end": "结束",
+    "agents": "智能体",
+    "talk": "说话"
+  },
+  "shortcuts": {
+    "title": "快捷方式",
+    "on": "在应用外与智能体对话",
+    "agent": "智能体",
+    "agentDefault": "得力助手",
+    "agentDefaultSub": "负责当前工作区的智能体",
+    "yourAgent": "你的智能体",
+    "modeTitle": "按下时",
+    "modeVoice": "语音对话",
+    "modeVoiceSub": "打开对话，智能体立即开始聆听。",
+    "modeDictate": "口述消息",
+    "modeDictateSub": "打开对话并立即录音。说完后由你发送。",
+    "test": "立即测试",
+    "open": "打开快捷方式",
+    "write": "改为打字",
+    "startTalk": "开始说话",
+    "startDictate": "口述消息",
+    "turnOnVoice": "开启语音",
+    "starting": "正在呼叫{{name}}",
+    "signInTitle": "登录后即可与智能体对话",
+    "signInBody": "登录后对话立即开始。",
+    "bar": {
+      "connecting": "正在呼叫",
+      "speaking": "正在说话",
+      "listening": "正在聆听",
+      "muted": "麦克风已关闭",
+      "failed": "未能接通",
+      "stop": "停止说话"
+    },
+    "ios": {
+      "title": "在这台 iPhone 上",
+      "action": "操作按钮",
+      "actionSteps": "在 iPhone 的设置中打开操作按钮，选择快捷指令，然后选与智能体对话或向智能体口述。",
+      "lock": "锁定屏幕按钮",
+      "lockSteps": "按住锁定屏幕，轻点自定，移除底部的一个按钮，轻点 + 并选择快捷指令。需要 iOS 18 或更高版本。",
+      "siri": "使用 Siri",
+      "siriSteps": "说：在DougBot中与我的智能体对话。",
+      "backTap": "iPhone 背面",
+      "backTapSteps": "在 iPhone 的设置中打开辅助功能、触控、轻点背面，然后选择快捷指令。",
+      "openApp": "打开快捷指令应用",
+      "locked": "iPhone 锁定时会先要求面容 ID 或密码，然后对话自动开始。"
+    },
+    "stop": {
+      "confirm": {
+        "title": "要与{{name}}对话吗？",
+        "body": "一个链接打开了此页面。在你轻点按钮之前，麦克风保持关闭。"
+      },
+      "off": {
+        "title": "快捷方式已关闭",
+        "body": "开启后即可在应用外与智能体对话。"
+      },
+      "gone": {
+        "title": "这部手机上没有此工作区",
+        "body": "在快捷方式中选择其他智能体，或登录那个账户。"
+      },
+      "agentGone": {
+        "title": "此智能体已不存在",
+        "body": "在快捷方式中选择其他智能体。"
+      },
+      "agentLocked": {
+        "title": "你不能与{{name}}对话",
+        "body": "在快捷方式中选择其他智能体。"
+      },
+      "voiceOff": {
+        "title": "此工作区已关闭语音通话",
+        "body": "你可以向{{name}}口述或打字。工作区的管理者可以开启语音。"
+      },
+      "dictateOff": {
+        "title": "此工作区已关闭语音消息",
+        "body": "你仍可以给{{name}}打字。"
+      },
+      "micBlocked": {
+        "title": "麦克风被阻止",
+        "body": "请在手机设置中允许麦克风。返回后对话即开始。"
+      },
+      "offline": {
+        "title": "服务器没有响应",
+        "body": "请检查网络连接后重试。"
+      },
+      "failed": {
+        "title": "对话未能开始"
+      }
+    }
+  },
   "categories": {
     "title": "分类",
     "where": "#{{channel}} 显示的位置",
@@ -90,6 +201,15 @@
     "more": "查看全部 {{count}} 行",
     "gone": "此代码已不再打开。"
   },
+  "table": {
+    "label_other": "表格 · {{count}} 行",
+    "title": "表格",
+    "rows_other": "{{count}} 行",
+    "copy": "复制表格",
+    "copied": "已复制表格",
+    "more": "查看全部 {{count}} 行",
+    "gone": "此表格已不再打开。"
+  },
   "time": {
     "today": "今天",
     "yesterday": "昨天",
@@ -135,7 +255,6 @@
   "approval": {
     "asksIn": "请求你审批 · #{{channel}}",
     "asksYou": "请求你审批",
-    "expiresIn_other": "{{count}} 分钟后过期",
     "refuse": "拒绝",
     "approve": "批准",
     "hold": "长按以批准",
@@ -154,6 +273,13 @@
       "why": "原因",
       "service": "服务",
       "nextTime": "下次"
+    },
+    "fromMailbox": "来自 {{from}}",
+    "details": {
+      "does": "{{name}} 将要做什么",
+      "exact": "仅此一次，使用这些值。确切调用：`{{call}}`",
+      "from": "来源",
+      "asked": "请求时间"
     },
     "whyPlaceholderF": "为什么？可选，但 {{name}} 会从中学习",
     "whyPlaceholderM": "为什么？可选，但 {{name}} 会从中学习",
@@ -205,6 +331,13 @@
       "agents": "智能体",
       "channels": "群组",
       "people": "成员"
+    },
+    "ok": "正常",
+    "paused": {
+      "limit": "已暂停 · AI 额度",
+      "provider": "已暂停 · AI 不可用",
+      "budget": "已暂停 · 本月预算",
+      "computer": "已暂停 · {{computer}} 已关机"
     },
     "seeAll": {
       "agents": "查看所有智能体",
@@ -1548,6 +1681,11 @@
       "subtitle": "它会以聊天的形式出现在这里。",
       "create": "创建我的第一个智能体",
       "examples": "或从下面这些开始"
+    },
+    "rowWaitLine": {
+      "approval": "等你处理",
+      "question": "等你回答",
+      "mission": "等你审阅"
     }
   },
   "activityNow": {
@@ -1733,7 +1871,6 @@
       "forgotten": "已忘记"
     },
     "thinks": "使用的模型",
-    "asksApproval": "请求你审批",
     "uses": {
       "title": "他可以使用的内容",
       "title_female": "她可以使用的内容",
@@ -3599,6 +3736,30 @@
       "editHint": "编辑这一部分",
       "notHere": "这一部分需要在电脑上编辑"
     }
+  },
+  "talkAndroid": {
+    "title": "这部手机的按键",
+    "longPress": "应用图标",
+    "longPressSteps": "长按 DougBot 图标，选择“对话”或“听写”。拖出来即可放在主屏幕上。",
+    "tile": "快捷设置",
+    "tileAdd": "轻点即可把“对话”磁贴加到顶部下拉面板。",
+    "tileThere": "“对话”磁贴已在面板中。",
+    "tileSteps": "从顶部下滑两次，轻点铅笔，把“与智能体对话”拖进来。",
+    "widget": "主屏幕小组件",
+    "widgetAdd": "轻点即可把“对话”和“听写”加到主屏幕。",
+    "widgetSteps": "长按主屏幕空白处，轻点“小组件”，选择 DougBot。",
+    "keys": "手机按键",
+    "icon": "应用列表里的“对话”图标",
+    "iconSub": "用于能打开应用的按键和手势。由于任何应用都能打开它，它会打开对话页面并等你轻点一下。",
+    "iconSamsung": "用于侧键：在这里打开，然后依次进入设置、高级功能、侧键、按两次、打开应用，选择“DougBot 对话”。由于任何应用都能打开它，它会等你轻点一下。",
+    "routines": "模式与日常程序",
+    "routinesSteps": "新建一个日常程序，选择打开应用或执行应用操作，再选 DougBot 和“对话”。这种方式会自动开始。",
+    "gesture": "轻敲手机背面",
+    "gestureSteps": "在 Pixel 上：设置、系统、手势、快速点按、打开应用。如果 DougBot 的选项里有“对话”，就选它。",
+    "assistant": "用作手机助理",
+    "assistantSub": "可以选 DougBot 代替手机助理，原来的助理将不再响应它的按键。也会响应耳机的语音键。会等你轻点一下。",
+    "choose": "选择助理",
+    "locked": "手机锁定时，需要先解锁。锁屏上不会显示任何对话。"
   },
   "vidro": {
     "place": {

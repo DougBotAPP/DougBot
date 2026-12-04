@@ -106,6 +106,8 @@ export const agentRuns = pgTable(
     channelId: uuid().notNull(),
     /** Thread the agent answers in (the trigger's thread, or the trigger itself when it is top-level). */
     threadRootId: uuid().notNull(),
+    /** This run answers in the thread under its `threadRootId` (turn thread under its first line, ADR 0261, or channel setting). */
+    replyInThread: boolean().notNull().default(false),
     triggerMessageId: uuid().notNull(),
     trigger: agentRunTriggerEnum().notNull(),
     /** Hop of the reply this run will post (trigger hop + 1). */

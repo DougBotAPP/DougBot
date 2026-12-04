@@ -149,6 +149,9 @@ const Notification = z
         description:
           "A reminder of what the person left unread in the waiting inbox: how many things still wait, this one included.",
       }),
+      percent: z.number().optional(),
+      limitUsd: z.number().optional(),
+      limitTokens: z.number().optional().openapi({ description: "`usage_cap`: the token limit reached." }),
     }),
     readAt: z.string().nullable(),
     doneAt: z.string().nullable(),

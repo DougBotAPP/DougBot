@@ -15,7 +15,7 @@ import type { WaitingItem, WaitingKind } from "./waiting";
 
 /** What an agent's DM row says instead of its last message: it waits on you, or what it is doing. */
 export type AgentRowState =
-  | { kind: "waiting"; wait: WaitingKind; title: string }
+  | { kind: "waiting"; wait: WaitingKind; title: string; href?: WaitingItem["href"] }
   | { kind: "working"; work: WorkItem }
   | { kind: "computer"; computer: string }
   | null;
@@ -28,12 +28,12 @@ export function agentRowState(
   agentId: string,
   channelId: string,
   work: readonly WorkItem[],
-  waiting: readonly Pick<WaitingItem, "agentId" | "kind" | "title">[],
+  waiting: readonly (Pick<WaitingItem, "agentId" | "kind" | "title"> & Partial<Pick<WaitingItem, "href">>)[],
   /** Agents waiting for an offline computer (`waitingComputerByAgent`): "Esperando o MacBook Air", never working. */
   offline: ReadonlyMap<string, { name: string }> = new Map(),
 ): AgentRowState {
   const wait = waiting.find((w) => w.agentId === agentId);
-  if (wait) return { kind: "waiting", wait: wait.kind, title: wait.title };
+  if (wait) return { kind: "waiting", wait: wait.kind, title: wait.title, ...(wait.href ? { href: wait.href } : {}) };
   const computer = offline.get(agentId);
   if (computer) return { kind: "computer", computer: computer.name };
   const mine = work.filter((w) => w.agentId === agentId);

@@ -15,7 +15,7 @@ import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
 import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
-import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtures";
+import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, SESSION, VENTO } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
@@ -65,6 +65,27 @@ const PORTAL_ROUTE = /^\/api\/app\/organizations\/[^/]+\/portal(?:\/|$)/;
 const signedOut = process.env.HARNESS_SIGNED_OUT === "1";
 const me = () =>
   portalElsewhere ? { ...ME, organizations: ME.organizations.map((o) => ({ ...o, portal: false })) } : ME;
+
+/**
+ * The person's sidebar view (pins and their own categories, `SidebarView`), kept in memory so a category made on a
+ * screen is there when the screen reads it back (`GET`/`PUT …/me/sidebar/view`). `HARNESS_FOLDERS=1` starts it with
+ * two categories of the sample workspace (the clients' groups, and two of the team's agents). Unset and never saved:
+ * the empty view of the defaults.
+ */
+const SIDEBAR_VIEW = /^\/api\/app\/organizations\/[^/]+\/me\/sidebar\/view$/;
+let sidebarView: Record<string, unknown> | null =
+  process.env.HARNESS_FOLDERS === "1"
+    ? {
+        agentSort: "recent",
+        showAllAgents: false,
+        pins: null,
+        hiddenAgents: [],
+        folders: [
+          { id: "f-clientes", name: "Clientes", items: [`c:${AURORA}`, `c:${VENTO}`, `c:${IPE}`] },
+          { id: "f-criacao", name: "Criação", items: ["a:a-sony", "a:a-rosa"] },
+        ],
+      }
+    : null;
 
 const seen = new Set<string>();
 const log = (line: string) => {
@@ -149,6 +170,14 @@ Bun.serve({
     if (path === "/api/health") return json(req, { ok: true });
     // A write's JSON body, for the fixtures that answer from it (a new session, a call's number).
     const sent = req.method === "GET" ? null : await req.json().catch(() => null);
+    if (SIDEBAR_VIEW.test(path)) {
+      if (req.method === "PUT" && sent && typeof sent === "object" && "view" in sent)
+        sidebarView = (sent as { view: Record<string, unknown> }).view;
+      if (sidebarView) {
+        log(`kept    ${req.method} ${path}`);
+        return json(req, { view: sidebarView });
+      }
+    }
     for (const f of FIXTURES) {
       if (f.method !== req.method) continue;
       const m = path.match(f.pattern);

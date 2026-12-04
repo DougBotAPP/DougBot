@@ -117,6 +117,24 @@ export class PersonLimitError extends Error {
   }
 }
 
+/** A daily or monthly workspace or agent usage cap (USD or tokens) was reached. */
+export class UsageCapExceededError extends Error {
+  constructor(
+    public readonly capId: string,
+    public readonly scope: "workspace" | "agent",
+    public readonly agentId: string | null,
+    public readonly period: "day" | "month",
+    public readonly unit: "usd" | "tokens",
+    public readonly used: number,
+    public readonly limit: number,
+    public readonly resetsAt: string,
+    message?: string,
+  ) {
+    super(message ?? `Usage cap reached; resets ${resetsAt}`);
+    this.name = "UsageCapExceededError";
+  }
+}
+
 /** No usable provider credential (none configured, revoked, or no platform key in this edition). */
 export class MissingCredentialError extends Error {
   /** A job that hits it fails at once: retrying can't add a key (the outbox reads this flag). */
@@ -176,6 +194,7 @@ const DOMAIN_ERRORS = new Set([
   "MisconfiguredError",
   "BudgetExceededError",
   "PersonLimitError",
+  "UsageCapExceededError",
   "MissingCredentialError",
   "ToolOffError",
 ]);

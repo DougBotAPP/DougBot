@@ -73,28 +73,27 @@ async function openDm(prefs?: ChatPrefs) {
 }
 
 describe("the defaults", () => {
-  test("a channel opens in bubbles (Doug), mine on the right; Tudo à esquerda lists everyone with face, name and time", async () => {
+  test("a channel is in bubbles, mine on the right, whatever layout was stored before (ADR doug-0046, 2026-12-04)", async () => {
     await openChannel();
     expect(row("w1").dataset.look).toBe("bubbles");
     expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
     cleanup();
+    // "Tudo à esquerda" saved by an older app: read by nobody, every row still in its bubble.
     await openChannel({ channelStyle: "left" });
-    const mine = row("w1");
-    expect(mine.dataset.look).toBe("left");
-    expect(mine.classList.contains("ac-msg--own")).toBe(false);
-    expect(mine.querySelector(".ac-msg__avatar")).not.toBeNull();
-    expect(mine.querySelector(".ac-msg__head .ac-msg__author")?.textContent).toContain("Walter");
-    expect(mine.querySelector(".ac-msg__own-foot")).toBeNull();
+    expect(row("w1").dataset.look).toBe("bubbles");
+    expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
+    expect(row("a1").dataset.look).toBe("bubbles");
+    expect(row("a1").querySelector(".ac-msg__text")).not.toBeNull();
   });
 
-  test("in a personal workspace a channel opens in bubbles too, mine on the right; a choice still wins", async () => {
+  test("in a personal workspace a channel is in bubbles too, mine on the right", async () => {
     await openChannel(undefined, true);
     expect(row("w1").dataset.look).toBe("bubbles");
     expect(row("w1").dataset.tone).toBe("light");
     expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
     cleanup();
     await openChannel({ channelStyle: "left" }, true);
-    expect(row("w1").dataset.look).toBe("left");
+    expect(row("w1").dataset.look).toBe("bubbles");
   });
 
   test("a DM is in bubbles with the light tone: mine on the right in the agent's color, no name, the time inside", async () => {
@@ -115,57 +114,66 @@ describe("the defaults", () => {
     expect(theirs.querySelector(".ac-msg__text .ac-msg__stamp")).not.toBeNull();
   });
 
-  test("a DM with an agent shows its small face beside its words, as the mock (and in Esquerda, and a channel)", async () => {
+  test("a DM with an agent shows its small face beside its words, as the mock (and a channel)", async () => {
     // The redesign (docs/adr/doug-0055-redesign-vidro.md): the face says who, the header names it, no name over it.
     await openDm();
     expect(row("a1").querySelector(".ac-msg__avatar")).not.toBeNull();
     expect(document.querySelector(".channel__messages")?.hasAttribute("data-faces")).toBe(false);
     expect(document.querySelector(".channel__messages")?.hasAttribute("data-dm-agent")).toBe(true);
     cleanup();
-    await openDm({ dmStyle: "left" });
-    expect(row("a1").querySelector(".ac-msg__avatar")).not.toBeNull();
-    expect(document.querySelector(".channel__messages")?.hasAttribute("data-faces")).toBe(false);
-    cleanup();
-    await openChannel({ channelStyle: "bubbles" });
+    await openChannel();
     expect(row("a1").querySelector(".ac-msg__avatar")).not.toBeNull();
   });
 });
 
-describe("each style in a channel and in a DM", () => {
-  test("Confortável is the original layout in both", async () => {
-    await openChannel({ channelStyle: "comfortable" });
-    expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
-    expect(row("w1").querySelector(".ac-msg__own-foot")).not.toBeNull();
-    expect(row("a1").querySelector(".ac-msg__stamp")).toBeNull();
-    cleanup();
-    await openDm({ dmStyle: "comfortable" });
-    expect(row("w1").querySelector(".ac-msg__own-foot")).not.toBeNull();
-    expect(row("a1").querySelector(".ac-msg__head")).not.toBeNull();
+describe("bubbles for everyone (ADR doug-0046 addendum 2026-12-04)", () => {
+  test("a layout stored before (Confortável, Tudo à esquerda, Compacta) still opens in bubbles, in a channel and a DM", async () => {
+    for (const open of [
+      () => openChannel({ channelStyle: "comfortable" }),
+      () => openChannel({ channelStyle: "compact" }),
+      () => openDm({ dmStyle: "left" }),
+      () => openDm({ dmStyle: "compact" }),
+    ]) {
+      await open();
+      expect(row("w1").dataset.look).toBe("bubbles");
+      expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
+      expect(row("w1").querySelector(".ac-msg__own-foot")).toBeNull();
+      expect(row("a1").dataset.look).toBe("bubbles");
+      expect(row("a1").querySelector(":scope > .ac-msg__clock")).toBeNull();
+      cleanup();
+    }
   });
 
-  test("Tudo à esquerda in a DM has no bubble either", async () => {
-    await openDm({ dmStyle: "left" });
-    expect(row("w1").classList.contains("ac-msg--own")).toBe(false);
-    expect(row("w1").querySelector(".ac-msg__stamp")).toBeNull();
-  });
-
-  test("Bolhas in a channel: the name in the bubble with its color, mine in the strong tone when chosen", async () => {
+  test("in a channel: the name in the bubble with its color, and stored tone prefs resolve to the single look", async () => {
     await openChannel({ channelStyle: "bubbles", channelTone: "strong" });
     const ada = row("a1");
     expect(ada.querySelector(".ac-msg__text .ac-msg__bubble-head")?.textContent).toContain("Ada");
     expect(ada.dataset.names).toBeUndefined();
     expect(ada.style.getPropertyValue("--msg-name")).not.toBe("");
-    expect(row("w1").dataset.tone).toBe("strong");
+    expect(row("w1").dataset.tone).toBe("light");
   });
 
-  test("Compacta: the time ahead of every row, mine on the left", async () => {
-    for (const open of [() => openChannel({ channelStyle: "compact" }), () => openDm({ dmStyle: "compact" })]) {
-      await open();
-      expect(row("w1").dataset.look).toBe("compact");
-      expect(row("w1").classList.contains("ac-msg--own")).toBe(false);
-      expect(row("a1").querySelector(":scope > .ac-msg__clock")?.textContent).toContain(":");
-      cleanup();
+  test("the other side's words sit in a real bubble too, in the glass and the lab: never stripped to the page", () => {
+    const vidro = readFileSync(join(import.meta.dir, "../../../packages/ui/src/styles/vidro.css"), "utf8");
+    const lab = readFileSync(join(import.meta.dir, "../src/lab.css"), "utf8");
+    const theirs = (css: string, prefix: string) => {
+      const at = css.indexOf(`${prefix} .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {`);
+      expect(at).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf("}", at));
+    };
+    for (const [css, prefix, surface] of [
+      [vidro, "[data-theme]", "var(--raised)"],
+      [lab, 'html[data-shape="lab"]', "var(--lab-theirs)"],
+    ] as const) {
+      const rule = theirs(css, prefix);
+      expect(rule).toContain(`background: ${surface};`);
+      expect(rule).toContain("inset 0 0 0 1px");
+      expect(rule).not.toContain("background: none");
+      expect(rule).not.toContain("padding");
     }
+    // Mine reads apart from theirs in the lab's dark too: its own surface and a lime rim.
+    expect(lab).toContain("background: var(--lab-mine);");
+    expect(lab).toContain("inset 0 0 0 1px var(--lab-mine-rim);");
   });
 });
 
@@ -245,7 +253,7 @@ describe("The room a bubble's last line keeps for its time", () => {
 });
 
 describe("a row with no bubble in a DM", () => {
-  test("keeps its name ahead of its time, as in a channel: a time alone beside a face reads as a broken line", async () => {
+  test("a request alone is its bubble: no line over it, its time at its title's end (a DM names nobody)", async () => {
     const state = seedState();
     const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
     state.messages = [
@@ -260,9 +268,14 @@ describe("a row with no bubble in a DM", () => {
     const card = row("c1");
     expect(card.dataset.look).toBe("bubbles");
     expect(card.dataset.names).toBeUndefined();
-    const head = card.querySelector(".ac-msg__head") as HTMLElement;
-    expect(head.querySelector(".ac-msg__author")?.textContent).toContain("Ada");
-    expect(head.querySelector(".ac-msg__time")?.textContent).toContain(":");
+    // The card is the bubble and says when (ADR 0273, addendum of 2026-12-03): no line over it, where a time alone
+    // beside a face would read as a broken line, and no top line of its own to hold only a time: it ends the title's
+    // line. The row's name stays for screen readers.
+    expect(card.querySelector(".ac-msg__head")).toBeNull();
+    const request = card.querySelector(".rq.rq--alone") as HTMLElement;
+    expect(request.querySelector(".rq__head")).toBeNull();
+    expect(request.querySelector(".rq__title-row .rq__asked")?.textContent).toMatch(/\d{2}:\d{2}/);
+    expect(card.querySelector(".ac-visually-hidden .ac-msg__author")?.textContent).toContain("Ada");
   });
 });
 
@@ -312,24 +325,15 @@ describe("Sua conta › Conversa", () => {
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl", fullMessages: false });
   });
 
-  test("channels and DMs each save their own style; Clara and Forte show only with Bolhas", async () => {
+  test("one chat look only: neither layout nor bubble tone switchers are shown (ADR doug-0046, 2026-12-04)", async () => {
     const state = withChatPrefs(seedState());
     await openSettings(state);
-    const styles = () => screen().getByRole("radiogroup", { name: "Densidade da conversa" });
-    // Doug: a channel opens in Bolhas, so its tones show until another style is picked.
-    expect(within(styles()).getByRole("radio", { name: "Bolhas" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nos grupos" })).not.toBeNull();
-
-    await click(within(styles()).getByRole("radio", { name: "Compacta" }));
-    expect(state.calls).toContainEqual({ method: "orgs.setChatPrefs", args: [ORG_ID, { channelStyle: "compact" }] });
+    expect(screen().queryByRole("radiogroup", { name: "Densidade da conversa" })).toBeNull();
+    expect(screen().queryByRole("radio", { name: "Compacta" })).toBeNull();
+    expect(screen().queryByRole("radio", { name: "Tudo à esquerda" })).toBeNull();
     expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nos grupos" })).toBeNull();
-
-    await click(screen().getByRole("radio", { name: "DMs" }));
-    expect(within(styles()).getByRole("radio", { name: "Bolhas" }).getAttribute("aria-checked")).toBe("true");
-    const tones = screen().getByRole("radiogroup", { name: "Minhas mensagens nas DMs" });
-    await click(within(tones).getByRole("radio", { name: "Forte" }));
-    expect(state.calls).toContainEqual({ method: "orgs.setChatPrefs", args: [ORG_ID, { dmTone: "strong" }] });
-    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ channelStyle: "compact", dmTone: "strong" });
+    expect(screen().queryByRole("radiogroup", { name: "Minhas mensagens nas DMs" })).toBeNull();
+    expect(screen().queryByRole("radio", { name: "Forte" })).toBeNull();
   });
 
   test("where a conversation opens: the last read message until the person picks", async () => {
@@ -381,16 +385,19 @@ describe("Sua conta › Conversa", () => {
     expect(within(sizes).getByRole("radio", { name: "Maior" }).getAttribute("aria-checked")).toBe("true");
     expect(document.documentElement.dataset.textSize).toBe("xl");
     expect(preview()?.dataset.textSize).toBe("xl");
-    // The looks' small pictures stay at the default size, so a big step never crowds them.
+    // Where-it-opens' small pictures stay at the default size, so a big step never crowds them; all in bubbles.
     const pictures = [...document.querySelectorAll<HTMLElement>(".chat-look__mini:not(.chat-look__mini--real)")];
-    expect(pictures).toHaveLength(6);
+    expect(pictures).toHaveLength(2);
+    expect(new Set(pictures.map((m) => m.querySelector(".channel__messages")?.getAttribute("data-look")))).toEqual(
+      new Set(["bubbles"]),
+    );
     expect(new Set(pictures.map((m) => m.dataset.textSize))).toEqual(new Set(["md"]));
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ textSize: "xl" });
   });
 
   test("a server from before the choice shows no card", async () => {
     await openSettings(seedState());
-    expect(screen().queryByRole("radiogroup", { name: "Densidade da conversa" })).toBeNull();
+    expect(screen().queryByRole("radiogroup", { name: "Tamanho do texto" })).toBeNull();
   });
 });
 

@@ -18,6 +18,108 @@ export const featureKeysPtBR = {
     failed: "Não deu certo. Tente de novo.",
     send: "Enviar",
   },
+  /** The app in the car (docs/adr/doug-0130-carplay-voice.md): read at a glance, so short. */
+  carplay: {
+    state: {
+      connecting: "Chamando",
+      listening: "Ouvindo",
+      thinking: "Trabalhando nisso",
+      speaking: "Falando",
+      muted: "Microfone desligado",
+    },
+    notice: {
+      signedOut: "DougBot sem conta aberta",
+      noMic: "DougBot sem acesso ao microfone",
+      voiceOff: "A voz não está disponível neste workspace",
+      noCredits: "Os créditos de voz acabaram",
+      offline: "Sem conexão agora",
+      noAgent: "Nenhum agente para falar aqui",
+      busy: "Já há uma ligação no celular",
+      failed: "Não deu certo",
+      paused: "Em pausa",
+      ended: "Pronto para falar",
+    },
+    current: "Escolhido",
+    mute: "Silenciar",
+    unmute: "Ativar som",
+    end: "Encerrar",
+    agents: "Agentes",
+    talk: "Falar",
+  },
+  /** "Falar com o agente" fora do app (docs/adr/doug-0126-talk-from-the-button.md). */
+  shortcuts: {
+    title: "Atalhos",
+    on: "Falar com um agente fora do app",
+    agent: "Agente",
+    agentDefault: "Braço direito",
+    agentDefaultSub: "Quem lidera o workspace aberto",
+    yourAgent: "seu agente",
+    modeTitle: "Ao apertar",
+    modeVoice: "Conversar por voz",
+    modeVoiceSub: "Abre a conversa com o agente já ouvindo você.",
+    modeDictate: "Ditar uma mensagem",
+    modeDictateSub: "Abre a conversa já gravando. Você envia quando terminar.",
+    test: "Testar agora",
+    open: "Abrir Atalhos",
+    write: "Escrever",
+    startTalk: "Começar a falar",
+    startDictate: "Ditar uma mensagem",
+    turnOnVoice: "Ligar a voz",
+    starting: "Chamando {{name}}",
+    signInTitle: "Entre para falar com seu agente",
+    signInBody: "A conversa começa assim que você entrar.",
+    bar: {
+      connecting: "Chamando",
+      speaking: "Falando",
+      listening: "Ouvindo",
+      muted: "Microfone desligado",
+      failed: "Não conectou",
+      stop: "Parar de falar",
+    },
+    ios: {
+      title: "Neste iPhone",
+      action: "Botão de Ação",
+      actionSteps:
+        "Nos Ajustes do iPhone, abra Botão de Ação, escolha Atalho e toque em Falar com o agente ou Ditar para o agente.",
+      lock: "Botão da tela bloqueada",
+      lockSteps:
+        "Segure a tela bloqueada, toque em Personalizar, tire um dos botões de baixo, toque em + e escolha Atalho. iOS 18 ou mais novo.",
+      siri: "Com a Siri",
+      siriSteps: "Diga: Falar com meu agente no DougBot.",
+      backTap: "Traseira do iPhone",
+      backTapSteps: "Nos Ajustes do iPhone, abra Acessibilidade, Toque, Tocar Atrás e escolha o atalho.",
+      openApp: "Abrir o app Atalhos",
+      locked: "Com o iPhone bloqueado, ele pede o Face ID ou a senha primeiro. Depois a conversa começa sozinha.",
+    },
+    /** O que impede um aperto, e a saída (`TalkScreen`). */
+    stop: {
+      confirm: {
+        title: "Falar com {{name}}?",
+        body: "Um link abriu esta tela. O microfone fica desligado até você tocar no botão.",
+      },
+      off: { title: "Os atalhos estão desligados", body: "Ligue para falar com um agente fora do app." },
+      gone: {
+        title: "Este workspace não está neste celular",
+        body: "Escolha outro agente em Atalhos ou entre nessa conta.",
+      },
+      agentGone: { title: "Este agente não existe mais", body: "Escolha outro em Atalhos." },
+      agentLocked: { title: "Você não pode falar com {{name}}", body: "Escolha outro agente em Atalhos." },
+      voiceOff: {
+        title: "As chamadas de voz estão desligadas neste workspace",
+        body: "Você pode ditar ou escrever para {{name}}. Quem cuida do workspace pode ligar a voz.",
+      },
+      dictateOff: {
+        title: "As mensagens de voz estão desligadas neste workspace",
+        body: "Você ainda pode escrever para {{name}}.",
+      },
+      micBlocked: {
+        title: "O microfone está bloqueado",
+        body: "Permita o microfone nos Ajustes do celular. A conversa começa quando você voltar.",
+      },
+      offline: { title: "O servidor não respondeu", body: "Confira sua conexão e tente de novo." },
+      failed: { title: "A conversa não começou" },
+    },
+  },
   categories: {
     title: "Categorias",
     where: "Onde #{{channel}} aparece",
@@ -110,6 +212,17 @@ export const featureKeysPtBR = {
     more: "Ver as {{count}} linhas",
     gone: "Esse código não está mais aberto.",
   },
+  table: {
+    label_one: "Tabela · {{count}} linha",
+    label_other: "Tabela · {{count}} linhas",
+    title: "Tabela",
+    rows_one: "{{count}} linha",
+    rows_other: "{{count}} linhas",
+    copy: "Copiar a tabela",
+    copied: "Tabela copiada",
+    more: "Ver as {{count}} linhas",
+    gone: "Essa tabela não está mais aberta.",
+  },
   time: {
     today: "Hoje",
     yesterday: "Ontem",
@@ -159,8 +272,6 @@ export const featureKeysPtBR = {
   approval: {
     asksIn: "pede sua autorização · #{{channel}}",
     asksYou: "pede sua autorização",
-    expiresIn_one: "expira em {{count}} min",
-    expiresIn_other: "expira em {{count}} min",
     refuse: "Recusar",
     approve: "Aprovar",
     hold: "Segure para aprovar",
@@ -180,6 +291,16 @@ export const featureKeysPtBR = {
       why: "Por quê",
       service: "Serviço",
       nextTime: "Da próxima vez",
+    },
+    /** Under an email's title on its card and its screen: the mailbox it goes from. */
+    fromMailbox: "de {{from}}",
+    /** "Request details", pushed from the request's screen: what it runs with and where it came from. */
+    details: {
+      does: "O que {{name}} vai fazer",
+      /** Under the values: the exact call, between backticks so it reads as code. */
+      exact: "Só desta vez e com estes valores. A chamada exata: `{{call}}`",
+      from: "De onde veio",
+      asked: "Pedido",
     },
     whyPlaceholderF: "Por quê? Opcional, mas a {{name}} aprende com isso",
     whyPlaceholderM: "Por quê? Opcional, mas o {{name}} aprende com isso",
@@ -231,6 +352,16 @@ export const featureKeysPtBR = {
       agents: "Agentes",
       channels: "Grupos",
       people: "Pessoas",
+    },
+    /** At an agent's row's right on Conversas when all is well: it watches over something of its own. */
+    ok: "OK",
+    /** Why an agent stopped: its tag on Conversas, in place of its last line. */
+    paused: {
+      limit: "Em pausa · limite da IA",
+      provider: "Em pausa · IA fora do ar",
+      budget: "Em pausa · orçamento do mês",
+      /** {{computer}}: the computer's name ("MacBook Air"). */
+      computer: "Em pausa · {{computer}} desligado",
     },
     seeAll: {
       agents: "Ver todos os agentes",
@@ -1684,6 +1815,11 @@ export const featureKeysPtBR = {
       question: "espera sua resposta",
       mission: "espera sua revisão",
     },
+    rowWaitLine: {
+      approval: "Esperando você",
+      question: "Espera sua resposta",
+      mission: "Espera sua revisão",
+    },
     doingLabel: "trabalhando: {{what}}",
     first: {
       subtitle: "Ele aparece aqui, como uma conversa.",
@@ -1886,8 +2022,6 @@ export const featureKeysPtBR = {
       forgotten: "Esquecido",
     },
     thinks: "Pensa com",
-    /** The kind line of the request card on the profile: the agent's name is right above it. */
-    asksApproval: "Pede sua autorização",
     uses: {
       title: "O que ele pode usar",
       title_female: "O que ela pode usar",
@@ -3847,6 +3981,35 @@ export const featureKeysPtBR = {
       editHint: "Edita esta parte",
       notHere: "Esta parte se edita no computador",
     },
+  },
+  talkAndroid: {
+    title: "Botões deste celular",
+    longPress: "Ícone do app",
+    longPressSteps: "Segure o ícone do DougBot e escolha Falar ou Ditar. Arraste um deles para deixar na tela inicial.",
+    tile: "Configurações rápidas",
+    tileAdd: "Toque para pôr o bloco Falar no painel que você puxa do topo da tela.",
+    tileThere: "O bloco Falar já está no painel.",
+    tileSteps: "Puxe o topo da tela duas vezes, toque no lápis e arraste Falar com o agente.",
+    widget: "Widget da tela inicial",
+    widgetAdd: "Toque para pôr Falar e Ditar na tela inicial.",
+    widgetSteps: "Segure um espaço vazio da tela inicial, toque em Widgets e escolha DougBot.",
+    keys: "Teclas do celular",
+    icon: "Ícone Falar na lista de apps",
+    iconSub:
+      "Para teclas e gestos que abrem um app. Abre a tela de falar e espera um toque, porque qualquer app poderia abri-la.",
+    iconSamsung:
+      "Para a tecla lateral: ligue aqui e vá em Configurações, Recursos avançados, Tecla lateral, Pressionar duas vezes, Abrir aplicativo, e escolha DougBot Falar. Espera um toque, porque qualquer app poderia abri-la.",
+    routines: "Modos e Rotinas",
+    routinesSteps:
+      "Crie uma rotina, escolha Abrir um app ou realizar uma ação de app, depois DougBot e Falar. Esta começa sozinha.",
+    gesture: "Toque na traseira do celular",
+    gestureSteps:
+      "No Pixel: Configurações, Sistema, Gestos, Toque rápido, Abrir app. Nas opções do DougBot ali, escolha Falar, se aparecer.",
+    assistant: "Usar como assistente do celular",
+    assistantSub:
+      "Deixa escolher o DougBot no lugar do assistente do celular, que para de atender na tecla dele. Também atende o botão de voz do fone. Espera um toque.",
+    choose: "Escolher o assistente",
+    locked: "Com o celular bloqueado, você desbloqueia primeiro. Nenhuma conversa aparece na tela bloqueada.",
   },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {

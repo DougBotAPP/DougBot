@@ -122,6 +122,21 @@
   "common.table": {
     "value": "Table"
   },
+  "common.tableRows": {
+    "value": {
+      "one": "Table · {{count}} row",
+      "other": "Table · {{count}} rows"
+    }
+  },
+  "common.tableSeeAll": {
+    "value": "See all {{count}} rows"
+  },
+  "common.tableRowCount": {
+    "value": {
+      "one": "{{count}} row",
+      "other": "{{count}} rows"
+    }
+  },
   "common.chartItem": {
     "value": "Item"
   },
@@ -10150,11 +10165,17 @@
   "approvalsLevel.always.text": {
     "value": "Asks before changing anything, here, on its computer or in an app."
   },
+  "approvalsLevel.always.when": {
+    "value": "Always"
+  },
   "approvalsLevel.risky.title": {
     "value": "Only what is risky"
   },
   "approvalsLevel.risky.text": {
     "value": "Asks before deleting, sending or paying."
+  },
+  "approvalsLevel.risky.when": {
+    "value": "Only when risky"
   },
   "approvalsLevel.never.title": {
     "value": "Never ask"
@@ -10162,8 +10183,20 @@
   "approvalsLevel.never.text": {
     "value": "Never asks, merge, deploy, payments and routines included."
   },
+  "approvalsLevel.never.when": {
+    "value": "Never"
+  },
   "approvalsLevel.change": {
     "value": "Change when it asks"
+  },
+  "approvalsLevel.whenAsks": {
+    "value": "Ask before acting"
+  },
+  "approvalsLevel.likeWorkspace": {
+    "value": "like the workspace"
+  },
+  "approvalsLevel.whenAsksLine": {
+    "value": "Ask before acting: {{level}}"
   },
   "approvalsLevel.now": {
     "value": "{{name}} now: {{level}}."
@@ -10828,6 +10861,9 @@
   "actionCard.connect_app.expired": {
     "value": "No longer waiting for {{name}}"
   },
+  "actionCard.connect_app.connector": {
+    "value": "Connector"
+  },
   "actionCard.invite.title": {
     "value": {
       "one": "Invite {{count}} person",
@@ -11067,6 +11103,12 @@
   },
   "deliveryProof.showAll": {
     "value": "Show all"
+  },
+  "hiddenInstructions.line": {
+    "value": {
+      "one": "{{sites}} had hidden instructions for AI agents. They were ignored.",
+      "other": "{{sites}} had hidden instructions for AI agents. They were ignored."
+    }
   },
   "agentActions.issue.created": {
     "value": "Created task <b>#{{number}}</b> · {{title}}"
@@ -12417,6 +12459,9 @@
   "secret.account": {
     "value": "Account: {{username}}."
   },
+  "secret.accountShort": {
+    "value": "account {{username}}"
+  },
   "secret.private": {
     "value": "Sent encrypted straight to the computer. It stays out of the chat and away from the agent."
   },
@@ -13458,6 +13503,9 @@
   "vault.card.save": {
     "value": "Save to the Vault"
   },
+  "vault.card.saveFor": {
+    "value": "Save to the Vault for {{agent}}"
+  },
   "vault.card.saveText": {
     "value": "Next time your agents use it without asking you."
   },
@@ -13547,6 +13595,9 @@
   },
   "question.dismissedByYou": {
     "value": "You skipped this question."
+  },
+  "question.orAnswerInChat": {
+    "value": "Or answer in the chat below"
   },
   "ask.kindOther.approval": {
     "value": "Asks for approval"
@@ -14031,8 +14082,65 @@
   "approval.expired": {
     "value": "Expired"
   },
-  "approval.expiresDetail": {
-    "value": "expires in {{time}}"
+  "approval.change.description": {
+    "value": "New description"
+  },
+  "approval.change.comment": {
+    "value": "Comment"
+  },
+  "approval.change.message": {
+    "value": "Message"
+  },
+  "approval.change.text": {
+    "value": "Text"
+  },
+  "approval.warning.production": {
+    "value": "Goes to production"
+  },
+  "approval.warning.leaves": {
+    "value": "Leaves the company · can't be undone"
+  },
+  "approval.warning.leavesPersonal": {
+    "value": "Goes to someone else · can't be undone"
+  },
+  "approval.warning.noUndo": {
+    "value": "Can't be undone"
+  },
+  "approval.warning.revert": {
+    "value": "Can be undone with a revert"
+  },
+  "approval.warning.unsent": {
+    "value": "Stays in drafts: nothing is sent"
+  },
+  "approval.seeAll": {
+    "value": "See all"
+  },
+  "approval.seeRequest": {
+    "value": "See the whole request"
+  },
+  "approval.seeWholeText": {
+    "value": "See the whole text"
+  },
+  "approval.requestDetails": {
+    "value": "Request details"
+  },
+  "approval.validUntil": {
+    "value": "Valid until {{when}}"
+  },
+  "approval.asksYou": {
+    "value": "<b>{{name}}</b> asks for your approval"
+  },
+  "approval.asksAny": {
+    "value": "<b>{{name}}</b> asks for an approval"
+  },
+  "approval.openIn": {
+    "value": "Open in {{service}}"
+  },
+  "approval.from": {
+    "value": "from {{mailbox}}"
+  },
+  "approval.nextTime": {
+    "value": "Next time"
   },
   "approval.ahead.line": {
     "value": "Approves a future action: it runs by itself {{when}}, without asking again"
@@ -14120,6 +14228,45 @@
   },
   "approval.titles.github.merge_pull_request": {
     "value": "Merge PR #{{number}} in {{repo}}"
+  },
+  "approval.titles.github.pull.body": {
+    "value": "Update the description of PR #{{number}}"
+  },
+  "approval.titles.github.pull.title": {
+    "value": "Rename PR #{{number}}"
+  },
+  "approval.titles.github.pull.close": {
+    "value": "Close PR #{{number}}"
+  },
+  "approval.titles.github.pull.reopen": {
+    "value": "Reopen PR #{{number}}"
+  },
+  "approval.titles.github.pull.other": {
+    "value": "Change PR #{{number}}"
+  },
+  "approval.titles.github.issue.body": {
+    "value": "Update the description of issue #{{number}}"
+  },
+  "approval.titles.github.issue.title": {
+    "value": "Rename issue #{{number}}"
+  },
+  "approval.titles.github.issue.close": {
+    "value": "Close issue #{{number}}"
+  },
+  "approval.titles.github.issue.reopen": {
+    "value": "Reopen issue #{{number}}"
+  },
+  "approval.titles.github.issue.other": {
+    "value": "Change issue #{{number}}"
+  },
+  "approval.titles.github.comment": {
+    "value": "Comment on issue #{{number}}"
+  },
+  "approval.titles.github.createIssue": {
+    "value": "Create the issue “{{title}}”"
+  },
+  "approval.titles.github.createPull": {
+    "value": "Open the PR “{{title}}”"
   },
   "approval.titles.github.pull_request_review_write": {
     "value": "Review PR #{{number}} in {{repo}}"
@@ -14682,6 +14829,9 @@
   "notifications.what.approval": {
     "value": "<b>{{name}}</b> asked for an approval"
   },
+  "notifications.what.approvalDoing": {
+    "value": "<b>{{name}}</b> wants to {{doing}}"
+  },
   "notifications.what.missionFinished": {
     "value": "<b>{{name}}</b> finished a mission"
   },
@@ -15198,9 +15348,6 @@
       "other": "{{count}} requests waiting for you"
     }
   },
-  "approvals.urgent": {
-    "value": "the most urgent expires in {{time}}"
-  },
   "approvals.nothing": {
     "value": "Nothing waiting for you right now."
   },
@@ -15254,12 +15401,6 @@
   },
   "approvals.verb.other": {
     "value": "asks for approval"
-  },
-  "approvals.left": {
-    "value": "{{time}} to decide"
-  },
-  "approvals.leftUrgent": {
-    "value": "expires in {{time}}"
   },
   "approvals.trait.production": {
     "value": "Production"
@@ -18040,6 +18181,9 @@
   },
   "agentPage.activity.errors.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
+  },
+  "agentPage.activity.errors.usage_cap": {
+    "value": "A usage cap was reached. Waiting for reset."
   },
   "agentPage.activity.errors.org_paused": {
     "value": "The workspace's agents are paused."
@@ -24187,6 +24331,9 @@
   "routines.webhook.outcome.rate_limited": {
     "value": "Refused: too many calls a minute"
   },
+  "routines.webhook.outcome.usage_cap": {
+    "value": "Refused: usage cap reached"
+  },
   "routines.setup.title": {
     "value": "{{provider}} webhook"
   },
@@ -24874,6 +25021,15 @@
   "routines.presets.newEmail.prompt": {
     "value": "Read the email that arrived and say what it's about and how urgent it is. Draft a reply, but don't send it."
   },
+  "routines.presets.inbox.name": {
+    "value": "Emails that need a reply"
+  },
+  "routines.presets.inbox.text": {
+    "value": "Weekdays at 9am and 2pm, what needs a reply, with a draft."
+  },
+  "routines.presets.inbox.prompt": {
+    "value": "Look at the emails that arrived since last time. List the ones that need a reply, most urgent first, and draft a reply to each, without sending it."
+  },
   "routines.presets.tickets.name": {
     "value": "Unanswered tickets"
   },
@@ -25044,6 +25200,15 @@
   },
   "routines.presets.prs.prompt": {
     "value": "Read the new PR's diff, point out risks and say what to test by hand."
+  },
+  "routines.presets.openPrs.name": {
+    "value": "PRs waiting for review"
+  },
+  "routines.presets.openPrs.text": {
+    "value": "Weekdays at 10am, the open PRs nobody reviewed yet."
+  },
+  "routines.presets.openPrs.prompt": {
+    "value": "Look at the open PRs still waiting for a review. For each, say what it changes, how long it has waited and what to look at first."
   },
   "routines.presets.week.name": {
     "value": "Week wrap-up"
@@ -25627,6 +25792,9 @@
   },
   "routines.code.person_limit": {
     "value": "Didn't run: its creator reached their usage limit for this month"
+  },
+  "routines.code.usage_cap": {
+    "value": "Skipped: usage cap reached"
   },
   "routines.code.org_paused": {
     "value": "Didn't run: the workspace's agents were paused"
@@ -27738,6 +27906,12 @@
     "value": {
       "one": "{{count}} reply",
       "other": "{{count}} replies"
+    }
+  },
+  "threads.line.replying": {
+    "value": {
+      "one": "{{names}} is replying in the thread",
+      "other": "{{names}} are replying in the thread"
     }
   },
   "threads.line.taskReplies": {
@@ -34759,6 +34933,48 @@
   "blocks.actFailed": {
     "value": "That didn't go through. Try again."
   },
+  "blocks.app.label": {
+    "value": "{{title}} from {{server}}"
+  },
+  "blocks.app.hide": {
+    "value": "Hide view"
+  },
+  "blocks.app.show": {
+    "value": "Show view"
+  },
+  "blocks.app.messageAsk": {
+    "value": "{{server}} suggests a message"
+  },
+  "blocks.app.linkAsk": {
+    "value": "{{server}} wants to open a link"
+  },
+  "blocks.app.addToMessage": {
+    "value": "Add to message"
+  },
+  "blocks.app.openLink": {
+    "value": "Open link"
+  },
+  "blocks.app.dismiss": {
+    "value": "Dismiss"
+  },
+  "blocks.app.copyFailed": {
+    "value": "Couldn't copy. Select the text to copy it."
+  },
+  "blocks.app.failedTitle": {
+    "value": "This view didn't open"
+  },
+  "blocks.app.failedBody": {
+    "value": "The result is below as text."
+  },
+  "blocks.app.onPhone": {
+    "value": "Open it on the web to use this view."
+  },
+  "blocks.app.pausedTitle": {
+    "value": "View paused"
+  },
+  "blocks.app.pausedBody": {
+    "value": "It kept taking the keyboard while you typed."
+  },
   "choices.step": {
     "value": "{{step}} of {{total}}"
   },
@@ -39818,6 +40034,15 @@
   "toolNames.label.desktop_ask_person": {
     "value": "Ask someone to take over the computer"
   },
+  "toolNames.label.apps_list": {
+    "value": "See the open apps"
+  },
+  "toolNames.label.apps_read": {
+    "value": "Read an app"
+  },
+  "toolNames.label.apps_act": {
+    "value": "Use an app"
+  },
   "toolNames.label.computer_use": {
     "value": "Use the computer"
   },
@@ -40795,6 +41020,66 @@
   },
   "connectFlow.done.ok": {
     "value": "Done"
+  },
+  "connectFlow.routine.inbox": {
+    "value": "{{name}} reads your emails and sends you in a DM what needs a reply, with a draft."
+  },
+  "connectFlow.routine.dayPlan": {
+    "value": "{{name}} looks at your calendar and sends you in a DM today's meetings and what to prepare."
+  },
+  "connectFlow.routine.failed": {
+    "value": "{{name}} checks declines, refunds and disputes and sends you a DM."
+  },
+  "connectFlow.routine.leads": {
+    "value": "{{name}} sees who came into the CRM and sends you in a DM who to start with."
+  },
+  "connectFlow.routine.tickets": {
+    "value": "{{name}} finds tickets waiting for a reply and sends them to you in a DM, with a suggested reply."
+  },
+  "connectFlow.routine.late": {
+    "value": "{{name}} finds overdue tasks and sends you in a DM who looks after each one."
+  },
+  "connectFlow.routine.traffic": {
+    "value": "{{name}} looks at your site's numbers and sends you in a DM what changed against the week before."
+  },
+  "connectFlow.routine.openPrs": {
+    "value": "{{name}} looks at the PRs waiting for review and sends you in a DM what to look at first."
+  },
+  "connectFlow.routine.errors": {
+    "value": "{{name}} checks the new errors and sends you in a DM what needs attention."
+  },
+  "connectFlow.routine.noAgent": {
+    "value": "Give an agent access above and it takes care of this for you."
+  },
+  "connectFlow.routine.preparing": {
+    "value": "Getting the routine ready…"
+  },
+  "connectFlow.routine.who": {
+    "value": "Who does it"
+  },
+  "connectFlow.routine.when": {
+    "value": "When"
+  },
+  "connectFlow.routine.on": {
+    "value": "Create the routine {{name}}"
+  },
+  "connectFlow.routine.created": {
+    "value": "Routine created: {{name}}"
+  },
+  "connectFlow.routine.createdDetail": {
+    "value": "{{agent}} has started: the first summary arrives in your DM."
+  },
+  "connectFlow.routine.undo": {
+    "value": "Undo"
+  },
+  "connectFlow.routine.undone": {
+    "value": "Routine undone"
+  },
+  "connectFlow.routine.notCreated": {
+    "value": "Couldn't create the routine. You can create it in Routines."
+  },
+  "connectFlow.routine.mailboxOnly": {
+    "value": "Only the mailbox {{address}}."
   },
   "connectFlow.telegram.token": {
     "value": "Bot token"
@@ -44129,6 +44414,42 @@
   "machines.access.agentPlaceholder": {
     "value": "<agent>"
   },
+  "devices.permission.title": {
+    "value": "Waiting for {{permission}} on {{computer}}"
+  },
+  "devices.permission.next": {
+    "value": "Allow it in the DougBot app there."
+  },
+  "devices.permission.askedBy": {
+    "value": "Asked by {{agent}} to run {{trigger}}"
+  },
+  "devices.permission.asked": {
+    "value": "Needed to run {{trigger}}"
+  },
+  "devices.permission.names.app_management": {
+    "value": "App Management"
+  },
+  "devices.permission.names.screen": {
+    "value": "Screen Recording"
+  },
+  "devices.permission.names.accessibility": {
+    "value": "Accessibility"
+  },
+  "devices.permission.names.disk": {
+    "value": "Full Disk Access"
+  },
+  "devices.permission.names.network": {
+    "value": "Local Network"
+  },
+  "devices.permission.names.camera": {
+    "value": "Camera"
+  },
+  "devices.permission.names.microphone": {
+    "value": "Microphone"
+  },
+  "devices.permission.names.automation": {
+    "value": "Automation"
+  },
   "devices.leadCloud": {
     "value": "Where your agents work: the workspace computer and the devices people connect."
   },
@@ -45968,6 +46289,159 @@
   "connect.home": {
     "value": "Go to agentes"
   },
+  "integrations.badge": {
+    "value": "App"
+  },
+  "integrations.unknownApp": {
+    "value": "An app"
+  },
+  "integrations.appTip": {
+    "value": "{{name}} is an app connected to this workspace. It posts as itself, never as a person."
+  },
+  "integrations.sender": {
+    "value": "from {{sender}}"
+  },
+  "integrations.senderTip": {
+    "value": "Written by {{sender}} outside DougBot. {{name}} passed it on."
+  },
+  "integrations.connect": {
+    "value": "Connect an app"
+  },
+  "integrations.emptyTitle": {
+    "value": "No apps yet"
+  },
+  "integrations.empty": {
+    "value": "A support bot, a form or a monitor posts here as itself, with its own token."
+  },
+  "integrations.api": {
+    "value": "Where apps call"
+  },
+  "integrations.apiHelp": {
+    "value": "The API and the MCP address, with the app's token as a Bearer."
+  },
+  "integrations.apiCopied": {
+    "value": "Address copied"
+  },
+  "integrations.help": {
+    "value": "How to connect a support bot"
+  },
+  "integrations.name": {
+    "value": "Name"
+  },
+  "integrations.color": {
+    "value": "Color"
+  },
+  "integrations.colorOf": {
+    "value": "Color {{color}}"
+  },
+  "integrations.channels": {
+    "value": "Channels"
+  },
+  "integrations.channelsHelp": {
+    "value": "It reads agents' replies where it posts."
+  },
+  "integrations.channelsEmpty": {
+    "value": "The workspace has no channels yet."
+  },
+  "integrations.access.none": {
+    "value": "No access"
+  },
+  "integrations.access.read": {
+    "value": "Reads"
+  },
+  "integrations.access.post": {
+    "value": "Reads and posts"
+  },
+  "integrations.webhook": {
+    "value": "Webhook address"
+  },
+  "integrations.webhookHelp": {
+    "value": "Agents' replies here go to this address, signed. Empty: the app reads them through the API."
+  },
+  "integrations.save": {
+    "value": "Save"
+  },
+  "integrations.create": {
+    "value": "Connect"
+  },
+  "integrations.edit": {
+    "value": "Edit"
+  },
+  "integrations.actions": {
+    "value": "Actions for {{name}}"
+  },
+  "integrations.newToken": {
+    "value": "New token"
+  },
+  "integrations.revoke": {
+    "value": "Revoke token"
+  },
+  "integrations.newSecret": {
+    "value": "New webhook secret"
+  },
+  "integrations.remove": {
+    "value": "Remove"
+  },
+  "integrations.tokenTitle": {
+    "value": "Token of {{name}}"
+  },
+  "integrations.secretTitle": {
+    "value": "Webhook secret of {{name}}"
+  },
+  "integrations.secretUse": {
+    "value": "Check the webhook-signature header of each delivery with it (Standard Webhooks)."
+  },
+  "integrations.secretCopied": {
+    "value": "Secret copied"
+  },
+  "integrations.tokenUse": {
+    "value": "The app sends it as Authorization: Bearer on every call."
+  },
+  "integrations.revokeTitle": {
+    "value": "Revoke the token of {{name}}?"
+  },
+  "integrations.revokeText": {
+    "value": "It stops posting and reading at once, until you make a new token."
+  },
+  "integrations.newTokenTitle": {
+    "value": "Make a new token for {{name}}?"
+  },
+  "integrations.newTokenText": {
+    "value": "The current token stops working at once."
+  },
+  "integrations.newSecretTitle": {
+    "value": "Make a new webhook secret for {{name}}?"
+  },
+  "integrations.newSecretText": {
+    "value": "Deliveries are signed with the new secret at once. Put it in the app, or its signature check fails."
+  },
+  "integrations.removeTitle": {
+    "value": "Remove {{name}}?"
+  },
+  "integrations.removeText": {
+    "value": "Its messages stay. It can't post or read anymore."
+  },
+  "integrations.removed": {
+    "value": "{{name}} removed"
+  },
+  "integrations.revoked": {
+    "value": "Token revoked"
+  },
+  "integrations.facts.token": {
+    "value": "Token ending in {{hint}}"
+  },
+  "integrations.facts.noToken": {
+    "value": "No token"
+  },
+  "integrations.facts.channels": {
+    "value": {
+      "one": "{{count}} channel",
+      "other": "{{count}} channels"
+    }
+  },
+  "integrations.facts.webhookFailed": {
+    "value": "Webhook failing ({{why}})"
+  },
   "apps.connect": {
     "value": "Connect an app"
   },
@@ -47195,6 +47669,9 @@
   "settings.section.voice": {
     "value": "Voice"
   },
+  "settings.section.integrations": {
+    "value": "Integrations"
+  },
   "settings.section.apps": {
     "value": "AI apps"
   },
@@ -47290,6 +47767,9 @@
   },
   "settings.sectionText.voice": {
     "value": "Voice messages in conversations, and who turns voice into text."
+  },
+  "settings.sectionText.integrations": {
+    "value": "Apps that post in channels as themselves, like a support bot."
   },
   "settings.sectionText.apps": {
     "value": "Ask the agents for tasks from Claude, Cursor and other apps."
@@ -48548,6 +49028,15 @@
   "usageViews.standIn.saved": {
     "value": "Backup order saved."
   },
+  "usageViews.standIn.level": {
+    "value": "Effort of {{label}} as a backup"
+  },
+  "usageViews.standIn.levelAbout": {
+    "value": "Each account's effort applies only while it stands in for another. On automatic, the same AI keeps the agent's effort and another AI uses its own default."
+  },
+  "usageViews.standIn.xhigh": {
+    "value": "extra high"
+  },
   "usageViews.logins": {
     "value": {
       "one": "{{count}} login",
@@ -49243,6 +49732,9 @@
   },
   "chat.consultPanel.see": {
     "value": "See conversation"
+  },
+  "chat.consultPanel.relay": {
+    "value": "{{name}}'s answer: {{excerpt}}. See the conversation"
   },
   "chat.unshown": {
     "value": "This message couldn't be shown"
@@ -50581,6 +51073,9 @@
   "chat.body.usage_paused_budget": {
     "value": "{{agent}} paused this work · monthly budget at {{percent}}%"
   },
+  "chat.body.screen_in_use": {
+    "value": "Someone is using my screen now. Hand it back and I'll go on from here."
+  },
   "chat.body.work_auto_moved": {
     "value": "This will take a while, so I'll keep going in the background. I'll post updates here, the next one in about {{minutes}} min."
   },
@@ -50610,6 +51105,9 @@
   },
   "chat.body.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
+  },
+  "chat.body.usage_cap": {
+    "value": "Usage cap reached."
   },
   "chat.body.no_ai_signed_out": {
     "value": "I can't answer yet: my AI is signed out."
@@ -50844,6 +51342,12 @@
   },
   "builtinTools.expand.description": {
     "value": "Opens a memory or message in full."
+  },
+  "builtinTools.product_help.label": {
+    "value": "Read the help pages"
+  },
+  "builtinTools.product_help.description": {
+    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
   },
   "builtinTools.remember.label": {
     "value": "Remember"
@@ -51745,9 +52249,6 @@
   },
   "browser.card.group": {
     "value": "{{name}}'s request for help in the browser"
-  },
-  "browser.card.left": {
-    "value": "{{time}} left"
   },
   "browser.card.where": {
     "value": "In {{name}}'s browser"
@@ -57622,6 +58123,36 @@
   "portal.post.deleteTitle": "Delete this post?",
   "portal.post.deleteOf": "Delete the post {{title}}",
   "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+  "portal.post.archive": {
+    "value": "Take off the portal"
+  },
+  "portal.post.archiveOf": {
+    "value": "Take off the portal: {{title}}"
+  },
+  "portal.post.archiveTitle": {
+    "value": "Take this post off the portal?"
+  },
+  "portal.post.archiveText": {
+    "value": "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board."
+  },
+  "portal.post.archived": {
+    "value": "Post taken off the portal. Undo it under “Taken off the portal”."
+  },
+  "portal.post.archivedList": {
+    "value": "Taken off the portal ({{count}})"
+  },
+  "portal.post.restore": {
+    "value": "Undo"
+  },
+  "portal.post.restoreOf": {
+    "value": "Bring back to the portal: {{title}}"
+  },
+  "portal.post.restored": {
+    "value": "Post back at the portal."
+  },
+  "portal.post.archivedWhen": {
+    "value": "taken off"
+  },
   "portal.schedule.action": {
     "value": "Schedule post"
   },
@@ -63456,5 +63987,332 @@
   },
   "calibration.findings": {
     "value": "What changes your day"
+  },
+  "usageCaps.title": {
+    "value": "Usage caps"
+  },
+  "usageCaps.subtitle": {
+    "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
+  },
+  "usageCaps.agentTitle": {
+    "value": "Agent usage caps"
+  },
+  "usageCaps.agentSubtitle": {
+    "value": "Optional daily and monthly limits for this agent"
+  },
+  "usageCaps.stopsLabel": {
+    "value": "When a cap is reached"
+  },
+  "usageCaps.stopsUnattended": {
+    "value": "Unattended work"
+  },
+  "usageCaps.stopsEverything": {
+    "value": "Everything"
+  },
+  "usageCaps.stopsUnattendedHelp": {
+    "value": "Stops recurring tasks, webhooks, integrations, and agent handoffs, never human messages in chat"
+  },
+  "usageCaps.stopsEverythingHelp": {
+    "value": "Also blocks new chat turns and manual runs after any cap is reached"
+  },
+  "usageCaps.dailyUsd": {
+    "value": "Daily spend cap (USD)"
+  },
+  "usageCaps.monthlyUsd": {
+    "value": "Monthly spend cap (USD)"
+  },
+  "usageCaps.dailyTokens": {
+    "value": "Daily token cap"
+  },
+  "usageCaps.monthlyTokens": {
+    "value": "Monthly token cap"
+  },
+  "usageCaps.placeholderNone": {
+    "value": "No cap"
+  },
+  "usageCaps.utcHint": {
+    "value": "Counts fresh input and output tokens across all models. Leave blank or zero to remove a cap"
+  },
+  "usageCaps.todaySummary": {
+    "value": "Today (UTC): {{tokens}}"
+  },
+  "usageCaps.monthSummary": {
+    "value": "This month (UTC): {{tokens}}"
+  },
+  "usageCaps.scopeWorkspace": {
+    "value": "Workspace cap"
+  },
+  "usageCaps.scopeAgent": {
+    "value": "Agent cap"
+  },
+  "usageCaps.periodDailyUsd": {
+    "value": "Daily USD"
+  },
+  "usageCaps.periodMonthlyUsd": {
+    "value": "Monthly USD"
+  },
+  "usageCaps.periodDailyTokens": {
+    "value": "Daily tokens"
+  },
+  "usageCaps.periodMonthlyTokens": {
+    "value": "Monthly tokens"
+  },
+  "usageCaps.resetsAt": {
+    "value": "Resets {{when}}"
+  },
+  "usageCaps.nearLimit": {
+    "value": "80% reached"
+  },
+  "usageCaps.atLimit": {
+    "value": "Cap reached"
+  },
+  "usageCaps.workspaceBlockedNote": {
+    "value": "A workspace cap is currently reached, blocking unattended work until {{when}}"
+  },
+  "usageCaps.agentsConfigured": {
+    "value": "Agents with caps"
+  },
+  "usageCaps.saved": {
+    "value": "Usage caps saved."
+  },
+  "usageCaps.invalid": {
+    "value": "Enter zero or a valid positive limit."
+  },
+  "usageCaps.notice.workspace": {
+    "value": "Workspace usage cap reached"
+  },
+  "usageCaps.notice.agent": {
+    "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.resets": {
+    "value": "Resets {{when}}"
+  },
+  "meetings.join.title": {
+    "value": "Join an outside meeting"
+  },
+  "meetings.join.description": {
+    "value": "DougBot Notes joins in plain sight and only listens. It says so in the call's chat, with <code>notes stop</code>, before transcribing, and puts the minutes and the full transcript in the Drive at the end."
+  },
+  "meetings.join.url": {
+    "value": "Meeting link (Google Meet or Microsoft Teams)"
+  },
+  "meetings.join.name": {
+    "value": "Meeting title (optional)"
+  },
+  "meetings.join.namePlaceholder": {
+    "value": "E.g. Product sync"
+  },
+  "meetings.join.submit": {
+    "value": "Join meeting"
+  },
+  "meetings.card.leave": {
+    "value": "Leave meeting"
+  },
+  "meetings.card.noticeConfirmed": {
+    "value": "Notice confirmed in the chat"
+  },
+  "meetings.card.noticeWaiting": {
+    "value": "Waiting for the notice in the chat"
+  },
+  "meetings.card.participants": {
+    "value": "Participants: {{n}}"
+  },
+  "meetings.card.fixedIp": {
+    "value": "Strict fixed IP"
+  },
+  "meetings.card.localSpeech": {
+    "value": "Local transcription"
+  },
+  "meetings.card.lateJoiners": {
+    "value": "Whoever joins later gets the notice within 60 s. Any participant can send <code>notes stop</code> in the meeting's chat to end it at once."
+  },
+  "meetings.card.transcript": {
+    "value": "Open the full transcript in the Drive →"
+  },
+  "meetings.card.hideTranscript": {
+    "value": "Hide the live transcript"
+  },
+  "meetings.card.showTranscript": {
+    "value": "See the transcript (excerpts: {{n}})"
+  },
+  "meetings.card.gap": {
+    "value": "Gap"
+  },
+  "meetings.card.participant": {
+    "value": "Participant"
+  },
+  "meetings.card.reason": {
+    "value": "Reason: {{reason}}"
+  },
+  "meetings.status.requested": {
+    "value": "Getting ready to join…"
+  },
+  "meetings.status.joining": {
+    "value": "Joining the meeting…"
+  },
+  "meetings.status.in_lobby": {
+    "value": "Waiting to be let in from the lobby…"
+  },
+  "meetings.status.gating": {
+    "value": "Confirming the notice in the chat…"
+  },
+  "meetings.status.live": {
+    "value": "Listening and transcribing"
+  },
+  "meetings.status.paused": {
+    "value": "Paused: the chat is unavailable, so the audio is discarded"
+  },
+  "meetings.status.leaving": {
+    "value": "Leaving the meeting…"
+  },
+  "meetings.status.ended": {
+    "value": "Meeting ended"
+  },
+  "meetings.status.interrupted": {
+    "value": "Ended partway"
+  },
+  "meetings.status.failed": {
+    "value": "Couldn't go on"
+  },
+  "meetings.failure.captcha": {
+    "value": "The platform showed a CAPTCHA, and the bot never gets around one."
+  },
+  "meetings.failure.bot_blocked": {
+    "value": "The meeting's policy blocked outside bots."
+  },
+  "meetings.failure.signin_required": {
+    "value": "The meeting asks for a sign-in to join."
+  },
+  "meetings.failure.lobby_timeout": {
+    "value": "Time ran out in the waiting room (10 min)."
+  },
+  "meetings.failure.denied": {
+    "value": "The host turned the entry down."
+  },
+  "meetings.failure.chat_closed": {
+    "value": "The meeting's chat is closed, so for privacy the bot left without recording."
+  },
+  "meetings.failure.notice_unconfirmed": {
+    "value": "The notice in the chat couldn't be confirmed, so the bot left without recording."
+  },
+  "meetings.failure.chat_lost": {
+    "value": "The chat was unavailable for more than 30 s, so the capture ended."
+  },
+  "meetings.failure.platform_changed": {
+    "value": "The platform's screen changed or sent the bot elsewhere."
+  },
+  "meetings.failure.media_unreachable": {
+    "value": "The call's audio couldn't be reached."
+  },
+  "meetings.failure.egress_lost": {
+    "value": "The chosen outgoing connection dropped."
+  },
+  "meetings.failure.network": {
+    "value": "The network connection dropped."
+  },
+  "meetings.failure.bridge_lost": {
+    "value": "The connection with the meeting service was lost."
+  },
+  "meetings.failure.worker_lost": {
+    "value": "The meeting worker restarted, so the minutes are partial."
+  },
+  "meetings.failure.limit": {
+    "value": "The workspace's length limit or policy was reached."
+  },
+  "meetings.settings.title": {
+    "value": "Outside meetings (Google Meet & Teams)"
+  },
+  "meetings.settings.free": {
+    "value": "{{free}}/{{total}} free"
+  },
+  "meetings.settings.workerOffline": {
+    "value": "Worker offline"
+  },
+  "meetings.settings.join": {
+    "value": "Join a meeting"
+  },
+  "meetings.settings.displayName": {
+    "value": "Name shown in the meeting"
+  },
+  "meetings.settings.displayNameHint": {
+    "value": "No parentheses, so it works with Teams."
+  },
+  "meetings.settings.logo": {
+    "value": "DougBot's official logo on camera (1 FPS)"
+  },
+  "meetings.settings.logoHint": {
+    "value": "Shows DougBot's official icon on the call's tile, even when it joins as a guest."
+  },
+  "meetings.settings.on": {
+    "value": "On"
+  },
+  "meetings.settings.off": {
+    "value": "Off"
+  },
+  "meetings.settings.speech": {
+    "value": "Transcription (STT)"
+  },
+  "meetings.settings.speechHint": {
+    "value": "With “Local only”, audio never goes to paid outside providers, even if the local server fails."
+  },
+  "meetings.settings.speechMode": {
+    "value": "Transcription mode"
+  },
+  "meetings.settings.localOnly": {
+    "value": "Local only"
+  },
+  "meetings.settings.chain": {
+    "value": "STT chain"
+  },
+  "meetings.settings.route": {
+    "value": "The meeting's network route"
+  },
+  "meetings.settings.routeHint": {
+    "value": "Kept from the start of the call to its end, with no silent fallback."
+  },
+  "meetings.settings.direct": {
+    "value": "Direct"
+  },
+  "meetings.settings.platforms": {
+    "value": "Enabled platforms (beta)"
+  },
+  "meetings.settings.platformsHint": {
+    "value": "Turn each platform on or off."
+  },
+  "meetings.settings.platformState": {
+    "value": "{{name}}: {{state}}"
+  },
+  "meetings.settings.active": {
+    "value": "Active meetings ({{n}})"
+  },
+  "meetings.settings.leave": {
+    "value": "Leave"
+  },
+  "meetings.settings.transcript": {
+    "value": "Transcript →"
+  },
+  "chat.activity.joiningMeeting": {
+    "value": "joining a meeting"
+  },
+  "chat.work.step.joiningMeeting": {
+    "value": "Joined a meeting"
+  },
+  "chat.activity.followingMeeting": {
+    "value": "following the meeting"
+  },
+  "chat.work.step.followingMeeting": {
+    "value": "Followed the meeting"
+  },
+  "chat.activity.leavingMeeting": {
+    "value": "leaving the meeting"
+  },
+  "chat.work.step.leavingMeeting": {
+    "value": "Left the meeting"
+  },
+  "chat.activity.retryingThread": {
+    "value": "trying the conversation again"
+  },
+  "chat.work.step.retryingThread": {
+    "value": "Tried the conversation again"
   }
 }

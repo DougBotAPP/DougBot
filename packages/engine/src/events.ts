@@ -14,6 +14,7 @@ import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
 import type { MachineTaskView } from "./machine-tasks";
 import { oneLine } from "./mail/text";
+import type { MeetingSegmentView, MeetingSessionView } from "./meetings";
 import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
 import { stripSentinel } from "./reply-policy";
@@ -42,7 +43,7 @@ export interface MemoryUpdate {
 }
 
 import type { AgentQuestion } from "./questions";
-import type { RunStatus } from "./runs";
+import type { AgentRun, RunStatus } from "./runs";
 import type { SecretRequestView } from "./secrets";
 import type { ThreadChange, ThreadInfo, ThreadState } from "./threads";
 
@@ -610,6 +611,16 @@ export type ChannelEvent =
     }
   /** A sensitive action waits for a person (`approval.created`) or was decided/expired (`approval.decided`). */
   | { type: "approval.created" | "approval.decided"; channelId: string; approval: ApprovalView }
+  /** External meeting bot session state or participants changed (docs/adr/doug-0126-meeting-bot.md). */
+  | { type: "meeting.updated"; channelId: string; threadId: string | null; session: MeetingSessionView }
+  /** A new transcribed segment or gap marker arrived from an external meeting session. */
+  | {
+      type: "meeting.segment";
+      channelId: string;
+      threadId: string | null;
+      sessionId: string;
+      segment: MeetingSegmentView;
+    }
   /**
    * A thread's state, title or context changed (ADR 0029). `thread` is the
    * fresh view when the server has it at hand (a reply that reopened a closed
@@ -783,7 +794,12 @@ export async function publishTyping(
   );
 }
 
-export async function publishMessageCreated(pubsub: PubSub, message: MessageView) {
+/** `activity: false`: a message changed in place, which the conversation lists don't hear (nothing new to count). */
+export async function publishMessageCreated(
+  pubsub: PubSub,
+  message: MessageView,
+  options: { activity?: boolean } = {},
+) {
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
   const authorUserId = message.author.type === "person" ? message.author.id : null;
   await publishChannelEvent(pubsub, {
@@ -792,6 +808,7 @@ export async function publishMessageCreated(pubsub: PubSub, message: MessageView
     messageId: message.id,
     ...(inline ? { message } : { threadId: message.threadId, agentRunId: message.agentRunId, authorUserId }),
   });
+  if (options.activity === false) return;
   try {
     await pubsub.publish(chatActivityTopic, {
       type: "channel.activity",
@@ -805,14 +822,14 @@ export async function publishMessageCreated(pubsub: PubSub, message: MessageView
   }
 }
 
-/** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where the message is. */
+/** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where it answers. */
 export async function publishRouted(
   pubsub: PubSub | undefined,
   message: { id: string; channelId: string; threadId: string | null },
   routed: {
     strategy: "mention" | "dm" | "router" | "none";
     seenBy: string[];
-    runs: { id: string; agentId: string }[];
+    runs: Pick<AgentRun, "id" | "agentId" | "threadRootId" | "triggerMessageId" | "replyInThread">[];
     reason?: string;
     decidedBy?: DecidedBy;
     referenced?: string[];
@@ -832,11 +849,13 @@ export async function publishRouted(
     ...(decidedBy ? { decidedBy } : {}),
     ...intent,
   });
+  // Loaded on call: imported at the top, runs.ts closes a cycle back to this module that breaks the engine's start-up.
+  const { replyThreadOf } = await import("./runs");
   for (const run of runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",
       channelId: message.channelId,
-      threadId: message.threadId,
+      threadId: replyThreadOf(run),
       agentId: run.agentId,
       runId: run.id,
     });
@@ -921,7 +940,7 @@ export const publishChannelsChanged = (pubsub: PubSub | undefined, orgId: string
 export const publishListChanged = (
   pubsub: PubSub | undefined,
   orgId: string,
-  list: "artifacts" | "calendar" | "routines" | "memory" | "kanban" | "crm",
+  list: "artifacts" | "calendar" | "routines" | "memory" | "kanban" | "crm" | "local_apps",
 ) => publishOrgEvent(pubsub, { type: "org.broadcast", orgId, event: { type: `${list}.changed` } });
 
 /** An event for one person (forwarded to every connection they have open in that organization). */
@@ -932,4 +951,31 @@ export async function publishUserEvent(pubsub: PubSub | undefined, orgId: string
   try {
     await pubsub.publish(userTopic(orgId, userId), event);
   } catch {}
+}
+
+export async function publishMeetingUpdated(
+  pubsub: PubSub | undefined,
+  input: { channelId: string; threadId: string | null; session: MeetingSessionView },
+): Promise<void> {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, {
+    type: "meeting.updated",
+    channelId: input.channelId,
+    threadId: input.threadId,
+    session: input.session,
+  });
+}
+
+export async function publishMeetingSegment(
+  pubsub: PubSub | undefined,
+  input: { channelId: string; threadId: string | null; sessionId: string; segment: MeetingSegmentView },
+): Promise<void> {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, {
+    type: "meeting.segment",
+    channelId: input.channelId,
+    threadId: input.threadId,
+    sessionId: input.sessionId,
+    segment: input.segment,
+  });
 }

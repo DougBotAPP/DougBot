@@ -3,6 +3,117 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "send": "Senden"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Ruft an",
+      "listening": "Hört zu",
+      "thinking": "Arbeitet daran",
+      "speaking": "Spricht",
+      "muted": "Mikrofon aus"
+    },
+    "notice": {
+      "signedOut": "DougBot ist abgemeldet",
+      "noMic": "DougBot hat keinen Mikrofonzugriff",
+      "voiceOff": "Sprache ist in diesem Workspace nicht verfügbar",
+      "noCredits": "Das Sprachguthaben ist aufgebraucht",
+      "offline": "Gerade keine Verbindung",
+      "noAgent": "Hier gibt es keinen Agenten zum Sprechen",
+      "busy": "Auf dem Handy läuft schon ein Anruf",
+      "failed": "Das hat nicht geklappt",
+      "paused": "Pausiert",
+      "ended": "Bereit zum Sprechen"
+    },
+    "current": "Ausgewählt",
+    "mute": "Stumm",
+    "unmute": "Ton an",
+    "end": "Beenden",
+    "agents": "Agenten",
+    "talk": "Sprechen"
+  },
+  "shortcuts": {
+    "title": "Kurzbefehle",
+    "on": "Außerhalb der App mit einem Agenten sprechen",
+    "agent": "Agent",
+    "agentDefault": "Rechte Hand",
+    "agentDefaultSub": "Wer den offenen Workspace leitet",
+    "yourAgent": "dein Agent",
+    "modeTitle": "Beim Drücken",
+    "modeVoice": "Per Stimme sprechen",
+    "modeVoiceSub": "Öffnet die Unterhaltung, der Agent hört dir schon zu.",
+    "modeDictate": "Nachricht diktieren",
+    "modeDictateSub": "Öffnet die Unterhaltung und nimmt schon auf. Du sendest, wenn du fertig bist.",
+    "test": "Jetzt testen",
+    "open": "Kurzbefehle öffnen",
+    "write": "Schreiben",
+    "startTalk": "Sprechen beginnen",
+    "startDictate": "Nachricht diktieren",
+    "turnOnVoice": "Stimme einschalten",
+    "starting": "{{name}} wird angerufen",
+    "signInTitle": "Melde dich an, um mit deinem Agenten zu sprechen",
+    "signInBody": "Die Unterhaltung beginnt, sobald du angemeldet bist.",
+    "bar": {
+      "connecting": "Ruft an",
+      "speaking": "Spricht",
+      "listening": "Hört zu",
+      "muted": "Mikrofon aus",
+      "failed": "Keine Verbindung",
+      "stop": "Nicht weitersprechen"
+    },
+    "ios": {
+      "title": "Auf diesem iPhone",
+      "action": "Aktionstaste",
+      "actionSteps": "Öffne in den iPhone-Einstellungen Aktionstaste, wähle Kurzbefehl und dann Mit Agent sprechen oder Dem Agenten diktieren.",
+      "lock": "Taste auf dem Sperrbildschirm",
+      "lockSteps": "Halte den Sperrbildschirm gedrückt, tippe auf Anpassen, entferne eine der unteren Tasten, tippe auf + und wähle Kurzbefehl. Ab iOS 18.",
+      "siri": "Mit Siri",
+      "siriSteps": "Sag: Mit meinem Agenten in DougBot sprechen.",
+      "backTap": "Rückseite des iPhone",
+      "backTapSteps": "Öffne in den iPhone-Einstellungen Bedienungshilfen, Tippen, Auf Rückseite tippen und wähle den Kurzbefehl.",
+      "openApp": "App Kurzbefehle öffnen",
+      "locked": "Ist das iPhone gesperrt, fragt es zuerst nach Face ID oder dem Code. Dann beginnt die Unterhaltung von selbst."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Mit {{name}} sprechen?",
+        "body": "Ein Link hat diesen Bildschirm geöffnet. Dein Mikrofon bleibt aus, bis du auf die Taste tippst."
+      },
+      "off": {
+        "title": "Die Kurzbefehle sind aus",
+        "body": "Schalte sie ein, um außerhalb der App mit einem Agenten zu sprechen."
+      },
+      "gone": {
+        "title": "Dieser Workspace ist nicht auf diesem Telefon",
+        "body": "Wähle in Kurzbefehle einen anderen Agenten oder melde dich bei diesem Konto an."
+      },
+      "agentGone": {
+        "title": "Diesen Agenten gibt es nicht mehr",
+        "body": "Wähle in Kurzbefehle einen anderen."
+      },
+      "agentLocked": {
+        "title": "Du kannst nicht mit {{name}} sprechen",
+        "body": "Wähle in Kurzbefehle einen anderen Agenten."
+      },
+      "voiceOff": {
+        "title": "Sprachanrufe sind in diesem Workspace aus",
+        "body": "Du kannst {{name}} diktieren oder schreiben. Wer den Workspace verwaltet, kann die Stimme einschalten."
+      },
+      "dictateOff": {
+        "title": "Sprachnachrichten sind in diesem Workspace aus",
+        "body": "Du kannst {{name}} weiter schreiben."
+      },
+      "micBlocked": {
+        "title": "Das Mikrofon ist gesperrt",
+        "body": "Erlaube das Mikrofon in den Einstellungen des Telefons. Die Unterhaltung beginnt, wenn du zurückkommst."
+      },
+      "offline": {
+        "title": "Der Server antwortet nicht",
+        "body": "Prüfe deine Verbindung und versuche es noch einmal."
+      },
+      "failed": {
+        "title": "Die Unterhaltung hat nicht begonnen"
+      }
+    }
+  },
   "categories": {
     "title": "Kategorien",
     "where": "Wo #{{channel}} erscheint",
@@ -92,6 +203,17 @@
     "more": "Alle {{count}} Zeilen ansehen",
     "gone": "Dieser Code ist nicht mehr geöffnet."
   },
+  "table": {
+    "label_one": "Tabelle · {{count}} Zeile",
+    "label_other": "Tabelle · {{count}} Zeilen",
+    "title": "Tabelle",
+    "rows_one": "{{count}} Zeile",
+    "rows_other": "{{count}} Zeilen",
+    "copy": "Tabelle kopieren",
+    "copied": "Tabelle kopiert",
+    "more": "Alle {{count}} Zeilen ansehen",
+    "gone": "Diese Tabelle ist nicht mehr geöffnet."
+  },
   "time": {
     "today": "Heute",
     "yesterday": "Gestern",
@@ -140,8 +262,6 @@
   "approval": {
     "asksIn": "bittet um deine Freigabe · #{{channel}}",
     "asksYou": "bittet um deine Freigabe",
-    "expiresIn_one": "läuft in {{count}} Min. ab",
-    "expiresIn_other": "läuft in {{count}} Min. ab",
     "refuse": "Ablehnen",
     "approve": "Freigeben",
     "hold": "Zum Freigeben gedrückt halten",
@@ -160,6 +280,13 @@
       "why": "Warum",
       "service": "Dienst",
       "nextTime": "Nächstes Mal"
+    },
+    "fromMailbox": "von {{from}}",
+    "details": {
+      "does": "Was {{name}} tun wird",
+      "exact": "Nur dieses Mal und mit diesen Werten. Der genaue Aufruf: `{{call}}`",
+      "from": "Woher es kommt",
+      "asked": "Angefragt"
     },
     "whyPlaceholderF": "Warum? Optional, aber {{name}} lernt daraus",
     "whyPlaceholderM": "Warum? Optional, aber {{name}} lernt daraus",
@@ -211,6 +338,13 @@
       "agents": "Agenten",
       "channels": "Gruppen",
       "people": "Personen"
+    },
+    "ok": "OK",
+    "paused": {
+      "limit": "Pausiert · KI-Limit",
+      "provider": "Pausiert · KI nicht erreichbar",
+      "budget": "Pausiert · Monatsbudget",
+      "computer": "Pausiert · {{computer}} aus"
     },
     "seeAll": {
       "agents": "Alle Agenten ansehen",
@@ -1648,6 +1782,11 @@
       "subtitle": "Er erscheint hier als Chat.",
       "create": "Meinen ersten Agenten erstellen",
       "examples": "Oder starte mit einem davon"
+    },
+    "rowWaitLine": {
+      "approval": "Wartet auf dich",
+      "question": "Wartet auf deine Antwort",
+      "mission": "Wartet auf deine Prüfung"
     }
   },
   "activityNow": {
@@ -1838,7 +1977,6 @@
       "forgotten": "Vergessen"
     },
     "thinks": "Denkt mit",
-    "asksApproval": "Bittet um deine Freigabe",
     "uses": {
       "title": "Was er nutzen kann",
       "title_female": "Was sie nutzen kann",
@@ -3754,6 +3892,30 @@
       "editHint": "Bearbeitet diesen Teil",
       "notHere": "Dieser Teil wird am Computer bearbeitet"
     }
+  },
+  "talkAndroid": {
+    "title": "Tasten dieses Handys",
+    "longPress": "App-Symbol",
+    "longPressSteps": "Halte das DougBot-Symbol gedrückt und wähle Sprechen oder Diktieren. Zieh eines heraus, um es auf dem Startbildschirm zu behalten.",
+    "tile": "Schnelleinstellungen",
+    "tileAdd": "Tippe, um die Kachel Sprechen in das Feld am oberen Rand aufzunehmen.",
+    "tileThere": "Die Kachel Sprechen ist schon im Feld.",
+    "tileSteps": "Wische zweimal von oben, tippe auf den Stift und zieh Mit dem Agenten sprechen hinein.",
+    "widget": "Widget auf dem Startbildschirm",
+    "widgetAdd": "Tippe, um Sprechen und Diktieren auf den Startbildschirm zu legen.",
+    "widgetSteps": "Halte eine freie Stelle des Startbildschirms gedrückt, tippe auf Widgets und wähle DougBot.",
+    "keys": "Tasten des Handys",
+    "icon": "Symbol Sprechen in der App-Liste",
+    "iconSub": "Für Tasten und Gesten, die eine App öffnen. Öffnet den Sprechbildschirm und wartet auf ein Tippen, weil jede App ihn öffnen könnte.",
+    "iconSamsung": "Für die Seitentaste: hier einschalten, dann Einstellungen, Erweiterte Funktionen, Seitentaste, Zweimal drücken, App öffnen, und DougBot Sprechen wählen. Wartet auf ein Tippen, weil jede App ihn öffnen könnte.",
+    "routines": "Modi und Routinen",
+    "routinesSteps": "Erstelle eine Routine, wähle App öffnen oder App-Aktion ausführen, dann DougBot und Sprechen. Diese startet von selbst.",
+    "gesture": "Tippen auf die Rückseite",
+    "gestureSteps": "Auf einem Pixel: Einstellungen, System, Gesten, Schnelltipp, App öffnen. Wähle in den Optionen von DougBot Sprechen, falls angeboten.",
+    "assistant": "Als Assistent des Handys verwenden",
+    "assistantSub": "Damit kannst du DougBot anstelle des Assistenten wählen, der dann nicht mehr auf seine Taste reagiert. Reagiert auch auf die Sprachtaste am Headset. Wartet auf ein Tippen.",
+    "choose": "Assistent wählen",
+    "locked": "Ist das Handy gesperrt, entsperrst du es zuerst. Auf dem Sperrbildschirm erscheint keine Unterhaltung."
   },
   "vidro": {
     "place": {

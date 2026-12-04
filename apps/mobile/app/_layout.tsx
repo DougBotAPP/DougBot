@@ -15,12 +15,14 @@ import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
+import { launchPhaseOf } from "@/features/launch/launch-words";
 import { markLaunched } from "@/features/launch/launched";
 import { takeLink } from "@/features/links/pending";
 import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
 import { startPushButtons } from "@/features/push/actions";
 import { ServerDownPanel, useServerDown } from "@/features/server/ServerDown";
 import { ScreenError } from "@/features/shared/ScreenError";
+import { useTalkSignedOut } from "@/features/shortcuts/useTalk";
 import { recordScreen } from "@/lib/breadcrumbs";
 import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error-reports";
 import { keepLastCrash } from "@/lib/last-crash";
@@ -159,6 +161,7 @@ function Gate() {
     setWelcoming(true);
     setTimeout(() => setWelcoming(false), 1400);
   }, [signedIn, session.pending]);
+  useTalkSignedOut(!signedIn && !session.pending);
   const accepting = useAcceptPendingInvite(signedIn && !session.pending);
   const entering = enteringShown({ signedIn, launching, welcoming, ready, accepting });
   useResumeAsk(!signedIn && !session.pending, pathname);
@@ -173,6 +176,9 @@ function Gate() {
   if (firstRun !== firstRunBefore) setFirstRunBefore(firstRun);
   const suspendedShown = suspended !== null && !deletingAccount;
   const covered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
+
+  const launchPhase = launchPhaseOf({ sessionPending: session.pending, signedIn, orgLoading: org.loading });
+  const hasUpdateHero = Boolean(signedIn && me.data?.updateAvailable);
 
   // The navigator is always mounted (so links and pushes can navigate); the splash covers it until ready.
   return (
@@ -217,6 +223,8 @@ function Gate() {
           eyesClosed={down !== null && !down.checking}
           dusk={down !== null && skyHourOf(serverHost(down.server)) === "dusk"}
           toHeader={signedIn}
+          phase={launchPhase}
+          hasUpdateHero={hasUpdateHero}
         />
       ) : null}
     </NavigationThemeProvider>

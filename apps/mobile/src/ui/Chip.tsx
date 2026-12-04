@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Text as RNText, useWindowDimensions, View } from "react-native";
+import { glassLook } from "./glass-look";
 import { Icon, type IconName } from "./Icon";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -23,8 +24,8 @@ const HEIGHT = 24;
 
 /**
  * A small tag (the mockups' `.stg`): a round pill, a faint plate and quiet words, or the brand's lime for what waits on
- * a person (never amber: only the brand's colors). A label wider than its row wraps inside the chip instead of ending
- * in "…", its icon staying on the first line; on one line it is the 24 pill.
+ * a person (never amber: only the brand's colors), each with a directional per-side specular rim. A label wider than
+ * its row wraps inside the chip instead of ending in "…", its icon staying on the first line; on one line it is the 24 pill.
  */
 export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipProps) {
   const { colors, scheme } = useTheme();
@@ -32,25 +33,34 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipP
   const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
   const wait = tone === "wait";
   const ink = wait ? (scheme === "dark" ? "#C5FF52" : "#1F4A00") : colors.muted;
+  const rim = wait
+    ? scheme === "dark"
+      ? {
+          borderTopColor: "rgba(216, 255, 132, 0.45)",
+          borderLeftColor: "rgba(156, 250, 5, 0.28)",
+          borderRightColor: "rgba(156, 250, 5, 0.2)",
+          borderBottomColor: "rgba(156, 250, 5, 0.14)",
+        }
+      : {
+          borderTopColor: "#FFFFFF",
+          borderLeftColor: "rgba(255, 255, 255, 0.85)",
+          borderRightColor: "rgba(80, 150, 0, 0.24)",
+          borderBottomColor: "rgba(62, 107, 0, 0.3)",
+        }
+    : glassLook(scheme, "plate").rim;
   return (
     <View
       style={{
         flexDirection: "row",
         alignItems: "flex-start",
-        gap: 4,
+        gap: 5,
         minHeight: HEIGHT,
-        paddingHorizontal: 10,
+        paddingHorizontal: 11,
         paddingVertical: (HEIGHT - LINE) / 2,
-        // A pill, as the redesign's tags; its rim a plain border.
+        // A pill, as the redesign's tags; its rim a directional per-side border.
         borderRadius: HEIGHT / 2,
         borderWidth: 1,
-        borderColor: wait
-          ? scheme === "dark"
-            ? "rgba(156, 250, 5, 0.3)"
-            : "rgba(255, 255, 255, 0.85)"
-          : scheme === "dark"
-            ? "rgba(255, 255, 255, 0.1)"
-            : "rgba(13, 14, 12, 0.06)",
+        ...rim,
         backgroundColor: wait
           ? scheme === "dark"
             ? "rgba(156, 250, 5, 0.14)"

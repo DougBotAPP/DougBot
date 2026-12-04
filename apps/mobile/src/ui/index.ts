@@ -17,6 +17,7 @@ export { PlanTrack, type PlanTrackProps } from "@/sky/PlanTrack";
 export { Sky, type SkyProps, WorkspaceSky } from "@/sky/Sky";
 export { SpendBar, type SpendBarProps } from "@/sky/SpendBar";
 export { ACT_LINE } from "./ActLine";
+export { AppMark } from "./AppMark";
 export { Assinatura } from "./Assinatura";
 export { Button, type ButtonProps, type ButtonVariant } from "./Button";
 export { Card, type CardProps } from "./Card";
@@ -76,12 +77,15 @@ export { LargeTitleScreen, type LargeTitleScreenProps, TabFoot } from "./LargeTi
 export { LineIcon, type LineIconProps } from "./LineIcon";
 export {
   COMPACT_AVATAR,
+  CONVO_MAX_SCALE,
+  CONVO_PREVIEW,
   LIST_AVATAR,
   LIST_INSET,
   LIST_PREVIEW,
   LIST_TIME,
   ListRow,
   type ListRowProps,
+  useConvoPreview,
 } from "./ListRow";
 export { Locked } from "./Locked";
 export { LogoMark } from "./LogoMark";

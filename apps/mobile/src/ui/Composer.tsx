@@ -151,16 +151,20 @@ export interface ComposerProps {
   /** The button in the empty field that opens the GIFs and stickers (null where neither can be sent). */
   media?: { label: string; onPress: () => void } | null;
   /**
-   * Dictation (null where voice is off): `mic` is the green button at the field's end while nothing is typed (words put
-   * the send in its place); while it records or
-   * makes out the words, `overlay` takes the field's place over its own glass (drawing no surface of its own): the
-   * field's words and "+" go invisible under it and its other buttons step aside.
+   * Dictation (null where voice is off): `mic` stays available when nothing is typed (also with files waiting) and
+   * while recording; typed words put only send in its place. While it records or makes out the words, `overlay` takes
+   * the field's place over its own glass (drawing no surface of its own): the field's words and "+" go invisible under
+   * it and its other buttons step aside.
    */
   dictation?: { mic: ReactNode; overlay: ReactNode | null; active: boolean } | null;
   /**
-   * The green button at the field's end while it is empty, where voice messages are off here: a microphone that says
-   * why it can't record yet and how to turn it on. Where they are on, the green button is the recording microphone
-   * itself (`dictation.mic`); live voice is the waveform in the bar, not the field.
+   * The tactile lime live-voice button (`waveform`) at the field's end while nothing is typed and nothing records: sits
+   * beside the quiet microphone button so "Fale com o Doug" shows mic + live voice together.
+   */
+  liveVoice?: { label: string; onPress: () => void } | null;
+  /**
+   * The green button at the field's end while it is empty, where voice messages and live voice are off here: a
+   * microphone that says why it can't record yet and how to turn it on.
    */
   voiceOff?: { label: string; onPress: () => void } | null;
   /** Words to put in at the caret, as dictated: each request with a new `at`. */
@@ -170,19 +174,15 @@ export interface ComposerProps {
 /**
  * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a round glass pill
  * 56 tall, its round buttons 44 (a finger's whole target, 2 over the mockup's 42) at 6 from every edge ("+", the
- * microphone and send), 8 apart. On iOS 26 the pill is
+ * microphone and live voice / send), 8 apart. On iOS 26 the pill is
  * the system's Liquid Glass, as the bar's own buttons; a blur under the theme's glass before it.
  */
-const FIELD = 54;
+const FIELD = 56;
 const SEND = 44;
 /** Space around the buttons inside the field: they sit centered on the first line. */
 const INSET = (FIELD - SEND) / 2;
 /** Between the field's parts. */
 const GAP = 8;
-/**
- * Android before 9 (API 28) draws no `boxShadow`: there the field's 1 px edge is a border of the same color, inside the
- * pill, its width taken from the padding so the buttons keep their place.
- */
 /**
  * The redesign's rim (docs/adr/doug-0057-redesign-vidro-celular.md): a per-side border on every platform, bright on top, never a
  * box shadow; its width comes out of the padding so the buttons keep their place.
@@ -324,11 +324,13 @@ export function Composer({
   media,
   dictation,
   insert,
+  liveVoice = null,
   voiceOff = null,
 }: ComposerProps) {
   const theme = useTheme();
-  const { colors, shadows, reducedMotion, scheme } = theme;
-  const rim = glassLook(scheme, "card");
+  const { colors, reducedMotion, scheme } = theme;
+  const rim = glassLook(scheme, "clear");
+  const card = glassLook(scheme, "card");
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -390,6 +392,10 @@ export function Composer({
   const button = (has || stopMode || sendPop.popping) && !dictating;
   const mediaButton = media && !has && !dictating ? media : null;
   const mic = dictation?.mic ?? null;
+  // The microphone stays whenever no words are typed (also with files waiting) and while recording;
+  // typed words, stop mode or the send pop hide it (ADR 0100).
+  const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));
+  const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;
 
   const put = (next: string, at = next.length) => {
     setText(next);
@@ -469,11 +475,7 @@ export function Composer({
             accessibilityRole="button"
             // 32 tall: the slop reaches 44 without pushing the field down.
             hitSlop={{ top: 6, bottom: 6 }}
-            style={[
-              styles.pill,
-              { boxShadow: `${shadows.e1}, 0px 0px 0px 1px ${colors.glassEdge}` },
-              EDGE_BORDER ? { borderWidth: EDGE_BORDER, borderColor: colors.glassEdge } : null,
-            ]}
+            style={[styles.pill, { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" }]}
           >
             <Glass liquid style={styles.pillGlass} />
             <View style={styles.pillIn}>
@@ -553,7 +555,7 @@ export function Composer({
             <View
               accessibilityRole="toolbar"
               accessibilityLabel={t("composer.format.toolbar")}
-              style={[styles.format, { backgroundColor: colors.raised, boxShadow: `${shadows.e1}, ${shadows.top}` }]}
+              style={[styles.format, { backgroundColor: card.solid, ...card.rim, borderWidth: card.rimWidth }]}
             >
               {FORMAT_KINDS.map((kind) => (
                 <PressScale
@@ -666,11 +668,13 @@ export function Composer({
               </PressScale>
             </Animated.View>
           ) : null}
-          {/* The microphone while nothing is typed (or while it records); words in the field put the send in its place. */}
-          {mic && !button ? <View style={styles.micBox}>{mic}</View> : null}
-          {!button && !mediaButton && !dictating && !holding && !mic && voiceOff ? (
-            <VoiceButton label={voiceOff.label} onPress={voiceOff.onPress} />
-          ) : !button && !mediaButton && !dictating && !holding && !mic ? (
+          {/* The microphone while nothing is typed (also with files waiting) or while it records; typed words hide it. */}
+          {showMic ? <View style={styles.micBox}>{mic}</View> : null}
+          {showLiveVoice && liveVoice ? (
+            <GreenCircleButton label={liveVoice.label} icon="waveform" onPress={liveVoice.onPress} />
+          ) : !button && !mediaButton && !dictating && !holding && !showMic && voiceOff ? (
+            <GreenCircleButton label={voiceOff.label} icon="mic" onPress={voiceOff.onPress} />
+          ) : !button && !mediaButton && !dictating && !holding && !showMic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
               style={[styles.send, styles.idle, { backgroundColor: colors.plate }]}
@@ -687,6 +691,7 @@ export function Composer({
               label={stopMode && working?.stop ? working.stop.label : t("mobile.a11y.send")}
               onPress={press}
               hold={hold}
+              instantExit={showMic}
             />
           ) : null}
           {dictation?.overlay ?? null}
@@ -722,8 +727,8 @@ export function Composer({
  * flashes them. Let go early and it empties fast. The ring closed, a firm haptic lands with it and the message goes
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
-/** The voice-message button where they are off (`.vbtn`): 44 round, solid lime in dark, green glass in light, a microphone. */
-function VoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
+/** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
+function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
   const { scheme } = useTheme();
   const look = glassLook(scheme, "green");
   return (
@@ -737,7 +742,7 @@ function VoiceButton({ label, onPress }: { label: string; onPress: () => void })
     >
       <GlassFill look={look} />
       <View style={styles.center}>
-        <Icon name="mic" size={20} color={look.ink} />
+        <Icon name={icon} size={20} color={look.ink} />
       </View>
     </PressScale>
   );
@@ -749,6 +754,7 @@ function SendButton({
   onPress,
   hold = null,
   popped,
+  instantExit = false,
 }: {
   /** Changes on every send: the button pops. */
   popped: number;
@@ -756,8 +762,10 @@ function SendButton({
   label: string;
   onPress: () => void;
   hold?: { hint: string; onHold: () => void } | null;
+  instantExit?: boolean;
 }) {
-  const { colors, reducedMotion, motion } = useTheme();
+  const { colors, reducedMotion, motion, scheme } = useTheme();
+  const look = glassLook(scheme, "green");
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -823,17 +831,17 @@ function SendButton({
   const glyphs = (
     <>
       <Animated.View style={[styles.glyph, sendGlyph]}>
-        <Icon name="send" size={17} color={colors.greenInk} />
+        <Icon name="send" size={17} color={look.ink} />
       </Animated.View>
       <Animated.View style={[styles.glyph, stopGlyph]}>
-        <PixelStop size={12} color={colors.greenInk} moving={stop} />
+        <PixelStop size={12} color={look.ink} moving={stop} />
       </Animated.View>
     </>
   );
   return (
     <Animated.View
       entering={reducedMotion ? SEND_FADE_IN : SEND_IN}
-      exiting={reducedMotion ? SEND_FADE_OUT : SEND_OUT}
+      exiting={instantExit ? undefined : reducedMotion ? SEND_FADE_OUT : SEND_OUT}
       style={styles.sendBox}
     >
       <SendPop count={popped} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
@@ -859,8 +867,9 @@ function SendButton({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityHint={hold.hint}
-                style={[styles.send, { backgroundColor: colors.green }, pressStyle]}
+                style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }, pressStyle]}
               >
+                <GlassFill look={look} />
                 {glyphs}
               </Animated.View>
             </GestureDetector>
@@ -873,8 +882,9 @@ function SendButton({
             accessibilityRole="button"
             accessibilityLabel={label}
             hitSlop={6}
-            style={[styles.send, { backgroundColor: colors.green }]}
+            style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
           >
+            <GlassFill look={look} />
             {glyphs}
           </PressScale>
         )}
@@ -944,8 +954,8 @@ const styles = StyleSheet.create({
   // The row runs to the screen edges (past the composer's own inset) so a long last chip scrolls instead of
   // being cut at the padding.
   pillsBleed: { marginHorizontal: -12 },
-  pills: { gap: 8, paddingHorizontal: 12, paddingBottom: PILLS_GAP },
-  pill: { height: PILL, borderRadius: PILL / 2 },
+  pills: { gap: 8, paddingHorizontal: 16, paddingBottom: PILLS_GAP },
+  pill: { height: PILL, borderRadius: PILL / 2, overflow: "hidden" },
   pillGlass: { ...StyleSheet.absoluteFill, borderRadius: PILL / 2 },
   pillCount: {
     minWidth: 20,
@@ -957,10 +967,10 @@ const styles = StyleSheet.create({
   },
   // As the pills: to the screen edges, so on a narrow phone the last buttons scroll in instead of being cut.
   formatBleed: { marginHorizontal: -12 },
-  formatRow: { paddingHorizontal: 10, paddingBottom: 8 },
-  format: { flexDirection: "row", height: 44, padding: 6, gap: 2, borderRadius: 12 },
+  formatRow: { paddingHorizontal: 16, paddingBottom: 8 },
+  format: { flexDirection: "row", height: 44, padding: 6, paddingHorizontal: 8, gap: 4, borderRadius: 16 },
   formatButton: { width: SEND, height: SEND, borderRadius: 6 },
-  pillIn: { flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12, paddingRight: 14 },
+  pillIn: { flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 16 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: GAP },
   plus: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },

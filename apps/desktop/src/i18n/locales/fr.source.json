@@ -2518,5 +2518,125 @@
   },
   "menu.downloaded": {
     "value": "Download complete"
+  },
+  "permissionAsk.title": {
+    "value": "DougBot needs {{permission}}"
+  },
+  "permissionAsk.done": {
+    "value": "I allowed it"
+  },
+  "permissionAsk.later": {
+    "value": "Not now"
+  },
+  "permissionAsk.trayTitle": {
+    "value": "Waiting for {{permission}}"
+  },
+  "permissionAsk.why.app_management": {
+    "value": "Agents need it to change apps on this {{device}}."
+  },
+  "permissionAsk.why.screen": {
+    "value": "Agents need it to take screenshots of this {{device}}."
+  },
+  "permissionAsk.why.accessibility": {
+    "value": "Agents need it to click and type in apps on this {{device}}."
+  },
+  "permissionAsk.why.disk": {
+    "value": "Agents need it to open your files without macOS asking for each folder."
+  },
+  "permissionAsk.why.network": {
+    "value": "Agents need it to reach phones and devices on your network."
+  },
+  "permissionAsk.why.camera": {
+    "value": "Agents need it to use this {{device}}'s camera."
+  },
+  "permissionAsk.why.microphone": {
+    "value": "Agents need it to use this {{device}}'s microphone."
+  },
+  "permissionAsk.why.automation": {
+    "value": "Agents need it to control other apps on this {{device}}."
+  },
+  "permissionAsk.by": {
+    "value": "Asked by {{agent}}"
+  },
+  "permissionAsk.how": {
+    "value": "How to allow it"
+  },
+  "permissionAsk.steps.settings": {
+    "value": "Open System Settings › Privacy & Security › {{pane}}."
+  },
+  "permissionAsk.steps.prefs": {
+    "value": "Open System Preferences › Security & Privacy › Privacy › {{pane}}, and click the lock to make changes."
+  },
+  "permissionAsk.steps.turnOn": {
+    "value": "Turn on DougBot."
+  },
+  "permissionAsk.steps.turnOnAdd": {
+    "value": "Turn on DougBot. Not in the list? Click +, then choose DougBot in Applications."
+  },
+  "permissionAsk.steps.automation": {
+    "value": "Under DougBot, turn on the app the agent wants to control."
+  },
+  "permissionAsk.steps.reopen": {
+    "value": "When macOS asks, choose Quit & Reopen: DougBot opens again here, and the agent goes on by itself."
+  },
+  "permissionAsk.steps.back": {
+    "value": "Come back here and click I allowed it."
+  },
+  "permissionAsk.panes.screen": {
+    "value": "Screen Recording"
+  },
+  "permissionAsk.panes.screen15": {
+    "value": "Screen & System Audio Recording"
+  },
+  "permissionAsk.panes.disk": {
+    "value": "Full Disk Access"
+  },
+  "permissionAsk.panes.accessibility": {
+    "value": "Accessibility"
+  },
+  "permissionAsk.panes.automation": {
+    "value": "Automation"
+  },
+  "permissionAsk.panes.app_management": {
+    "value": "App Management"
+  },
+  "permissionAsk.panes.network": {
+    "value": "Local Network"
+  },
+  "permissionAsk.panes.camera": {
+    "value": "Camera"
+  },
+  "permissionAsk.panes.microphone": {
+    "value": "Microphone"
+  },
+  "permissionAsk.onTitle": {
+    "value": "{{permission}} is on"
+  },
+  "permissionAsk.goesOn": {
+    "value": "{{agent}} goes on with what it was doing."
+  },
+  "permissionAsk.goOn": {
+    "value": "The agents that waited on it go on with what they were doing."
+  },
+  "permissionAsk.ok": {
+    "value": "Done"
+  },
+  "tray.apps.title": {
+    "value": "{{agent}} is using {{app}}"
+  },
+  "tray.apps.detail": {
+    "value": "Your mouse and keyboard stay yours"
+  },
+  "tray.apps.stop": {
+    "value": "Stop"
+  },
+  "tray.apps.stopped": {
+    "value": "{{agent}} stopped using your apps"
+  },
+  "notch.tasksWord": {
+    "value": "tasks"
+  },
+  "notch.agentsWord": {
+    "value": "agents"
   }
 }

@@ -41,7 +41,7 @@ export const TILE_TINTS = {
 export type TileTint = keyof typeof TILE_TINTS;
 
 /** A group's corner (the mockups' `.menu`). */
-const LIST_RADIUS = 20;
+const LIST_RADIUS = 22;
 
 /** How far a nested row (`tree`: a phone under its computer) moves in, and where its branch line runs. */
 const NEST = 24;
@@ -324,7 +324,8 @@ function Row({
   said,
   labelAfter,
 }: Omit<GroupedRowProps, "hint"> & { said?: string; labelAfter?: ReactNode }) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
+  const plate = glassLook(scheme, "plate");
   const fontScale = useFontScale();
   const tone = danger ? c.danger : faint ? c.faint : c.ink;
   // A switch answers the finger as it flips, as `Toggle` does.
@@ -349,7 +350,7 @@ function Row({
           start at 64 in every row, so a list mixing tiles and faces reads as one column. */}
       {icon ? (
         <View style={styles.lead}>
-          <View style={[styles.tile, { backgroundColor: c.plate, borderColor: c.line }]}>
+          <View style={[styles.tile, { backgroundColor: plate.solid, ...plate.rim }]}>
             <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
           </View>
         </View>

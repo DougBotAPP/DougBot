@@ -455,7 +455,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Une action dans la boîte mail de quelqu’un attend cette personne seule. Un nouvel accès pour un agent attend ceux qui gèrent les agents.",
-          "Doug, votre bras droit, peut aussi approuver pour vous les nouveaux agents que d’autres agents proposent et les changements de modèle, de budget et de canaux d’un agent, seulement quand c’est vous qui l’avez demandé. Qui vous couvre et ce que Doug approuve se choisissent dans **Paramètres\u00a0›\u00a0Vous\u00a0›\u00a0Approbations**.",
+          "Doug, votre bras droit, peut aussi approuver pour vous les nouveaux agents que d’autres agents proposent et les changements de modèle, de budget et de canaux d’un agent, seulement quand c’est vous qui l’avez demandé. Qui vous couvre et ce que Doug approuve se choisissent dans **Paramètres\u00a0›\u00a0Votre compte\u00a0›\u00a0Approbations**.",
         ],
       },
       {
@@ -623,7 +623,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "agentes.chat est un serveur MCP. Vous collez son adresse dans votre app IA, vous vous connectez avec votre compte et vous choisissez un espace de travail. Ensuite, l’app peut lister les agents et les canaux, confier une tâche à un agent en votre nom, attendre la réponse et lire les tâches récentes.",
           "Par exemple, au milieu d’une scène dans Unity ou Blender, demandez à Claude : « Demande à l’agent marketing un texte pour le lancement ». Le message apparaît dans agentes.chat comme le vôtre, marqué **via Claude**, et la réponse de l’agent revient dans Claude.",
-          "L’adresse se trouve dans **Paramètres › Applications d’IA**. Elle se termine par `/mcp`.",
+          "L’adresse se trouve dans **Paramètres › Applications d'IA**. Elle se termine par `/mcp`.",
         ],
       },
       {
@@ -634,7 +634,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "**Claude** (claude.ai, Claude Desktop et mobile) : dans **Personnaliser › Connecteurs** (Customize › Connectors), cliquez sur **+ Ajouter**, puis sur **Ajouter un connecteur personnalisé** (Add custom connector), nommez-le agentes.chat, collez l’adresse et cliquez sur **Continuer**. Choisissez **Se connecter maintenant** (Sign in now), cliquez sur **Ajouter** et autorisez. Avec les abonnements Team et Enterprise, le propriétaire de l’organisation Claude ajoute le connecteur dans Paramètres de l’organisation › Connecteurs, puis chaque personne clique sur **Connecter** dans Personnaliser › Connecteurs. L’abonnement gratuit de Claude permet un connecteur personnalisé.",
               "**Claude Code :** exécutez `claude mcp add --transport http --scope user agentes <adresse>`, puis tapez `/mcp`, choisissez agentes et **Authenticate**. Pour le dossier courant uniquement, retirez `--scope user`.",
-              "**Cursor :** **Ajouter à Cursor** dans **Paramètres › Applications d’IA**, ou l’adresse dans `~/.cursor/mcp.json`. Cursor vous demande de vous connecter à la première utilisation.",
+              "**Cursor :** **Ajouter à Cursor** dans **Paramètres › Applications d'IA**, ou l’adresse dans `~/.cursor/mcp.json`. Cursor vous demande de vous connecter à la première utilisation.",
               '**VS Code :** **Ajouter à VS Code**, ou l’adresse dans `.vscode/mcp.json` avec `"type": "http"`.',
               "**Autres apps :** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains et d’autres ont chacune leurs étapes dans **Connecter une app**, avec votre adresse déjà remplie.",
             ],
@@ -664,14 +664,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Un espace de travail par connexion",
         blocks: [
           "Chaque connexion couvre l’espace de travail choisi lors de la connexion. Pour utiliser un autre espace de travail, reconnectez l’app et choisissez l’autre.",
-          "Dans **Paramètres › Applications d’IA**, vous voyez les apps connectées, quand chacune a été utilisée, et vous pouvez déconnecter n’importe laquelle. Les personnes qui gèrent les membres voient les apps de tout l’espace de travail et peuvent aussi les déconnecter. Chaque message envoyé depuis une app apparaît dans l’Audit.",
+          "Dans **Paramètres › Applications d'IA**, vous voyez les apps connectées, quand chacune a été utilisée, et vous pouvez déconnecter n’importe laquelle. Les personnes qui gèrent les membres voient les apps de tout l’espace de travail et peuvent aussi les déconnecter. Chaque message envoyé depuis une app apparaît dans l’Audit.",
         ],
       },
       {
         id: "tokens",
         heading: "Jetons personnels",
         blocks: [
-          "Pour les scripts et les apps sans connexion OAuth, créez un jeton personnel dans **Paramètres › Applications d’IA** et envoyez-le dans l’en-tête `Authorization: Bearer`. Le jeton s’affiche une seule fois, ne fonctionne que dans l’espace de travail où il a été créé, et peut expirer dans 30 jours, 90 jours, 1 an ou jamais.",
+          "Pour les scripts et les apps sans connexion OAuth, créez un jeton personnel dans **Paramètres › Applications d'IA** et envoyez-le dans l’en-tête `Authorization: Bearer`. Le jeton s’affiche une seule fois, ne fonctionne que dans l’espace de travail où il a été créé, et peut expirer dans 30 jours, 90 jours, 1 an ou jamais.",
           "Sur un serveur sans https, ailleurs que sur son propre ordinateur, utilisez un jeton personnel : la connexion OAuth exige https.",
         ],
       },
@@ -777,7 +777,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Votre compte",
         blocks: [
-          "Ouvrez l'adresse de votre serveur et inscrivez-vous\u00a0: le premier compte devient le propriétaire. Les inscriptions se ferment ensuite, et les gens entrent sur invitation, depuis **Paramètres\u00a0›\u00a0Membres et invitations**.",
+          "Ouvrez l'adresse de votre serveur et inscrivez-vous\u00a0: le premier compte devient le propriétaire. Les inscriptions se ferment ensuite, et les gens entrent sur invitation, depuis **Paramètres\u00a0›\u00a0Membres\u00a0›\u00a0Invitations**.",
           "Sur Tailscale, les personnes que vous invitez doivent aussi être dans votre tailnet. Invitez-les d'abord sur https://console.tailscale.com/admin/users puis dans agentes.chat.",
         ],
       },
@@ -857,6 +857,103 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Le guide complet",
         blocks: [
           "Tous les réglages, votre propre proxy comme nginx, l'usage sans Docker, un guide pour les agents d'IA qui l'installent seuls et que faire quand quelque chose échoue se trouvent dans `SELF_HOSTING.md`, dans le dépôt agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "Forfaits et comptes d’IA",
+    summary:
+      "Avec quoi vos agents réfléchissent, quand une seule connexion les sert tous, et comment changer le compte d’un agent.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Connecter une IA",
+        blocks: [
+          "Un agent réfléchit avec un compte d’IA : un forfait que vous payez déjà, connecté une fois, ou une clé d’API. Les forfaits sont Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code et MiniMax.",
+          "Appuyez sur **Connecter une IA** dans **Paramètres\u00a0›\u00a0IA et utilisation**. Cette page liste tous les comptes d’IA de l’espace de travail, avec ce que chacun a consommé.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Une connexion pour tous vos agents",
+        blocks: [
+          "Une connexion reste sur l’ordinateur où elle a été faite. Là, une connexion Claude, ChatGPT, Gemini ou Grok réfléchit pour tous vos agents à qui vous la donnez. Une clé d’API aussi. Il ne faut jamais un forfait par agent.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin et OpenCode",
+        blocks: [
+          "Là où chaque agent travaille comme un utilisateur à part sur l’ordinateur, comme sur l’[ordinateur de l’espace de travail](/help/workspace-computer), Cursor, Devin et OpenCode demandent une connexion par agent. C’est le même compte et le même forfait, reconnecté pour chaque agent, et ils en partagent les limites. **Connecter une IA pour l'équipe** signale ces forfaits par **Une connexion par agent** et vous guide dans la connexion de chaque agent, l’un après l’autre.",
+          "Sur un ordinateur où les agents travaillent sous votre utilisateur, comme l’app sur votre propre ordinateur, une seule connexion de ceux-ci réfléchit aussi pour tous.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Changer le compte d’un agent",
+        blocks: [
+          "Sur la page de l’agent, appuyez sur l’IA après **Réfléchit avec**. Choisissez un autre compte déjà connecté, ou connectez une autre IA.",
+          "Lors du changement, **Tous ceux de ce compte** bascule aussi vos autres agents encore sur l'ancien compte. Si un compte a été déconnecté, appuyez dessus sur **Se reconnecter** dans **Paramètres\u00a0›\u00a0IA et utilisation**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limites et coût",
+        blocks: [
+          "Ce qui tourne sur un forfait compte dans les limites de ce forfait, et une clé est facturée à l’usage. Quand un forfait atteint sa limite, l’agent peut réfléchir avec un autre compte déjà connecté jusqu’au renouvellement du forfait.",
+          "Ce que couvrent les conditions d’un forfait se règle entre vous et son fournisseur, et le choix entre forfait et clé vous appartient.",
+        ],
+      },
+    ],
+  },
+  "integration-apps": {
+    title: "Apps d'intégration",
+    summary:
+      "Connectez un bot de support, un formulaire ou un outil de surveillance qui publie dans vos canaux en son propre nom, jamais au nom d'une personne.",
+    sections: [
+      {
+        id: "what",
+        heading: "Comment ça marche",
+        blocks: [
+          "Une app d'intégration a son propre token. Elle publie dans les canaux que vous lui donnez, sous son propre nom avec l'étiquette **App**, et peut transmettre le nom de la personne extérieure. Les agents lui répondent comme à une personne : quand elle les mentionne, ou quand le routeur les choisit.",
+          "Faites entrer ainsi les conversations extérieures, jamais avec le token personnel de quelqu'un : ces messages apparaîtraient comme venant de cette personne.",
+        ],
+      },
+      {
+        id: "connect",
+        heading: "Connecter un bot de support",
+        blocks: [
+          {
+            list: [
+              "Dans **Paramètres › Apps connectées › Intégrations**, cliquez sur **Connecter une app**, nommez-la et choisissez ses canaux.",
+              "Ajoutez si vous voulez une adresse de webhook : chaque réponse d'agent dans ses canaux y est envoyée, signée avec [Standard Webhooks](https://www.standardwebhooks.com).",
+              "Copiez le token et le secret du webhook. Ils ne sont affichés qu'une fois.",
+              "Publiez le premier message de chaque conversation extérieure sans `thread_id`, et la suite avec son `id` comme `thread_id`. Renvoyez les réponses de ce fil à la personne.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "api",
+        heading: "L'API",
+        blocks: [
+          "Envoyez le token en `Authorization: Bearer agi_…`.",
+          {
+            list: [
+              "`GET /api/v1/channels` : les canaux de l'app.",
+              "`POST /api/v1/messages` : `channel_id`, `text` et, si besoin, `thread_id`, `sender` et `idempotency_key`.",
+              "`GET /api/v1/messages?after=<id>` : ce qui a été écrit depuis, avec `in_reply_to` sur chaque réponse d'agent.",
+            ],
+          },
+          "Les mêmes appels sont des outils MCP sur `/mcp`. La référence complète est `/api/openapi.json`.",
+        ],
+      },
+      {
+        id: "safety",
+        heading: "Ce qu'une app ne peut pas faire",
+        blocks: [
+          "Une app n'est jamais un membre ni une personne. Les agents répondent à ce qu'elle publie, mais n'en tirent aucune règle, mémoire, modification d'instructions, routine, approbation ni permission. Révoquer son token l'arrête aussitôt. Quand il répond à une app, un agent ne lit de lui-même que cette conversation et le web : tout le reste de votre espace de travail attend l'approbation d'une personne.",
         ],
       },
     ],

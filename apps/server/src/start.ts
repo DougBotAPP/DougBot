@@ -14,6 +14,7 @@ import {
   createEvolutionGoGateway,
   createGiphyGifs,
   createGoogleMailAdapter,
+  createHttpMeetingBridge,
   createImapConnectionTester,
   createImapMailConnector,
   createImapPoller,
@@ -89,6 +90,7 @@ import {
   meterComposio,
   moveIssueComments,
   noticeLendingComputers,
+  pollDueMeetingSessions,
   portalHere,
   protectHouseMaterial,
   publicHttpsFetch,
@@ -127,6 +129,7 @@ import {
 import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
+import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
@@ -464,6 +467,11 @@ async function boot(
       config.WHATSAPP_GATEWAY_URL && config.WHATSAPP_GATEWAY_KEY
         ? createEvolutionGoGateway({ url: config.WHATSAPP_GATEWAY_URL, apiKey: config.WHATSAPP_GATEWAY_KEY })
         : null,
+    // External meeting bot (docs/adr/doug-0126-meeting-bot.md), optional behind `MEETING_BRIDGE_URL` + `MEETING_BRIDGE_KEY`.
+    meeting:
+      config.MEETING_BRIDGE_URL?.length && config.MEETING_BRIDGE_KEY
+        ? createHttpMeetingBridge({ workerUrls: config.MEETING_BRIDGE_URL, apiKey: config.MEETING_BRIDGE_KEY })
+        : null,
     // Media generation paid in credits (ADR doug-0011), only with the Zim Mídia service's address and secret.
     zimMedia:
       config.ZIM_MEDIA_URL && config.ZIM_MEDIA_SECRET
@@ -791,6 +799,15 @@ async function boot(
   });
   restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
+  const clientVitalsTimer = worker
+    ? null
+    : setInterval(() => {
+        // The apps' starts, step by step and by build, in the log: what two builds did at start, side by side (ADR 0268).
+        for (const line of clientVitals.takeStartups()) log.info("client startups", { ...line });
+        const vitals = clientVitals.take();
+        if (vitals) log.info("client vitals", { vitals });
+      }, 60_000);
+  clientVitalsTimer?.unref?.();
   // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
   const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
@@ -837,6 +854,7 @@ async function boot(
         house: engine.house,
         fixedIp: engine.fixedIp,
         phone: engine.phone,
+        meetings: engine.meetings,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         gitProxy: engine.gitProxy,
@@ -953,9 +971,28 @@ async function boot(
 
   for (const module of modules) await module.onStart?.(ctx);
 
+  // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
+  // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
+  let meetingPollRunning = false;
+  const meetingPoller = adapters.meeting
+    ? setInterval(() => {
+        if (meetingPollRunning || stopping || hold.held()) return;
+        meetingPollRunning = true;
+        void pollDueMeetingSessions(engine.meetings, engine.machineHub.replicaId, {
+          waitSec: 15,
+          isStopping: () => stopping || hold.held(),
+        })
+          .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
+          .finally(() => {
+            meetingPollRunning = false;
+          });
+      }, 2_000)
+    : null;
+
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
+    if (meetingPoller) clearInterval(meetingPoller);
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
@@ -969,6 +1006,7 @@ async function boot(
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    if (clientVitalsTimer) clearInterval(clientVitalsTimer);
     serverCheck?.stop();
     void server?.stop();
     void operator?.stop();

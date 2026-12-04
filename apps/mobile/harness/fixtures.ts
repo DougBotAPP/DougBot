@@ -499,7 +499,17 @@ export const RUNS = [
     startedAt: ago(12),
     createdAt: ago(12),
     label: "Cortando o vídeo",
-    work: null,
+    // Long work with its plan (ADR 0121): 24 of its 25 cuts done, the 96% at its row's right on Conversas.
+    work: {
+      id: "w-cut",
+      title: "Cortando o vídeo",
+      plan: { done: 24, total: 25 },
+      steps: [
+        { text: "Cortei as 24 cenas aprovadas", state: "done", detail: null },
+        { text: "Corte da cena final", state: "doing", detail: null },
+      ],
+      since: ago(12),
+    },
   },
 ];
 

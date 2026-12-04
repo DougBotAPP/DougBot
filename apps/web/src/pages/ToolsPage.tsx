@@ -17,9 +17,10 @@ import { Icon, type IconName, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
-import { SIDEBAR_TOOLS, useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
+import { SIDEBAR_TOOLS, useHiddenTools, useLocalAppsOn, useMediaOn } from "@/components/SidebarSetup";
 import { openPalette } from "@/components/shell-events";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
@@ -51,6 +52,7 @@ const TILE_TO: Record<ToolsGridId, string> = {
   notifications: "/org/$orgId/notifications",
   memory: "/org/$orgId/memory",
   marketplace: "/org/$orgId/marketplace",
+  localApps: "/org/$orgId/apps",
   vault: "/org/$orgId/settings/vault",
   computer: "/org/$orgId/settings/devices",
 } as Record<ToolsGridId, string>;
@@ -65,6 +67,7 @@ const MORE = new Set<ToolTile>([
   "notifications",
   "memory",
   "marketplace",
+  "localApps",
 ]);
 /** The redesign's short names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
@@ -74,9 +77,13 @@ const LIVE_MS = 30_000;
 /** Computes the primary and secondary tool grids from `@dougbot/client`'s `toolTilesHere` plus workspace access tools. */
 export function toolsPageTiles(
   hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean; member: boolean },
+  have: { media: boolean; whatsapp: boolean; member: boolean; localApps?: boolean },
 ): { first: ToolsGridId[]; more: ToolTile[] } {
-  const tiles = toolTilesHere(hidden, { media: have.media, whatsapp: have.whatsapp });
+  const tiles = toolTilesHere(hidden, {
+    media: have.media,
+    whatsapp: have.whatsapp,
+    localApps: have.localApps,
+  });
   const baseFirst: ToolsGridId[] = tiles.filter((id) => !MORE.has(id));
   const extra: ToolsGridId[] = have.member ? ["vault", "computer"] : [];
   const first: ToolsGridId[] = [...baseFirst, ...extra];
@@ -101,12 +108,19 @@ function today() {
 export function ToolsPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const localApps = useLocalAppsWords();
   const marketplace = useMarketplaceWords();
   const hidden = useHiddenTools();
   const media = useMediaOn();
+  const localAppsOn = useLocalAppsOn();
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
-  const { first, more } = toolsPageTiles(hidden, { media, whatsapp: whatsappOn, member: can(org, "read") });
+  const { first, more } = toolsPageTiles(hidden, {
+    media,
+    whatsapp: whatsappOn,
+    member: can(org, "read"),
+    localApps: localAppsOn,
+  });
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;
@@ -142,6 +156,7 @@ export function ToolsPage() {
     if (id === "notifications") return t("shell.notifications");
     if (id === "memory") return t("places.memory.title");
     if (id === "marketplace") return marketplace.title;
+    if (id === "localApps") return localApps.title;
     if (MOCK_NAMES.has(id)) return t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`);
     return t(`shell.${id}`);
   };
@@ -161,12 +176,14 @@ export function ToolsPage() {
     if (id === "vault") return t("places.dev.vaultSub");
     if (id === "computer") return t("places.dev.computersSub");
     if (id === "marketplace") return marketplace.subtitle;
+    if (id === "localApps") return localApps.subtitle;
     return t(`places.tiles.${id}Hint`);
   };
   const icon = (id: Exclude<ToolsGridId, "whatsapp">): IconName => {
     if (id === "notifications") return "bell";
     if (id === "memory") return "star";
     if (id === "marketplace") return "sparkle";
+    if (id === "localApps") return "layers";
     if (id === "vault") return "lock";
     if (id === "computer") return "computer";
     return SIDEBAR_TOOLS[id].icon;

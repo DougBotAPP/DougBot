@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Modal, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "../brand/tokens";
 import { Glass } from "./Glass";
-import { glassInk } from "./glass-look";
+import { glassInk, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { hintBackOr } from "./hints";
 import { Icon, type IconName } from "./Icon";
@@ -92,14 +93,14 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
     if (open) {
       after.current = null;
       setMounted(true);
-      progress.value = reducedMotion ? 1 : withTiming(1, { duration: 170, easing: EASE_OUT });
+      progress.value = reducedMotion ? 1 : withSpring(1, { mass: 1, damping: 22, stiffness: 360 });
     } else if (mounted) {
       if (reducedMotion) {
         progress.value = 0;
         setMounted(false);
       } else {
         progress.value = withTiming(0, { duration: 120, easing: EASE_OUT }, (done) => {
-          if (done) runOnJS(settle)();
+          if (done) scheduleOnRN(settle);
         });
       }
     }
@@ -132,7 +133,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
     onClose();
   };
 
-  const borderColor = scheme === "dark" ? "rgba(255, 255, 255, 0.12)" : "rgba(13, 14, 12, 0.09)";
+  const cardRim = glassLook(scheme, "card").rim;
   const tint = scheme === "dark" ? "rgba(28, 29, 31, 0.90)" : "rgba(255, 255, 255, 0.92)";
   const opaque = scheme === "dark" ? "#1E1F21" : "#FFFFFF";
   const groupSep = scheme === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(13, 14, 12, 0.05)";
@@ -140,14 +141,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
 
   const cardNode: ReactNode = (
     <Animated.View style={[styles.cardWrap, cardAnimStyle]}>
-      <Glass
-        liquid
-        interactive={false}
-        intensity={65}
-        tint={tint}
-        opaque={opaque}
-        style={[styles.card, { borderColor }]}
-      >
+      <Glass liquid interactive={false} intensity={65} tint={tint} opaque={opaque} style={[styles.card, cardRim]}>
         {visibleGroups.map((group, gi) => (
           <View key={group.key}>
             {gi > 0 ? <View style={[styles.groupSep, { backgroundColor: groupSep }]} /> : null}
@@ -243,23 +237,24 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
 
 const styles = StyleSheet.create({
   topCenterHost: { position: "absolute", left: 16, right: 16, alignItems: "center" },
-  topRightHost: { position: "absolute", right: 14, alignItems: "flex-end" },
-  bottomLeftHost: { position: "absolute", left: 14, alignItems: "flex-start" },
+  topRightHost: { position: "absolute", right: 16, alignItems: "flex-end" },
+  bottomLeftHost: { position: "absolute", left: 16, alignItems: "flex-start" },
   cardWrap: { minWidth: 224, maxWidth: 292 },
   card: {
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
+    paddingVertical: 4,
     overflow: "hidden",
   },
   groupSep: { height: 6 },
-  hair: { height: StyleSheet.hairlineWidth, marginHorizontal: 14 },
+  hair: { height: StyleSheet.hairlineWidth, marginHorizontal: 16 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
+    gap: 12,
     minHeight: 46,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   disabled: { opacity: 0.45 },
   words: { flex: 1, minWidth: 0 },

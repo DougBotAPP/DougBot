@@ -40,12 +40,15 @@ import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./reque
 import { isRoutineRoomKey } from "./routine-brief";
 import { stoppedToSend } from "./run-inbox";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
+import { inChannelRun } from "./run-scope";
 import { tellAgentStopped } from "./run-stopped";
 import { type AgentRun, isTerminal, outageParkedSql, type RunStatus, replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
 import { noAgentText } from "./team";
+import { incidentReader } from "./team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { checkUsageCap, formatUsageCapMessage } from "./usage-caps";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { personCardPlace, workHomeById } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
@@ -136,7 +139,8 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     return { refused: refuse(notCallableText([`@${handle}`])) };
   const behind = await personBehindCall(ctx);
   const routine = behind ? null : await actingRoutineOfCall(ctx);
-  const person = behind ?? routine?.creatorUserId ?? null;
+  const incidentPerson = behind || routine ? null : await incidentReader(ctx);
+  const person = behind ?? routine?.creatorUserId ?? incidentPerson ?? null;
   if (!canTalkTo(target, person, viaAgent(await speakerFor(db, ctx.orgId, person)))) {
     if (!routine?.creatorUserId) {
       return {
@@ -244,6 +248,13 @@ export function createAskAgentToolSource(
       // The answering run is one more that agents start on their own (ADR 0089).
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
+      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (cap.blocked) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
 
       const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
@@ -511,9 +522,16 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       if (same) return same;
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
+      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
+      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (cap.blocked) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
       let waitsForRoom = false;
       // Nobody asked for it directly: the note meets the brakes on unrequested work before it wakes anyone (ADR 0131).
-      const braked = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind !== "person";
+      const braked = !personWaiting;
       const inDm = Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
       const headsUp = input.heads_up === true;
       const sent = await sendNote(db, {
@@ -1146,13 +1164,10 @@ const HAND_OFFS_LISTED = 8;
  */
 export async function handOffsFrom(
   db: Executor,
-  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
   options: { openOnly?: boolean } = {},
 ): Promise<HandOff[]> {
-  const conversation =
-    run.threadRootId === run.triggerMessageId
-      ? sql`r.thread_root_id = r.trigger_message_id`
-      : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
   const rows = rowsOf<{
     id: string;
     kind: HandOff["kind"];
@@ -1576,12 +1591,9 @@ export interface DrainedPersonHandOffs {
  */
 export async function flushReadyHandOffsForPersonTurn(
   db: Database,
-  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
 ): Promise<DrainedPersonHandOffs | null> {
-  const conversation =
-    run.threadRootId === run.triggerMessageId
-      ? sql`r.thread_root_id = r.trigger_message_id`
-      : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const conversation = replyThreadOf(run) ? sql`r.thread_root_id = ${run.threadRootId}::uuid` : inChannelRun(sql`r`);
   const candidates = rowsOf<{ asker_run_id: string }>(
     await db.execute(sql`select distinct c.asker_run_id
       from ${agentConsultations} c
@@ -1899,6 +1911,7 @@ export async function openConsultationsIn(
       kind: agentConsultations.kind,
       threadRootId: agentRuns.threadRootId,
       triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
     })
     .from(agentConsultations)
     .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
@@ -2319,6 +2332,7 @@ export async function announceConsultationChange(
       channelId: agentRuns.channelId,
       threadRootId: agentRuns.threadRootId,
       triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
     })
     .from(agentConsultations)
     .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
@@ -2723,7 +2737,9 @@ export const NO_PERSON_READS =
  * `postPauseCards` places questions). Null when no person would see it there.
  */
 export async function cardPlace(
-  ctx: Pick<ToolContext, "orgId" | "channelId" | "runId" | "threadRootId" | "triggerMessageId"> & { db: Executor },
+  ctx: Pick<ToolContext, "orgId" | "channelId" | "runId" | "threadRootId" | "triggerMessageId" | "replyInThread"> & {
+    db: Executor;
+  },
 ): Promise<{ channelId: string; threadId: string | null } | null> {
   const [here] = await ctx.db
     .select({ kind: channels.kind, dmKey: channels.dmKey })

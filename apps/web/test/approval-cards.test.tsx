@@ -43,7 +43,7 @@ describe("Aprovações: requests sharing a card", () => {
     // Its two buttons are one group: at the head's end, or together under its words, never one under the other.
     const acts = group.querySelector(".ap-group__head > .ap-group__acts") as HTMLElement;
     expect(within(acts).getByRole("button", { name: "Aprovar tudo" })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Agora não para todos" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Recusar todos" })).toBeTruthy();
     // Each request a MediaRow: what it wants on the face's line, where and when under them.
     const first = row("ap-g1");
     expect(first.classList.contains("ac-mediarow")).toBe(true);
@@ -126,7 +126,7 @@ describe("Approvals: the request beside the list", () => {
     await settle(6);
     const list = screen().getByRole("navigation", { name: "Pedidos" });
     expect(list.contains(row("ap-merge"))).toBe(true);
-    expect(row("ap-merge").querySelector(".ap-li__line")?.textContent).toBe("Ada quer comentar numa issue");
+    expect(row("ap-merge").querySelector(".ap-li__line")?.textContent).toBe("Ada quer comentar na issue #45");
     expect(row("ap-merge").querySelector(".ap-li__where")?.textContent).toBe("acme/loja #45");
     // Nothing chosen: the first row (closest to expiring) is open.
     expect(row("ap-deploy").getAttribute("aria-current")).toBe("true");
@@ -135,13 +135,13 @@ describe("Approvals: the request beside the list", () => {
     await click(row("ap-merge"));
     expect(row("ap-merge").getAttribute("aria-current")).toBe("true");
     expect(row("ap-deploy").getAttribute("aria-current")).toBeNull();
-    // The server's title was only the tool's name: the tool in words.
-    expect(title()).toBe("Comentar numa issue");
+    // Action + object title (ADR 0273).
+    expect(title()).toBe("Comentar na issue #45");
     const facts = review().querySelector(".ac-facts") as HTMLElement;
     expect([...facts.querySelectorAll(".ac-facts__label")].map((d) => d.textContent)).toEqual([
       "Onde",
       "Efeito",
-      "Prazo",
+      "Vale até",
     ]);
     const values = [...facts.querySelectorAll(".ac-facts__value")].map((d) => d.textContent ?? "");
     expect(values[0]).toContain("acme/loja #45");
@@ -152,7 +152,7 @@ describe("Approvals: the request beside the list", () => {
     const bar = review().querySelector(".ap-bar") as HTMLElement;
     expect(bar.querySelector("p")).toBeNull();
     expect(bar.querySelector('[data-approve="ap-merge"]')?.getAttribute("aria-description")).toBe(
-      "Ada vai comentar numa issue, só desta vez e com estes valores.",
+      "Ada vai comentar na issue #45, só desta vez e com estes valores.",
     );
     await click(bar.querySelector('[data-approve="ap-merge"]') as HTMLElement);
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
@@ -186,7 +186,7 @@ describe("Approvals: the request beside the list", () => {
     };
     expect(title()).toBe("Fazer um deploy");
     await key(document.body, "j");
-    expect(title()).toBe("Comentar numa issue");
+    expect(title()).toBe("Comentar na issue #45");
     expect(router.state.location.search).toMatchObject({ open: "ap-merge" });
     expect(document.activeElement).toBe(row("ap-merge"));
     await key(document.body, "k");

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { haptics } from "./haptics";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { glassBox, glassLook } from "./glass-look";
 import { Icon } from "./Icon";
+import { PressScale } from "./PressScale";
 import { useTheme } from "./theme";
 
 /**
- * The web's `OptionCard` (`.ac-option`): a raised choice that, chosen, sinks into the page in both themes (the sunken
- * face and an inner shadow, the web's `--chosen-*`), with the ink check in its corner, never a thick ring.
+ * The web's `OptionCard` (`.ac-option`): an elevated specular glass card that, chosen, sinks into a recessed `"well"`
+ * with a tactile lime check badge in its corner, never a box shadow.
  */
 export function OptionTile({
   pressed,
@@ -22,44 +23,50 @@ export function OptionTile({
   label: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, shadows } = useTheme();
-  const face = pressed
+  const { scheme } = useTheme();
+  const look = glassLook(scheme, pressed ? "well" : "card");
+  const checkLook = glassLook(scheme, "green");
+  const flat = style ? StyleSheet.flatten(style) : undefined;
+  const innerOverride: ViewStyle | null = flat
     ? {
-        backgroundColor: colors.sunken,
-        boxShadow: `inset 0px 2px 5px rgba(0, 0, 0, 0.16), inset 0px 1px 1.5px rgba(0, 0, 0, 0.12), inset 0px 0px 0px 1px ${colors.line}`,
+        ...(flat.padding !== undefined ? { padding: flat.padding } : {}),
+        ...(flat.paddingHorizontal !== undefined ? { paddingHorizontal: flat.paddingHorizontal } : {}),
+        ...(flat.paddingVertical !== undefined ? { paddingVertical: flat.paddingVertical } : {}),
+        ...(flat.gap !== undefined ? { gap: flat.gap } : {}),
       }
-    : { backgroundColor: colors.raised, boxShadow: `${shadows.e1}, ${shadows.top}` };
+    : null;
   return (
-    <Pressable
-      onPress={() => {
-        haptics.light();
-        onPress();
-      }}
+    <PressScale
+      to={0.97}
+      fill
+      haptic
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: pressed }}
       accessibilityLabel={label}
-      style={({ pressed: down }) => [styles.tile, face, down && !pressed && styles.down, style]}
+      style={[glassBox(look, 18), { backgroundColor: look.solid }, style, styles.noPad]}
+      contentStyle={[styles.tile, innerOverride]}
     >
       {children}
       {pressed ? (
-        <View style={[styles.check, { backgroundColor: colors.ink }]}>
-          <Icon name="check" size={12} color={colors.bg} />
+        <View style={[styles.check, { backgroundColor: checkLook.solid, ...checkLook.rim, borderWidth: 1 }]}>
+          <Icon name="check" size={12} color={checkLook.ink} />
         </View>
       ) : null}
-    </Pressable>
+    </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
-  tile: { borderRadius: 16, padding: 16 },
-  down: { transform: [{ scale: 0.98 }] },
+  noPad: { padding: 0, paddingHorizontal: 0, paddingVertical: 0 },
+  tile: { padding: 16 },
   check: {
     position: "absolute",
-    top: 10,
-    right: 10,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: 12,
+    right: 12,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },

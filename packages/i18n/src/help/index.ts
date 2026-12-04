@@ -35,7 +35,9 @@ export const HELP_PAGES = {
   "who-answers": "both",
   jev: "selfhost",
   "apps-de-ia": "both",
+  "integration-apps": "both",
   computers: "both",
+  "ai-plans": "both",
 } as const;
 
 export type HelpSlug = keyof typeof HELP_PAGES;

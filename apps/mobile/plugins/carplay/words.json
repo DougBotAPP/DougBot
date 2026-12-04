@@ -1,0 +1,44 @@
+{
+  "en": {
+    "locked": "DougBot is not available yet"
+  },
+  "pt-BR": {
+    "locked": "O DougBot ainda não está disponível"
+  },
+  "es": {
+    "locked": "DougBot aún no está disponible"
+  },
+  "fr": {
+    "locked": "DougBot n’est pas encore disponible"
+  },
+  "de": {
+    "locked": "DougBot ist noch nicht verfügbar"
+  },
+  "it": {
+    "locked": "DougBot non è ancora disponibile"
+  },
+  "nl": {
+    "locked": "DougBot is nog niet beschikbaar"
+  },
+  "ja": {
+    "locked": "DougBotはまだ使えません"
+  },
+  "ko": {
+    "locked": "DougBot을 아직 사용할 수 없습니다"
+  },
+  "zh-Hans": {
+    "locked": "DougBot 暂时不可用"
+  },
+  "id": {
+    "locked": "DougBot belum tersedia"
+  },
+  "tr": {
+    "locked": "DougBot henüz kullanılamıyor"
+  },
+  "pl": {
+    "locked": "DougBot nie jest jeszcze dostępny"
+  },
+  "ru": {
+    "locked": "DougBot пока недоступен"
+  }
+}
