@@ -21995,6 +21995,10 @@
       "label": "Otwórz element",
       "description": "Otwiera całe wspomnienie lub wiadomość."
     },
+    "product_help": {
+      "label": "Czytaj strony pomocy",
+      "description": "Sprawdza na stronach pomocy, jak działa DougBot, by odpowiadać na pytania o aplikację."
+    },
     "remember": {
       "label": "Zapamiętaj",
       "description": "Zapisuje to, czego się nauczył: poprawkę, preferencję, fakt."

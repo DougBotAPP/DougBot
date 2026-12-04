@@ -441,7 +441,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "某人自己邮箱里的操作只等那个人本人。给智能体的新权限要等管理智能体的人。",
-          "你的得力助手 Doug 也可以替你批准其他智能体提议的新智能体，以及对某个智能体的模型、预算和频道的更改，但仅限你自己提出的请求。谁替你审批、Doug 批准什么，都在 **设置\u00a0›\u00a0你\u00a0›\u00a0审批** 中选择。",
+          "你的得力助手 Doug 也可以替你批准其他智能体提议的新智能体，以及对某个智能体的模型、预算和频道的更改，但仅限你自己提出的请求。谁替你审批、Doug 批准什么，都在 **设置\u00a0›\u00a0你的账号\u00a0›\u00a0审批** 中选择。",
         ],
       },
       {
@@ -756,7 +756,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "你的账号",
         blocks: [
-          "打开服务器的地址并注册：第一个账号就是所有者。之后注册会关闭，其他人通过邀请加入，邀请在 **设置\u00a0›\u00a0成员和邀请** 里发出。",
+          "打开服务器的地址并注册：第一个账号就是所有者。之后注册会关闭，其他人通过邀请加入，邀请在 **设置\u00a0›\u00a0成员\u00a0›\u00a0邀请** 里发出。",
           "在 Tailscale 上，你邀请的人也需要加入你的 tailnet。先在 https://console.tailscale.com/admin/users 邀请他们，再在 agentes.chat 里邀请。",
         ],
       },
@@ -836,6 +836,51 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "完整指南",
         blocks: [
           "所有设置、自己的代理（比如 nginx）、不用 Docker 的运行方式、给自行安装的 AI 智能体的步骤，以及出问题时怎么办，都在 agentes.chat 仓库里的 `SELF_HOSTING.md` 中。",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "AI 套餐和账号",
+    summary: "你的智能体用什么思考，什么时候一次登录就够所有智能体用，以及怎样切换一个智能体的账号。",
+    sections: [
+      {
+        id: "connect",
+        heading: "连接 AI",
+        blocks: [
+          "智能体用一个 AI 账号思考：你已经付费的套餐，登录一次即可，或者一个 API 密钥。套餐有 Claude、ChatGPT、Gemini、Grok、Cursor、Devin、OpenCode、GLM Coding、Kimi Code 和 MiniMax。",
+          "在 **设置\u00a0›\u00a0AI 和用量** 里点 **连接 AI**。这个页面列出工作区的所有 AI 账号，以及每个账号的用量。",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "一次登录，所有智能体都能用",
+        blocks: [
+          "登录留在做这次登录的电脑上。在那里，Claude、ChatGPT、Gemini 或 Grok 的一次登录会为你交给它的每个智能体思考。API 密钥也一样。你从来不需要每个智能体一个套餐。",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor、Devin 和 OpenCode",
+        blocks: [
+          "在每个智能体都以自己的用户身份在电脑上工作的地方，比如[工作区的电脑](/help/workspace-computer)，Cursor、Devin 和 OpenCode 需要每个智能体登录一次。这是同一个账号、同一个套餐，只是为每个智能体重新登录，它们共用套餐的额度。**为团队连接 AI** 会把这些套餐标为 **每个智能体单独登录**，并带你依次完成每个智能体的登录。",
+          "在智能体以你的用户身份工作的电脑上，比如你自己电脑上的应用，这些也只需登录一次就能为所有智能体思考。",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "切换智能体的账号",
+        blocks: [
+          "在智能体的页面上，点 **思考方式** 后面的 AI。选择另一个已经连接的账号，或者连接另一个 AI。",
+          "切换时选择 **此账号上的所有智能体**，会把仍在用旧账号的其他智能体一起切过来。如果某个账号退出了登录，在 **设置\u00a0›\u00a0AI 和用量** 里点它的 **重新登录**。",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "额度和费用",
+        blocks: [
+          "在套餐上运行的工作计入该套餐自己的额度，密钥按用量计费。套餐用到额度上限时，智能体可以用另一个已连接的账号思考，直到套餐续期。",
+          "套餐条款涵盖什么，是你和提供方之间的事，用套餐还是用密钥由你决定。",
         ],
       },
     ],

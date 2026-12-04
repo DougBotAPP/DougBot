@@ -1,6 +1,7 @@
 import type { BrowserBatchCommand } from "@dougbot/adapters";
 import {
   type ActTarget,
+  type InputTraits,
   observeSnapshot,
   type ScreenAction,
   type ScreenActOutcome,
@@ -154,6 +155,38 @@ export function actionCommands(
   }
 }
 
+/** What a field's own input is asked (ADR 0144 §12): the snapshot says neither its type nor that it is read only. */
+const TRAITS = ["type", "autocomplete", "readonly"] as const;
+/** Fields asked in one round trip (a batch takes 40 commands). */
+const TRAIT_FIELDS = Math.floor(40 / TRAITS.length);
+
+async function inputTraitsOf(link: BrowserLink, refs: string[]) {
+  const out = new Map<string, InputTraits>();
+  for (let from = 0; from < refs.length; from += TRAIT_FIELDS) {
+    const some = refs.slice(from, from + TRAIT_FIELDS);
+    const replies = await link.batch(
+      some.flatMap((r) =>
+        TRAITS.map((name) => ({
+          command: "get",
+          args: ["attr", ref({ ref: r }), name],
+          timeoutSeconds: 5,
+          tolerate: true,
+        })),
+      ),
+    );
+    some.forEach((r, i) => {
+      const [type, autocomplete, readOnly] = TRAITS.map((_, n) => {
+        const reply = replies[i * TRAITS.length + n];
+        const value = reply?.ok ? (reply.data as { value?: unknown } | null)?.value : null;
+        return typeof value === "string" ? value : null;
+      });
+      // A `readonly` input says it with the attribute alone (an empty value).
+      out.set(r, { type: type ?? "", autocomplete: autocomplete ?? "", readOnly: typeof readOnly === "string" });
+    });
+  }
+  return out;
+}
+
 /** A snapshot's answer as a screen. */
 export function observationOf(data: unknown): ScreenObservation | null {
   if (!data || typeof data !== "object") return null;
@@ -243,5 +276,6 @@ export function browserSurface(options: BrowserSurfaceOptions): ScreenSurface {
       };
     },
     capture: () => link.capture(),
+    inputTraits: (refs) => inputTraitsOf(link, refs),
   };
 }
