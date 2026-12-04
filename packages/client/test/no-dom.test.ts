@@ -9,10 +9,12 @@ import { join, relative } from "node:path";
  */
 const SRC = join(import.meta.dir, "..", "src");
 /**
- * Text, not code the client runs: the script of a block's own sandboxed page (ADR 0113), and the editor a design
- * piece's sandboxed page runs (docs/adr/doug-0010-design-review.md).
+ * Text, not code the client runs: the script of a block's own sandboxed page (ADR 0113), the editor a design
+ * piece's sandboxed page runs (docs/adr/doug-0010-design-review.md), the first script of a connected app's view
+ * (docs/adr/doug-0133-mcp-apps-inline-cards.md), and the bridge inside a mini-app's page
+ * (docs/adr/doug-0133-mini-apps.md).
  */
-const PAGE_TEXT = new Set(["lib/block-kit.ts", "lib/design-bridge.ts"]);
+const PAGE_TEXT = new Set(["lib/block-kit.ts", "lib/design-bridge.ts", "lib/local-app-page.ts", "lib/mcp-app-shim.ts"]);
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -33,10 +35,10 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bimport\.meta\.env\b/, "import.meta.env (Vite)"],
   [/\b(HTMLElement|HTMLCanvasElement|HTMLInputElement|FileList|MutationObserver|IntersectionObserver)\b/, "DOM type"],
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
-  // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip` and `/plan-state` are plain TypeScript the
-  // engine or both apps read too (held below).
+  // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip`, `/plan-state` and `/mcp-apps` are plain
+  // TypeScript the engine or both apps read too (held below).
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|clip|plan-state)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|clip|plan-state|mcp-apps)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -68,6 +70,7 @@ describe("@dougbot/client stays platform-neutral", () => {
     ["answer/cards.ts", []],
     ["clip.ts", []],
     ["plan-state.ts", []],
+    ["mcp-apps/index.ts", []],
   ])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {
     const source = code(readFileSync(join(SRC, "..", "..", "ui", "src", file), "utf8"));
     expect(FORBIDDEN.filter(([re]) => re.test(source)).map(([, what]) => what)).toEqual([]);

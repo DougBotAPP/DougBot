@@ -24,6 +24,7 @@ import {
   themeScript,
   withLiveBlock,
 } from "./logic";
+import { McpAppFallback } from "./McpAppFallback";
 import { SpecBlock } from "./SpecBlock";
 
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,system-ui,sans-serif';
@@ -414,7 +415,9 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
           <IconButton icon="expand" label={t("mobile.blocks.openBig")} onPress={open} />
         </View>
       </View>
-      {a.content.spec ? (
+      {a.content.app ? (
+        <McpAppFallback app={a.content.app} />
+      ) : a.content.spec ? (
         <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} />
       ) : (
         <LiveBlock id={a.id} version={a.shownVersion} html={a.content.html ?? ""} agentId={agentId} />
@@ -450,12 +453,16 @@ export function BlockScreen({ id, version }: { id: string; version?: number }) {
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       <PushedHeader title={a.title} />
-      {a.content.spec ? (
+      {a.content.spec || a.content.app ? (
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[styles.screenBody, a.inDrive ? { paddingBottom: insets.bottom + 8 } : null]}
         >
-          <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={a.createdBy.id} screen />
+          {a.content.app ? (
+            <McpAppFallback app={a.content.app} screen />
+          ) : a.content.spec ? (
+            <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={a.createdBy.id} screen />
+          ) : null}
         </ScrollView>
       ) : (
         <LiveBlock id={a.id} version={a.shownVersion} html={a.content.html ?? ""} agentId={a.createdBy.id} screen />

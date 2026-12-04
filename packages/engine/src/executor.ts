@@ -3480,6 +3480,8 @@ async function executeRunInner(
         } else if (approval?.status === "approved" && deps.tools) {
           const output = await deps.tools.executeApproved(ctx, approval);
           result = { content: output.content, isError: output.isError === true };
+          // A connected app's view of the approved call goes on the run's next reply, as any call's does.
+          if (output.data?.mcpApp) absorbToolData(transcript, { mcpApp: output.data.mcpApp });
           // The approvals screen shows it ran (and what came back).
           const [ran] = await db.select().from(approvals).where(eq(approvals.id, approval.id));
           if (ran) await publishApproval({ db, pubsub: deps.pubsub }, ran, "approval.decided").catch(() => {});
@@ -7731,7 +7733,7 @@ async function executeRunInner(
       if (await workWaitsInLine()) return parkQueuedWork();
       if (run.workId) await dropWorkNotices(db, run.id);
       const updates = transcript.memoryUpdates ?? [];
-      const saved = (transcript.artifacts ?? []).length > 0 ? "File saved." : "";
+      const saved = (transcript.artifacts ?? []).some((a) => !a.app) ? "File saved." : "";
       // System wait/outage notices (`waitNoteCount`) are not answers: never let them mask an empty turn after errors.
       const anythingPosted = transcript.postedCount > (transcript.waitNoteCount ?? 0);
       // The silence word (NO_REPLY) is never posted, on any run (reply-policy.ts): what it really wrote, without the line

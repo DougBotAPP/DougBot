@@ -84,6 +84,16 @@ async function viewOf(db: Database, id: string, version: number, row: Row | unde
   return { id, version, state: row.state, changes, rev: row.rev };
 }
 
+/**
+ * A connected app's view takes nothing back from its page (docs/adr/doug-0133-mcp-apps-inline-cards.md): an app that
+ * doesn't know the kind (an older phone build) runs it as an agent's own page, and its writes stop here.
+ */
+export function refuseAppView(content: { kind: string; app?: unknown }) {
+  if (content.kind === "block" && content.app !== undefined) {
+    throw new ForbiddenError("A connected app's view can't write to the conversation");
+  }
+}
+
 /** The block at `version`, for a person who can see its conversation. */
 async function blockFor(deps: ArtifactDeps, userId: string, orgId: string, artifactId: string, version: number) {
   const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId, version);
@@ -120,6 +130,7 @@ async function write(
   acted?: string,
 ): Promise<BlockStateView> {
   const a = await blockFor(deps, userId, orgId, artifactId, version);
+  refuseAppView(a.content);
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, a.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   const keys = Object.keys(values);

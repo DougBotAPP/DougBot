@@ -13949,7 +13949,23 @@
     "pollAnswered_other": "{{count}} dari {{total}} sudah menjawab",
     "voteFailed": "Suaramu tidak masuk.",
     "done": "Selesai",
-    "actFailed": "Tidak berhasil. Coba lagi."
+    "actFailed": "Tidak berhasil. Coba lagi.",
+    "app": {
+      "label": "{{title}} dari {{server}}",
+      "hide": "Sembunyikan tampilan",
+      "show": "Tampilkan tampilan",
+      "messageAsk": "{{server}} menyarankan pesan",
+      "linkAsk": "{{server}} ingin membuka tautan",
+      "addToMessage": "Tambahkan ke pesan",
+      "openLink": "Buka tautan",
+      "dismiss": "Tutup",
+      "copyFailed": "Tidak bisa menyalin. Pilih teksnya untuk menyalin.",
+      "failedTitle": "Tampilan ini tidak terbuka",
+      "failedBody": "Hasilnya ada di bawah sebagai teks.",
+      "onPhone": "Buka di web untuk memakai tampilan ini.",
+      "pausedTitle": "Tampilan dijeda",
+      "pausedBody": "Tampilan ini terus mengambil alih keyboard saat Anda mengetik."
+    }
   },
   "choices": {
     "step": "{{step}} dari {{total}}",

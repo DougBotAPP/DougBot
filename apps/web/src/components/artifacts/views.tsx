@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
 import { LiveBlock } from "@/components/blocks/LiveBlock";
+import { McpAppView } from "@/components/blocks/McpAppCard";
 import { PollCard } from "@/components/blocks/PollCard";
 import { SpecBlock } from "@/components/blocks/SpecBlock";
 import { FileSummary, FileView } from "./FileView";
@@ -49,6 +50,10 @@ export function ArtifactContentView({
       );
     case "block":
       if (!source) return null;
+      if (content.app)
+        return (
+          <McpAppView blockKey={`${source.id}@${source.version}`} html={content.html ?? ""} app={content.app} big />
+        );
       return content.spec ? (
         <SpecBlock id={source.id} version={source.version} spec={content.spec} agentId={source.agentId ?? ""} big />
       ) : (

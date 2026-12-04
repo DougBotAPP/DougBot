@@ -48,6 +48,16 @@ import {
   takeSuggested,
 } from "./custom";
 import {
+  appResourceOf,
+  createMcpAppCards,
+  isAppResource,
+  MCP_APP_CLIENT_CAPABILITIES,
+  MCP_APP_SHOWN_NOTE,
+  type McpAppResource,
+  readAppResource,
+  toolUiMeta,
+} from "./mcp-apps";
+import {
   diagnosed,
   likelyCause,
   type McpFailure,
@@ -72,6 +82,12 @@ export interface McpTool {
   readOnlyHint?: boolean | null;
   /** The server's `destructiveHint` annotation, when it sends one. */
   destructiveHint?: boolean | null;
+  /** The server's own title for the tool, when it sends one. */
+  title?: string;
+  /** Its view of a result (`_meta.ui.resourceUri`, MCP Apps): a `ui://` resource. */
+  uiResourceUri?: string;
+  /** For its view alone (`_meta.ui.visibility` without `model`): never offered to a model. */
+  appOnly?: true;
 }
 
 export interface McpCallResult {
@@ -79,6 +95,10 @@ export interface McpCallResult {
   isError: boolean;
   /** A Composio action's answer as Composio gave it (files and all), for `keepComposioFiles`. */
   data?: unknown;
+  /** The answer's `structuredContent`, when it sent one. */
+  structured?: unknown;
+  /** A view of this answer sent with it: an app's page as an embedded `ui://` resource. Never in `content`. */
+  app?: McpAppResource;
 }
 
 /** An open MCP client session. Only the connector tool source uses it, behind the Tool Gateway. */
@@ -88,6 +108,10 @@ export interface McpSession {
   callTool(name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<McpCallResult>;
   /** Who the server said it is in `initialize` (name, title, icons); null when it said nothing. */
   serverInfo?(): McpServerInfo | null;
+  /** A tool's view read from the server (`resources/read`); null when it can't be shown. Never throws. */
+  readUiResource?(uri: string): Promise<McpAppResource | null>;
+  /** `text` without the header values the session was opened with. */
+  redact?(text: string): string;
   close(): Promise<void>;
 }
 
@@ -121,18 +145,30 @@ function listedTool(raw: unknown): McpTool {
   const tool = isRecord(raw) ? raw : {};
   const hints = isRecord(tool.annotations) ? tool.annotations : {};
   const hint = (v: unknown) => (typeof v === "boolean" ? v : null);
+  const title = [tool.title, hints.title].find((v) => typeof v === "string" && v.trim()) as string | undefined;
   return {
     name: typeof tool.name === "string" ? tool.name : "",
     description: typeof tool.description === "string" ? tool.description : undefined,
     inputSchema: tool.inputSchema as Record<string, unknown>,
     readOnlyHint: hint(hints.readOnlyHint),
     destructiveHint: hint(hints.destructiveHint),
+    ...(title ? { title } : {}),
+    ...toolUiMeta(tool),
   };
 }
 
-/** Wraps an official MCP SDK client over any transport. */
-export async function mcpSessionOver(transport: Transport): Promise<McpSession> {
-  const client = new Client({ name: BRAND_NAME, version: "1" }, { jsonSchemaValidator: NO_OUTPUT_VALIDATION });
+/**
+ * Wraps an official MCP SDK client over any transport. `mcpApps` (`MCP_APPS`, off unless said) tells the server this
+ * client shows its views (docs/adr/doug-0133-mcp-apps-inline-cards.md).
+ */
+export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: boolean }): Promise<McpSession> {
+  const client = new Client(
+    { name: BRAND_NAME, version: "1" },
+    {
+      jsonSchemaValidator: NO_OUTPUT_VALIDATION,
+      ...(opts?.mcpApps === true ? { capabilities: MCP_APP_CLIENT_CAPABILITIES } : {}),
+    },
+  );
   await client.connect(transport);
   return {
     async listTools() {
@@ -152,17 +188,29 @@ export async function mcpSessionOver(transport: Transport): Promise<McpSession> 
         isError?: boolean;
         structuredContent?: unknown;
       };
+      // An app's page is the person's view of the answer, never words the model reads, kept or too large to keep.
+      const views = (res.content ?? []).filter((c) => c.type === "resource" && isAppResource(c.resource));
+      const app = views.map((c) => appResourceOf(c.resource)).find((found) => found !== null) ?? undefined;
       // GitHub's `get_file_contents` sends the file itself as an embedded resource next to a one-line text block.
-      const parts = (res.content ?? []).map((c) =>
-        c.type === "text"
-          ? (c.text ?? "")
-          : c.type === "resource" && typeof c.resource?.text === "string"
-            ? c.resource.text
-            : `[${c.type}]`,
-      );
+      const parts = (res.content ?? [])
+        .filter((c) => !views.includes(c))
+        .map((c) =>
+          c.type === "text"
+            ? (c.text ?? "")
+            : c.type === "resource" && typeof c.resource?.text === "string"
+              ? c.resource.text
+              : `[${c.type}]`,
+        );
       if (parts.length === 0 && res.structuredContent !== undefined) parts.push(JSON.stringify(res.structuredContent));
-      return { content: parts.join("\n"), isError: res.isError === true };
+      if (parts.length === 0 && views.length > 0) parts.push("[interactive view]");
+      return {
+        content: parts.join("\n"),
+        isError: res.isError === true,
+        ...(res.structuredContent !== undefined ? { structured: res.structuredContent } : {}),
+        ...(app ? { app } : {}),
+      };
     },
+    readUiResource: (uri) => readAppResource(client, uri),
     serverInfo: () => (client.getServerVersion() as McpServerInfo | undefined) ?? null,
     close: () => {
       // DougBot: `client.close()` only stops our side; a stateful server keeps the session (and whatever it holds for
@@ -199,7 +247,19 @@ const MASKED_FROM = 8;
  * error thrown is the server's own (its class and code are read), with its words changed. A tool's answer flagged as
  * an error is a refusal in the server's words too; any other answer is left as it came.
  */
-export const connectOverHttp: McpConnect = async (connection, headers) => {
+export const connectOverHttp: McpConnect = (connection, headers) => openOverHttp(connection, headers);
+
+/** `connectOverHttp` for a caller that says whether its sessions show a server's views (`MCP_APPS`). */
+export const connectOverHttpWith =
+  (opts: { mcpApps?: boolean }): McpConnect =>
+  (connection, headers) =>
+    openOverHttp(connection, headers, opts);
+
+async function openOverHttp(
+  connection: Parameters<McpConnect>[0],
+  headers: Record<string, string>,
+  opts?: { mcpApps?: boolean },
+): Promise<McpSession> {
   const secrets = Object.entries(headers)
     // `Authorization` is a scheme and a credential: a server names the credential alone.
     .flatMap(([name, value]) =>
@@ -230,17 +290,19 @@ export const connectOverHttp: McpConnect = async (connection, headers) => {
         requestInit: { headers },
         fetch: tolerantMcpFetch(outboundFetch({ ownRedirects: true })),
       }),
+      opts,
     ),
   );
   return {
     ...session,
+    redact: clean,
     listTools: () => masked(session.listTools()),
     callTool: async (...call) => {
       const result = await masked(session.callTool(...call));
       return result.isError ? { ...result, content: clean(result.content) } : result;
     },
   };
-};
+}
 
 const JSONRPC_MEMBERS = ["jsonrpc", "id", "method", "params", "result", "error"];
 
@@ -442,10 +504,15 @@ export function createConnectorToolSource(
     listTimeoutMs?: number;
     /** `MCP_CALLER_IDENTITY`, secret by host: a server by address there is told who calls its tools (ADR 0181). */
     callerIdentity?: ReadonlyMap<string, string>;
+    /**
+     * `MCP_APPS` (docs/adr/doug-0133-mcp-apps-inline-cards.md), off unless said: a server's view of a call is read and
+     * kept on the reply. A `connect` of the caller's own says what its sessions advertise.
+     */
+    mcpApps?: boolean;
   },
 ): ToolSource {
   const listTimeoutMs = deps.listTimeoutMs ?? LIST_TIMEOUT_MS;
-  const connect = deps.connect ?? connectOverHttp;
+  const connect = deps.connect ?? connectOverHttpWith({ mcpApps: deps.mcpApps === true });
   /**
    * `at` is the last try, `listed` the last listing that worked, `misses` the listings since that failed or came back
    * empty. With no tools to serve, the entry is believed for `wait`; `forced`: a call already had it listed again.
@@ -454,6 +521,7 @@ export function createConnectorToolSource(
   type Listing = Miss & ({ listed: number; tools: McpTool[] } | { failed: unknown });
   const cache = new Map<string, Listing>();
   const listing = new Map<string, Promise<McpTool[]>>();
+  const keepView = createMcpAppCards(deps);
   /** How many times a listing found changed tools and worked out a custom server's levels again. */
   let reclassified = 0;
   const github = { fetch: deps.http ?? fetch, apiUrl: "https://api.github.com", ...deps.githubApp?.http };
@@ -681,6 +749,57 @@ export function createConnectorToolSource(
     return { [CALLER_META_KEY]: signJwtHs256(claims, secret) };
   }
 
+  /**
+   * A tool's call and, when it answered, its view (docs/adr/doug-0133-mcp-apps-inline-cards.md): the one sent with the
+   * answer, else the one the tool names, read on the same session. A view never fails the call, nor sends it again.
+   */
+  async function callWithView(
+    s: McpSession,
+    tool: McpTool,
+    args: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ): Promise<McpCallResult & Pick<McpSession, "redact">> {
+    const result = await s.callTool(tool.name, args, meta);
+    // With `MCP_APPS` off no view is read, and one sent with the answer is dropped: nothing is kept of either.
+    if (deps.mcpApps !== true || result.isError) return { ...result, app: undefined };
+    let app = result.app;
+    if (!app && tool.uiResourceUri && s.readUiResource) {
+      app = (await s.readUiResource(tool.uiResourceUri).catch(() => null)) ?? undefined;
+    }
+    return { ...result, app, redact: s.redact };
+  }
+
+  /**
+   * Keeps an answered call's view on the reply: what the tool's output adds for it, `content` as the model reads it.
+   * The view is told the arguments as the agent gave them, never anything of the session.
+   */
+  async function viewOf(
+    ctx: ToolContext,
+    connection: ConnectorConnection,
+    result: McpCallResult & Pick<McpSession, "redact">,
+    call: { server: string; tool: string; title: string; service?: string; icon?: string },
+    input: Record<string, unknown>,
+  ): Promise<{ content: string; data: { mcpApp?: unknown } }> {
+    const card =
+      result.app && !result.isError
+        ? await keepView(
+            ctx,
+            {
+              ...call,
+              input,
+              resource: result.app,
+              text: result.content,
+              structured: result.structured,
+              redact: result.redact,
+            },
+            connection.ownerUserId,
+          )
+        : null;
+    return card
+      ? { content: `${result.content}\n\n${MCP_APP_SHOWN_NOTE}`, data: { mcpApp: card } }
+      : { content: result.content, data: {} };
+  }
+
   /** One pass at a time per connection; a listing that gave nothing new isn't asked again for a while. */
   const taking = new Map<string, Promise<boolean>>();
   const tookNothing = new Map<string, number>();
@@ -748,7 +867,7 @@ export function createConnectorToolSource(
     const build = (row: (typeof classified)[number]): ToolDefinition[] => {
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;
-      if (!tool) return [];
+      if (!tool || tool.appOnly) return [];
       const executor = tool.name === COMPOSIO_EXECUTOR;
       const sqlArg = composio ? null : sqlArgOf(tool, preset);
       // Our rules for a Composio action as they are now (its entry's `ask`, its tags at the pinned version), not only
@@ -792,7 +911,7 @@ export function createConnectorToolSource(
         },
         execute: async (input, ctx) => {
           const readOnly = access === "read" && !row.sensitive && tool.destructiveHint !== true && !executor;
-          let result: McpCallResult;
+          let result: McpCallResult & Pick<McpSession, "redact">;
           try {
             let args = input;
             if (composio && deps.composio) {
@@ -810,7 +929,7 @@ export function createConnectorToolSource(
               connection,
               // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
               // for each try: a server may take each one once.
-              async (s) => s.callTool(tool.name, args, composio ? undefined : await callerStatement(connection, ctx)),
+              async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(connection, ctx)),
               // Composio's executions aren't ours to send again: its session isn't a connection that drops.
               composio
                 ? { again: () => false }
@@ -843,10 +962,29 @@ export function createConnectorToolSource(
               },
             }).catch(() => {});
           }
+          const view = await viewOf(
+            ctx,
+            connection,
+            result,
+            {
+              server: named,
+              tool: tool.name,
+              title: tool.title ?? row.label,
+              service: preset,
+              icon: connection.icon ?? undefined,
+            },
+            input,
+          );
           return {
-            content: result.content,
+            content: view.content,
             isError: result.isError,
-            data: { connector: "custom", serverId: connection.id, tool: tool.name, isError: result.isError },
+            data: {
+              connector: "custom",
+              serverId: connection.id,
+              tool: tool.name,
+              isError: result.isError,
+              ...view.data,
+            },
           };
         },
       };
@@ -957,7 +1095,7 @@ export function createConnectorToolSource(
     }
     for (const tool of listed) {
       const mapped = def.tools[tool.name];
-      if (!mapped || mapped.ours) continue; // not in our catalog, or one we serve: never exposed
+      if (!mapped || mapped.ours || tool.appOnly) continue; // not in our catalog, ours, or its view's alone
       const readOnly = mapped.scope.endsWith(".read") && !mapped.sensitive && !mapped.onSuccess;
       const build = (): ToolDefinition => ({
         name: exposedToolName(prefix, tool.name),
@@ -994,7 +1132,7 @@ export function createConnectorToolSource(
             auth = how.headers;
             args = await signed(input, mapped.sign, { ...ctx, token: how.token });
           }
-          const result = await withSession(connection, (s) => s.callTool(tool.name, args), {
+          const result = await withSession(connection, (s) => callWithView(s, tool, args), {
             auth,
             again: (f) => recalls(f, readOnly),
             call: { label: named, readOnly },
@@ -1005,10 +1143,17 @@ export function createConnectorToolSource(
               ? githubItemOfCall(tool.name, input, result.content)
               : null;
           if (item) await recordGitHubItem(ctx, item).catch(() => {});
+          const view = await viewOf(
+            ctx,
+            connection,
+            result,
+            { server: named, tool: tool.name, title: tool.title ?? toolWords(tool.name), service: def.id },
+            input,
+          );
           return {
-            content: result.content,
+            content: view.content,
             isError: result.isError,
-            data: { connector: def.id, tool: tool.name, isError: result.isError },
+            data: { connector: def.id, tool: tool.name, isError: result.isError, ...view.data },
             ...(mapped.onSuccess && !result.isError
               ? {
                   outcome: {
@@ -1031,6 +1176,12 @@ export function createConnectorToolSource(
     return out;
   }
 }
+
+/** A tool's name as a card's title, when its server gave none: `list_issues` as "List issues". */
+const toolWords = (name: string) => {
+  const words = name.replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 /** The largest file an agent sends to a service: the whole of it goes through this server's memory. */
 const FILE_OUT_MAX_BYTES = 256 * 1024 * 1024;

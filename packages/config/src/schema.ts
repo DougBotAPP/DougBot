@@ -1331,6 +1331,15 @@ export const envVars = {
       "Optional OIDC JWT `aud` expected on Google Cloud Pub/Sub push calls to `/api/webhooks/google/gmail`. Defaults to `{PUBLIC_URL}/api/webhooks/google/gmail`.",
     section: "Connectors",
   },
+  MCP_APPS: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "MCP Apps (SEP-1865, docs/adr/doug-0133-mcp-apps-inline-cards.md): the view a connected MCP server ships with a tool's result, shown inline on the agent's reply. `off` (default): MCP servers are not advertised UI capabilities, and no inline MCP App view is fetched or saved. `on`: agents' sessions advertise them, and a view runs in a sandboxed iframe with no network. A tool a server marks as its view's alone is never offered to a model, either way.",
+    section: "Connectors",
+  },
   MCP_CALLER_IDENTITY: {
     schema: z
       .string()

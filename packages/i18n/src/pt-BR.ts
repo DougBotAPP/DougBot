@@ -14857,6 +14857,22 @@ export const ptBR = {
     /** A card's button that ran on the server (docs/adr/doug-0020-doug-sector-cards.md). */
     done: "Feito",
     actFailed: "Não deu certo. Tente de novo.",
+    app: {
+      label: "{{title}} de {{server}}",
+      hide: "Ocultar visão",
+      show: "Mostrar visão",
+      messageAsk: "{{server}} sugere uma mensagem",
+      linkAsk: "{{server}} quer abrir um link",
+      addToMessage: "Pôr na mensagem",
+      openLink: "Abrir link",
+      dismiss: "Dispensar",
+      copyFailed: "Não deu para copiar. Selecione o texto para copiar.",
+      failedTitle: "Esta visão não abriu",
+      failedBody: "O resultado está abaixo em texto.",
+      onPhone: "Abra na web para usar esta visão.",
+      pausedTitle: "Visão pausada",
+      pausedBody: "Ela puxava o teclado enquanto você escrevia.",
+    },
   },
   choices: {
     step: "{{step}} de {{total}}",

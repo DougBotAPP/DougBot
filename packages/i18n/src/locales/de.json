@@ -14428,7 +14428,23 @@
     "pollAnswered_other": "{{count}} von {{total}} haben geantwortet",
     "voteFailed": "Deine Stimme wurde nicht gezählt.",
     "done": "Erledigt",
-    "actFailed": "Das hat nicht geklappt. Versuch es noch einmal."
+    "actFailed": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "app": {
+      "label": "{{title}} von {{server}}",
+      "hide": "Ansicht ausblenden",
+      "show": "Ansicht anzeigen",
+      "messageAsk": "{{server}} schlägt eine Nachricht vor",
+      "linkAsk": "{{server}} möchte einen Link öffnen",
+      "addToMessage": "In die Nachricht einfügen",
+      "openLink": "Link öffnen",
+      "dismiss": "Verwerfen",
+      "copyFailed": "Kopieren nicht möglich. Markiere den Text, um ihn zu kopieren.",
+      "failedTitle": "Diese Ansicht ließ sich nicht öffnen",
+      "failedBody": "Das Ergebnis steht unten als Text.",
+      "onPhone": "Öffne sie im Web, um diese Ansicht zu nutzen.",
+      "pausedTitle": "Ansicht angehalten",
+      "pausedBody": "Sie hat beim Tippen immer wieder die Tastatur übernommen."
+    }
   },
   "choices": {
     "step": "{{step}} von {{total}}",
