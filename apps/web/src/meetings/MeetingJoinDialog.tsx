@@ -1,9 +1,9 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogFooter, Field, Input } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
 /**
@@ -41,13 +41,15 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
       onOpenChange={(v) => {
         if (!v) onClose();
       }}
-      title="Entrar em reunião externa"
-      description="O DougBot Notes entra visível (somente escuta), anuncia no chat da chamada com `notes stop` antes de transcrever e entrega a ata + transcrição completa no Drive ao final."
+      title={t("meetings.join.title")}
+      description={
+        <Trans i18nKey="meetings.join.description" components={{ code: <code className="ac-inlinecode" /> }} />
+      }
       closeLabel={t("common.close")}
       width={480}
     >
-      <div style={{ display: "grid", gap: 12 }}>
-        <Field label="Link da reunião (Google Meet ou Microsoft Teams)">
+      <DialogBody>
+        <Field label={t("meetings.join.url")} error={error ?? undefined}>
           <Input
             value={url}
             onChange={(e) => {
@@ -58,15 +60,18 @@ export function MeetingJoinDialog({ channelId, onClose }: { channelId?: string; 
             autoFocus
           />
         </Field>
-        <Field label="Título da reunião (opcional)">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Sync de Produto" />
+        <Field label={t("meetings.join.name")}>
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t("meetings.join.namePlaceholder")}
+          />
         </Field>
-        {error && <small style={{ color: "var(--db-perigo, #e5534b)" }}>{error}</small>}
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!ready} loading={join.isPending} onClick={() => join.mutate()}>
-          Entrar na reunião
+          {t("meetings.join.submit")}
         </Button>
       </DialogFooter>
     </Dialog>

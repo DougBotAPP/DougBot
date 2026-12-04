@@ -25777,5 +25777,85 @@
       "agent": "{{name}} 已达到使用上限",
       "resets": "于 {{when}} 重置"
     }
+  },
+  "meetings": {
+    "join": {
+      "title": "加入外部会议",
+      "description": "DougBot Notes 公开入会，只听不说。开始转写前，它会在通话聊天中带上 <code>notes stop</code> 告知大家，结束后把纪要和完整转写稿放进 Drive。",
+      "url": "会议链接（Google Meet 或 Microsoft Teams）",
+      "name": "会议标题（可选）",
+      "namePlaceholder": "例如：产品同步会",
+      "submit": "加入会议"
+    },
+    "card": {
+      "leave": "离开会议",
+      "noticeConfirmed": "聊天中的告知已确认",
+      "noticeWaiting": "正在等待聊天中的告知",
+      "participants": "参与者：{{n}}",
+      "fixedIp": "严格固定 IP",
+      "localSpeech": "本地转写",
+      "lateJoiners": "后加入的人会在 60 秒内收到告知。任何参与者都可以在会议聊天中发送 <code>notes stop</code> 立即结束。",
+      "transcript": "在 Drive 中打开完整转写稿 →",
+      "hideTranscript": "隐藏实时转写",
+      "showTranscript": "查看转写（片段：{{n}}）",
+      "gap": "缺口",
+      "participant": "参与者",
+      "reason": "原因：{{reason}}"
+    },
+    "status": {
+      "requested": "正在准备入会…",
+      "joining": "正在加入会议…",
+      "in_lobby": "正在等候室等待准入…",
+      "gating": "正在确认聊天中的告知…",
+      "live": "正在聆听并转写",
+      "paused": "已暂停：聊天不可用，音频会被丢弃",
+      "leaving": "正在离开会议…",
+      "ended": "会议已结束",
+      "interrupted": "中途结束",
+      "failed": "无法继续"
+    },
+    "failure": {
+      "captcha": "平台显示了 CAPTCHA，机器人绝不会绕过它。",
+      "bot_blocked": "会议政策阻止了外部机器人。",
+      "signin_required": "加入这场会议需要登录。",
+      "lobby_timeout": "等候室超时（10 分钟）。",
+      "denied": "主持人拒绝了入会。",
+      "chat_closed": "会议聊天已关闭，为保护隐私，机器人未录音就离开了。",
+      "notice_unconfirmed": "无法确认聊天中的告知，机器人未录音就离开了。",
+      "chat_lost": "聊天超过 30 秒不可用，采集已结束。",
+      "platform_changed": "平台界面发生变化，或把机器人带到了别处。",
+      "media_unreachable": "无法获取通话音频。",
+      "egress_lost": "所选的出站连接中断了。",
+      "network": "网络连接中断了。",
+      "bridge_lost": "与会议服务的连接已丢失。",
+      "worker_lost": "会议进程重启了，因此纪要只是部分内容。",
+      "limit": "已达到时长上限或工作区政策。"
+    },
+    "settings": {
+      "title": "外部会议（Google Meet 和 Teams）",
+      "free": "空闲 {{free}}/{{total}}",
+      "workerOffline": "工作进程离线",
+      "join": "加入一场会议",
+      "displayName": "会议中显示的名称",
+      "displayNameHint": "不带括号，以便在 Teams 中使用。",
+      "logo": "摄像头中的 DougBot 官方标志（1 FPS）",
+      "logoHint": "即使以访客身份加入，也会在通话画面上显示 DougBot 官方图标。",
+      "on": "开",
+      "off": "关",
+      "speech": "转写（STT）",
+      "speechHint": "选择“仅本地”时，即使本地服务器出错，音频也绝不会发给收费的外部服务商。",
+      "speechMode": "转写模式",
+      "localOnly": "仅本地",
+      "chain": "STT 链",
+      "route": "会议的网络线路",
+      "routeHint": "从通话开始到结束保持不变，不会悄悄切换。",
+      "direct": "直连",
+      "platforms": "已启用的平台（测试版）",
+      "platformsHint": "逐个开启或关闭平台。",
+      "platformState": "{{name}}：{{state}}",
+      "active": "进行中的会议（{{n}}）",
+      "leave": "离开",
+      "transcript": "转写稿 →"
+    }
   }
 }

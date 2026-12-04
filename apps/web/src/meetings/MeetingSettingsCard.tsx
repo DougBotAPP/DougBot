@@ -1,5 +1,6 @@
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { formatDuration } from "@dougbot/client/lib/work";
 import { Button, Card, CardFooter, CardHeader, Chip, Field, Input, List, Segmented } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -7,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { MeetingJoinDialog } from "./MeetingJoinDialog";
+import { meetingFailureText, meetingStatusText } from "./words";
 
 /**
  * Settings › Voice panel for controlling the external Meeting Bot inside DougBot
@@ -67,16 +69,19 @@ export function MeetingSettingsCard() {
       <CardHeader
         id={`${id}-title`}
         icon="sound"
-        title="Reuniões externas (Google Meet & Teams)"
+        title={t("meetings.settings.title")}
         action={
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Chip tone={settings.workersOnline > 0 ? "done" : "neutral"}>
               {settings.workersOnline > 0
-                ? `${settings.workersOnline - settings.workersBusy}/${settings.workersOnline} livre`
-                : "Worker offline"}
+                ? t("meetings.settings.free", {
+                    free: settings.workersOnline - settings.workersBusy,
+                    total: settings.workersOnline,
+                  })
+                : t("meetings.settings.workerOffline")}
             </Chip>
             <Button size="sm" variant="primary" onClick={() => setJoinOpen(true)}>
-              Entrar em reunião
+              {t("meetings.settings.join")}
             </Button>
           </div>
         }
@@ -87,8 +92,8 @@ export function MeetingSettingsCard() {
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
-            <b>Nome exibido na reunião</b>
-            <small style={{ display: "block", opacity: 0.72 }}>Sem parênteses (compatível com Teams).</small>
+            <b>{t("meetings.settings.displayName")}</b>
+            <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.displayNameHint")}</small>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <Input
@@ -99,7 +104,7 @@ export function MeetingSettingsCard() {
             />
             {settings.canConfigure && nameDraft.trim() !== settings.displayName && (
               <Button size="sm" loading={update.isPending} onClick={() => update.mutate({ displayName: nameDraft })}>
-                Salvar
+                {t("common.save")}
               </Button>
             )}
           </div>
@@ -110,18 +115,16 @@ export function MeetingSettingsCard() {
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
-            <b>Logo oficial do DougBot na câmera (1 FPS)</b>
-            <small style={{ display: "block", opacity: 0.72 }}>
-              Exibe o ícone oficial do DougBot no tile da chamada mesmo entrando como convidado.
-            </small>
+            <b>{t("meetings.settings.logo")}</b>
+            <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.logoHint")}</small>
           </div>
           <Segmented
-            label="Logo oficial do DougBot na câmera"
+            label={t("meetings.settings.logo")}
             value={settings.useLogoCamera ? "on" : "off"}
             disabled={!settings.canConfigure || update.isPending}
             options={[
-              { value: "on", label: "Ligada" },
-              { value: "off", label: "Desligada" },
+              { value: "on", label: t("meetings.settings.on") },
+              { value: "off", label: t("meetings.settings.off") },
             ]}
             onValueChange={(v) => update.mutate({ useLogoCamera: v === "on" })}
           />
@@ -132,18 +135,16 @@ export function MeetingSettingsCard() {
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
-            <b>Transcrição (STT)</b>
-            <small style={{ display: "block", opacity: 0.72 }}>
-              Em "Somente local", o áudio nunca sai para provedores externos pagos se o servidor local falhar.
-            </small>
+            <b>{t("meetings.settings.speech")}</b>
+            <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.speechHint")}</small>
           </div>
           <Segmented
-            label="Modo de transcrição"
+            label={t("meetings.settings.speechMode")}
             value={settings.speechMode}
             disabled={!settings.canConfigure || update.isPending}
             options={[
-              { value: "local_only", label: "Somente local" },
-              { value: "chain", label: "Cadeia STT" },
+              { value: "local_only", label: t("meetings.settings.localOnly") },
+              { value: "chain", label: t("meetings.settings.chain") },
             ]}
             onValueChange={(v) => update.mutate({ speechMode: v as "local_only" | "chain" })}
           />
@@ -155,18 +156,16 @@ export function MeetingSettingsCard() {
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
           >
             <div>
-              <b>Rota de rede da reunião</b>
-              <small style={{ display: "block", opacity: 0.72 }}>
-                Fixada do começo ao fim da chamada (sem fallback silencioso).
-              </small>
+              <b>{t("meetings.settings.route")}</b>
+              <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.routeHint")}</small>
             </div>
             <Segmented
-              label="Rota de rede da reunião"
+              label={t("meetings.settings.route")}
               value={settings.egressMode}
               disabled={!settings.canConfigure || update.isPending}
               options={[
-                { value: "direct", label: "Direto" },
-                { value: "fixed_ip", label: "IP fixo estrito" },
+                { value: "direct", label: t("meetings.settings.direct") },
+                { value: "fixed_ip", label: t("meetings.card.fixedIp") },
               ]}
               onValueChange={(v) => update.mutate({ egressMode: v as "direct" | "fixed_ip" })}
             />
@@ -178,10 +177,8 @@ export function MeetingSettingsCard() {
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
         >
           <div>
-            <b>Plataformas habilitadas (beta)</b>
-            <small style={{ display: "block", opacity: 0.72 }}>
-              Chaves individuais para ligar ou desligar cada plataforma.
-            </small>
+            <b>{t("meetings.settings.platforms")}</b>
+            <small style={{ display: "block", opacity: 0.72 }}>{t("meetings.settings.platformsHint")}</small>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <Button
@@ -190,7 +187,10 @@ export function MeetingSettingsCard() {
               disabled={!settings.canConfigure || update.isPending}
               onClick={() => update.mutate({ platforms: { google_meet: !settings.platforms.google_meet } })}
             >
-              Google Meet: {settings.platforms.google_meet ? "On" : "Off"}
+              {t("meetings.settings.platformState", {
+                name: "Google Meet",
+                state: t(settings.platforms.google_meet ? "meetings.settings.on" : "meetings.settings.off"),
+              })}
             </Button>
             <Button
               size="sm"
@@ -198,14 +198,17 @@ export function MeetingSettingsCard() {
               disabled={!settings.canConfigure || update.isPending}
               onClick={() => update.mutate({ platforms: { microsoft_teams: !settings.platforms.microsoft_teams } })}
             >
-              Teams: {settings.platforms.microsoft_teams ? "On" : "Off"}
+              {t("meetings.settings.platformState", {
+                name: "Teams",
+                state: t(settings.platforms.microsoft_teams ? "meetings.settings.on" : "meetings.settings.off"),
+              })}
             </Button>
           </div>
         </div>
 
         {activeSessions.length > 0 && (
           <div className="ac-list__row">
-            <Field label={`Reuniões ativas (${activeSessions.length})`}>
+            <Field label={t("meetings.settings.active", { n: activeSessions.length })}>
               <div style={{ display: "grid", gap: 8 }}>
                 {activeSessions.map((s) => (
                   <div
@@ -213,10 +216,11 @@ export function MeetingSettingsCard() {
                     style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}
                   >
                     <span>
-                      <b>{s.title || s.urlLabel}</b> · {s.status} ({Math.round(s.durationSeconds / 60)} min)
+                      <b>{s.title || s.urlLabel}</b> · {meetingStatusText(t, s.status)} (
+                      {formatDuration(t, s.durationSeconds * 1000)})
                     </span>
                     <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate(s.id)}>
-                      Sair
+                      {t("meetings.settings.leave")}
                     </Button>
                   </div>
                 ))}
@@ -234,13 +238,14 @@ export function MeetingSettingsCard() {
             <div>
               <b>{s.title || s.urlLabel}</b>
               <small style={{ display: "block", opacity: 0.72 }}>
-                {s.platform === "microsoft_teams" ? "Teams" : "Meet"} · {s.status}
-                {s.failureReason ? ` (${s.failureReason})` : ""} · {Math.max(0, Math.round(s.durationSeconds / 60))} min
+                {s.platform === "microsoft_teams" ? "Teams" : "Meet"} · {meetingStatusText(t, s.status)}
+                {s.failureReason ? ` · ${meetingFailureText(t, s.failureReason)}` : ""} ·{" "}
+                {formatDuration(t, s.durationSeconds * 1000)}
               </small>
             </div>
             {s.transcriptArtifactId && (
               <Link to="/org/$orgId/drive/$fileId" params={{ orgId: org.id, fileId: s.transcriptArtifactId }}>
-                Transcrição →
+                {t("meetings.settings.transcript")}
               </Link>
             )}
           </div>

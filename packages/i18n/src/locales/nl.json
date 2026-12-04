@@ -26519,5 +26519,85 @@
       "agent": "{{name}} heeft zijn gebruikslimiet bereikt",
       "resets": "Reset {{when}}"
     }
+  },
+  "meetings": {
+    "join": {
+      "title": "Aan een externe vergadering deelnemen",
+      "description": "DougBot Notes komt zichtbaar binnen en luistert alleen. Dat meldt het met <code>notes stop</code> in de chat van het gesprek voordat het transcribeert, en aan het eind staan de notulen en het volledige transcript in de Drive.",
+      "url": "Vergaderlink (Google Meet of Microsoft Teams)",
+      "name": "Titel van de vergadering (optioneel)",
+      "namePlaceholder": "Bijv. productoverleg",
+      "submit": "Vergadering betreden"
+    },
+    "card": {
+      "leave": "Vergadering verlaten",
+      "noticeConfirmed": "Melding in de chat bevestigd",
+      "noticeWaiting": "Wachten op de melding in de chat",
+      "participants": "Deelnemers: {{n}}",
+      "fixedIp": "Strikt vast IP-adres",
+      "localSpeech": "Lokale transcriptie",
+      "lateJoiners": "Wie later binnenkomt, krijgt de melding binnen 60 s. Elke deelnemer kan <code>notes stop</code> in de chat van de vergadering sturen om meteen te stoppen.",
+      "transcript": "Volledig transcript in de Drive openen →",
+      "hideTranscript": "Live transcript verbergen",
+      "showTranscript": "Transcript bekijken (fragmenten: {{n}})",
+      "gap": "Hiaat",
+      "participant": "Deelnemer",
+      "reason": "Reden: {{reason}}"
+    },
+    "status": {
+      "requested": "Deelname voorbereiden…",
+      "joining": "Vergadering betreden…",
+      "in_lobby": "Wachten op toelating vanuit de wachtruimte…",
+      "gating": "Melding in de chat bevestigen…",
+      "live": "Luistert en transcribeert",
+      "paused": "Gepauzeerd: de chat is niet beschikbaar, dus het geluid wordt weggegooid",
+      "leaving": "Vergadering verlaten…",
+      "ended": "Vergadering beëindigd",
+      "interrupted": "Halverwege beëindigd",
+      "failed": "Doorgaan lukte niet"
+    },
+    "failure": {
+      "captcha": "Het platform toonde een CAPTCHA, en de bot omzeilt die nooit.",
+      "bot_blocked": "Het beleid van de vergadering blokkeerde externe bots.",
+      "signin_required": "De vergadering vraagt om in te loggen.",
+      "lobby_timeout": "De tijd in de wachtruimte is om (10 min).",
+      "denied": "De host heeft de toegang geweigerd.",
+      "chat_closed": "De chat van de vergadering is gesloten, dus voor de privacy is de bot vertrokken zonder op te nemen.",
+      "notice_unconfirmed": "De melding in de chat kon niet worden bevestigd, dus de bot is vertrokken zonder op te nemen.",
+      "chat_lost": "De chat was langer dan 30 s niet beschikbaar, dus de opname is gestopt.",
+      "platform_changed": "Het scherm van het platform veranderde of stuurde de bot ergens anders heen.",
+      "media_unreachable": "Het geluid van het gesprek was niet bereikbaar.",
+      "egress_lost": "De gekozen uitgaande verbinding viel weg.",
+      "network": "De netwerkverbinding viel weg.",
+      "bridge_lost": "De verbinding met de vergaderdienst is verloren gegaan.",
+      "worker_lost": "De vergaderworker is herstart, dus de notulen zijn onvolledig.",
+      "limit": "De duurlimiet of het beleid van de workspace is bereikt."
+    },
+    "settings": {
+      "title": "Externe vergaderingen (Google Meet en Teams)",
+      "free": "{{free}}/{{total}} vrij",
+      "workerOffline": "Worker niet verbonden",
+      "join": "Aan een vergadering deelnemen",
+      "displayName": "Naam die in de vergadering staat",
+      "displayNameHint": "Zonder haakjes, zodat het met Teams werkt.",
+      "logo": "Officieel DougBot-logo op de camera (1 FPS)",
+      "logoHint": "Toont het officiële DougBot-pictogram op de tegel van het gesprek, ook als het als gast binnenkomt.",
+      "on": "Aan",
+      "off": "Uit",
+      "speech": "Transcriptie (STT)",
+      "speechHint": "Met “Alleen lokaal” gaat het geluid nooit naar betaalde externe aanbieders, ook niet als de lokale server uitvalt.",
+      "speechMode": "Transcriptiemodus",
+      "localOnly": "Alleen lokaal",
+      "chain": "STT-keten",
+      "route": "Netwerkroute van de vergadering",
+      "routeHint": "Blijft van begin tot eind van het gesprek gelijk, zonder stille omschakeling.",
+      "direct": "Rechtstreeks",
+      "platforms": "Ingeschakelde platforms (bèta)",
+      "platformsHint": "Zet elk platform aan of uit.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "Actieve vergaderingen ({{n}})",
+      "leave": "Verlaten",
+      "transcript": "Transcriptie →"
+    }
   }
 }

@@ -25583,5 +25583,85 @@
       "agent": "{{name}} 사용 한도에 도달했습니다",
       "resets": "{{when}} 초기화"
     }
+  },
+  "meetings": {
+    "join": {
+      "title": "외부 회의에 참여하기",
+      "description": "DougBot Notes는 보이게 참여하고 듣기만 해요. 받아쓰기 전에 <code>notes stop</code>과 함께 통화 채팅에 알리고, 끝나면 회의록과 전체 녹취록을 Drive에 넣어요.",
+      "url": "회의 링크(Google Meet 또는 Microsoft Teams)",
+      "name": "회의 제목(선택)",
+      "namePlaceholder": "예: 제품 싱크",
+      "submit": "회의 참여"
+    },
+    "card": {
+      "leave": "회의 나가기",
+      "noticeConfirmed": "채팅에서 안내를 확인했어요",
+      "noticeWaiting": "채팅 안내를 기다리는 중이에요",
+      "participants": "참여자: {{n}}",
+      "fixedIp": "엄격한 고정 IP",
+      "localSpeech": "로컬 받아쓰기",
+      "lateJoiners": "나중에 들어온 사람은 60초 안에 안내를 받아요. 참여자라면 누구나 회의 채팅에 <code>notes stop</code>을 보내 바로 끝낼 수 있어요.",
+      "transcript": "Drive에서 전체 녹취록 열기 →",
+      "hideTranscript": "실시간 녹취록 숨기기",
+      "showTranscript": "녹취록 보기(발췌: {{n}})",
+      "gap": "빈 구간",
+      "participant": "참여자",
+      "reason": "이유: {{reason}}"
+    },
+    "status": {
+      "requested": "참여를 준비하는 중…",
+      "joining": "회의에 들어가는 중…",
+      "in_lobby": "대기실에서 입장 승인을 기다리는 중…",
+      "gating": "채팅 안내를 확인하는 중…",
+      "live": "듣고 받아쓰는 중",
+      "paused": "일시 중지: 채팅을 쓸 수 없어 음성은 버려요",
+      "leaving": "회의에서 나가는 중…",
+      "ended": "회의가 끝났어요",
+      "interrupted": "중간에 끝났어요",
+      "failed": "계속할 수 없었어요"
+    },
+    "failure": {
+      "captcha": "플랫폼에 CAPTCHA가 나왔고, 봇은 이를 절대 우회하지 않아요.",
+      "bot_blocked": "회의 정책이 외부 봇을 막았어요.",
+      "signin_required": "회의에 들어가려면 로그인해야 해요.",
+      "lobby_timeout": "대기실 시간이 다 됐어요(10분).",
+      "denied": "주최자가 입장을 거절했어요.",
+      "chat_closed": "회의 채팅이 닫혀 있어, 개인정보를 위해 봇이 녹음 없이 나갔어요.",
+      "notice_unconfirmed": "채팅 안내를 확인할 수 없어 봇이 녹음 없이 나갔어요.",
+      "chat_lost": "채팅을 30초 넘게 쓸 수 없어 수집이 끝났어요.",
+      "platform_changed": "플랫폼 화면이 바뀌었거나 봇을 다른 곳으로 보냈어요.",
+      "media_unreachable": "통화 음성에 연결할 수 없었어요.",
+      "egress_lost": "선택한 나가는 연결이 끊겼어요.",
+      "network": "네트워크 연결이 끊겼어요.",
+      "bridge_lost": "회의 서비스와의 연결이 끊겼어요.",
+      "worker_lost": "회의 워커가 다시 시작되어 회의록은 일부만 있어요.",
+      "limit": "시간 한도나 워크스페이스 정책에 도달했어요."
+    },
+    "settings": {
+      "title": "외부 회의(Google Meet와 Teams)",
+      "free": "{{free}}/{{total}} 사용 가능",
+      "workerOffline": "워커가 오프라인이에요",
+      "join": "회의 참여하기",
+      "displayName": "회의에 표시되는 이름",
+      "displayNameHint": "Teams에서 작동하도록 괄호 없이 써요.",
+      "logo": "카메라에 DougBot 공식 로고 표시(1 FPS)",
+      "logoHint": "게스트로 들어가도 통화 타일에 DougBot 공식 아이콘을 보여줘요.",
+      "on": "켬",
+      "off": "끔",
+      "speech": "받아쓰기(STT)",
+      "speechHint": "‘로컬만’이면 로컬 서버가 실패해도 음성이 유료 외부 업체로 가지 않아요.",
+      "speechMode": "받아쓰기 모드",
+      "localOnly": "로컬만",
+      "chain": "STT 체인",
+      "route": "회의 네트워크 경로",
+      "routeHint": "통화 처음부터 끝까지 유지되며, 몰래 바뀌지 않아요.",
+      "direct": "직접",
+      "platforms": "사용 중인 플랫폼(베타)",
+      "platformsHint": "플랫폼마다 켜거나 끄세요.",
+      "platformState": "{{name}}: {{state}}",
+      "active": "진행 중인 회의({{n}})",
+      "leave": "나가기",
+      "transcript": "녹취록 →"
+    }
   }
 }

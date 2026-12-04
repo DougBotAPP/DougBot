@@ -27149,5 +27149,85 @@
       "agent": "{{name}} a atteint son plafond d'utilisation",
       "resets": "Réinitialisation {{when}}"
     }
+  },
+  "meetings": {
+    "join": {
+      "title": "Rejoindre une réunion externe",
+      "description": "DougBot Notes entre à la vue de tous et ne fait qu’écouter. Il l’annonce dans le chat de l’appel, avec <code>notes stop</code>, avant de transcrire, puis dépose le compte rendu et la transcription complète dans le Drive.",
+      "url": "Lien de la réunion (Google Meet ou Microsoft Teams)",
+      "name": "Titre de la réunion (facultatif)",
+      "namePlaceholder": "Ex. : point produit",
+      "submit": "Rejoindre la réunion"
+    },
+    "card": {
+      "leave": "Quitter la réunion",
+      "noticeConfirmed": "Avis confirmé dans le chat",
+      "noticeWaiting": "En attente de l’avis dans le chat",
+      "participants": "Participants : {{n}}",
+      "fixedIp": "IP fixe stricte",
+      "localSpeech": "Transcription locale",
+      "lateJoiners": "Les personnes arrivées ensuite reçoivent l’avis sous 60 s. N’importe quel participant peut envoyer <code>notes stop</code> dans le chat de la réunion pour y mettre fin aussitôt.",
+      "transcript": "Ouvrir la transcription complète dans le Drive →",
+      "hideTranscript": "Masquer la transcription en direct",
+      "showTranscript": "Voir la transcription (extraits : {{n}})",
+      "gap": "Lacune",
+      "participant": "Intervenant",
+      "reason": "Motif : {{reason}}"
+    },
+    "status": {
+      "requested": "Préparation de l’entrée…",
+      "joining": "Entrée dans la réunion…",
+      "in_lobby": "En attente d’admission depuis la salle d’attente…",
+      "gating": "Confirmation de l’avis dans le chat…",
+      "live": "Écoute et transcription en cours",
+      "paused": "En pause : le chat est indisponible, l’audio est donc écarté",
+      "leaving": "Départ de la réunion…",
+      "ended": "Réunion terminée",
+      "interrupted": "Terminée en cours de route",
+      "failed": "Impossible de continuer"
+    },
+    "failure": {
+      "captcha": "La plateforme a affiché un CAPTCHA, et le bot ne les contourne jamais.",
+      "bot_blocked": "La politique de la réunion a bloqué les bots externes.",
+      "signin_required": "La réunion demande une connexion pour entrer.",
+      "lobby_timeout": "Le temps d’attente en salle d’attente est écoulé (10 min).",
+      "denied": "L’hôte a refusé l’entrée.",
+      "chat_closed": "Le chat de la réunion est fermé, le bot est donc parti sans enregistrer, par respect de la vie privée.",
+      "notice_unconfirmed": "L’avis dans le chat n’a pas pu être confirmé, le bot est donc parti sans enregistrer.",
+      "chat_lost": "Le chat est resté indisponible plus de 30 s, la capture s’est donc arrêtée.",
+      "platform_changed": "L’écran de la plateforme a changé ou a envoyé le bot ailleurs.",
+      "media_unreachable": "Impossible d’accéder à l’audio de l’appel.",
+      "egress_lost": "La connexion sortante choisie a lâché.",
+      "network": "La connexion réseau a lâché.",
+      "bridge_lost": "La connexion avec le service de réunions a été perdue.",
+      "worker_lost": "Le worker de la réunion a redémarré, le compte rendu est donc partiel.",
+      "limit": "La limite de durée ou la politique du workspace a été atteinte."
+    },
+    "settings": {
+      "title": "Réunions externes (Google Meet et Teams)",
+      "free": "{{free}}/{{total}} libres",
+      "workerOffline": "Worker hors ligne",
+      "join": "Rejoindre une réunion",
+      "displayName": "Nom affiché dans la réunion",
+      "displayNameHint": "Sans parenthèses, pour fonctionner avec Teams.",
+      "logo": "Logo officiel de DougBot à la caméra (1 FPS)",
+      "logoHint": "Affiche l’icône officielle de DougBot sur la vignette de l’appel, même lorsqu’il entre en invité.",
+      "on": "Activé",
+      "off": "Désactivé",
+      "speech": "Transcription vocale (STT)",
+      "speechHint": "Avec « Local uniquement », l’audio ne part jamais vers des fournisseurs externes payants, même si le serveur local échoue.",
+      "speechMode": "Mode de transcription",
+      "localOnly": "Local uniquement",
+      "chain": "Chaîne STT",
+      "route": "Route réseau de la réunion",
+      "routeHint": "Conservée du début à la fin de l’appel, sans repli silencieux.",
+      "direct": "Directe",
+      "platforms": "Plateformes activées (bêta)",
+      "platformsHint": "Activez ou désactivez chaque plateforme.",
+      "platformState": "{{name}} : {{state}}",
+      "active": "Réunions en cours ({{n}})",
+      "leave": "Quitter",
+      "transcript": "Transcription →"
+    }
   }
 }

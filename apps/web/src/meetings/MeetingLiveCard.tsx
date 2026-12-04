@@ -1,10 +1,13 @@
 import { useApi } from "@dougbot/client";
 import type { MeetingCard } from "@dougbot/client/lib/action-cards";
+import { formatDuration } from "@dougbot/client/lib/work";
 import { Button, Chip, Icon } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { meetingFailureText, meetingStatusText } from "./words";
 
 /**
  * Live meeting card inside a conversation (`meta.meeting`, docs/adr/doug-0126-meeting-bot.md).
@@ -14,34 +17,6 @@ import { useOrg } from "@/components/org-context";
 
 const TERMINAL = new Set(["ended", "interrupted", "failed"]);
 
-const STATUS_LABEL: Record<string, string> = {
-  requested: "Preparando entrada…",
-  joining: "Entrando na reunião…",
-  in_lobby: "Aguardando admissão no lobby…",
-  gating: "Confirmando aviso de transparência no chat…",
-  live: "Ouvindo e transcrevendo",
-  paused: "Pausado (chat indisponível — áudio descartado)",
-  leaving: "Saindo da reunião…",
-  ended: "Reunião encerrada",
-  interrupted: "Encerrada parcialmente",
-  failed: "Não foi possível continuar",
-};
-
-const FAILURE_LABEL: Record<string, string> = {
-  captcha: "A plataforma exibiu CAPTCHA (o bot nunca contorna CAPTCHA).",
-  bot_blocked: "Política da reunião bloqueou bots externos.",
-  signin_required: "A reunião exige login para entrar.",
-  lobby_timeout: "Tempo limite na sala de espera (10 min).",
-  denied: "Entrada recusada pelo anfitrião.",
-  chat_closed: "O chat da reunião está fechado; por privacidade, o bot saiu sem gravar.",
-  notice_unconfirmed: "Não foi possível confirmar o aviso no chat; o bot saiu sem gravar.",
-  chat_lost: "O chat ficou indisponível por mais de 30 s; captura encerrada.",
-  platform_changed: "A interface da plataforma mudou ou redirecionou para fora.",
-  egress_lost: "A conexão de saída configurada caiu.",
-  worker_lost: "O worker da reunião reiniciou; ata parcial gerada.",
-  limit: "Limite de duração ou política do workspace atingido.",
-};
-
 function fmtTime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(s / 60);
@@ -50,6 +25,7 @@ function fmtTime(ms: number): string {
 }
 
 export function MeetingLiveCard({ card }: { card: MeetingCard }) {
+  const { t } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
   const qc = useQueryClient();
@@ -76,7 +52,7 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
   const status = session?.status ?? "joining";
   const active = !TERMINAL.has(status);
   const platformLabel = card.meeting.platform === "microsoft_teams" ? "Microsoft Teams" : "Google Meet";
-  const minutes = session && session.durationSeconds > 0 ? Math.max(1, Math.round(session.durationSeconds / 60)) : null;
+  const took = session && session.durationSeconds > 0 ? formatDuration(t, session.durationSeconds * 1000) : null;
   const segments = session?.recentSegments ?? [];
   const participants = session?.participants ?? [];
 
@@ -89,44 +65,43 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
         <div className="vd-callcard__text">
           <b>{card.meeting.title || `${card.meeting.displayName} · ${platformLabel}`}</b>
           <small>
-            {STATUS_LABEL[status] ?? status}
-            {minutes ? ` · ${minutes} min` : ""}
+            {meetingStatusText(t, status)}
+            {took ? ` · ${took}` : ""}
             {` · ${card.meeting.urlLabel}`}
           </small>
         </div>
         {active && (
           <Button size="sm" variant="danger" loading={leave.isPending} onClick={() => leave.mutate()}>
-            Sair da reunião
+            {t("meetings.card.leave")}
           </Button>
         )}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
         <Chip tone={session?.transparencyPostedAt ? "done" : "neutral"}>
-          {session?.transparencyPostedAt ? "Aviso confirmado no chat" : "Aguardando aviso no chat"}
+          {session?.transparencyPostedAt ? t("meetings.card.noticeConfirmed") : t("meetings.card.noticeWaiting")}
         </Chip>
-        {participants.length > 0 && <Chip tone="neutral">{participants.length} participantes</Chip>}
-        {session?.egressMode === "fixed_ip" && <Chip tone="neutral">IP fixo estrito</Chip>}
-        {session?.speechMode === "local_only" && <Chip tone="neutral">STT local</Chip>}
+        {participants.length > 0 && (
+          <Chip tone="neutral">{t("meetings.card.participants", { n: participants.length })}</Chip>
+        )}
+        {session?.egressMode === "fixed_ip" && <Chip tone="neutral">{t("meetings.card.fixedIp")}</Chip>}
+        {session?.speechMode === "local_only" && <Chip tone="neutral">{t("meetings.card.localSpeech")}</Chip>}
       </div>
 
       {active && session?.transparencyPostedAt && (
         <small style={{ display: "block", marginTop: 6, opacity: 0.72 }}>
-          Quem entra depois recebe o aviso em até 60 s. Qualquer participante pode enviar <code>notes stop</code> no
-          chat da reunião para encerrar imediatamente.
+          <Trans i18nKey="meetings.card.lateJoiners" components={{ code: <code className="ac-inlinecode" /> }} />
         </small>
       )}
 
       {session?.failureReason && (
-        <small style={{ display: "block", marginTop: 6 }}>
-          {FAILURE_LABEL[session.failureReason] ?? `Motivo: ${session.failureReason}`}
-        </small>
+        <small style={{ display: "block", marginTop: 6 }}>{meetingFailureText(t, session.failureReason)}</small>
       )}
 
       {session?.transcriptArtifactId && (
         <div style={{ marginTop: 8 }}>
           <Link to="/org/$orgId/drive/$fileId" params={{ orgId: org.id, fileId: session.transcriptArtifactId }}>
-            Abrir transcrição completa no Drive →
+            {t("meetings.card.transcript")}
           </Link>
         </div>
       )}
@@ -134,14 +109,15 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
       {segments.length > 0 && (
         <>
           <button type="button" className="vd-callcard__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? "Ocultar transcrição ao vivo" : `Ver transcrição (${segments.length} trechos)`}
+            {open ? t("meetings.card.hideTranscript") : t("meetings.card.showTranscript", { n: segments.length })}
           </button>
           {open && (
             <ol className="vd-callcard__lines">
               {segments.map((seg) => (
                 <li key={seg.id}>
                   <b>
-                    [{fmtTime(seg.startMs)}] {seg.kind === "gap" ? "Lacuna" : seg.speakerName || "Participante"}
+                    [{fmtTime(seg.startMs)}]{" "}
+                    {seg.kind === "gap" ? t("meetings.card.gap") : seg.speakerName || t("meetings.card.participant")}
                   </b>{" "}
                   {seg.text}
                 </li>
