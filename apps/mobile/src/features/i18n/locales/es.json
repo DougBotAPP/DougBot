@@ -3,6 +3,90 @@
     "failed": "Eso no funcionó. Inténtalo de nuevo.",
     "send": "Enviar"
   },
+  "shortcuts": {
+    "title": "Atajos",
+    "on": "Hablar con un agente fuera de la app",
+    "agent": "Agente",
+    "agentDefault": "Mano derecha",
+    "agentDefaultSub": "Quien lidera el espacio abierto",
+    "yourAgent": "tu agente",
+    "modeTitle": "Al pulsar",
+    "modeVoice": "Hablar por voz",
+    "modeVoiceSub": "Abre la conversación con el agente ya escuchándote.",
+    "modeDictate": "Dictar un mensaje",
+    "modeDictateSub": "Abre la conversación grabando ya. Lo envías al terminar.",
+    "test": "Probar ahora",
+    "open": "Abrir Atajos",
+    "write": "Escribir",
+    "startTalk": "Empezar a hablar",
+    "startDictate": "Dictar un mensaje",
+    "turnOnVoice": "Activar la voz",
+    "starting": "Llamando a {{name}}",
+    "signInTitle": "Inicia sesión para hablar con tu agente",
+    "signInBody": "La conversación empieza en cuanto inicies sesión.",
+    "bar": {
+      "connecting": "Llamando",
+      "speaking": "Hablando",
+      "listening": "Escuchando",
+      "muted": "Micrófono apagado",
+      "failed": "No conectó",
+      "stop": "Dejar de hablar"
+    },
+    "ios": {
+      "title": "En este iPhone",
+      "action": "Botón de acción",
+      "actionSteps": "En los Ajustes del iPhone, abre Botón de acción, elige Atajo y toca Hablar con el agente o Dictar al agente.",
+      "lock": "Botón de la pantalla bloqueada",
+      "lockSteps": "Mantén pulsada la pantalla bloqueada, toca Personalizar, quita uno de los botones de abajo, toca + y elige Atajo. iOS 18 o posterior.",
+      "siri": "Con Siri",
+      "siriSteps": "Di: Hablar con mi agente en DougBot.",
+      "backTap": "Parte trasera del iPhone",
+      "backTapSteps": "En los Ajustes del iPhone, abre Accesibilidad, Tocar, Tocar atrás y elige el atajo.",
+      "openApp": "Abrir la app Atajos",
+      "locked": "Con el iPhone bloqueado, primero pide Face ID o el código. Luego la conversación empieza sola."
+    },
+    "stop": {
+      "confirm": {
+        "title": "¿Hablar con {{name}}?",
+        "body": "Un enlace abrió esta pantalla. El micrófono sigue apagado hasta que toques el botón."
+      },
+      "off": {
+        "title": "Los atajos están desactivados",
+        "body": "Actívalos para hablar con un agente fuera de la app."
+      },
+      "gone": {
+        "title": "Este espacio no está en este teléfono",
+        "body": "Elige otro agente en Atajos o inicia sesión en esa cuenta."
+      },
+      "agentGone": {
+        "title": "Este agente ya no existe",
+        "body": "Elige otro en Atajos."
+      },
+      "agentLocked": {
+        "title": "No puedes hablar con {{name}}",
+        "body": "Elige otro agente en Atajos."
+      },
+      "voiceOff": {
+        "title": "Las llamadas de voz están desactivadas en este espacio",
+        "body": "Puedes dictar o escribir a {{name}}. Quien gestiona el espacio puede activar la voz."
+      },
+      "dictateOff": {
+        "title": "Los mensajes de voz están desactivados en este espacio",
+        "body": "Aún puedes escribir a {{name}}."
+      },
+      "micBlocked": {
+        "title": "El micrófono está bloqueado",
+        "body": "Permite el micrófono en los Ajustes del teléfono. La conversación empieza cuando vuelvas."
+      },
+      "offline": {
+        "title": "El servidor no responde",
+        "body": "Revisa tu conexión e inténtalo de nuevo."
+      },
+      "failed": {
+        "title": "La conversación no empezó"
+      }
+    }
+  },
   "categories": {
     "title": "Categorías",
     "where": "Dónde aparece #{{channel}}",
@@ -93,6 +177,19 @@
     "raw": "Original",
     "more": "Ver las {{count}} líneas",
     "gone": "Este código ya no está abierto."
+  },
+  "table": {
+    "label_one": "Tabla · {{count}} fila",
+    "label_many": "Tabla · {{count}} filas",
+    "label_other": "Tabla · {{count}} filas",
+    "title": "Tabla",
+    "rows_one": "{{count}} fila",
+    "rows_many": "{{count}} filas",
+    "rows_other": "{{count}} filas",
+    "copy": "Copiar la tabla",
+    "copied": "Tabla copiada",
+    "more": "Ver las {{count}} filas",
+    "gone": "Esta tabla ya no está abierta."
   },
   "time": {
     "today": "Hoy",
@@ -3897,6 +3994,30 @@
       "editHint": "Edita esta parte",
       "notHere": "Esta parte se edita en la computadora"
     }
+  },
+  "talkAndroid": {
+    "title": "Botones de este teléfono",
+    "longPress": "Icono de la app",
+    "longPressSteps": "Mantén pulsado el icono de DougBot y elige Hablar o Dictar. Arrastra uno para dejarlo en la pantalla de inicio.",
+    "tile": "Ajustes rápidos",
+    "tileAdd": "Toca para añadir el mosaico Hablar al panel que bajas desde arriba.",
+    "tileThere": "El mosaico Hablar ya está en el panel.",
+    "tileSteps": "Desliza desde arriba dos veces, toca el lápiz y arrastra Hablar con tu agente.",
+    "widget": "Widget de la pantalla de inicio",
+    "widgetAdd": "Toca para añadir Hablar y Dictar a la pantalla de inicio.",
+    "widgetSteps": "Mantén pulsado un espacio vacío de la pantalla de inicio, toca Widgets y elige DougBot.",
+    "keys": "Teclas del teléfono",
+    "icon": "Icono Hablar en la lista de apps",
+    "iconSub": "Para teclas y gestos que abren una app. Abre la pantalla de hablar y espera un toque, porque cualquier app podría abrirla.",
+    "iconSamsung": "Para el botón lateral: actívalo aquí y ve a Ajustes, Funciones avanzadas, Botón lateral, Pulsar dos veces, Abrir aplicación, y elige DougBot Hablar. Espera un toque, porque cualquier app podría abrirla.",
+    "routines": "Modos y Rutinas",
+    "routinesSteps": "Crea una rutina, elige Abrir una app o realizar una acción, después DougBot y Hablar. Esta empieza sola.",
+    "gesture": "Toque en la parte trasera",
+    "gestureSteps": "En un Pixel: Ajustes, Sistema, Gestos, Toque rápido, Abrir app. En las opciones de DougBot, elige Hablar, si aparece.",
+    "assistant": "Usar como asistente del teléfono",
+    "assistantSub": "Permite elegir DougBot en lugar del asistente del teléfono, que deja de responder a su tecla. También responde al botón de voz de los auriculares. Espera un toque.",
+    "choose": "Elegir el asistente",
+    "locked": "Con el teléfono bloqueado, primero lo desbloqueas. Ninguna conversación aparece en la pantalla de bloqueo."
   },
   "vidro": {
     "place": {

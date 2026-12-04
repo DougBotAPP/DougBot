@@ -43,6 +43,9 @@
     "wrapLines": "行を折り返す",
     "raw": "生データ",
     "table": "表",
+    "tableRows_other": "表 · {{count}}行",
+    "tableSeeAll": "全{{count}}行を表示",
+    "tableRowCount_other": "{{count}}行",
     "chartItem": "項目",
     "chartShare": "割合",
     "you": "あなた",
@@ -4043,6 +4046,9 @@
       "when": "しない"
     },
     "change": "確認するタイミングを変更",
+    "whenAsks": "動く前に確認する",
+    "likeWorkspace": "ワークスペースと同じ",
+    "whenAsksLine": "動く前に確認する：{{level}}",
     "now": "{{name}} は今後：{{level}}。",
     "nowEveryAgent": "すべてのエージェントは今後：{{level}}。",
     "undo": "元に戻す",
@@ -4051,10 +4057,7 @@
     "edit": "変更",
     "workspaceLead": "エージェントが動く前に人へ確認するタイミング。",
     "workspaceHelp": "各エージェントは、誰かがエージェントのページで個別に変更するまでこの設定に従います。",
-    "ownAgents_other": "{{count}} 件のエージェントは個別の設定があり、変わりません。",
-    "whenAsks": "動く前に確認する",
-    "likeWorkspace": "ワークスペースと同じ",
-    "whenAsksLine": "動く前に確認する：{{level}}"
+    "ownAgents_other": "{{count}} 件のエージェントは個別の設定があり、変わりません。"
   },
   "agentTwins": {
     "title": "ほかのワークスペースで",
@@ -4970,6 +4973,7 @@
     "labelFile": "ファイル {{path}}",
     "placeholder": "ここに入力",
     "account": "アカウント: {{username}}。",
+    "accountShort": "アカウント {{username}}",
     "private": "暗号化されてコンピューターに直接送られます。チャットには残らず、エージェントにも見えません。",
     "send": "送信",
     "decline": "断る",
@@ -4992,8 +4996,7 @@
     "failed": "送信できませんでした。エージェントのコンピューターの電源は入っていますか？",
     "changed": "回答中にこのリクエストが変更されました。何も送信されていません。もう一度送信してください。",
     "empty": "値を入力してください。",
-    "tooLarge": "大きすぎます（最大16 KB）。",
-    "accountShort": "アカウント {{username}}"
+    "tooLarge": "大きすぎます（最大16 KB）。"
   },
   "agentSecrets": {
     "title": "シークレット",
@@ -5380,6 +5383,7 @@
     },
     "card": {
       "save": "Vaultに保存",
+      "saveFor": "{{agent}}用にVaultに保存",
       "saveText": "次回からは、あなたに聞かずにエージェントが使います。",
       "scope": "保存先",
       "personalText": "あなただけに表示",
@@ -5393,8 +5397,7 @@
       "notSaved": "送信しましたが、Vaultには保存していません",
       "codeBox": "{{total}}桁中{{n}}桁目",
       "codeShort_other": "{{count}}桁の数字をすべて入力してください。",
-      "codeWhere": "{{host}}で{{agent}}のブラウザーだけが入力します。",
-      "saveFor": "{{agent}}用にVaultに保存"
+      "codeWhere": "{{host}}で{{agent}}のブラウザーだけが入力します。"
     }
   },
   "question": {
@@ -5603,6 +5606,30 @@
     "refusedByYou": "あなたが却下 · {{when}}",
     "expiresIn": "あと{{time}}で期限切れ",
     "expired": "期限切れ",
+    "change": {
+      "description": "新しい説明",
+      "comment": "コメント",
+      "message": "メッセージ",
+      "text": "テキスト"
+    },
+    "warning": {
+      "production": "本番環境に反映されます",
+      "leaves": "社外に送られます · 取り消せません",
+      "leavesPersonal": "ほかの人に送られます · 取り消せません",
+      "noUndo": "取り消せません",
+      "revert": "revertで取り消せます",
+      "unsent": "下書きに残ります: 何も送信されません"
+    },
+    "seeAll": "すべて表示",
+    "seeRequest": "依頼全体を表示",
+    "seeWholeText": "テキスト全体を表示",
+    "requestDetails": "依頼の詳細",
+    "validUntil": "{{when}}まで有効",
+    "asksYou": "<b>{{name}}</b>があなたの承認を求めています",
+    "asksAny": "<b>{{name}}</b>が承認を求めています",
+    "openIn": "{{service}}で開く",
+    "from": "{{mailbox}}から",
+    "nextTime": "次回から",
     "ahead": {
       "line": "今後の操作を承認します。{{when}}に自動で実行され、再度確認はしません",
       "scheduled": "{{when}}に予定",
@@ -5639,9 +5666,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}}をマージ",
-        "pull_request_review_write": "{{repo}}のPR #{{number}}をレビュー",
-        "actions_run_trigger": "{{repo}}で{{method}}を実行",
-        "delete_repository": "リポジトリ{{repo}}を削除",
         "pull": {
           "body": "PR #{{number}}の説明を更新",
           "title": "PR #{{number}}の名前を変更",
@@ -5658,33 +5682,12 @@
         },
         "comment": "Issue #{{number}}にコメント",
         "createIssue": "Issue「{{title}}」を作成",
-        "createPull": "PR「{{title}}」を作成"
+        "createPull": "PR「{{title}}」を作成",
+        "pull_request_review_write": "{{repo}}のPR #{{number}}をレビュー",
+        "actions_run_trigger": "{{repo}}で{{method}}を実行",
+        "delete_repository": "リポジトリ{{repo}}を削除"
       }
-    },
-    "change": {
-      "description": "新しい説明",
-      "comment": "コメント",
-      "message": "メッセージ",
-      "text": "テキスト"
-    },
-    "warning": {
-      "production": "本番環境に反映されます",
-      "leaves": "社外に送られます · 取り消せません",
-      "leavesPersonal": "ほかの人に送られます · 取り消せません",
-      "noUndo": "取り消せません",
-      "revert": "revertで取り消せます",
-      "unsent": "下書きに残ります: 何も送信されません"
-    },
-    "seeAll": "すべて表示",
-    "seeRequest": "依頼全体を表示",
-    "seeWholeText": "テキスト全体を表示",
-    "requestDetails": "依頼の詳細",
-    "validUntil": "{{when}}まで有効",
-    "asksYou": "<b>{{name}}</b>があなたの承認を求めています",
-    "asksAny": "<b>{{name}}</b>が承認を求めています",
-    "openIn": "{{service}}で開く",
-    "from": "{{mailbox}}から",
-    "nextTime": "次回から"
+    }
   },
   "home": {
     "apps": {
@@ -5910,6 +5913,7 @@
       "issueStatus": "<b>{{name}}</b>がフォロー中のタスクを移動しました",
       "issueDone": "<b>{{name}}</b>がフォロー中のタスクを完了しました",
       "approval": "<b>{{name}}</b>が承認を求めました",
+      "approvalDoing": "「{{doing}}」の承認を<b>{{name}}</b>が求めています",
       "missionFinished": "<b>{{name}}</b>がミッションを完了しました",
       "missionStopped": "<b>{{name}}</b>がミッションを停止しました",
       "routineFinished": "<b>{{name}}</b>がルーティンを完了しました",
@@ -5963,8 +5967,7 @@
       "usageLimitReached": "<b>{{name}}</b>さんが上限{{amount}}に達しました",
       "usageLimitRequest": "<b>{{name}}</b>さんが上限{{amount}}に達し、追加を求めています",
       "usageLimitRaised": "<b>{{name}}</b>さんが今月のあなたの上限を引き上げました",
-      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました",
-      "approvalDoing": "「{{doing}}」の承認を<b>{{name}}</b>が求めています"
+      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました"
     },
     "usageLimit": {
       "runs_other": "今月{{count}}件のリクエスト",
@@ -10035,6 +10038,11 @@
         "text": "メールが届くと、エージェントが返信案を作ります。",
         "prompt": "届いたメールを読み、内容と緊急度を教えてください。返信案を書きますが、送信はしないでください。"
       },
+      "inbox": {
+        "name": "返信が必要なメール",
+        "text": "平日9時と14時に、返信が必要なメールを下書き付きで。",
+        "prompt": "前回以降に届いたメールを確認してください。返信が必要なものを緊急度の高い順に挙げ、それぞれに送信はせずに返信の下書きを書いてください。"
+      },
       "tickets": {
         "name": "未返信のチケット",
         "text": "平日9時と14時に、まだ待っている人を確認します。",
@@ -10129,6 +10137,11 @@
         "name": "新しいPRをレビュー",
         "text": "PRが作成されると、エージェントが読んでコメントします。",
         "prompt": "新しいPRの差分を読み、リスクを指摘し、手動でテストすべき点を伝えてください。"
+      },
+      "openPrs": {
+        "name": "レビュー待ちのPR",
+        "text": "平日10時に、まだ誰もレビューしていない未完了のPR。",
+        "prompt": "まだレビューを待っている未完了のPRを確認してください。それぞれについて、何を変更するか、どれくらい待っているか、最初に何を見るべきかを書いてください。"
       },
       "week": {
         "name": "週のまとめ",
@@ -15882,6 +15895,9 @@
       "desktop_read": "画面を読み取り",
       "desktop_screenshot": "スクリーンショットを撮影",
       "desktop_ask_person": "コンピューターの操作を依頼",
+      "apps_list": "開いているアプリを見る",
+      "apps_read": "アプリを読む",
+      "apps_act": "アプリを使う",
       "computer_use": "コンピューターを操作",
       "computer_status": "コンピューターを確認",
       "left_click": "クリック",
@@ -16018,10 +16034,7 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る",
-      "apps_list": "開いているアプリを見る",
-      "apps_read": "アプリを読む",
-      "apps_act": "アプリを使う"
+      "upload_draft": "下書きに送る"
     }
   },
   "toolReview": {
@@ -16235,6 +16248,28 @@
       "asks_other": "{{count}}件の操作は、チャットで承認を求めます。",
       "adjust": "調整",
       "ok": "完了"
+    },
+    "routine": {
+      "inbox": "{{name}}があなたのメールを読み、返信が必要なものを下書き付きでDMで送ります。",
+      "dayPlan": "{{name}}があなたのカレンダーを見て、今日の会議と準備することをDMで送ります。",
+      "failed": "{{name}}が拒否、返金、異議申し立てを確認し、DMで知らせます。",
+      "leads": "{{name}}がCRMに入った人を確認し、誰から始めるかをDMで伝えます。",
+      "tickets": "{{name}}が返信待ちのチケットを見つけ、返信案付きでDMで送ります。",
+      "late": "{{name}}が期限切れのタスクを見つけ、それぞれの担当者をDMで伝えます。",
+      "traffic": "{{name}}がサイトの数値を確認し、前の週から何が変わったかをDMで伝えます。",
+      "openPrs": "{{name}}がレビュー待ちのPRを確認し、最初に見るべきものをDMで伝えます。",
+      "errors": "{{name}}が新しいエラーを確認し、対応が必要なものをDMで伝えます。",
+      "noAgent": "上でエージェントにアクセスを与えると、エージェントがこれを引き受けます。",
+      "preparing": "ルーティンを準備しています…",
+      "who": "担当",
+      "when": "タイミング",
+      "on": "ルーティン「{{name}}」を作成",
+      "created": "ルーティンを作成しました: {{name}}",
+      "createdDetail": "{{agent}}が始めました。最初のまとめはDMに届きます。",
+      "undo": "元に戻す",
+      "undone": "ルーティンを取り消しました",
+      "notCreated": "ルーティンを作成できませんでした。ルーティンから作成できます。",
+      "mailboxOnly": "{{address}}のメールボックスのみ。"
     },
     "telegram": {
       "token": "ボットのトークン",
@@ -20185,6 +20220,7 @@
       "usage_wait_anyway": "{{name}}から、それでも返信するよう頼まれました。",
       "usage_paused": "{{agent}}がこの作業を一時停止しました · {{plan}}プラン {{window}} {{percent}}%",
       "usage_paused_budget": "{{agent}}がこの作業を一時停止しました · 月間予算 {{percent}}%",
+      "screen_in_use": "いま誰かが私の画面を使っています。返してもらえれば、ここから続けます。",
       "work_auto_moved": "時間がかかりそうなので、バックグラウンドで続けます。ここに進捗を投稿します。次回は約{{minutes}}分後です。",
       "work_auto_movedOver": "時間がかかりそうなので、バックグラウンドで続けます。ここに進捗を投稿します。",
       "moved_on": "続きは {{link}}",

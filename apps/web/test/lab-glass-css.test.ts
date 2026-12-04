@@ -131,4 +131,25 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(homeMotion).toContain("--tile-delay: 105ms");
     expect(homeMotion).toContain("@starting-style");
   });
+
+  test("web composer and desktop native windows share specular glass tokens, white light bevels and clearance", async () => {
+    const labSource = await read("lab.css");
+    const labTop = topLevel(labSource);
+    const labPhone = atRule(labSource, "@media (max-width: 760px)");
+    expect(last(labTop, 'html[data-shape="lab"] .shell__main--chat .ac-composer__row', "padding")).toBe("8px 10px");
+    expect(labPhone).toContain('html[data-shape="lab"] .ac-composer__row');
+    expect(labPhone).toContain("padding: 6px 8px");
+
+    const desktopCss = await Bun.file(join(import.meta.dir, "../../desktop/src/lab.css")).text();
+    const desktopTop = topLevel(desktopCss);
+    const desktopLightRim = last(desktopTop, '[data-theme="light"]', "--dk-glass-rim") ?? "";
+    const desktopLightLift = last(desktopTop, '[data-theme="light"]', "--dk-lift") ?? "";
+    const desktopLightLens = last(desktopTop, '[data-theme="light"]', "--dk-lens-shadow") ?? "";
+    expect(desktopLightRim).toContain("#ffffff");
+    expect(desktopLightLift).toContain("#ffffff");
+    expect(desktopLightLens).toContain("#ffffff");
+    expect(desktopCss).not.toMatch(/transition(-property)?\s*:[^;]*\ball\b/);
+    expect(last(desktopTop, ".dk-pop", "padding")).toBe("8px");
+    expect(last(desktopTop, ".dk-pbody", "border-radius")).toBe("18px");
+  });
 });

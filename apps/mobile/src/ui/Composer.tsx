@@ -158,9 +158,13 @@ export interface ComposerProps {
    */
   dictation?: { mic: ReactNode; overlay: ReactNode | null; active: boolean } | null;
   /**
-   * The green button at the field's end while it is empty, where voice messages are off here: a microphone that says
-   * why it can't record yet and how to turn it on. Where they are on, the green button is the recording microphone
-   * itself (`dictation.mic`); live voice is the waveform in the bar, not the field.
+   * The tactile lime live-voice button (`waveform`) at the field's end while nothing is typed and nothing records: sits
+   * beside the quiet microphone button so "Fale com o Doug" shows mic + live voice together.
+   */
+  liveVoice?: { label: string; onPress: () => void } | null;
+  /**
+   * The green button at the field's end while it is empty, where voice messages and live voice are off here: a
+   * microphone that says why it can't record yet and how to turn it on.
    */
   voiceOff?: { label: string; onPress: () => void } | null;
   /** Words to put in at the caret, as dictated: each request with a new `at`. */
@@ -170,10 +174,10 @@ export interface ComposerProps {
 /**
  * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a round glass pill
  * 56 tall, its round buttons 44 (a finger's whole target, 2 over the mockup's 42) at 6 from every edge ("+", the
- * microphone and send), 8 apart. On iOS 26 the pill is
+ * microphone and live voice / send), 8 apart. On iOS 26 the pill is
  * the system's Liquid Glass, as the bar's own buttons; a blur under the theme's glass before it.
  */
-const FIELD = 54;
+const FIELD = 56;
 const SEND = 44;
 /** Space around the buttons inside the field: they sit centered on the first line. */
 const INSET = (FIELD - SEND) / 2;
@@ -324,11 +328,12 @@ export function Composer({
   media,
   dictation,
   insert,
+  liveVoice = null,
   voiceOff = null,
 }: ComposerProps) {
   const theme = useTheme();
   const { colors, shadows, reducedMotion, scheme } = theme;
-  const rim = glassLook(scheme, "card");
+  const rim = glassLook(scheme, "clear");
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -393,6 +398,7 @@ export function Composer({
   // The microphone stays whenever no words are typed (also with files waiting) and while recording;
   // typed words, stop mode or the send pop hide it (ADR 0100).
   const showMic = Boolean(mic) && (dictating || (!typed && !stopMode && !sendPop.popping));
+  const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;
 
   const put = (next: string, at = next.length) => {
     setText(next);
@@ -671,8 +677,10 @@ export function Composer({
           ) : null}
           {/* The microphone while nothing is typed (also with files waiting) or while it records; typed words hide it. */}
           {showMic ? <View style={styles.micBox}>{mic}</View> : null}
-          {!button && !mediaButton && !dictating && !holding && !showMic && voiceOff ? (
-            <VoiceButton label={voiceOff.label} onPress={voiceOff.onPress} />
+          {showLiveVoice && liveVoice ? (
+            <GreenCircleButton label={liveVoice.label} icon="waveform" onPress={liveVoice.onPress} />
+          ) : !button && !mediaButton && !dictating && !holding && !showMic && voiceOff ? (
+            <GreenCircleButton label={voiceOff.label} icon="mic" onPress={voiceOff.onPress} />
           ) : !button && !mediaButton && !dictating && !holding && !showMic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
@@ -726,8 +734,8 @@ export function Composer({
  * flashes them. Let go early and it empties fast. The ring closed, a firm haptic lands with it and the message goes
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
-/** The voice-message button where they are off (`.vbtn`): 44 round, solid lime in dark, green glass in light, a microphone. */
-function VoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
+/** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
+function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
   const { scheme } = useTheme();
   const look = glassLook(scheme, "green");
   return (
@@ -741,7 +749,7 @@ function VoiceButton({ label, onPress }: { label: string; onPress: () => void })
     >
       <GlassFill look={look} />
       <View style={styles.center}>
-        <Icon name="mic" size={20} color={look.ink} />
+        <Icon name={icon} size={20} color={look.ink} />
       </View>
     </PressScale>
   );
@@ -763,7 +771,8 @@ function SendButton({
   hold?: { hint: string; onHold: () => void } | null;
   instantExit?: boolean;
 }) {
-  const { colors, reducedMotion, motion } = useTheme();
+  const { colors, reducedMotion, motion, scheme } = useTheme();
+  const look = glassLook(scheme, "green");
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -829,10 +838,10 @@ function SendButton({
   const glyphs = (
     <>
       <Animated.View style={[styles.glyph, sendGlyph]}>
-        <Icon name="send" size={17} color={colors.greenInk} />
+        <Icon name="send" size={17} color={look.ink} />
       </Animated.View>
       <Animated.View style={[styles.glyph, stopGlyph]}>
-        <PixelStop size={12} color={colors.greenInk} moving={stop} />
+        <PixelStop size={12} color={look.ink} moving={stop} />
       </Animated.View>
     </>
   );
@@ -865,8 +874,9 @@ function SendButton({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityHint={hold.hint}
-                style={[styles.send, { backgroundColor: colors.green }, pressStyle]}
+                style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }, pressStyle]}
               >
+                <GlassFill look={look} />
                 {glyphs}
               </Animated.View>
             </GestureDetector>
@@ -879,8 +889,9 @@ function SendButton({
             accessibilityRole="button"
             accessibilityLabel={label}
             hitSlop={6}
-            style={[styles.send, { backgroundColor: colors.green }]}
+            style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
           >
+            <GlassFill look={look} />
             {glyphs}
           </PressScale>
         )}

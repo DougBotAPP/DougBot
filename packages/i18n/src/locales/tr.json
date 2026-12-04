@@ -43,6 +43,11 @@
     "wrapLines": "Satırları kaydır",
     "raw": "Ham",
     "table": "Tablo",
+    "tableRows_one": "Tablo · {{count}} satır",
+    "tableRows_other": "Tablo · {{count}} satır",
+    "tableSeeAll": "{{count}} satırın tümünü gör",
+    "tableRowCount_one": "{{count}} satır",
+    "tableRowCount_other": "{{count}} satır",
     "chartItem": "Öğe",
     "chartShare": "Pay",
     "you": "siz",
@@ -4169,6 +4174,9 @@
       "when": "Hiçbir zaman"
     },
     "change": "Ne zaman soracağını değiştir",
+    "whenAsks": "Harekete geçmeden önce sor",
+    "likeWorkspace": "workspace’teki gibi",
+    "whenAsksLine": "Harekete geçmeden önce sor: {{level}}",
     "now": "{{name}} artık: {{level}}.",
     "nowEveryAgent": "Tüm ajanlar artık: {{level}}.",
     "undo": "Geri al",
@@ -4178,10 +4186,7 @@
     "workspaceLead": "Ajanların harekete geçmeden önce birine ne zaman sorduğu.",
     "workspaceHelp": "Biri ajanın sayfasında kendi seçimini değiştirene kadar her ajan bu seçimi izler.",
     "ownAgents_one": "{{count}} ajanın kendi seçimi var ve değişmez.",
-    "ownAgents_other": "{{count}} ajanın kendi seçimi var ve değişmez.",
-    "whenAsks": "Harekete geçmeden önce sor",
-    "likeWorkspace": "workspace’teki gibi",
-    "whenAsksLine": "Harekete geçmeden önce sor: {{level}}"
+    "ownAgents_other": "{{count}} ajanın kendi seçimi var ve değişmez."
   },
   "agentTwins": {
     "title": "Diğer çalışma alanlarında",
@@ -5111,6 +5116,7 @@
     "labelFile": "{{path}} dosyası",
     "placeholder": "Buraya yazın",
     "account": "Hesap: {{username}}.",
+    "accountShort": "hesap {{username}}",
     "private": "Şifrelenmiş olarak doğrudan bilgisayara gönderilir. Sohbetin dışında ve ajandan uzak kalır.",
     "send": "Gönder",
     "decline": "Reddet",
@@ -5133,8 +5139,7 @@
     "failed": "İletilemedi. Ajanın bilgisayarı açık mı?",
     "changed": "Bu istek sen yanıtlarken değişti. Hiçbir şey gönderilmedi. Yeniden gönder.",
     "empty": "Değeri yazın.",
-    "tooLarge": "Çok büyük (en fazla 16 KB).",
-    "accountShort": "hesap {{username}}"
+    "tooLarge": "Çok büyük (en fazla 16 KB)."
   },
   "agentSecrets": {
     "title": "Gizli bilgiler",
@@ -5538,6 +5543,7 @@
     },
     "card": {
       "save": "Vault'a kaydet",
+      "saveFor": "{{agent}} için Vault'a kaydet",
       "saveText": "Bir dahaki sefere ajanlarınız size sormadan kullanır.",
       "scope": "Şu şekilde kaydet",
       "personalText": "Yalnızca siz görürsünüz",
@@ -5552,8 +5558,7 @@
       "codeBox": "Rakam {{n}}/{{total}}",
       "codeShort_one": "Rakamı yazın.",
       "codeShort_other": "{{count}} rakamın hepsini yazın.",
-      "codeWhere": "Bunu yalnızca {{agent}} ajanının tarayıcısı, {{host}} üzerinde yazar.",
-      "saveFor": "{{agent}} için Vault'a kaydet"
+      "codeWhere": "Bunu yalnızca {{agent}} ajanının tarayıcısı, {{host}} üzerinde yazar."
     }
   },
   "question": {
@@ -5766,6 +5771,30 @@
     "refusedByYou": "Siz reddettiniz · {{when}}",
     "expiresIn": "{{time}} içinde sona erer",
     "expired": "Süresi doldu",
+    "change": {
+      "description": "Yeni açıklama",
+      "comment": "Yorum",
+      "message": "Mesaj",
+      "text": "Metin"
+    },
+    "warning": {
+      "production": "Üretime gider",
+      "leaves": "Şirketin dışına çıkar · geri alınamaz",
+      "leavesPersonal": "Başka birine gider · geri alınamaz",
+      "noUndo": "Geri alınamaz",
+      "revert": "Bir revert ile geri alınabilir",
+      "unsent": "Taslaklarda kalır: hiçbir şey gönderilmez"
+    },
+    "seeAll": "Tümünü gör",
+    "seeRequest": "Talebin tamamını gör",
+    "seeWholeText": "Metnin tamamını gör",
+    "requestDetails": "Talep ayrıntıları",
+    "validUntil": "Son geçerlilik: {{when}}",
+    "asksYou": "<b>{{name}}</b> onayınızı istiyor",
+    "asksAny": "<b>{{name}}</b> onay istiyor",
+    "openIn": "{{service}} içinde aç",
+    "from": "gönderen: {{mailbox}}",
+    "nextTime": "Bir dahaki sefere",
     "ahead": {
       "line": "İleri tarihli bir işlemi onaylar: {{when}} kendiliğinden çalışır, yeniden sormaz",
       "scheduled": "Planlanan zaman: {{when}}",
@@ -5803,9 +5832,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} birleştir",
-        "pull_request_review_write": "{{repo}} içinde PR #{{number}} incele",
-        "actions_run_trigger": "{{repo}} içinde {{method}} çalıştır",
-        "delete_repository": "{{repo}} deposunu sil",
         "pull": {
           "body": "PR #{{number}} açıklamasını güncelle",
           "title": "PR #{{number}} adını değiştir",
@@ -5822,33 +5848,12 @@
         },
         "comment": "Sorun kaydı #{{number}} için yorum yap",
         "createIssue": "“{{title}}” sorun kaydını oluştur",
-        "createPull": "“{{title}}” PR'ını aç"
+        "createPull": "“{{title}}” PR'ını aç",
+        "pull_request_review_write": "{{repo}} içinde PR #{{number}} incele",
+        "actions_run_trigger": "{{repo}} içinde {{method}} çalıştır",
+        "delete_repository": "{{repo}} deposunu sil"
       }
-    },
-    "change": {
-      "description": "Yeni açıklama",
-      "comment": "Yorum",
-      "message": "Mesaj",
-      "text": "Metin"
-    },
-    "warning": {
-      "production": "Üretime gider",
-      "leaves": "Şirketin dışına çıkar · geri alınamaz",
-      "leavesPersonal": "Başka birine gider · geri alınamaz",
-      "noUndo": "Geri alınamaz",
-      "revert": "Bir revert ile geri alınabilir",
-      "unsent": "Taslaklarda kalır: hiçbir şey gönderilmez"
-    },
-    "seeAll": "Tümünü gör",
-    "seeRequest": "Talebin tamamını gör",
-    "seeWholeText": "Metnin tamamını gör",
-    "requestDetails": "Talep ayrıntıları",
-    "validUntil": "Son geçerlilik: {{when}}",
-    "asksYou": "<b>{{name}}</b> onayınızı istiyor",
-    "asksAny": "<b>{{name}}</b> onay istiyor",
-    "openIn": "{{service}} içinde aç",
-    "from": "gönderen: {{mailbox}}",
-    "nextTime": "Bir dahaki sefere"
+    }
   },
   "home": {
     "apps": {
@@ -6093,6 +6098,7 @@
       "issueStatus": "<b>{{name}}</b> takip ettiğiniz bir görevi taşıdı",
       "issueDone": "<b>{{name}}</b> takip ettiğiniz bir görevi bitirdi",
       "approval": "<b>{{name}}</b> onay istedi",
+      "approvalDoing": "<b>{{name}}</b> şunu yapmak istiyor: {{doing}}",
       "missionFinished": "<b>{{name}}</b> bir misyonu bitirdi",
       "missionStopped": "<b>{{name}}</b> bir misyonu durdurdu",
       "routineFinished": "<b>{{name}}</b> bir rutini bitirdi",
@@ -6150,8 +6156,7 @@
       "usageLimitReached": "<b>{{name}}</b> {{amount}} limitine ulaştı",
       "usageLimitRequest": "<b>{{name}}</b> {{amount}} limitine ulaştı ve daha fazlasını istiyor",
       "usageLimitRaised": "<b>{{name}}</b> bu ayki limitini artırdı",
-      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti",
-      "approvalDoing": "<b>{{name}}</b> şunu yapmak istiyor: {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti"
     },
     "usageLimit": {
       "runs_one": "Bu ay {{count}} istek",
@@ -10323,6 +10328,11 @@
         "text": "Bir e-posta gelince ajan yanıtı hazırlar.",
         "prompt": "Gelen e-postayı okuyun, konusunu ve ne kadar acil olduğunu söyleyin. Bir yanıt önerisi yazın, ama göndermeyin."
       },
+      "inbox": {
+        "name": "Yanıt bekleyen e-postalar",
+        "text": "Hafta içi saat 9 ve 14'te, yanıt bekleyenler, taslakla.",
+        "prompt": "Son seferden bu yana gelen e-postalara bak. Yanıt gerektirenleri en acilden başlayarak listele ve her biri için göndermeden bir yanıt taslağı yaz."
+      },
       "tickets": {
         "name": "Yanıtsız talepler",
         "text": "Hafta içi saat 9 ve 14'te, kimler hâlâ bekliyor.",
@@ -10417,6 +10427,11 @@
         "name": "Yeni PR'ları incele",
         "text": "Bir PR açıldığında ajan onu okur ve yorum yapar.",
         "prompt": "Yeni PR'ın diff'ini oku, riskleri belirt ve elle neyin test edilmesi gerektiğini söyle."
+      },
+      "openPrs": {
+        "name": "İnceleme bekleyen PR'lar",
+        "text": "Hafta içi saat 10'da, henüz kimsenin incelemediği açık PR'lar.",
+        "prompt": "Hâlâ inceleme bekleyen açık PR'lara bak. Her biri için neyi değiştirdiğini, ne kadar süredir beklediğini ve önce neye bakılması gerektiğini söyle."
       },
       "week": {
         "name": "Hafta kapanışı",
@@ -12135,6 +12150,7 @@
       "subtitle": "Bu adımları ajanlarınız için yeniden kullanılabilir bir beceriye dönüştürün.",
       "name": "Beceri adı",
       "description": "Ne zaman kullanılır",
+      "steps_one": "1 adım",
       "steps_other": "{{count}} adım",
       "variables": "Değişkenler (isteğe bağlı)",
       "addVariable": "Değişken ekle",
@@ -12150,8 +12166,7 @@
       "open": "Aç",
       "undo": "Geri al",
       "undone": "Beceri kaldırıldı.",
-      "empty": "Bu yanıtta kaydedilecek yeniden kullanılabilir adım yok.",
-      "steps_one": "1 adım"
+      "empty": "Bu yanıtta kaydedilecek yeniden kullanılabilir adım yok."
     }
   },
   "edit": {
@@ -16370,6 +16385,9 @@
       "desktop_read": "Ekranı oku",
       "desktop_screenshot": "Ekran görüntüsü al",
       "desktop_ask_person": "Birinden bilgisayarı devralmasını iste",
+      "apps_list": "Açık uygulamaları gör",
+      "apps_read": "Bir uygulamayı oku",
+      "apps_act": "Bir uygulamayı kullan",
       "computer_use": "Bilgisayarı kullan",
       "computer_status": "Bilgisayarı kontrol et",
       "left_click": "Tıkla",
@@ -16506,10 +16524,7 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder",
-      "apps_list": "Açık uygulamaları gör",
-      "apps_read": "Bir uygulamayı oku",
-      "apps_act": "Bir uygulamayı kullan"
+      "upload_draft": "Taslaklara gönder"
     }
   },
   "toolReview": {
@@ -16744,6 +16759,28 @@
       "asks_other": "{{count}} işlem sohbette onay ister.",
       "adjust": "Ayarla",
       "ok": "Tamam"
+    },
+    "routine": {
+      "inbox": "{{name}} e-postalarınızı okur ve yanıt gerektirenleri taslağıyla birlikte size doğrudan mesajla gönderir.",
+      "dayPlan": "{{name}} takviminize bakar ve günün toplantılarını ve neyin hazırlanacağını size doğrudan mesajla gönderir.",
+      "failed": "{{name}} retleri, iadeleri ve itirazları kontrol eder ve size doğrudan mesajla yazar.",
+      "leads": "{{name}} CRM'e kimlerin geldiğine bakar ve size doğrudan mesajla kimden başlayacağınızı söyler.",
+      "tickets": "{{name}} yanıt bekleyen talepleri bulur ve önerilen bir yanıtla size doğrudan mesajla gönderir.",
+      "late": "{{name}} geciken görevleri bulur ve her biriyle kimin ilgilendiğini size doğrudan mesajla söyler.",
+      "traffic": "{{name}} sitenin rakamlarına bakar ve önceki haftaya göre neyin değiştiğini size doğrudan mesajla söyler.",
+      "openPrs": "{{name}} inceleme bekleyen PR'lara bakar ve önce neye bakacağınızı size doğrudan mesajla söyler.",
+      "errors": "{{name}} yeni hataları kontrol eder ve neyin ilgi gerektirdiğini size doğrudan mesajla söyler.",
+      "noAgent": "Yukarıda bir ajana erişim verin, bununla o ilgilensin.",
+      "preparing": "Rutin hazırlanıyor…",
+      "who": "Kim yapacak",
+      "when": "Ne zaman",
+      "on": "{{name}} rutinini oluştur",
+      "created": "Rutin oluşturuldu: {{name}}",
+      "createdDetail": "{{agent}} başladı: ilk özet doğrudan mesajınıza gelecek.",
+      "undo": "Geri al",
+      "undone": "Rutin geri alındı",
+      "notCreated": "Rutin oluşturulamadı. Rutinler'den oluşturabilirsiniz.",
+      "mailboxOnly": "Yalnızca {{address}} posta kutusu."
     },
     "telegram": {
       "token": "Bot token'ı",
@@ -20743,6 +20780,7 @@
       "usage_wait_anyway": "{{name}} yine de yanıt vermemi istedi.",
       "usage_paused": "{{agent}} bu işi duraklattı · {{plan}} planı %{{percent}} {{window}}",
       "usage_paused_budget": "{{agent}} bu işi duraklattı · aylık bütçe %{{percent}}",
+      "screen_in_use": "Şu anda biri ekranımı kullanıyor. Geri verin, buradan devam edeyim.",
       "work_auto_moved": "Bu biraz sürecek, o yüzden arka planda devam ediyorum. Güncellemeleri buraya yazacağım, bir sonraki yaklaşık {{minutes}} dk içinde.",
       "work_auto_movedOver": "Bu biraz sürecek, o yüzden arka planda devam ediyorum. Güncellemeleri buraya yazacağım.",
       "moved_on": "{{link}} içinde devam ediyor",

@@ -547,6 +547,7 @@ import {
   wakeNextInLine,
   wakePlanWaits,
 } from "./usage-pause";
+import { waitsOnTakeover } from "./waits";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
@@ -798,6 +799,8 @@ export interface Transcript {
   turnLine?: string;
   /** Where the proof on its last message read up to (docs/adr/doug-0040-proof-on-delivery.md): the next carries what came after. */
   proof?: ProofMark;
+  /** The take over people were told holds the run (`tellTakeover`): told once. */
+  takeoverTold?: string;
   /**
    * A reply judged `untried` and held back (ADR 0109): nobody saw it. It goes out with the run's next words
    * (`heldWords`), or alone when the run ends without any (a pass, an empty turn, a closing line, a failure).
@@ -5080,6 +5083,25 @@ async function executeRunInner(
   };
 
   /**
+   * The run stopped only because a person is using its screen. A reply held back as a give-up (`held`) was written
+   * before it tried, so it must not go out as its answer ("I can't open it"): it stays held, with what it just said,
+   * for when the screen comes back. People read what it waits on instead, once. Null: it waits on something else.
+   */
+  const tellTakeover = async (t: Transcript, said: string) => {
+    if (run.background) return null;
+    const id = await waitsOnTakeover(db, { ...run, transcript: t as unknown as Record<string, unknown> });
+    if (!id) return null;
+    if (said) t.held = [t.held, said].filter(Boolean).join("\n\n");
+    if (t.takeoverTold === id) return () => Promise.resolve(null);
+    t.takeoverTold = id;
+    return async (tx: Executor) => {
+      const note = await post(tx, workThread(), TAKEOVER_TEXT, bodyCode("screen_in_use"), undefined, true);
+      t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
+      return note;
+    };
+  };
+
+  /**
    * A computer brain's call through the bridge paused the run during the turn
    * (`suspendRunForTool` posted the card and moved it to `waiting_*`): keep the
    * pending calls it recorded, post what the brain said if it says more than the card, and stop here.
@@ -5114,11 +5136,16 @@ async function executeRunInner(
     }
     // A background run never posts by itself (ADR 0053 §5): its cards speak for it.
     if (run.background || repeatsLastPost(text)) text = "";
-    text = await heldWords(text);
+    const takeover = await tellTakeover(t, text);
+    if (!takeover) text = await heldWords(text);
     // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
     delete t.heldWording;
     // The bridge posted its cards when it asked: what it says goes with them.
-    const message = text ? await post(db, workThread(), text, withFallback(t, takeMemoryUpdates(t)), at) : null;
+    const message = takeover
+      ? await takeover(db)
+      : text
+        ? await post(db, workThread(), text, withFallback(t, takeMemoryUpdates(t)), at)
+        : null;
     if (message) t.postedCount++;
     t.postedUpTo = t.messages.length;
     await db
@@ -7705,11 +7732,17 @@ async function executeRunInner(
         // posts by itself (ADR 0053 §5): its cards speak for it.
         const text = withoutSaidNow(stripSentinel(turnText), t.saidNow);
         const spoken = run.background ? "" : asks.length > 0 ? text : pauseLead(text);
-        const said = await heldWords(repeatsLastPost(spoken) ? "" : spoken);
+        const own = repeatsLastPost(spoken) ? "" : spoken;
+        const takeover = await tellTakeover(t, own);
+        const said = takeover ? "" : await heldWords(own);
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
         const posted = await db.transaction(async (tx) => {
-          const lead = said ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t))) : null;
+          const lead = takeover
+            ? await takeover(tx)
+            : said
+              ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t)))
+              : null;
           // The cards, the same way a computer brain's bridged call posts them (`postPauseCards`).
           const pause = await postPauseCards(tx, run, {
             approvals: waiting,
@@ -9488,6 +9521,8 @@ const describeUpdate = (u: MemoryUpdate) =>
       : `Memory updated: ${u.text}`;
 
 /** The closing line of a run that used tools and wrote nothing (the app shows it as `chat.body.done`). */
+/** The note of a run stopped on a person using its screen; the apps word it with `chat.body.screen_in_use`. */
+const TAKEOVER_TEXT = "Someone is using my screen now. Hand it back and I'll go on from here.";
 const DONE_TEXT = "Done.";
 
 const withCode = (meta: Record<string, unknown> | undefined, code: ReturnType<typeof bodyCode> | undefined) =>

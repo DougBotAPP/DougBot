@@ -93,10 +93,33 @@ const CALL_BAR_GAP = 8;
 
 /**
  * Whether the bar shows: a call on and not over, and the person not on the call's own screen (`/call`, where the bar
- * would sit under it on Android and say nothing new anywhere).
+ * would sit under it on Android and say nothing new anywhere) nor, with an agent, in the conversation it is had in
+ * (`inChat`: its own bar is over the composer there, `CallVoiceBar`).
  */
-export const callBarShown = (on: boolean, phase: string | null, pathname: string) =>
-  on && phase !== "ended" && pathname !== "/call";
+export const callBarShown = (on: boolean, phase: string | null, pathname: string, inChat: string | null = null) =>
+  on && phase !== "ended" && pathname !== "/call" && (inChat === null || pathname !== `/chat/${inChat}`);
+
+/** One turn of what was said on a call with an agent. */
+export interface CallLine {
+  n: number;
+  who: "agent" | "me";
+  text: string;
+}
+
+/** Turns kept, and the words of one. */
+const LINES_MAX = 6;
+const LINE_MAX = 600;
+
+/** The turns with more words: the same speaker goes on in theirs, another starts a new one. */
+export function withLine(lines: readonly CallLine[], who: CallLine["who"], delta: string): CallLine[] {
+  const last = lines.at(-1);
+  if (last?.who === who) {
+    const text = `${last.text}${delta}`;
+    return [...lines.slice(0, -1), { ...last, text: text.length > LINE_MAX ? `…${text.slice(-LINE_MAX)}` : text }];
+  }
+  const text = delta.trimStart();
+  return text ? [...lines, { n: (last?.n ?? 0) + 1, who, text }].slice(-LINES_MAX) : [...lines];
+}
 
 /**
  * The strip the bar takes at the top while it shows: the status bar's room, the bar and a gap. The app is laid out

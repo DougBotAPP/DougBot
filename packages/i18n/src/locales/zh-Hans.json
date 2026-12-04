@@ -43,6 +43,9 @@
     "wrapLines": "自动换行",
     "raw": "原始数据",
     "table": "表格",
+    "tableRows_other": "表格 · {{count}} 行",
+    "tableSeeAll": "查看全部 {{count}} 行",
+    "tableRowCount_other": "{{count}} 行",
     "chartItem": "项目",
     "chartShare": "占比",
     "you": "你",
@@ -4046,6 +4049,9 @@
       "when": "从不"
     },
     "change": "更改何时询问",
+    "whenAsks": "行动前询问",
+    "likeWorkspace": "与工作区相同",
+    "whenAsksLine": "行动前询问：{{level}}",
     "now": "{{name}} 现在：{{level}}。",
     "nowEveryAgent": "所有智能体现在：{{level}}。",
     "undo": "撤销",
@@ -4054,10 +4060,7 @@
     "edit": "更改",
     "workspaceLead": "智能体在行动前何时询问人。",
     "workspaceHelp": "每个智能体都跟随此选择，直到有人在智能体页面上更改它自己的设置。",
-    "ownAgents_other": "{{count}} 个智能体有自己的选择，不会改变。",
-    "whenAsks": "行动前询问",
-    "likeWorkspace": "与工作区相同",
-    "whenAsksLine": "行动前询问：{{level}}"
+    "ownAgents_other": "{{count}} 个智能体有自己的选择，不会改变。"
   },
   "agentTwins": {
     "title": "在你的其他工作区",
@@ -4971,6 +4974,7 @@
     "labelFile": "文件 {{path}}",
     "placeholder": "在此输入",
     "account": "账号：{{username}}。",
+    "accountShort": "账号 {{username}}",
     "private": "加密后直接发送到电脑。不会出现在聊天中，智能体也看不到。",
     "send": "发送",
     "decline": "拒绝",
@@ -4993,8 +4997,7 @@
     "failed": "无法送达。智能体的电脑开着吗？",
     "changed": "你回复时此请求已更改。未发送任何内容。请重新发送。",
     "empty": "请输入值。",
-    "tooLarge": "太大了（最多 16 KB）。",
-    "accountShort": "账号 {{username}}"
+    "tooLarge": "太大了（最多 16 KB）。"
   },
   "agentSecrets": {
     "title": "机密信息",
@@ -5381,6 +5384,7 @@
     },
     "card": {
       "save": "保存到 Vault",
+      "saveFor": "为 {{agent}} 保存到 Vault",
       "saveText": "下次，你的智能体会直接使用，无需再问你。",
       "scope": "保存为",
       "personalText": "只有你能看到",
@@ -5394,8 +5398,7 @@
       "notSaved": "已发送，但未保存到 Vault",
       "codeBox": "第 {{n}} 位，共 {{total}} 位",
       "codeShort_other": "请输入全部 {{count}} 位数字。",
-      "codeWhere": "只有 {{agent}} 的浏览器会在 {{host}} 上输入它。",
-      "saveFor": "为 {{agent}} 保存到 Vault"
+      "codeWhere": "只有 {{agent}} 的浏览器会在 {{host}} 上输入它。"
     }
   },
   "question": {
@@ -5604,6 +5607,30 @@
     "refusedByYou": "由你拒绝 · {{when}}",
     "expiresIn": "{{time}}后过期",
     "expired": "已过期",
+    "change": {
+      "description": "新描述",
+      "comment": "评论",
+      "message": "消息",
+      "text": "文本"
+    },
+    "warning": {
+      "production": "会上线到生产环境",
+      "leaves": "会发到公司外部 · 无法撤销",
+      "leavesPersonal": "会发给其他人 · 无法撤销",
+      "noUndo": "无法撤销",
+      "revert": "可以用 revert 撤销",
+      "unsent": "留在草稿中：不会发送任何内容"
+    },
+    "seeAll": "查看全部",
+    "seeRequest": "查看完整请求",
+    "seeWholeText": "查看完整文本",
+    "requestDetails": "请求详情",
+    "validUntil": "有效期至 {{when}}",
+    "asksYou": "<b>{{name}}</b> 请求你的审批",
+    "asksAny": "<b>{{name}}</b> 请求审批",
+    "openIn": "在 {{service}} 中打开",
+    "from": "来自 {{mailbox}}",
+    "nextTime": "下次",
     "ahead": {
       "line": "批准一项未来的操作：它会在{{when}}自动运行，不再询问",
       "scheduled": "计划于{{when}}",
@@ -5640,9 +5667,6 @@
       },
       "github": {
         "merge_pull_request": "合并 PR #{{number}}",
-        "pull_request_review_write": "审查 {{repo}} 的 PR #{{number}}",
-        "actions_run_trigger": "在 {{repo}} 中运行 {{method}}",
-        "delete_repository": "删除仓库 {{repo}}",
         "pull": {
           "body": "更新 PR #{{number}} 的描述",
           "title": "重命名 PR #{{number}}",
@@ -5659,33 +5683,12 @@
         },
         "comment": "评论 issue #{{number}}",
         "createIssue": "创建 issue“{{title}}”",
-        "createPull": "打开 PR“{{title}}”"
+        "createPull": "打开 PR“{{title}}”",
+        "pull_request_review_write": "审查 {{repo}} 的 PR #{{number}}",
+        "actions_run_trigger": "在 {{repo}} 中运行 {{method}}",
+        "delete_repository": "删除仓库 {{repo}}"
       }
-    },
-    "change": {
-      "description": "新描述",
-      "comment": "评论",
-      "message": "消息",
-      "text": "文本"
-    },
-    "warning": {
-      "production": "会上线到生产环境",
-      "leaves": "会发到公司外部 · 无法撤销",
-      "leavesPersonal": "会发给其他人 · 无法撤销",
-      "noUndo": "无法撤销",
-      "revert": "可以用 revert 撤销",
-      "unsent": "留在草稿中：不会发送任何内容"
-    },
-    "seeAll": "查看全部",
-    "seeRequest": "查看完整请求",
-    "seeWholeText": "查看完整文本",
-    "requestDetails": "请求详情",
-    "validUntil": "有效期至 {{when}}",
-    "asksYou": "<b>{{name}}</b> 请求你的审批",
-    "asksAny": "<b>{{name}}</b> 请求审批",
-    "openIn": "在 {{service}} 中打开",
-    "from": "来自 {{mailbox}}",
-    "nextTime": "下次"
+    }
   },
   "home": {
     "apps": {
@@ -5913,6 +5916,7 @@
       "issueStatus": "<b>{{name}}</b> 移动了你关注的任务",
       "issueDone": "<b>{{name}}</b> 完成了你关注的任务",
       "approval": "<b>{{name}}</b> 请求审批",
+      "approvalDoing": "<b>{{name}}</b> 想要{{doing}}",
       "missionFinished": "<b>{{name}}</b> 完成了一个专项任务",
       "missionStopped": "<b>{{name}}</b> 停止了一个专项任务",
       "routineFinished": "<b>{{name}}</b> 完成了一个例行工作",
@@ -5966,8 +5970,7 @@
       "usageLimitReached": "<b>{{name}}</b> 已达到 {{amount}} 的额度",
       "usageLimitRequest": "<b>{{name}}</b> 已达到 {{amount}} 的额度并申请增加",
       "usageLimitRaised": "<b>{{name}}</b> 提高了你本月的额度",
-      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请",
-      "approvalDoing": "<b>{{name}}</b> 想要{{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请"
     },
     "usageLimit": {
       "runs_other": "本月 {{count}} 次请求",
@@ -10079,6 +10082,11 @@
         "text": "收到邮件时，智能体准备回复。",
         "prompt": "阅读收到的邮件，说明内容和紧急程度。写一份回复建议，但不要发送。"
       },
+      "inbox": {
+        "name": "需要回复的邮件",
+        "text": "工作日 9 点和 14 点，需要回复的邮件，附草稿。",
+        "prompt": "查看上次之后收到的邮件。列出需要回复的邮件，从最紧急的开始，并为每封写一份回复草稿，不要发送。"
+      },
       "tickets": {
         "name": "未回复的工单",
         "text": "工作日 9 点和 14 点，还有谁在等。",
@@ -10173,6 +10181,11 @@
         "name": "审查新 PR",
         "text": "有 PR 创建时，智能体会阅读并发表评论。",
         "prompt": "阅读新 PR 的 diff，指出风险，并说明需要手动测试什么。"
+      },
+      "openPrs": {
+        "name": "等待审查的 PR",
+        "text": "工作日 10 点，还没人审查的未关闭 PR。",
+        "prompt": "查看仍在等待审查的未关闭 PR。逐个说明它改了什么、已经等了多久，以及应该先看什么。"
       },
       "week": {
         "name": "每周总结",
@@ -15952,6 +15965,9 @@
       "desktop_read": "读取屏幕",
       "desktop_screenshot": "截取屏幕",
       "desktop_ask_person": "请人接管电脑",
+      "apps_list": "查看打开的应用",
+      "apps_read": "读取应用",
+      "apps_act": "使用应用",
       "computer_use": "使用电脑",
       "computer_status": "检查电脑状态",
       "left_click": "点击",
@@ -16088,10 +16104,7 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿",
-      "apps_list": "查看打开的应用",
-      "apps_read": "读取应用",
-      "apps_act": "使用应用"
+      "upload_draft": "发到草稿"
     }
   },
   "toolReview": {
@@ -16305,6 +16318,28 @@
       "asks_other": "{{count}} 项操作会在聊天中请求审批。",
       "adjust": "调整",
       "ok": "完成"
+    },
+    "routine": {
+      "inbox": "{{name}} 会阅读你的邮件，把需要回复的内容连同草稿私信给你。",
+      "dayPlan": "{{name}} 会查看你的日历，把今天的会议和需要准备的事项私信给你。",
+      "failed": "{{name}} 会检查拒付、退款和争议，并私信告诉你。",
+      "leads": "{{name}} 会查看谁进入了 CRM，并私信告诉你先从谁开始。",
+      "tickets": "{{name}} 会找出等待回复的工单，连同建议回复私信给你。",
+      "late": "{{name}} 会找出逾期任务，并私信告诉你每项由谁负责。",
+      "traffic": "{{name}} 会查看网站数据，并私信告诉你与上周相比有哪些变化。",
+      "openPrs": "{{name}} 会查看等待审查的 PR，并私信告诉你先看什么。",
+      "errors": "{{name}} 会检查新错误，并私信告诉你哪些需要关注。",
+      "noAgent": "在上方给一个智能体访问权限，它就会替你处理这件事。",
+      "preparing": "正在准备例行工作…",
+      "who": "谁来做",
+      "when": "时间",
+      "on": "创建例行工作「{{name}}」",
+      "created": "已创建例行工作：{{name}}",
+      "createdDetail": "{{agent}} 已经开始：第一份摘要会发到你的私信。",
+      "undo": "撤销",
+      "undone": "已撤销例行工作",
+      "notCreated": "无法创建例行工作。你可以在“例行工作”中创建。",
+      "mailboxOnly": "仅限邮箱 {{address}}。"
     },
     "telegram": {
       "token": "机器人令牌",
@@ -20261,6 +20296,7 @@
       "usage_wait_anyway": "{{name}} 请我还是回复一下。",
       "usage_paused": "{{agent}} 暂停了这项工作 · {{plan}} 套餐已用 {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} 暂停了这项工作 · 每月预算已用 {{percent}}%",
+      "screen_in_use": "现在有人在使用我的屏幕。交还给我，我就从这里继续。",
       "work_auto_moved": "这需要一些时间，所以我会在后台继续。我会在这里发布进展，下一次大约在 {{minutes}} 分钟后。",
       "work_auto_movedOver": "这需要一些时间，所以我会在后台继续。我会在这里发布进展。",
       "moved_on": "继续在 {{link}}",

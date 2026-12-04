@@ -1332,32 +1332,16 @@ button.notch-pill:focus-visible {
   color: var(--dougbot-text-primary);
 }
 
+/* The list scrolls by wheel and trackpad with no scrollbar of the browser's: this window has none of the kit's
+   (apps/web/test/scrollbars-css.test.ts). */
 .notch-list-scroll {
   max-height: 114px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-
-.notch-list-scroll:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-width: none;
 }
 
 .notch-list-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.notch-list-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.notch-list-scroll::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: transparent;
-}
-
-.notch-list-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  display: none;
 }
 
 .notch-bento-grid {

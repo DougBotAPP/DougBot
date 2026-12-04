@@ -320,6 +320,10 @@ html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
 html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready]) {
   box-shadow: var(--lab-composer-ready-shadow);
 }
+html[data-shape="lab"] .shell__main--chat .ac-composer__row {
+  padding: 8px 10px;
+  gap: 6px;
+}
 
 /* Motion: the kit's own tokens (docs/adr/doug-0081-motion-tokens.md), the same in every shape. The shell's own slow
    moves (the old sidebar's fades, the shell's lift) at the fast one. */
@@ -1681,6 +1685,10 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   html[data-shape="lab"] .channel__header.lab-head {
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
   }
+  html[data-shape="lab"] .ac-composer__row {
+    padding: 6px 8px;
+    gap: 4px;
+  }
 }
 
 /* ── Memória: the notes on the left, the note on the right ── */
@@ -2275,4 +2283,19 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
   html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-btn):active:not(:disabled) {
     transform: none;
   }
+}
+
+/* Markdown table cards (ADR 0259) in the lab's shape: opaque surfaces matching the pane, card and dialog. */
+html[data-shape="lab"] .table-card {
+  --table-card-bg: var(--lab-raised);
+}
+html[data-shape="lab"] .ac-msg--own .ac-msg__text .md__table.table-card {
+  --table-card-bg: var(--lab-pane);
+  background: var(--lab-pane);
+}
+html[data-shape="lab"] .ac-dialog.table-viewer {
+  --table-card-bg: var(--lab-float-bg);
+  background:
+    linear-gradient(var(--lab-float-bg), var(--lab-float-bg)) padding-box,
+    var(--lab-pane-rim) border-box;
 }

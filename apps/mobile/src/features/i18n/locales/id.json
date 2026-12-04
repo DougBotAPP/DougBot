@@ -3,6 +3,90 @@
     "failed": "Itu tidak berhasil. Coba lagi.",
     "send": "Kirim"
   },
+  "shortcuts": {
+    "title": "Pintasan",
+    "on": "Bicara dengan agen di luar aplikasi",
+    "agent": "Agen",
+    "agentDefault": "Tangan kanan",
+    "agentDefaultSub": "Yang memimpin ruang kerja yang terbuka",
+    "yourAgent": "agen Anda",
+    "modeTitle": "Saat ditekan",
+    "modeVoice": "Bicara dengan suara",
+    "modeVoiceSub": "Membuka percakapan dan agen langsung mendengarkan.",
+    "modeDictate": "Dikte pesan",
+    "modeDictateSub": "Membuka percakapan dan langsung merekam. Anda mengirimnya setelah selesai.",
+    "test": "Coba sekarang",
+    "open": "Buka Pintasan",
+    "write": "Tulis saja",
+    "startTalk": "Mulai bicara",
+    "startDictate": "Dikte pesan",
+    "turnOnVoice": "Nyalakan suara",
+    "starting": "Memanggil {{name}}",
+    "signInTitle": "Masuk untuk bicara dengan agen Anda",
+    "signInBody": "Percakapan dimulai begitu Anda masuk.",
+    "bar": {
+      "connecting": "Memanggil",
+      "speaking": "Berbicara",
+      "listening": "Mendengarkan",
+      "muted": "Mikrofon mati",
+      "failed": "Tidak tersambung",
+      "stop": "Berhenti bicara"
+    },
+    "ios": {
+      "title": "Di iPhone ini",
+      "action": "Tombol Tindakan",
+      "actionSteps": "Di Pengaturan iPhone, buka Tombol Tindakan, pilih Pintasan lalu Bicara dengan agen atau Dikte ke agen.",
+      "lock": "Tombol layar terkunci",
+      "lockSteps": "Tahan layar terkunci, ketuk Sesuaikan, hapus salah satu tombol bawah, ketuk + dan pilih Pintasan. iOS 18 atau lebih baru.",
+      "siri": "Dengan Siri",
+      "siriSteps": "Ucapkan: Bicara dengan agen saya di DougBot.",
+      "backTap": "Bagian belakang iPhone",
+      "backTapSteps": "Di Pengaturan iPhone, buka Aksesibilitas, Sentuh, Ketuk Belakang lalu pilih pintasannya.",
+      "openApp": "Buka aplikasi Pintasan",
+      "locked": "Saat iPhone terkunci, Face ID atau kode diminta lebih dulu. Lalu percakapan dimulai sendiri."
+    },
+    "stop": {
+      "confirm": {
+        "title": "Bicara dengan {{name}}?",
+        "body": "Sebuah tautan membuka layar ini. Mikrofon tetap mati sampai Anda mengetuk tombol."
+      },
+      "off": {
+        "title": "Pintasan sedang mati",
+        "body": "Nyalakan untuk bicara dengan agen di luar aplikasi."
+      },
+      "gone": {
+        "title": "Ruang kerja ini tidak ada di ponsel ini",
+        "body": "Pilih agen lain di Pintasan atau masuk ke akun itu."
+      },
+      "agentGone": {
+        "title": "Agen ini sudah tidak ada",
+        "body": "Pilih yang lain di Pintasan."
+      },
+      "agentLocked": {
+        "title": "Anda tidak bisa bicara dengan {{name}}",
+        "body": "Pilih agen lain di Pintasan."
+      },
+      "voiceOff": {
+        "title": "Panggilan suara mati di ruang kerja ini",
+        "body": "Anda bisa mendikte atau menulis ke {{name}}. Pengelola ruang kerja bisa menyalakan suara."
+      },
+      "dictateOff": {
+        "title": "Pesan suara mati di ruang kerja ini",
+        "body": "Anda masih bisa menulis ke {{name}}."
+      },
+      "micBlocked": {
+        "title": "Mikrofon diblokir",
+        "body": "Izinkan mikrofon di Pengaturan ponsel. Percakapan dimulai saat Anda kembali."
+      },
+      "offline": {
+        "title": "Server tidak menjawab",
+        "body": "Periksa koneksi Anda lalu coba lagi."
+      },
+      "failed": {
+        "title": "Percakapan tidak dimulai"
+      }
+    }
+  },
   "categories": {
     "title": "Kategori",
     "where": "Tempat #{{channel}} muncul",
@@ -89,6 +173,15 @@
     "raw": "Asli",
     "more": "Lihat semua {{count}} baris",
     "gone": "Kode ini sudah tidak terbuka."
+  },
+  "table": {
+    "label_other": "Tabel · {{count}} baris",
+    "title": "Tabel",
+    "rows_other": "{{count}} baris",
+    "copy": "Salin tabel",
+    "copied": "Tabel disalin",
+    "more": "Lihat semua {{count}} baris",
+    "gone": "Tabel ini sudah tidak terbuka."
   },
   "time": {
     "today": "Hari ini",
@@ -3604,6 +3697,30 @@
       "editHint": "Mengubah bagian ini",
       "notHere": "Bagian ini diubah di komputer"
     }
+  },
+  "talkAndroid": {
+    "title": "Tombol di ponsel ini",
+    "longPress": "Ikon aplikasi",
+    "longPressSteps": "Tahan ikon DougBot lalu pilih Bicara atau Dikte. Seret salah satunya untuk disimpan di layar utama.",
+    "tile": "Setelan cepat",
+    "tileAdd": "Ketuk untuk menambahkan ubin Bicara ke panel yang ditarik dari atas.",
+    "tileThere": "Ubin Bicara sudah ada di panel.",
+    "tileSteps": "Tarik dari atas dua kali, ketuk pensil, lalu seret Bicara dengan agen.",
+    "widget": "Widget layar utama",
+    "widgetAdd": "Ketuk untuk menambahkan Bicara dan Dikte ke layar utama.",
+    "widgetSteps": "Tahan ruang kosong di layar utama, ketuk Widget, lalu pilih DougBot.",
+    "keys": "Tombol ponsel",
+    "icon": "Ikon Bicara di daftar aplikasi",
+    "iconSub": "Untuk tombol dan gestur yang membuka aplikasi. Membuka layar bicara dan menunggu satu ketukan, karena aplikasi mana pun bisa membukanya.",
+    "iconSamsung": "Untuk tombol samping: aktifkan ini, lalu buka Pengaturan, Fitur lanjutan, Tombol samping, Tekan dua kali, Buka aplikasi, dan pilih DougBot Bicara. Menunggu satu ketukan, karena aplikasi mana pun bisa membukanya.",
+    "routines": "Mode dan Rutinitas",
+    "routinesSteps": "Buat rutinitas, pilih Buka aplikasi atau lakukan tindakan aplikasi, lalu DougBot dan Bicara. Yang ini mulai sendiri.",
+    "gesture": "Ketuk bagian belakang ponsel",
+    "gestureSteps": "Di Pixel: Setelan, Sistem, Gestur, Ketuk Cepat, Buka aplikasi. Di opsi DougBot, pilih Bicara jika tersedia.",
+    "assistant": "Pakai sebagai asisten ponsel",
+    "assistantSub": "Anda bisa memilih DougBot sebagai ganti asisten ponsel, yang lalu berhenti menjawab tombolnya. Juga menjawab tombol suara headset. Menunggu satu ketukan.",
+    "choose": "Pilih asisten",
+    "locked": "Saat ponsel terkunci, buka kuncinya dulu. Tidak ada percakapan yang tampil di layar kunci."
   },
   "vidro": {
     "place": {

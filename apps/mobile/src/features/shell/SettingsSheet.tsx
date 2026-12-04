@@ -17,6 +17,7 @@ import { simpleSections, visibleSections } from "../settings/logic";
 import { useAreaValues } from "../settings/WorkspaceScreen";
 import { firstName, genderOf } from "../shared/logic";
 import { useMyFace } from "../shared/tabHeader";
+import { talkEntry } from "../shortcuts/native";
 import { devSectionShown, sheetSections } from "./settings-sheet";
 import { initialsOf } from "./TabScreen";
 
@@ -115,6 +116,14 @@ export function SettingsSheet() {
           label={t("mobile.me.notifications")}
           onPress={() => open("/me/notifications")}
         />
+        {talkEntry.available() ? (
+          <GlassMenuRow
+            key="shortcuts"
+            icon="mic"
+            label={t("mobile.shortcuts.title")}
+            onPress={() => open("/me/shortcuts")}
+          />
+        ) : null}
       </GlassMenu>
       <GlassMenu>
         {company ? (

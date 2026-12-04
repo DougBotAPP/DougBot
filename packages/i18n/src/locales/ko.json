@@ -43,6 +43,9 @@
     "wrapLines": "줄 바꿈",
     "raw": "원본",
     "table": "표",
+    "tableRows_other": "표 · {{count}}행",
+    "tableSeeAll": "{{count}}행 모두 보기",
+    "tableRowCount_other": "{{count}}행",
     "chartItem": "항목",
     "chartShare": "비중",
     "you": "나",
@@ -4041,6 +4044,9 @@
       "when": "안 함"
     },
     "change": "묻는 시점 바꾸기",
+    "whenAsks": "실행 전에 묻기",
+    "likeWorkspace": "워크스페이스와 같음",
+    "whenAsksLine": "실행 전에 묻기: {{level}}",
     "now": "{{name}} 이제: {{level}}.",
     "nowEveryAgent": "모든 에이전트 이제: {{level}}.",
     "undo": "실행 취소",
@@ -4049,10 +4055,7 @@
     "edit": "변경",
     "workspaceLead": "에이전트가 실행 전에 사람에게 묻는 경우.",
     "workspaceHelp": "누군가 에이전트 페이지에서 따로 바꾸기 전까지 각 에이전트는 이 선택을 따릅니다.",
-    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다.",
-    "whenAsks": "실행 전에 묻기",
-    "likeWorkspace": "워크스페이스와 같음",
-    "whenAsksLine": "실행 전에 묻기: {{level}}"
+    "ownAgents_other": "에이전트 {{count}}개는 자체 선택이 있어 바뀌지 않습니다."
   },
   "agentTwins": {
     "title": "다른 워크스페이스에서",
@@ -4968,6 +4971,7 @@
     "labelFile": "파일 {{path}}",
     "placeholder": "여기에 입력",
     "account": "계정: {{username}}.",
+    "accountShort": "계정 {{username}}",
     "private": "암호화되어 컴퓨터로 바로 전송돼요. 채팅에 남지 않고 에이전트도 볼 수 없어요.",
     "send": "보내기",
     "decline": "거절",
@@ -4990,8 +4994,7 @@
     "failed": "전달하지 못했어요. 에이전트의 컴퓨터가 켜져 있나요?",
     "changed": "답하는 동안 이 요청이 바뀌었어요. 아무것도 보내지 않았어요. 다시 보내 주세요.",
     "empty": "값을 입력하세요.",
-    "tooLarge": "너무 커요(최대 16KB).",
-    "accountShort": "계정 {{username}}"
+    "tooLarge": "너무 커요(최대 16KB)."
   },
   "agentSecrets": {
     "title": "비밀 정보",
@@ -5378,6 +5381,7 @@
     },
     "card": {
       "save": "Vault에 저장",
+      "saveFor": "{{agent}}용으로 Vault에 저장",
       "saveText": "다음부터는 에이전트가 나에게 묻지 않고 사용해요.",
       "scope": "저장 방식",
       "personalText": "나만 볼 수 있어요",
@@ -5391,8 +5395,7 @@
       "notSaved": "보냈지만 Vault에는 저장하지 않았어요",
       "codeBox": "{{total}}자리 중 {{n}}번째 숫자",
       "codeShort_other": "숫자 {{count}}개를 모두 입력하세요.",
-      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요.",
-      "saveFor": "{{agent}}용으로 Vault에 저장"
+      "codeWhere": "{{host}}에서 {{agent}}의 브라우저만 입력해요."
     }
   },
   "question": {
@@ -5601,6 +5604,30 @@
     "refusedByYou": "내가 거절함 · {{when}}",
     "expiresIn": "{{time}} 후 만료",
     "expired": "만료됨",
+    "change": {
+      "description": "새 설명",
+      "comment": "댓글",
+      "message": "메시지",
+      "text": "텍스트"
+    },
+    "warning": {
+      "production": "프로덕션에 반영돼요",
+      "leaves": "회사 밖으로 나가요 · 되돌릴 수 없어요",
+      "leavesPersonal": "다른 사람에게 가요 · 되돌릴 수 없어요",
+      "noUndo": "되돌릴 수 없어요",
+      "revert": "revert로 되돌릴 수 있어요",
+      "unsent": "임시 보관함에 남아요: 아무것도 보내지 않아요"
+    },
+    "seeAll": "모두 보기",
+    "seeRequest": "요청 전체 보기",
+    "seeWholeText": "텍스트 전체 보기",
+    "requestDetails": "요청 세부 정보",
+    "validUntil": "{{when}}까지 유효",
+    "asksYou": "<b>{{name}}</b>이(가) 승인을 요청해요",
+    "asksAny": "<b>{{name}}</b>이(가) 승인 요청을 보냈어요",
+    "openIn": "{{service}}에서 열기",
+    "from": "{{mailbox}}에서 보냄",
+    "nextTime": "다음부터",
     "ahead": {
       "line": "앞으로 할 작업을 승인해요. {{when}}에 다시 묻지 않고 자동으로 실행돼요",
       "scheduled": "{{when}}에 예약됨",
@@ -5637,9 +5664,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} 병합",
-        "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
-        "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
-        "delete_repository": "저장소 {{repo}} 삭제",
         "pull": {
           "body": "PR #{{number}} 설명 업데이트",
           "title": "PR #{{number}} 이름 변경",
@@ -5656,33 +5680,12 @@
         },
         "comment": "이슈 #{{number}}에 댓글 달기",
         "createIssue": "이슈 “{{title}}” 만들기",
-        "createPull": "PR “{{title}}” 열기"
+        "createPull": "PR “{{title}}” 열기",
+        "pull_request_review_write": "{{repo}}의 PR #{{number}} 검토",
+        "actions_run_trigger": "{{repo}}에서 {{method}} 실행",
+        "delete_repository": "저장소 {{repo}} 삭제"
       }
-    },
-    "change": {
-      "description": "새 설명",
-      "comment": "댓글",
-      "message": "메시지",
-      "text": "텍스트"
-    },
-    "warning": {
-      "production": "프로덕션에 반영돼요",
-      "leaves": "회사 밖으로 나가요 · 되돌릴 수 없어요",
-      "leavesPersonal": "다른 사람에게 가요 · 되돌릴 수 없어요",
-      "noUndo": "되돌릴 수 없어요",
-      "revert": "revert로 되돌릴 수 있어요",
-      "unsent": "임시 보관함에 남아요: 아무것도 보내지 않아요"
-    },
-    "seeAll": "모두 보기",
-    "seeRequest": "요청 전체 보기",
-    "seeWholeText": "텍스트 전체 보기",
-    "requestDetails": "요청 세부 정보",
-    "validUntil": "{{when}}까지 유효",
-    "asksYou": "<b>{{name}}</b>이(가) 승인을 요청해요",
-    "asksAny": "<b>{{name}}</b>이(가) 승인 요청을 보냈어요",
-    "openIn": "{{service}}에서 열기",
-    "from": "{{mailbox}}에서 보냄",
-    "nextTime": "다음부터"
+    }
   },
   "home": {
     "apps": {
@@ -5908,6 +5911,7 @@
       "issueStatus": "<b>{{name}}</b>이(가) 팔로우하는 작업을 옮겼어요",
       "issueDone": "<b>{{name}}</b>이(가) 팔로우하는 작업을 끝냈어요",
       "approval": "<b>{{name}}</b>이(가) 승인을 요청했어요",
+      "approvalDoing": "“{{doing}}” 승인을 <b>{{name}}</b>이(가) 요청했어요",
       "missionFinished": "<b>{{name}}</b>이(가) 미션을 끝냈어요",
       "missionStopped": "<b>{{name}}</b>이(가) 미션을 중지했어요",
       "routineFinished": "<b>{{name}}</b>이(가) 루틴을 끝냈어요",
@@ -5961,8 +5965,7 @@
       "usageLimitReached": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달했어요",
       "usageLimitRequest": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달해 추가를 요청했어요",
       "usageLimitRaised": "<b>{{name}}</b> 님이 이번 달 내 한도를 올렸어요",
-      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요",
-      "approvalDoing": "“{{doing}}” 승인을 <b>{{name}}</b>이(가) 요청했어요"
+      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요"
     },
     "usageLimit": {
       "runs_other": "이번 달 요청 {{count}}건",
@@ -10032,6 +10035,11 @@
         "text": "이메일이 오면 에이전트가 답장을 준비해요.",
         "prompt": "도착한 이메일을 읽고 내용과 긴급한 정도를 말해 주세요. 답장 초안을 쓰되 보내지는 마세요."
       },
+      "inbox": {
+        "name": "답장이 필요한 이메일",
+        "text": "평일 오전 9시와 오후 2시, 답장이 필요한 것을 초안과 함께.",
+        "prompt": "지난번 이후 도착한 이메일을 확인하세요. 답장이 필요한 것을 가장 급한 것부터 나열하고, 각각에 대해 보내지 말고 답장 초안을 작성하세요."
+      },
       "tickets": {
         "name": "답변 없는 티켓",
         "text": "평일 오전 9시와 오후 2시, 아직 기다리는 사람.",
@@ -10126,6 +10134,11 @@
         "name": "새 PR 리뷰",
         "text": "PR이 열리면 에이전트가 읽고 코멘트를 남겨요.",
         "prompt": "새 PR의 diff를 읽고, 위험 요소를 짚고, 직접 테스트할 항목을 알려주세요."
+      },
+      "openPrs": {
+        "name": "리뷰를 기다리는 PR",
+        "text": "평일 오전 10시, 아직 아무도 리뷰하지 않은 열린 PR.",
+        "prompt": "아직 리뷰를 기다리는 열린 PR을 확인하세요. 각각에 대해 무엇을 바꾸는지, 얼마나 기다렸는지, 먼저 무엇을 봐야 하는지 알려 주세요."
       },
       "week": {
         "name": "주간 정리",
@@ -15876,6 +15889,9 @@
       "desktop_read": "화면 읽기",
       "desktop_screenshot": "스크린샷 찍기",
       "desktop_ask_person": "컴퓨터 넘겨받기 요청",
+      "apps_list": "열린 앱 보기",
+      "apps_read": "앱 읽기",
+      "apps_act": "앱 사용하기",
       "computer_use": "컴퓨터 사용",
       "computer_status": "컴퓨터 상태 확인",
       "left_click": "클릭",
@@ -16012,10 +16028,7 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기",
-      "apps_list": "열린 앱 보기",
-      "apps_read": "앱 읽기",
-      "apps_act": "앱 사용하기"
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -16229,6 +16242,28 @@
       "asks_other": "작업 {{count}}개는 채팅에서 승인을 요청해요.",
       "adjust": "조정",
       "ok": "완료"
+    },
+    "routine": {
+      "inbox": "{{name}}이(가) 이메일을 읽고 답장이 필요한 것을 초안과 함께 DM으로 보내 드려요.",
+      "dayPlan": "{{name}}이(가) 캘린더를 보고 오늘 회의와 준비할 것을 DM으로 보내 드려요.",
+      "failed": "{{name}}이(가) 거절, 환불, 분쟁을 확인하고 DM으로 알려 드려요.",
+      "leads": "{{name}}이(가) CRM에 들어온 사람을 보고 누구부터 시작할지 DM으로 알려 드려요.",
+      "tickets": "{{name}}이(가) 답장을 기다리는 티켓을 찾아 제안 답장과 함께 DM으로 보내 드려요.",
+      "late": "{{name}}이(가) 기한이 지난 작업을 찾아 각각 누가 맡고 있는지 DM으로 알려 드려요.",
+      "traffic": "{{name}}이(가) 사이트 수치를 보고 지난주와 비교해 무엇이 바뀌었는지 DM으로 알려 드려요.",
+      "openPrs": "{{name}}이(가) 리뷰를 기다리는 PR을 보고 먼저 볼 것을 DM으로 알려 드려요.",
+      "errors": "{{name}}이(가) 새 오류를 확인하고 주의가 필요한 것을 DM으로 알려 드려요.",
+      "noAgent": "위에서 에이전트에게 접근 권한을 주면 에이전트가 이 일을 맡아요.",
+      "preparing": "루틴을 준비하고 있어요…",
+      "who": "담당",
+      "when": "언제",
+      "on": "루틴 {{name}} 만들기",
+      "created": "루틴을 만들었어요: {{name}}",
+      "createdDetail": "{{agent}}이(가) 시작했어요. 첫 요약이 DM으로 와요.",
+      "undo": "실행 취소",
+      "undone": "루틴을 취소했어요",
+      "notCreated": "루틴을 만들지 못했어요. 루틴에서 만들 수 있어요.",
+      "mailboxOnly": "{{address}} 메일함만."
     },
     "telegram": {
       "token": "봇 토큰",
@@ -20177,6 +20212,7 @@
       "usage_wait_anyway": "{{name}}님이 그래도 답해 달라고 했어요.",
       "usage_paused": "{{agent}}이(가) 이 작업을 일시 중지했어요 · {{plan}} 요금제 {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}이(가) 이 작업을 일시 중지했어요 · 월 예산 {{percent}}%",
+      "screen_in_use": "지금 누군가 제 화면을 사용하고 있어요. 돌려주시면 여기서부터 이어서 할게요.",
       "work_auto_moved": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요. 다음 소식은 약 {{minutes}}분 후예요.",
       "work_auto_movedOver": "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요. 여기에 진행 상황을 올릴게요.",
       "moved_on": "{{link}} 에서 계속됩니다",
