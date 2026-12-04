@@ -1339,6 +1339,8 @@
     "notifications": "Notifications",
     "pushOff": "Les notifications sont désactivées",
     "pushOffSub": "Activez-les dans les Réglages du téléphone pour recevoir des alertes.",
+    "pushNone": "Pas de notifications sur cet appareil",
+    "pushNoneHow": "Cette application ne peut pas recevoir de notifications sur cet appareil. Utilisez DougBot dans un navigateur ou avec l’application pour ordinateur.",
     "language": "Langue",
     "start": "À l'ouverture de l'app",
     "startHome": "Conversations",

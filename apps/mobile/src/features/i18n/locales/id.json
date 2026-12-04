@@ -1180,6 +1180,8 @@
     "notifications": "Notifikasi",
     "pushOff": "Notifikasi mati",
     "pushOffSub": "Aktifkan di Pengaturan ponsel untuk menerima peringatan.",
+    "pushNone": "Tidak ada notifikasi di perangkat ini",
+    "pushNoneHow": "Aplikasi ini tidak bisa menerima notifikasi di perangkat ini. Gunakan DougBot di browser atau di aplikasi komputer.",
     "language": "Bahasa",
     "start": "Saat aplikasi dibuka",
     "startHome": "Percakapan",

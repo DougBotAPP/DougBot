@@ -1311,6 +1311,8 @@ export const featureKeysPtBR = {
     notifications: "Notificações",
     pushOff: "Notificações desligadas",
     pushOffSub: "Ligue nos Ajustes do celular para receber avisos.",
+    pushNone: "Sem notificações neste aparelho",
+    pushNoneHow: "Este app não recebe notificações neste aparelho. Use o DougBot no navegador ou no app do computador.",
     language: "Idioma",
     start: "Ao abrir o app",
     startHome: "Conversas",
