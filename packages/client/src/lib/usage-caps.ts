@@ -37,6 +37,19 @@ export const CAP_FIELDS: readonly UsageCapFieldSpec[] = [
 
 export type UsageCapFormValues = Record<UsageCapFieldKey, string>;
 
+/**
+ * Whether the caps show dollars: to who may see money, where work bills per use (`usesApi`: on plans alone nothing
+ * costs dollars, ADR 0063 §5), or where a dollar cap is already set, so it stays in sight to be changed or removed.
+ * Token caps hold on plans too (docs/adr/doug-0134-usage-caps.md).
+ */
+export const capsShowMoney = (
+  canSeeMoney: boolean,
+  usesApi: boolean,
+  limits: UsageCapLimits | undefined,
+  states: readonly Pick<UsageCapState, "unit">[],
+): boolean =>
+  canSeeMoney && (usesApi || Boolean(limits?.dailyUsd || limits?.monthlyUsd) || states.some((s) => s.unit === "usd"));
+
 const PERIOD_LABELS: Record<
   UsageCapState["period"],
   Record<

@@ -24,7 +24,17 @@ export type DocSlug = HelpSlug | typeof ABOUT_SLUG;
 export const DOC_GROUPS: { id: "using" | "cloud" | "selfhost" | "about"; pages: DocSlug[] }[] = [
   {
     id: "using",
-    pages: ["import", "wiki", "memory", "approvals", "who-answers", "apps-de-ia", "computers", "ai-plans"],
+    pages: [
+      "import",
+      "wiki",
+      "memory",
+      "approvals",
+      "who-answers",
+      "apps-de-ia",
+      "integration-apps",
+      "computers",
+      "ai-plans",
+    ],
   },
   { id: "cloud", pages: ["workspace-computer"] },
   { id: "selfhost", pages: ["install-on-a-server", "run-on-your-computer", "jev"] },

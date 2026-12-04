@@ -30,6 +30,10 @@ At the same time, DougBot runs solely against PostgreSQL (no Redis or external s
   - Human chat turns, manual routine runs, widget changes, and `complete()` are never blocked in `"unattended"` mode, and an active turn is never cut off mid-flight.
 - Under `stops: "everything"`, all of the above plus new human chat runs (before turn 0 only, never mid-turn or resuming from wait), manual routine runs, `complete()`, and live voice sessions (`assertLiveVoiceAllowed`) stop until `resetsAt`. `UsageCapExceededError` maps to HTTP `409` `"usage_cap"` on API routes and `run.usage_cap` on agent runs without triggering model failover or duplicate `run_failed` inbox notices.
 
+### Dollars only where something costs them (`capsShowMoney`)
+
+- The caps cards show dollar fields, totals and the subtitle only to who sees money and where work bills per use: the workspace once it uses the API (`workspaceUsesApi`, ADR 0063 §5), an agent that thinks through the API. On plans alone they hold tokens. A dollar cap already set keeps its field in sight, to be changed or removed.
+
 ### 80% silent amber meter & 100% single notification
 
 - At 80% (`USAGE_CAP_WARN_PERCENT`), UI meters turn amber (`--warn`) silently and `recordCapMarks` writes at most one structured warning log line (`outbox.kind = "usage_cap.warn"` deduplicated via `outbox.dedupe_key`) with zero notifications.
