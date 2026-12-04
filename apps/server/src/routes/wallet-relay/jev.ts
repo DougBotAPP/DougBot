@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type { Config } from "@dougbot/config";
 import {
   callJev,
   JEV_RELAY_LIMITS,
   type JevKey,
   JevOffError,
+  type JevState,
   jevCostOf,
   jevRelayRequest,
   ValidationError,
@@ -28,6 +30,12 @@ import {
  * goes back as TypeSafe gave it. A request Jev refused as malformed is the installation's (400 `jev_rejected`, nothing
  * charged); our own key's trouble is 503 `jev_unavailable`. Served only while this server's key is one of its own
  * (`JevKey.own`), never a courtesy week's or the wallet's. Nothing of a request or an answer is stored or logged.
+ *
+ * One installation never turns Jev off for the others (§8.4): a relayed call reports into this server's own key memory
+ * only what is truly the key's (TypeSafe down for everyone, or answering again). A refusal of one installation's
+ * request (401, 403, credit words in an error) or a limit its burst hit (429) is that installation's alone, remembered
+ * here per installation (`held`), and answered to it without calling until it passes. Only the models DougBot's own
+ * features send are relayed (`walletRelayJevModels`).
  */
 export interface WalletRelayJevDeps {
   /** This server's own Jev key, which every relayed call is made with. */
@@ -45,6 +53,19 @@ export const WALLET_RELAY_JEV_LIMITS = {
   perDay: JEV_RELAY_LIMITS.perDay,
 } as const;
 
+/** How long one installation's refused request (401, 403, a credit refusal) keeps its calls from Jev here. */
+export const WALLET_RELAY_JEV_REFUSED_HOLD_MS = 5 * 60_000;
+/** One installation's 429 without `retry-after`: TypeSafe's errors page says only "retry after a short delay". */
+const RATE_LIMITED_HOLD_MS = 10_000;
+
+/**
+ * The Jev models DougBot's own features send, the only ones relayed: the judge and the router ask `jev-latest`, the
+ * screen judgments `JEV_VISION_MODEL` (`jev-preview` unless this server sets another).
+ */
+export function walletRelayJevModels(config: Pick<Config, "JEV_VISION_MODEL">): ReadonlySet<string> {
+  return new Set(["jev-latest", "jev-preview", config.JEV_VISION_MODEL]);
+}
+
 /** What `GET services` says of Jev: its price per input token (output tokens are free). */
 export function walletRelayJevHints(deps: WalletRelayDeps): WalletRelayHints {
   const jev = deps.services?.jev;
@@ -54,6 +75,9 @@ export function walletRelayJevHints(deps: WalletRelayDeps): WalletRelayHints {
 
 export function walletRelayJevRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
+  const models = walletRelayJevModels(deps.config);
+  /** Per installation: until when its calls aren't made, and whether for a limit (429) or a refusal (503). */
+  const held = new Map<string, { until: number; why: "rate_limited" | "refused" }>();
   app.use("/jev/*", requireOrg);
   app.use(
     "/jev/*",
@@ -82,6 +106,17 @@ export function walletRelayJevRoutes(deps: WalletRelayDeps) {
       if (error instanceof ValidationError) return relayError(c, 400, error.code, error.message);
       throw error;
     }
+    if (!models.has(request.model)) {
+      return relayError(c, 400, "invalid_request", "model must be one DougBot's features use");
+    }
+    const hold = held.get(installation);
+    if (hold && hold.until > Date.now()) {
+      if (hold.why === "rate_limited") return limited(c, new Date(hold.until));
+      return relayError(c, 503, "jev_unavailable", "Jev isn't answering through DougBot right now", {
+        retryable: true,
+      });
+    }
+    if (hold) held.delete(installation);
     const refused = await payable(c);
     if (refused) return refused;
     const headers: Record<string, string> = {};
@@ -90,21 +125,42 @@ export function walletRelayJevRoutes(deps: WalletRelayDeps) {
       if (value) headers[name] = value.slice(0, 200);
     }
     let answer: { usage?: { input_tokens?: number; cost?: unknown } } & Record<string, unknown>;
+    const outcome: { state?: JevState; retryAfterMs?: number } = {};
+    // What a relayed call says about this server's key: only an outage (and the key answering again) is the key's.
+    const source = {
+      key: () => jev.jevKey.key(),
+      usable: () => jev.jevKey.usable(),
+      report: (state: JevState, retryAfterMs?: number, key?: string) => {
+        outcome.state = state;
+        outcome.retryAfterMs = retryAfterMs;
+        if (state === "ok" || state === "down") jev.jevKey.report(state, retryAfterMs, key);
+      },
+    };
     try {
-      answer = await callJev(jev.jevKey, {
+      answer = await callJev(source, {
         body: request,
         headers,
         timeoutMs: JEV_RELAY_LIMITS.timeoutMs,
         ...(jev.fetch ? { fetch: jev.fetch } : {}),
       });
     } catch (error) {
+      // This installation's own: remembered for it alone, never in the key's memory every workspace reads.
+      const said = outcome.state;
+      if (said === "invalid" || said === "no_credit") {
+        held.set(installation, { until: Date.now() + WALLET_RELAY_JEV_REFUSED_HOLD_MS, why: "refused" });
+      }
       // The request's own fault (an image of the wrong size, a malformed question) is the installation's: nothing is
       // charged, and it never reads as an outage there.
       const status = Number(/answered (\d{3})$/.exec(error instanceof Error ? error.message : "")?.[1]);
       if ([400, 413, 415, 422].includes(status)) {
         return relayError(c, 400, "jev_rejected", `Jev refused the request (${status})`);
       }
-      // Our own key's trouble, never the installation's: it reads as an outage and its next step decides.
+      if (said === "rate_limited") {
+        const until = Date.now() + (outcome.retryAfterMs ?? RATE_LIMITED_HOLD_MS);
+        held.set(installation, { until, why: "rate_limited" });
+        return limited(c, new Date(until));
+      }
+      // Our own key's trouble, or this installation's refusal held: it reads as an outage and its next step decides.
       const off = error instanceof JevOffError;
       deps.log?.warn("wallet relay: Jev didn't answer", { off, error: off ? undefined : String(error) });
       return relayError(c, 503, "jev_unavailable", "Jev isn't answering through DougBot right now", {

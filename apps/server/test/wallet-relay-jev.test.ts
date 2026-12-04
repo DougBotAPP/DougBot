@@ -69,7 +69,7 @@ async function pairWith(o: { credits?: number; answer?: () => { status: number; 
   });
   key = houseKey(pair.relay.db, ts.fetch, o.own === false ? undefined : "house-key");
   await key.ready();
-  return { ts, pair };
+  return { ts, pair, key };
 }
 
 const systemOne = (p: WalletRelayPair, body: unknown = REQUEST, org = ORG) =>
@@ -190,6 +190,73 @@ describe("POST jev/systemone", () => {
       unit: "input_token",
       model: "jev-latest",
     });
+  });
+});
+
+describe("one installation never turns Jev off for the others", () => {
+  /** Another installation, registered at the same relay, calling straight. */
+  async function other(p: WalletRelayPair) {
+    const them = await registerWalletRelay(p.relay.db, { publicUrl: "https://other.example", version: "test" });
+    return () =>
+      p.relay.app.request("/jev/systemone", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${them.id}.${them.secret}`,
+          "x-dougbot-org": ORG,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(REQUEST),
+      });
+  }
+
+  for (const [what, refusal] of [
+    ["a refused request (403)", { status: 403, body: { detail: { message: "model not allowed for this key" } } }],
+    ["an error in credit words", { status: 400, body: { detail: { message: "insufficient credit balance" } } }],
+    ["a 429 burst", { status: 429, body: { detail: { message: "slow down" } } }],
+  ] as const) {
+    test(`after ${what}, the server's own judge still answers and another installation still goes through`, async () => {
+      let refuse = true;
+      const { ts, pair: p, key } = await pairWith({
+        credits: 100,
+        answer: () => (refuse ? refusal : { status: 200 }),
+      });
+      const first = await systemOne(p);
+      expect([400, 429, 503]).toContain(first.status);
+      refuse = false;
+      // The server's own key memory never heard of it.
+      expect(key.usable()).toBe(true);
+      expect(await key.key()).toBe("house-key");
+      const judge = createJevJudge({ key, fetch: ts.fetch, gateway: { recordExternalUsage: async () => null } });
+      const answers = await judge.ask({
+        orgId: "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+        kind: "stop_request",
+        state: { message: "para" },
+        questions: REQUEST.questions,
+      });
+      expect(answers.stop?.noul).toBe(0.8);
+      // Another installation's call goes through.
+      expect((await (await other(p))()).status).toBe(200);
+      // The installation that was refused waits on its own, without a call to Jev.
+      const calls = ts.calls.length;
+      const again = await systemOne(p);
+      expect(again.status).toBe(refusal.status === 429 ? 429 : 503);
+      expect(ts.calls.every((c) => c.headers.get("authorization") === "Bearer house-key")).toBe(true);
+      expect(ts.calls.length).toBe(calls);
+    });
+  }
+
+  test("an outage for everyone is still the key's", async () => {
+    const { pair: p, key } = await pairWith({ credits: 100, answer: () => ({ status: 503 }) });
+    for (let i = 0; i < 3; i++) expect((await systemOne(p)).status).toBe(503);
+    expect(key.usable()).toBe(false);
+  });
+
+  test("only the models DougBot's features send are relayed", async () => {
+    const { ts, pair: p } = await pairWith({ credits: 100 });
+    const res = await systemOne(p, { ...REQUEST, model: "jev-1.14" });
+    expect(res.status).toBe(400);
+    expect(ts.calls).toEqual([]);
+    expect((await systemOne(p, { ...REQUEST, model: "jev-preview" })).status).toBe(200);
   });
 });
 
