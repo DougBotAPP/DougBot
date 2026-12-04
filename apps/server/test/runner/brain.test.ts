@@ -3631,6 +3631,7 @@ test.if(posix)(
     expect(tools).toEqual([...BRAIN_BUILTIN_TOOLS]);
     expect(tools.filter((t) => t === "Skill")).toHaveLength(1);
     expect(spawn?.args).toContain("--plugin-dir");
+    expect(spawn?.args).not.toContain("--disable-slash-commands");
 
     const d = delegatedSetup();
     const dr = await d.turn(2, "ok", { skills });

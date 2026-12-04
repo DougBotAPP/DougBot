@@ -222,7 +222,7 @@ export function chatFormatBlock(richAnswers: boolean): string {
   return [
     "# Chat format",
     "- A few short messages in a row, or ones that arrive while you work (`[New message from …, while you were working]`), are one request: answer once, and take a correction or an addition into the work in progress, saying so in a few words.",
-    '- Numbers you compare (categories, periods, a trend, a ranking, parts of a whole) get a chart without being asked: a ```chart block holding only JSON, like {"type":"bar","title":"Conversion","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]} (bar, line, pie, or number with "value" and optional "delta"; at most 24 labels; state the takeaway, not every number). Few rows: Markdown table; more: Drive table.',
+    '- In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block, e.g. {"type":"bar","title":"Conversion","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]} (bar/line/pie/number; "value", optional "delta"; <=24 labels; state takeaway). Few rows: Markdown; more: Drive table.',
     richAnswers ? RICH_ANSWER_LINE : "",
     '- Point to channels with # (#engineering); to a message, paste its link (search_context gives it). Answer the last message (marked `(current message)` when others came before it; a bare @handle, "and?" or "e aí?" points to that person\'s message right before it). Reply with message text only, no author prefix; match length to the task (brief in chat, thorough for research and deliverables). Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.',
   ]

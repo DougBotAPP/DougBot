@@ -17,6 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import path from "node:path";
 import { writeSkillsPlugin } from "../../../apps/server/runner/cli-skills";
 import { leanSystem } from "../src/cli-session/lean";
+import { AGENT_CONDUCT_POLICY, FOLLOW_THROUGH } from "../src/conduct-policy";
 import { chatFormatBlock, demoteEmbeddedH1 } from "../src/context";
 
 type TrackId = "rosa" | "general";
@@ -39,6 +40,7 @@ interface ArmSpec {
   label: string;
   model: "opus" | "sonnet" | "fable";
   effort: "medium" | "high";
+  disableSlashCommands?: boolean;
   toolsFlag?: string;
   systemPrompt?: string;
   pluginSkills: PluginSkillInput[];
@@ -134,9 +136,10 @@ const ROSA_PLUGIN_SKILLS_AFTER: PluginSkillInput[] = [
       "Procedimento completo de direção de arte para moodboards, campanhas e peças de marca do briefing à auditoria visual.",
     body: `# Direção de Arte para Marcas de Prestígio
 
-1. **Pesquisa e captura real**: inspecione cada URL pública via HTTP/HTML ou Playwright headless em vez de confiar em buscas genéricas; baixe imagens editoriais reais e salve localmente antes de montar peças.
-2. **Decupagem real de vídeos**: baixe URLs de vídeo, extraia 5–6 quadros com \`ffmpeg\` espalhados pela duração, leia os PNGs com \`Read\` e documente ângulo, câmera, iluminação, textura e pacing com timestamps reais.
-3. **Referências internas vs. publicação externa**: em moodboards internos, incorpore imagens reais de campanhas e editoriais dando crédito claro de marca/URL; nunca substitua referências contemporâneas por imagens históricas genéricas do Wikimedia Commons.`,
+1. **Cobertura dedicada por casa de referência**: pesquise cada URL pública via HTTP/HTML ou Playwright headless (incluindo páginas internas editoriais e de alta joalheria) e dedique espaço/lâmina equilibrado para **todas** as casas citadas — jamais comprima três marcas em uma única imagem cada. Embuta ativos reais verificados em alta resolução.
+2. **Proibição de preenchimento genérico**: em moodboards e mockups de marca, **nunca** use fotografias históricas/geológicas do Wikimedia Commons nem texturas genéricas sem joia (ex.: ambientCG) para simular capa, grade de feed ou formatos sociais. Use exclusivamente fotografias reais das casas/campanhas e quadros reais dos filmes na capa, curadoria e maquetes (identificados como referência interna); jamais renderize joias sintéticas em 3D/CGI que pareçam artificiais ou de plástico.
+3. **Coerência curatorial**: nunca reutilize na aplicação final (formatos, luz ou grid) uma peça ou estética que você mesmo classificou em "O que deixar de fora".
+4. **Decupagem técnica completa dos filmes**: baixe os dois filmes via \`curl\`, detecte cortes reais com \`ffmpeg\` (\`gt(scene,0.15)\`), extraia prancha de planos/quadros-chave cobrindo toda a minutagem, meça paleta dominante e curva de luminância, apresente tabela comparativa lado a lado e explicite câmera, lente, ritmo e tempo de joia em cena.`,
   },
   {
     slug: "pecas-em-html",
@@ -144,9 +147,11 @@ const ROSA_PLUGIN_SKILLS_AFTER: PluginSkillInput[] = [
       "Engenharia de peças editoriais em HTML/CSS e exportação PDF paginada sem cortes via headless Chromium/Playwright.",
     body: `# Peças Editoriais em HTML & PDF (Headless Chrome)
 
-1. **HTML autocontido**: embuta imagens reais verificadas em base64 \`data:\` URI (ou arquivos relativos testados) para que 100% das imagens tenham \`naturalWidth > 0\` mesmo offline.
-2. **PDF slide-a-slide sem cortes**: defina \`@page { size: 1440px 810px; margin: 0; }\` (16:9 widescreen) ou A4 landscape, onde cada slide (\`.slide\`) ocupa exatos \`100vh\` / \`810px\` com \`break-after: page\` e \`break-inside: avoid\`. Nunca use fluxos contínuos soltos que fatiem fotografias entre duas páginas.
-3. **Inspeção visual obrigatória**: após gerar o HTML e o PDF via Chrome/Playwright, capture PNGs do HTML e de páginas do PDF e abra com \`Read\` para corrigir qualquer overflow, legenda cortada ou contraste fraco.`,
+1. **HTML web nativo e autocontido**: construa uma página web fluida e responsiva com imagens reais em base64 \`data:\` URI e **zero** tags \`<img>\` vazias ou quebradas — inclusive dentro de modais/lightboxes ocultos (só monte \`<img>\` dinamicamente ou omita \`<img>\` sem \`src\`, garantindo \`broken === 0\`).
+2. **PDF widescreen 16:9 limpo em \`@media print\`**: use \`@page { size: 1440px 810px; margin: 0; }\` (ou 1280×720) com slides dedicados (\`break-after: page\`, \`break-inside: avoid\`). Em \`@media print\`, oculte barras de navegação web, menus fixos, botões interativos e links crus do navegador.
+3. **Diagramas SVG precisos e legíveis**: inclua mapa de posicionamento, diagramas técnicos de iluminação e timelines fílmicas em SVG nítido — revise visualmente para garantir que linhas/setas/eixos jamais atravessem textos ou rótulos.
+4. **Contraste WCAG-AA e amostras visíveis**: garanta contraste mínimo **4,5:1** em rótulos, legendas e sobrancelhas (nunca use dourado claro de baixo contraste como texto sobre fundo creme — use tom escuro de contraste validado), aplique borda fina (\`1px solid\`) em qualquer swatch claro próximo ao fundo da página, garanta \`line-height >= 1.1\` em títulos display serifados para evitar colisão de descendentes (\`q\`, \`p\`, \`g\`) com a linha inferior, e verifique coerência física de diagramas de luz (nunca bloqueie o feixe principal com rebatedor/bandeira).
+5. **Inspeção visual obrigatória**: renderize desktop, mobile e todas as páginas individuais do PDF em PNG no Chrome headless e abra visualmente com \`Read\` antes de concluir.`,
   },
   {
     slug: "repertorio-premium",
@@ -154,9 +159,9 @@ const ROSA_PLUGIN_SKILLS_AFTER: PluginSkillInput[] = [
       "Repertório visual de alta joalheria, moda autoral e social editorial (paletas, tipografia, grids e fotografia macro).",
     body: `# Repertório Visual Premium — Alta Joalheria Contemporânea
 
-- **Tipografia**: combine display serif editorial de alto contraste (ex. Cormorant Garamond / Playfair Display / Bodoni) com sans geométrica espaçada para metadados (Inter / Plus Jakarta / DM Sans), evitando caixas genéricas e cards repetitivos.
-- **Luz & Materialidade**: documente setup de luz solar filtrada ("golden hour" controlada com rebatedor), fundos minerais (travertino bege, pedra sabão, madeira escura), macro 100mm mostrando imperfeições orgânicas da gema e contraste com pele real.
-- **Grids**: especifique claramente proporções 4:5 (Feed), 9:16 (Reels/Stories) e 16:9 (Campanha Hero) com zonas de respiro generosas (whitespace editorial).`,
+- **Sistema Cromático com disciplina real**: defina paleta com nomes, códigos HEX e proporções (%) e cumpra exatamente as mesmas proporções na aplicação do deck (não inunde uma lâmina inteira com cor prevista para apenas 5% de acento).
+- **Tipografia editorial sênior**: combine serifada display refinada (ex.: Cormorant Garamond, Rosarivo, Playfair ou Bodoni) com sans geométrica espaçada para metadados, preservando tamanho mínimo legível em legendas e tabelas de impressão. Redija todo o material em português editorial elegante para diretoria/cliente (evite termos coloquiais demais como "foto bem de perto" ou jargões de ferramenta).
+- **Formatos digitais e fotografia**: especifique todos os formatos principais (**4:5 Feed**, **9:16 Stories/Reels**, **1:1**, **16:9 Hero** + web desktop/mobile) com maquetes visuais reais de joia sobre pele, travertino natural ou linho; documente elevação angular da luz, temperatura em Kelvin, macro 100mm e regras de styling.`,
   },
 ];
 
@@ -204,9 +209,9 @@ const REALISTIC_WORKSPACE_BLOCKS = {
   memory: `# Your memory (essential)\n${Array.from({ length: 56 }, (_, i) => `- Memória ${i + 1}: preferência de posicionamento editorial, feedback de coleções, calibração visual e histórico estratégico relevante no workspace.`).join("\n")}`,
   conduct:
     "# Conduct\n- Investigate carefully with tools before claiming anything verified. Never fabricate measurements, test passes, visual checks, or inspected links.",
-  howYouWork: `# How you work\n${Array.from({ length: 68 }, (_, i) => `- Regra operacional ${i + 1}: conduza pesquisas completas com fontes verificadas, execute testes ou renderizações reais e entregue arquivos prontos para uso.`).join("\n")}`,
+  howYouWork: `# How you work\n${Array.from({ length: 52 }, (_, i) => `- Regra operacional ${i + 1}: conduza pesquisas completas com fontes verificadas, execute testes ou renderizações reais e entregue arquivos prontos para uso.`).join("\n")}`,
   deliveringFiles: "# Delivering files\nAttach generated deliverables and verify them visually before finishing.",
-  aboutOrg: `# About the organization\n${Array.from({ length: 55 }, (_, i) => `- Contexto institucional ${i + 1}: operações digitais, equipe multidisciplinar, catálogo autoral, metas trimestrais e padrões de qualidade 2026.`).join("\n")}`,
+  aboutOrg: `# About the organization\n${Array.from({ length: 72 }, (_, i) => `- Contexto institucional ${i + 1}: operações digitais, equipe multidisciplinar, catálogo autoral, metas trimestrais e padrões de qualidade 2026.`).join("\n")}`,
   whereYouAre:
     "# Where you are\nCanal #entregas · Ambiente local com Bun, TypeScript, Python 3, Playwright, Google Chrome headless, ffmpeg e curl.",
 };
@@ -214,7 +219,7 @@ const REALISTIC_WORKSPACE_BLOCKS = {
 function buildSystemForTrack(track: TrackId, mode: "before" | "after"): ArmSpec["systemMeta"] & { prompt: string } {
   const preChatFormat =
     "# Chat format\n- Reply with message text only, no author prefix, about as short as the message you answer. Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.";
-  const postChatFormat = `# Chat format\n${chatFormatBlock(true)}`;
+  const postChatFormat = chatFormatBlock(true);
 
   const preCapabilities = [
     "# What you can do",
@@ -236,7 +241,7 @@ function buildSystemForTrack(track: TrackId, mode: "before" | "after"): ArmSpec[
       : "You are ENG (@eng), Principal Data & Software Engineer.",
     `# Your instructions\n${instrBody}`,
     REALISTIC_WORKSPACE_BLOCKS.memory,
-    REALISTIC_WORKSPACE_BLOCKS.conduct,
+    mode === "before" ? REALISTIC_WORKSPACE_BLOCKS.conduct : `${AGENT_CONDUCT_POLICY}\n\n${FOLLOW_THROUGH}`,
     REALISTIC_WORKSPACE_BLOCKS.howYouWork,
     REALISTIC_WORKSPACE_BLOCKS.deliveringFiles,
     REALISTIC_WORKSPACE_BLOCKS.aboutOrg,
@@ -379,6 +384,7 @@ function buildArms(trackFilter: TrackId | "all"): ArmSpec[] {
         label: "DougBot Before Automático (sonnet / medium)",
         model: "sonnet",
         effort: "medium",
+        disableSlashCommands: true,
         toolsFlag: PRE_FIX_BUILTIN_TOOLS.join(","),
         systemPrompt: beforeSys.prompt,
         pluginSkills: skillsBefore,
@@ -397,6 +403,7 @@ function buildArms(trackFilter: TrackId | "all"): ArmSpec[] {
               label: "DougBot Before Fable 5.2 (fable / medium)",
               model: "fable",
               effort: "medium",
+              disableSlashCommands: true,
               toolsFlag: PRE_FIX_BUILTIN_TOOLS.join(","),
               systemPrompt: beforeSys.prompt,
               pluginSkills: skillsBefore,
@@ -469,7 +476,7 @@ async function runArmCli(spec: ArmSpec, workDir: string, pluginRoot: string, emp
     emptyMcpPath,
     "--setting-sources",
     "",
-    "--disable-slash-commands",
+    ...(spec.disableSlashCommands ? ["--disable-slash-commands"] : []),
     "--permission-mode",
     "bypassPermissions",
   ];
