@@ -94,6 +94,9 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   threads: ["threads.com", "threads.net"],
   tiktok: ["tiktok.com"],
   "tiktok-ads": ["ads.tiktok.com"],
+  gmail: ["mail.google.com"],
+  outlook: ["outlook.live.com", "outlook.office.com", "outlook.office365.com"],
+  icloud: ["icloud.com/mail"],
   "google-workspace": [
     "mail.google.com",
     "calendar.google.com",

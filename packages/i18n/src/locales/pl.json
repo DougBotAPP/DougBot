@@ -4857,6 +4857,12 @@
     "screenshot": "Zrzut ekranu",
     "showAll": "Pokaż wszystko"
   },
+  "hiddenInstructions": {
+    "line_one": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_few": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_many": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane.",
+    "line_other": "Na {{sites}} były ukryte instrukcje dla agentów AI. Zostały zignorowane."
+  },
   "agentActions": {
     "issue": {
       "created": "Utworzono zadanie <b>#{{number}}</b> · {{title}}",
@@ -6058,6 +6064,7 @@
       "to": "Do",
       "cc": "DW",
       "bcc": "UDW",
+      "attachments": "Załączniki",
       "subject": "Temat",
       "noSubject": "(bez tematu)",
       "toSender": "Do nadawcy wiadomości",
@@ -17600,7 +17607,10 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "apps_list": "Zobacz otwarte aplikacje",
+      "apps_read": "Odczytaj aplikację",
+      "apps_act": "Użyj aplikacji"
     }
   },
   "toolReview": {
@@ -19304,6 +19314,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Czeka na uprawnienie {{permission}} na {{computer}}",
+      "next": "Zezwól na to w aplikacji DougBot na tym komputerze.",
+      "askedBy": "{{agent}} potrzebuje go do uruchomienia {{trigger}}",
+      "asked": "Potrzebne do uruchomienia {{trigger}}",
+      "names": {
+        "app_management": "Zarządzanie aplikacjami",
+        "screen": "Nagrywanie ekranu",
+        "accessibility": "Dostępność",
+        "disk": "Pełny dostęp do dysku",
+        "network": "Sieć lokalna",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Automatyzacja"
+      }
+    },
     "leadCloud": "Gdzie pracują twoi agenci: komputer przestrzeni roboczej i urządzenia, które podłączają osoby z zespołu.",
     "lead": "Gdzie pracują twoi agenci: komputery i telefony, które podłączają osoby z zespołu.",
     "connect": "Podłącz urządzenie",

@@ -19,6 +19,7 @@ import {
   tellRoutineFinished,
 } from "./routine-state";
 import { type AgentRun, canceledBy, runErrorDetail } from "./runs";
+import { reportTeamIncident, resolveTeamIncidentsForRoutine, routineIncidentTarget } from "./team-incidents";
 
 const { routineRuns, routines, agentRuns, outbox } = schema;
 
@@ -385,6 +386,7 @@ export async function afterRoutineRunEnded(
     if (status === "reported" || status === "silent") {
       await db.update(routines).set({ failuresInRow: 0 }).where(eq(routines.id, ended.routineId));
       await resolveRoutineTrouble(deps, ended.orgId, ended.routineId).catch(() => {});
+      await resolveTeamIncidentsForRoutine(db, ended.orgId, ended.routineId).catch(() => {});
     } else if (status === "failed") {
       const [r] = await db
         .update(routines)
@@ -393,6 +395,10 @@ export async function afterRoutineRunEnded(
         .returning({
           id: routines.id,
           orgId: routines.orgId,
+          name: routines.name,
+          agentId: routines.agentId,
+          createdByUserId: routines.createdByUserId,
+          target: routines.target,
           active: routines.active,
           failures: routines.failuresInRow,
         });
@@ -407,6 +413,31 @@ export async function afterRoutineRunEnded(
           streakKey: ended.routineRunId,
           reason: ended.code,
         }).catch(() => {});
+      }
+      const skippedForSilentAutoRetry = r?.failures === 1 && !tell;
+      if (r && !skippedForSilentAutoRetry) {
+        const [runInfo] = await db
+          .select({ agentRunId: routineRuns.agentRunId, error: agentRuns.error })
+          .from(routineRuns)
+          .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
+          .where(and(eq(routineRuns.id, ended.routineRunId), eq(routineRuns.orgId, ended.orgId)));
+        const target = await routineIncidentTarget(db, r).catch(() => null);
+        if (target) {
+          await reportTeamIncident(deps, {
+            orgId: ended.orgId,
+            targetAgentId: r.agentId,
+            channelId: target.channelId,
+            threadRootId: target.threadRootId,
+            runId: runInfo?.agentRunId ?? null,
+            routineId: r.id,
+            routineRunId: ended.routineRunId,
+            routineName: r.name,
+            kind: "routine_failed",
+            error: runInfo?.error ?? ended.code ?? "routine_failed",
+            cause: ended.code ? { code: ended.code } : undefined,
+            preferredUserId: r.createdByUserId,
+          });
+        }
       }
       if (r?.active && r.failures >= ROUTINE_FATIGUE_LIMIT) await pauseRoutine(deps, r, "failing");
     }

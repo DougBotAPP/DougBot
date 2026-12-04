@@ -4715,6 +4715,11 @@
     "screenshot": "Captura",
     "showAll": "Mostrar todo"
   },
+  "hiddenInstructions": {
+    "line_one": "{{sites}} tenía instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_many": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron.",
+    "line_other": "{{sites}} tenían instrucciones ocultas para agentes de IA. Se ignoraron."
+  },
   "agentActions": {
     "issue": {
       "created": "Creé la tarea <b>#{{number}}</b> · {{title}}",
@@ -5868,6 +5873,7 @@
       "to": "Para",
       "cc": "Cc",
       "bcc": "Cco",
+      "attachments": "Adjuntos",
       "subject": "Asunto",
       "noSubject": "(sin asunto)",
       "toSender": "Para quien envió el mensaje",
@@ -16992,7 +16998,10 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "apps_list": "Ver las apps abiertas",
+      "apps_read": "Leer una app",
+      "apps_act": "Usar una app"
     }
   },
   "toolReview": {
@@ -18659,6 +18668,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Esperando {{permission}} en {{computer}}",
+      "next": "Permítelo en la app DougBot de ese equipo.",
+      "askedBy": "Lo pidió {{agent}} para ejecutar {{trigger}}",
+      "asked": "Hace falta para ejecutar {{trigger}}",
+      "names": {
+        "app_management": "Gestión de apps",
+        "screen": "Grabación de pantalla",
+        "accessibility": "Accesibilidad",
+        "disk": "Acceso total al disco",
+        "network": "Red local",
+        "camera": "Cámara",
+        "microphone": "Micrófono",
+        "automation": "Automatización"
+      }
+    },
     "leadCloud": "Donde trabajan tus agentes: la computadora del espacio de trabajo y los dispositivos que conectan las personas.",
     "lead": "Donde trabajan tus agentes: las computadoras y los teléfonos que conectan las personas.",
     "connect": "Conectar un dispositivo",

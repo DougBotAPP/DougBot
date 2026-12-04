@@ -10,6 +10,7 @@ import { readableBody } from "./message-preview";
 import { can, getMembership } from "./organizations";
 import { rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
+import { openIncidentsForRonda } from "./team-incidents";
 import { untrustedBlock } from "./untrusted";
 
 export type GoogleCalendarReader = (
@@ -122,7 +123,7 @@ export async function rondaChanges(
   const sources = input.sources ?? undefined;
   const sectors = sources?.sectors;
 
-  const [conversations, tasks, kanban, whatsapp, calendar, portal, failed, approvals, routineTrouble, mail] =
+  const [conversations, tasks, kanban, whatsapp, calendar, portal, failed, approvals, routineTrouble, incidents, mail] =
     await Promise.all([
       sectorEnabled(sectors, "conversations", "chat")
         ? conversationChanges(db, {
@@ -196,6 +197,9 @@ export async function rondaChanges(
       sectorEnabled(sectors, "runs", "routines")
         ? routineFailures(db, { orgId, agentId, personId, since: criticalSince ?? since, now })
         : Promise.resolve(nothing),
+      sectorEnabled(sectors, "runs", "routines")
+        ? openTeamIncidents(db, { orgId, agentId, personId, membership, since: criticalSince ?? since, now })
+        : Promise.resolve(nothing),
       input.mail && sectorEnabled(sectors, "mail", "email")
         ? rondaMail(
             { ...input.mail, db },
@@ -203,7 +207,19 @@ export async function rondaChanges(
           )
         : Promise.resolve(nothing),
     ]);
-  const parts = [mail, conversations, tasks, kanban, whatsapp, calendar, portal, failed, approvals, routineTrouble];
+  const parts = [
+    mail,
+    conversations,
+    tasks,
+    kanban,
+    whatsapp,
+    calendar,
+    portal,
+    failed,
+    approvals,
+    routineTrouble,
+    incidents,
+  ];
   return {
     count: parts.reduce((n, p) => n + p.count, 0),
     headline: parts.flatMap((p) => (p.count ? [p.headline] : [])),
@@ -925,6 +941,27 @@ async function routineFailures(
       "Routines that failed:",
       [...byName].map(([name, v]) => `- «${line(name)}»: ${v.n} failed${v.code ? ` (${v.code})` : ""}`),
     ),
+  };
+}
+
+/** Unresolved team incidents and active runs stalled past 20 minutes, filtered to what `personId` may see. */
+async function openTeamIncidents(
+  db: Database,
+  q: {
+    orgId: string;
+    agentId: string;
+    personId: string;
+    membership: NonNullable<Awaited<ReturnType<typeof getMembership>>>;
+    since: Date;
+    now: Date;
+  },
+): Promise<Part> {
+  const { count, lines } = await openIncidentsForRonda(db, q);
+  if (count === 0) return nothing;
+  return {
+    count,
+    headline: `${count} open team incidents`,
+    text: section("Open team incidents & stalled runs (>20m):", lines),
   };
 }
 

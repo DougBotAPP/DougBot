@@ -4827,6 +4827,10 @@ export const ptBR = {
     screenshot: "Print",
     showAll: "Mostrar tudo",
   },
+  hiddenInstructions: {
+    line_one: "{{sites}} tinha instruções ocultas para agentes de IA. Elas foram ignoradas.",
+    line_other: "{{sites}} tinham instruções ocultas para agentes de IA. Elas foram ignoradas.",
+  },
   agentActions: {
     issue: {
       created: "Criei a tarefa <b>#{{number}}</b> · {{title}}",
@@ -6037,6 +6041,7 @@ export const ptBR = {
       to: "Para",
       cc: "Cc",
       bcc: "Cco",
+      attachments: "Anexos",
       subject: "Assunto",
       noSubject: "(sem assunto)",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */
@@ -16734,6 +16739,9 @@ export const ptBR = {
       desktop_read: "Ler a tela",
       desktop_screenshot: "Tirar uma captura de tela",
       desktop_ask_person: "Pedir para alguém assumir o computador",
+      apps_list: "Ver os apps abertos",
+      apps_read: "Ler um app",
+      apps_act: "Usar um app",
       computer_use: "Usar o computador",
       computer_status: "Ver como está o computador",
       left_click: "Clicar",
@@ -18489,6 +18497,22 @@ export const ptBR = {
     },
   },
   devices: {
+    permission: {
+      title: "Aguardando {{permission}} em {{computer}}",
+      next: "Permita no app DougBot nesse computador.",
+      askedBy: "Pedido por {{agent}} para rodar {{trigger}}",
+      asked: "Necessário para rodar {{trigger}}",
+      names: {
+        app_management: "Gerenciamento de Apps",
+        screen: "Gravação de Tela",
+        accessibility: "Acessibilidade",
+        disk: "Acesso Total ao Disco",
+        network: "Rede Local",
+        camera: "Câmera",
+        microphone: "Microfone",
+        automation: "Automação",
+      },
+    },
     leadCloud: "Onde seus agentes trabalham: o computador do workspace e os dispositivos que as pessoas conectam.",
     lead: "Onde seus agentes trabalham: os computadores e celulares que as pessoas conectam.",
     connect: "Conectar um dispositivo",

@@ -462,6 +462,13 @@ export function createImapMailConnector(options: ImapAdapterOptions = {}): MailC
           date: new Date(),
           messageId: `<${randomUUID()}@${domainOf(from)}>`,
         };
+        if (mail.attachments?.length) {
+          options.attachments = mail.attachments.map((file) => ({
+            filename: file.filename,
+            content: Buffer.from(file.data),
+            contentType: file.contentType,
+          }));
+        }
         if (mail.inReplyTo) {
           const original = await readMessage(s, mail.inReplyTo);
           const headers = replyHeaders(original);

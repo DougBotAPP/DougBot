@@ -11,6 +11,7 @@
  * Permissions, approvals and per-call checks live in the engine; this file
  * only reaches the mailbox. The API key never appears in errors.
  */
+
 import {
   arr,
   clampLimit,
@@ -27,6 +28,7 @@ import {
   toIsoDate,
   toPlainText,
 } from "./composio-mail";
+import { putComposioFile } from "./composio-upload";
 import {
   type ComposioAccount,
   ComposioActionError,
@@ -36,6 +38,7 @@ import {
   ComposioSignatureError,
   type ComposioTool,
   type ComposioToolkit,
+  type ComposioUpload,
   type ComposioWebhookEvent,
   FileTooLargeError,
   type MailAccountRef,
@@ -104,7 +107,7 @@ const unwrap = (data: unknown): Obj => {
 
 /** A connection that needs reconnecting (expired, revoked, deleted, refused by the provider). */
 const AUTH_BROKEN =
-  /\b401\b|invalid_grant|unauthori[sz]ed|unauthenticated|invalid[_ ]credentials|token (has been |is )?(expired|revoked)|auth(entication)? refresh required|re-?auth|connected ?account[^.]*?(not active|inactive|expired|disabled|deleted|not found|revoked|failed)|no (active )?connected account/i;
+  /\b401\b|invalid_grant|unauthori[sz]ed|unauthenticated|invalid[_ ]credentials|token (has been |is )?(expired|revoked)|auth(entication)? refresh required|re-?auth|connected ?account[^.]*?(not active|inactive|expired|disabled|deleted|not found|revoked|failed)|no (active )?connected account|session has been invalidated|error validating access token|OAuthException, code 190/i;
 const RETRYABLE =
   /\b(429|500|502|503|504)\b|rate.?limit|quota|too many requests|timed? ?out|timeout|temporar|unavailable|backend ?error|try again/i;
 
@@ -291,6 +294,19 @@ export function createComposioClient(options: ComposioClientOptions): ComposioCl
     return withoutTokens(result.data ?? {});
   }
 
+  async function createUpload(input: ComposioUpload) {
+    const made = await request("POST", "/files/upload/request", {
+      toolkit_slug: input.toolkit,
+      tool_slug: input.slug,
+      filename: input.filename,
+      mimetype: input.contentType,
+      md5: input.md5,
+    });
+    const key = str(made?.key);
+    if (!key) throw new MailError("Composio did not return a place for the file", false);
+    return { key, url: str(made?.new_presigned_url) ?? str(made?.newPresignedUrl) ?? null };
+  }
+
   async function listTools(toolkit: ComposioToolkit, version: string): Promise<ComposioTool[]> {
     const tools: ComposioTool[] = [];
     let cursor: string | undefined;
@@ -336,6 +352,8 @@ export function createComposioClient(options: ComposioClientOptions): ComposioCl
   return {
     executeTool,
     listTools,
+    createUpload,
+    uploadFile: (input, data) => putComposioFile(http, createUpload, input, data),
 
     async fetchFile(url, maxBytes = Number.POSITIVE_INFINITY) {
       if (!/^https:\/\//i.test(url)) throw new MailError("Composio returned a file URL that is not https", false);
@@ -607,6 +625,27 @@ function gmailRecipients(mail: OutgoingMail): Obj {
   };
 }
 
+/** The message's files stored for a tool, as its `attachment` argument (nothing without files). */
+async function composioAttachments(
+  client: Pick<ComposioClient, "uploadFile">,
+  toolkit: ComposioToolkit,
+  slug: string,
+  mail: OutgoingMail,
+): Promise<{ attachment?: Obj[] }> {
+  if (!mail.attachments?.length) return {};
+  const attachment = await Promise.all(
+    mail.attachments.map(async (file) => ({
+      name: file.filename,
+      mimetype: file.contentType,
+      s3key: await client.uploadFile(
+        { toolkit, slug, filename: file.filename, contentType: file.contentType },
+        file.data,
+      ),
+    })),
+  );
+  return { attachment };
+}
+
 /** The forwarded message's text quoted below ours (where the tool can't forward natively). */
 function forwardedText(text: string, original: MailMessage): string {
   const who = (address: { name?: string; address: string } | null) =>
@@ -640,6 +679,7 @@ function gmailProvider(client: ComposioClient, account: ComposioAccount): MailPr
       ...(add.length ? { add_label_ids: add } : {}),
       ...(remove.length ? { remove_label_ids: remove } : {}),
     });
+  const files = (slug: string, mail: OutgoingMail) => composioAttachments(client, "gmail", slug, mail);
   const trash = async (id: string) => {
     await exec("GMAIL_MOVE_TO_TRASH", { message_id: id });
   };
@@ -725,6 +765,7 @@ function gmailProvider(client: ComposioClient, account: ComposioAccount): MailPr
           is_html: false,
           include_signature: false,
           ...thread,
+          ...(await files("GMAIL_CREATE_EMAIL_DRAFT", mail)),
         }),
       );
       const id = str(data.id) ?? str(data.draft_id) ?? str(data.draftId) ?? str(obj(data.draft).id);
@@ -757,6 +798,7 @@ function gmailProvider(client: ComposioClient, account: ComposioAccount): MailPr
               message_body: mail.text,
               is_html: false,
               include_signature: false,
+              ...(await files("GMAIL_REPLY_TO_THREAD", mail)),
             }),
           ),
         };
@@ -770,6 +812,7 @@ function gmailProvider(client: ComposioClient, account: ComposioAccount): MailPr
             is_html: false,
             include_signature: false,
             ...(mail.from ? { from_email: mail.from } : {}),
+            ...(await files("GMAIL_SEND_EMAIL", mail)),
           }),
         ),
       };
@@ -877,6 +920,8 @@ const day = (iso: string) => new Date(iso).toISOString().slice(0, 10);
 function outlookProvider(client: ComposioClient, account: ComposioAccount): MailProvider {
   const exec = (slug: string, args: Obj = {}) => client.executeTool(slug, account, { user_id: "me", ...args });
 
+  const files = (slug: string, mail: OutgoingMail) => composioAttachments(client, "outlook", slug, mail);
+
   async function listAttachments(messageId: string): Promise<MailAttachment[]> {
     const data = unwrap(await exec("OUTLOOK_LIST_OUTLOOK_ATTACHMENTS", { message_id: messageId }));
     return arr(data.value ?? data.attachments)
@@ -909,6 +954,11 @@ function outlookProvider(client: ComposioClient, account: ComposioAccount): Mail
       cc_recipients: mail.cc,
       bcc_recipients: mail.bcc,
     });
+    // A draft made from a message takes its files one by one.
+    const { attachment = [] } = await files("OUTLOOK_ADD_MAIL_ATTACHMENT", mail);
+    for (const file of attachment) {
+      await exec("OUTLOOK_ADD_MAIL_ATTACHMENT", { message_id: id, name: file.name, attachment: file });
+    }
     return id;
   }
 
@@ -921,6 +971,7 @@ function outlookProvider(client: ComposioClient, account: ComposioAccount): Mail
         to_recipients: mail.to,
         ...(mail.cc.length ? { cc_recipients: mail.cc } : {}),
         ...(mail.bcc.length ? { bcc_recipients: mail.bcc } : {}),
+        ...(await files("OUTLOOK_CREATE_DRAFT", mail)),
       }),
     );
     const id = str(created.id);
@@ -1042,6 +1093,7 @@ function outlookProvider(client: ComposioClient, account: ComposioAccount): Mail
           ...(mail.cc.length ? { cc_emails: mail.cc } : {}),
           ...(mail.bcc.length ? { bcc_emails: mail.bcc } : {}),
           ...(mail.from ? { from_address: mail.from } : {}),
+          ...(await files("OUTLOOK_SEND_EMAIL", mail)),
           save_to_sent_items: true,
         });
         return { id: null };

@@ -45,6 +45,8 @@ Third-party software keeps its own license. The license texts are next to what t
   runner from this repository with a modified one.
 - apps/desktop/resources/licenses/agent-browser: agent-browser (Apache-2.0), bundled with the
   desktop app, and axe-core (MPL-2.0), embedded in it.
+- apps/desktop/resources/licenses/agent-desktop: agent-desktop (Apache-2.0), bundled with the
+  desktop app (on macOS with its agent-desktop-macos-helper).
 - apps/web/src/fonts, apps/web/public/email, apps/desktop/src/fonts, apps/mobile/assets/fonts:
   the Doto and Funnel Display fonts (SIL Open Font License 1.1); apps/web/public/email also has
   the Source Sans 3, Inter and Manrope fonts (SIL Open Font License 1.1).
@@ -94,6 +96,10 @@ Third-party software keeps its own license. The license texts are next to what t
     `packages/engine/src/marketplace/parts.ts`, `origin.ts`, `sync.ts`).
   - 1-click workflow skill drafting (`packages/engine/src/run-skill-draft.ts`, adapted from
     Skill Burger's `shared/skill-burger/*` modules).
+  - Automatic team incident triage, loop bounds, and Right-Hand incident notices
+    (`docs/team-incidents.md`, `server/incidents.ts`, `server/chief-of-staff.ts`, and
+    `server/host/chief-notices.ts` -> `packages/engine/src/team-incidents.ts`,
+    `docs/adr/doug-0133-team-incidents.md`).
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

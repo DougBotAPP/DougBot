@@ -1,0 +1,16 @@
+/* Pages that hid instructions for AI agents (ADR 0117, addendum): a quiet line under the reply. No plate and no card:
+   a footnote's words, wrapped whole, its shield in the warning colour. */
+.hidden-line {
+  max-width: min(100%, var(--msg-card-w));
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.hidden-line > svg {
+  color: var(--warn);
+}
+.hidden-line__t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import type { ServerCheck } from "@dougbot/client/lib/server";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
@@ -301,7 +302,10 @@ export interface Host {
   onNewHostHome(cb: (homeId: string) => void): () => void;
   /** macOS: whether the app may record the screen (asks nothing). True elsewhere. */
   screenAccess(): Promise<boolean>;
-  /** macOS: the system's Screen Recording prompt, the first time; it takes effect once the app opens again. */
+  /**
+   * macOS: the system's Screen Recording prompt, once a run of the app and after forgetting the app's own old entry;
+   * System Settings's pane after that. It takes effect once the app opens again.
+   */
   requestScreenAccess(): Promise<boolean>;
   /** macOS: whether the app has Full Disk Access (asks nothing, and no prompt can ask for it). True elsewhere. */
   diskAccess(): Promise<boolean>;
@@ -310,7 +314,7 @@ export interface Host {
   /** macOS: a short Bonjour browse, which raises the Local Network prompt the first time. Nothing says the answer. */
   askLocalNetwork(): Promise<void>;
   /** System Settings › Privacy & Security on the permission's own list (the microphone: for voice messages). */
-  openPrivacy(pane: MacPermission | "microphone"): Promise<void>;
+  openPrivacy(pane: MacPermission | OsPermission): Promise<void>;
   /** The setup macOS may quit the app in the middle of, kept until it is finished (`prepare.ts`). */
   setupState(): Promise<SetupState | null>;
   /** Keeps it (with the main window's page, to open there again) or, null, forgets it. */

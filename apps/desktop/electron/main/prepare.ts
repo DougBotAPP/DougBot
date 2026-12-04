@@ -4,13 +4,17 @@
  * Reopen"). The runners are the app's children, so what the app is granted covers them: the system names the app when
  * a runner's `screencapture` asks. On Windows and Linux there is nothing to ask and every answer is yes.
  */
+import { execFile } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { openUrl } from "./external";
 import { hooks } from "./hooks";
 import { accessibilityTrusted, browseLocalNetwork, screenCaptureAllowed, systemVersion } from "./mac-native";
-import { appDataDir, homeDir, isMac } from "./paths";
+import { APP_ID, appDataDir, homeDir, isMac } from "./paths";
 import * as servers from "./servers";
+
+const execFileAsync = promisify(execFile);
 
 /** The setup kept in the app's data folder while it is on screen: what the page sent, the time and the main window's page. */
 const FILE = "setup.json";
@@ -51,7 +55,8 @@ export function resumeOf(state: Setup, now: number): Resume | null {
   const at = state.at;
   if (typeof at !== "number" || !Number.isInteger(at) || at < 0 || at > now || now - at > RESUME_WITHIN_SECS)
     return null;
-  const window = state.step === "prepare" ? "welcome" : state.step === "prefs" ? "prefs" : null;
+  const window =
+    state.step === "prepare" || state.step === "permission" ? "welcome" : state.step === "prefs" ? "prefs" : null;
   if (!window) return null;
   let page: string | null = null;
   if (typeof state.page === "string") {
@@ -143,7 +148,55 @@ export function diskAccess(): boolean {
 }
 
 export const screenAccess = (): boolean => screenCaptureAllowed(false);
-export const screenRequest = (): boolean => screenCaptureAllowed(true);
+
+let screenAsked = false;
+
+export interface ScreenAskDeps {
+  allowed?: () => boolean;
+  asked?: { current: boolean };
+  reset?: () => Promise<void> | void;
+  prompt?: () => boolean;
+  pane?: () => Promise<void> | void;
+}
+
+/**
+ * Asks macOS for Screen Recording: once per app run, forgets the app's old TCC entry first (`tccutil reset
+ * ScreenCapture`) so macOS shows its own prompt cleanly; subsequent asks in the same run open System Settings' pane.
+ */
+export async function screenAsk(deps: ScreenAskDeps = {}): Promise<boolean> {
+  const allowed = deps.allowed ?? (() => !isMac() || screenCaptureAllowed(false));
+  if (allowed()) return true;
+  const asked = deps.asked ?? {
+    get current() {
+      return screenAsked;
+    },
+    set current(v: boolean) {
+      screenAsked = v;
+    },
+  };
+  if (asked.current) {
+    await deps.pane?.();
+    return false;
+  }
+  asked.current = true;
+  await deps.reset?.();
+  return (deps.prompt ?? (() => screenCaptureAllowed(true)))();
+}
+
+export async function screenRequest(): Promise<boolean> {
+  if (!isMac()) return true;
+  return screenAsk({
+    reset: async () => {
+      try {
+        await execFileAsync("/usr/bin/tccutil", ["reset", "ScreenCapture", APP_ID], { timeout: 5000 });
+      } catch {
+        // Ignore non-zero exits (e.g. no prior TCC entry) and prompt anyway.
+      }
+    },
+    pane: () => openPrivacy("screen").catch(() => undefined),
+  });
+}
+
 export const accessibilityAccess = (): boolean => accessibilityTrusted();
 export { systemVersion };
 
@@ -158,6 +211,8 @@ export function paneUrl(pane: string): string | null {
     network: "Privacy_LocalNetwork",
     accessibility: "Privacy_Accessibility",
     automation: "Privacy_Automation",
+    app_management: "Privacy_AppManagement",
+    camera: "Privacy_Camera",
     microphone: "Privacy_Microphone",
   };
   const name = Object.hasOwn(anchor, pane) ? anchor[pane] : undefined;
