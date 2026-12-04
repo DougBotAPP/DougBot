@@ -16,6 +16,7 @@ import {
   someoneTypes,
 } from "@dougbot/client/lib/activity";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { barStep } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
@@ -43,10 +44,12 @@ import Animated, {
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
+import { DougFace } from "@/ui/motion/DougFace";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
+import { bubbleGlass } from "./bubble-glass";
 import {
   awayRun,
   type LineDrawn,
@@ -142,7 +145,7 @@ export function WorkingLine({
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const { org } = useOrg();
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const entries = workingEntries(runs, consults, agentName, typing, (id) => dir.memberById.get(id)?.name);
@@ -161,23 +164,25 @@ export function WorkingLine({
   // the one it asked or on a long work, is a tiny hopping bot beside three small dots in a quiet pill: no step, no
   // clock, no Parar (the agent's name in the header opens what it does and its stop).
   const botId = lead?.id ?? busyAgentId ?? null;
-  if (org && calmChat(org) && (agents.length > 0 || busy))
+  if (org && calmChat(org) && (agents.length > 0 || busy)) {
+    const glass = bubbleGlass(scheme, false);
     return (
       <View style={inline ? styles.inline : styles.dock}>
         <Animated.View
           entering={reduced ? undefined : LINE_IN}
           exiting={reduced ? undefined : LINE_OUT}
-          style={[styles.calmBubble, { backgroundColor: c.raised, borderColor: c.line2 }]}
+          style={[styles.calmBubble, { backgroundColor: glass.base }, glass.look.rim]}
           accessible
           accessibilityRole="text"
           accessibilityLiveRegion="polite"
           accessibilityLabel={t("channel.writing")}
         >
-          {botId ? <HoppingBot agentId={botId} /> : null}
+          <HoppingBot agentId={botId} />
           <TypingDots color={c.muted} calm />
         </Animated.View>
       </View>
     );
+  }
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
@@ -796,14 +801,25 @@ function RecordingBar({
   return <Animated.View style={[styles.bar, { backgroundColor: color }, rise]} />;
 }
 
-/** Small hopping mascot beside the calm typing dots while the agent thinks (still with Reduce Motion). */
-function HoppingBot({ agentId }: { agentId: string }) {
+/** Small Pull-to-Refresh-style hopping mascot vertically centered with the calm typing dots (still with Reduce Motion). */
+function HoppingBot({ agentId }: { agentId: string | null }) {
+  const dir = useDirectory();
+  const agent = agentId ? dir.anyAgent(agentId) : undefined;
+  const isDoug =
+    !agentId ||
+    !agent ||
+    isRightHand(agent) ||
+    agent.name.trim().toLowerCase() === "doug" ||
+    agent.handle?.toLowerCase() === "doug";
   const reduced = useReducedMotion();
-  const phase = useLoop(1100, !reduced);
+  const phase = useLoop(1150, !reduced);
   const hop = useAnimatedStyle(() => {
-    if (reduced) return { transform: [{ translateY: 0 }] };
-    const t = Math.min(1, phase.value / 0.55);
-    return { transform: [{ translateY: -4 * Math.sin(t * Math.PI) }] };
+    if (reduced) return { transform: [{ translateY: 0 }, { rotate: "0deg" }] };
+    const t = Math.min(1, phase.value / 0.56);
+    const wave = Math.sin(t * Math.PI);
+    return {
+      transform: [{ translateY: -3.5 * wave }, { rotate: `${(-5 * wave).toFixed(2)}deg` }],
+    };
   });
   return (
     <Animated.View
@@ -811,7 +827,11 @@ function HoppingBot({ agentId }: { agentId: string }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <AgentFace agentId={agentId} size={20} mode="think" />
+      {isDoug ? (
+        <DougFace size={18} art="head" face="thinking" alive />
+      ) : (
+        <AgentFace agentId={agentId} size={18} mode="think" />
+      )}
     </Animated.View>
   );
 }
@@ -860,21 +880,21 @@ function TypingDot({
 }
 
 const styles = StyleSheet.create({
-  // Calm chat's agent at work: a 32-point quiet pill with a tiny hopping bot and three small dots, nothing beside it.
+  // Calm chat's agent at work: a 34-point elevated pill with a tiny hopping Doug head and three small dots centered on it.
   calmBubble: {
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 32,
-    paddingLeft: 8,
-    paddingRight: 12,
-    borderRadius: 16,
+    height: 34,
+    paddingLeft: 10,
+    paddingRight: 14,
+    borderRadius: 17,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
   },
-  calmBot: { alignItems: "center", justifyContent: "center" },
-  dotsCalm: { gap: 5 },
+  calmBot: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
+  dotsCalm: { height: 18, alignItems: "center", gap: 5 },
   dotCalm: { width: 5, height: 5, borderRadius: 2.5 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {

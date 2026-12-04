@@ -60,3 +60,10 @@ export function useTheme() {
   if (!value) throw new Error("useTheme must be used inside ThemeProvider");
   return value;
 }
+
+/** Safe dark-theme check for leaves that may render without a `ThemeProvider` (e.g. standalone unit tests). */
+export function useIsDarkTheme(): boolean {
+  const value = useContext(ThemeContext);
+  if (value) return value.resolved === "dark";
+  return typeof document !== "undefined" ? document.documentElement.dataset.theme !== "light" : true;
+}

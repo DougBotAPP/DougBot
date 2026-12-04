@@ -997,8 +997,8 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   width: min(100%, 320px);
   padding: var(--connect-pad);
   box-sizing: border-box;
-  background: var(--raised);
-  box-shadow: 0 0 0 1px var(--line2);
+  background: var(--lab-widget-bg, var(--raised));
+  box-shadow: var(--lab-widget-shadow, 0 0 0 1px var(--line2));
   border-radius: calc(var(--control-r-md) + var(--connect-pad));
 }
 :where(:not(.ac-msg__body)) > .connect-card {
@@ -1040,6 +1040,16 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 .connect-card__btn {
   width: 100%;
 }
+html[data-shape="lab"]:not([data-theme="light"]) .connect-card__btn:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+}
+html[data-shape="lab"]:not([data-theme="light"]) .connect-card__btn:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.16);
+}
 
 /*
  * Calm chat's question card (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the question
@@ -1058,8 +1068,8 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   position: relative;
   padding: var(--q-pad);
   box-sizing: border-box;
-  background: var(--raised);
-  box-shadow: 0 0 0 1px var(--line2);
+  background: var(--lab-widget-bg, var(--raised));
+  box-shadow: var(--lab-widget-shadow, 0 0 0 1px var(--line2));
   border-radius: calc(var(--control-r-md) + var(--q-pad));
 }
 .q-card__head {
@@ -1096,7 +1106,7 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 .q-card__choices {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
@@ -1109,10 +1119,10 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   max-width: 100%;
   min-height: 40px;
   box-sizing: border-box;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--control-r-md);
-  background: transparent;
+  background: var(--lab-control, var(--plate));
   font: inherit;
   font-size: 15px;
   line-height: 22px;
@@ -1124,7 +1134,7 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   transition: background-color 0.12s;
 }
 .q-card__choice:hover:not(:disabled) {
-  background: var(--plate);
+  background: var(--lab-active, var(--hover));
 }
 .q-card__choice:disabled {
   cursor: default;
@@ -1141,14 +1151,14 @@ html:not([data-pointer]) .q-card__choice:focus-visible {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--lab-theirs-rim, var(--line2));
+  background: var(--lab-theirs, var(--sunken));
   font-size: 12px;
   font-weight: 650;
-  color: var(--muted);
+  color: var(--ink);
 }
 .q-card .rq__error {
   margin: var(--space-2) 0 0;
