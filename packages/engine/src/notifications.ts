@@ -236,7 +236,7 @@ export const NOTIFICATION_KINDS = [
    */
   "usage_limit",
   /**
-   * A workspace or agent daily/monthly usage cap (USD or tokens) was reached (docs/adr/doug-0133-usage-caps.md):
+   * A workspace or agent daily/monthly usage cap (USD or tokens) was reached (docs/adr/doug-0134-usage-caps.md):
    * sent once per cap, UTC period and limit to admins/owners (`source.agentId` when agent-scoped), with
    * `latest.reason`, `latest.statusTo` (`unattended` | `everything`), `latest.expiresAt`, `latest.percent`, and
    * `latest.limitUsd` or `latest.limitTokens`.

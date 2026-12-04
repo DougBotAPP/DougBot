@@ -91,7 +91,7 @@ const SetUsageCapsBody = z
 const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 
 /**
- * Daily and monthly usage caps in USD or tokens, per workspace and per agent (docs/adr/doug-0133-usage-caps.md).
+ * Daily and monthly usage caps in USD or tokens, per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
  * Any member may read non-monetary token caps; USD values and editing require `configure` + `view_usage`.
  */
 export function usageCapsRoutes(deps: AppDeps) {

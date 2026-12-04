@@ -789,6 +789,12 @@ export function sessionOf(auth: Auth, headers: Headers) {
   return read;
 }
 
+/** Shares the outer request's already-started session lookup with an in-process sub-request (`GET …/boot`). */
+export function shareRequestSession(from: Headers, to: Headers) {
+  const existing = sessionReads.get(from);
+  if (existing) sessionReads.set(to, existing);
+}
+
 /** Resolves the signed-in person from request headers (cookie), or null. Used by HTTP and WebSocket. */
 export async function sessionUser(auth: Auth, headers: Headers): Promise<SessionUser | null> {
   const session = await sessionOf(auth, headers);

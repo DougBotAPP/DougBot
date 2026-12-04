@@ -677,7 +677,7 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   channelLeadMode: text().$type<"off" | "explicit" | "doug_default">().notNull().default("off"),
   /**
-   * Daily and monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0133-usage-caps.md):
+   * Daily and monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md):
    * `{ stops?: "unattended" | "everything", workspace?: UsageCapLimits, agents?: Record<string, UsageCapLimits> }`.
    * Created by `EXTRA_COLUMNS`.
    */

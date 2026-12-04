@@ -1900,6 +1900,12 @@ export const envVars = {
       "For DougBot Cloud. Unset by default. While a person is in control of an agent's screen, reads the screen's text to screen it for abuse (needs `OPERATOR_API_TOKEN`).",
     section: "Operator",
   },
+  LOCAL_APPS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Off by default. Lets workspace members save HTML pages and HTML Live Blocks as installable Mini-Apps, run workspace starter apps, and call server-gated state/connector RPCs (docs/adr/doug-0133-mini-apps.md). Turn on only where you want installable Mini-Apps available.",
+    section: "Operator",
+  },
   MACHINE_PROVISIONING: {
     schema: z.enum(["off", "external", "server"]).default("off"),
     description:

@@ -1,4 +1,4 @@
-# doug-0133: Daily and monthly usage caps in USD or tokens
+# doug-0134: Daily and monthly usage caps in USD or tokens
 
 Status: accepted (2026-12-04). This instance's own; complements per-person monthly budgets (ADR 0141) and plan-level usage tracking (ADR 0063).
 
