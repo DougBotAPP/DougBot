@@ -291,10 +291,12 @@ test("an agent that always asks: a work turn's settings allow only what reads, s
   expect(always.allow.some((rule) => /^(Edit|Write)/.test(rule))).toBe(false);
   expect(always.deny).toContain("Bash(git merge *)");
   expect(claudePermissionSettings("work").permissions.allow).toContain("Bash(mkdir *)");
-  // Brain turns send shell reads to the prompt too: nothing but our tools is allowed by rule.
+  // Brain turns send shell reads to the prompt too: nothing but our tools is allowed by rule, plus Claude Code's Skill
+  // (reads a skill's instructions) and TodoWrite (its own task list), which change nothing on the computer (418ed3df9a).
+  // Task and Agent stay out: a subagent could edit or run commands.
   expect(
     claudePermissionSettings("work", [], undefined, { asksFirst: true, promptReads: true }).permissions.allow,
-  ).toEqual(["mcp__agentes"]);
+  ).toEqual(["mcp__agentes", "Skill", "TodoWrite"]);
   const env = claudeMcpConfig({ command: ["node"], taskId: TASK, socketPath: "/s", token: "t", asks: "always" })
     .mcpServers.agentes.env as Record<string, string>;
   expect(env.AGENTES_MCP_ASKS).toBe("always");
