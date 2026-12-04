@@ -90,7 +90,7 @@ function apiWithPhone(options: {
       takeOver: async () => {
         callState = { ...callState, status: "taken_over", takenOverBy: "u-walter" };
         return {
-          transport: "phone",
+          transport: "phone" as const,
           to: "+14155550101",
           call: callState,
         };
