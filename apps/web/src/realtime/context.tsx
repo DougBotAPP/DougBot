@@ -475,7 +475,8 @@ export function RealtimeProvider({
       countReconnect();
       // Reactions heard live may be stale now: the refetched message lists carry them again.
       qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
-      // Mark cached queries stale without storming the server; re-run `boot` + active conversations + active tabs.
+      // Nothing sent while the socket was down reached this tab: what is on screen reads again now (the first-screen
+      // lists in one `boot`), the rest when it is shown.
       void catchUpWorkspace(qc, true);
     });
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and

@@ -2385,10 +2385,11 @@ export function openConversationIds(qc: QueryClient, orgId: string): string[] {
 }
 
 /**
- * Selectively catches up a workspace on socket reconnect (`ADR 0268`): marks cached queries stale without eager
- * refetches, re-runs `GET …/boot` (falling back to refetching active boot keys if unavailable), and refetches `me`,
- * currently open conversations, and visible notification/thread lists. Falls back to invalidating/refetching active
- * queries when no workspace was registered via `rememberWorkspace`.
+ * Catches a workspace up on a socket reconnect (`ADR 0268`): nothing sent while the socket was down reached this app, so
+ * everything cached is marked stale and everything on screen reads again. Open conversations and `me` ask first, the
+ * first-screen lists come in one `GET …/boot` (their own reads when it fails), and every other query on screen reads on
+ * its own. What isn't shown waits until it is, and so does the message page of a conversation no screen has open. Falls
+ * back to invalidating/refetching active queries when no workspace was registered via `rememberWorkspace`.
  */
 export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknown> {
   const options = { cancelRefetch: false };
@@ -2402,21 +2403,22 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
     ((k[2] === "channel" && open.has(k[3] as string)) ||
       (k[2] === "threads" && k[3] === "channel" && open.has(k[4] as string)) ||
       (k[2] === "dmReads" && open.has(k[3] as string)));
-  const page = (k: readonly unknown[]) => conversation(k) && k[2] === "channel" && k[4] === "messages";
-  const tabs = (k: readonly unknown[]) =>
-    inOrg(k) && ((k[2] === "notifications" && k[3] === "list") || (k[2] === "threads" && k[3] === "list"));
+  const messagePage = (k: readonly unknown[]) => k[0] === "org" && k[2] === "channel" && k[4] === "messages";
+  const page = (k: readonly unknown[]) => conversation(k) && messagePage(k);
+  const first = (q: Query) => q.queryHash === ME_HASH || conversation(q.queryKey);
   const covered = new Set(BOOT_PART_NAMES.map((n) => hashKey(BOOT_SEEDS[n].key(orgId))));
   void qc.invalidateQueries({ refetchType: "none", predicate: (q) => full || !page(q.queryKey) });
+  const openFirst = qc.refetchQueries({ type: "active", predicate: first }, options);
   const lists = readBoot(qc, api, orgId, { force: true }).then((read) =>
     read ? undefined : qc.refetchQueries({ type: "active", predicate: (q) => covered.has(q.queryHash) }, options),
   );
-  return Promise.all([
-    lists,
-    qc.refetchQueries(
-      { type: "active", predicate: (q) => q.queryHash === ME_HASH || conversation(q.queryKey) || tabs(q.queryKey) },
-      options,
-    ),
-  ]);
+  // Whatever else is on screen (a thread's header, who is online, a plan's limits, a board): an answer asked before the
+  // reconnect may be older than what was missed, so it is asked anew.
+  const rest = qc.refetchQueries({
+    type: "active",
+    predicate: (q) => !first(q) && !covered.has(q.queryHash) && !messagePage(q.queryKey),
+  });
+  return Promise.all([openFirst, lists, rest]);
 }
 
 /**
