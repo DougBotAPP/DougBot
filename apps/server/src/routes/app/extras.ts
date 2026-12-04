@@ -13,6 +13,7 @@ import type {
   LiveDocs,
   LiveVoiceDeps,
   McpConnect,
+  MeetingDeps,
   ModelGateway,
   PhoneDeps,
   ResolveHost,
@@ -93,6 +94,8 @@ export interface AppExtras {
   fixedIp?: FixedIp;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */
   phone?: PhoneDeps;
+  /** External meeting bot sessions (docs/adr/doug-0126-meeting-bot.md); absent = built from `adapters.meeting`. */
+  meetings?: MeetingDeps;
   /** Videos sent for the team's review (docs/adr/doug-0007-video-review.md); absent: those routes answer 404. */
   videoReviews?: VideoReviewDeps;
   /**

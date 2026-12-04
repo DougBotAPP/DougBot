@@ -135,7 +135,6 @@
   "approval": {
     "asksIn": "があなたの承認を求めています · #{{channel}}",
     "asksYou": "があなたの承認を求めています",
-    "expiresIn_other": "あと{{count}}分で期限切れ",
     "refuse": "却下",
     "approve": "承認",
     "hold": "長押しして承認",
@@ -191,6 +190,13 @@
       "expired": "回答がないまま期限切れになりました。",
       "canceled": "エージェントがリクエストを取り消しました。",
       "scheduled": "承認済み。{{when}}に自動で実行されます。"
+    },
+    "fromMailbox": "{{from}}から",
+    "details": {
+      "does": "{{name}}が行うこと",
+      "exact": "今回だけ、この値で実行します。実際の呼び出し: `{{call}}`",
+      "from": "依頼元",
+      "asked": "依頼日時"
     }
   },
   "chats": {
@@ -1733,7 +1739,6 @@
       "forgotten": "忘れました"
     },
     "thinks": "使用しているAI",
-    "asksApproval": "あなたの承認を求めています",
     "uses": {
       "title": "使えるもの",
       "title_female": "使えるもの",

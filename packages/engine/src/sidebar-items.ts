@@ -67,7 +67,7 @@ const isPlace = (value: unknown): value is SidebarPlace =>
  * What an admin may take out of a workspace's sidebar for everyone: its tools, plus WhatsApp and video review, which
  * the dock shows on its own. Mirrors `WORKSPACE_TOOLS` in packages/client/src/lib/sidebar-items.ts.
  */
-export const WORKSPACE_TOOLS = [...SIDEBAR_ITEMS, "whatsapp", "review", "marketplace"] as const;
+export const WORKSPACE_TOOLS = [...SIDEBAR_ITEMS, "whatsapp", "review", "marketplace", "localApps"] as const;
 export type WorkspaceTool = (typeof WORKSPACE_TOOLS)[number];
 
 /**

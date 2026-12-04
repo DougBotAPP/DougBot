@@ -10,6 +10,7 @@ import type { Permission } from "../lib/permissions";
 import type { Seat } from "../lib/seat";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { LiveRef } from "../live/types";
+import type { MarketplaceOriginView } from "../marketplace/types";
 
 /** Whether a person owns the workspace (ADR 0085); what anyone may do comes from their roles (`OrgRole`). */
 export type Role = "owner" | "member";
@@ -53,6 +54,48 @@ export interface ServerTelemetry {
   envOff: boolean;
   /** Exactly what the next report sends (shown as is). */
   report: Record<string, unknown>;
+}
+
+export type ClientPlatform = "ios" | "android" | "web" | "macos" | "windows" | "linux";
+
+/** Step-by-step timings and snapshot usage for one app startup (`POST /api/app/client-vitals`, ADR 0268). */
+export interface ClientStartup {
+  build?: string;
+  bundleStartMs?: number;
+  firstFrameMs?: number;
+  readyMs?: number;
+  launchedMs?: number;
+  firstRowsMs?: number;
+  snapshotHit?: boolean;
+  snapshotBytes?: number;
+  snapshotParseMs?: number;
+  requestsFirst5s?: number;
+  warm?: boolean;
+}
+
+/** One vitals batch reported by an app to `POST /api/app/client-vitals` (ADR 0268). */
+export interface ClientVitalsReport {
+  platform: ClientPlatform;
+  coldStartMs?: number;
+  firstRowsMs?: number;
+  jsLagP95Ms?: number;
+  jsLagMaxMs?: number;
+  heapBytes?: number;
+  webviewBytes?: number;
+  getsPerReturn?: number;
+  reconnects?: number;
+  startup?: ClientStartup;
+}
+
+/** One endpoint answer inside `WorkspaceBoot.parts`. */
+export interface WorkspaceBootPart {
+  status: number;
+  body: unknown;
+}
+
+/** First-screen workspace bundle returned by `GET /api/app/organizations/{orgId}/boot` (ADR 0268). */
+export interface WorkspaceBoot {
+  parts: Record<string, WorkspaceBootPart>;
 }
 
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
@@ -352,6 +395,8 @@ export interface AuthConfig {
   approvalPortalEmbedded?: boolean;
   /** The server generates images and videos from a credit wallet (ADR doug-0011): the apps show Mídia. */
   zimMedia?: boolean;
+  /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
+  localApps?: boolean;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.
@@ -1201,6 +1246,8 @@ export interface Agent {
    * person confirmed. Null or absent: an agent made before it (none shows).
    */
   setup?: AgentSetupChecklist | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
 }
 
 /**
@@ -2171,6 +2218,11 @@ export interface ActiveRun {
   workingMs?: number;
   /** Messages sent to it while it works that it hasn't read yet (the others steered into it, it read). */
   pendingMessageIds?: string[];
+  /**
+   * It answers in the thread under the message that asked it (ADR 0214). Unknown for older servers, whose channel
+   * runs with a `threadId` always did.
+   */
+  replyInThread?: boolean;
   /** A routine's run working in the background: it holds no conversation and shows no "trabalhando". */
   background?: boolean;
   /** A running run's latest calls (its steps after a reload); absent on a server from before it. */
@@ -2784,6 +2836,8 @@ export interface ApprovalEmail {
   to: string[];
   cc: string[];
   bcc: string[];
+  /** Names of the files that go with it. */
+  attachments?: string[];
   subject: string;
   /** The text, cut after 1500 characters. */
   body: string;
@@ -3641,6 +3695,8 @@ export interface AgentDetail {
   createdAt: string;
   /** Its real photo (`/api/app/organizations/{orgId}/agents/{agentId}/photo/{file}`); null: the drawn look (absent from an older server). */
   photo?: string | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
 }
 
 export interface Run {
@@ -4722,6 +4778,15 @@ export interface ArtifactRef {
   height?: number;
 }
 
+/** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
+export interface MessageCards {
+  artifacts: ArtifactDetail[];
+  polls: Poll[];
+  choices: Choices[];
+  blocks: BlockState[];
+  approvals?: Approval[];
+}
+
 export interface ArtifactFilters {
   /** Words in the title, the text or the conversation's name. */
   q?: string;
@@ -5592,6 +5657,8 @@ export interface Skill {
   } | null;
   /** "Agentes melhoram as skills sozinhos" set for this skill; null: the workspace's setting. */
   agentsImprove?: boolean | null;
+  /** Marketplace provenance and safe 3-way sync status (null when authored locally or hidden). */
+  marketplace?: MarketplaceOriginView | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -5707,6 +5774,60 @@ export interface SkillPatch {
   autoUpdate?: boolean;
   /** Agents improve it by themselves; null follows the workspace. */
   agentsImprove?: boolean | null;
+}
+
+export type RunSkillStepKind = "app" | "shell" | "file" | "browser" | "computer" | "delegate" | "ai";
+
+export type RunSkillInputKind = "text" | "url" | "email" | "path" | "date";
+
+export interface RunSkillInputVar {
+  name: string;
+  label: string;
+  example: string;
+  kind: RunSkillInputKind;
+}
+
+export interface RunSkillStep {
+  id: string;
+  kind: RunSkillStepKind;
+  summary: string;
+  tool?: string;
+  app?: string;
+  appLabel?: string;
+  read: boolean;
+  deterministic: boolean;
+  consult?: boolean;
+  tries?: number;
+  input?: Record<string, unknown>;
+  command?: string;
+  prompt?: string;
+  dependsOn: string[];
+}
+
+export interface RunSkillDraft {
+  runId: string;
+  agentId: string;
+  suggestedName: string;
+  suggestedDescription: string;
+  worthy: boolean;
+  steps: RunSkillStep[];
+  inputs: RunSkillInputVar[];
+  existingSkill: {
+    id: string;
+    name: string;
+    version: number;
+    ownerUserId: string | null;
+  } | null;
+}
+
+export interface SaveRunSkillInput {
+  name?: string;
+  description?: string;
+  skip?: string[];
+  inputs?: Record<string, { name?: string; label?: string; example?: string; remove?: boolean }>;
+  extraInputs?: Array<{ name: string; label?: string; example?: string }>;
+  personal?: boolean;
+  defaultForNewAgents?: boolean;
 }
 
 /** The workspace's skill settings: "Agentes melhoram as skills sozinhos" (on by default). */
@@ -9354,6 +9475,22 @@ export interface PhoneDevice {
   mayManage: boolean;
 }
 
+/** An OS permission a computer waits on (macOS's Full Disk Access, Screen Recording…): what asked, which agent, since. */
+export interface PermissionNeed {
+  permission:
+    | "app_management"
+    | "screen"
+    | "accessibility"
+    | "disk"
+    | "network"
+    | "camera"
+    | "microphone"
+    | "automation";
+  trigger: string;
+  agentId?: string;
+  since: string;
+}
+
 export interface ComputerDevice {
   id: string;
   machineKind: "connected" | "host" | "managed";
@@ -9377,6 +9514,8 @@ export interface ComputerDevice {
   status: DeviceStatus;
   maxTasks: number | null;
   toolchains: Record<string, string>;
+  /** The OS permissions its agents' work waits on there, asked in its DougBot app; absent from an older server. */
+  permissions?: PermissionNeed[];
   /** A Mac whose app opens Xcode and looks at its iPhone again for the iPhone guide; absent from an older server. */
   opensXcode?: boolean;
   lastSeenAt: string | null;
@@ -9944,6 +10083,9 @@ export interface PortalBoard {
     posted: PortalItem[];
   };
 }
+
+/** A post taken off the portal without deleting it, with when and by whom. */
+export type PortalArchivedItem = PortalItem & { archivedAt: string | null; archivedBy: string | null };
 
 /** A send for a client's approval (`POST …/portal/send`). */
 export interface PortalSendInput {

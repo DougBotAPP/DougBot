@@ -3503,78 +3503,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   }
 }
 
-/* An approval in the conversation (ApprovalAsk.tsx `ApprovalCompact`, the mock's card): a glass card, the piece's
-   picture or the app's mark in a 52px tile, the title and one line, then the yes and "Ver antes". */
-.vd-apc {
-  max-width: 440px;
-  margin-top: 10px;
-  padding: 14px;
-  border: 1.5px solid transparent;
-  border-radius: 20px;
-  background:
-    var(--vd-glass) padding-box,
-    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
-    var(--vd-rim) border-box;
-  box-shadow: var(--vd-shadow);
-}
-.vd-apc__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.vd-apc__thumb {
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  object-fit: cover;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-.vd-apc__thumb--mark {
-  display: grid;
-  place-items: center;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
-  color: var(--vd-ink-2);
-}
-.vd-apc__thumb--mark .ap-conn-mark {
-  width: 24px;
-  height: 24px;
-}
-.vd-apc__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.vd-apc__text b {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--vd-ink);
-  overflow-wrap: anywhere;
-}
-.vd-apc__text small {
-  font-size: 12.5px;
-  color: var(--vd-ink-2);
-  overflow-wrap: anywhere;
-}
-.vd-apc__acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-.vd-apc__wait {
-  font-size: 12.5px;
-  color: var(--vd-ink-3);
-}
-.vd-apc[data-status]:not([data-status="pending"]) .vd-apc__text small {
-  color: var(--vd-ink-3);
-}
-
 /* What an agent is doing, right over the composer (ChannelPage.tsx `InlineWorkLine`): a small glass pill as wide as its
    words, its edge on the composer's and 8 over it. The face is 24 in a 32 pill, as far from its end as from its top (4);
    "ver" is a pill inside, 4 from the other end. */
@@ -3771,30 +3699,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-/* "Ver antes": the full request inside the dialog's own glass, not a second card in it. */
-[data-theme] .vd-apc-dialog .rq {
-  max-width: none;
-  margin: 0;
-  /* The dialog's body sets the inset: the request's words line up with the dialog's head. */
-  padding-inline: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-/* "Ver" in the bar: the conversation's approval card lights up for a moment where it landed (`showRequest`). */
-@media (prefers-reduced-motion: no-preference) {
-  .vd-apc.rq--flash {
-    animation: vd-apc-flash 1.4s ease-out;
-  }
-}
-@keyframes vd-apc-flash {
-  0%,
-  30% {
-    box-shadow:
-      var(--vd-shadow),
-      0 0 0 2px color-mix(in srgb, var(--vd-accent) 60%, transparent);
-  }
 }
 
 /* A group's agent row, as the mock's s=grupo: "Rosa" then its role and time, muted ("Design · 09:19"); the time no
@@ -4220,18 +4124,6 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
  * keep their left edge, where the words are.
  */
 @media (max-width: 760px) {
-  [data-theme] .vd-apc__acts {
-    display: flex;
-    gap: 8px;
-  }
-  [data-theme] .vd-apc__acts > .ac-btn {
-    height: 44px;
-    border-radius: 999px;
-  }
-  [data-theme] .vd-apc__acts > .ac-btn:not(.vd-apc__see) {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
   [data-theme] .pick-acts .ac-btn {
     height: 44px;
   }
@@ -4799,8 +4691,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 
 /* Cards inside a panel: a lighter glass, the same lit edge, no blur of their own. */
 [data-theme] :is(.ac-card, .live-block, .rh-cards > .rq),
-.vd-card,
-.vd-apc {
+.vd-card {
   border: 1px solid;
   border-color: var(--vd-edge);
   background: var(--vd-chip);
@@ -6094,9 +5985,10 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
 }
 
 /* The composer's button as Instagram's (the owner, 24 November 2026): with nothing written, the microphone (record a
-   voice message, or dictate) and no send; as soon as there is something to send, the send alone takes its place,
-   popping in. The microphone stays while it records or dictates, and the send while an agent works (it stops it). */
-.ac-composer:has(.ac-composer__send[data-ready])
+   voice message, or dictate) stays available even when files are attached (ADR 0100); once text is typed, or while
+   the send button is stopping an agent, the send alone takes its place, popping in. The microphone stays while it
+   records or dictates. */
+.ac-composer:is([data-typed], :has(.ac-composer__send[data-mode="stop"]))
 .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
   display: none;
 }

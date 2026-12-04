@@ -11,6 +11,7 @@ import { recordAudit } from "../audit";
 import { runAuthorityById } from "../authority";
 import { connectorKeyOf } from "../connector-usage";
 import { signJwtHs256 } from "../crypto";
+import { driveFileFor } from "../drive-file";
 import { cutText } from "../format";
 import { type GitHubAppAccess, githubCallAuth, githubListingHeaders } from "../git/github-call";
 import { githubItemOfCall, recordGitHubItem } from "../git/github-events";
@@ -24,6 +25,7 @@ import type { ToolContext, ToolDefinition, ToolReload, ToolSource } from "../too
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
 import { composioFailure, composioServiceOf } from "./composio";
+import { fillFileInputs } from "./composio-files";
 import {
   activeConnections,
   type ConnectorConnection,
@@ -40,8 +42,10 @@ import {
   composioActions,
   customScope,
   isCustom,
+  knownToolNames,
   syncCustomTools,
   type ToolAccess,
+  takeSuggested,
 } from "./custom";
 import {
   appResourceOf,
@@ -65,7 +69,7 @@ import {
 } from "./mcp-recovery";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
-import { presetForServer } from "./presets";
+import { composioAction, presetForServer } from "./presets";
 import type { McpServerInfo } from "./server-icon";
 import { toolInputSchema, usableTools } from "./tool-schema";
 
@@ -771,6 +775,28 @@ export function createConnectorToolSource(
       : { content: result.content, data: {} };
   }
 
+  /** One pass at a time per connection; a listing that gave nothing new isn't asked again for a while. */
+  const taking = new Map<string, Promise<boolean>>();
+  const tookNothing = new Map<string, number>();
+  async function takeNewActions(connection: ConnectorConnection, listed: McpTool[]): Promise<boolean> {
+    const known = await knownToolNames(deps.db, connection.id);
+    const fresh = listed.filter((t) => !known.has(t.name)).map((t) => t.name);
+    if (fresh.length === 0 || Date.now() - (tookNothing.get(connection.id) ?? 0) < 10 * 60_000) return false;
+    let pass = taking.get(connection.id);
+    if (!pass) {
+      pass = syncCustomTools({ ...deps, connect }, connection)
+        .then(() => takeSuggested(deps.db, connection.id, fresh))
+        .then(() => true)
+        .catch(() => {
+          tookNothing.set(connection.id, Date.now());
+          return false;
+        })
+        .finally(() => taking.delete(connection.id));
+      taking.set(connection.id, pass);
+    }
+    return pass;
+  }
+
   /** Which of a connection's tools are watched for changes (ADR 0117): not Composio's (pinned by toolkit version), not ours. */
   function pinnedTool(connection: ConnectorConnection): (name: string) => boolean {
     if (isCustom(connection)) return composioServiceOf(connection.serverUrl) ? () => false : () => true;
@@ -804,6 +830,10 @@ export function createConnectorToolSource(
     }
     // The listing found changed tools: their levels are the ones worked out from the new version.
     if (reclassified !== before) classified = await classifiedTools(deps.db, connection.id);
+    // An action this server's catalog gained since the connection was made: its level is worked out, and it is in.
+    if (composioServiceOf(connection.serverUrl) && (await takeNewActions(connection, listed))) {
+      classified = await classifiedTools(deps.db, connection.id);
+    }
     const byName = new Map(listed.map((t) => [t.name, t]));
     const preset = presetForServer(connection.serverUrl)?.id;
     const composio = composioServiceOf(connection.serverUrl);
@@ -858,11 +888,23 @@ export function createConnectorToolSource(
           const readOnly = access === "read" && !row.sensitive && tool.destructiveHint !== true && !executor;
           let result: McpCallResult & Pick<McpSession, "redact">;
           try {
+            let args = input;
+            if (composio && deps.composio) {
+              const stored = await withStoredFiles(
+                { client: deps.composio.client, artifacts: deps.artifacts },
+                ctx,
+                { toolkit: composio.way.toolkit, slug: composioAction(composio.way, tool.name) ?? tool.name },
+                tool.inputSchema,
+                input,
+              );
+              if ("refused" in stored) return { content: stored.refused, isError: true };
+              args = stored.input;
+            }
             result = await withSession(
               connection,
               // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
               // for each try: a server may take each one once.
-              async (s) => callWithView(s, tool, input, composio ? undefined : await callerStatement(connection, ctx)),
+              async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(connection, ctx)),
               // Composio's executions aren't ours to send again: its session isn't a connection that drops.
               composio
                 ? { again: () => false }
@@ -1115,6 +1157,40 @@ const toolWords = (name: string) => {
   const words = name.replace(/[_-]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+/** The largest file an agent sends to a service: the whole of it goes through this server's memory. */
+const FILE_OUT_MAX_BYTES = 256 * 1024 * 1024;
+
+/** A call's Drive files stored where Composio's action reads them, each in its place of the input. */
+export async function withStoredFiles(
+  deps: { client: Pick<ComposioClient, "uploadFile">; artifacts?: ArtifactDeps },
+  ctx: ToolContext,
+  action: { toolkit: string; slug: string },
+  schema: unknown,
+  input: Record<string, unknown>,
+): Promise<{ input: Record<string, unknown> } | { refused: string }> {
+  class Refused extends Error {}
+  try {
+    const filled = await fillFileInputs(schema, input, async (id) => {
+      if (!deps.artifacts) throw new Refused("Files can't be sent from this server.");
+      const file = await driveFileFor(deps.artifacts, ctx, id).catch((error: unknown) => {
+        throw new Refused(`Can't send file ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      if (file.data.byteLength > FILE_OUT_MAX_BYTES) {
+        throw new Refused(`The file is over ${FILE_OUT_MAX_BYTES / 1024 / 1024} MB, too large to send from here.`);
+      }
+      const s3key = await deps.client.uploadFile(
+        { ...action, filename: file.filename, contentType: file.contentType },
+        file.data,
+      );
+      return { name: file.filename, mimetype: file.contentType, s3key };
+    });
+    return { input: filled as Record<string, unknown> };
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.message };
+    throw error;
+  }
+}
 
 /** What marks a file in a Composio answer: a short-lived download link, or the file's bytes inline. */
 const FILE_LINK = ["s3url", "s3_url"];

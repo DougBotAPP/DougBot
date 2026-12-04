@@ -4,6 +4,8 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } f
 import type { BrainKind, SteerMessage, SteerReply } from "./brains/types";
 import { attachedLine, taskNotice } from "./context";
 import { publishChannelEvent } from "./events";
+import { hiddenInReport } from "./hidden-instructions";
+import { hiddenInPageRef } from "./page-ref";
 import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
 import type { AgentRun } from "./runs";
 import { type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
@@ -123,6 +125,8 @@ export interface SteeredText {
   rawText: string;
   /** True for non-person messages (teammates, routines, notices): waits for running tools and never preempts. */
   waitsForRunningTools: boolean;
+  /** The sites of the pages behind it (sent with it, or read by its routine) that hid instructions (ADR 0117). */
+  hidden?: string[];
 }
 
 /**
@@ -184,6 +188,7 @@ export async function renderSteered(
         ? `[${name}]: ${m.body}`
         : `[New message from ${name}, while you were working]: ${m.body}`;
     const attached = attachedLine(m);
+    const hidden = m.authorType === "person" ? hiddenInPageRef(m.meta) : hiddenInReport(m.meta);
     const passedOnSuffix = passedOn ? `\n${PASSED_ON_NOTE}` : "";
     // A background task that ended while it worked: the notice with its result.
     const notice = taskNotice({ body: m.body, meta: m.meta }, true);
@@ -202,6 +207,7 @@ export async function renderSteered(
       text: note ? `${note}\n${modelBody}` : modelBody,
       rawText,
       waitsForRunningTools,
+      ...(hidden.length > 0 ? { hidden } : {}),
     };
   });
 }
@@ -209,7 +215,7 @@ export async function renderSteered(
 /** The run fields `releaseInbox` needs. */
 type InboxRun = Pick<
   AgentRun,
-  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "trigger"
+  "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "trigger"
 >;
 
 /**

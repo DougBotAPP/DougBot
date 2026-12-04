@@ -587,8 +587,13 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       return {};
     }
     case "disconnected": {
+      // A QR code nobody read in time ends as "disconnected" so the UI can offer a new code instead of waiting forever.
       const status =
-        event.reason === "logged_out" ? "logged_out" : event.reason === "dropped" ? "disconnected" : "pending";
+        event.reason === "logged_out"
+          ? "logged_out"
+          : event.reason === "dropped" || event.reason === "qr_timeout"
+            ? "disconnected"
+            : "pending";
       // A code nobody read ends a session that never was: a connected number isn't touched by it.
       if (event.reason === "qr_timeout" && account.status === "connected") return null;
       await db.update(accounts).set({ status, qrImage: null, qrAt: null }).where(eq(accounts.id, account.id));

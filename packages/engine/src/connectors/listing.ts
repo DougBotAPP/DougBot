@@ -275,7 +275,7 @@ export interface MissingConnector {
 export type ConnectorState = Omit<MissingConnector, "state"> & { state: MissingConnector["state"] | "usable" };
 
 /** The mailboxes "Adicionar conector" offers, by the rule of `mailChoices` (apps/web/src/components/MailConnect.tsx). */
-const MAILBOXES: {
+export const MAILBOXES: {
   label: string;
   description: string;
   /** Words besides its label that name it in a search. */
@@ -285,18 +285,21 @@ const MAILBOXES: {
 }[] = [
   {
     label: "Gmail",
+    names: ["gmail"],
     description: "Read, organize and answer Gmail email.",
     offered: (m) => m.google || m.composio,
     holds: (a) => a.provider === "gmail",
   },
   {
     label: "Outlook",
+    names: ["outlook"],
     description: "Outlook and Microsoft 365 email.",
     offered: (m) => m.composio,
     holds: (a) => a.provider === "outlook",
   },
   {
     label: "iCloud",
+    names: ["icloud"],
     description: "iCloud email, custom domains included.",
     offered: (m) => m.imap && m.presets.some((p) => p.id === "icloud"),
     holds: (a) => a.preset === "icloud",

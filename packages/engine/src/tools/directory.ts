@@ -88,6 +88,18 @@ function prefixOf(tools: ToolDefinition[], label: string) {
   return sharedFirstWord(tools) || slug || "connector";
 }
 
+/** What a `use_tool` call names and its arguments: the name under `tool` or `name`, or all of it inside `arguments`. */
+function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
+  const nameOf = (o: Record<string, unknown>) =>
+    [o.tool, o.name, o.tool_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? "";
+  const inner = input.arguments;
+  const named = nameOf(input);
+  if (named || !inner || typeof inner !== "object" || Array.isArray(inner)) return { named, args: inner };
+  const nested = inner as Record<string, unknown>;
+  const within = typeof nested.arguments === "object" && nested.arguments !== null ? nameOf(nested) : "";
+  return within ? { named: within, args: nested.arguments } : { named, args: inner };
+}
+
 /** What a harness puts before our MCP tools' names (Claude Code's `mcp__agentes__find_tools`). */
 export const HARNESS_PREFIX = /^mcp__agentes__/;
 const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
@@ -196,9 +208,8 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
       return { call: listed.name === current.name ? current : { ...current, name: listed.name }, find: listed };
     }
     if (hop === 3) break;
-    const named = typeof current.input.tool === "string" ? current.input.tool : "";
+    const { named, args } = directoryCall(current.input);
     const spelled = spellings(role, named);
-    const args = current.input.arguments;
     current = {
       ...current,
       // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
@@ -401,7 +412,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
 /**
  * Tools of the core groups that few runs use (token-trim B3): a group of their own, loaded on demand like any other.
  * Never what the agent reaches for on its own (react, ask_user, say_now, request_permission, remember, save_how_to,
- * update_memory, forget, update_skill, search_context, the web, ask_agent, tell_agent, follow_up,
+ * update_memory, forget, update_skill, create_skill, search_context, the web, ask_agent, tell_agent, follow_up,
  * work_in_background, post_message, send_dm, post_update, show_block, the skill and wiki readers).
  */
 export const RARE_TOOLS: ReadonlySet<string> = new Set([
@@ -422,7 +433,6 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "cancel_follow_up",
   "offer_install_skill",
   "update_skill_from_source",
-  "create_skill",
   "read_conversation",
   "history_search",
   "history_read",

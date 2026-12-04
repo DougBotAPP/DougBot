@@ -1,4 +1,5 @@
 import { type ComposioExecution, parseComposioEvent } from "./composio";
+import { putComposioFile } from "./composio-upload";
 import {
   ComposioActionError,
   type ComposioClient,
@@ -193,8 +194,17 @@ export function createComposioRelayClient(options: ComposioRelayClientOptions): 
     }
   }
 
+  const createUpload: ComposioClient["createUpload"] = async (input) => {
+    const out = await call<{ key?: string; url?: string | null }>("/files/upload", input);
+    if (!out.key) throw new MailError("DougBot's connector relay did not return a place for the file", false);
+    return { key: out.key, url: out.url ?? null };
+  };
+
   return {
     executeTool,
+    createUpload,
+    // The bytes go straight to where they are kept, never through the relay.
+    uploadFile: (input, data) => putComposioFile(http, createUpload, input, data),
 
     async listTools(toolkit, version) {
       return (

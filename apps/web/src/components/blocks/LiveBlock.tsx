@@ -15,7 +15,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { usePageUrl } from "@/components/artifacts/HtmlFrame";
+import { SaveAsApp, useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
+import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useOrg } from "@/components/org-context";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { CardSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
@@ -349,6 +352,9 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   const query = useArtifact(org.id, id, version);
   const keep = useKeepBlock(org.id, id);
   const toast = useToast();
+  const localAppsOn = useLocalAppsOn();
+  const localAppsWords = useLocalAppsWords();
+  const saveApp = useSaveAsAppAction(org.id, id);
   const a = query.data;
   if (a?.content.kind !== "block") {
     return (
@@ -372,6 +378,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   }
   const agentId = a.createdBy.id;
   const subtitle = a.inDrive ? t("blocks.inDrive") : a.content.subtitle;
+  const canSaveApp = localAppsOn && !a.content.spec && Boolean(a.content.html?.trim());
   return (
     <section className="live-block" aria-label={a.title}>
       <CardSky color={colorOf(dir.anyAgent(agentId))} />
@@ -381,6 +388,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
           {subtitle && <small>{subtitle}</small>}
         </span>
         <span className="ac-acts">
+          {canSaveApp && <SaveAsApp orgId={org.id} artifactId={a.id} />}
           <Button
             variant="ghost"
             size="sm"
@@ -395,6 +403,11 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
             label={t("blocks.more")}
             trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("blocks.more")} />}
           >
+            {canSaveApp && (
+              <MenuItem icon="layers" disabled={saveApp.isPending} onSelect={() => void saveApp.run()}>
+                {localAppsWords.saveAsApp}
+              </MenuItem>
+            )}
             <MenuItem
               icon="drive"
               disabled={a.inDrive || keep.isPending}

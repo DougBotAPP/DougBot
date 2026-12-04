@@ -135,7 +135,6 @@
   "approval": {
     "asksIn": "meminta persetujuanmu · #{{channel}}",
     "asksYou": "meminta persetujuanmu",
-    "expiresIn_other": "berakhir dalam {{count}} mnt",
     "refuse": "Tolak",
     "approve": "Setujui",
     "hold": "Tahan untuk menyetujui",
@@ -191,6 +190,13 @@
       "expired": "Kedaluwarsa tanpa jawaban.",
       "canceled": "Agen membatalkan permintaan.",
       "scheduled": "Disetujui. Tindakan berjalan sendiri {{when}}."
+    },
+    "fromMailbox": "dari {{from}}",
+    "details": {
+      "does": "Yang akan dilakukan {{name}}",
+      "exact": "Hanya kali ini dan dengan nilai ini. Panggilan persisnya: `{{call}}`",
+      "from": "Asal permintaan",
+      "asked": "Diminta"
     }
   },
   "chats": {
@@ -1733,7 +1739,6 @@
       "forgotten": "Dilupakan"
     },
     "thinks": "Berpikir dengan",
-    "asksApproval": "Meminta persetujuanmu",
     "uses": {
       "title": "Apa yang bisa dia pakai",
       "title_female": "Apa yang bisa dia pakai",

@@ -28,6 +28,7 @@ import { channelRefsOf } from "@dougbot/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@dougbot/client/lib/chat";
 import { mineOnRight } from "@dougbot/client/lib/chat-look";
 import { choiceReplyLine } from "@dougbot/client/lib/choices";
+import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import {
   CONTINUE_ERRORS,
@@ -134,9 +135,10 @@ import { secretRequestOf } from "./ask-store";
 import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
-import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
-import { ApprovalInline, QuestionCard, ThreadLink } from "./cards";
+import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
+import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
+import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -169,7 +171,7 @@ import {
   stampRoom,
   workStepsOf,
 } from "./logic";
-import { lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
+import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageText } from "./MessageText";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
@@ -221,9 +223,13 @@ interface RowProps {
   /** The message it groups under, and whether that one shows its thread's link: what hangs under it ends the run. */
   above?: Message;
   aboveThread?: boolean;
+  /** Another agent's words it passes on (`relayedAnswers`): quoted at the top of its words. */
+  relay?: RelayedAnswer<Message> | undefined;
   meId: string | null;
   /** Its thread, when it is the root of one the conversation shows as a link. */
   thread?: ThreadInfo;
+  /** With no `thread` yet: the agents answering in the thread under it, comma-joined (ADR 0214 / 0261). */
+  replying?: string | undefined;
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
   onRetry?: (m: Message) => void;
@@ -250,6 +256,7 @@ function RowBody({
   newTurn,
   meId,
   thread,
+  replying,
   onLongPress,
   onRetry,
   onQuote,
@@ -261,6 +268,7 @@ function RowBody({
   run: runAt = "solo",
   above,
   aboveThread = false,
+  relay,
 }: RowProps) {
   const { t, i18n } = useTranslation();
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
@@ -365,10 +373,13 @@ function RowBody({
     consulted,
     reached,
   );
+  // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
+  const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    isAgent && m.author.id && consults.length > 0 ? (
-      <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={consults} />
+    isAgent && m.author.id && paired.length > 0 ? (
+      <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={paired} />
     ) : null;
+  const relayQuote = relay && !readOnly ? <RelayQuote relay={relay} channelId={m.channelId} /> : null;
   const grouped = groupedIn;
   // A question to another agent (in their DM) carries the asking run: its work shows on that run's reply.
   const ownWork = isAgent && Boolean(m.agentRunId) && !meta?.consultation && !mediaAfter;
@@ -596,6 +607,10 @@ function RowBody({
         <View style={onRight ? styles.meEnd : undefined}>
           <ThreadLink thread={thread} />
         </View>
+      ) : replying && !m.local ? (
+        <View style={onRight ? styles.meEnd : undefined}>
+          <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying.split(",")} />
+        </View>
       ) : null}
       {readOnly ? null : <Reactions message={m} meId={meId} end={onRight} />}
       {m.local === "pending" && meta?.voiceAccepted === true ? null : m.local === "pending" ||
@@ -751,7 +766,7 @@ function RowBody({
                 <ChatMedia media={media} align="end" liveId={m.id} />
               </View>
             ) : null}
-            {(body || media) && files.length > 0 ? (
+            {(choiceReply || body || player || media) && files.length > 0 ? (
               <View style={styles.meFiles}>
                 <MessageFiles files={files} align="end" />
               </View>
@@ -776,6 +791,22 @@ function RowBody({
       </Pressable>
     );
   }
+
+  const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
+  const nameLine = !grouped && (look.names || tagged);
+  // A message that is only a request (an approval, a question, a secret) dates itself on its card
+  // (`BubbleHeadContext`): the time it was asked while it waits, when it ended once it has, never both, so its name
+  // line keeps none. In bubbles it is a bubble of its own: its name leads the card's top line, not a line above it.
+  // Compact keeps its times on the pull, as every row of it.
+  const askOnly =
+    nameLine &&
+    !body &&
+    !media &&
+    !deviceWait &&
+    !brainWait &&
+    !choiceReply &&
+    !voiceOf(meta) &&
+    [approvalId, question, secret].filter(Boolean).length === 1;
 
   // Under a name, or in a bubble with it: the same line, its time last. In `bubbles` it goes in the bubble's end when
   // there is one; in a DM's bubble the line is only what a tag has to say. A row with no bubble (a card alone) keeps
@@ -848,10 +879,14 @@ function RowBody({
       {helping ? <HelpingTag consultation={helping} channelId={m.channelId} inBubble={inBubble} /> : null}
       {!reminder && !routine && !talker && !helping && agent?.role && !inBubble && !compact ? (
         <Text variant="caption" tone="faint" numberOfLines={1} style={styles.shrink}>
-          {bubbled ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
+          {bubbled && !askOnly ? `${agent.role} · ${when.time(m.createdAt)}` : agent.role}
         </Text>
       ) : null}
-      {inBubble || compact || (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
+      {/* A message that is only a request dates itself on its card (`askOnly`). */}
+      {inBubble ||
+      compact ||
+      askOnly ||
+      (bubbled && !reminder && !routine && !talker && !helping && agent?.role) ? null : (
         <Text
           variant="footnote"
           tone="faint"
@@ -941,7 +976,8 @@ function RowBody({
   // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
   // on the other side.
   const agentFrame = bubbled && isAgent && !mentionsMe;
-  const tagged = Boolean(reminder || via || routine || talker || helping || m.pinned);
+  const askAlone = bubbled && askOnly;
+  const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;
   const opener = opened?.said ? <MessageText body={opened.said} selectable={false} accent={accent} /> : null;
   // Outside a bubble the line it opened with is a part of its own, as the web's second text.
   const openerPart = opener && words ? <View style={{ marginBottom: rhythm.part }}>{opener}</View> : opener;
@@ -959,7 +995,9 @@ function RowBody({
     ) : null;
 
   const quoteAbove = Boolean(quote && !inBubble);
-  const nameOrWords = Boolean(inBubble || !grouped || pinLine || reportOpened || opener || words);
+  const nameOrWords = Boolean(
+    inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || relayQuote || words,
+  );
   return (
     <>
       {quote && !inBubble ? <QuoteAbove look={look} reply={quote} onJump={onQuote} gap={rowGap} /> : null}
@@ -1029,6 +1067,7 @@ function RowBody({
                     >
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
+                      {relayQuote}
                       {opener}
                       <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
                         {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
@@ -1049,11 +1088,12 @@ function RowBody({
                   <>
                     <View style={styles.compactLine}>
                       {who(false)}
-                      {!reportOpened && !opener ? words : null}
+                      {!reportOpened && !opener && !relayQuote ? words : null}
                     </View>
                     {reportOpened}
                     {openerPart}
-                    {reportOpened || opener ? words : null}
+                    {relayQuote}
+                    {reportOpened || opener || relayQuote ? words : null}
                   </>
                 ) : (
                   <>
@@ -1062,6 +1102,7 @@ function RowBody({
                     {pinLine}
                     {reportOpened}
                     {openerPart}
+                    {relayQuote}
                     {words}
                   </>
                 )}
@@ -1116,6 +1157,8 @@ function RowBody({
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
             {isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}
+            {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
+            {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
@@ -1191,18 +1234,20 @@ function RowBody({
             {isAgent && usagePauseCardOf(meta) ? <UsagePauseCard message={m} /> : null}
             {isAgent && usageWaitOf(meta) ? <UsageWaitCancel message={m} /> : null}
             {isAgent && messageToolOff(meta) ? <WaitToolOffAction message={m} /> : null}
-            {isAgent ? <ProposalCard message={m} /> : null}
-            {isAgent ? <TeamCard message={m} /> : null}
-            {isAgent && replyChipsOf(meta) ? <ReplyChips message={m} /> : null}
-            {isAgent ? <OfferCard message={m} /> : null}
-            {isAgent && filesTextOnlyOf(meta) ? <FilesTextOnlyFix message={m} /> : null}
-            {isAgent ? <InstructionProposals message={m} /> : null}
-            {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
-            {isAgent ? <TeamWeek message={m} /> : null}
-            {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
-            {handoff ? <HandoffCard handoff={handoff} /> : null}
-            {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
-            {secret ? <SecretCard key={`${secret.id}:${secret.status}`} request={secret} /> : null}
+            <BubbleHeadContext.Provider value={bubbleHead}>
+              {isAgent ? <ProposalCard message={m} /> : null}
+              {isAgent ? <TeamCard message={m} /> : null}
+              {isAgent && replyChipsOf(meta) ? <ReplyChips message={m} /> : null}
+              {isAgent ? <OfferCard message={m} /> : null}
+              {isAgent && filesTextOnlyOf(meta) ? <FilesTextOnlyFix message={m} /> : null}
+              {isAgent ? <InstructionProposals message={m} /> : null}
+              {isAgent && settingsCard ? <SettingsProposals message={m} /> : null}
+              {isAgent ? <TeamWeek message={m} /> : null}
+              {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
+              {handoff ? <HandoffCard handoff={handoff} /> : null}
+              {question ? <QuestionCard key={`${question.id}:${question.status}`} question={question} /> : null}
+              {secret ? <SecretCard key={`${secret.id}:${secret.status}`} request={secret} /> : null}
+            </BubbleHeadContext.Provider>
             {missionDecision}
             {foot}
           </RowPartContext.Provider>

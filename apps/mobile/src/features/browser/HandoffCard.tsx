@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, Text, useToast } from "@/ui";
-import { AskButtons, AskCard, AskFoot, ExpiryLine, useAskStore } from "../chat/asks";
+import { AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
 import { openComputer } from "../computer/AgentComputerRow";
 import { IconTile } from "../connectors/ConnectorIcon";
 import { useColors, useDirectory, useMeId, useOrgId, useWhen } from "../shared/hooks";
@@ -207,7 +207,6 @@ function HandoffAsk({
               content: <ScreenPeek agentId={h.agentId} name={name} color={agentLook(agent).color} />,
             },
       }}
-      expiry={h.expiresAt ? <ExpiryLine createdAt={h.createdAt} expiresAt={h.expiresAt} /> : null}
       foot={
         <AskFoot>
           {mine ? (

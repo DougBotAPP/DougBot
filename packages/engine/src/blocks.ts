@@ -1,16 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, count, type Database, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
 import { type BlockSpec, parseBlockSpec, specActs } from "@dougbot/ui/blocks/spec";
+import { type ApprovalView, listApprovals } from "./approvals";
 import {
   type ArtifactContent,
   type ArtifactDeps,
+  type ArtifactDetailView,
   type ChoiceQuestion,
   createConversationArtifact,
   getArtifact,
   updateArtifact,
 } from "./artifacts";
 import { runAuthorityById } from "./authority";
-import { refuseAppView } from "./block-state";
+import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
@@ -18,6 +20,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
+import { validateUses } from "./local-apps/types";
 import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import type { Notice } from "./notices";
@@ -472,6 +475,12 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
           type: "string",
           description: "Only when no part can show it: your own page, which runs only when a person presses it",
         },
+        uses: {
+          type: "array",
+          items: { type: "string", maxLength: 160 },
+          maxItems: 32,
+          description: "Optional capabilities for HTML blocks saved as Mini-Apps: 'state' and/or '<connector>:<tool>'",
+        },
         block_id: { type: "string", minLength: 36, maxLength: 36, description: "A block of yours to replace" },
       },
       required: ["title"],
@@ -488,6 +497,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         const title = str(input.title);
         const subtitle = str(input.subtitle).trim() || undefined;
         const blockId = str(input.block_id);
+        const uses = validateUses(input.uses);
         // A server action is the server's to make (docs/adr/doug-0020-doug-sector-cards.md §4): an agent's block can't.
         if (hasSpec && specActs(parseBlockSpec(spec)).length > 0) {
           return failed(new Error('a button can\'t have "act" in your blocks: use "say" to answer you, or "open"'));
@@ -495,7 +505,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         // A spec when there is one: a page runs only on a click, so the parts win when the agent sent both.
         const content: Extract<ArtifactContent, { kind: "block" }> = hasSpec
           ? { kind: "block", spec: spec as BlockSpec, subtitle }
-          : { kind: "block", html, subtitle };
+          : { kind: "block", html, subtitle, ...(uses.length > 0 ? { uses } : {}) };
         const a = blockId
           ? await updateArtifact(deps, actor, ctx.orgId, blockId, { content, note: "updated", title })
           : await createConversationArtifact(deps, actor, ctx.orgId, { title, content });
@@ -656,4 +666,99 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
         ? [showBlock, startPoll, choices]
         : [showBlock, startPoll, ...((await someoneAnswers(ctx)) ? [askChoices] : [])],
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** What the apps draw as a card in the conversation rather than a file's tile: its height depends on what it holds. */
+const CARD_KINDS = ["block", "poll", "choices"] as const;
+/** The most cards one page brings: a page of messages carries a few. */
+const MAX_PAGE_CARDS = 40;
+/** The most attached files (pictures, PDFs…) one page brings the details of, the newest first. */
+const MAX_PAGE_FILES = 40;
+/** The most approval cards one page brings, the newest first. */
+const MAX_PAGE_APPROVALS = 40;
+
+export interface MessageCards {
+  artifacts: ArtifactDetailView[];
+  polls: PollView[];
+  choices: ChoicesView[];
+  blocks: BlockStateView[];
+  /** The approvals the messages' cards ask for (`meta.approvalId`), as `getApproval` gives each. */
+  approvals: ApprovalView[];
+}
+
+/**
+ * What a page of messages needs to draw its cards whole on the first paint (`include=cards`, one round trip): each
+ * live block, vote and question card the messages carry (`meta.artifacts`), at the version they show, with the
+ * block's state, the vote's marks and the card's answer; the details of the files they attach (a picture's tile, a
+ * PDF's line), the newest first; and the approvals their cards ask for (`meta.approvalId`). Each file as its own
+ * read gives it, each approval as `getApproval` does: the apps keep them where those reads go, so a conversation's
+ * files and approvals cost no request each. One the person can't read is left out: its card asks for it and says so,
+ * as before.
+ */
+export async function messageCards(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  messages: { meta?: Record<string, unknown> | null }[],
+): Promise<MessageCards> {
+  const shown = new Map<string, { id: string; version?: number }>();
+  const approvalIds: string[] = [];
+  // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
+  for (const m of [...messages].reverse()) {
+    const approvalId = m.meta?.approvalId;
+    if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
+      approvalIds.push(approvalId);
+    const refs = m.meta?.artifacts;
+    if (!Array.isArray(refs)) continue;
+    for (const r of refs as { id?: unknown; version?: unknown; deleted?: unknown }[]) {
+      if (typeof r?.id !== "string" || !UUID.test(r.id) || r.deleted === true) continue;
+      const version = typeof r.version === "number" ? r.version : undefined;
+      shown.set(`${r.id}@${version ?? ""}`, { id: r.id, version });
+    }
+  }
+  const out: MessageCards = { artifacts: [], polls: [], choices: [], blocks: [], approvals: [] };
+  const approvalsRead =
+    approvalIds.length > 0
+      ? listApprovals(deps.db, userId, orgId, { ids: approvalIds.slice(0, MAX_PAGE_APPROVALS) }).catch((err) => {
+          // Not for this person: each card asks for its own and says so.
+          if (err instanceof NotFoundError || err instanceof ForbiddenError) return [];
+          throw err;
+        })
+      : Promise.resolve([]);
+  if (shown.size === 0) {
+    out.approvals = await approvalsRead;
+    return out;
+  }
+  const rows = await deps.db
+    .select({ id: schema.artifacts.id, kind: schema.artifacts.kind })
+    .from(schema.artifacts)
+    .where(
+      and(
+        eq(schema.artifacts.orgId, orgId),
+        inArray(schema.artifacts.id, [...new Set([...shown.values()].map((r) => r.id))]),
+        inArray(schema.artifacts.kind, [...CARD_KINDS, "file"]),
+      ),
+    );
+  const kinds = new Map(rows.map((r) => [r.id, r.kind]));
+  const refs = [...shown.values()];
+  const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
+  const files = refs.filter((r) => kinds.get(r.id) === "file").slice(0, MAX_PAGE_FILES);
+  const [approvalViews] = await Promise.all([
+    approvalsRead,
+    ...[...cards.slice(0, MAX_PAGE_CARDS), ...files].map(async ({ id, version }) => {
+      try {
+        const a = await getArtifact(deps, { type: "person", userId }, orgId, id, version);
+        if (a.kind === "poll") out.polls.push(await getPoll(deps, userId, orgId, id));
+        if (a.kind === "choices") out.choices.push(await getChoices(deps, userId, orgId, id));
+        if (a.kind === "block") out.blocks.push(await getBlockState(deps, userId, orgId, id, a.shownVersion));
+        out.artifacts.push(a);
+      } catch (err) {
+        // Not readable by this person, or gone: its card loads on its own and says so.
+        if (!(err instanceof NotFoundError || err instanceof ForbiddenError)) throw err;
+      }
+    }),
+  ]);
+  out.approvals = approvalViews;
+  return out;
 }

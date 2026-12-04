@@ -4039,15 +4039,18 @@
     "lead": "Kapan {{name}} bertanya kepada seseorang sebelum bertindak.",
     "always": {
       "title": "Selalu tanya",
-      "text": "Bertanya sebelum mengubah apa pun, di sini, di komputernya, atau di aplikasi."
+      "text": "Bertanya sebelum mengubah apa pun, di sini, di komputernya, atau di aplikasi.",
+      "when": "Selalu"
     },
     "risky": {
       "title": "Hanya yang berisiko",
-      "text": "Bertanya sebelum menghapus, mengirim, atau membayar."
+      "text": "Bertanya sebelum menghapus, mengirim, atau membayar.",
+      "when": "Hanya jika berisiko"
     },
     "never": {
       "title": "Jangan pernah tanya",
-      "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, pembayaran, dan rutinitas."
+      "text": "Tidak pernah bertanya, termasuk untuk merge, deploy, pembayaran, dan rutinitas.",
+      "when": "Tidak pernah"
     },
     "change": "Ubah kapan bertanya",
     "now": "{{name}} sekarang: {{level}}.",
@@ -4058,7 +4061,10 @@
     "edit": "Ubah",
     "workspaceLead": "Kapan agen bertanya kepada seseorang sebelum bertindak.",
     "workspaceHelp": "Setiap agen mengikuti pilihan ini sampai seseorang mengubah pilihannya di halaman agen.",
-    "ownAgents_other": "{{count}} agen punya pilihan sendiri dan tidak berubah."
+    "ownAgents_other": "{{count}} agen punya pilihan sendiri dan tidak berubah.",
+    "whenAsks": "Tanya sebelum bertindak",
+    "likeWorkspace": "seperti workspace",
+    "whenAsksLine": "Tanya sebelum bertindak: {{level}}"
   },
   "agentTwins": {
     "title": "Di workspace kamu yang lain",
@@ -4432,6 +4438,9 @@
     "group": "Yang dihasilkan",
     "screenshot": "Tangkapan layar",
     "showAll": "Tampilkan semua"
+  },
+  "hiddenInstructions": {
+    "line_other": "{{sites}} berisi instruksi tersembunyi untuk agen AI. Instruksi itu diabaikan."
   },
   "agentActions": {
     "issue": {
@@ -4994,7 +5003,8 @@
     "failed": "Tidak bisa dikirim. Apakah komputer agen menyala?",
     "changed": "Permintaan ini berubah saat kamu menjawab. Tidak ada yang terkirim. Kirim lagi.",
     "empty": "Ketik nilainya.",
-    "tooLarge": "Terlalu besar (maks. 16 KB)."
+    "tooLarge": "Terlalu besar (maks. 16 KB).",
+    "accountShort": "akun {{username}}"
   },
   "agentSecrets": {
     "title": "Rahasia",
@@ -5394,7 +5404,8 @@
       "notSaved": "Terkirim, tapi tidak disimpan ke Vault",
       "codeBox": "Digit {{n}} dari {{total}}",
       "codeShort_other": "Ketik semua {{count}} digitnya.",
-      "codeWhere": "Hanya browser {{agent}} yang mengetiknya, di {{host}}."
+      "codeWhere": "Hanya browser {{agent}} yang mengetiknya, di {{host}}.",
+      "saveFor": "Simpan ke Vault untuk {{agent}}"
     }
   },
   "question": {
@@ -5506,7 +5517,7 @@
     "askManyOther_other": "Aku perlu persetujuan agar {{count}} hal ini bisa lanjut:",
     "all": {
       "approve": "Setujui semua",
-      "refuse": "Jangan sekarang untuk semua",
+      "refuse": "Tolak semua",
       "partial": "Kamu bisa memutuskan {{mine}} dari {{count}}: Setujui semua hanya mencakup itu. Sisanya menunggu {{who}}.",
       "partialAdmin": "admin",
       "waitingCount_other": "{{count}} menunggu"
@@ -5541,6 +5552,7 @@
       "to": "Kepada",
       "cc": "Cc",
       "bcc": "Bcc",
+      "attachments": "Lampiran",
       "subject": "Subjek",
       "noSubject": "(tanpa subjek)",
       "toSender": "Ke pengirim pesan",
@@ -5602,7 +5614,6 @@
     "refusedByYou": "Ditolak olehmu · {{when}}",
     "expiresIn": "Kedaluwarsa dalam {{time}}",
     "expired": "Kedaluwarsa",
-    "expiresDetail": "kedaluwarsa dalam {{time}}",
     "ahead": {
       "line": "Menyetujui tindakan di masa depan: tindakan ini berjalan sendiri {{when}}, tanpa bertanya lagi",
       "scheduled": "Dijadwalkan untuk {{when}}",
@@ -5638,12 +5649,53 @@
         "other": "Setujui {{target}}"
       },
       "github": {
-        "merge_pull_request": "Merge PR #{{number}} di {{repo}}",
+        "merge_pull_request": "Lakukan merge PR #{{number}}",
         "pull_request_review_write": "Tinjau PR #{{number}} di {{repo}}",
         "actions_run_trigger": "Jalankan {{method}} di {{repo}}",
-        "delete_repository": "Hapus repositori {{repo}}"
+        "delete_repository": "Hapus repositori {{repo}}",
+        "pull": {
+          "body": "Perbarui deskripsi PR #{{number}}",
+          "title": "Ganti nama PR #{{number}}",
+          "close": "Tutup PR #{{number}}",
+          "reopen": "Buka lagi PR #{{number}}",
+          "other": "Ubah PR #{{number}}"
+        },
+        "issue": {
+          "body": "Perbarui deskripsi issue #{{number}}",
+          "title": "Ganti nama issue #{{number}}",
+          "close": "Tutup issue #{{number}}",
+          "reopen": "Buka lagi issue #{{number}}",
+          "other": "Ubah issue #{{number}}"
+        },
+        "comment": "Komentari issue #{{number}}",
+        "createIssue": "Buat issue “{{title}}”",
+        "createPull": "Buka PR “{{title}}”"
       }
-    }
+    },
+    "change": {
+      "description": "Deskripsi baru",
+      "comment": "Komentar",
+      "message": "Pesan",
+      "text": "Teks"
+    },
+    "warning": {
+      "production": "Masuk ke produksi",
+      "leaves": "Keluar dari perusahaan · tidak bisa dibatalkan",
+      "leavesPersonal": "Ke orang lain · tidak bisa dibatalkan",
+      "noUndo": "Tidak bisa dibatalkan",
+      "revert": "Bisa dibatalkan dengan revert",
+      "unsent": "Tetap di draf: tidak ada yang dikirim"
+    },
+    "seeAll": "Lihat semua",
+    "seeRequest": "Lihat seluruh permintaan",
+    "seeWholeText": "Lihat seluruh teks",
+    "requestDetails": "Detail permintaan",
+    "validUntil": "Berlaku sampai {{when}}",
+    "asksYou": "<b>{{name}}</b> meminta persetujuanmu",
+    "asksAny": "<b>{{name}}</b> meminta persetujuan",
+    "openIn": "Buka di {{service}}",
+    "from": "dari {{mailbox}}",
+    "nextTime": "Lain kali"
   },
   "home": {
     "apps": {
@@ -5925,7 +5977,8 @@
       "usageLimitReached": "<b>{{name}}</b> mencapai batas {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> mencapai batas {{amount}} dan meminta tambahan",
       "usageLimitRaised": "<b>{{name}}</b> menaikkan batasmu bulan ini",
-      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu"
+      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu",
+      "approvalDoing": "<b>{{name}}</b> ingin {{doing}}"
     },
     "usageLimit": {
       "runs_other": "{{count}} permintaan bulan ini",
@@ -6051,7 +6104,6 @@
       "channel": "Grup"
     },
     "summary_other": "{{count}} permintaan menunggumu",
-    "urgent": "yang paling mendesak kedaluwarsa dalam {{time}}",
     "nothing": "Tidak ada yang menunggumu saat ini.",
     "search": "Cari permintaan",
     "filters": "Filter",
@@ -6073,8 +6125,6 @@
       "draft": "ingin menyimpan draf email",
       "other": "meminta persetujuan"
     },
-    "left": "{{time}} untuk memutuskan",
-    "leftUrgent": "kedaluwarsa dalam {{time}}",
     "trait": {
       "production": "Produksi",
       "irreversible": "Tidak bisa diurungkan",
@@ -6197,7 +6247,7 @@
         "readsOnly": "Hanya membaca"
       },
       "undo": "Batalkan",
-      "deadline": "Sisa waktu",
+      "deadline": "Berlaku sampai",
       "decides": "Siapa yang memutuskan",
       "state": "Status",
       "why": "Mengapa {{name}} meminta",
@@ -11161,6 +11211,7 @@
       "openShort": "Buka",
       "reply": "Balas",
       "replies_other": "{{count}} balasan",
+      "replying_other": "{{names}} sedang membalas di utas",
       "taskReplies_other": "Tugas #{{number}} · {{count}} balasan",
       "closed_other": "Utas ditutup · {{title}} · {{count}} pesan",
       "archived_other": "{{count}} utas yang diarsipkan tidak ditampilkan di sini",
@@ -11738,7 +11789,30 @@
     "agentTitle": "Skill",
     "agentSubtitle": "Yang bisa dibuka {{name}} saat dibutuhkan.",
     "agentEmpty": "{{name}} belum punya skill.",
-    "manage": "Kelola skill"
+    "manage": "Kelola skill",
+    "fromRun": {
+      "action": "Simpan sebagai skill",
+      "title": "Simpan sebagai skill",
+      "subtitle": "Ubah langkah ini menjadi skill yang bisa dipakai ulang oleh agenmu.",
+      "name": "Nama skill",
+      "description": "Kapan digunakan",
+      "steps_other": "{{count}} langkah",
+      "variables": "Variabel (opsional)",
+      "addVariable": "Tambah variabel",
+      "varNamePlaceholder": "Nama (mis. klien)",
+      "varExamplePlaceholder": "Contoh atau nilai bawaan",
+      "removeVariable": "Hapus variabel",
+      "personalOnly": "Simpan hanya untuk saya",
+      "personalNote": "Disimpan ke skill pribadimu.",
+      "updating": "Sudah disimpan sebagai {{name}}. Menyimpan akan memperbaruinya.",
+      "save": "Simpan skill",
+      "saving": "Menyimpan…",
+      "saved": "Skill {{name}} disimpan.",
+      "open": "Buka",
+      "undo": "Urungkan",
+      "undone": "Skill dihapus.",
+      "empty": "Balasan ini tidak memiliki langkah yang bisa dipakai ulang untuk disimpan."
+    }
   },
   "edit": {
     "unsaved": "Perubahan belum disimpan",
@@ -15995,7 +16069,10 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "apps_list": "Lihat aplikasi yang terbuka",
+      "apps_read": "Baca aplikasi",
+      "apps_act": "Gunakan aplikasi"
     }
   },
   "toolReview": {
@@ -17278,7 +17355,11 @@
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
       "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
       "fileTooLarge": "{{name}} terlalu besar untuk .zip sebuah skill.",
-      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya."
+      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya.",
+      "nameTaken": "Skill bernama {{name}} sudah ada. Pilih nama lain.",
+      "runNoSteps": "Balasan ini tidak memiliki langkah yang bisa disimpan sebagai skill.",
+      "duplicateInput": "Dua variabel memakai nama yang sama ({{name}}).",
+      "stepRequired": "Langkah lain yang dipilih bergantung pada langkah ini."
     },
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
@@ -17590,6 +17671,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Menunggu {{permission}} di {{computer}}",
+      "next": "Izinkan di aplikasi DougBot di komputer itu.",
+      "askedBy": "Diminta {{agent}} untuk menjalankan {{trigger}}",
+      "asked": "Diperlukan untuk menjalankan {{trigger}}",
+      "names": {
+        "app_management": "Manajemen App",
+        "screen": "Perekaman Layar",
+        "accessibility": "Aksesibilitas",
+        "disk": "Akses Disk Penuh",
+        "network": "Jaringan Lokal",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "automation": "Otomatisasi"
+      }
+    },
     "leadCloud": "Tempat agenmu bekerja: komputer ruang kerja dan perangkat yang dihubungkan orang-orang.",
     "lead": "Tempat agenmu bekerja: komputer dan ponsel yang dihubungkan orang-orang.",
     "connect": "Hubungkan perangkat",
@@ -19608,7 +19705,8 @@
       "talk": "Bicara dengan {{name}}",
       "missing": "Percakapan ini sudah tidak ada di sini.",
       "helping": "membantu {{name}}",
-      "see": "Lihat percakapan"
+      "see": "Lihat percakapan",
+      "relay": "Jawaban {{name}}: {{excerpt}}. Lihat percakapan"
     },
     "unshown": "Pesan ini tidak bisa ditampilkan",
     "unshownPart": "Sebagian pesan ini tidak bisa ditampilkan",
@@ -20188,6 +20286,10 @@
       "label": "Buka item",
       "description": "Membuka memori atau pesan secara lengkap."
     },
+    "product_help": {
+      "label": "Baca halaman bantuan",
+      "description": "Mencari cara kerja DougBot di halaman bantuannya, untuk menjawab pertanyaan tentang aplikasi."
+    },
     "remember": {
       "label": "Ingat",
       "description": "Menyimpan yang dipelajarinya: koreksi, preferensi, atau fakta."
@@ -20691,7 +20793,6 @@
     },
     "card": {
       "group": "Permintaan bantuan {{name}} di browser",
-      "left": "{{time}} lagi",
       "where": "Di browser {{name}}",
       "open": "Buka",
       "openHint": "Membuka halaman {{name}} secara langsung. Siapa pun yang membukanya lebih dulu mengerjakan yang diminta lalu menekan Selesai.",
@@ -21478,8 +21579,8 @@
       "offline": "Offline sejak {{time}}"
     },
     "ask": {
-      "banner": "{{name}} butuh kamu: “{{ask}}” · {{time}}",
-      "bannerOther": "{{name}} bertanya ke {{person}}: “{{ask}}” · {{time}}"
+      "banner": "{{name}} butuh kamu: “{{ask}}”",
+      "bannerOther": "{{name}} bertanya ke {{person}}: “{{ask}}”"
     },
     "state": {
       "opening": "Membuka komputer {{name}}…",
@@ -23188,7 +23289,17 @@
       "deleted": "Postingan dihapus.",
       "deleteTitle": "Hapus postingan ini?",
       "deleteOf": "Hapus postingan {{title}}",
-      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive."
+      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive.",
+      "archive": "Keluarkan dari portal",
+      "archiveOf": "Keluarkan dari portal: {{title}}",
+      "archiveTitle": "Keluarkan postingan ini dari portal?",
+      "archiveText": "“{{title}}” keluar dari halaman klien dan papan, dan klien tidak lagi diberi tahu tentangnya. Tidak ada yang dihapus dan kamu bisa mengurungkannya di bawah “Dikeluarkan dari portal” di bawah papan.",
+      "archived": "Postingan dikeluarkan dari portal. Urungkan di “Dikeluarkan dari portal”.",
+      "archivedList": "Dikeluarkan dari portal ({{count}})",
+      "restore": "Urungkan",
+      "restoreOf": "Kembalikan ke portal: {{title}}",
+      "restored": "Postingan kembali ke portal.",
+      "archivedWhen": "dikeluarkan"
     },
     "schedule": {
       "action": "Jadwalkan postingan",

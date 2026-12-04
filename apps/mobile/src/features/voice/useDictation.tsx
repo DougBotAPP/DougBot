@@ -1,4 +1,4 @@
-import { keys, newClientId, useApi } from "@dougbot/client";
+import { type ArtifactRef, keys, newClientId, useApi } from "@dougbot/client";
 import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from "@dougbot/client/lib/voice";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,7 +12,7 @@ import {
 import { File } from "expo-file-system";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -54,7 +54,16 @@ const GROW = 0.25;
 /** The bars a voice message keeps of its loudness (`meta.voice.peaks`). */
 const PEAKS = 64;
 
-export type DictationPhase = "idle" | "message";
+export type DictationPhase = "idle" | "message" | "sending" | "ready";
+export type PreparedVoiceSend = { artifacts: ArtifactRef[]; replyTo: string | null } | null;
+
+interface ReadyTake {
+  uri: string;
+  durationMs: number;
+  peaks: number[];
+  clientId: string;
+  language: string | null;
+}
 
 /** What a hold on the microphone means where the finger is now. */
 export function holdAt(dx: number, dy: number): "hold" | "cancel" | "lock" {
@@ -111,8 +120,24 @@ export function useDictation(input: {
    * live-voice button had, so the green button records a voice message (live voice is the handset in the bar).
    */
   green?: boolean;
+  /** Uploads pending files and consumes any active quote right before queueing the voice message. */
+  prepareSend?: () => Promise<PreparedVoiceSend>;
+  /** Whether files are currently waiting to go with the next message (shows a spinner while uploading). */
+  hasAttachments?: boolean;
+  /** Called once the recording is queued (e.g. scroll conversation to end). */
+  onSent?: () => void;
 }): { mic: React.ReactNode; overlay: React.ReactNode | null; active: boolean } | null {
-  const { orgId, channelId, enabled, threadId = null, authorId = null, green: atRestGreen = false } = input;
+  const {
+    orgId,
+    channelId,
+    enabled,
+    threadId = null,
+    authorId = null,
+    green: atRestGreen = false,
+    prepareSend,
+    hasAttachments = false,
+    onSent,
+  } = input;
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const qc = useQueryClient();
@@ -125,6 +150,9 @@ export function useDictation(input: {
   const [seconds, setSeconds] = useState(0);
   const phaseRef = useRef<DictationPhase>("idle");
   const micRef = useRef<MicPhase>("idle");
+  /** A finished recording kept while pending files upload, or when an upload fails so it can be retried or deleted. */
+  const savedTake = useRef<ReadyTake | null>(null);
+  const mounted = useRef(true);
   /** Every reading of the take, for the voice message's bars. */
   const all = useRef<number[]>([]);
   /** The live wave's readings, read by each bar on the UI thread. */
@@ -141,8 +169,8 @@ export function useDictation(input: {
   const starting = useRef(false);
   const early = useRef<MicEvent[]>([]);
   const say = (key: string) => toast({ title: t(key), icon: "mic" });
-  const latest = useRef({ allowed, say, t, language: i18n.language });
-  latest.current = { allowed, say, t, language: i18n.language };
+  const latest = useRef({ allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent });
+  latest.current = { allowed, say, t, language: i18n.language, prepareSend, hasAttachments, onSent };
 
   const setPhase = useCallback((next: DictationPhase) => {
     phaseRef.current = next;
@@ -158,6 +186,7 @@ export function useDictation(input: {
   }, []);
   const reset = useCallback(() => {
     stopTimer();
+    savedTake.current = null;
     all.current = [];
     levels.value = [];
     ms.current = 0;
@@ -182,11 +211,72 @@ export function useDictation(input: {
       early.current.push("cancel");
       return;
     }
+    if (phaseRef.current === "ready") {
+      haptics.light();
+      removeFile(savedTake.current?.uri ?? null);
+      savedTake.current = null;
+      reset();
+      return;
+    }
     if (phaseRef.current !== "message") return;
     haptics.light();
     removeFile(await stopRecorder());
     reset();
   }, [reset, stopRecorder]);
+
+  /** Prepares attachments/quote and queues the recording; keeps the take in `ready` if preparation fails. */
+  const deliverTake = useCallback(
+    async (take: ReadyTake) => {
+      if (phaseRef.current === "sending") return;
+      savedTake.current = take;
+      if (latest.current.hasAttachments) setPhase("sending");
+      const prepared = latest.current.prepareSend
+        ? await latest.current.prepareSend().catch((error: unknown) => {
+            showCaught("voice.prepare", error);
+            return null;
+          })
+        : { artifacts: [], replyTo: null };
+      if (!prepared) {
+        if (!mounted.current) {
+          removeFile(take.uri);
+          savedTake.current = null;
+          return;
+        }
+        savedTake.current = take;
+        setMic("locked");
+        setPhase("ready");
+        return;
+      }
+      savedTake.current = null;
+      haptics.light();
+      try {
+        queueVoice(
+          qc,
+          take.uri,
+          {
+            clientId: take.clientId,
+            orgId,
+            channelId,
+            threadId,
+            replyTo: prepared.replyTo,
+            authorId: authorId ?? "",
+            durationMs: take.durationMs,
+            peaks: take.peaks,
+            language: take.language,
+            ...(prepared.artifacts.length > 0 ? { artifacts: prepared.artifacts } : {}),
+          },
+          (reason) =>
+            toast({ title: latest.current.t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" }),
+        );
+        latest.current.onSent?.();
+      } catch (error) {
+        removeFile(take.uri);
+        showCaught("voice.queue", error);
+      }
+      if (mounted.current) reset();
+    },
+    [authorId, channelId, orgId, qc, reset, setMic, setPhase, threadId, toast],
+  );
 
   /** The voice message goes: kept on the phone and queued until the server takes it. */
   const sendMessage = useCallback(async () => {
@@ -198,30 +288,16 @@ export function useDictation(input: {
       latest.current.say("voice.tooShort");
       return;
     }
-    haptics.light();
     const clientId = newClientId();
-    try {
-      queueVoice(
-        qc,
-        uri,
-        {
-          clientId,
-          orgId,
-          channelId,
-          threadId,
-          replyTo: null,
-          authorId: authorId ?? "",
-          durationMs: Math.round(length),
-          peaks: barsOf(all.current, clientId, PEAKS),
-          language: latest.current.language?.slice(0, 2) ?? null,
-        },
-        (reason) => toast({ title: latest.current.t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" }),
-      );
-    } catch (error) {
-      showCaught("voice.queue", error);
-    }
-    reset();
-  }, [authorId, channelId, orgId, qc, reset, stopRecorder, threadId, toast]);
+    const take: ReadyTake = {
+      uri,
+      durationMs: Math.round(length),
+      peaks: barsOf(all.current, clientId, PEAKS),
+      clientId,
+      language: latest.current.language?.slice(0, 2) ?? null,
+    };
+    await deliverTake(take);
+  }, [deliverTake, reset, stopRecorder]);
 
   /** A hold's step: the next phase, and what it ends in. */
   const onMic = useCallback(
@@ -229,6 +305,13 @@ export function useDictation(input: {
       if (starting.current) {
         // Before the recorder started: kept, and played back once it records (`startMessage`).
         early.current.push(event);
+        return;
+      }
+      if (phaseRef.current === "ready") {
+        if (event === "drop") {
+          haptics.firm();
+          void cancel();
+        }
         return;
       }
       if (phaseRef.current !== "message") return;
@@ -350,12 +433,16 @@ export function useDictation(input: {
   // Leaving the conversation: a recording nobody finished is kept nowhere.
   useEffect(
     () => () => {
+      mounted.current = false;
       stopTimer();
       if (phaseRef.current === "message") {
         void recorder
           .stop()
           .then(() => removeFile(recorder.uri ?? null))
           .catch(() => undefined);
+      } else if (phaseRef.current === "ready" && savedTake.current) {
+        removeFile(savedTake.current.uri);
+        savedTake.current = null;
       }
     },
     [recorder, stopTimer],
@@ -365,6 +452,11 @@ export function useDictation(input: {
   const decided = useSharedValue(0);
   // Whatever a press throws stops the recording, never the app (`caught`).
   const tapNow = caught("dictation.press", () => {
+    if (phaseRef.current === "sending") return;
+    if (phaseRef.current === "ready" && savedTake.current) {
+      void deliverTake(savedTake.current);
+      return;
+    }
     // A tap on a take whose finger is gone sends it, held or locked: a take is never left with no way to end it.
     if (phaseRef.current === "message" && micRef.current !== "idle")
       onMic(micRef.current === "locked" ? "send" : "release");
@@ -373,12 +465,14 @@ export function useDictation(input: {
   const holdStart = () => void startMessage("hold");
   const holdEvent = (event: MicEvent) => onMic(event);
   const tap = useTapGesture({
+    enabled: phase !== "sending",
     onDeactivate: (e) => {
       "worklet";
       if (!e.canceled) scheduleOnRN(tapNow);
     },
   });
   const hold = usePanGesture({
+    enabled: phase === "idle" || phase === "message",
     activateAfterLongPress: HOLD_MS,
     maxPointers: 1,
     onActivate: () => {
@@ -417,6 +511,9 @@ export function useDictation(input: {
   if (!enabled) return null;
 
   const message = phase === "message";
+  const sending = phase === "sending";
+  const ready = phase === "ready";
+  const active = phase !== "idle";
   const held = message && mic === "hold";
   const locked = message && mic === "locked";
   const green = glassLook(scheme, "green");
@@ -425,13 +522,14 @@ export function useDictation(input: {
     <MicKey
       gesture={gesture}
       grown={held}
+      loading={sending}
       reduced={reduced}
       dx={dx}
       dy={dy}
-      label={locked ? t("mobile.voice.sendTake") : `${t("voice.record")}. ${t("mobile.voice.holdToRecord")}`}
-      fill={held || locked || atRestGreen ? green : null}
-      ink={held || locked || atRestGreen ? green.ink : c.muted}
-      icon={locked ? "send" : "mic"}
+      label={locked || ready ? t("mobile.voice.sendTake") : `${t("voice.record")}. ${t("mobile.voice.holdToRecord")}`}
+      fill={held || locked || ready || sending || atRestGreen ? green : null}
+      ink={held || locked || ready || sending || atRestGreen ? green.ink : c.ink2}
+      icon={locked || ready ? "send" : "mic"}
       lock={held ? <LockPill dy={dy} /> : null}
     />
   );
@@ -441,13 +539,13 @@ export function useDictation(input: {
       {voiceClock(seconds * 1000)}
     </Text>
   );
-  const overlay = message ? (
+  const overlay = active ? (
     <View
       style={styles.overlay}
       accessibilityLiveRegion="polite"
       accessibilityLabel={t("mobile.voice.recordingMessage")}
     >
-      {locked ? (
+      {locked || ready ? (
         <GlassRound
           label={t("mobile.voice.deleteTake")}
           onPress={() => onMic("drop")}
@@ -457,7 +555,7 @@ export function useDictation(input: {
         />
       ) : null}
       <View style={styles.lead}>
-        <RecordingDot />
+        {message ? <RecordingDot /> : null}
         {clock}
       </View>
       <View style={styles.wave}>
@@ -474,7 +572,7 @@ export function useDictation(input: {
     </View>
   ) : null;
 
-  return { mic: micNode, overlay, active: phase !== "idle" };
+  return { mic: micNode, overlay, active };
 }
 
 /** A round button of clear glass on the field (the trash of a locked message). */
@@ -516,6 +614,7 @@ export function GlassRound({
 function MicKey({
   gesture,
   grown,
+  loading = false,
   reduced,
   dx,
   dy,
@@ -527,6 +626,7 @@ function MicKey({
 }: {
   gesture: ReturnType<typeof useExclusiveGestures>;
   grown: boolean;
+  loading?: boolean;
   reduced: boolean;
   dx: SharedValue<number>;
   dy: SharedValue<number>;
@@ -560,7 +660,7 @@ function MicKey({
         >
           {fill ? <GlassFill look={fill} /> : null}
           <View style={styles.center}>
-            <Icon name={icon} size={20} color={ink} />
+            {loading ? <ActivityIndicator size="small" color={ink} /> : <Icon name={icon} size={20} color={ink} />}
           </View>
         </Animated.View>
       </GestureDetector>

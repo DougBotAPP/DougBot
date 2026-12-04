@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, Icon, type IconName, Sky, Text, weights } from "@/ui";
-import { AskButtons, ExpiryLine } from "../chat/asks";
+import { AskButtons } from "../chat/asks";
 import { AgentFace } from "./Face";
 import { useColors, useDirectory } from "./hooks";
 import { agentLook } from "./logic";
@@ -16,13 +16,11 @@ export interface WaitingCardProps {
   leading?: ReactNode;
   /** Who asks ("Ada", "TikTok"); the kind goes under it. */
   name?: string;
-  kind: { icon: IconName; label: string };
+  kind?: { icon: IconName; label: string };
   title?: string;
   /** Under the title: why it was asked in muted, then what it goes through (`WaitingSource`), what it costs. */
   children?: ReactNode;
-  /** Its deadline: the amber fuse and the time left, on the foot's line at its right (`ExpiryLine`). */
-  expires?: { createdAt?: string | null; expiresAt: string } | null;
-  /** At the name's line's right: when it was asked ("19:58"). */
+  /** At the name's line's right: when it was asked ("19:58"). Nothing counts down on a request (ADR 0273). */
   where?: string;
   /** Where it was asked ("em #marketing"), after the kind's tag on its line. */
   place?: string;
@@ -33,7 +31,7 @@ export interface WaitingCardProps {
   action?: { label: string; onPress: () => void; variant?: "primary" | "secondary" } | null;
   /** The decision taken on the card itself (the chat's `AskButtons`), in place of `action`. */
   decision?: ReactNode;
-  /** A quiet way out under the decision, at the foot line's left ("Mudar quando perguntar"); the deadline at its right. */
+  /** A quiet way out under the decision, at the foot line's left ("Mudar quando perguntar"). */
   footNote?: ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -46,8 +44,8 @@ export interface WaitingCardProps {
  * holds several), the asking agent's sky faint across its top (gray when no agent asks). Its head is the face, the name
  * (semibold) with when at its right, and under it the kind as an amber tag (amber is the one color of "waits on you")
  * with where it was asked; then the request in words (17 semibold, the card's one bold line), why in muted, what it
- * goes through on one quiet line; the decision (or its one action) wide under it, and a foot line with a quiet way out
- * at the left and the fuse to the deadline at the right.
+ * goes through on one quiet line; the decision (or its one action) wide under it, and an optional quiet way out under
+ * that. Nothing counts down on a request (ADR 0273).
  */
 export function WaitingCard({
   agentId,
@@ -56,7 +54,6 @@ export function WaitingCard({
   kind,
   title,
   children,
-  expires,
   where,
   place,
   action,
@@ -119,19 +116,23 @@ export function WaitingCard({
                   </Text>
                 ) : null}
               </View>
-              <View style={styles.kindLine}>
-                <View style={[styles.tag, { backgroundColor: c.attentionSoft }]}>
-                  <Icon name={kind.icon} size={12} color={c.amberInk} />
-                  <Text variant="caption" numberOfLines={1} style={[styles.tagText, { color: c.amberInk }]}>
-                    {kind.label}
-                  </Text>
+              {kind || place ? (
+                <View style={styles.kindLine}>
+                  {kind ? (
+                    <View style={[styles.tag, { backgroundColor: c.attentionSoft }]}>
+                      <Icon name={kind.icon} size={12} color={c.amberInk} />
+                      <Text variant="caption" numberOfLines={1} style={[styles.tagText, { color: c.amberInk }]}>
+                        {kind.label}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {place ? (
+                    <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.place}>
+                      {place}
+                    </Text>
+                  ) : null}
                 </View>
-                {place ? (
-                  <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.place}>
-                    {place}
-                  </Text>
-                ) : null}
-              </View>
+              ) : null}
             </View>
           </View>
           {title ? (
@@ -142,14 +143,9 @@ export function WaitingCard({
           {children}
         </Pressable>
         {foot ? <View style={styles.ft}>{foot}</View> : null}
-        {footNote || expires ? (
+        {footNote ? (
           <View style={[styles.footLine, foot ? null : styles.footLineAlone]}>
             <View style={styles.footNote}>{footNote}</View>
-            {expires ? (
-              <View style={styles.expiry}>
-                <ExpiryLine createdAt={expires.createdAt} expiresAt={expires.expiresAt} />
-              </View>
-            ) : null}
           </View>
         ) : null}
         {footer ? <View style={[styles.footer, { borderTopColor: c.line2 }]}>{footer}</View> : null}
@@ -228,7 +224,6 @@ const styles = StyleSheet.create({
     minHeight: 32,
   },
   footLineAlone: { paddingTop: 12 },
-  expiry: { marginLeft: "auto" },
   footNote: { flexShrink: 0, maxWidth: "100%" },
   when: { fontVariant: ["tabular-nums"] },
   where: { flexShrink: 0, maxWidth: "45%" },

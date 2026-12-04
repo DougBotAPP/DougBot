@@ -18,10 +18,22 @@ import {
   type OpcoesDoAvatar,
 } from "../brand/dougbot-avatares.js";
 import { cx } from "../cx";
+import { onSight, type Sight, sight } from "../sight";
 import { BotFace } from "./BotFace";
 import { type BotTier, joinBotBudget } from "./bot-budget";
 
 export { FIGURA_DA_FORMA, opcoesDoBot };
+
+/**
+ * Returns whether a mounted `BotVivo` should pause its loop for the current `sight` state (ADR 0228): while
+ * `present` it keeps running, when `idle` only `pensando`/`trabalhando` bots keep moving, and when `away` or `hidden`
+ * every bot pauses without unmounting its WebGL/Canvas instance.
+ */
+export function botVivoPaused(estado: EstadoDoKit, currentSight: Sight): boolean {
+  if (currentSight === "present") return false;
+  if (currentSight === "idle") return estado !== "pensando" && estado !== "trabalhando";
+  return true;
+}
 
 export interface BotVivoProps {
   /** Who it is: `botDoAgente(...)` from brand/dougbot-time.ts, the same value BotFace takes. */
@@ -85,14 +97,17 @@ export function BotVivo({
   }, [prioridade]);
   const now: BotTier = counted ? tier : parado ? "parado" : "vidro";
   const still = now === "parado";
+  const [currentSight, setCurrentSight] = useState<Sight>(sight);
+  useEffect(() => onSight(setCurrentSight), []);
+  const sightPaused = botVivoPaused(estado, currentSight);
   // Who it is is said by the face around it (`Avatar`'s label), once: the drawing itself is decoration.
   const opcoes: OpcoesDoAvatar = {
     ...opcoesDoBot(bot, classico),
     estado,
     material: now === "chapado" ? "chapado" : material,
-    seguir: seguir ?? now === "vidro",
+    seguir: !sightPaused && (seguir ?? now === "vidro"),
     fundo,
-    parado: still,
+    parado: still || sightPaused,
     rotulo: "",
   };
   const atuais = useRef(opcoes);

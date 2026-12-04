@@ -2,7 +2,6 @@ import type { Agent } from "@dougbot/client";
 import {
   browserOnlyWhy,
   controlledBy,
-  handoffTimeLeft,
   isWaitingHandoff,
   useBrowserHandoffMutations,
   useMachineOutages,
@@ -421,13 +420,11 @@ function ComputerStage({
                   ? t("agentComputer.ask.banner", {
                       ...g,
                       ask: waiting.instructions,
-                      time: handoffTimeLeft(t, waiting, now) ?? "",
                     })
                   : t("agentComputer.ask.bannerOther", {
                       ...g,
                       person: person(waiting.requestedForUserId),
                       ask: waiting.instructions,
-                      time: handoffTimeLeft(t, waiting, now) ?? "",
                     })
               }
               action={

@@ -8,7 +8,13 @@ import {
 } from "@dougbot/client";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
 import { approvalOriginShort, approvalOriginWords } from "@dougbot/client/lib/approval-origin";
-import { approvalEffects } from "@dougbot/client/lib/approval-review";
+import {
+  type ApprovalChangeKind,
+  type ApprovalWarning,
+  approvalPlace,
+  approvalWarning,
+  whereOnCard,
+} from "@dougbot/client/lib/approval-review";
 import {
   alwaysRoutineName,
   approvalDoing,
@@ -26,16 +32,18 @@ import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, Fuse, haptics, Text, useReducedMotion, useToast } from "@/ui";
+import { Button, Chip, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
 import { router } from "@/ui/navigation";
 import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
+import { MessageText } from "../chat/MessageText";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
+import { hasOwnMark } from "../connectors/logic";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
-import { fuseRemaining, genderOf, minutesLeft } from "../shared/logic";
+import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import {
   actsOnTitle,
@@ -52,8 +60,9 @@ import {
 
 /**
  * The exact request, in reading order: the action in words, the action itself (an email as it will be,
- * else the details table: Por onde, then the values it runs with), what the agent said, what it affects
- * as chips, and the amber fuse until it expires. The chat's question and the sheet draw the same pieces.
+ * else the details table: Por onde, then the values it runs with), what the agent said, what it affects,
+ * and its one warning. Nothing counts down on an approval (ADR 0273). The chat's card and the request's
+ * screen draw the same pieces.
  */
 
 const TRAIT_ICON = {
@@ -114,28 +123,43 @@ export function approveLabel(t: TFunction, a: Pick<Approval, "tool" | "scope">):
 
 /**
  * The app a request goes through: the connector (a server connected by address goes by its preset's mark and its
- * own name), a mailbox for an email, our own tools otherwise. Its name heads the request's source line.
+ * own name), a mailbox for an email, our own tools otherwise. Its name heads the request's source line. `logo`: a
+ * connector with a mark of its own (`hasOwnMark`), which a line of words may carry in place of its name.
  */
 export function useApprovalSource(a: Approval) {
+  return useApprovalSources([a])(a);
+}
+
+/**
+ * Each request's app as `useApprovalSource` says it, for a list read at once (a digest's rows): the servers connected
+ * by address are asked for only when one of the requests goes through one.
+ */
+export function useApprovalSources(list: readonly Pick<Approval, "connector">[]) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const catalog = useCatalog();
-  const customId = a.connector?.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
-  const servers = useCustomServers(orgId, customId !== null);
-  if (a.email) return { kind: "mail" as const, name: a.email.mailbox, def: null, image: undefined };
-  if (!a.connector)
-    return { kind: "builtin" as const, name: t("approvals.panel.builtIn"), def: null, image: undefined };
-  const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
-  const custom = server ? fromServer(server, catalog.data?.connectors ?? []) : null;
-  const def = custom ? custom.def : (catalog.data?.connectors.find((d) => d.id === a.connector) ?? null);
-  const name = custom
-    ? itemName(t, custom)
-    : customId
-      ? t("approvals.panel.orgConnector")
-      : def
-        ? connectorName(t, def)
-        : a.connector;
-  return { kind: "connector" as const, name, def, image: custom?.image };
+  const servers = useCustomServers(
+    orgId,
+    list.some((a) => a.connector?.startsWith("custom:")),
+  );
+  const defs = catalog.data?.connectors ?? [];
+  return (a: Approval) => {
+    if (a.email) return { kind: "mail" as const, name: a.email.mailbox, def: null, image: undefined, logo: false };
+    if (!a.connector)
+      return { kind: "builtin" as const, name: t("approvals.panel.builtIn"), def: null, image: undefined, logo: false };
+    const customId = a.connector.startsWith("custom:") ? a.connector.slice("custom:".length) : null;
+    const server = customId ? servers.data?.find((s) => s.id === customId) : undefined;
+    const custom = server ? fromServer(server, defs) : null;
+    const def = custom ? custom.def : (defs.find((d) => d.id === a.connector) ?? null);
+    const name = custom
+      ? itemName(t, custom)
+      : customId
+        ? t("approvals.panel.orgConnector")
+        : def
+          ? connectorName(t, def)
+          : a.connector;
+    return { kind: "connector" as const, name, def, image: custom?.image, logo: hasOwnMark(def, custom?.image) };
+  };
 }
 
 /**
@@ -275,6 +299,74 @@ export function ApprovalMark({
 }
 
 /**
+ * Where a request acts and through what (ADR 0273). On its card (`card`), under `title`: only a connector's, only what
+ * the title doesn't already say, the service once (its mark when it has one, else its name: `whereOnCard`); the card
+ * of one request and each request on a card of several read it here, never from the values it runs with. On its screen
+ * (`target`), beside the service's mark: the place alone, else the service's name; an email, the mailbox it goes from.
+ */
+export function useApprovalWhere(a: Approval, title = ""): { card: string | null; marked: boolean; target: string } {
+  const { t } = useTranslation();
+  const source = useApprovalSource(a);
+  if (a.email) {
+    const from = t("mobile.approval.fromMailbox", { from: a.email.from || a.email.mailbox });
+    return { card: null, marked: false, target: from };
+  }
+  const place = approvalPlace(a);
+  return { ...whereOnCard(place, title, source), target: place ?? source.name };
+}
+
+/** Each warning's mark: a revert's undo, what leaves the arrow out, the rest a flag. */
+const WARNING_ICON: Record<ApprovalWarning, IconName> = {
+  production: "flag",
+  leaves: "out",
+  noUndo: "flag",
+  revert: "undo",
+  unsent: "archive",
+};
+
+/**
+ * A request's one warning (`approvalWarning`, ADR 0273): its mark and its words — red (`danger`) only when it goes to
+ * real production, amber (`warn`) for what leaves or can't be undone, quiet otherwise; nothing when it has none. What
+ * leaves a personal workspace (ADR 0159) goes to someone else, not out of a company. `large`: on the request's screen,
+ * a step up from the card's.
+ */
+export function ApprovalWarningLine({ approval: a, large = false }: { approval: Approval; large?: boolean }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const personal = isPersonal(useOrg().org);
+  const found = approvalWarning(a);
+  if (!found) return null;
+  const key = found.warning === "leaves" && personal ? "leavesPersonal" : found.warning;
+  const color = found.tone === "danger" ? c.danger : found.tone === "warn" ? c.amberInk : c.muted;
+  const variant = large ? "subhead" : "footnote";
+  return (
+    // Its mark on the words' first line, also when they wrap.
+    <View style={styles.warning}>
+      <LineIcon variant={variant} name={WARNING_ICON[found.warning]} size={large ? 16 : 15} color={color} />
+      <Text variant={variant} style={[styles.grow, { color }]}>
+        {t(`approval.warning.${key}`)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The text a request will write, on its card (`approvalChange`): what it is in a small label ("New description"), then
+ * the text as the app draws a message (headings, lists), at the card's smaller size. The card cuts it with its fade.
+ */
+export function ApprovalChangePreview({ change }: { change: { kind: ApprovalChangeKind; text: string } }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.change}>
+      <Text variant="caption" tone="faint" style={styles.medium}>
+        {t(`approval.change.${change.kind}`)}
+      </Text>
+      <MessageText body={change.text} small selectable={false} />
+    </View>
+  );
+}
+
+/**
  * What an approval will do, drawn on its card (its preview): an email as it goes, its subject in bold, to whom under
  * it, then its text. Only an email: an action's values stay on its line (their names are the tool's own, often
  * English), the whole call under "Ver detalhes". `hasApprovalPreview` says whether there is one.
@@ -356,6 +448,9 @@ export function ApprovalEmailLetter({
     ...(email.to.length > 0 ? [{ label: t("approval.email.to"), value: email.to.join(", ") }] : []),
     ...(email.cc.length > 0 ? [{ label: t("approval.email.cc"), value: email.cc.join(", ") }] : []),
     ...(email.bcc.length > 0 ? [{ label: t("approval.email.bcc"), value: email.bcc.join(", ") }] : []),
+    ...(email.attachments?.length
+      ? [{ label: t("approval.email.attachments"), value: email.attachments.join(", ") }]
+      : []),
   ];
   const answers = email.original
     ? t(
@@ -467,13 +562,6 @@ export function ApprovalTraits({ approval: a }: { approval: Approval }) {
       ))}
     </View>
   );
-}
-
-/** Whether the request can be undone, as a chip after its title ("Não dá para desfazer"); none when it doesn't say. */
-export function ApprovalUndoChip({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const { undo } = approvalEffects(a);
-  return undo ? <Chip icon={TRAIT_ICON[undo]} label={t(`mobile.approval.trait.${undo}`)} /> : null;
 }
 
 /**
@@ -641,23 +729,6 @@ export function ApproveAlwaysInfo({
   );
 }
 
-/** The amber fuse burning to the expiry and "expira em N min" (amber: it waits on a person). */
-export function ApprovalFuse({ approval: a }: { approval: Pick<Approval, "createdAt" | "expiresAt"> }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const now = useNow();
-  return (
-    <View style={styles.fuse}>
-      <View style={styles.grow}>
-        <Fuse color="amber" remaining={fuseRemaining(a.createdAt, a.expiresAt, now)} />
-      </View>
-      <Text variant="footnote" style={[styles.expiry, { color: c.amber }]}>
-        {t("mobile.approval.expiresIn", { count: minutesLeft(a.expiresAt, now) })}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   facts: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
@@ -670,7 +741,6 @@ const styles = StyleSheet.create({
   said: { lineHeight: 20 },
   clip: { overflow: "hidden" },
   why: { gap: 4 },
-  fuse: { flexDirection: "row", alignItems: "center", gap: 10 },
   letter: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, borderBottomLeftRadius: 6, overflow: "hidden" },
   letterHead: { gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   letterBody: { gap: 6, paddingHorizontal: 12, paddingVertical: 10 },
@@ -701,5 +771,7 @@ const styles = StyleSheet.create({
   underline: { textDecorationLine: "underline" },
   pressed: { opacity: 0.6 },
   saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  expiry: { fontWeight: "500", fontVariant: ["tabular-nums"] },
+  // A warning: its mark on the words' first line, the words wrapping beside it.
+  warning: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  change: { gap: 4 },
 });

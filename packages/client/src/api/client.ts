@@ -17,11 +17,13 @@ import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
+import type { UnreadThreads } from "../lib/unread";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
 import type { LiveApi } from "../live/api";
 import type { LiveRefInput } from "../live/types";
+import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
 import type {
@@ -171,6 +173,7 @@ import type {
   ChannelMember,
   ChannelOverride,
   Choices,
+  ClientVitalsReport,
   CliInstall,
   CodeSent,
   CommandApproval,
@@ -306,6 +309,7 @@ import type {
   MemoryReviewSettings,
   Message,
   MessageCard,
+  MessageCards,
   MessagePin,
   Mission,
   MissionBrain,
@@ -360,6 +364,7 @@ import type {
   PhoneSignIn,
   PlanServes,
   Poll,
+  PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
@@ -418,10 +423,12 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   S3Input,
   SandboxSettings,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   ScheduleParse,
   ScopeGrant,
   ScreenKind,
@@ -505,6 +512,7 @@ import type {
   WorkingRun,
   WorkspaceActionCard,
   WorkspaceActionCardView,
+  WorkspaceBoot,
   WorkspaceLimits,
   WorkspaceMode,
   XcodeFixView,
@@ -521,6 +529,80 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
+export interface MeetingParticipantItem {
+  id: string | null;
+  name: string;
+}
+
+export interface MeetingSegmentItem {
+  id: string;
+  seq: number;
+  kind: "speech" | "gap" | "system";
+  speakerName: string;
+  speakerConfidence: "high" | "medium" | "low";
+  text: string;
+  startMs: number;
+  endMs: number;
+  sttProvider: string | null;
+  createdAt: string;
+}
+
+export interface MeetingSessionItem {
+  id: string;
+  orgId: string;
+  channelId: string;
+  threadId: string | null;
+  cardMessageId: string | null;
+  transcriptArtifactId: string | null;
+  platform: "google_meet" | "microsoft_teams";
+  urlLabel: string;
+  title: string;
+  displayName: string;
+  egressMode: "direct" | "fixed_ip";
+  speechMode: "local_only" | "chain";
+  status: string;
+  failureReason: string | null;
+  transparencyPostedAt: string | null;
+  lastTransparencyAt: string | null;
+  participants: MeetingParticipantItem[];
+  durationSeconds: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  recentSegments?: MeetingSegmentItem[];
+}
+
+export interface MeetingSettingsInfo {
+  available: boolean;
+  workersOnline: number;
+  workersBusy: number;
+  speechMode: "local_only" | "chain";
+  defaultSpeechMode: "local_only" | "chain";
+  speechAvailable: boolean;
+  localSpeechFirst: boolean;
+  egressMode: "direct" | "fixed_ip";
+  fixedIpAvailable: boolean;
+  platforms: { google_meet: boolean; microsoft_teams: boolean };
+  displayName: string;
+  useLogoCamera: boolean;
+  canConfigure: boolean;
+}
+
+export interface MeetingSettingsPatch {
+  speechMode?: "local_only" | "chain";
+  egressMode?: "direct" | "fixed_ip";
+  platforms?: { google_meet?: boolean; microsoft_teams?: boolean };
+  displayName?: string;
+  useLogoCamera?: boolean;
+}
+
+export interface MeetingJoinInput {
+  meetingUrl: string;
+  title?: string;
+  channelId?: string;
+  threadId?: string;
+}
+
 export interface ApiClient {
   system: {
     health(): Promise<Health>;
@@ -530,6 +612,8 @@ export interface ApiClient {
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
     telemetry(): Promise<ServerTelemetry | null>;
     setTelemetry(enabled: boolean): Promise<ServerTelemetry>;
+    /** Reports client startup timings and runtime vitals (`POST /api/app/client-vitals`, ADR 0268). */
+    reportVitals?(report: ClientVitalsReport): Promise<void>;
     /** `null` unless I am the installation's owner on a server the app can update (ADR doug-0063). */
     serverUpdate(): Promise<ServerUpdate | null>;
     /** Asks the machine's updater to install the newest image. */
@@ -866,6 +950,8 @@ export interface ApiClient {
     sidebarToolOrder(orgId: string): Promise<SidebarItem[]>;
     /** Saves my order of the tools here (`null`: the default). */
     setSidebarToolOrder(orgId: string, order: SidebarItem[] | null): Promise<SidebarItem[]>;
+    /** Everything a workspace's first screen reads, in one request (`GET …/boot`, ADR 0268). */
+    boot?(orgId: string, parts?: string[]): Promise<WorkspaceBoot>;
     /** How my sidebar shows the agents, and what I pinned, here. */
     sidebarView(orgId: string): Promise<SidebarView>;
     /** Replaces my sidebar view here; answers with what the server kept. */
@@ -1341,7 +1427,13 @@ export interface ApiClient {
     messages(
       orgId: string,
       channelId: string,
-      options?: { threadId?: string; before?: string; limit?: number },
+      options?: {
+        threadId?: string;
+        before?: string;
+        after?: string;
+        limit?: number;
+        onCards?: (cards: MessageCards) => void;
+      },
     ): Promise<Message[]>;
     post(
       orgId: string,
@@ -1740,6 +1832,10 @@ export interface ApiClient {
     /** The workspace's skill settings (older servers: absent). */
     settings?(orgId: string): Promise<SkillSettings>;
     saveSettings?(orgId: string, input: SkillSettings): Promise<SkillSettings>;
+    /** Draft a reusable workflow skill from a completed run's steps (older servers: absent). */
+    draftFromRun?(orgId: string, runId: string): Promise<RunSkillDraft>;
+    /** Save a completed run as a reusable skill (older servers: absent). */
+    saveFromRun?(orgId: string, runId: string, input?: SaveRunSkillInput): Promise<SkillDetail>;
   };
   access: {
     /**
@@ -1943,6 +2039,8 @@ export interface ApiClient {
   kanban: KanbanApi;
   /** Marketplace of bots and skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
   marketplace: MarketplaceApi;
+  /** Installable Mini-Apps (docs/adr/doug-0133-mini-apps.md). */
+  localApps: LocalAppsApi;
   /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
@@ -1974,6 +2072,10 @@ export interface ApiClient {
      * card it was sent from leaves the board with it.
      */
     deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
+    /** Takes a post off the portal without deleting it; `restoreItem` brings it back. */
+    archiveItem?(orgId: string, client: string, itemId: string, reason?: string): Promise<void>;
+    restoreItem?(orgId: string, client: string, itemId: string): Promise<void>;
+    archived?(orgId: string, client: string): Promise<{ items: PortalArchivedItem[] }>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**
@@ -2646,8 +2748,8 @@ export interface ApiClient {
   reads?: {
     mute(orgId: string, channelId: string, muted: boolean): Promise<void>;
     markThreadRead(orgId: string, threadId: string): Promise<void>;
-    /** How many threads I follow have a reply I haven't read (at most 100). */
-    unreadThreads(orgId: string): Promise<number>;
+    /** How many threads I follow have a reply I haven't read, and how many wait on me (at most 100 each). */
+    unreadThreads(orgId: string): Promise<UnreadThreads>;
     /** The tasks whose conversation has a reply I haven't read, with the ones that mention me (ADR 0145). */
     unreadTasks?(orgId: string): Promise<UnreadTask[]>;
     /** The live files whose conversation has a reply I haven't read, with the ones that mention me (ADR 0199). */
@@ -2823,6 +2925,15 @@ export interface ApiClient {
     myNumber(): Promise<{ number: string | null }>;
     saveMyNumber(number: string | null): Promise<{ number: string | null }>;
   };
+  /** External meeting bot controls (docs/adr/doug-0126-meeting-bot.md). Optional so older fakes type-check. */
+  meetings?: {
+    status(orgId: string): Promise<MeetingSettingsInfo>;
+    updateSettings(orgId: string, patch: MeetingSettingsPatch): Promise<MeetingSettingsInfo>;
+    list(orgId: string, options?: { channelId?: string; limit?: number }): Promise<{ sessions: MeetingSessionItem[] }>;
+    join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
+    leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
+  };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
@@ -2838,6 +2949,8 @@ export interface ApiClient {
     ): Promise<VideoReviewSummary>;
     /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
     pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
+    /** Every slide of a design version packed into one `.zip` archive, in order. */
+    pagesZipUrl?(orgId: string, reviewId: string, version: number, options?: { name?: string }): string;
     /** A design version's editable page, as text (run only in an isolated frame). */
     source?(orgId: string, reviewId: string, version: number): Promise<string>;
     /** Saves a design piece edited by hand as its next version. */

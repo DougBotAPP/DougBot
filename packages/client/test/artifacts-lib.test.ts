@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { artifactRefs, documentStart, parseDelimited } from "../src/lib/artifacts";
+import {
+  artifactRefs,
+  documentStart,
+  filesShown,
+  MESSAGE_FILES_SHOWN,
+  MESSAGE_VIDEOS_SHOWN,
+  parseDelimited,
+} from "../src/lib/artifacts";
 
 describe("a message's files (`meta.artifacts`)", () => {
   test("a file listed twice shows once, at its newest version", () => {
@@ -47,5 +54,14 @@ describe("documentStart (a document's tile cover)", () => {
     expect(documentStart(long, 100)).toBe(`# Título\n\n${"a".repeat(60)}`);
     // No line break in the second half: cut at the limit.
     expect(documentStart("x".repeat(150), 100)).toBe("x".repeat(100));
+  });
+});
+
+describe("filesShown", () => {
+  test("folds past 6 files to 5 (and videos past 3 to 2) so '+ 1' never replaces the last tile", () => {
+    expect(MESSAGE_FILES_SHOWN).toBe(5);
+    expect(MESSAGE_VIDEOS_SHOWN).toBe(2);
+    expect([1, 5, 6, 7, 97].map((n) => filesShown(n))).toEqual([1, 5, 6, 5, 5]);
+    expect([1, 2, 3, 4, 97].map((n) => filesShown(n, MESSAGE_VIDEOS_SHOWN))).toEqual([1, 2, 3, 2, 2]);
   });
 });

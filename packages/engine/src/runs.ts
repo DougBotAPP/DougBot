@@ -94,8 +94,10 @@ export function usageWaitOf(run: Pick<AgentRun, "status" | "waitingMachineId" | 
  * the conversation it belongs to. The one rule for the engine, its tools and
  * the bridge: cards and events of a run always land where its replies do.
  */
-export function replyThreadOf(run: Pick<AgentRun, "threadRootId" | "triggerMessageId">): string | null {
-  return run.threadRootId === run.triggerMessageId ? null : run.threadRootId;
+export function replyThreadOf(
+  run: Pick<AgentRun, "threadRootId" | "triggerMessageId"> & { replyInThread?: boolean },
+): string | null {
+  return run.replyInThread || run.threadRootId !== run.triggerMessageId ? run.threadRootId : null;
 }
 
 /**
@@ -126,6 +128,8 @@ export const PERSON_LIMIT = "person_limit" as const;
 export const COMPUTER_BUSY = "computer_busy" as const;
 /** A run's error when it went in circles and its kind of run can't end with Continuar (a routine's). */
 export const STUCK_ERROR = "stuck" as const;
+/** A run's error when it stopped responding cleanly for more than 20 minutes and was failed by the stall sweep. */
+export const STALLED_ERROR = "stalled" as const;
 /** A run's error when its computer's disk is full (`saysDiskFull`): every turn there fails until someone frees space. */
 export const DISK_FULL = "disk_full" as const;
 
@@ -346,6 +350,7 @@ export function runErrorDetail(error: string | null | undefined): {
     "windows_sandbox",
   ];
   if (simple.includes(error)) return { errorCode: `run.${error}` };
+  if (error === STALLED_ERROR) return { errorCode: "run.stuck" };
   if (error === "timeout") return { errorCode: "run.computer_timeout", errorParams: { code: error } };
   const cli = CLI_FAILURE.exec(error);
   if (cli) {

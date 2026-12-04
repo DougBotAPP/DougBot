@@ -161,3 +161,46 @@ test("page preview route snaps sizes, sets cache headers, and returns 404 word w
     error: { code: "video_review.file_removed", message: "The file of this version was removed" },
   });
 });
+
+test("pages.zip packs every slide of a version for download with a safe filename and requires a session", async () => {
+  t = await createTestServer();
+  const b = browser(t);
+  await signUp(b, "ana@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(b);
+  const deps = t.engine.videoReviews;
+  const actor = { type: "agent" as const, agentId, channelId, runId: null };
+  const slideBytes = (tag: number) => new Uint8Array([...PNG, tag]);
+  const upload = (name: string, tag: number) =>
+    createFileArtifact(deps.artifacts, actor, orgId, {
+      title: name,
+      name,
+      bytes: slideBytes(tag),
+      contentType: "image/png",
+      channelId,
+    });
+  const s1 = await upload("01.png", 11);
+  const s2 = await upload("02.png", 22);
+  const { review } = await sendDesignForReview(
+    deps,
+    { orgId, agentId, runId: crypto.randomUUID(), channelId, threadRootId: "", triggerMessageId: "" },
+    { pages: [s1.id, s2.id], title: "Carrossel" },
+  );
+  const base = `/api/app/organizations/${orgId}/video-reviews/${review.id}`;
+
+  const res = await b(`${base}/versions/1/pages.zip?name=${encodeURIComponent('Carrossel 05/12!"')}`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("application/zip");
+  expect(res.headers.get("content-disposition")).toBe('attachment; filename="Carrossel-05-12.zip"');
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("content-security-policy")).toBe("sandbox");
+
+  const zipBytes = new Uint8Array(await res.arrayBuffer());
+  expect(Array.from(zipBytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+  const text = new TextDecoder("latin1").decode(zipBytes);
+  expect(text).toContain("01.png");
+  expect(text).toContain("02.png");
+
+  expect((await b(`${base}/versions/0/pages.zip`)).status).toBe(400);
+  const stranger = browser(t);
+  expect((await stranger(`${base}/versions/1/pages.zip`)).status).toBe(401);
+});

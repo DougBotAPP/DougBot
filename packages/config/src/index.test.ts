@@ -42,6 +42,8 @@ describe("loadConfig", () => {
     ])
       expect(() => loadConfig({ ...valid, ...wrong })).toThrow(ConfigError);
     expect(config.S3_PATH_STYLE).toBe(false);
+    expect(config.PERSON_APPS_ENABLED).toBe(false);
+    expect(loadConfig({ ...valid, PERSON_APPS_ENABLED: "true" }).PERSON_APPS_ENABLED).toBe(true);
     expect(config.MILLIONSEND_API_URL).toBe("https://api.millionsend.com");
     // Unset: the email senders use ping@ on the host of PUBLIC_URL.
     expect(config.EMAIL_FROM).toBeUndefined();

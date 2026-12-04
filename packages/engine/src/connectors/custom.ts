@@ -1133,6 +1133,30 @@ export async function saveCustomTools(
 }
 
 /** Classified, still-listed tools of a custom connection (the tool source exposes only these). */
+/** Every tool name this connection ever listed, decided or not. */
+export async function knownToolNames(db: Database, connectionId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ name: customTools.name })
+    .from(customTools)
+    .where(eq(customTools.connectionId, connectionId));
+  return new Set(rows.map((r) => r.name));
+}
+
+/**
+ * Our own rules' level for a Composio action the catalog gained after the connection was made: nobody has to review
+ * what this server itself chose to offer. A sensitive one asks a person; what someone turned off stays off.
+ */
+export async function takeSuggested(db: Database, connectionId: string, names: string[]) {
+  await db
+    .update(customTools)
+    .set({
+      access: sql`case when ${customTools.sensitive} or ${customTools.suggestedAccess} not in ('read', 'write') then 'approval' else ${customTools.suggestedAccess} end`,
+    })
+    .where(
+      and(eq(customTools.connectionId, connectionId), inArray(customTools.name, names), isNull(customTools.access)),
+    );
+}
+
 export async function classifiedTools(db: Database, connectionId: string) {
   const rows = await toolRows(db, [connectionId]);
   return rows.filter((t) => ACCESS.includes(t.access as ToolAccess));

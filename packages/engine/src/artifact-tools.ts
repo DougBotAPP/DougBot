@@ -62,6 +62,12 @@ const contentProperties = {
     type: "string",
     description: "html: a self-contained page. It has no network: inline every script, style, image and font",
   },
+  uses: {
+    type: "array",
+    items: { type: "string", maxLength: 160 },
+    maxItems: 32,
+    description: "html: optional capabilities when saved as a Mini-App ('state' and/or '<connector>:<tool>')",
+  },
 };
 
 /** The `shared_drive` input of the tools that save a Drive file. */
@@ -96,9 +102,9 @@ function contentFrom(kind: ArtifactKind, input: Record<string, unknown>): unknow
     case "diagram":
       return { kind, mermaid: input.mermaid };
     case "html":
-      return { kind, html: input.html };
+      return { kind, html: input.html, ...(Array.isArray(input.uses) ? { uses: input.uses } : {}) };
     case "block":
-      return { kind, html: input.html };
+      return { kind, html: input.html, ...(Array.isArray(input.uses) ? { uses: input.uses } : {}) };
     case "poll":
     case "choices":
     case "file":

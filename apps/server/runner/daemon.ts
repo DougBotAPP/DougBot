@@ -18,6 +18,7 @@ import {
   type EgressUpstream,
   isAccountId,
   isAccountKind,
+  isOsPermission,
   LOAD_SAMPLE_MS,
   MACHINE_PROTOCOL_VERSION,
   type MachineAgent,
@@ -82,6 +83,7 @@ import {
   systemLauncher,
   trustedNetworkLauncher,
 } from "./agent-users";
+import { AppControl } from "./apps";
 import { BrainManager } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
 import { BrowserManager } from "./browser";
@@ -151,6 +153,14 @@ import {
   writeNetworkState,
 } from "./network-state";
 import { type CachedLogo, logoDataUrl, readCachedLogo, removeCachedLogo, syncOrgLogo } from "./org-logo";
+import {
+  accessibilityAllowed,
+  fullDiskAccess,
+  PERMISSION_NEEDS_FILE,
+  PermissionNeeds,
+  screenAllowed,
+  screenShimDir,
+} from "./os-permissions";
 import { type DeviceGrant, devicePair, type FetchFn, LINK_CODE, PairingError, uniqueWorkspace } from "./pairing";
 import { ackPark, takePark } from "./park";
 import { agentId8, agentWorkspace } from "./paths";
@@ -374,6 +384,8 @@ interface Session {
   streams: DataSockets;
   /** The agents' use of their desktops (ADR 0062): its helpers end with the session, the desktops don't. */
   desktopUse: DesktopManager;
+  /** The person's apps (ADR 0258); never in system mode. */
+  apps: AppControl;
   connection: RunnerConnection;
   /** System mode: the agents' workers, where all their work runs. */
   supervisor: Supervisor | null;
@@ -436,6 +448,12 @@ export interface DaemonOptions {
   selfCheckRetryMs?: number;
   /** Tests: what `hello.toolchains` says instead of a look at the computer's tools. */
   toolchains?: () => RunnerToolchains | undefined;
+  /** Tests: whether macOS Screen Recording / Accessibility is on, and how often a wait is read again. */
+  screenAllowed?: () => Promise<boolean | null>;
+  accessibilityAllowed?: () => Promise<boolean | null>;
+  permissionReadEveryMs?: number;
+  /** Tests: the system whose refusals a failed command's output is read for (`permissionOfOutput`). */
+  platform?: string;
   /** Tests: the phones' tools and folders, or `false` for none (a single-user runner looks for phones). */
   phones?: Partial<PhoneManagerOptions> | false;
   /** Tests: the iPhone setup's tools and folders. */
@@ -594,6 +612,8 @@ export class RunnerDaemon implements RequestObserver {
   private readonly macAutomation = new MacAutomationRunner();
   /** macOS: native Computer Use (`desktop.*`, ADR doug-0100, ADR 0031 §7). */
   private readonly macDesktop: MacDesktopManager | null;
+  /** The OS permissions agents' work waits on here: the app asks the person, the server shows the wait. */
+  private readonly permissionNeeds: PermissionNeeds;
 
   constructor(private readonly opts: DaemonOptions) {
     this.acPower = new AcCaffeinate({ allowed: opts.caffeinate !== false, log: opts.log });
@@ -606,6 +626,26 @@ export class RunnerDaemon implements RequestObserver {
     this.activity = new ActivityLog(opts.home);
     this.now = opts.now ?? Date.now;
     this.requests = new AccessRequests(opts.home, this.now);
+    this.permissionNeeds = new PermissionNeeds(
+      (permissions, allowed) => {
+        const sent = this.send({ type: "permissions.changed", permissions, ...(allowed.length ? { allowed } : {}) });
+        this.queueStatus();
+        return sent;
+      },
+      {
+        now: this.now,
+        file: path.join(opts.home, PERMISSION_NEEDS_FILE),
+        isOn: (p) =>
+          p === "screen"
+            ? this.screenOn()
+            : p === "accessibility"
+              ? this.accessibilityOn()
+              : p === "disk"
+                ? fullDiskAccess()
+                : null,
+        ...(opts.permissionReadEveryMs ? { readEveryMs: opts.permissionReadEveryMs } : {}),
+      },
+    );
     const proc = currentProcess();
     this.self = opts.self ?? { command: selfCommand(proc), compiled: isCompiled(proc) };
     this.refreshPath = opts.refreshPath ?? (process.platform === "win32" ? () => adoptLoginPath() : undefined);
@@ -949,6 +989,7 @@ export class RunnerDaemon implements RequestObserver {
     this.stopped = true;
     this.stopWatch?.();
     this.stopStandbyWatch?.();
+    this.permissionNeeds.stop();
     for (const t of this.timers) clearInterval(t);
     if (this.sharedLoginRetry) clearTimeout(this.sharedLoginRetry);
     this.desktops.close();
@@ -1417,6 +1458,17 @@ export class RunnerDaemon implements RequestObserver {
     void browser.closeAll();
     // Single-user: every agent works as this runner's own user, so no `uids` and desktop use stays off (ADR 0062
     // §3). System mode: each agent's worker serves it as the agent's own user.
+    // The person's apps (ADR 0258): only where agents work as the person's own user.
+    const apps = new AppControl({
+      home,
+      log,
+      systemMode: config.mode === "system",
+      accessibility: () => this.accessibilityOn(),
+      ...(config.managedBy === "desktop"
+        ? { needs: (p, trigger, agentId) => void this.permissionNeeds.add(p, trigger, agentId) }
+        : {}),
+      onChange: () => this.queueStatus(),
+    });
     const desktopUse = new DesktopManager({
       desktops: this.desktops,
       workers: config.mode === "system",
@@ -1637,6 +1689,17 @@ export class RunnerDaemon implements RequestObserver {
     }
     const context: HandlerContext = {
       workspaceReal,
+      ...(this.opts.platform ? { platform: this.opts.platform } : {}),
+      appAsks: config.managedBy === "desktop",
+      ...(config.managedBy === "desktop"
+        ? {
+            screen: async () => {
+              const on = await this.screenOn();
+              return on === false ? { on, shim: screenShimDir(home) } : { on };
+            },
+            accessibility: () => this.accessibilityOn(),
+          }
+        : {}),
       get exec() {
         return daemon.access().tools.commands;
       },
@@ -1687,6 +1750,7 @@ export class RunnerDaemon implements RequestObserver {
       streams,
       browserViews: views,
       desktopUse,
+      apps,
       macAutomation: this.macAutomation,
       ...(this.macDesktop ? { macDesktop: this.macDesktop } : {}),
       desktopTaken: (agentId) => {
@@ -1770,11 +1834,13 @@ export class RunnerDaemon implements RequestObserver {
         return {
           ...(phones ? { phones } : {}),
           ...(toolchains ? { toolchains } : {}),
+          permissions: this.permissionNeeds.list(),
           ...this.info(workspaceReal),
           browser: browser.info(),
           desktop: this.desktops.info(),
           terminal: this.terminals.info(),
           desktopUse: this.macDesktop ? this.macDesktop.info() : desktopUse.info(),
+          apps: apps.info(),
           ...(accounts ? { accounts } : {}),
           ...usage,
           // Who may control a desktop or open a terminal follows it (ADR 0058 §4).
@@ -1824,6 +1890,8 @@ export class RunnerDaemon implements RequestObserver {
         this.updateStartPages();
         void this.sampleEgress();
         this.flushDecisions();
+        this.permissionNeeds.flush();
+        this.permissionNeeds.start();
         this.syncLogo(config);
         this.executorsChanged();
         const accounts = this.accounts.snapshot();
@@ -1862,6 +1930,7 @@ export class RunnerDaemon implements RequestObserver {
       browser,
       streams,
       desktopUse,
+      apps,
       connection,
       supervisor,
       agentUser,
@@ -2549,8 +2618,10 @@ export class RunnerDaemon implements RequestObserver {
       agents: this.agents.map((a) => ({ ...a })),
       access: this.access(),
       browsers,
+      apps: this.session?.apps.using() ?? [],
       ...(this.macDesktop ? { macDesktop: this.macDesktop.activeSession } : {}),
       ...(this.phones ? { phones: this.phones.list() } : {}),
+      permissions: this.permissionNeeds.list(),
       // In system mode each agent runs as a user of its own, not as the runner's.
       ...(OS_USER && c?.mode !== "system" && s?.mode !== "system" ? { user: OS_USER } : {}),
       seq: ++this.statusSeq,
@@ -2603,6 +2674,32 @@ export class RunnerDaemon implements RequestObserver {
     const out = await s.browser.stop({ id: agentId, handle: agent?.handle ?? "agent" });
     this.browsersChanged();
     return out;
+  }
+
+  private screenOn() {
+    return this.opts.screenAllowed ? this.opts.screenAllowed() : screenAllowed(this.opts.platform ?? process.platform);
+  }
+
+  private accessibilityOn() {
+    return this.opts.accessibilityAllowed
+      ? this.opts.accessibilityAllowed()
+      : accessibilityAllowed(this.opts.platform ?? process.platform);
+  }
+
+  /** The app's dialog: the person allowed `permission` (or it was on already), so nothing waits on it. */
+  permissionClear(permission: unknown): { cleared: boolean } {
+    if (!isOsPermission(permission)) throw new ControlError("bad_request", "Unknown permission");
+    return { cleared: this.permissionNeeds.clear(permission) };
+  }
+
+  /** The menu bar's Stop on "<Agent> is using <App>": that agent's commands in the person's apps are refused a while. */
+  appsStop(agentId: string): { stopped: boolean } {
+    this.requirePaired();
+    const s = this.session;
+    if (!s || !agentId) return { stopped: false };
+    const agent = this.agents.find((a) => a.id === agentId);
+    this.opts.log(`apps use of ${agent?.handle ?? agentId} stopped from the app`);
+    return s.apps.stop(agentId);
   }
 
   /** The Notch's "Parar": immediately stops an active macOS Computer Use session. */
@@ -3194,11 +3291,16 @@ export class RunnerDaemon implements RequestObserver {
     const d = this.describe(req);
     if (!d) return;
     const agent = this.agentRef(req.agent);
+    const permission =
+      outcome.ok && req.op === "exec" ? (outcome.data as MachineReplies["exec"]).permission : undefined;
     this.queue(async () => {
       const job = this.jobs.get(id);
       this.jobs.delete(id);
       if (job) this.emit({ kind: "job.finished", jobId: id, result });
       const redact = d.command ? await this.redactor(req.agent) : undefined;
+      if (permission) {
+        this.permissionNeeds.add(permission, redactCommon(redact ? redact(d.summary) : d.summary), agent?.id);
+      }
       const kind = d.kind === "exec" ? "command" : d.kind === "brain" ? "brain" : "file";
       this.record(
         {
