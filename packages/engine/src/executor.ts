@@ -1447,7 +1447,7 @@ const outageNote = (
         ? providerFailureOf(cli.provider)
         : null;
   if (!failure?.provider) return bodyCode("provider_unavailable");
-  const { cause, provider, detail } = failure;
+  const { cause, provider, detail, words } = failure;
   if (error instanceof ProviderError && error.quota && cause !== "ours") {
     const until = error.quota.retryAt;
     const code = `provider_wait_daily_quota${model ? "" : "_key"}${until ? "" : "_unknown"}`;
@@ -1457,7 +1457,9 @@ const outageNote = (
       ...(until ? { until: new Date(until).toISOString() } : {}),
     });
   }
-  return bodyCode(`provider_wait_${OUTAGE_CAUSES.has(cause) ? cause : "said"}`, { provider, detail });
+  if (OUTAGE_CAUSES.has(cause)) return bodyCode(`provider_wait_${cause}`, { provider, detail });
+  // The provider's words where it gave any; never our own technical message ("provider error") in parentheses.
+  return words ? bodyCode("provider_wait_said", { provider, detail }) : bodyCode("provider_wait_failed", { provider });
 };
 
 /** The result of a call in a step cut by a server restart that never started. */

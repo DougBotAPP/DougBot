@@ -483,3 +483,17 @@ test("a wait that repeats the provider's words names no model in them", async ()
   expect(note?.meta).toMatchObject({ bodyCode: "provider_wait_said", bodyParams: { detail: said } });
   expect(JSON.stringify([note?.body, note?.meta.bodyParams])).not.toMatch(/gemini-|Flash/);
 });
+
+test('a failure the provider explained nothing about says so, with no "(provider error)" beside it', async () => {
+  const w = await world("gemini-3.8-flash", () => new ProviderError("provider error", true, 409));
+  await w.say("oi");
+  // Its job's retries first, then the wait.
+  const parked = async () => ((await w.runs())[0]?.transcript as { outage?: unknown } | null)?.outage;
+  for (let i = 0; i < 8 && !(await parked()); i++) {
+    await w.fx.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.status, "pending"));
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  const [note] = await agentNotes(w.fx);
+  expect(note?.meta.bodyCode).toBe("provider_wait_failed");
+  expect(note?.meta.bodyParams).toEqual({ provider: "Gemini" });
+});

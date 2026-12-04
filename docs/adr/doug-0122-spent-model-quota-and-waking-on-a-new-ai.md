@@ -177,3 +177,11 @@ Gemini 4 Argon and Neon, which that key had already refused.
   again until a call is refused.
 - The picker opens on the AI the agent thinks with: on Automático with several keys, the maker the server says it runs
   on. Which tab is open is no longer fixed at the first render, before the workspace's models are in.
+
+## Addendum 2026-12-04: our technical words are not the provider's
+
+A note read "Gemini respondeu com um erro (provider error)": the provider had explained nothing, and our adapter's own
+message stood in its place. The provider's words are repeated only where it gave some. A failure it explained nothing
+about (`provider error`, a bare status, a reply we couldn't read) is said as only that it answered with an error
+(`provider_wait_failed`, `run.provider_failed`), in the reader's language. The run's record and its steps keep the
+message as it came.
