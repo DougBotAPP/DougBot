@@ -33,7 +33,8 @@ const notice = (
   updatedAt: ago(minutes),
 });
 
-const NOTIFICATIONS = [
+/** What the notices' fixtures say, as the server writes them (a test reads them: `harness-words.test.ts`). */
+export const NOTIFICATIONS = [
   notice(
     "n-post",
     "approval",
@@ -46,7 +47,8 @@ const NOTIFICATIONS = [
     "n-gmail",
     "admin_ask",
     "a-kiara",
-    { title: "Conectar Gmail", detail: "6 cobranças esperando", reason: "connector" },
+    // As `request_connection` writes it: the app's name, and the agent's own reason (required) as the text.
+    { title: "Gmail", text: "Para ler as 6 cobranças do mês", reason: "connector" },
     { action: "connector", agentId: "a-kiara" },
     50,
   ),
@@ -127,7 +129,8 @@ export const TABS_FIXTURES: Fixture[] = [
           id: APPROVAL_ADS,
           agentId: "a-junin",
           channelId: IPE,
-          tool: "ads_spend",
+          tool: "meta_ads_set_budget",
+          connector: "meta-ads",
           scope: "ads:spend",
           title: "R$ 40 em anúncio",
           detail: "Ipê · teste de 3 dias",
