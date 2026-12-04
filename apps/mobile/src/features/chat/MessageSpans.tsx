@@ -20,6 +20,7 @@ import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { openLink } from "@/lib/open-link";
 import { serverUrl } from "@/lib/server";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
@@ -330,10 +331,14 @@ export function Table({
   const fill = surface ?? c.bg;
   const edge = c.line2 ?? c.line;
   const x = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      x.value = e.contentOffset.x;
-    },
+  const onScroll = useAnimatedScrollHandler((e) => {
+    // Never throws (`ui-thread-errors.ts`): a finite offset only, the pinned column moves by it.
+    try {
+      const offset = e?.contentOffset?.x;
+      x.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:MessageSpans", error);
+    }
   });
   // Pinned where the box starts whatever the scroll (a bounce at the start never pulls it right), with its edge's
   // hairline once something has gone under it.
