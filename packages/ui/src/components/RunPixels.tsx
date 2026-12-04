@@ -137,12 +137,7 @@ export function RunLane({
       </span>
       {(running || next !== undefined) && (
         <span className="ac-run-lane__bot" style={{ left }} data-running={running || undefined}>
-          <BotFace
-            bot={botDoAgente(who ?? { name: "" })}
-            estado={running ? "trabalhando" : "ok"}
-            guess={20}
-            semBrilho
-          />
+          <BotFace bot={botDoAgente(who ?? { name: "" })} estado={running ? "trabalhando" : "ok"} guess={20} />
         </span>
       )}
     </span>

@@ -68,7 +68,7 @@ import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workIsOver } from "@dougbot/client/lib/long-work";
+import { workIsOver, workKeepsBusy } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { isMediaAfterReply, isMediaAlone, mediaTabsOf, messageMediaOf, textOrMedia } from "@dougbot/client/lib/media";
 import { isEventLine } from "@dougbot/client/lib/notices";
@@ -79,6 +79,7 @@ import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
@@ -180,6 +181,7 @@ import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
 import { useCallAction } from "../call/CallButton";
+import { CallVoiceBar } from "../call/CallVoiceBar";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -1813,11 +1815,17 @@ function Chat({
       ),
     [workingRuns.data],
   );
+  // A long work here at work or in line: calm chat's dots show for it as for a live run (ADR doug-0046 addendum
+  // 2026-12-04).
+  const busyWork = shownMessages.find((m) => m.author.type === "agent" && m.longWork && workKeepsBusy(m.longWork));
+  const longBusy = Boolean(busyWork);
   // The working line's words and what it does, for the timeline's last row (`WorkRow`).
   const workLine: ComponentProps<typeof WorkingLine> | null =
     member && !awayAsk && !waitingFirst
       ? {
           runs,
+          busy: longBusy,
+          busyAgentId: busyWork?.author.id ?? null,
           consults: lineConsults,
           typing,
           plans,
@@ -2192,27 +2200,18 @@ function Chat({
                 },
               ]
             : []),
-          // Agent conversations offer live voice (waveform); human-only conversations keep regular person-to-person
-          // audio calls (handset), never gated on the workspace's AI voice key.
-          ...(controls.liveVoice
+          // Human-only conversations keep regular person-to-person audio calls (handset) in the header;
+          // agent live voice (`waveform`) sits at the end of the composer bar beside the microphone.
+          ...(!controls.liveVoice && controls.callable
             ? [
                 {
-                  icon: "waveform" as const,
-                  sf: "waveform" as const,
-                  label: liveVoice.label,
-                  onPress: liveVoice.onPress,
+                  icon: "handset" as const,
+                  sf: "phone" as const,
+                  label: callAction.label,
+                  onPress: callAction.run,
                 },
               ]
-            : controls.callable
-              ? [
-                  {
-                    icon: "handset" as const,
-                    sf: "phone" as const,
-                    label: callAction.label,
-                    onPress: callAction.run,
-                  },
-                ]
-              : []),
+            : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -2514,9 +2513,9 @@ function Chat({
             </Animated.View>
           );
         case "message":
-          // A consulted agent's words no message of its asker quotes: its question's pair row in their place.
+          // A consulted agent's words no message of its asker quotes: its question's pair row in their place (hidden in calm chat).
           if (item.standIn)
-            return (
+            return calmChat(org) ? null : (
               <ConsultPairRow
                 askerId={item.standIn.agentId}
                 channelId={item.message.channelId}
@@ -2614,6 +2613,7 @@ function Chat({
       menuOf,
       offerAt,
       dir,
+      org,
     ],
   );
 
@@ -3489,6 +3489,8 @@ function Chat({
                     style={StyleSheet.absoluteFill}
                   />
                   <Connection status={realtime} />
+                  {/* A call with this agent, had here (its bar at the top is on every other screen). */}
+                  <CallVoiceBar channelId={channelId} />
                   {banner && !org?.deletion ? <NoAiBanner banner={banner} /> : null}
                   <UnavailableLines notices={notices} />
                   {/* Who is working, right above the composer (as on the web), while they work; a request waiting out
@@ -3562,9 +3564,9 @@ function Chat({
                       voiceOn={voiceOn}
                       prepareVoiceSend={prepareVoiceFromField}
                       onVoiceSent={voiceSentFromField}
-                      // The green button at the field's end records a voice message; where they are off, it says
-                      // how to turn them on (live voice is the waveform in the bar).
-                      {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      liveVoice={controls.liveVoice ? liveVoice : null}
+                      // Where neither live voice nor voice messages are active on a callable chat, show why voice is off.
+                      {...(!controls.liveVoice && controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>
@@ -3656,7 +3658,7 @@ const ChatComposer = memo(function ChatComposer({
     threadId,
     authorId,
     enabled: voiceOn,
-    green: !composer.sendEmpty,
+    green: !composer.sendEmpty && !composer.liveVoice,
     hasAttachments: Boolean(composer.sendEmpty),
     prepareSend: prepareVoiceSend,
     onSent: onVoiceSent,

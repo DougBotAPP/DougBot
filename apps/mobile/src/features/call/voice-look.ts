@@ -10,6 +10,10 @@ export type VoiceState = "connecting" | "speaking" | "listening" | "muted" | "fa
 /** Under this level the line is silent. */
 export const SPEAKING_AT = 0.08;
 
+/** The agent's voice is heard now. */
+export const speakingNow = (captionWho: "agent" | "me" | null, level: number) =>
+  captionWho === "agent" && level > SPEAKING_AT;
+
 export function voiceState(at: {
   connecting: boolean;
   failed: boolean;
@@ -20,7 +24,7 @@ export function voiceState(at: {
 }): VoiceState {
   if (at.failed) return "failed";
   if (at.connecting) return "connecting";
-  if (at.captionWho === "agent" && at.level > SPEAKING_AT) return "speaking";
+  if (speakingNow(at.captionWho, at.level)) return "speaking";
   if (!at.micOn) return "muted";
   return "listening";
 }

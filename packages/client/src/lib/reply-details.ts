@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { OrgSummary, ScreenKind, WorkView } from "../api/types";
 import { isScreenTool } from "../browser";
+import { calmChat } from "./simple-mode";
 import {
   formatDuration,
   quietLine,
@@ -62,7 +63,8 @@ export const LONG_REPLY_MS = 60_000;
  * - `line`: a quick reply's single quiet line ("Feito · 2 passos ›"), opening its steps in place;
  * - `shown`: the steps under the reply, as before, for a person who turned them on (`showActivity`);
  * - `none`: nothing to show.
- * Decided from what the app already holds, so every app reads it the same.
+ * Decided from what the app already holds, so every app reads it the same. In calm chat (`calmChat`, the addendum of
+ * 2026-12-04) only background work still at work or in line is a `card`; everything else is `none`.
  */
 export type ReplyLook = "card" | "line" | "shown" | "none";
 
@@ -78,6 +80,8 @@ export interface ReplyLookInput extends ReplyWorkInput {
 }
 
 export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefined, input: ReplyLookInput): ReplyLook {
+  // Calm chat (addendum 2026-12-04): the reply speaks for itself. Only background work still at work keeps its line.
+  if (calmChat(org)) return input.longWork && !replyWorkOver(input.longWork) ? "card" : "none";
   if (input.longWork) return "card";
   const work = replyWork(org, input);
   if (work === "shown") return "shown";
@@ -87,6 +91,9 @@ export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefin
   if (delivered || (work === "folded" && (input.durationMs ?? 0) >= LONG_REPLY_MS)) return "card";
   return work === "folded" ? "line" : "none";
 }
+
+/** Background work that is no longer at work (done, failed, stopped): calm chat lets its reply speak. */
+const replyWorkOver = (w: Pick<WorkView, "status">) => w.status !== "live" && w.status !== "queued";
 
 /** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */
 export function liveLook(elapsedMs: number, calls: number): Exclude<ReplyLook, "shown"> {

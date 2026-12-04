@@ -47,6 +47,7 @@ describe("conduct policy (doug-0098)", () => {
       "Update only on meaningful outcomes, completed work, material changes, blockers, failures, or needed input/approval.",
     );
     expect(AGENT_CONDUCT_POLICY).toContain("Never name your tools or functions");
+    expect(AGENT_CONDUCT_POLICY).toContain("steps, clicks or commands; deliver results");
     expect(AGENT_CONDUCT_POLICY).toContain("<details><summary>Details</summary>");
     expect(AGENT_CONDUCT_POLICY).toContain("never with 'already answered'".replace("never with ", ""));
 

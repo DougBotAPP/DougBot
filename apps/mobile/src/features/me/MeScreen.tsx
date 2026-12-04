@@ -43,6 +43,7 @@ import { goBack, MentionCount, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { useTasksUnreadMarks } from "../shared/queries";
 import { tabRootEnd } from "../shell/TabScreen";
+import { talkEntry } from "../shortcuts/native";
 import { useMyPerson, usePresenceOf } from "../status/hooks";
 import { personLine } from "../status/logic";
 import { openStatus } from "../status/StatusScreen";
@@ -426,6 +427,17 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               chevron
               onPress={() => open("/me/notifications")}
             />
+            {/* The phone's own buttons that call an agent: only a build that carries them. */}
+            {talkEntry.available() ? (
+              <GroupedRow
+                key="shortcuts"
+                icon="mic"
+                tint="turquesa"
+                label={t("mobile.shortcuts.title")}
+                chevron
+                onPress={() => open("/me/shortcuts")}
+              />
+            ) : null}
             {/* Who approves for me, and whom I approve for (ADR 0139); a personal workspace lists it in Settings ›
                 Advanced instead (ADR 0159 §3). */}
             {personal ? null : (

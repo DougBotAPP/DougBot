@@ -22,7 +22,7 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
   test("long work's card holds what it delivered; otherwise the proof keeps its own line, never twice", () => {
     const row = source("MessageRow.tsx");
     expect(row).toContain("chips: <ProofLine message={m} />,");
-    expect(row).toContain('{isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}');
+    expect(row).toContain('{isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}');
     expect(row).toContain("title: replyCardDone(t, replyDurationMs(meta)),");
     expect(row).toContain("line={replyLineText(t, { done: true, steps: stepCount })}");
     // A long work's quiet status line is its own, under the anchor, with its plan and Parar.
@@ -30,6 +30,43 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
     expect(line).toContain("<AnchorWorkLine");
     expect(line).toContain("<PlanSteps plan={work.plan} />");
     expect(line).toContain('{t("work.stop")}');
+  });
+
+  test("calm chat (ADR doug-0046 addendum 2026-12-04): no pair, no stand-in lines, no receipts, deliverables only", () => {
+    const row = source("MessageRow.tsx");
+    expect(row).toContain("const calm = calmChat(org);");
+    expect(row).toContain("!calm && isAgent && m.author.id && paired.length > 0 ? (");
+    expect(row).toContain(
+      "{!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}",
+    );
+    expect(row).toContain("{!calm && isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}");
+    expect(row).toContain("{!calm && isAgent ? <TeamChecks message={m} /> : null}");
+    expect(row).toContain("{!calm && isAgent && m.actions?.length ? <Receipts");
+    expect(row).toContain("delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,");
+    expect(source("ProofLine.tsx")).toContain("const items = (calm ? calmProofOf : proofOf)(message.meta);");
+    // At work (a run, or a long work at work or in line): three small dots, never the step, its clock, "ver" or Parar.
+    const live = source("LiveRows.tsx");
+    const calm = live.slice(
+      live.indexOf("if (org && calmChat(org) && (agents.length > 0 || busy))"),
+      live.indexOf("if (entries.length === 0) return rest;"),
+    );
+    expect(calm).toContain("<TypingDots color={c.muted} calm />");
+    expect(calm).not.toContain("LineStop");
+    expect(calm).not.toContain("took");
+    expect(live).toContain("calmBubble: {");
+    expect(live).toContain("dotCalm: { width: 4, height: 4, borderRadius: 2 },");
+    expect(source("ChatScreen.tsx")).toContain("busy: longBusy,");
+    // Background work: nothing in the conversation but a failure, and no bar over the composer.
+    const work = source("WorkLine.tsx");
+    expect(work).toContain("calm: calmChat(org),");
+    expect(work).toContain("if (!view) return null;");
+    expect(work).toContain("if (calmChat(org)) return null;");
+    // The connector card and the question card.
+    expect(source("../ai/OfferCard.tsx")).toContain('{t("actionCard.connect_app.connector")}');
+    const cards = source("cards.tsx");
+    expect(cards).toContain("{choiceLetter(i)}");
+    expect(cards).toContain('{t("question.orAnswerInChat")}');
+    expect(cards).toContain('accessibilityLabel={t("question.skip")}');
   });
 
   test("the card's steps and the line start closed and come back as they were left", () => {

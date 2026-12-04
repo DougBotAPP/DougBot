@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/doug_talk_unlock"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF070807"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
+  <ImageView
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:importantForAccessibility="no"
+      android:src="@drawable/doug_talk_shortcut_mic" />
+  <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="16dp"
+      android:gravity="center"
+      android:text="@string/doug_talk_unlock"
+      android:textColor="#FFF4F6F2"
+      android:textSize="17sp" />
+</LinearLayout>

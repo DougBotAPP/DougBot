@@ -12,6 +12,106 @@ export const featureKeysEn = {
     failed: "That didn't work. Try again.",
     send: "Send",
   },
+  /** The app in the car (docs/adr/doug-0130-carplay-voice.md): read at a glance, so short. */
+  carplay: {
+    state: {
+      connecting: "Calling",
+      listening: "Listening",
+      thinking: "Working on it",
+      speaking: "Speaking",
+      muted: "Microphone off",
+    },
+    notice: {
+      signedOut: "DougBot is signed out",
+      noMic: "DougBot has no microphone access",
+      voiceOff: "Voice is not available in this workspace",
+      noCredits: "The voice credits have run out",
+      offline: "No connection right now",
+      noAgent: "No agent to talk to here",
+      busy: "There is already a call on the phone",
+      failed: "That didn't work",
+      paused: "Paused",
+      ended: "Ready to talk",
+    },
+    current: "Chosen",
+    mute: "Mute",
+    unmute: "Unmute",
+    end: "End",
+    agents: "Agents",
+    talk: "Talk",
+  },
+  /** "Falar com o agente" outside the app (docs/adr/doug-0126-talk-from-the-button.md). */
+  shortcuts: {
+    title: "Shortcuts",
+    on: "Talk to an agent from outside the app",
+    agent: "Agent",
+    agentDefault: "Right hand",
+    agentDefaultSub: "Who leads the workspace that is open",
+    yourAgent: "your agent",
+    modeTitle: "When you press",
+    modeVoice: "Talk by voice",
+    modeVoiceSub: "Opens the conversation with the agent already listening.",
+    modeDictate: "Dictate a message",
+    modeDictateSub: "Opens the conversation already recording. You send it when you finish.",
+    test: "Test now",
+    open: "Open Shortcuts",
+    write: "Write instead",
+    startTalk: "Start talking",
+    startDictate: "Dictate a message",
+    turnOnVoice: "Turn on voice",
+    starting: "Calling {{name}}",
+    signInTitle: "Sign in to talk to your agent",
+    signInBody: "The conversation starts as soon as you sign in.",
+    bar: {
+      connecting: "Calling",
+      speaking: "Speaking",
+      listening: "Listening",
+      muted: "Microphone off",
+      failed: "Didn't connect",
+      stop: "Stop talking",
+    },
+    ios: {
+      title: "On this iPhone",
+      action: "Action Button",
+      actionSteps:
+        "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent.",
+      lock: "Lock Screen button",
+      lockSteps:
+        "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later.",
+      siri: "With Siri",
+      siriSteps: "Say: Talk to my agent in DougBot.",
+      backTap: "Back of the iPhone",
+      backTapSteps: "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut.",
+      openApp: "Open the Shortcuts app",
+      locked:
+        "With the iPhone locked, it asks for Face ID or your passcode first. Then the conversation starts by itself.",
+    },
+    /** What is in the way of a press, and its way out (`TalkScreen`). */
+    stop: {
+      confirm: {
+        title: "Talk to {{name}}?",
+        body: "A link opened this screen. Your microphone is off until you tap the button.",
+      },
+      off: { title: "Shortcuts are off", body: "Turn them on to talk to an agent from outside the app." },
+      gone: {
+        title: "This workspace isn't on this phone",
+        body: "Choose another agent in Shortcuts, or sign in to that account.",
+      },
+      agentGone: { title: "This agent no longer exists", body: "Choose another one in Shortcuts." },
+      agentLocked: { title: "You can't talk to {{name}}", body: "Choose another agent in Shortcuts." },
+      voiceOff: {
+        title: "Voice calls are off in this workspace",
+        body: "You can dictate or write to {{name}}. Whoever runs the workspace can turn voice on.",
+      },
+      dictateOff: { title: "Voice messages are off in this workspace", body: "You can still write to {{name}}." },
+      micBlocked: {
+        title: "The microphone is blocked",
+        body: "Allow the microphone in the phone's Settings. The conversation starts when you come back.",
+      },
+      offline: { title: "No answer from the server", body: "Check your connection and try again." },
+      failed: { title: "The conversation didn't start" },
+    },
+  },
   categories: {
     title: "Categories",
     where: "Where #{{channel}} shows",
@@ -107,6 +207,17 @@ export const featureKeysEn = {
     raw: "Raw",
     more: "See all {{count}} lines",
     gone: "This code is no longer open.",
+  },
+  table: {
+    label_one: "Table · {{count}} row",
+    label_other: "Table · {{count}} rows",
+    title: "Table",
+    rows_one: "{{count}} row",
+    rows_other: "{{count}} rows",
+    copy: "Copy the table",
+    copied: "Table copied",
+    more: "See all {{count}} rows",
+    gone: "This table is no longer open.",
   },
   time: {
     today: "Today",
@@ -3974,6 +4085,36 @@ export const featureKeysEn = {
       editHint: "Edits this part",
       notHere: "This part is edited on the computer",
     },
+  },
+  /** Android's own talk buttons, in Shortcuts (docs/adr/doug-0126-talk-from-the-button.md). */
+  talkAndroid: {
+    title: "Buttons on this phone",
+    longPress: "App icon",
+    longPressSteps: "Hold the DougBot icon and choose Talk or Dictate. Drag one out to keep it on the home screen.",
+    tile: "Quick Settings",
+    tileAdd: "Tap to add the Talk tile to the panel you pull down from the top.",
+    tileThere: "The Talk tile is already in the panel.",
+    tileSteps: "Pull down from the top twice, tap the pencil and drag Talk to your agent in.",
+    widget: "Home screen widget",
+    widgetAdd: "Tap to add Talk and Dictate to the home screen.",
+    widgetSteps: "Hold an empty spot on the home screen, tap Widgets and choose DougBot.",
+    keys: "Phone keys",
+    icon: "Talk icon in the app list",
+    iconSub:
+      "For keys and gestures that open an app. It opens the talk screen and waits for one tap, because any app could open it.",
+    iconSamsung:
+      "For the side button: turn this on, then open Settings, Advanced features, Side button, Double press, Open app, and choose DougBot Talk. It waits for one tap, because any app could open it.",
+    routines: "Modes and Routines",
+    routinesSteps:
+      "Create a routine, choose Open an app or do an app action, then DougBot and Talk. This one starts by itself.",
+    gesture: "Tap on the back of the phone",
+    gestureSteps:
+      "On a Pixel: Settings, System, Gestures, Quick Tap, Open app. In DougBot's settings there, choose Talk, if it is offered.",
+    assistant: "Use as the phone's assistant",
+    assistantSub:
+      "Lets you choose DougBot in place of the phone's assistant, which then stops answering its own key. It also answers a headset's voice button. It waits for one tap.",
+    choose: "Choose the assistant",
+    locked: "With the phone locked, you unlock it first. No conversation shows on the lock screen.",
   },
   /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
   vidro: {

@@ -51,6 +51,13 @@ it never reaches TestFlight; it doesn't depend on GitHub's CI being up. By hand:
 `bun run mobile:check --bundle` also makes the iOS bundle and compiles it to Hermes bytecode.
 `react-native-keyboard-controller` is pinned past the SDK's version on purpose (`expo.install.exclude`).
 
+## CarPlay
+
+`DOUGBOT_CARPLAY=1` before `expo prebuild` adds the app in the car (docs/adr/doug-0130-carplay-voice.md). Off by default
+and in every workflow: a build for a phone needs Apple's entitlement in its provisioning profile
+(`docs/stores/carplay-request.en.md`), and a published build shows the icon in everyone's car. A simulator build works
+without it.
+
 ## Android on GitHub Actions
 
 Run **Android build** (Actions → Run workflow) with `preview` (an arm64 APK to install directly, kept as the run's

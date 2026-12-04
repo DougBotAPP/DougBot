@@ -257,3 +257,27 @@ turns) both before and after tools ran, allowing cross-brain failover while resp
 and an in-memory 10-minute cooldown (exponential backoff 5–60 min on auth refusals) cleared on the next success. Regular
 plan agents still never fall over silently to paid API keys, and on the Doug a workspace-key refusal (`keyStandInRefused`)
 no longer blocks `house-ai`.
+
+## Addendum 2026-12-03: a level of effort for each backup account
+
+The owner's ask: an agent on GPT-6.1 Sol at extra high doesn't mean its backup Opus should think at extra high too.
+
+1. **Each account of the order keeps its level** (`machine_accounts.stand_in_effort`, made by `EXTRA_COLUMNS`; null is
+   automatic). It is its owner's, set with the order (`efforts` in `PUT …/ai-accounts/stand-in-order`; an account left
+   out keeps its own, one out of the order loses it), and only its owner reads it.
+2. **Only levels its AI takes** (`standInEfforts` in `@dougbot/providers/plans`): Claude Code low to max; ChatGPT and
+   Grok low, medium and high (their runner sends anything above as high); Gemini low to extra high, as the name of the
+   model at that level (`geminiAtEffort`), since its CLI reads the level there; Cursor and OpenCode none, so no choice.
+3. **The level rides on the account** (`BrainAccount.standInEffort`), set only where an account stands in:
+   `standInAccount`, `chainStandIn` (before the turn, in the middle of it, a parked run's resume), `nextAccountPlan` and
+   `movedAccountPlan`, the right hand's other plan (`rightHandStandIn`) and WhatsApp's `whatsappStandIns` (`brain.route`
+   knows up to high). `turnLevel` reads it as the turn goes out, in place of the plan's effort, so the agent's own
+   level is back the moment its own account thinks again. `brainAccountFor`'s own account never carries one, and
+   neither does the run's return to it (`nextAccountPlan`'s `own`).
+4. **Automatic is what it was:** the same AI keeps the agent's level, another runs its default. The one path that
+   differed, a turn moved to another brain midway, carried the first brain's level (and, with no model of its own, its
+   model) along; it no longer does.
+5. **Apps.** A select on each row of Contas reserva on the web; on the phone its own screen, Contas reserva, from the AI
+   accounts. With an older server, which sends no `standInEffort`, the choice doesn't show.
+
+Not done: a model per backup account. What each AI runs when it stands in for another stays `STAND_IN_MODELS`.

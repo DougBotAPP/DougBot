@@ -45,6 +45,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@dougbot/client/lib/machine-outages";
+import { hasWideBlock } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, messageMediaOf } from "@dougbot/client/lib/media";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { serverBody } from "@dougbot/client/lib/message-body";
@@ -52,7 +53,7 @@ import { missionSetupOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
-import { proofOf } from "@dougbot/client/lib/proof";
+import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
 import {
@@ -64,7 +65,7 @@ import {
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appAuthor, appVia } from "@dougbot/client/lib/via";
@@ -146,6 +147,8 @@ import { cacheContinued } from "./live";
 import {
   approvalIdOf,
   artifactsOf,
+  BUBBLES_EDGE,
+  BUBBLES_END,
   BUBBLES_FACE,
   CHAT_TEXT_MAX_SCALE,
   chatNameOf,
@@ -376,13 +379,16 @@ function RowBody({
     consulted,
     reached,
   );
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the reply speaks for itself.
+  // Who it asked on the way, which model answered, its receipts and checks are the technical view's.
+  const calm = calmChat(org);
   // The question whose answer it quotes (`relay`) isn't in the pair row under this reply too.
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    isAgent && m.author.id && paired.length > 0 ? (
+    !calm && isAgent && m.author.id && paired.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} channelId={m.channelId} items={paired} />
     ) : null;
-  const relayQuote = relay && !readOnly ? <RelayQuote relay={relay} channelId={m.channelId} /> : null;
+  const relayQuote = !calm && relay && !readOnly ? <RelayQuote relay={relay} channelId={m.channelId} /> : null;
   const grouped = groupedIn;
   // A question to another agent (in their DM) carries the asking run: its work shows on that run's reply.
   const ownWork = isAgent && Boolean(m.agentRunId) && !meta?.consultation && !mediaAfter;
@@ -518,7 +524,7 @@ function RowBody({
         ...workInput,
         longWork: m.longWork ?? null,
         durationMs: replyDurationMs(meta),
-        delivered: m.local ? 0 : proofOf(meta).length,
+        delivered: m.local ? 0 : (calm ? calmProofOf : proofOf)(meta).length,
         stopped: Boolean(stopped || atLimit || providerCut),
       })
     : "none";
@@ -564,6 +570,9 @@ function RowBody({
   const onRight = mine && mineOnRight(look.style);
   const bubbled = look.style === "bubbles";
   const compact = look.style === "compact";
+  // A table or code in someone else's bubble takes the conversation's width, out to the screen's margin: at a bubble's
+  // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
+  const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
   const { scheme } = useTheme();
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
@@ -927,9 +936,10 @@ function RowBody({
     ) : null;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
-  // Someone else's bubble: the redesign's neutral glass (a mention of me keeps its amber tint).
-  const theirsGlass = bubbled && !mentionsMe && !isAgent ? bubbleGlass(scheme, false) : null;
-  const behindWords = tinted ?? [bubbled ? (isAgent ? c.bg : bubbleGlass(scheme, false).base) : c.bg];
+  // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
+  // tint). Everyone speaks in bubbles (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04).
+  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false) : null;
+  const behindWords = tinted ?? [bubbled ? bubbleGlass(scheme, false).base : c.bg];
   const messageWords = body ? (
     <MessageText
       body={body}
@@ -943,11 +953,8 @@ function RowBody({
   ) : null;
   // The time ends a bubble of someone else's words (a person's, or a mention of me's), over the corner of its last
   // line: the room it takes there is part of the words' own layout (`stampRoom`), so it fits beside them or breaks
-  // the line in the one pass that also measures the bubble's height. An agent's words keep no bubble (`bare`): they
-  // wear a time only in a group, after the first of a run.
-  const bareAgent = isAgent && !mentionsMe;
-  const theirStamp =
-    bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply && (!bareAgent || (look.names && grouped));
+  // the line in the one pass that also measures the bubble's height. An agent's bubble wears it as a person's does.
+  const theirStamp = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // A text that ends in a card or a table has no last line to share: its time goes under it, in the flow.
   const stampBeside = Boolean(body) && endsInText(body);
   const theirRoom =
@@ -979,13 +986,10 @@ function RowBody({
   ) : null;
   // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
   const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
-  // An agent's words in its own DM read as plain text across the column, no plate behind them: only my side keeps a
-  // bubble (the phone's board, docs/adr/doug-0016-doug-pinned.md). A mention of me keeps its tint.
-  // The redesign (rule 12): an agent's words never sit in a bubble, in a DM or a group; only people's do.
-  const bare = inBubble && isAgent && !mentionsMe;
-  // The row's frame is a bare one for any of an agent's rows, a card's alone included (an approval, a question, a
-  // wait): from where its words start to the column's end, as the mockups' card; only people's bubbles keep the room
-  // on the other side.
+  // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
+  // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
+  // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
+  // outside the bubble at the mockups' width; the bubble itself keeps the room a person's keeps on the other side.
   const agentFrame = bubbled && isAgent && !mentionsMe;
   const askAlone = bubbled && askOnly;
   const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;
@@ -1061,28 +1065,26 @@ function RowBody({
                     {pinLine}
                     {reportOpened}
                     <View
-                      style={
-                        bare
-                          ? lookRows.bare
-                          : [
-                              lookRows.bubble,
-                              OTHER_RUN[run],
-                              theirsGlass
-                                ? {
-                                    backgroundColor: theirsGlass.base,
-                                    ...theirsGlass.look.rim,
-                                    borderWidth: theirsGlass.look.rimWidth,
-                                    overflow: "hidden",
-                                  }
-                                : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
-                            ]
-                      }
+                      style={[
+                        lookRows.bubble,
+                        wide && (agentFrame ? styles.wideAgentBubble : styles.wideBubble),
+                        OTHER_RUN[run],
+                        agentFrame && !wide && lookRows.agentBubble,
+                        theirsGlass
+                          ? {
+                              backgroundColor: theirsGlass.base,
+                              ...theirsGlass.look.rim,
+                              borderWidth: theirsGlass.look.rimWidth,
+                              overflow: "hidden",
+                            }
+                          : { backgroundColor: `${c.amber}21`, borderColor: `${c.amber}40` },
+                      ]}
                     >
-                      {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
+                      {!grouped && (look.names || tagged) ? who(true) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {relayQuote}
                       {opener}
-                      <View style={stampBeside ? styles.bubbleLine : styles.bubbleLineRow}>
+                      <View style={[stampBeside ? styles.bubbleLine : styles.bubbleLineRow, wide && styles.wideLine]}>
                         {stampBeside ? words : <View style={styles.bubbleWords}>{words}</View>}
                         {theirStamp ? (
                           <View style={stampBeside ? styles.stampCorner : styles.stamp}>
@@ -1129,8 +1131,8 @@ function RowBody({
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}
             {pair}
-            {isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
-            {isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
+            {!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
+            {!calm && isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
             {(stopped || atLimit || providerCut) && m.agentRunId ? (
               <StoppedLine
                 message={m}
@@ -1146,9 +1148,9 @@ function RowBody({
                 limit={providerCut ? "failed" : atLimit ? (atLimit.stuck ? "stuck" : "steps") : undefined}
               />
             ) : null}
-            {isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
+            {!calm && isAgent && m.actions?.length ? <Receipts message={m} onTap={onTap} onLongPress={press} /> : null}
             {isAgent ? <HandedTaskChips message={m} /> : null}
-            {isAgent ? <TeamChecks message={m} /> : null}
+            {!calm && isAgent ? <TeamChecks message={m} /> : null}
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
             {isAgent && m.longWork ? <MessageWorkLine message={m} replyCount={thread?.replyCount ?? 0} /> : null}
@@ -1169,7 +1171,7 @@ function RowBody({
             ) : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
-            {isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}
+            {isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {workShown ? trailCards : null}
@@ -1712,6 +1714,11 @@ const styles = StyleSheet.create({
     columnGap: 8,
   },
   bubbleWords: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
+  // To the screen's margin past the room a bubble leaves at its end (`BUBBLES_END`), as far in as mine stands.
+  wideBubble: { alignSelf: "stretch", marginRight: -(BUBBLES_END - BUBBLES_EDGE) },
+  // Agent rows already use `bareRow` (paddingRight: 16 = BUBBLES_EDGE), so wide bubbles only stretch without negative margin.
+  wideAgentBubble: { alignSelf: "stretch" },
+  wideLine: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", rowGap: 4 },
   bubbleEnd: { alignSelf: "flex-end" },
   mineMax: { maxWidth: 280 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
@@ -1740,8 +1747,8 @@ const styles = StyleSheet.create({
   meEnd: { alignSelf: "flex-end" },
   bubble: {
     maxWidth: "100%",
-    paddingVertical: 9,
-    paddingHorizontal: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 20,
     borderWidth: 1,
     borderCurve: "continuous",

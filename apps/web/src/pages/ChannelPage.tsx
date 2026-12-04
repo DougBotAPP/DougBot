@@ -146,7 +146,13 @@ import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/clie
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workAnchorBody, workContinuable, workDuration, workIsOver } from "@dougbot/client/lib/long-work";
+import {
+  workAnchorBody,
+  workContinuable,
+  workDuration,
+  workIsOver,
+  workKeepsBusy,
+} from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
@@ -170,14 +176,13 @@ import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages
 import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
-import { proofOf } from "@dougbot/client/lib/proof";
+import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
 import {
   liveLook,
   replyCardDone,
   replyDurationMs,
-  replyHasWork,
   replyLineText,
   replyLook,
   replySteps,
@@ -190,7 +195,7 @@ import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
 import { shortRole, shownName } from "@dougbot/client/lib/shown-name";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { hiddenCount, tasksOf, todayStart } from "@dougbot/client/lib/task-manager";
 import {
   closedByItself,
@@ -474,7 +479,15 @@ import { ReviewCards } from "@/components/video-review/ReviewCards";
 import { ReviewDecisionHead } from "@/components/video-review/ReviewDecision";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
-import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
+import {
+  BarAlsoTyping,
+  BarPhrase,
+  BarStep,
+  CalmTyping,
+  ConsultClock,
+  TypingMark,
+  WorkingStack,
+} from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
@@ -3214,6 +3227,8 @@ function ChannelView({
                             consultBlocks={consultGroups.nearEnd}
                             member={isMember}
                             inlineSlot={inlineSlot}
+                            longWorking={activeLongWorks.some(workKeepsBusy)}
+                            longWorkingAgentId={activeLongWorks.find(workKeepsBusy)?.agentId ?? null}
                             named={!side}
                             onSeePane={(agentId) => {
                               if (side) {
@@ -4457,7 +4472,8 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
   const calls = toolCalls(toolItemsLive(work));
   const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
   const look = liveLook(elapsed, calls);
-  if (look === "none") return null;
+  // Calm chat (ADR doug-0046 addendum 2026-12-04): the dots under the last message say it is at work, nothing more.
+  if (look === "none" || calmChat(org)) return null;
   const said = waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
   const steps = <LiveTools work={work} agentName={name} color={color} inDetails />;
   if (look === "line")
@@ -4829,6 +4845,8 @@ function ActivityBar({
   consultBlocks,
   member,
   inlineSlot,
+  longWorking = false,
+  longWorkingAgentId = null,
   named = true,
   onSeePane,
 }: {
@@ -4859,6 +4877,9 @@ function ActivityBar({
   member: boolean;
   /** Under the last message: where the agents' quiet working line goes (null until the timeline drew). */
   inlineSlot?: HTMLElement | null;
+  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
+  longWorking?: boolean;
+  longWorkingAgentId?: string | null;
   /** That line says the agent's name (a group; a DM with an agent is only ever that agent). */
   named?: boolean;
   /** The line's name or face: the agent's profile (a DM's side panel, else its panel). */
@@ -4887,13 +4908,20 @@ function ActivityBar({
   // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is: the bar never toggles.
   const consultList = useConsultations(org.id, channelId).data;
   const agentLines = useAgentLines();
-  const consults = [
-    ...consultsForLine(
-      heard.filter((c) => c.kind !== "note"),
-      consultBlocks,
-    ),
-    ...heard.filter((c) => c.kind === "note"),
-  ].map((c) => ({
+  // Calm chat (ADR doug-0046 addendum 2026-12-04): agents asking each other are their own business; whoever asked is
+  // simply at work.
+  const calm = calmChat(org);
+  const consults = (
+    calm
+      ? []
+      : [
+          ...consultsForLine(
+            heard.filter((c) => c.kind !== "note"),
+            consultBlocks,
+          ),
+          ...heard.filter((c) => c.kind === "note"),
+        ]
+  ).map((c) => ({
     ...c,
     ...consultDetails(
       c,
@@ -4903,6 +4931,9 @@ function ActivityBar({
     ),
   }));
   asking.current = consults.length > 0;
+  // Calm chat: an agent waiting on the one it asked, or a long work at work or in line, is still at work for the person
+  // reading (the dots, and nothing else in the conversation).
+  const helped = calm && heard.some((c) => c.status === "asking");
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now, me.user.id, threadId);
   // At work, its row shows only what it has to show meanwhile (its browser card): the bar says what it does, for how
   // long, and stops it. A row that says all that (none at work now) leaves the agent out while it is in view.
@@ -4942,7 +4973,7 @@ function ActivityBar({
   // An agent working in its browser: the bar says so, and a click opens its browser card in the conversation.
   // Its row in view draws its browser card itself.
   const browsing = runs.find((r) => usesBrowser(r) && !rowInView(r));
-  const openBrowser = browsing ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
+  const openBrowser = browsing && !calm ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
   const askName = ask ? (dir.anyAgent(ask.agentId)?.name ?? t("channel.unknownAgent")) : "";
@@ -4951,10 +4982,11 @@ function ActivityBar({
   // Agents simply at work say it under the last message, not here: the bar keeps people typing, a question one agent
   // asked another and an agent in its browser.
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
-  const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
+  // Calm chat: an agent in its browser is the dots too (its browser card is in its row).
+  const quietWork = Boolean(inlineSlot) && (calm || (!agents.some((a) => a.consult) && !browsing));
   // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
   // side by side, "BIA, CAIO e DUDA · … · Rafa está digitando"), so the bar keeps them only with no agent there.
-  const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
+  const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0 && !calm;
   // Only who types: who records a voice message keeps the bar, which says it (it never reads "digitando").
   const isTyper = (e: (typeof entries)[number]) => e.type === "person" && e.activity.kind === "typing";
   const typers = typingInline ? entries.filter(isTyper).map((e) => e.name) : [];
@@ -5082,7 +5114,7 @@ function ActivityBar({
                   name={firstAgent.name}
                   step={step}
                   steps={
-                    soloAway?.work?.some((w) => w.kind === "call")
+                    !calm && soloAway?.work?.some((w) => w.kind === "call")
                       ? {
                           label: t("chat.work.block", agentGrammar(firstAgent.name)),
                           node: (
@@ -5102,7 +5134,7 @@ function ActivityBar({
               )}
             </span>
             <ConsultClock entries={pillEntries} now={now} />
-            {took && !quietWork && <span className="ac-typing__elapsed ac-num">{took}</span>}
+            {took && !quietWork && !calm && <span className="ac-typing__elapsed ac-num">{took}</span>}
             {consultTime && <span className="ac-typing__elapsed ac-num">{consultTime}</span>}
             {step !== null && !quietWork && <BarAlsoTyping entries={entries} />}
             {openBrowser && (
@@ -5172,10 +5204,15 @@ function ActivityBar({
         )}
       {inlineSlot &&
         quietWork &&
-        working.length > 0 &&
+        (working.length > 0 || (calm && (helped || longWorking))) &&
         createPortal(
           <div className="vd-inl-list">
-            {working.length === 1 && typers.length === 0 ? (
+            {calm ? (
+              <CalmTyping
+                agentId={working[0]?.agentId ?? heard.find((c) => c.status === "asking")?.agentId ?? longWorkingAgentId}
+                label={t("channel.writing")}
+              />
+            ) : working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
                 run={working[0] as LiveRun}
                 name={lineName(dir.agentById.get((working[0] as LiveRun).agentId)?.name, t("channel.unknownAgent"))}
@@ -5644,9 +5681,11 @@ const TimelineRow = memo(function TimelineRow({
     !live,
     reached,
   );
+  // Calm chat (ADR doug-0046 addendum 2026-12-04): who it asked on the way is its own business.
+  const calm = calmChat(org);
   const paired = relay ? consults.filter((c) => c.id !== relay.consultation.id) : consults;
   const pair =
-    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
+    !calm && m.author.type === "agent" && m.author.id && paired.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={paired} />
     ) : null;
   // Nobody called it: it joined the conversation on its own (`meta.joined`).
@@ -5708,7 +5747,7 @@ const TimelineRow = memo(function TimelineRow({
     meta: savedShown ? m.meta : undefined,
     skipScreens: onCards,
   };
-  const delivered = m.local ? 0 : proofOf(m.meta).length;
+  const delivered = m.local ? 0 : (calm ? calmProofOf : proofOf)(m.meta).length;
   const look =
     m.author.type === "agent"
       ? replyLook(org, {
@@ -5875,7 +5914,7 @@ const TimelineRow = memo(function TimelineRow({
             {t(talkerWaited(m.meta) ? "chat.notice.talkerWaiting" : "chat.notice.talker")}
           </span>
         )}
-        {helping && <ConsultHelpingTag consultation={helping} />}
+        {helping && !calm && <ConsultHelpingTag consultation={helping} />}
       </>
     ) : (
       name
@@ -5920,10 +5959,10 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || page || relay ? (
+          quoted || liveRef || page || (!calm && relay) ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
-              {relay && <RelayQuote relay={relay} />}
+              {!calm && relay && <RelayQuote relay={relay} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
               {page && <PageRefLine page={page} />}
             </>
@@ -6115,18 +6154,9 @@ const TimelineRow = memo(function TimelineRow({
             )}
             {workShown ? (
               <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
-            ) : replyHasWork({ items: toolItemsLive(live.work ?? [], true) }) ? (
-              <>
-                <LiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
-                <ReplyLine
-                  ended
-                  label={t("chat.work.steps", { count: toolCalls(toolItemsLive(live.work ?? [], true)) })}
-                >
-                  <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped inDetails />
-                </ReplyLine>
-              </>
             ) : (
-              <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
+              // Calm chat (ADR doug-0046 addendum 2026-12-04): what went wrong and the messages it read, never its steps.
+              <LiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
             )}
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
             <RunBrowserCard run={live} name={name} />
@@ -6176,8 +6206,11 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {media && <ChatMedia media={media} />}
               {voice && <ChatVoice message={m} voice={voice} />}
-              {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
-              {m.author.type === "agent" && standIn && <ModelStandInLine text={standIn} agent={agent} meta={meta} />}
+              {/* Which model answered and why is the technical view's (ADR doug-0046 addendum 2026-12-04). */}
+              {!calm && m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
+              {!calm && m.author.type === "agent" && standIn && (
+                <ModelStandInLine text={standIn} agent={agent} meta={meta} />
+              )}
               {(stopped.canceled || atLimit || providerCut) && (
                 <StoppedLine
                   runId={m.agentRunId}
@@ -6221,13 +6254,15 @@ const TimelineRow = memo(function TimelineRow({
                   </button>
                 </div>
               )}
-              {m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
+              {/* The team's record (receipts, checks, what it learned) is the technical view's. */}
+              {!calm && m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
               {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}
               {!m.local && <ReviewCards message={m} />}
-              {m.author.type === "agent" && !m.local && <TeamChecks message={m} />}
+              {!calm && m.author.type === "agent" && !m.local && <TeamChecks message={m} />}
               {m.author.type === "agent" && !m.local && <ReachLines message={m} />}
               {m.author.type === "agent" && !m.local && <FeedbackOfferRow message={m} />}
               {agent &&
+                !calm &&
                 memoryUpdates
                   .filter((u) => u.action !== "proposed")
                   .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
@@ -6251,8 +6286,8 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
-                work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
-              {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
+                  work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
+              {m.author.type === "agent" && !m.local && (calm || look !== "card") && <ProofLine message={m} />}
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read

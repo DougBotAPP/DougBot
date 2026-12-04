@@ -323,21 +323,25 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
+    // Nothing spills past the rim on a narrow phone: what gives way is cut inside it, the time always whole.
+    minWidth: 0,
+    overflow: "hidden",
   },
   pressed: { opacity: 0.7 },
   // The whole width it is in, so the pill's `maxWidth` holds there (a reach line's column hugs its content).
   room: { alignSelf: "stretch" },
-  // Always one line: the subject gives way first ("…"), then the asker's name, then the other's; how it went and its
+  // Always one line: the subject gives way first ("…"), then the asker's name and how it went, then the other's; the
   // time never. The other's share of a shrink is next to nothing while the asker's name has room to give: a short name
   // ("SONY") stays whole, not cut by a fraction of a point.
-  from: { fontWeight: "600", flexShrink: 1 },
-  name: { fontWeight: "600", flexShrink: 0.0001 },
+  from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },
+  name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },
   subject: { flexShrink: 100000 },
   faces: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   stacked: { marginLeft: -6, borderLeftWidth: 1.5, borderRadius: 6 },
   off: { opacity: 0.45 },
   keep: { flexShrink: 0 },
-  word: { fontWeight: "600", flexShrink: 0 },
+  // How it went gives way with the names when even they can't fit ("esperando uma resp…"), so its time stays inside.
+  word: { fontWeight: "600", flexShrink: 0.5, minWidth: 0 },
   // The wait mark in the arrows' 13-point place, so the names don't move.
   mark: { width: 13, height: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   time: { fontVariant: ["tabular-nums"], flexShrink: 0 },

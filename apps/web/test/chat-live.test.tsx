@@ -5,7 +5,7 @@ setupDom();
 
 import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -1004,7 +1004,7 @@ describe("receipts: who picked the agents for a message nobody mentioned", () =>
 describe("regression: the router picks nobody (production #general, 'oi' after 'oi @Theo')", () => {
   test("a mention answered, then a no-mention message: no thinking shown, receipt says nobody", async () => {
     // #general with exactly one person and one agent: it is NOT a DM.
-    const state = comfortable(seedState());
+    const state = seedState();
     state.channelMembers[GENERAL_ID] = [
       { type: "person", id: "u-walter" },
       { type: "agent", id: ADA_ID },
@@ -1058,8 +1058,10 @@ describe("regression: the router picks nobody (production #general, 'oi' after '
     expect(receipt.querySelector(".ac-receipt__check")?.getAttribute("aria-label")).toBe(
       "Vista por Ada. Nenhum agente vai responder",
     );
-    // The first message is now an earlier bubble of the turn: the mark stands under its last one.
-    expect(rowsWith("oi @Ada")[0]?.querySelector(".ac-receipt__check")).toBeNull();
+    // Bubbles for everyone (ADR doug-0046 addendum 2026-12-04): the first bubble keeps its own mark, still Ada's answer.
+    expect(rowsWith("oi @Ada")[0]?.querySelector(".ac-receipt__check")?.getAttribute("aria-label")).toBe(
+      "Vista por Ada. Ada respondeu",
+    );
   });
 });
 

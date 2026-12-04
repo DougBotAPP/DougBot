@@ -7283,6 +7283,8 @@ export interface MachineAccount {
    * the next of its CLI, the placed ones first. Null: no place (absent: an older server).
    */
   useOrder?: number | null;
+  /** How hard it thinks while it stands in for another account, its owner's eyes only; null: automatic (absent: an older server). */
+  standInEffort?: BrainEffort | null;
   /**
    * A run at another account's limit may go on with it: Claude Code's or Codex's own sign-in (never a key), shared
    * between agents and signed in (absent: an older server).

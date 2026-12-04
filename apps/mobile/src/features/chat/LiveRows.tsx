@@ -16,7 +16,8 @@ import {
   someoneTypes,
 } from "@dougbot/client/lib/activity";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { barStep } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,6 +44,7 @@ import Animated, {
 import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
+import { DougFace } from "@/ui/motion/DougFace";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -102,6 +104,8 @@ export function WorkingLine({
   onIdea,
   plans,
   inline = false,
+  busy = false,
+  busyAgentId = null,
 }: {
   runs: LiveRun[];
   consults: ConsultWithDetails[];
@@ -133,6 +137,9 @@ export function WorkingLine({
   >;
   /** In the conversation's timeline, under the agent's last message (the redesign): its words' inset, no dock. */
   inline?: boolean;
+  /** A long work here is at work or in line (`workKeepsBusy`): calm chat's dots show for it too. */
+  busy?: boolean;
+  busyAgentId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -152,6 +159,27 @@ export function WorkingLine({
   const now = useNow(asking || solo ? 1000 : 60_000);
   // The run whose steps the sheet shows: by its id, so a later run never opens with it.
   const [stepsOf, setStepsOf] = useState<string | null>(null);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): an agent at work, waiting on
+  // the one it asked or on a long work, is a tiny hopping bot beside three small dots in a quiet pill: no step, no
+  // clock, no Parar (the agent's name in the header opens what it does and its stop).
+  const botId = lead?.id ?? busyAgentId ?? null;
+  if (org && calmChat(org) && (agents.length > 0 || busy))
+    return (
+      <View style={inline ? styles.inline : styles.dock}>
+        <Animated.View
+          entering={reduced ? undefined : LINE_IN}
+          exiting={reduced ? undefined : LINE_OUT}
+          style={styles.calmBubble}
+          accessible
+          accessibilityRole="text"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={t("channel.writing")}
+        >
+          <HoppingBot agentId={botId} />
+          <TypingDots color={c.muted} calm />
+        </Animated.View>
+      </View>
+    );
   if (entries.length === 0) return rest;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
@@ -770,17 +798,56 @@ function RecordingBar({
   return <Animated.View style={[styles.bar, { backgroundColor: color }, rise]} />;
 }
 
+/** Small Pull-to-Refresh-style hopping mascot vertically centered with the calm typing dots (still with Reduce Motion). */
+function HoppingBot({ agentId }: { agentId: string | null }) {
+  const dir = useDirectory();
+  const agent = agentId ? dir.anyAgent(agentId) : undefined;
+  const isDoug =
+    !agentId ||
+    !agent ||
+    isRightHand(agent) ||
+    agent.name.trim().toLowerCase() === "doug" ||
+    agent.handle?.toLowerCase() === "doug";
+  const reduced = useReducedMotion();
+  const phase = useLoop(1080, !reduced);
+  const hop = useAnimatedStyle(() => {
+    if (reduced) return { transform: [{ translateY: 0 }, { rotate: "0deg" }] };
+    const t = Math.min(1, phase.value / 0.56);
+    const wave = Math.sin(t * Math.PI);
+    return {
+      transform: [{ translateY: -3 * wave }, { rotate: `${(-7 * wave).toFixed(2)}deg` }],
+    };
+  });
+  return (
+    <Animated.View
+      style={[styles.calmBot, hop]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {isDoug ? (
+        <DougFace size={15} art="head" face="thinking" alive />
+      ) : (
+        <AgentFace agentId={agentId} size={15} mode="think" />
+      )}
+    </Animated.View>
+  );
+}
+
 /**
  * Three dots rising in turn while only people type (the web's `.ac-typing__dots`); still with Reduce Motion. On the
  * UI thread (`useLoop`).
  */
-function TypingDots({ color }: { color: string }) {
+function TypingDots({ color, calm = false }: { color: string; calm?: boolean }) {
   const reduced = useReducedMotion();
   const phase = useLoop(MARK_ROUND_MS, !reduced);
   return (
-    <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[styles.dots, calm && styles.dotsCalm]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       {[0, 1, 2].map((i) => (
-        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} />
+        <TypingDot key={i} color={color} phase={phase} index={i} still={reduced} calm={calm} />
       ))}
     </View>
   );
@@ -791,11 +858,14 @@ function TypingDot({
   phase,
   index,
   still,
+  calm = false,
 }: {
   color: string;
   phase: SharedValue<number>;
   index: number;
   still: boolean;
+  /** Calm chat's floating dots: 4-point dots. */
+  calm?: boolean;
 }) {
   const rise = useAnimatedStyle(() => {
     // A 1.2 s round, each dot 0.15 s after the one before: up and bright at 30% of its round.
@@ -803,10 +873,21 @@ function TypingDot({
     const up = still ? 0 : Math.max(0, 1 - Math.abs(at / 1.2 - 0.3) / 0.3);
     return { opacity: 0.4 + 0.6 * up, transform: [{ translateY: -2 * up }] };
   });
-  return <Animated.View style={[styles.dot, { backgroundColor: color }, rise]} />;
+  return <Animated.View style={[styles.dot, calm && styles.dotCalm, { backgroundColor: color }, rise]} />;
 }
 
 const styles = StyleSheet.create({
+  // Calm chat's agent at work: a compact borderless hopping Doug head and three small dots centered cleanly together.
+  calmBubble: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    height: 22,
+  },
+  calmBot: { width: 15, height: 15, alignItems: "center", justifyContent: "center" },
+  dotsCalm: { height: 15, alignItems: "center", gap: 4 },
+  dotCalm: { width: 4, height: 4, borderRadius: 2 },
   // A stop at a row's end never raises the line it ends (24 points drawn in a 16-point line).
   rowStop: {
     width: 24,

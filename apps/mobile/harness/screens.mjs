@@ -87,6 +87,7 @@ export const SCREENS = [
   { name: "membros", path: "/me/members", like: "lista" },
   { name: "apps", path: "/settings/apps", like: "agente" },
   { name: "uso", path: "/usage", like: "conta" },
+  { name: "contas-reserva", path: "/backup-accounts", like: "conta" },
   { name: "memoria", path: "/memory", like: "lista" },
   { name: "wiki", path: "/wiki", like: "lista" },
   { name: "tarefas", path: "/issues", like: "dec" },

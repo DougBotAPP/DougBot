@@ -45,7 +45,7 @@ import { tellAgentStopped } from "./run-stopped";
 import { type AgentRun, isTerminal, outageParkedSql, type RunStatus, replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
 import { noAgentText } from "./team";
-import { incidentReader } from "./team-incidents";
+import { incidentReader } from "./team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { checkUsageCap, formatUsageCapMessage } from "./usage-caps";

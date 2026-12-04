@@ -64,6 +64,11 @@ export interface WorkLineContext {
   canStop: boolean;
   /** Shown inside the thread its updates go to: they are read there, so the line doesn't repeat the last one. */
   inUpdatesThread?: boolean;
+  /**
+   * Calm chat (`calmChat`, docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): `workChatLine`
+   * says nothing but a failure: the dots under the last message stand for the work.
+   */
+  calm?: boolean;
 }
 
 /** The line under a work's anchor, in the reader's language. */
@@ -396,8 +401,14 @@ export interface WorkChatLineView {
   strip: string;
 }
 
-/** Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. */
-export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView {
+/**
+ * Quiet in-chat view of a long work: no background jargon, no duplicate question, discreet #N task link. In calm chat
+ * (`c.calm`) null unless the work didn't finish (`calmWorkLine`): the dots say it is at work, the reply speaks for itself.
+ */
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext & { calm?: false }): WorkChatLineView;
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null;
+export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkChatLineView | null {
+  if (c.calm) return calmWorkLine(t, w);
   const say = loose(t);
   const line = workLine(t, w, c);
   const now = c.now ?? new Date();
@@ -469,3 +480,30 @@ export function workChatLine(t: TFunction, w: WorkView, c: WorkLineContext): Wor
     strip,
   };
 }
+
+/**
+ * `workChatLine` in calm chat (ADR doug-0046 addendum 2026-12-04, "three dots"): nothing in the conversation while it
+ * works, waits, sits in line or once it ended well. The dots under the last message say an agent is at work, and the
+ * agent's name opens what it is doing and its stop. Only a work that didn't finish says so, in its own words.
+ */
+function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
+  if (w.status !== "failed") return null;
+  const say = loose(t);
+  const text = say("work.line.failed");
+  const jumpMessageId = w.question?.messageId ?? w.resultMessageId ?? w.anchorMessageId;
+  return {
+    tone: "failed",
+    text,
+    meta: null,
+    stepsLabel: null,
+    task: null,
+    stop: null,
+    result: null,
+    jumpMessageId,
+    strip: text,
+  };
+}
+
+/** Calm chat's dots: a long work here still at work or in line, the same as a live run (`CalmTyping`). */
+export const workKeepsBusy = (w: WorkView) =>
+  w.status === "queued" || (w.status === "live" && (w.state === "working" || w.state === "queued"));

@@ -43,6 +43,11 @@
     "wrapLines": "Regels afbreken",
     "raw": "Origineel",
     "table": "Tabel",
+    "tableRows_one": "Tabel · {{count}} rij",
+    "tableRows_other": "Tabel · {{count}} rijen",
+    "tableSeeAll": "Alle {{count}} rijen bekijken",
+    "tableRowCount_one": "{{count}} rij",
+    "tableRowCount_other": "{{count}} rijen",
     "chartItem": "Item",
     "chartShare": "Aandeel",
     "you": "jij",
@@ -4183,6 +4188,9 @@
       "when": "Nooit"
     },
     "change": "Wijzigen wanneer hij vraagt",
+    "whenAsks": "Vragen voordat er iets gebeurt",
+    "likeWorkspace": "zoals de workspace",
+    "whenAsksLine": "Vragen voordat er iets gebeurt: {{level}}",
     "now": "{{name}} nu: {{level}}.",
     "nowEveryAgent": "Alle agents nu: {{level}}.",
     "undo": "Ongedaan maken",
@@ -4192,10 +4200,7 @@
     "workspaceLead": "Wanneer agents iemand vragen voordat ze iets doen.",
     "workspaceHelp": "Elke agent volgt deze keuze tot iemand die van de agent wijzigt op zijn pagina.",
     "ownAgents_one": "{{count}} agent heeft een eigen keuze en verandert niet.",
-    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet.",
-    "whenAsks": "Vragen voordat er iets gebeurt",
-    "likeWorkspace": "zoals de workspace",
-    "whenAsksLine": "Vragen voordat er iets gebeurt: {{level}}"
+    "ownAgents_other": "{{count}} agents hebben een eigen keuze en veranderen niet."
   },
   "agentTwins": {
     "title": "In je andere workspaces",
@@ -4468,7 +4473,8 @@
       "adminOnly": "Een admin koppelt het",
       "continuing": "Verbonden, gaat verder",
       "asked": "Wacht tot {{names}} het verbindt",
-      "expired": "Wacht niet meer op {{name}}"
+      "expired": "Wacht niet meer op {{name}}",
+      "connector": "Koppeling"
     },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
@@ -5127,6 +5133,7 @@
     "labelFile": "Het bestand {{path}}",
     "placeholder": "Typ het hier",
     "account": "Gebruiker: {{username}}.",
+    "accountShort": "gebruiker {{username}}",
     "private": "Versleuteld rechtstreeks naar de computer gestuurd. Het blijft buiten de chat en uit handen van de agent.",
     "send": "Sturen",
     "decline": "Weigeren",
@@ -5149,8 +5156,7 @@
     "failed": "Kon het niet leveren. Staat de computer van de agent aan?",
     "changed": "Dit verzoek is gewijzigd terwijl je antwoordde. Er is niets verzonden. Stuur het opnieuw.",
     "empty": "Typ de waarde.",
-    "tooLarge": "Te groot (maximaal 16 KB).",
-    "accountShort": "gebruiker {{username}}"
+    "tooLarge": "Te groot (maximaal 16 KB)."
   },
   "agentSecrets": {
     "title": "Geheimen",
@@ -5554,6 +5560,7 @@
     },
     "card": {
       "save": "Opslaan in de Vault",
+      "saveFor": "Opslaan in de Vault voor {{agent}}",
       "saveText": "De volgende keer gebruiken je agenten het zonder het jou te vragen.",
       "scope": "Opslaan als",
       "personalText": "Alleen jij ziet het",
@@ -5568,8 +5575,7 @@
       "codeBox": "Cijfer {{n}} van {{total}}",
       "codeShort_one": "Typ het cijfer.",
       "codeShort_other": "Typ alle {{count}} cijfers.",
-      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}.",
-      "saveFor": "Opslaan in de Vault voor {{agent}}"
+      "codeWhere": "Alleen de browser van {{agent}} typt het, op {{host}}."
     }
   },
   "question": {
@@ -5587,7 +5593,8 @@
     "skip": "Overslaan",
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
-    "dismissedByYou": "Je hebt deze vraag overgeslagen."
+    "dismissedByYou": "Je hebt deze vraag overgeslagen.",
+    "orAnswerInChat": "Of antwoord hieronder in de chat"
   },
   "ask": {
     "kindOther": {
@@ -5783,6 +5790,30 @@
     "refusedByYou": "Geweigerd door jou · {{when}}",
     "expiresIn": "Verloopt over {{time}}",
     "expired": "Verlopen",
+    "change": {
+      "description": "Nieuwe beschrijving",
+      "comment": "Reactie",
+      "message": "Bericht",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Gaat naar productie",
+      "leaves": "Verlaat het bedrijf · kan niet ongedaan worden gemaakt",
+      "leavesPersonal": "Gaat naar iemand anders · kan niet ongedaan worden gemaakt",
+      "noUndo": "Kan niet ongedaan worden gemaakt",
+      "revert": "Kan ongedaan worden gemaakt met een revert",
+      "unsent": "Blijft bij de concepten: er wordt niets verstuurd"
+    },
+    "seeAll": "Alles bekijken",
+    "seeRequest": "Hele verzoek bekijken",
+    "seeWholeText": "Hele tekst bekijken",
+    "requestDetails": "Details van het verzoek",
+    "validUntil": "Geldig tot {{when}}",
+    "asksYou": "<b>{{name}}</b> vraagt om je goedkeuring",
+    "asksAny": "<b>{{name}}</b> vraagt om goedkeuring",
+    "openIn": "Openen in {{service}}",
+    "from": "vanaf {{mailbox}}",
+    "nextTime": "Volgende keer",
     "ahead": {
       "line": "Keurt een toekomstige actie goed: die wordt {{when}} vanzelf uitgevoerd, zonder opnieuw te vragen",
       "scheduled": "Gepland voor {{when}}",
@@ -5820,9 +5851,6 @@
       },
       "github": {
         "merge_pull_request": "PR #{{number}} mergen",
-        "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
-        "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
-        "delete_repository": "Repository {{repo}} verwijderen",
         "pull": {
           "body": "Beschrijving van PR #{{number}} bijwerken",
           "title": "PR #{{number}} hernoemen",
@@ -5839,33 +5867,12 @@
         },
         "comment": "Reageren op issue #{{number}}",
         "createIssue": "Issue “{{title}}” aanmaken",
-        "createPull": "PR “{{title}}” openen"
+        "createPull": "PR “{{title}}” openen",
+        "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
+        "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
+        "delete_repository": "Repository {{repo}} verwijderen"
       }
-    },
-    "change": {
-      "description": "Nieuwe beschrijving",
-      "comment": "Reactie",
-      "message": "Bericht",
-      "text": "Tekst"
-    },
-    "warning": {
-      "production": "Gaat naar productie",
-      "leaves": "Verlaat het bedrijf · kan niet ongedaan worden gemaakt",
-      "leavesPersonal": "Gaat naar iemand anders · kan niet ongedaan worden gemaakt",
-      "noUndo": "Kan niet ongedaan worden gemaakt",
-      "revert": "Kan ongedaan worden gemaakt met een revert",
-      "unsent": "Blijft bij de concepten: er wordt niets verstuurd"
-    },
-    "seeAll": "Alles bekijken",
-    "seeRequest": "Hele verzoek bekijken",
-    "seeWholeText": "Hele tekst bekijken",
-    "requestDetails": "Details van het verzoek",
-    "validUntil": "Geldig tot {{when}}",
-    "asksYou": "<b>{{name}}</b> vraagt om je goedkeuring",
-    "asksAny": "<b>{{name}}</b> vraagt om goedkeuring",
-    "openIn": "Openen in {{service}}",
-    "from": "vanaf {{mailbox}}",
-    "nextTime": "Volgende keer"
+    }
   },
   "home": {
     "apps": {
@@ -6113,6 +6120,7 @@
       "issueStatus": "<b>{{name}}</b> heeft een taak verplaatst die je volgt",
       "issueDone": "<b>{{name}}</b> heeft een taak afgerond die je volgt",
       "approval": "<b>{{name}}</b> heeft om goedkeuring gevraagd",
+      "approvalDoing": "<b>{{name}}</b> wil {{doing}}",
       "missionFinished": "<b>{{name}}</b> heeft een missie afgerond",
       "missionStopped": "<b>{{name}}</b> heeft een missie gestopt",
       "routineFinished": "<b>{{name}}</b> heeft een routine afgerond",
@@ -6170,8 +6178,7 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
-      "approvalDoing": "<b>{{name}}</b> wil {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -10412,6 +10419,11 @@
         "text": "Als er een e-mail binnenkomt, maakt de agent een antwoord klaar.",
         "prompt": "Lees de binnengekomen e-mail en zeg waar die over gaat en hoe dringend die is. Schrijf een voorstel voor een antwoord, zonder het te versturen."
       },
+      "inbox": {
+        "name": "E-mails die een antwoord nodig hebben",
+        "text": "Werkdagen om 9:00 en 14:00, wat een antwoord nodig heeft, met concept.",
+        "prompt": "Bekijk de e-mails die sinds de vorige keer zijn binnengekomen. Zet de mails die een antwoord nodig hebben op een rij, de dringendste eerst, en schrijf voor elke mail een conceptantwoord, zonder het te versturen."
+      },
       "tickets": {
         "name": "Onbeantwoorde tickets",
         "text": "Werkdagen om 9:00 en 14:00, wie nog wacht.",
@@ -10506,6 +10518,11 @@
         "name": "Nieuwe PR's reviewen",
         "text": "Als er een PR opent, leest de agent hem en geeft commentaar.",
         "prompt": "Lees de diff van de nieuwe PR, wijs op risico's en zeg wat je met de hand moet testen."
+      },
+      "openPrs": {
+        "name": "PR's die op een review wachten",
+        "text": "Werkdagen om 10:00, de open PR's die nog niemand heeft gereviewd.",
+        "prompt": "Bekijk de open PR's die nog op een review wachten. Zeg bij elke PR wat hij verandert, hoe lang hij al wacht en waar je eerst naar moet kijken."
       },
       "week": {
         "name": "Weekafsluiting",
@@ -16504,6 +16521,9 @@
       "desktop_read": "Scherm lezen",
       "desktop_screenshot": "Screenshot maken",
       "desktop_ask_person": "Vragen of iemand de computer overneemt",
+      "apps_list": "Geopende apps bekijken",
+      "apps_read": "Een app lezen",
+      "apps_act": "Een app gebruiken",
       "computer_use": "Computer gebruiken",
       "computer_status": "Computer controleren",
       "left_click": "Klikken",
@@ -16640,10 +16660,7 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen",
-      "apps_list": "Geopende apps bekijken",
-      "apps_read": "Een app lezen",
-      "apps_act": "Een app gebruiken"
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {
@@ -16878,6 +16895,28 @@
       "asks_other": "{{count}} acties vragen om goedkeuring in de chat.",
       "adjust": "Aanpassen",
       "ok": "Klaar"
+    },
+    "routine": {
+      "inbox": "{{name}} leest je e-mails en stuurt je in een DM wat een antwoord nodig heeft, al met een concept.",
+      "dayPlan": "{{name}} kijkt in je agenda en stuurt je in een DM de afspraken van vandaag en wat je moet voorbereiden.",
+      "failed": "{{name}} controleert weigeringen, terugbetalingen en geschillen en stuurt je een DM.",
+      "leads": "{{name}} ziet wie er in het CRM is binnengekomen en zegt je in een DM met wie je begint.",
+      "tickets": "{{name}} zoekt tickets die op een antwoord wachten en stuurt ze je in een DM, met een voorgesteld antwoord.",
+      "late": "{{name}} zoekt achterstallige taken en zegt je in een DM wie elke taak oppakt.",
+      "traffic": "{{name}} bekijkt de cijfers van de site en zegt je in een DM wat er veranderde ten opzichte van de week ervoor.",
+      "openPrs": "{{name}} bekijkt de PR's die op een review wachten en zegt je in een DM waar je eerst naar moet kijken.",
+      "errors": "{{name}} controleert de nieuwe fouten en zegt je in een DM wat aandacht nodig heeft.",
+      "noAgent": "Geef hierboven een agent toegang en die regelt dit voor je.",
+      "preparing": "Routine wordt klaargezet…",
+      "who": "Wie het doet",
+      "when": "Wanneer",
+      "on": "De routine {{name}} maken",
+      "created": "Routine gemaakt: {{name}}",
+      "createdDetail": "{{agent}} is begonnen: de eerste samenvatting komt in je DM.",
+      "undo": "Ongedaan maken",
+      "undone": "Routine ongedaan gemaakt",
+      "notCreated": "De routine kon niet worden gemaakt. Je kunt hem maken bij Routines.",
+      "mailboxOnly": "Alleen de mailbox {{address}}."
     },
     "telegram": {
       "token": "Bottoken",
@@ -20114,7 +20153,10 @@
       "up": "{{label}} omhoog",
       "down": "{{label}} omlaag",
       "remove": "{{label}} verwijderen",
-      "saved": "Volgorde van de reserveaccounts opgeslagen."
+      "saved": "Volgorde van de reserveaccounts opgeslagen.",
+      "level": "Inspanning van {{label}} als reserve",
+      "levelAbout": "De inspanning van een account geldt alleen zolang het een ander vervangt. Bij automatisch houdt dezelfde AI de inspanning van de agent aan en gebruikt een andere AI haar eigen standaard.",
+      "xhigh": "extra hoog"
     },
     "logins_one": "{{count}} aanmelding",
     "logins_other": "{{count}} aanmeldingen",
@@ -20889,6 +20931,7 @@
       "usage_wait_anyway": "{{name}} vroeg me om toch te antwoorden.",
       "usage_paused": "{{agent}} heeft dit werk gepauzeerd · {{plan}}-abonnement op {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}} heeft dit werk gepauzeerd · maandbudget op {{percent}}%",
+      "screen_in_use": "Iemand gebruikt nu mijn scherm. Geef het terug, dan ga ik hier verder.",
       "work_auto_moved": "Dit duurt even, dus ik ga op de achtergrond verder. Ik post hier updates, de volgende over ongeveer {{minutes}} min.",
       "work_auto_movedOver": "Dit duurt even, dus ik ga op de achtergrond verder. Ik post hier updates.",
       "moved_on": "Gaat verder in {{link}}",

@@ -28,14 +28,16 @@ import { joinNames } from "@dougbot/client/lib/format";
 import { hostOf } from "@dougbot/client/lib/import/shared";
 import { can } from "@dougbot/client/lib/permissions";
 import { connectorName } from "@dougbot/client/lib/scopes";
-import { simpleScreens } from "@dougbot/client/lib/simple-mode";
+import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
+import { Button, EventPillAction, EventPillText, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AskDone, AskWaiting } from "../chat/asks";
+import { calmCardSurface } from "../chat/bubble-glass";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { openWebPath } from "../links/open-web";
 import { openedFromCard } from "../settings/install-from-card";
 import { useDirectory, useMeId } from "../shared/hooks";
@@ -106,6 +108,35 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
           ? t("actionCard.connect_app.expired", { name: name || title })
           : null;
   const query = def ? `connect=${encodeURIComponent(def.id)}` : `mcp=${encodeURIComponent(card.url ?? "")}`;
+  const may = can(org, "manage_connectors");
+  const open = () => router.push(`/connectors?${query}` as never);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
+  // "Conector" and one full-width button, as on the web. No address, no MCP.
+  if (!org || calmChat(org)) {
+    const connected = state === "connected" || state === "continuing";
+    const note =
+      state === "expired"
+        ? t("actionCard.connect_app.expired", { name: name || title })
+        : !connected && !may
+          ? asked.length > 0
+            ? t("actionCard.connect_app.asked", { names: joinNames(asked, t) })
+            : t("actionCard.connect_app.adminOnly")
+          : null;
+    return (
+      <ConnectCard
+        def={def ?? null}
+        name={name || t("apps.connect")}
+        note={note}
+        button={
+          connected
+            ? { label: t("actionCard.connected"), disabled: true }
+            : may
+              ? { label: t("actionCard.connect"), onPress: open }
+              : null
+        }
+      />
+    );
+  }
   return (
     <OfferShell
       icon="globe"
@@ -114,8 +145,8 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
       detail={card.url}
       done={done}
       ended={state === "expired"}
-      action={can(org, "manage_connectors") ? t("actionCard.connect") : null}
-      onAction={() => router.push(`/connectors?${query}` as never)}
+      action={may ? t("actionCard.connect") : null}
+      onAction={open}
       blocked={
         asked.length > 0
           ? t("actionCard.connect_app.asked", { names: joinNames(asked, t) })
@@ -124,6 +155,71 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
     />
   );
 }
+
+/** Calm chat's connector card: the app's 44-point tile, its name over "Conector", a note when needed, one wide button. */
+function ConnectCard({
+  def,
+  name,
+  note,
+  button,
+}: {
+  def: Parameters<typeof ConnectorIcon>[0]["def"];
+  name: string;
+  note: string | null;
+  button: { label: string; disabled?: boolean; onPress?: () => void } | null;
+}) {
+  const { t } = useTranslation();
+  const { scheme } = useTheme();
+  const card = calmCardSurface(scheme);
+  return (
+    <View
+      style={[styles.connect, { backgroundColor: card.cardBg }, card.cardRim]}
+      accessibilityLabel={t("actionCard.connect_app.title", { name })}
+    >
+      <View style={styles.connectHead}>
+        <ConnectorIcon def={def} label={name} size={44} />
+        <View style={styles.connectWords}>
+          <Text variant="body" tone="ink" style={styles.connectName}>
+            {name}
+          </Text>
+          <Text variant="footnote" tone="muted">
+            {t("actionCard.connect_app.connector")}
+          </Text>
+        </View>
+      </View>
+      {note ? (
+        <Text variant="footnote" tone="muted">
+          {note}
+        </Text>
+      ) : null}
+      {button ? (
+        <Button
+          variant="secondary"
+          wide
+          label={button.label}
+          disabled={button.disabled ?? false}
+          onPress={button.onPress ?? (() => {})}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // 16 inside, the corner the pill button's 20 plus that 16 (concentric), a hairline rim, every corner alike.
+  connect: {
+    alignSelf: "stretch",
+    maxWidth: 360,
+    gap: 12,
+    padding: 16,
+    borderRadius: 36,
+    borderWidth: 1,
+    borderCurve: "continuous",
+  },
+  connectHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  connectWords: { flex: 1, minWidth: 0 },
+  connectName: { fontWeight: "600" },
+});
 
 function Invite({ card }: { card: Extract<Card, { kind: "invite_people" }> }) {
   const { t } = useTranslation();

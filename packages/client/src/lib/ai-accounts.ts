@@ -1,4 +1,4 @@
-import { NEXT_ACCOUNT_KINDS } from "@dougbot/providers/plans";
+import { NEXT_ACCOUNT_KINDS, type StandInEffort, standInEfforts } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type {
   Agent,
@@ -16,6 +16,20 @@ import { joinNames } from "./format";
 import { isPlanId, loginPerAgent, planName } from "./plans";
 import { shownKeys } from "./providers";
 import { isRightHand } from "./right-hand";
+
+/**
+ * The levels a backup account can be given for while it stands in (ADR doug-0003, addendum 2026-12-03); none where its
+ * AI takes none, or an older server has no such choice.
+ */
+export const standInLevels = (a: Pick<MachineAccount, "kind" | "standInEffort">): readonly StandInEffort[] =>
+  a.standInEffort === undefined ? [] : standInEfforts(a.kind);
+
+/** "Esforço alto", "Esforço automático". */
+export const standInLevelText = (t: TFunction, level: StandInEffort | null | undefined) =>
+  t("agentPage.work.brain.advanced.effort", {
+    level:
+      level === "xhigh" ? t("usageViews.standIn.xhigh") : t(`agentPage.work.brain.effortsLower.${level ?? "auto"}`),
+  });
 
 /** One account as a row shows it: its logins, one per agent where its plan allows it (`LOGIN_PER_AGENT`). */
 export interface PlanAccount<A extends MachineAccount> {

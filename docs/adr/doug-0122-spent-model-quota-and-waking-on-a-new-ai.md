@@ -41,3 +41,12 @@ answered.
   chose it, and the reply says which refused and which answered (`meta.modelStandIn`).
 - A spent quota that renews still keeps a fixed model: the run waits. A pinned account never moves.
 - The catalog is unchanged: no key here reaches Carbon (limit 0 on the free tier).
+
+## Addendum 2026-12-04: an overloaded model gives way too, for "Automático"
+
+A self-hosted test saw Gemini answer 503 "overloaded" for one model for over 17 minutes while another model of the same
+key answered at once, and an "Automático" agent waited the whole time. Now, for "Automático" only, a provider failure
+that reads as unavailable (`provider_unavailable`) sets that model aside for `OVERLOADED_MODEL_MS` (10 minutes,
+`noteOverloadedModel`) and the same run answers with a sibling on the same key, as for a spent quota. A fixed model still
+waits: the person chose it. The waiting note for a provider that is down (`provider_wait_down`) now also says the agent's
+AI can be switched to get an answer at once.

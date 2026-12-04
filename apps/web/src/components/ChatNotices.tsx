@@ -16,6 +16,7 @@ import {
   stopperOf,
 } from "@dougbot/client/lib/notices";
 import { type RoutineReply, routineReportOf } from "@dougbot/client/lib/routines";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import {
@@ -148,10 +149,12 @@ export function NoticeLine({ message }: { message: Message }) {
   // Another agent's answer with its consultation, its reply not here: the same pair row a reply has (who asked
   // whom), never the text written for the asking agent; a click opens what they said.
   const consulted = consultationOfNotice(message.meta);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): agents asking each other
+  // stay out of the conversation; the anchor stays for a jump to it.
   if (consulted)
     return (
       <div data-message-id={message.id}>
-        <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />
+        {!calmChat(org) && <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />}
       </div>
     );
   const view = noticeView(message, {

@@ -117,6 +117,7 @@ import {
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
+  brainEffortFor,
   brainModelFor,
   brainSpeedFor,
   chainStandIn,
@@ -140,6 +141,7 @@ import {
   runBrainOf,
   standInAccount,
   storedPlanUsage,
+  turnLevel,
   UNAVAILABLE_CODES,
 } from "./brains/select";
 import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
@@ -334,7 +336,14 @@ import {
   unreachedPeople,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
-import { forgetSpentModel, modelLacked, modelSpent, noteSpentModel, unspentModel } from "./model-quota";
+import {
+  forgetSpentModel,
+  modelLacked,
+  modelSpent,
+  noteOverloadedModel,
+  noteSpentModel,
+  unspentModel,
+} from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
@@ -472,7 +481,6 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
-import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
@@ -540,6 +548,7 @@ import {
   wakeNextInLine,
   wakePlanWaits,
 } from "./usage-pause";
+import { waitsOnTakeover } from "./waits";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
@@ -791,6 +800,8 @@ export interface Transcript {
   turnLine?: string;
   /** Where the proof on its last message read up to (docs/adr/doug-0040-proof-on-delivery.md): the next carries what came after. */
   proof?: ProofMark;
+  /** The take over people were told holds the run (`tellTakeover`): told once. */
+  takeoverTold?: string;
   /**
    * A reply judged `untried` and held back (ADR 0109): nobody saw it. It goes out with the run's next words
    * (`heldWords`), or alone when the run ends without any (a pass, an empty turn, a closing line, a failure).
@@ -1974,6 +1985,7 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+      const { resolveTeamIncidentsForThread } = await import("./team-incidents");
       await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
         () => {},
       );
@@ -4430,7 +4442,15 @@ async function executeRunInner(
               continue;
             }
           }
-          const { usage: _usage, unavailable: _unavailable, ...rest } = plan;
+          const { usage: _usage, unavailable: _unavailable, ...same } = plan;
+          // Another brain never takes the level asked of this one (as before a turn, `resolveBrain`): only its own.
+          const { effort: _effort, model: _model, ...other } = same;
+          const back = brainOf(agent.brain) === candidate.kind;
+          const effort = back
+            ? (brainEffortFor(agent, candidate.kind) ??
+              (isAutoModel(agent.brainEffort) ? t.autoModel?.effort : undefined))
+            : undefined;
+          const rest = candidate.kind === fromKind ? same : { ...other, ...(effort ? { effort } : {}) };
           next = {
             plan: {
               ...rest,
@@ -5073,6 +5093,25 @@ async function executeRunInner(
   };
 
   /**
+   * The run stopped only because a person is using its screen. A reply held back as a give-up (`held`) was written
+   * before it tried, so it must not go out as its answer ("I can't open it"): it stays held, with what it just said,
+   * for when the screen comes back. People read what it waits on instead, once. Null: it waits on something else.
+   */
+  const tellTakeover = async (t: Transcript, said: string) => {
+    if (run.background) return null;
+    const id = await waitsOnTakeover(db, { ...run, transcript: t as unknown as Record<string, unknown> });
+    if (!id) return null;
+    if (said) t.held = [t.held, said].filter(Boolean).join("\n\n");
+    if (t.takeoverTold === id) return () => Promise.resolve(null);
+    t.takeoverTold = id;
+    return async (tx: Executor) => {
+      const note = await post(tx, workThread(), TAKEOVER_TEXT, bodyCode("screen_in_use"), undefined, true);
+      t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
+      return note;
+    };
+  };
+
+  /**
    * A computer brain's call through the bridge paused the run during the turn
    * (`suspendRunForTool` posted the card and moved it to `waiting_*`): keep the
    * pending calls it recorded, post what the brain said if it says more than the card, and stop here.
@@ -5107,11 +5146,16 @@ async function executeRunInner(
     }
     // A background run never posts by itself (ADR 0053 §5): its cards speak for it.
     if (run.background || repeatsLastPost(text)) text = "";
-    text = await heldWords(text);
+    const takeover = await tellTakeover(t, text);
+    if (!takeover) text = await heldWords(text);
     // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
     delete t.heldWording;
     // The bridge posted its cards when it asked: what it says goes with them.
-    const message = text ? await post(db, workThread(), text, withFallback(t, takeMemoryUpdates(t)), at) : null;
+    const message = takeover
+      ? await takeover(db)
+      : text
+        ? await post(db, workThread(), text, withFallback(t, takeMemoryUpdates(t)), at)
+        : null;
     if (message) t.postedCount++;
     t.postedUpTo = t.messages.length;
     await db
@@ -7316,6 +7360,15 @@ async function executeRunInner(
               transcript.modelSwap = true;
               transcript.lackedModel ??= thinker.model;
             }
+          } else if (
+            error instanceof ProviderError &&
+            turnCause === "provider_unavailable" &&
+            isAutoModel(agent.model)
+          ) {
+            // Overloaded or down for this model ("Automático" only): another model of the same key answers now instead
+            // of the run waiting it out, and the next runs skip it for a while (docs/adr/doug-0122, addendum 2026-12-04).
+            noteOverloadedModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
+            transcript.modelSwap = true;
           }
           const modelWorked = (transcript.executedCalls ?? 0) > 0;
           // A model refused outright answered nothing: what the run did before stays, whatever the cause reads as.
@@ -7689,11 +7742,17 @@ async function executeRunInner(
         // posts by itself (ADR 0053 §5): its cards speak for it.
         const text = withoutSaidNow(stripSentinel(turnText), t.saidNow);
         const spoken = run.background ? "" : asks.length > 0 ? text : pauseLead(text);
-        const said = await heldWords(repeatsLastPost(spoken) ? "" : spoken);
+        const own = repeatsLastPost(spoken) ? "" : spoken;
+        const takeover = await tellTakeover(t, own);
+        const said = takeover ? "" : await heldWords(own);
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
         const posted = await db.transaction(async (tx) => {
-          const lead = said ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t))) : null;
+          const lead = takeover
+            ? await takeover(tx)
+            : said
+              ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t)))
+              : null;
           // The cards, the same way a computer brain's bridged call posts them (`postPauseCards`).
           const pause = await postPauseCards(tx, run, {
             approvals: waiting,
@@ -8549,7 +8608,8 @@ function brainTurnOf(
     compactionTimeoutMs?: number;
   } = {},
 ): ComputerTurn {
-  const model = plan.kind === "model" ? agent.model : plan.model;
+  const level = turnLevel(plan);
+  const model = plan.kind === "model" ? agent.model : level.model;
   // Refused once in this run, its other turns don't ask again.
   const speed = t.speedFallback ? undefined : brainSpeedFor(agent, plan, run, options.unattended === true);
   const turnParts = () => {
@@ -8604,7 +8664,7 @@ function brainTurnOf(
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),
     ...(agent.labFrom && plan.kind === "opencode" && !plan.account ? { freeTierOnly: true } : {}),
-    ...(plan.effort ? { effort: plan.effort } : {}),
+    ...(level.effort ? { effort: level.effort } : {}),
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),
     trigger,
@@ -9472,6 +9532,8 @@ const describeUpdate = (u: MemoryUpdate) =>
       : `Memory updated: ${u.text}`;
 
 /** The closing line of a run that used tools and wrote nothing (the app shows it as `chat.body.done`). */
+/** The note of a run stopped on a person using its screen; the apps word it with `chat.body.screen_in_use`. */
+const TAKEOVER_TEXT = "Someone is using my screen now. Hand it back and I'll go on from here.";
 const DONE_TEXT = "Done.";
 
 const withCode = (meta: Record<string, unknown> | undefined, code: ReturnType<typeof bodyCode> | undefined) =>

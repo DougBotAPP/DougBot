@@ -612,12 +612,26 @@
   outline-offset: 1px;
 }
 
-/* Messages: small faces, an agent's words straight on the page, its name prominent (Manrope 800) with the rest muted;
-   mine in a bubble on the right (dark graphite, pale green glass in light). */
+/* Messages: small faces, everyone's words in a rounded bubble (ADR doug-0046 addendum 2026-12-04: bubbles for all,
+   as a chat app's). Theirs on the left a quiet step off the page with a hairline rim, mine on the right (dark graphite,
+   pale green glass in light), so the side and the surface both say who spoke. The corners a turn's rows share and the
+   padding are looks.css's. The name prominent (Manrope 800) with the rest muted. */
 [data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  background: none;
-  box-shadow: none;
-  padding-inline: 0;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  border-radius: 6px 20px 20px 20px;
+}
+[data-theme="dark"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  background: #2e3238;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+[data-theme] .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is([data-run="start"], [data-run="mid"]) .ac-msg__text {
+  border-bottom-left-radius: 6px;
+}
+[data-theme] .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  background: color-mix(in srgb, var(--attention) 13%, var(--raised));
 }
 [data-theme] .ac-msg[data-look="bubbles"] .ac-msg__avatar > .ac-avatar {
   width: 24px;
@@ -6006,4 +6020,26 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
     opacity: 0;
     transform: scale(0.6) rotate(-12deg);
   }
+}
+
+/* Markdown table cards (ADR 0259): sticky columns and the edge fade need an opaque surface matching the card
+   (inside glass panels, --surface-sunken and --bg are translucent). */
+[data-theme="dark"] .table-card {
+  --table-card-bg: #141514;
+}
+[data-theme="light"] .table-card {
+  --table-card-bg: #fbfcfa;
+}
+[data-theme="dark"] .ac-msg--own .ac-msg__text .md__table.table-card,
+[data-theme="light"] .ac-msg--own .ac-msg__text .md__table.table-card {
+  --table-card-bg: var(--vd-base);
+  background: var(--vd-base);
+}
+[data-theme="dark"] .ac-dialog.table-viewer {
+  --table-card-bg: #141514;
+  background: var(--table-card-bg);
+}
+[data-theme="light"] .ac-dialog.table-viewer {
+  --table-card-bg: #fbfcfa;
+  background: var(--table-card-bg);
 }

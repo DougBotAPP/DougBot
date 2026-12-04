@@ -21,6 +21,7 @@ import {
   clearProviderFailure,
   noteProviderFailure,
   providerFailureHeld,
+  standInEffortOf,
 } from "../brains/select";
 import type { BrainKind } from "../brains/types";
 import {
@@ -577,7 +578,7 @@ interface RouteSeat {
   kind: RoutePlan;
   machineId: string;
   account: string | null;
-  /** The agent's own model and effort, where they are its own plan's; a stand-in's CLI answers with its smallest. */
+  /** The agent's own model and effort, where they are its own plan's; a stand-in's CLI answers with its smallest, at the level its owner chose. */
   model?: string | null;
   effort?: string | null;
 }
@@ -669,6 +670,8 @@ export async function whatsappStandIns(
       kind: machineAccounts.kind,
       machineId: machineAccounts.machineId,
       usage: machineAccounts.usage,
+      useOrder: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
     })
     .from(machineAccounts)
     .innerJoin(
@@ -698,7 +701,12 @@ export async function whatsappStandIns(
         planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0 &&
         !providerFailureHeld(accountFailureKey(r.machineId, r.kind as BrainKind, r.id), now),
     )
-    .map((r) => ({ kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id }));
+    .map((r) => {
+      // `brain.route` knows low, medium and high: what is above is high.
+      const { standInEffort: level } = standInEffortOf(r);
+      const effort = level === "xhigh" || level === "max" ? "high" : level;
+      return { kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id, ...(effort ? { effort } : {}) };
+    });
 }
 
 /**

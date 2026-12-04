@@ -11,12 +11,13 @@ import {
   workPlanProgress,
 } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { useOrg } from "@/providers/org";
+import { useOrg, useOrgMaybe } from "@/providers/org";
 import { haptics, LineIcon, PixelOrbit, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
@@ -56,6 +57,7 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const live = work.status === "live" || work.status === "queued";
   const now = useNow(live);
   const agent = dir.agentById.get(work.agentId);
+  const org = useOrgMaybe()?.org;
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
     onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
@@ -70,6 +72,8 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
     agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
     inUpdatesThread,
+    // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no line but a failure.
+    calm: calmChat(org),
   };
   return { t, meId, stop, ctx };
 }
@@ -305,11 +309,12 @@ function AnchorWorkLine({
   const jump = useContext(JumpToMessageContext);
   const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
-  const mark = toneMark(view.tone, c);
-  const showLegacyReplies = replyCount > 0 && Boolean(onThread);
+  const showLegacyReplies = !ctx.calm && replyCount > 0 && Boolean(onThread);
   const seeResult = (messageId: string) => {
     if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId, messageId));
   };
+  if (!view) return null;
+  const mark = toneMark(view.tone, c);
 
   return (
     <View style={[styles.chatWrap, cardTop]} accessibilityRole="summary">
@@ -445,7 +450,11 @@ export function ActiveWorkStrip({
   onJump?: (messageId: string) => void;
 }) {
   const meId = useMeId();
+  const org = useOrgMaybe()?.org;
   const [expanded, setExpanded] = useState(false);
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no bar over the composer, the
+  // dots in the timeline say an agent is at work and its name in the header opens what it does and its stop.
+  if (calmChat(org)) return null;
   const active = works.filter((w) => !workIsOver(w)).sort((a, b) => stripPriority(a, meId) - stripPriority(b, meId));
   if (active.length === 0) return null;
   const shown = expanded ? active : active.slice(0, 1);
@@ -478,6 +487,7 @@ function ActiveWorkStripRow({
   const c = useColors();
   const { stop, ctx, t } = useWorkActions(work);
   const view = workChatLine(t, work, ctx);
+  if (!view) return null;
   const mark = toneMark(view.tone, c);
   return (
     <View style={[styles.stripRow, { backgroundColor: c.raised, borderColor: c.line2 }]}>

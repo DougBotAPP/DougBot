@@ -1219,3 +1219,235 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   line-height: 0;
   pointer-events: none;
 }
+
+/*
+ * Calm chat's connector card (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's
+ * tile with its name and "Conector", then one full-width 40 button. 16 inside, its corner the button's plus that 16
+ * (concentric), every corner alike.
+ */
+.connect-card {
+  --connect-pad: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(100%, 320px);
+  padding: var(--connect-pad);
+  box-sizing: border-box;
+  background: var(--lab-widget-bg, var(--raised));
+  box-shadow: var(--lab-widget-shadow, 0 0 0 1px var(--line2));
+  border-radius: calc(var(--control-r-md) + var(--connect-pad));
+}
+:where(:not(.ac-msg__body)) > .connect-card {
+  margin: 4px 0 8px;
+}
+.connect-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* The app's mark on a light tile in both themes, as the apps draw their own icons: a dark logo never sinks. */
+.connect-card .connector-icon--brand {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(23, 23, 22, 0.12);
+}
+.connect-card .connector-icon__mark {
+  background: var(--connector-color, #151514);
+}
+.connect-card__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.connect-card__name {
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.connect-card__kind,
+.connect-card__note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.connect-card__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.connect-card__btn {
+  width: 100%;
+}
+html[data-shape="lab"] .connect-card,
+html[data-shape="lab"] .q-card {
+  border: 1px solid transparent;
+  background:
+    var(--lab-widget-bg) padding-box,
+    var(--lab-card-rim) border-box;
+  box-shadow: var(--lab-widget-shadow);
+}
+html[data-shape="lab"] .connect-card__btn:not(:disabled) {
+  background: var(--lab-lens-bg);
+  box-shadow: var(--lab-lens-shadow);
+  color: var(--ink);
+}
+html[data-shape="lab"] .connect-card__btn:not(:disabled):hover {
+  background: var(--lab-pill-hover-bg);
+}
+html[data-shape="lab"] .connect-card__btn:disabled {
+  background: var(--lab-well-bg);
+  box-shadow: var(--lab-well-shadow);
+  color: var(--muted);
+}
+
+/*
+ * Calm chat's question card (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the question
+ * in bold with a × that skips it, what it found in muted type, the choices as lettered rows, and under the card, outside
+ * it, that the composer answers it too. No kind, no band, no field, no keys hint, no footer. 16 inside, its corner the
+ * rows' plus that 16.
+ */
+.q-card-wrap {
+  max-width: var(--msg-card-w);
+}
+:where(:not(.ac-msg__body)) > .q-card-wrap {
+  margin: 4px 0 8px;
+}
+.q-card {
+  --q-pad: var(--space-4);
+  position: relative;
+  padding: var(--q-pad);
+  box-sizing: border-box;
+  background: var(--lab-widget-bg, var(--raised));
+  box-shadow: var(--lab-widget-shadow, 0 0 0 1px var(--line2));
+  border-radius: calc(var(--control-r-md) + var(--q-pad));
+}
+.q-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.q-card__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 650;
+  color: var(--ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* The × centred on the title's first line. */
+.q-card__skip {
+  flex: none;
+  margin-block: calc((22px - 32px) / 2);
+  color: var(--muted);
+}
+.q-card__body {
+  margin: var(--space-2) 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.q-card__choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.q-card__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--control-r-md);
+  background: var(--lab-control, var(--plate));
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.q-card__choice:hover:not(:disabled) {
+  background: var(--lab-active, var(--hover));
+}
+.q-card__choice:disabled {
+  cursor: default;
+}
+html[data-shape="lab"] .q-card__choice {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.068), rgba(255, 255, 255, 0.022));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-shape="lab"][data-theme="light"] .q-card__choice {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(242, 246, 250, 0.72));
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 24, 34, 0.085);
+}
+html[data-shape="lab"] .q-card__choice:hover:not(:disabled) {
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+}
+html:not([data-pointer]) .q-card__choice:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.q-card__choice-text {
+  flex: 1;
+  min-width: 0;
+}
+.q-card__letter {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--lab-theirs-rim, var(--line2));
+  background: var(--lab-theirs, var(--sunken));
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+html[data-shape="lab"] .q-card__letter {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04)), #22262d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 2px 4px -2px rgba(0, 0, 0, 0.5);
+}
+html[data-shape="lab"][data-theme="light"] .q-card__letter {
+  background: linear-gradient(180deg, #ffffff, #f2f6fa);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 0 0 1px rgba(15, 24, 34, 0.1),
+    0 1px 3px -1px rgba(24, 36, 48, 0.16);
+}
+.q-card .rq__error {
+  margin: var(--space-2) 0 0;
+}
+.q-card__hint {
+  margin: var(--space-2) 0 0;
+  padding-inline: var(--space-4);
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .q-card.rq--flash {
+    animation: rq-flash 1.4s var(--out);
+  }
+}

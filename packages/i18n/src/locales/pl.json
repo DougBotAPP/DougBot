@@ -43,6 +43,15 @@
     "wrapLines": "Zawijaj wiersze",
     "raw": "Oryginał",
     "table": "Tabela",
+    "tableRows_one": "Tabela · {{count}} wiersz",
+    "tableRows_few": "Tabela · {{count}} wiersze",
+    "tableRows_many": "Tabela · {{count}} wierszy",
+    "tableRows_other": "Tabela · {{count}} wiersza",
+    "tableSeeAll": "Zobacz wszystkie wiersze ({{count}})",
+    "tableRowCount_one": "{{count}} wiersz",
+    "tableRowCount_few": "{{count}} wiersze",
+    "tableRowCount_many": "{{count}} wierszy",
+    "tableRowCount_other": "{{count}} wiersza",
     "chartItem": "Element",
     "chartShare": "Udział",
     "you": "ty",
@@ -4438,6 +4447,9 @@
       "when": "Nigdy"
     },
     "change": "Zmień, kiedy pyta",
+    "whenAsks": "Pytaj przed działaniem",
+    "likeWorkspace": "jak workspace",
+    "whenAsksLine": "Pytaj przed działaniem: {{level}}",
     "now": "{{name}} teraz: {{level}}.",
     "nowEveryAgent": "Wszyscy agenci teraz: {{level}}.",
     "undo": "Cofnij",
@@ -4449,10 +4461,7 @@
     "ownAgents_one": "{{count}} agent ma własny wybór i się nie zmieni.",
     "ownAgents_few": "{{count}} agenci mają własny wybór i się nie zmienią.",
     "ownAgents_many": "{{count}} agentów ma własny wybór i się nie zmieni.",
-    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni.",
-    "whenAsks": "Pytaj przed działaniem",
-    "likeWorkspace": "jak workspace",
-    "whenAsksLine": "Pytaj przed działaniem: {{level}}"
+    "ownAgents_other": "{{count}} agenta ma własny wybór i się nie zmieni."
   },
   "agentTwins": {
     "title": "W Twoich innych workspace'ach",
@@ -4737,7 +4746,8 @@
       "adminOnly": "Łączy go administrator",
       "continuing": "Połączono, kontynuuje",
       "asked": "Czeka, aż {{names}} to połączy",
-      "expired": "Już nie czeka na {{name}}"
+      "expired": "Już nie czeka na {{name}}",
+      "connector": "Łącznik"
     },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
@@ -5415,6 +5425,7 @@
     "labelFile": "Plik {{path}}",
     "placeholder": "Wpisz tutaj",
     "account": "Konto: {{username}}.",
+    "accountShort": "konto {{username}}",
     "private": "Wysyłane szyfrowane prosto na komputer. Nie trafia do czatu ani do agenta.",
     "send": "Wyślij",
     "decline": "Odmów",
@@ -5437,8 +5448,7 @@
     "failed": "Nie udało się dostarczyć. Czy komputer agenta jest włączony?",
     "changed": "Ta prośba zmieniła się w trakcie odpowiedzi. Nic nie wysłano. Wyślij ponownie.",
     "empty": "Wpisz wartość.",
-    "tooLarge": "Za duże (maksymalnie 16 KB).",
-    "accountShort": "konto {{username}}"
+    "tooLarge": "Za duże (maksymalnie 16 KB)."
   },
   "agentSecrets": {
     "title": "Sekrety",
@@ -5876,6 +5886,7 @@
     },
     "card": {
       "save": "Zapisz w Vault",
+      "saveFor": "Zapisz w Vault dla {{agent}}",
       "saveText": "Następnym razem twoi agenci użyją tego bez pytania cię.",
       "scope": "Zapisz jako",
       "personalText": "Widzisz to tylko ty",
@@ -5892,8 +5903,7 @@
       "codeShort_few": "Wpisz wszystkie {{count}} cyfry.",
       "codeShort_many": "Wpisz wszystkie {{count}} cyfr.",
       "codeShort_other": "Wpisz wszystkie {{count}} cyfry.",
-      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}.",
-      "saveFor": "Zapisz w Vault dla {{agent}}"
+      "codeWhere": "Wpisuje to tylko przeglądarka agenta {{agent}}, na {{host}}."
     }
   },
   "question": {
@@ -5911,7 +5921,8 @@
     "skip": "Pomiń",
     "skipFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
     "dismissed": "Pytanie pominięte przez: {{name}}.",
-    "dismissedByYou": "Pominięto to pytanie."
+    "dismissedByYou": "Pominięto to pytanie.",
+    "orAnswerInChat": "Albo odpowiedz w czacie poniżej"
   },
   "ask": {
     "kindOther": {
@@ -6117,6 +6128,30 @@
     "refusedByYou": "Odrzucone przez ciebie · {{when}}",
     "expiresIn": "Wygasa za {{time}}",
     "expired": "Wygasło",
+    "change": {
+      "description": "Nowy opis",
+      "comment": "Komentarz",
+      "message": "Wiadomość",
+      "text": "Tekst"
+    },
+    "warning": {
+      "production": "Trafia na produkcję",
+      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
+      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
+      "noUndo": "Nie da się cofnąć",
+      "revert": "Można cofnąć przez revert",
+      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
+    },
+    "seeAll": "Zobacz wszystko",
+    "seeRequest": "Zobacz całą prośbę",
+    "seeWholeText": "Zobacz cały tekst",
+    "requestDetails": "Szczegóły prośby",
+    "validUntil": "Ważna do {{when}}",
+    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
+    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
+    "openIn": "Otwórz w {{service}}",
+    "from": "z {{mailbox}}",
+    "nextTime": "Następnym razem",
     "ahead": {
       "line": "Zatwierdza przyszłą akcję: wykona się sama {{when}}, bez ponownego pytania",
       "scheduled": "Zaplanowano na {{when}}",
@@ -6156,9 +6191,6 @@
       },
       "github": {
         "merge_pull_request": "Wykonaj merge PR #{{number}}",
-        "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
-        "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
-        "delete_repository": "Usuń repozytorium {{repo}}",
         "pull": {
           "body": "Zaktualizuj opis PR #{{number}}",
           "title": "Zmień nazwę PR #{{number}}",
@@ -6175,33 +6207,12 @@
         },
         "comment": "Skomentuj issue #{{number}}",
         "createIssue": "Utwórz issue „{{title}}”",
-        "createPull": "Otwórz PR „{{title}}”"
+        "createPull": "Otwórz PR „{{title}}”",
+        "pull_request_review_write": "Przejrzyj PR #{{number}} w {{repo}}",
+        "actions_run_trigger": "Uruchom {{method}} w {{repo}}",
+        "delete_repository": "Usuń repozytorium {{repo}}"
       }
-    },
-    "change": {
-      "description": "Nowy opis",
-      "comment": "Komentarz",
-      "message": "Wiadomość",
-      "text": "Tekst"
-    },
-    "warning": {
-      "production": "Trafia na produkcję",
-      "leaves": "Wychodzi poza firmę · nie da się cofnąć",
-      "leavesPersonal": "Trafia do innej osoby · nie da się cofnąć",
-      "noUndo": "Nie da się cofnąć",
-      "revert": "Można cofnąć przez revert",
-      "unsent": "Zostaje w wersjach roboczych: nic nie zostanie wysłane"
-    },
-    "seeAll": "Zobacz wszystko",
-    "seeRequest": "Zobacz całą prośbę",
-    "seeWholeText": "Zobacz cały tekst",
-    "requestDetails": "Szczegóły prośby",
-    "validUntil": "Ważna do {{when}}",
-    "asksYou": "<b>{{name}}</b> prosi o twoje zatwierdzenie",
-    "asksAny": "<b>{{name}}</b> prosi o zatwierdzenie",
-    "openIn": "Otwórz w {{service}}",
-    "from": "z {{mailbox}}",
-    "nextTime": "Następnym razem"
+    }
   },
   "home": {
     "apps": {
@@ -6484,6 +6495,7 @@
       "issueStatus": "Obserwowane zadanie przeniesione przez <b>{{name}}</b>",
       "issueDone": "Obserwowane zadanie ukończone przez <b>{{name}}</b>",
       "approval": "Prośba o zatwierdzenie od <b>{{name}}</b>",
+      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}",
       "missionFinished": "Misja ukończona przez <b>{{name}}</b>",
       "missionStopped": "Misja zatrzymana przez <b>{{name}}</b>",
       "routineFinished": "Rutyna ukończona przez <b>{{name}}</b>",
@@ -6549,8 +6561,7 @@
       "usageLimitReached": "<b>{{name}}</b> osiąga limit {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> osiąga limit {{amount}} i prosi o więcej",
       "usageLimitRaised": "<b>{{name}}</b> podnosi Twój limit na ten miesiąc",
-      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia",
-      "approvalDoing": "<b>{{name}}</b> prosi o zgodę: {{doing}}"
+      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia"
     },
     "usageLimit": {
       "runs_one": "{{count}} prośba w tym miesiącu",
@@ -10993,6 +11004,11 @@
         "text": "Gdy przyjdzie e-mail, agent przygotowuje odpowiedź.",
         "prompt": "Przeczytaj e-mail, który przyszedł, i powiedz, czego dotyczy i jak jest pilny. Napisz propozycję odpowiedzi, ale jej nie wysyłaj."
       },
+      "inbox": {
+        "name": "E-maile, które czekają na odpowiedź",
+        "text": "W dni robocze o 9:00 i 14:00, to, co wymaga odpowiedzi, z wersją roboczą.",
+        "prompt": "Przejrzyj e-maile, które przyszły od ostatniego razu. Wypisz te, które wymagają odpowiedzi, od najpilniejszego, i do każdego napisz wersję roboczą odpowiedzi, bez wysyłania."
+      },
       "tickets": {
         "name": "Zgłoszenia bez odpowiedzi",
         "text": "W dni robocze o 9:00 i 14:00, kto wciąż czeka.",
@@ -11087,6 +11103,11 @@
         "name": "Przeglądaj nowe PR",
         "text": "Gdy pojawi się PR, agent go czyta i komentuje.",
         "prompt": "Przeczytaj diff nowego PR, wskaż ryzyka i powiedz, co przetestować ręcznie."
+      },
+      "openPrs": {
+        "name": "PR czekające na przegląd",
+        "text": "W dni robocze o 10:00, otwarte PR, których nikt jeszcze nie przejrzał.",
+        "prompt": "Przejrzyj otwarte PR, które wciąż czekają na przegląd. Przy każdym napisz, co zmienia, jak długo czeka i na co spojrzeć najpierw."
       },
       "week": {
         "name": "Podsumowanie tygodnia",
@@ -17481,6 +17502,9 @@
       "desktop_read": "Przeczytaj ekran",
       "desktop_screenshot": "Zrób zrzut ekranu",
       "desktop_ask_person": "Poproś o przejęcie komputera",
+      "apps_list": "Zobacz otwarte aplikacje",
+      "apps_read": "Odczytaj aplikację",
+      "apps_act": "Użyj aplikacji",
       "computer_use": "Użyj komputera",
       "computer_status": "Sprawdź komputer",
       "left_click": "Kliknij",
@@ -17617,10 +17641,7 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych",
-      "apps_list": "Zobacz otwarte aplikacje",
-      "apps_read": "Odczytaj aplikację",
-      "apps_act": "Użyj aplikacji"
+      "upload_draft": "Wyślij do wersji roboczych"
     }
   },
   "toolReview": {
@@ -17897,6 +17918,28 @@
       "asks_other": "{{count}} akcji prosi o zatwierdzenie na czacie.",
       "adjust": "Dostosuj",
       "ok": "Gotowe"
+    },
+    "routine": {
+      "inbox": "{{name}} czyta Twoje e-maile i wysyła Ci w wiadomości bezpośredniej to, co wymaga odpowiedzi, już z wersją roboczą.",
+      "dayPlan": "{{name}} sprawdza Twój kalendarz i wysyła Ci w wiadomości bezpośredniej dzisiejsze spotkania i to, co przygotować.",
+      "failed": "{{name}} sprawdza odmowy, zwroty i spory i pisze do Ciebie w wiadomości bezpośredniej.",
+      "leads": "{{name}} sprawdza, kto pojawił się w CRM, i pisze Ci w wiadomości bezpośredniej, od kogo zacząć.",
+      "tickets": "{{name}} znajduje zgłoszenia czekające na odpowiedź i wysyła Ci je w wiadomości bezpośredniej, z sugerowaną odpowiedzią.",
+      "late": "{{name}} znajduje zaległe zadania i pisze Ci w wiadomości bezpośredniej, kto zajmuje się każdym z nich.",
+      "traffic": "{{name}} sprawdza liczby strony i pisze Ci w wiadomości bezpośredniej, co zmieniło się w porównaniu z poprzednim tygodniem.",
+      "openPrs": "{{name}} sprawdza PR czekające na przegląd i pisze Ci w wiadomości bezpośredniej, na co spojrzeć najpierw.",
+      "errors": "{{name}} sprawdza nowe błędy i pisze Ci w wiadomości bezpośredniej, co wymaga uwagi.",
+      "noAgent": "Daj dostęp agentowi powyżej, a on się tym zajmie.",
+      "preparing": "Przygotowuję rutynę…",
+      "who": "Kto to robi",
+      "when": "Kiedy",
+      "on": "Utwórz rutynę {{name}}",
+      "created": "Rutyna utworzona: {{name}}",
+      "createdDetail": "{{agent}} już zaczyna: pierwsze podsumowanie przyjdzie w Twojej wiadomości bezpośredniej.",
+      "undo": "Cofnij",
+      "undone": "Rutyna cofnięta",
+      "notCreated": "Nie udało się utworzyć rutyny. Możesz ją utworzyć w Rutynach.",
+      "mailboxOnly": "Tylko skrzynka {{address}}."
     },
     "telegram": {
       "token": "Token bota",
@@ -21220,7 +21263,10 @@
       "up": "Przesuń {{label}} w górę",
       "down": "Przesuń {{label}} w dół",
       "remove": "Usuń {{label}}",
-      "saved": "Zapisano kolejność kont zapasowych."
+      "saved": "Zapisano kolejność kont zapasowych.",
+      "level": "Wysiłek konta {{label}} jako zapasowego",
+      "levelAbout": "Wysiłek każdego konta obowiązuje tylko wtedy, gdy zastępuje ono inne. W trybie automatycznym ta sama AI zachowuje wysiłek agenta, a inna używa swojego domyślnego.",
+      "xhigh": "bardzo wysoki"
     },
     "logins_one": "{{count}} logowanie",
     "logins_few": "{{count}} logowania",
@@ -22019,6 +22065,7 @@
       "usage_wait_anyway": "{{name}} poprosił, żebym mimo to odpowiedział.",
       "usage_paused": "{{agent}}: praca wstrzymana · plan {{plan}} na {{percent}}% {{window}}",
       "usage_paused_budget": "{{agent}}: praca wstrzymana · budżet miesięczny na {{percent}}%",
+      "screen_in_use": "Ktoś właśnie korzysta z mojego ekranu. Oddaj go, a będę kontynuować od tego miejsca.",
       "work_auto_moved": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje, następną za około {{minutes}} min.",
       "work_auto_movedOver": "To trochę potrwa, więc będę kontynuować w tle. Będę tu wrzucać aktualizacje.",
       "moved_on": "Ciąg dalszy w {{link}}",

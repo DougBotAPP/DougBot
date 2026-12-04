@@ -26,6 +26,7 @@ import {
 import { consultSubject, consultTimeText, previewOf, withoutRelayLine } from "@dougbot/client/lib/consultations";
 import { joinNames, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { cx, Icon, Tip } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -348,11 +349,10 @@ function ConsultInPlace({
  * agents' conversation. Their words stay there, not here.
  */
 export function ConsultAnswerLine({ message, consultation: c }: { message: Message; consultation: RunConsultation }) {
-  return (
-    <div data-message-id={message.id}>
-      <ConsultPairRow askerId={c.agentId} items={[c]} />
-    </div>
-  );
+  const { org } = useOrg();
+  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): agents asking each other
+  // stay out of the conversation; the anchor stays for a jump to it.
+  return <div data-message-id={message.id}>{!calmChat(org) && <ConsultPairRow askerId={c.agentId} items={[c]} />}</div>;
 }
 
 /**

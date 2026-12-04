@@ -8,6 +8,7 @@ import {
   ANTIGRAVITY_PROTOCOL,
   type AuthMethod,
   accountCodeAad,
+  type BrainEffort,
   CLAUDE_AUTH_PROTOCOL,
   type ClaudeLoginMethod,
   CURSOR_KEY_PROVIDER,
@@ -18,6 +19,7 @@ import {
   isAccountId,
   isAccountKind,
   isAccountLoginFailure,
+  isBrainEffort,
   isClaudeLoginMethod,
   isLoginEmail,
   MAX_MACHINE_ACCOUNTS,
@@ -163,6 +165,8 @@ export interface MachineAccountView {
   serves: PlanServes;
   /** Its place in the order of use of its computer's accounts of its kind (ADR 0041 §6); null: after the placed ones, oldest first. */
   useOrder: number | null;
+  /** How hard it thinks while it stands in, for its owner's eyes only; null: automatic (ADR doug-0003, addendum 2026-12-03). */
+  standInEffort: BrainEffort | null;
   /**
    * A run at another account's limit may go on with it (`nextAccountPlan`): Claude Code's or Codex's own sign-in (never
    * a key), shared between agents and signed in. Only these have a place in the order of use.
@@ -267,6 +271,7 @@ function accountView(
     providerOrgId: mine ? row.providerOrgId : null,
     serves: servesOf(row.serves),
     useOrder: row.useOrder,
+    standInEffort: mine && isBrainEffort(row.standInEffort) ? row.standInEffort : null,
     movable: runMayMoveTo(row),
   };
 }

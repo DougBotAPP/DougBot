@@ -1,4 +1,4 @@
-import { type GlassLook, glassLook } from "@/ui/glass-look";
+import { type GlassLook, type GlassRim, glassLook } from "@/ui/glass-look";
 import type { Scheme } from "@/ui/palette";
 
 /**
@@ -17,16 +17,93 @@ export interface BubbleGlass {
 
 // Mine is a step lighter on the dark stage, so it stands apart from the page and from someone else's (the owner's
 // call); its time a touch lighter with it, keeping 4.5:1 on it.
-const OWN_BASE: Record<Scheme, string> = { dark: "#232524", light: "#E6F5CB" };
-const OWN_STAMP: Record<Scheme, string | null> = { dark: "#A0A19E", light: null };
-const THEIRS_BASE: Record<Scheme, string> = { dark: "#151716", light: "#F8F9F7" };
+const OWN_BASE: Record<Scheme, string> = { dark: "#334824", light: "#E6F5CB" };
+const OWN_STAMP: Record<Scheme, string | null> = { dark: "#C8D0C2", light: null };
+const THEIRS_BASE: Record<Scheme, string> = { dark: "#2A2F36", light: "#FFFFFF" };
+
+const DARK_THEIRS_RIM = {
+  borderTopColor: "rgba(255, 255, 255, 0.24)",
+  borderLeftColor: "rgba(255, 255, 255, 0.16)",
+  borderRightColor: "rgba(255, 255, 255, 0.08)",
+  borderBottomColor: "rgba(255, 255, 255, 0.05)",
+};
+
+const DARK_OWN_RIM = {
+  borderTopColor: "rgba(216, 255, 132, 0.38)",
+  borderLeftColor: "rgba(197, 255, 82, 0.24)",
+  borderRightColor: "rgba(197, 255, 82, 0.14)",
+  borderBottomColor: "rgba(197, 255, 82, 0.08)",
+};
+
+const LIGHT_THEIRS_RIM = {
+  borderTopColor: "#FFFFFF",
+  borderLeftColor: "rgba(150, 158, 166, 0.22)",
+  borderRightColor: "rgba(150, 158, 166, 0.28)",
+  borderBottomColor: "rgba(150, 158, 166, 0.36)",
+};
+
+const LIGHT_OWN_RIM = {
+  borderTopColor: "#FFFFFF",
+  borderLeftColor: "rgba(80, 150, 0, 0.18)",
+  borderRightColor: "rgba(80, 150, 0, 0.24)",
+  borderBottomColor: "rgba(80, 150, 0, 0.3)",
+};
 
 export function bubbleGlass(scheme: Scheme, mine: boolean): BubbleGlass {
-  if (mine)
+  if (mine) {
+    const baseLook = glassLook(scheme, scheme === "dark" ? "card" : "own");
     return {
       base: OWN_BASE[scheme],
-      look: glassLook(scheme, scheme === "dark" ? "card" : "own"),
+      look: { ...baseLook, rim: scheme === "dark" ? DARK_OWN_RIM : LIGHT_OWN_RIM },
       stamp: OWN_STAMP[scheme],
     };
-  return { base: THEIRS_BASE[scheme], look: glassLook(scheme, "card"), stamp: null };
+  }
+  const baseLook = glassLook(scheme, "card");
+  return {
+    base: THEIRS_BASE[scheme],
+    look: { ...baseLook, rim: scheme === "dark" ? DARK_THEIRS_RIM : LIGHT_THEIRS_RIM },
+    stamp: null,
+  };
 }
+
+/** Lightweight native card, choice, keycap, and file-chip surfaces with directional per-side borders. */
+export interface CalmCardSurface {
+  cardBg: string;
+  cardRim: GlassRim;
+  choiceBg: string;
+  choiceBorder: string;
+  letterBg: string;
+  letterBorder: string;
+  chipBg: string;
+  chipBorder: string;
+}
+
+const CALM_CARD: Record<Scheme, CalmCardSurface> = {
+  dark: {
+    cardBg: "#1B1E24",
+    cardRim: {
+      borderTopColor: "rgba(255, 255, 255, 0.2)",
+      borderLeftColor: "rgba(255, 255, 255, 0.13)",
+      borderRightColor: "rgba(255, 255, 255, 0.07)",
+      borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    },
+    choiceBg: "rgba(255, 255, 255, 0.055)",
+    choiceBorder: "rgba(255, 255, 255, 0.09)",
+    letterBg: "#262B33",
+    letterBorder: "rgba(255, 255, 255, 0.14)",
+    chipBg: "rgba(255, 255, 255, 0.07)",
+    chipBorder: "rgba(255, 255, 255, 0.12)",
+  },
+  light: {
+    cardBg: "#FFFFFF",
+    cardRim: LIGHT_THEIRS_RIM,
+    choiceBg: "rgba(15, 24, 34, 0.035)",
+    choiceBorder: "rgba(15, 24, 34, 0.08)",
+    letterBg: "#FFFFFF",
+    letterBorder: "rgba(15, 24, 34, 0.12)",
+    chipBg: "rgba(15, 24, 34, 0.045)",
+    chipBorder: "rgba(15, 24, 34, 0.09)",
+  },
+};
+
+export const calmCardSurface = (scheme: Scheme): CalmCardSurface => CALM_CARD[scheme];

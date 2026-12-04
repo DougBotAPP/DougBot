@@ -30,7 +30,7 @@ import {
   requireSession,
   security,
 } from "./context";
-import { AccountKind, BrainUnavailable, MachineAccount, PlanUsage } from "./schemas";
+import { AccountKind, BrainEffort, BrainUnavailable, MachineAccount, PlanUsage } from "./schemas";
 import { SecretBox } from "./secrets";
 
 const tags = ["Connected computers"];
@@ -492,10 +492,15 @@ export function machineAccountRoutes(deps: AppDeps) {
       security,
       summary: "Choose the order of your accounts that think when an agent's account reaches 90% of its plan",
       description:
-        "ADR doug-0003, addendum 2026-11-14: from 90% of a window (or at its limit) the account an agent thinks with gives way to the first of these, on the same computer and under that line, of any brain (ChatGPT runs GPT-6.1 Sol and Gemini runs Gemini 4 Hydrogen). `accountIds`: the caller's own accounts, first first; the rest leave the order; empty clears it. Audited as `account.stand_in_order`.",
+        "ADR doug-0003, addendum 2026-11-14: from 90% of a window (or at its limit) the account an agent thinks with gives way to the first of these, on the same computer and under that line, of any brain (ChatGPT runs GPT-6.1 Sol and Gemini runs Gemini 4 Hydrogen). `accountIds`: the caller's own accounts, first first; the rest leave the order; empty clears it. `efforts`: how hard an account of the list thinks while it stands in, by its id (`null`: automatic; one left out keeps its own), only a level its AI takes. Audited as `account.stand_in_order`.",
       request: {
         params: OrgParams,
-        body: body(z.object({ accountIds: z.array(z.uuid()).max(12) })),
+        body: body(
+          z.object({
+            accountIds: z.array(z.uuid()).max(12),
+            efforts: z.record(z.uuid(), BrainEffort.nullable()).optional(),
+          }),
+        ),
       },
       responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
     }),
@@ -505,6 +510,7 @@ export function machineAccountRoutes(deps: AppDeps) {
         c.get("user").id,
         c.req.valid("param").orgId,
         c.req.valid("json").accountIds,
+        c.req.valid("json").efforts,
       );
       return c.json(result, 200);
     },
