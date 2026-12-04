@@ -19319,6 +19319,9 @@
   "agentSetup.firstRun.people.invited": {
     "value": "Invited {{names}} · waiting"
   },
+  "agentSetup.firstRun.people.notSent": {
+    "value": "The email to {{names}} didn’t go · copy the link under Invitations"
+  },
   "agentSetup.firstRun.people.email": {
     "value": "name@company.com"
   },
@@ -20895,6 +20898,18 @@
   "members.dialog.sentMany": {
     "value": "{{count}} invitations sent."
   },
+  "members.dialog.sendingMany": {
+    "value": {
+      "one": "{{count}} invitation email is still going out.",
+      "other": "{{count}} invitation emails are still going out."
+    }
+  },
+  "members.dialog.notSentMany": {
+    "value": {
+      "one": "{{count}} invitation email didn’t go. Copy the links under Invitations.",
+      "other": "{{count}} invitation emails didn’t go. Copy the links under Invitations."
+    }
+  },
   "members.dialog.alsoIn": {
     "value": "They also join {{channels}}."
   },
@@ -20993,6 +21008,18 @@
   },
   "members.invitations.expired": {
     "value": "Expired {{when}}"
+  },
+  "members.invitations.renewedState": {
+    "value": "Renewed · works until {{date}}"
+  },
+  "members.invitations.mailFailed": {
+    "value": "The email didn’t go"
+  },
+  "members.invitations.notSent": {
+    "value": "The email to {{email}} didn’t go. Copy the link and send it to them yourself."
+  },
+  "members.invitations.sending": {
+    "value": "The email to {{email}} is still going out. The list says if it doesn’t go."
   },
   "members.invitations.resentState": {
     "value": "Sent again · works until {{date}}"

@@ -304,6 +304,10 @@ describe("the right hand's first run (ADR 0155 §6, ADR 0162)", () => {
     expect(firstRunRow(t, "people", "done", f, false).title).toBe(
       'agentSetup.firstRun.people.invited {"names":"joao.lima@example.com"}',
     );
+    // An invitation whose email didn't go is never "I invited, waiting".
+    expect(firstRunRow(t, "people", "done", { ...f, unsent: f.invited }, false).title).toBe(
+      'agentSetup.firstRun.people.notSent {"names":"joao.lima@example.com"}',
+    );
     // Once someone joined, how many people are here.
     expect(firstRunRow(t, "people", "done", { ...f, members: 2 }, false).title).toBe(
       'agentSetup.firstRun.people.done {"count":2}',

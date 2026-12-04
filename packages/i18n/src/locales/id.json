@@ -7635,6 +7635,7 @@
         "done_other": "{{count}} orang di sini",
         "doneNone": "Baru kamu saja",
         "invited": "Mengundang {{names}} · menunggu",
+        "notSent": "Email ke {{names}} tidak terkirim · salin tautannya di Undangan",
         "email": "nama@perusahaan.com",
         "send": "Kirim",
         "more": "Opsi lainnya"
@@ -8323,6 +8324,8 @@
       "send_other": "Undang {{count}} orang",
       "sent": "Undangan terkirim ke {{email}}.",
       "sentMany": "{{count}} undangan terkirim.",
+      "sendingMany_other": "{{count}} email undangan masih dikirim.",
+      "notSentMany_other": "{{count}} email undangan tidak terkirim. Salin tautannya di Undangan.",
       "alsoIn": "Mereka juga bergabung ke {{channels}}.",
       "orLink": {
         "title": "Lebih suka kirim tautan?",
@@ -8372,6 +8375,10 @@
       "sentWhen": "dikirim {{when}}",
       "expires": "Berakhir dalam {{left}}",
       "expired": "Berakhir {{when}}",
+      "renewedState": "Diperpanjang · berlaku sampai {{date}}",
+      "mailFailed": "Email tidak terkirim",
+      "notSent": "Email ke {{email}} tidak terkirim. Salin tautannya dan kirim sendiri.",
+      "sending": "Email ke {{email}} masih dikirim. Daftar akan memberi tahu jika tidak terkirim.",
       "resentState": "Dikirim ulang · berlaku sampai {{date}}",
       "copied": "Tautan undangan {{email}} disalin. Sama dengan yang ada di email.",
       "copiedNoEmail": "Tautan undangan {{email}} disalin.",

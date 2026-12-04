@@ -122,6 +122,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { emailStates, InvitationEmail } from "./email-delivery";
 import { Invitation, Member, Organization, Role } from "./schemas";
 
 const tags = ["Account"];
@@ -1963,12 +1964,16 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Pending invitations",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ invitations: z.array(Invitation) })), ...errors },
+      responses: {
+        200: json(z.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "invite_people");
       const rows = await listInvitations(db, orgId);
+      const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
           invitations: rows.map((i) => ({
@@ -1977,6 +1982,7 @@ export function accountRoutes(deps: AppDeps) {
             role: i.role,
             roleIds: i.roleIds,
             expiresAt: i.expiresAt.toISOString(),
+            ...(delivery.has(i.id) ? { delivery: delivery.get(i.id) } : {}),
           })),
         },
         200,

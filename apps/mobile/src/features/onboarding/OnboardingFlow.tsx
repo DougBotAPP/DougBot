@@ -12,6 +12,7 @@ import {
 } from "@dougbot/client";
 import { errorCode } from "@dougbot/client/lib/errors";
 import { settingUp } from "@dougbot/client/lib/guards";
+import { sendingNews } from "@dougbot/client/lib/join-requests";
 import { teamThinks } from "@dougbot/client/lib/no-ai";
 import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
@@ -35,7 +36,7 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { router } from "@/ui/navigation";
 import { SkeletonList } from "@/ui/Skeleton";
-import { ToastHost } from "@/ui/Toast";
+import { ToastHost, useToast } from "@/ui/Toast";
 import { confirmationSentTo, forgetConfirmationSent } from "../auth/confirmation";
 import { InviteCrew } from "../auth/invite-parts";
 import { chatHref } from "../links/logic";
@@ -161,6 +162,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const choices = firstRunChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
   const invite = useInviteMany(orgId ?? "");
+  const toast = useToast();
 
   const email = me.data?.user.email ?? "";
   const youName = me.data?.user.name || email;
@@ -261,7 +263,14 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     run(async () => {
       if (!orgId) return;
       const list = typedEmails(emails);
-      if (list.length > 0) await invite.mutateAsync({ emails: list });
+      if (list.length > 0) {
+        const results = await invite.mutateAsync({ emails: list });
+        const { notSent } = sendingNews(
+          t,
+          results.filter((r) => r.status === "invited"),
+        );
+        if (notSent) toast({ title: notSent, icon: "x" });
+      }
       await api.orgs.saveOnboarding(orgId, { step: "team" });
       await qc.invalidateQueries({ queryKey: keys.me });
     });

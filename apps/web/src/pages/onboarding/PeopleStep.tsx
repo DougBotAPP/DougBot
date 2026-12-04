@@ -1,5 +1,6 @@
 import type { BatchInviteResult } from "@dougbot/client";
 import { useAllInvitations, useInviteMany, useMembers, useRoles } from "@dougbot/client";
+import { sendingNews } from "@dougbot/client/lib/join-requests";
 import { everyoneOf, isEveryone, roleSummary, sortRoles } from "@dougbot/client/lib/roles";
 import { Button, Icon, Locked } from "@dougbot/ui";
 import { useState } from "react";
@@ -99,8 +100,10 @@ export function PeopleStep({
       return;
     }
     const sent = results.filter((r) => r.status === "invited");
-    if (sent.length === 1) toast.show(t("members.dialog.sent", { email: sent[0]?.email }));
-    else if (sent.length > 1) toast.show(t("members.dialog.sentMany", { count: sent.length }));
+    const news = sendingNews(t, sent);
+    if (news.sent) toast.show(news.sent);
+    if (news.sending) toast.show(news.sending);
+    if (news.notSent) toast.show(news.notSent, "error");
     // An address the server reads as none stays, marked, to fix or take out; the rest went.
     const fix = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
     if (fix.size === 0) return onSent();

@@ -8448,6 +8448,7 @@ export const en = {
         doneNone: "Just you for now",
         /** Invited, not in yet: the row is done, saying who. */
         invited: "Invited {{names}} · waiting",
+        notSent: "The email to {{names}} didn’t go · copy the link under Invitations",
         email: "name@company.com",
         send: "Send",
         more: "More options",
@@ -9157,6 +9158,11 @@ export const en = {
       send_other: "Invite {{count}} people",
       sent: "Invitation sent to {{email}}.",
       sentMany: "{{count}} invitations sent.",
+      /** Several invitations whose emails have no answer yet, and several whose emails didn't go. */
+      sendingMany_one: "{{count}} invitation email is still going out.",
+      sendingMany_other: "{{count}} invitation emails are still going out.",
+      notSentMany_one: "{{count}} invitation email didn’t go. Copy the links under Invitations.",
+      notSentMany_other: "{{count}} invitation emails didn’t go. Copy the links under Invitations.",
       alsoIn: "They also join {{channels}}.",
       orLink: {
         title: "Rather send a link?",
@@ -9215,6 +9221,11 @@ export const en = {
       sentWhen: "sent {{when}}",
       expires: "Expires in {{left}}",
       expired: "Expired {{when}}",
+      renewedState: "Renewed · works until {{date}}",
+      /** An invitation's row when its email didn't go (a mail server that refuses or can't be reached). */
+      mailFailed: "The email didn’t go",
+      notSent: "The email to {{email}} didn’t go. Copy the link and send it to them yourself.",
+      sending: "The email to {{email}} is still going out. The list says if it doesn’t go.",
       resentState: "Sent again · works until {{date}}",
       copied: "Link to {{email}}'s invitation copied. It's the same as in the email.",
       copiedNoEmail: "Link to {{email}}'s invitation copied.",

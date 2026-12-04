@@ -157,6 +157,8 @@ export async function createTestServer(
      * password reset). Flipping `t.email.delivers` later reaches only the routes that read it on each request.
      */
     emailDelivers?: boolean;
+    /** Queued jobs run as soon as something wakes the workers, as in a started server; without it, on `drain()`. */
+    workers?: boolean;
     /**
      * A client's customizations (ADR doug-0032), as `start.ts` reads them at boot (`overridesOf(await loadClient(code))`);
      * absent: a server with none, as without `DOUG_CLIENT_CODE`.
@@ -284,6 +286,7 @@ export async function createTestServer(
       config,
       adapters,
       firecrawlLocal: options.firecrawlLocal ?? null,
+      ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
       extras: {
         http: options.http,
         mcpConnect: options.mcpConnect,
