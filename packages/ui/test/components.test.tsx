@@ -1556,12 +1556,17 @@ describe("ListRow and RunMark", () => {
     expect(rule(".ac-row")).toContain("align-items: flex-start");
   });
 
-  test("a run mark is a decorative 8px canvas carrying its status", () => {
+  test("a run mark is a decorative 8px glass dot carrying its status", async () => {
+    // No pixel anywhere since 27 November 2026: the mark is a span the CSS draws, hidden from screen readers.
     const { container } = render(<RunMark color="sky" status="failed" />);
-    const mark = container.querySelector("canvas.ac-run-mark") as HTMLCanvasElement;
+    const mark = container.querySelector("span.ac-run-mark") as HTMLElement;
     expect(mark.getAttribute("role")).toBeNull();
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.dataset.status).toBe("failed");
-    expect(mark.style.width).toBe("8px");
+    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const rule = css.split("\n.ac-run-mark {")[1]?.split("}")[0] ?? "";
+    expect(rule).toContain("width: 8px");
+    expect(rule).toContain("height: 8px");
   });
 });
 

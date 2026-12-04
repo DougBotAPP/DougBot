@@ -282,6 +282,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(within(header).getByRole("heading", { level: 1, name: LONG_CHANNEL })).toBeTruthy();
     expect(within(acts).getByRole("button", { name: "Mais" })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
+    // A group has no sessions (the owner, 25 November 2026): "···" is its only action.
+    expect(within(acts).queryByRole("button", { name: "Nova sessão" })).toBeNull();
   });
 });

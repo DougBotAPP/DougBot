@@ -68,9 +68,11 @@ describe("an AI account at its limit: the alert", () => {
     await settle(8);
     const notice = screen().getByRole("region", { name: REGION });
     expect(notice.textContent).toContain("Ada parou.");
-    expect(within(notice).getByRole("link", { name: "Trocar a IA" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/ai?agent=${ADA_ID}`,
-    );
+    // Her change opens right here, over the page (28 November 2026), not on the Painel de IA.
+    expect(within(notice).queryByRole("link", { name: "Trocar a IA" })).toBeNull();
+    await click(within(notice).getByRole("button", { name: "Trocar a IA" }));
+    await settle(4);
+    expect(screen().getByRole("dialog", { name: "Trocar a IA da Ada" })).toBeTruthy();
   });
 
   test("with an account that could be the backup: one click sets it, and the alert goes", async () => {

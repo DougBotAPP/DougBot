@@ -41,7 +41,8 @@ describe("the channel header, as Discord's", () => {
       (b) => !b.classList.contains("channel__search-icon"),
     );
     expect(icons).toHaveLength(0);
-    expect(within(header).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
+    // A group has no sessions (the owner, 25 November 2026): no pencil in its header.
+    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
     const menu = await more(header);
     expect(
       within(menu)

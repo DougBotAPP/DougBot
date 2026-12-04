@@ -29,12 +29,21 @@ const article = (text: string) =>
 const ASK = "Quer que Ada refaça ou explique o que faltou?";
 const askCard = () => screen().queryByRole("form", { name: ASK });
 
-/** "Não ajudou" on Ada's reply (the hover bar). */
+/** "Não ajudou" on Ada's reply: the hover bar keeps Reagir, Responder and "…", whose menu has it. */
 const thumbsDown = async () => {
   const reply = article("Achei a causa");
   await act(async () => fireEvent.mouseEnter(reply));
   const bar = within(reply).getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-  await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Não ajudou" })));
+  const more = within(bar).getByRole("button", { name: "Mais ações da mensagem" });
+  more.focus();
+  await act(async () => {
+    fireEvent.keyDown(more, { key: "Enter" });
+    fireEvent.keyUp(more, { key: "Enter" });
+  });
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  await act(async () =>
+    fireEvent.click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Não ajudou" })),
+  );
   await settle(4);
 };
 
