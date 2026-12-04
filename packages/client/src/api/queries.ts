@@ -228,8 +228,10 @@ import type {
   RoutineInput,
   RoutinePatch,
   RowHolders,
+  RunSkillDraft,
   S3Input,
   SandboxSettingsInput,
+  SaveRunSkillInput,
   SearchFilterInput,
   SearchKind,
   SectorName,
@@ -6415,6 +6417,42 @@ export const useLearnedSkills = (orgId: string, agentId: string) => {
   });
 };
 
+/** Preview a reusable skill drafted from a completed run's steps. */
+export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery<RunSkillDraft>({
+    queryKey: keys.runSkillDraft(orgId, runId ?? ""),
+    queryFn: () => {
+      if (!api.skills.draftFromRun || !runId) {
+        return Promise.reject(new ApiError(404, "not_found", "Run skill draft unavailable"));
+      }
+      return api.skills.draftFromRun(orgId, runId);
+    },
+    enabled: enabled && Boolean(runId),
+    retry: false,
+  });
+};
+
+/** Save a completed run as a reusable skill (`silent`: caller handles dialog inline error). */
+export function useSaveRunSkill(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ runId, input }: { runId: string; input?: SaveRunSkillInput }) => {
+      if (!api.skills.saveFromRun) {
+        return Promise.reject(new ApiError(404, "not_found", "Saving run as skill unavailable"));
+      }
+      return api.skills.saveFromRun(orgId, runId, input);
+    },
+    onSuccess: (_saved, vars) => {
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.runSkillDraft(orgId, vars.runId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+    },
+  });
+}
+
 /** Which agents use each skill (the API lists skills per agent): skillId → agents. */
 export function useSkillUsage(orgId: string, enabled: boolean) {
   const api = useApi();
@@ -9065,6 +9103,51 @@ export function useDeletePortalItem(orgId: string) {
   return useMutation({
     mutationFn: (input: { client: string; itemId: string }) =>
       portalOf(api).deleteItem(orgId, input.client, input.itemId),
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+/** A client's posts taken off the portal, the latest first. */
+export function usePortalArchived(orgId: string, client: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.portal(orgId), "archived", client ?? ""] as const,
+    queryFn: async () => {
+      const read = portalOf(api).archived;
+      return read ? (await read(orgId, client ?? "")).items : [];
+    },
+    enabled: client !== null && Boolean(orgId),
+    retry: false,
+    meta: { quiet: true },
+  });
+}
+
+/** Takes a post off the portal without deleting it, refreshing the board on settle. */
+export function useArchivePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string; reason?: string }) => {
+      const archive = portalOf(api).archiveItem;
+      if (!archive) throw new ApiError(404, "portal.off", "This server can't take posts off the portal");
+      return archive(orgId, input.client, input.itemId, input.reason);
+    },
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+/** Brings back a post taken off the portal, as it was. */
+export function useRestorePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string }) => {
+      const restore = portalOf(api).restoreItem;
+      if (!restore) throw new ApiError(404, "portal.off", "This server can't bring posts back to the portal");
+      return restore(orgId, input.client, input.itemId);
+    },
     meta: { silent: true },
     onSettled: () => refreshPortal(qc, orgId),
   });

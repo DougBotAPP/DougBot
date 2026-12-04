@@ -8,6 +8,7 @@ import {
   type MemoryReviewOperation,
   redactForReview,
 } from "./memory-review-prompt";
+import { heldByPersonRuleSkill } from "./skill-rules";
 
 const { agents, contextItems } = schema;
 
@@ -39,6 +40,8 @@ export interface MemoryReviewSnapshot {
   trust: "high" | "low";
   /** Source message ids that backed this review. */
   sourceIds: string[];
+  /** Bodies of person-rule / chat-written skills that already own task rules so memory stays out. */
+  personRuleBodies?: readonly string[];
 }
 
 export interface MemoryReviewChange {
@@ -230,6 +233,13 @@ export async function applyMemoryReview(
     // 3. ADD
     for (const op of adds) {
       if (activeCount >= MEMORY_ITEM_LIMIT) break;
+      if (
+        (op.kind === "preference" || op.kind === "lesson" || op.kind === undefined) &&
+        snapshot.personRuleBodies?.length &&
+        heldByPersonRuleSkill([op.text], snapshot.personRuleBodies)
+      ) {
+        continue;
+      }
       const norm = normalizeForDedupe(op.text);
       if (normalizedTexts.has(norm)) continue;
 

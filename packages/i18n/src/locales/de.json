@@ -12176,7 +12176,31 @@
     "agentTitle": "Skills",
     "agentSubtitle": "Was {{name}} bei Bedarf öffnen kann.",
     "agentEmpty": "{{name}} hat noch keine Skills.",
-    "manage": "Skills verwalten"
+    "manage": "Skills verwalten",
+    "fromRun": {
+      "action": "Als Skill speichern",
+      "title": "Als Skill speichern",
+      "subtitle": "Wandle diese Schritte in einen wiederverwendbaren Skill für deine Agenten um.",
+      "name": "Skill-Name",
+      "description": "Wann verwenden",
+      "steps_one": "1 Schritt",
+      "steps_other": "{{count}} Schritte",
+      "variables": "Variablen (optional)",
+      "addVariable": "Variable hinzufügen",
+      "varNamePlaceholder": "Name (z. B. kunde)",
+      "varExamplePlaceholder": "Beispiel oder Standardwert",
+      "removeVariable": "Variable entfernen",
+      "personalOnly": "Nur für mich speichern",
+      "personalNote": "In deinen persönlichen Skills gespeichert.",
+      "updating": "Bereits als {{name}} gespeichert. Speichern aktualisiert ihn.",
+      "save": "Skill speichern",
+      "saving": "Speichern…",
+      "saved": "Skill {{name}} gespeichert.",
+      "open": "Öffnen",
+      "undo": "Rückgängig",
+      "undone": "Skill entfernt.",
+      "empty": "Diese Antwort enthält keine wiederverwendbaren Schritte zum Speichern."
+    }
   },
   "edit": {
     "unsaved": "Ungespeicherte Änderungen",
@@ -17844,7 +17868,11 @@
       "noLink": "Nur ein Skill, der über einen Link installiert wurde, aktualisiert sich darüber.",
       "noPendingUpdate": "Für diesen Skill wartet kein Update.",
       "fileTooLarge": "{{name}} ist zu groß für die .zip-Datei eines Skills.",
-      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md."
+      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md.",
+      "nameTaken": "Ein Skill mit dem Namen {{name}} existiert bereits. Wähle einen anderen Namen.",
+      "runNoSteps": "Diese Antwort enthält keine wiederverwendbaren Schritte zum Speichern als Skill.",
+      "duplicateInput": "Zwei Variablen haben denselben Namen ({{name}}).",
+      "stepRequired": "Ein anderer ausgewählter Schritt hängt von diesem Schritt ab."
     },
     "agentGroup": {
       "notFound": "Diese Abteilung gibt es nicht mehr.",
@@ -23819,7 +23847,17 @@
       "deleted": "Beitrag gelöscht.",
       "deleteTitle": "Diesen Beitrag löschen?",
       "deleteOf": "Beitrag {{title}} löschen",
-      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive."
+      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive.",
+      "archive": "Vom Portal nehmen",
+      "archiveOf": "Vom Portal nehmen: {{title}}",
+      "archiveTitle": "Diesen Beitrag vom Portal nehmen?",
+      "archiveText": "„{{title}}“ verschwindet von der Seite des Kunden und vom Board, und der Kunde wird nicht mehr benachrichtigt. Nichts wird gelöscht und das lässt sich unter „Vom Portal genommen“ unter dem Board rückgängig machen.",
+      "archived": "Beitrag vom Portal genommen. Unter „Vom Portal genommen“ rückgängig machen.",
+      "archivedList": "Vom Portal genommen ({{count}})",
+      "restore": "Rückgängig",
+      "restoreOf": "Zurück ins Portal holen: {{title}}",
+      "restored": "Beitrag zurück im Portal.",
+      "archivedWhen": "entfernt am"
     },
     "schedule": {
       "action": "Beitrag planen",

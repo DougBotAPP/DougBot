@@ -267,6 +267,7 @@ import type {
   PhoneSignIn,
   PlanServes,
   Poll,
+  PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
@@ -299,6 +300,7 @@ import type {
   RuleInfo,
   Run,
   RunConsultation,
+  RunSkillDraft,
   RunStep,
   SandboxSettings,
   ScheduleParse,
@@ -696,6 +698,21 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
       saveMyNumber: (number) =>
         request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
+    },
+    meetings: {
+      status: (orgId) => request(`${org(orgId)}/meetings/status`),
+      updateSettings: (orgId, patch) => request(`${org(orgId)}/meetings/settings`, { method: "PUT", json: patch }),
+      list: (orgId, options) => {
+        const qs = new URLSearchParams();
+        if (options?.channelId) qs.set("channelId", options.channelId);
+        if (options?.limit) qs.set("limit", String(options.limit));
+        const suffix = qs.toString() ? `?${qs}` : "";
+        return request(`${org(orgId)}/meetings${suffix}`);
+      },
+      join: (orgId, input) => request(`${org(orgId)}/meetings/join`, { json: input }),
+      get: (orgId, sessionId, limit) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}${limit ? `?limit=${limit}` : ""}`),
+      leave: (orgId, sessionId) => request(`${org(orgId)}/meetings/${enc(sessionId)}/leave`, { json: {} }),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
@@ -2111,6 +2128,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       settings: (orgId) => request<SkillSettings>(`${org(orgId)}/skill-settings`),
       saveSettings: (orgId, input) =>
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
+      draftFromRun: (orgId, runId) => request<RunSkillDraft>(`${org(orgId)}/runs/${enc(runId)}/skill-draft`),
+      saveFromRun: (orgId, runId, input) =>
+        request<SkillDetail>(`${org(orgId)}/runs/${enc(runId)}/skill`, { json: input ?? {} }),
     },
     access: {
       get: (orgId, agentId, options) =>
@@ -2387,6 +2407,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       job: async (orgId, jobId) => (await request<{ job: PortalJob }>(`${org(orgId)}/portal/jobs/${enc(jobId)}`)).job,
       deleteItem: (orgId, client, itemId) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
+      archiveItem: (orgId, client, itemId, reason) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/archive`, {
+          json: reason ? { reason } : {},
+        }),
+      restoreItem: (orgId, client, itemId) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/restore`, { json: {} }),
+      archived: (orgId, client) =>
+        request<{ items: PortalArchivedItem[] }>(`${org(orgId)}/portal/clients/${enc(client)}/archived`),
       editItem: (orgId, client, itemId, edit) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",

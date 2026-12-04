@@ -12532,7 +12532,31 @@
     "agentTitle": "Habilidades",
     "agentSubtitle": "Lo que {{name}} puede abrir cuando lo necesita.",
     "agentEmpty": "{{name}} aún no tiene habilidades.",
-    "manage": "Gestionar habilidades"
+    "manage": "Gestionar habilidades",
+    "fromRun": {
+      "action": "Guardar como habilidad",
+      "title": "Guardar como habilidad",
+      "subtitle": "Convierte estos pasos en una habilidad reutilizable para tus agentes.",
+      "name": "Nombre de la habilidad",
+      "description": "Cuándo usarla",
+      "steps_one": "1 paso",
+      "steps_other": "{{count}} pasos",
+      "variables": "Variables (opcional)",
+      "addVariable": "Agregar variable",
+      "varNamePlaceholder": "Nombre (ej. cliente)",
+      "varExamplePlaceholder": "Ejemplo o valor por defecto",
+      "removeVariable": "Quitar variable",
+      "personalOnly": "Guardar solo para mí",
+      "personalNote": "Guardada en tus habilidades personales.",
+      "updating": "Ya guardada como {{name}}. Al guardar se actualiza.",
+      "save": "Guardar habilidad",
+      "saving": "Guardando…",
+      "saved": "Habilidad {{name}} guardada.",
+      "open": "Abrir",
+      "undo": "Deshacer",
+      "undone": "Habilidad eliminada.",
+      "empty": "Esta respuesta no tiene pasos reutilizables para guardar."
+    }
   },
   "edit": {
     "unsaved": "Cambios sin guardar",
@@ -18315,7 +18339,11 @@
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
       "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
       "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",
-      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md."
+      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md.",
+      "nameTaken": "Ya existe una habilidad llamada {{name}}. Elige otro nombre.",
+      "runNoSteps": "Esta respuesta no tiene pasos reutilizables para guardar como habilidad.",
+      "duplicateInput": "Dos variables tienen el mismo nombre ({{name}}).",
+      "stepRequired": "Otro paso seleccionado depende de este paso."
     },
     "agentGroup": {
       "notFound": "Este departamento ya no existe.",
@@ -24427,7 +24455,17 @@
       "deleted": "Publicación eliminada.",
       "deleteTitle": "¿Eliminar esta publicación?",
       "deleteOf": "Eliminar la publicación {{title}}",
-      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive."
+      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive.",
+      "archive": "Quitar del portal",
+      "archiveOf": "Quitar del portal: {{title}}",
+      "archiveTitle": "¿Quitar esta publicación del portal?",
+      "archiveText": "“{{title}}” sale de la página del cliente y del tablero, y el cliente ya no recibe avisos sobre ella. No se borra nada y puedes deshacerlo en “Quitadas del portal”, debajo del tablero.",
+      "archived": "Publicación quitada del portal. Puedes deshacerlo en “Quitadas del portal”.",
+      "archivedList": "Quitadas del portal ({{count}})",
+      "restore": "Deshacer",
+      "restoreOf": "Volver a poner en el portal: {{title}}",
+      "restored": "Publicación de vuelta en el portal.",
+      "archivedWhen": "quitada el"
     },
     "schedule": {
       "action": "Programar publicación",

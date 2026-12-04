@@ -14,6 +14,7 @@ import type { FeedbackOfferView } from "./feedback-offers";
 import type { IssueActivityView, IssueView } from "./issues";
 import type { MachineTaskView } from "./machine-tasks";
 import { oneLine } from "./mail/text";
+import type { MeetingSegmentView, MeetingSessionView } from "./meetings";
 import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
 import { stripSentinel } from "./reply-policy";
@@ -610,6 +611,16 @@ export type ChannelEvent =
     }
   /** A sensitive action waits for a person (`approval.created`) or was decided/expired (`approval.decided`). */
   | { type: "approval.created" | "approval.decided"; channelId: string; approval: ApprovalView }
+  /** External meeting bot session state or participants changed (docs/adr/doug-0126-meeting-bot.md). */
+  | { type: "meeting.updated"; channelId: string; threadId: string | null; session: MeetingSessionView }
+  /** A new transcribed segment or gap marker arrived from an external meeting session. */
+  | {
+      type: "meeting.segment";
+      channelId: string;
+      threadId: string | null;
+      sessionId: string;
+      segment: MeetingSegmentView;
+    }
   /**
    * A thread's state, title or context changed (ADR 0029). `thread` is the
    * fresh view when the server has it at hand (a reply that reopened a closed
@@ -940,4 +951,31 @@ export async function publishUserEvent(pubsub: PubSub | undefined, orgId: string
   try {
     await pubsub.publish(userTopic(orgId, userId), event);
   } catch {}
+}
+
+export async function publishMeetingUpdated(
+  pubsub: PubSub | undefined,
+  input: { channelId: string; threadId: string | null; session: MeetingSessionView },
+): Promise<void> {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, {
+    type: "meeting.updated",
+    channelId: input.channelId,
+    threadId: input.threadId,
+    session: input.session,
+  });
+}
+
+export async function publishMeetingSegment(
+  pubsub: PubSub | undefined,
+  input: { channelId: string; threadId: string | null; sessionId: string; segment: MeetingSegmentView },
+): Promise<void> {
+  if (!pubsub) return;
+  await publishChannelEvent(pubsub, {
+    type: "meeting.segment",
+    channelId: input.channelId,
+    threadId: input.threadId,
+    sessionId: input.sessionId,
+    segment: input.segment,
+  });
 }

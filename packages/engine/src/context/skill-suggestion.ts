@@ -17,7 +17,7 @@ export interface WorkStep {
 }
 
 export interface SkillSuggestionMeta {
-  action: "create" | "update";
+  action: "create" | "update" | "note";
   skillId?: string;
   name: string;
   lesson: string;

@@ -443,6 +443,7 @@ import {
 } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
 import { RoutineReportCard } from "@/components/RoutineReportCard";
+import { SaveRunSkillDialog } from "@/components/SaveRunSkillDialog";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
@@ -1027,6 +1028,7 @@ function ChannelView({
   // A question an agent asked another from here, opened from its line in the reply ("Theo ⇄ Iris"): a dialog over
   // the conversation, whatever pane is open beside it.
   const [consult, setConsult] = useState<{ id: string; group?: readonly ConsultPairItem[] } | null>(null);
+  const [savingSkillRunId, setSavingSkillRunId] = useState<string | null>(null);
   const consultId = consult?.id ?? null;
   // A DM with an agent: its tasks (ADR 0128), from the pill in the header; one panel too, any other one closes it.
   const [tasksOpen, setTasksOpen] = useState(false);
@@ -2810,6 +2812,7 @@ function ChannelView({
       setMissionReply({ missionId, label });
       composer.current?.focus();
     },
+    saveSkill: (runId) => setSavingSkillRunId(runId),
   };
   const inThread = Boolean(thread);
   // A thread with no composer (archived, read only here) has nothing for "Responder" to do.
@@ -2835,6 +2838,7 @@ function ChannelView({
       requestCorrection: (message, text) => now().requestCorrection(message, text),
       jumpTo: (messageId) => now().jumpTo(messageId),
       replyToMission: (missionId, label) => now().replyToMission(missionId, label),
+      saveSkill: (runId) => now().saveSkill(runId),
     };
   }, [channelAgents, inThread, replies]);
 
@@ -3581,6 +3585,14 @@ function ChannelView({
                     )}
                   />
                 </MessageLookContext.Provider>
+              )}
+              {savingSkillRunId !== null && (
+                <SaveRunSkillDialog
+                  key={savingSkillRunId}
+                  open
+                  runId={savingSkillRunId}
+                  onClose={() => setSavingSkillRunId(null)}
+                />
               )}
               {!chrome && !profile && membersColumn.sheet && (
                 <MembersSheet
@@ -5662,15 +5674,6 @@ const TimelineRow = memo(function TimelineRow({
     missionCard ||
     issueWork;
   const feedback = !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
-  const menu = useMessageMenu(m, resolvedChannelName ?? "", {
-    feedback,
-    readOnly,
-    agentName: agent?.name ?? t("channel.unknownAgent"),
-  });
-  // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
-  const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
-  const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
-  const barred = !readOnly && (feedback || personBar || agentCardBar);
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
   const keptSteps =
@@ -5692,19 +5695,44 @@ const TimelineRow = memo(function TimelineRow({
     meta: savedShown ? m.meta : undefined,
     skipScreens: onCards,
   };
+  const delivered = m.local ? 0 : proofOf(m.meta).length;
   const look =
     m.author.type === "agent"
       ? replyLook(org, {
           ...workInput,
           longWork: m.longWork && !m.local ? m.longWork : null,
           durationMs: replyDurationMs(m.meta),
-          delivered: m.local ? 0 : proofOf(m.meta).length,
+          delivered,
           stopped: Boolean(stopped.canceled || atLimit || providerCut),
         })
       : "none";
   // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
   const workFolded = look === "line" || (look === "card" && !m.longWork);
   const stepCount = replySteps(workInput) || workInput.trails;
+  const hasRealWork = Boolean(
+    m.author.type === "agent" &&
+      replyRun &&
+      !m.local &&
+      !readOnly &&
+      !live &&
+      !stopped.canceled &&
+      !card &&
+      !m.meta?.consultation &&
+      stepCount >= 1 &&
+      actions?.saveSkill,
+  );
+  const showInlineSaveSkill = hasRealWork && (stepCount >= 2 || delivered > 0);
+  const saveThisRun = replyRun ? () => actions?.saveSkill?.(replyRun) : undefined;
+  const menu = useMessageMenu(m, resolvedChannelName ?? "", {
+    feedback,
+    readOnly,
+    agentName: agent?.name ?? t("channel.unknownAgent"),
+    ...(hasRealWork && saveThisRun ? { onSaveSkill: saveThisRun } : {}),
+  });
+  // A row with a bar has the same actions in a menu that a tap opens on touch (an agent's sticker gets a person's).
+  const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
+  const agentCardBar = m.author.type === "agent" && Boolean(card) && !m.local && !live && !mediaAfter;
+  const barred = !readOnly && (feedback || personBar || agentCardBar);
   const trailCards = (
     <>
       {browserTrail.length > 0 && m.author.id && trailsHere && (
@@ -6246,9 +6274,31 @@ const TimelineRow = memo(function TimelineRow({
                   chips={<ProofLine message={m} />}
                   stepsLabel={stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null}
                   steps={foldedSteps}
+                  actions={
+                    showInlineSaveSkill && saveThisRun ? (
+                      <ReplyCardAction icon="bulb" onClick={saveThisRun}>
+                        {t("skills.fromRun.action")}
+                      </ReplyCardAction>
+                    ) : undefined
+                  }
                 />
               ) : look === "line" ? (
-                <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
+                <div className="reply-line-row">
+                  <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
+                  {showInlineSaveSkill && saveThisRun && (
+                    <button type="button" className="reply-skill-btn" onClick={saveThisRun}>
+                      <Icon name="bulb" size={14} />
+                      {t("skills.fromRun.action")}
+                    </button>
+                  )}
+                </div>
+              ) : look === "shown" && showInlineSaveSkill && saveThisRun ? (
+                <div className="reply-line-row">
+                  <button type="button" className="reply-skill-btn" onClick={saveThisRun}>
+                    <Icon name="bulb" size={14} />
+                    {t("skills.fromRun.action")}
+                  </button>
+                </div>
               ) : null}
               {/* What waits for a person's click comes last, after the words and the tools. */}
               {approvalId && (

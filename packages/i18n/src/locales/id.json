@@ -11785,7 +11785,30 @@
     "agentTitle": "Skill",
     "agentSubtitle": "Yang bisa dibuka {{name}} saat dibutuhkan.",
     "agentEmpty": "{{name}} belum punya skill.",
-    "manage": "Kelola skill"
+    "manage": "Kelola skill",
+    "fromRun": {
+      "action": "Simpan sebagai skill",
+      "title": "Simpan sebagai skill",
+      "subtitle": "Ubah langkah ini menjadi skill yang bisa dipakai ulang oleh agenmu.",
+      "name": "Nama skill",
+      "description": "Kapan digunakan",
+      "steps_other": "{{count}} langkah",
+      "variables": "Variabel (opsional)",
+      "addVariable": "Tambah variabel",
+      "varNamePlaceholder": "Nama (mis. klien)",
+      "varExamplePlaceholder": "Contoh atau nilai bawaan",
+      "removeVariable": "Hapus variabel",
+      "personalOnly": "Simpan hanya untuk saya",
+      "personalNote": "Disimpan ke skill pribadimu.",
+      "updating": "Sudah disimpan sebagai {{name}}. Menyimpan akan memperbaruinya.",
+      "save": "Simpan skill",
+      "saving": "Menyimpan…",
+      "saved": "Skill {{name}} disimpan.",
+      "open": "Buka",
+      "undo": "Urungkan",
+      "undone": "Skill dihapus.",
+      "empty": "Balasan ini tidak memiliki langkah yang bisa dipakai ulang untuk disimpan."
+    }
   },
   "edit": {
     "unsaved": "Perubahan belum disimpan",
@@ -17312,7 +17335,11 @@
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
       "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
       "fileTooLarge": "{{name}} terlalu besar untuk .zip sebuah skill.",
-      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya."
+      "notASkillFile": "{{name}} bukan skill. Kirim folder skill sebagai .zip, atau SKILL.md-nya.",
+      "nameTaken": "Skill bernama {{name}} sudah ada. Pilih nama lain.",
+      "runNoSteps": "Balasan ini tidak memiliki langkah yang bisa disimpan sebagai skill.",
+      "duplicateInput": "Dua variabel memakai nama yang sama ({{name}}).",
+      "stepRequired": "Langkah lain yang dipilih bergantung pada langkah ini."
     },
     "agentGroup": {
       "notFound": "Departemen ini sudah tidak ada.",
@@ -23242,7 +23269,17 @@
       "deleted": "Postingan dihapus.",
       "deleteTitle": "Hapus postingan ini?",
       "deleteOf": "Hapus postingan {{title}}",
-      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive."
+      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive.",
+      "archive": "Keluarkan dari portal",
+      "archiveOf": "Keluarkan dari portal: {{title}}",
+      "archiveTitle": "Keluarkan postingan ini dari portal?",
+      "archiveText": "“{{title}}” keluar dari halaman klien dan papan, dan klien tidak lagi diberi tahu tentangnya. Tidak ada yang dihapus dan kamu bisa mengurungkannya di bawah “Dikeluarkan dari portal” di bawah papan.",
+      "archived": "Postingan dikeluarkan dari portal. Urungkan di “Dikeluarkan dari portal”.",
+      "archivedList": "Dikeluarkan dari portal ({{count}})",
+      "restore": "Urungkan",
+      "restoreOf": "Kembalikan ke portal: {{title}}",
+      "restored": "Postingan kembali ke portal.",
+      "archivedWhen": "dikeluarkan"
     },
     "schedule": {
       "action": "Jadwalkan postingan",

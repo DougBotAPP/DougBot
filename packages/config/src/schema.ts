@@ -986,6 +986,48 @@ export const envVars = {
     section: "Chat",
     example: "http://dougbot:3000",
   },
+  MEETING_BRIDGE_URL: {
+    schema: z
+      .string()
+      .optional()
+      .transform((value) =>
+        value
+          ?.split(",")
+          .map((entry) => entry.trim().replace(/\/+$/, ""))
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.url()).optional()),
+    description:
+      "Comma-separated base URL(s) of the optional meeting-egress control endpoint(s) (docs/adr/doug-0126-meeting-bot.md): `http://meeting-egress:8090` with the compose `meetings` profile. Each URL points to an isolated `(meeting-egress, meeting-bot)` pair running at most one call at a time. Unset: meeting bot UI and tools are hidden.",
+    section: "Chat",
+    example: "http://meeting-egress:8090",
+  },
+  MEETING_BRIDGE_KEY: {
+    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    description:
+      "Shared bearer token sent by this server to `MEETING_BRIDGE_URL` (control plane only). Never exposed to browsers or the meeting-bot container.",
+    section: "Chat",
+    secret: true,
+  },
+  MEETING_EGRESS_PORTS: {
+    schema: z.string().default("80,443"),
+    description:
+      "Comma-separated TCP ports the `meeting-egress` proxy permits for external meetings. Default `80,443`.",
+    section: "Chat",
+    example: "80,443",
+  },
+  MEETING_MAX_DURATION_MIN: {
+    schema: z.coerce.number().int().min(5).max(240).default(240),
+    description: "Hard duration cap in minutes for a single external meeting bot session (default 240 = 4 hours).",
+    section: "Chat",
+    example: "240",
+  },
+  MEETING_LOBBY_TIMEOUT_SEC: {
+    schema: z.coerce.number().int().min(30).max(900).default(600),
+    description: "Maximum seconds the meeting bot waits in a call lobby before leaving cleanly (default 600 = 10 min).",
+    section: "Chat",
+    example: "600",
+  },
   PORTAL_WHATSAPP_TOKEN: {
     schema: z.string().min(24, "must be at least 24 characters").optional(),
     description:

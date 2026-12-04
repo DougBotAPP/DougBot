@@ -63,6 +63,9 @@ export interface PortalItem {
   link: string;
 }
 
+/** A post taken off the portal without deleting it, with when and by whom. */
+export type PortalArchivedItem = PortalItem & { archivedAt: string | null; archivedBy: string | null };
+
 /** The colours a label takes: names, drawn by the apps in their own palette. */
 export const PORTAL_LABEL_COLORS = [
   "green",
@@ -279,6 +282,11 @@ export interface PortalSend {
   editor?: string;
   /** The card this send finishes: it stays on the schedule, tied to the post (docs/adr/doug-0065-cards-stay.md). */
   card?: string;
+  /**
+   * The post this send is a new version of, when the sender knows it. With none, the post of the same `card` is the
+   * one replaced. A post the client approved, scheduled or published is never replaced.
+   */
+  replaces?: string;
   /** The same key never sends twice. */
   key?: string;
   /** Who asked, for the bridge's log. */
@@ -383,6 +391,11 @@ export interface ApprovalPortal {
    * released to the publishing service: a released, scheduled or published post is refused (409).
    */
   deleteItem(client: string, item: string, by?: string): Promise<void>;
+  /** Takes a post off the portal without deleting it; `restoreItem` brings it back as it was. */
+  archiveItem?(client: string, item: string, by?: string, reason?: string): Promise<void>;
+  restoreItem?(client: string, item: string, by?: string): Promise<void>;
+  /** The posts taken off the portal, the latest first. */
+  archivedItems?(client?: string): Promise<PortalArchivedItem[]>;
   /**
    * Releases an approved post for publication at `when` (ISO with an offset): from there the portal's own scheduler
    * takes it to the publishing service, and the post turns `scheduled` once that service has it.

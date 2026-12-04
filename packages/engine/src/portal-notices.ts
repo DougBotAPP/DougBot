@@ -6,6 +6,7 @@ import { clientLinkUrl } from "./approval-portal-clients";
 import { queueEmail } from "./email";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
+import { notArchivedSql } from "./portal-archive";
 import { STANDING_COLUMNS, workRefusal } from "./standing";
 import type { WhatsAppAccountRow, WhatsAppDeps } from "./whatsapp/accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./whatsapp/conversations";
@@ -84,10 +85,10 @@ export interface PortalNoticeDeps {
 
 /** The statuses a client still has to decide: `sent`, `seen`, or its new version's `adjusted`. */
 const WAITING_STATUSES = ["sent", "seen", "adjusted"] as const;
-const waitingSql = sql`${portalPosts.status} in (${sql.join(
+const waitingSql = sql`(${portalPosts.status} in (${sql.join(
   WAITING_STATUSES.map((status) => sql`${status}`),
   sql`, `,
-)})`;
+)}) and ${notArchivedSql})`;
 
 /** A post still waiting on someone: what the notice's `posts[]` names. */
 interface WaitingPost {
@@ -262,7 +263,7 @@ export async function announcePortalPost(
     : await deps.db
         .select({ client: portalPosts.client, status: portalPosts.status })
         .from(portalPosts)
-        .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.id, postId)));
+        .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.id, postId), notArchivedSql));
   const clientId = jobPost?.client;
   if (!clientId) return { sent: 0, skipped: "client" };
   // The job's own post is past deciding (answered, scheduled, published) and it names no client of its own: what it

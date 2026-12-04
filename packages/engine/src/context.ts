@@ -40,6 +40,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
+import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -56,6 +57,7 @@ import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
+import { activeMeetingContextLine } from "./meetings";
 import { type DescribedMessage, describeMessages } from "./message-links";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
@@ -138,11 +140,11 @@ export const ROUTINE_NO_REPLY = "NO_REPLY";
 
 /** Memory guidance when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
 export const MEMORY_REVIEW_TURN_LINE =
-  "- A background review updates your memory after conversations: when a person corrects how you do a task, apply the fix right away without calling memory tools or announcing that you will remember it, unless they explicitly ask you to remember or forget something.";
+  "- Background review updates memory after chats: apply general feedback without memory tools unless asked, while lasting rules for how to do a task go into that task's skill in the same turn via update_skill/create_skill.";
 
-/** In-turn single-step skill revision guidance, active only in `automatic` skill learning mode (doug-0096). */
+/** In-turn skill revision guidance, active only in `automatic` skill learning mode (doug-0096, doug-0133). */
 export const SKILL_REVISION_TURN_LINE =
-  "- When you loaded one of your own skills in this turn and the user corrects how to follow it, or a step fails and you find the fix, revise only that step in your skill with `update_skill`.";
+  "- When a person corrects or adds how to do a task (in their words), patch that loaded skill with `update_skill` (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) right away.";
 
 /**
  * Approval someone else gives (ADR 0126): the agent's instructions or the workspace's rules say a person or a role
@@ -714,7 +716,7 @@ export async function buildRunContext(
      */
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
-    skills?: { name: string; description: string; houseSkill?: string | null }[];
+    skills?: PromptSkillEntry[];
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -1197,6 +1199,7 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  const activeMeetingLine = await activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null);
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1292,16 +1295,13 @@ export async function buildRunContext(
             .join("\n\n"),
     },
     ...(capabilities ? [{ text: capabilities }] : []),
+    ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(team ? [{ conversation: true, text: team }] : []),
     ...(options.skills && options.skills.length > 0
       ? [
           {
-            text: [
-              "# Available skills",
-              ...options.skills.map((s) => `- ${s.name}: ${skillBlurb(s.description)}`),
-              "When the task matches a skill, load it with `load_skill` before acting and follow its instructions.",
-            ].join("\n"),
+            text: skillsPromptBlock(options.skills, skillBlurb),
           },
         ]
       : []),

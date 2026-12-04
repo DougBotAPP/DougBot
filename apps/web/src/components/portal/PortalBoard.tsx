@@ -1,9 +1,12 @@
 import type { PortalBoard as Board, PortalCard, PortalCardReview, PortalCardState, PortalItem } from "@dougbot/client";
 import {
+  useArchivePortalItem,
   useDeletePortalCard,
   useDeletePortalItem,
   useMovePortalCardAcross,
   useMovePortalCardState,
+  usePortalArchived,
+  useRestorePortalItem,
 } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import {
@@ -237,7 +240,9 @@ export function PortalBoard({
       <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
       <PostHistoryDialog item={historyOf} onClose={() => setHistoryOf(null)} />
       <DeleteCardDialog card={deleting} onClose={() => setDeleting(null)} />
-      <DeletePostDialog item={deletingItem} onClose={() => setDeletingItem(null)} />
+      {/* Posts on the board are taken off the portal (recoverable below the board), never hard-deleted here. */}
+      <ArchivePostDialog item={deletingItem} onClose={() => setDeletingItem(null)} />
+      <ArchivedPosts client={board.client} changes={changes} />
     </div>
   );
 }
@@ -398,9 +403,9 @@ function PostCard({
             size="sm"
             variant="ghost"
             iconOnly
-            icon="trash"
-            aria-label={t("portal.post.deleteOf", { title: item.title })}
-            title={t("portal.delete")}
+            icon="archiveBox"
+            aria-label={t("portal.post.archiveOf", { title: item.title })}
+            title={t("portal.post.archive")}
             onClick={onDelete}
           />
         )}
@@ -561,5 +566,97 @@ export function DeletePostDialog({ item, onClose }: { item: PortalItem | null; o
         </Button>
       </DialogFooter>
     </Dialog>
+  );
+}
+
+/** "Take this post off the portal?": the client stops seeing it, nothing is deleted, and it can be undone. */
+export function ArchivePostDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const archive = useArchivePortalItem(org.id);
+  return (
+    <Dialog
+      open={item !== null}
+      onOpenChange={(o) => !o && !archive.isPending && onClose()}
+      title={t("portal.post.archiveTitle")}
+      description={item ? t("portal.post.archiveText", { title: item.title }) : undefined}
+      closeLabel={t("common.close")}
+      width={460}
+    >
+      <DialogFooter>
+        <Button disabled={archive.isPending} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="danger"
+          icon="archiveBox"
+          loading={archive.isPending}
+          onClick={() =>
+            item &&
+            archive.mutate(
+              { client: item.client, itemId: item.id },
+              {
+                onSuccess: () => {
+                  onClose();
+                  toast.show(t("portal.post.archived"));
+                },
+                onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+              },
+            )
+          }
+        >
+          {t("portal.post.archive")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** The client's posts taken off the portal, shown below the board with an Undo action for editors. */
+function ArchivedPosts({ client, changes }: { client: string; changes: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const archived = usePortalArchived(org.id, client);
+  const restore = useRestorePortalItem(org.id);
+  const items = archived.data ?? [];
+  if (items.length === 0) return null;
+  return (
+    <details className="portal-archived">
+      <summary className="portal-archived__summary">{t("portal.post.archivedList", { count: items.length })}</summary>
+      <ul className="portal-archived__list">
+        {items.map((item) => (
+          <li key={item.id} className="portal-archived__item">
+            <span className="portal-archived__title">{item.title}</span>
+            <Chip>{t(`portal.types.${item.type}`)}</Chip>
+            {item.archivedAt && (
+              <span className="small portal-archived__when">
+                {t("portal.post.archivedWhen")} {portalWhen(i18n.language, item.archivedAt) ?? ""}
+              </span>
+            )}
+            {changes && (
+              <Button
+                size="sm"
+                icon="unarchive"
+                aria-label={t("portal.post.restoreOf", { title: item.title })}
+                loading={restore.isPending && restore.variables?.itemId === item.id}
+                onClick={() =>
+                  restore.mutate(
+                    { client: item.client, itemId: item.id },
+                    {
+                      onSuccess: () => toast.show(t("portal.post.restored")),
+                      onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+                    },
+                  )
+                }
+              >
+                {t("portal.post.restore")}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

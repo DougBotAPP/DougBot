@@ -481,3 +481,24 @@ export const portalCardFileBackups = pgTable(
     index("portal_card_file_backups_org_client").on(t.orgId, t.client, t.createdAt),
   ],
 );
+
+/**
+ * Posts taken off the approval portal without deleting them: a post listed here is hidden from the client's page,
+ * notices, the board, and agent reads, while keeping its files, notes, and card intact so it can be restored.
+ */
+export const portalPostArchive = pgTable(
+  "portal_post_archive",
+  {
+    postId: uuid()
+      .primaryKey()
+      .references(() => portalPosts.id, { onDelete: "cascade" }),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    archivedBy: text(),
+    reason: text(),
+    archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("portal_post_archive_org_client").on(t.orgId, t.client, t.archivedAt)],
+);
