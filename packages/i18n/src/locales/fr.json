@@ -21212,7 +21212,11 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit"
+        "writing": "A écrit",
+        "joiningMeeting": "A rejoint une réunion",
+        "followingMeeting": "A suivi la réunion",
+        "leavingMeeting": "A quitté la réunion",
+        "retryingThread": "A relancé la conversation"
       }
     },
     "activity": {
@@ -21341,7 +21345,11 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil"
+      "usingTool": "utilisation d'un outil",
+      "joiningMeeting": "connexion à une réunion",
+      "followingMeeting": "suivi de la réunion",
+      "leavingMeeting": "départ de la réunion",
+      "retryingThread": "nouvelle tentative de la conversation"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",

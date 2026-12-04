@@ -21125,7 +21125,11 @@
         "thinking": "Pensó",
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
-        "writing": "Escribió"
+        "writing": "Escribió",
+        "joiningMeeting": "Se unió a una reunión",
+        "followingMeeting": "Siguió la reunión",
+        "leavingMeeting": "Salió de la reunión",
+        "retryingThread": "Reintentó la conversación"
       }
     },
     "activity": {
@@ -21254,7 +21258,11 @@
       "updatingThread": "actualizando un hilo",
       "addingAgent": "agregando un agente a un grupo",
       "readingConversation": "leyendo la conversación",
-      "usingTool": "usando una herramienta"
+      "usingTool": "usando una herramienta",
+      "joiningMeeting": "uniéndose a una reunión",
+      "followingMeeting": "siguiendo la reunión",
+      "leavingMeeting": "saliendo de la reunión",
+      "retryingThread": "reintentando la conversación"
     },
     "tokens": "{{value}} tokens",
     "sayHiAgent": "Saluda a {{name}}",

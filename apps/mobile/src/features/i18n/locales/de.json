@@ -1782,6 +1782,11 @@
       "subtitle": "Er erscheint hier als Chat.",
       "create": "Meinen ersten Agenten erstellen",
       "examples": "Oder starte mit einem davon"
+    },
+    "rowWaitLine": {
+      "approval": "Wartet auf dich",
+      "question": "Wartet auf deine Antwort",
+      "mission": "Wartet auf deine Prüfung"
     }
   },
   "activityNow": {

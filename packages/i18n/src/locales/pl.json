@@ -21818,7 +21818,11 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie"
+        "writing": "Pisanie",
+        "joiningMeeting": "Dołączono do spotkania",
+        "followingMeeting": "Prześledzono spotkanie",
+        "leavingMeeting": "Opuszczono spotkanie",
+        "retryingThread": "Ponowiono rozmowę"
       }
     },
     "activity": {
@@ -21947,7 +21951,11 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia"
+      "usingTool": "korzystanie z narzędzia",
+      "joiningMeeting": "dołączanie do spotkania",
+      "followingMeeting": "śledzenie spotkania",
+      "leavingMeeting": "opuszczanie spotkania",
+      "retryingThread": "ponawianie rozmowy"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

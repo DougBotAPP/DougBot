@@ -648,7 +648,9 @@
     "activity": "Aktivität",
     "activeTime": "Aktive Zeit",
     "inProgress": "Läuft gerade",
-    "online": "Verbunden"
+    "online": "Verbunden",
+    "tasksWord": "Aufgaben",
+    "agentsWord": "Agenten"
   },
   "prefs": {
     "nav": {

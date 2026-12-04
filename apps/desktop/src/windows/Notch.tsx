@@ -1250,9 +1250,9 @@ function ExpandedContent({
 
   let floatText: string;
   if (activeMode === "paused") {
-    floatText = `${t("desktop.status.paused")} · ${presentation.state.work.length} ${t("desktop.notch.tasks").toLowerCase()}`;
+    floatText = `${t("desktop.status.paused")} · ${presentation.state.work.length} ${t("desktop.notch.tasksWord")}`;
   } else if (activeMode === "working") {
-    floatText = `${presentation.state.work.length} ${t("desktop.notch.tasks").toLowerCase()} · ${t("desktop.orgCount", { count: activeOrgsCount })}`;
+    floatText = `${presentation.state.work.length} ${t("desktop.notch.tasksWord")} · ${t("desktop.orgCount", { count: activeOrgsCount })}`;
   } else if (presentation.message) {
     const when = presentation.message.at ? since(presentation.message.at, t, now) : "";
     floatText = [t(`desktop.notch.badge.${presentation.mode}`), presentation.message.agent?.name, when]
@@ -1582,11 +1582,9 @@ function WorkingBento({
           <div className="notch-kpi-row">
             <div className="notch-kpi-value-wrap">
               <span className="notch-kpi-value">{visibleWork.length}</span>
-              <span className="notch-kpi-unit">{t("desktop.notch.tasks").toLowerCase()}</span>
+              <span className="notch-kpi-unit">{t("desktop.notch.tasksWord")}</span>
             </div>
-            <span className="notch-kpi-right">
-              {`${agentSummaries.length} ${t("desktop.notch.agents").toLowerCase()}`}
-            </span>
+            <span className="notch-kpi-right">{`${agentSummaries.length} ${t("desktop.notch.agentsWord")}`}</span>
           </div>
 
           <div className="notch-bar-track" aria-hidden="true">

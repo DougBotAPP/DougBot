@@ -690,6 +690,8 @@ export const desktopPtBR = {
     tasks: "Tarefas",
     all: "Todos",
     agents: "Agentes",
+    tasksWord: "tarefas",
+    agentsWord: "agentes",
     workspaces: "Workspaces",
     commands: "Comandos",
     longest: "Mais longa",

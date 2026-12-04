@@ -21,7 +21,16 @@ description = "Made-up curl header tokens of the command label test"
 targetRules = ["curl-auth-header"]
 condition = "AND"
 paths = ['''(^|/)test/''']
-regexes = ['''^(abc123def456ghi789|9f8e7d6c5b4a3210|sk-ant-api03-abcdefghijklmnop)$''']
+regexes = ['''^(abc123def456ghi789|9f8e7d6c5b4a3210|sk-ant-api03-abcdefghijklmnop|sk-live-secret-token-123456789)$''']
+
+# A made-up GitHub token in the test that checks a local app's tool output is masked before the agent reads it.
+# Only that exact value, only in tests.
+[[allowlists]]
+description = "Made-up GitHub token of the local-apps masking test"
+targetRules = ["github-pat"]
+condition = "AND"
+paths = ['''(^|/)test/''']
+regexes = ['''^ghp_1234567890abcdef1234567890abcdef1234$''']
 
 # A Himetrica site key only names the site to the analytics tracker, which sends it from every page.
 [[allowlists]]
