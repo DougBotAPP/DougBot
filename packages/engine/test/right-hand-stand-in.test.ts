@@ -292,6 +292,10 @@ test("another plan online stands in, thinks on its own computer, and says why on
   const office = await pair("Office");
   await account(WALTERS, laptop, "Claude Max");
   await account(HOMES, office, "Claude Team");
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ useOrder: 1, standInEffort: "low" })
+    .where(eq(schema.machineAccounts.id, HOMES));
   await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, (await lodi()).id, {
     brain: "claude_code",
     account: WALTERS,
@@ -310,6 +314,7 @@ test("another plan online stands in, thinks on its own computer, and says why on
     kind: "claude_code",
     async *run(turn) {
       thought.push(turn.session?.machineId ?? "");
+      expect(turn.effort).toBe("low");
       yield { type: "done", text: "from the team plan" };
     },
   };

@@ -20663,7 +20663,10 @@
       "up": "Monter {{label}}",
       "down": "Descendre {{label}}",
       "remove": "Retirer {{label}}",
-      "saved": "Ordre des comptes de secours enregistré."
+      "saved": "Ordre des comptes de secours enregistré.",
+      "level": "Effort de {{label}} en secours",
+      "levelAbout": "L’effort de chaque compte ne s’applique que pendant qu’il en remplace un autre. En automatique, la même IA garde l’effort de l’agent et une autre IA utilise le sien par défaut.",
+      "xhigh": "très élevé"
     },
     "logins_one": "{{count}} connexion",
     "logins_many": "{{count}} connexions",

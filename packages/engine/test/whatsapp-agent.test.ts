@@ -558,10 +558,15 @@ describe("never without an AI: the person's stand-in accounts, then the workspac
 
   test("its computer away: the person's first account in their order answers on its own computer", async () => {
     const { gateway, deps, hears, asked, office } = await onPlan((which) => which === "office");
+    await f.db
+      .update(schema.machineAccounts)
+      .set({ standInEffort: "medium" })
+      .where(eq(schema.machineAccounts.id, FIRST));
     const job = await hears("oi");
     if (!job) throw new Error("no job queued");
     expect(await answerWhatsAppChat(deps, job)).toBe("reply");
     expect(gateway.last("send")?.text).toBe(`Por ${FIRST}.`);
+    expect(asked[0]?.effort).toBe("medium");
     expect(asked.map((a) => [a.op, a.kind, a.account, a.machineId])).toEqual([["brain.route", "codex", FIRST, office]]);
     expect(f.provider.calls).toHaveLength(0);
     const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, f.agent.id));

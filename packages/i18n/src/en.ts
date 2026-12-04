@@ -20588,6 +20588,11 @@ export const en = {
       down: "Move {{label}} down",
       remove: "Remove {{label}}",
       saved: "Backup order saved.",
+      level: "Effort of {{label}} as a backup",
+      levelAbout:
+        "Each account's effort applies only while it stands in for another. On automatic, the same AI keeps the agent's effort and another AI uses its own default.",
+      /** After "Effort", as `effortsLower`. */
+      xhigh: "extra high",
     },
     logins_one: "{{count}} login",
     logins_other: "{{count}} logins",

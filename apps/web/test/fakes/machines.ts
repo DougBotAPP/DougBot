@@ -347,8 +347,8 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
         limits = limits.filter((a) => a.accountId !== accountId);
         return { accountIds: [backupId] };
       },
-      setStandInOrder: async (orgId, accountIds) => {
-        log("machines.setStandInOrder", orgId, accountIds);
+      setStandInOrder: async (orgId, accountIds, efforts) => {
+        log("machines.setStandInOrder", orgId, accountIds, ...(efforts ? [efforts] : []));
         return { accountIds };
       },
       renameAccount: async (orgId, machineId, accountId, label) => {
