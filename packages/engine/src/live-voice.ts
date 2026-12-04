@@ -43,7 +43,7 @@ import {
 } from "./live-voice-prompt";
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
-import type { RelayVoiceClient } from "./live-voice-wallet";
+import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wallet";
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -2476,11 +2476,20 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
       if (!ended) client.binary(pcm);
     },
   });
+  // Through DougBot's wallet relay (no key here), the relay bills a call's muted spans as this site does only when it
+  // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
+  // §8.2).
+  const relayed = !house.apiKey;
+  const command = (c: { type?: unknown }) => {
+    session.command(c as never);
+    const told = relayMuteFrame(relayed, kind, c);
+    if (told) upstream?.send(told);
+  };
   // Ending (the app, a limit, the model's socket): the app hears it once, then everything is settled.
   watch.socket = {
     send: (data) => {
       try {
-        session.command(JSON.parse(data));
+        command(JSON.parse(data));
       } catch {}
     },
     close: () => upstream?.close(),
@@ -2560,7 +2569,7 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
       if (ended) return;
       if (typeof data === "string") {
         try {
-          session.command(JSON.parse(data));
+          command(JSON.parse(data));
         } catch {}
       } else session.audioIn(data);
     },
@@ -2569,6 +2578,18 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
       finish("ended");
     },
   };
+}
+
+/**
+ * What a house voice session through DougBot's wallet relay tells the relay when the app mutes or unmutes a call's
+ * microphone (docs/adr/doug-0135-doug-wallet.md §8.2): the relay bills a call's muted spans as this site does only when
+ * it knows them. Null for anything else, a session with the house key here, or a kind whose muted time is billed.
+ */
+export function relayMuteFrame(relayed: boolean, kind: string, command: { type?: unknown }): string | null {
+  if (!relayed || kind !== "call") return null;
+  if (command.type === "session.input_audio.mute") return JSON.stringify({ type: RELAY_MUTE });
+  if (command.type === "session.input_audio.unmute") return JSON.stringify({ type: RELAY_UNMUTE });
+  return null;
 }
 
 /** A Bun WebSocket to the house voice's model, with the key in its headers (Bun's own option). */

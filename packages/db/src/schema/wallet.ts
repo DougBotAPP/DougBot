@@ -109,9 +109,33 @@ export const walletRelaySessions = pgTable(
     unpaid: integer().notNull().default(0),
     /** When the charge was taken: null while it is still to be sent. */
     chargedAt: timestamp({ withTimezone: true }),
+    /**
+     * Credits held against the wallet until the charge is taken (§6): `maxSeconds` at the price while it runs, its
+     * seconds at the price once it ended, so sessions open at once never share the same credits.
+     */
+    heldCredits: integer().notNull().default(0),
   },
   (t) => [
     unique("wallet_relay_sessions_installation_key").on(t.installationId, t.key),
     index("wallet_relay_sessions_open_index").on(t.startedAt).where(sql`${t.chargedAt} IS NULL`),
   ],
+);
+
+/**
+ * Credits the wallet relay holds against a wallet while an AI call it serves runs (docs/adr/doug-0135-doug-wallet.md §6):
+ * the most the call can cost, from before the provider is called until its charge is written (then the charge's own row
+ * counts). A reserve AI call whose charge the wallet service didn't take keeps its hold, at what it cost, until it is
+ * taken (`settleRelayHouseAiCharges`). Expires on its own, so a crash never holds credits for good.
+ */
+export const walletRelayHolds = pgTable(
+  "wallet_relay_holds",
+  {
+    /** The call's own id (the reserve AI's is its charge's key). */
+    id: uuid().primaryKey(),
+    wallet: text().notNull(),
+    credits: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index("wallet_relay_holds_wallet_index").on(t.wallet)],
 );

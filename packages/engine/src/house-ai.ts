@@ -350,6 +350,8 @@ async function chargeRelayOnce(db: Executor, media: Pick<ZimMedia, "chargeAi">, 
     .update(schema.walletRelayAiCharges)
     .set({ credits: charged.credits, chargedAt: new Date() })
     .where(eq(schema.walletRelayAiCharges.id, call.id));
+  // Its hold at the relay (the call's id, docs/adr/doug-0135-doug-wallet.md §6) ends: the wallet took the charge.
+  await db.delete(schema.walletRelayHolds).where(eq(schema.walletRelayHolds.id, call.id));
   return charged;
 }
 

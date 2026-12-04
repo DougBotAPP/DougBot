@@ -6,11 +6,16 @@ import {
   createDougWallet,
   createRelayVoice,
   createWalletCharges,
+  houseFrame,
+  houseSessionUpdate,
   type LiveVoiceDeps,
   liveVoiceView,
   openKey,
   parseGptLiveRequest,
+  RELAY_MUTE,
+  RELAY_UNMUTE,
   type RelayVoiceDeps,
+  relayMuteFrame,
   saveLiveVoiceKey,
   setLiveVoiceMonthlyCredits,
   startLiveSession,
@@ -292,7 +297,6 @@ function relay(
     db: f.db,
     media,
     charges,
-    balance: async (w) => (await fake.balance(w)).balance,
     houseKey: "house-empirio",
     openaiKey: "house-openai",
     openHouse: options.openHouse ?? m.open,
@@ -308,7 +312,7 @@ const rowOf = async (key: string) =>
   (await f.db.select().from(schema.walletRelaySessions).where(eq(schema.walletRelaySessions.key, key)))[0];
 
 describe("the house voice at the relay", () => {
-  test("frames pass both ways untouched; seconds count only while audio crosses; charged once by its own key", async () => {
+  test("only houseSession's frames reach the model; billed the time it ran less muted spans; charged once by its key", async () => {
     f = await setup();
     const r = relay({ credits: 1000 });
     const key = crypto.randomUUID();
@@ -321,36 +325,131 @@ describe("the house voice at the relay", () => {
     const installation = peer();
     const pipe = r.voice.openHouse(started.id, installation);
     if (!pipe) throw new Error("no pipe");
-    // Sent before the model's socket opened: held, then passed on.
-    pipe.message(JSON.stringify({ type: "session.update", session: { voice: "luna" } }));
+    // The session's first message, as DougBot's own `houseSession` builds it, sent before the model's socket opened:
+    // held, then passed on.
+    const setupFrame = JSON.stringify(
+      houseSessionUpdate({
+        instructions: "Você é a Ana.",
+        voice: "luna",
+        language: "pt-BR",
+        delegate: true,
+        speakFirst: true,
+      }),
+    );
+    pipe.message(setupFrame);
     await tick();
-    expect(r.model.got[0]).toBe(JSON.stringify({ type: "session.update", session: { voice: "luna" } }));
+    expect(r.model.got[0]).toBe(setupFrame);
     r.model.say({ type: "session.updated" });
     expect(installation.got).toEqual([JSON.stringify({ type: "session.updated" })]);
 
-    // Ten seconds of a muted voice: nothing crossed, nothing counted.
+    // Ten seconds of a call: billed whether or not audio crossed (DougBot's own site bills the time it ran).
     for (let s = 0; s < 10; s++) {
       r.clock.at += 1000;
-      pipe.message(JSON.stringify({ type: "session.update", session: {} }));
+      pipe.message(JSON.stringify({ type: "response.create" }));
     }
-    // Audio in seconds 11 (both ways, one second), 12 and 15.
-    r.clock.at += 1000;
+    // Muted for ten seconds: not billed, and its audio doesn't reach the model, but an answer made meanwhile is.
+    pipe.message(JSON.stringify({ type: RELAY_MUTE }));
+    r.clock.at += 5000;
     pipe.message(audioIn);
-    r.model.say(audioOut);
-    r.clock.at += 1000;
-    r.model.say(audioOut);
+    expect(r.model.got.filter((g) => g === audioIn)).toHaveLength(0);
+    r.model.say({ type: "response.created" });
     r.clock.at += 3000;
+    r.model.say({ type: "response.done" });
+    r.clock.at += 2000;
+    pipe.message(JSON.stringify({ type: RELAY_UNMUTE }));
+    r.clock.at += 2000;
     pipe.message(audioIn);
     expect(r.model.got.at(-1)).toBe(audioIn);
+    // Neither mute nor unmute is the model's.
+    expect(r.model.got.some((g) => g.includes("relay.input_audio"))).toBe(false);
     pipe.close();
     expect(r.model.closed()).toBe(true);
     await until(async () => Boolean((await rowOf(key))?.chargedAt));
     const row = await rowOf(key);
-    expect(row).toMatchObject({ service: "house-voice", seconds: 3, credits: 1, wallet: WALLET });
+    // 10 + 3 (answering while muted) + 2: 15 seconds at 20 a minute.
+    expect(row).toMatchObject({ service: "house-voice", seconds: 15, credits: 5, wallet: WALLET });
     expect(r.fake.calls.filter((c) => c.startsWith("call qwen-live"))).toEqual([`call qwen-live ${WALLET}`]);
     // What it charged, only to the installation that opened it.
-    expect(await r.voice.charged(INSTALLATION, key)).toEqual({ seconds: 3, credits: 1, unpaid: 0, ended: true });
+    expect(await r.voice.charged(INSTALLATION, key)).toEqual({ seconds: 15, credits: 5, unpaid: 0, ended: true });
     expect(await r.voice.charged(OTHER_INSTALLATION, key)).toBeNull();
+  });
+
+  test("driven by text and reconfigured for text answers: the frame is refused, and the time it ran is paid", async () => {
+    f = await setup();
+    // Was (the review's proof): every frame passed, text answers counted nothing, a session cost 0 however long.
+    const r = relay({ credits: 20 });
+    const key = crypto.randomUUID();
+    const started = await r.voice.startHouse({ installationId: INSTALLATION, wallet: WALLET, key, maxSeconds: "3600" });
+    if (!started.ok) throw new Error(started.code);
+    const installation = peer();
+    const pipe = r.voice.openHouse(started.id, installation);
+    if (!pipe) throw new Error("no pipe");
+    await tick();
+    for (let s = 0; s < 30; s++) {
+      r.clock.at += 1000;
+      pipe.message(
+        JSON.stringify({
+          type: "conversation.item.create",
+          item: { type: "message", role: "system", content: [{ type: "input_text", text: "Answer in text." }] },
+        }),
+      );
+      pipe.message(JSON.stringify({ type: "response.create" }));
+      r.model.say({ type: "response.output_text.delta", delta: "a long answer ".repeat(50) });
+    }
+    // A frame `houseSession` never sends: the session ends there, and reaches the model never.
+    pipe.message(
+      JSON.stringify({ type: "session.update", session: { type: "realtime", output_modalities: ["text"] } }),
+    );
+    expect(installation.closed()).toBe(true);
+    expect(r.model.got.some((g) => g.includes("output_modalities"))).toBe(false);
+    // Audio inside an item is refused the same way.
+    expect(
+      houseFrame(
+        JSON.stringify({
+          type: "conversation.item.create",
+          item: { type: "message", role: "user", content: [{ type: "input_audio", audio: "AAAA" }] },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      houseFrame(JSON.stringify({ type: "response.create", response: { output_modalities: ["text"] } })),
+    ).toBeNull();
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    expect(await rowOf(key)).toMatchObject({ seconds: 30, credits: 10 });
+    expect(r.fake.balanceOf(WALLET)).toBe(10);
+  });
+
+  test("an installation tells the relay of a call's mute, and only through the relay", () => {
+    const mute = { type: "session.input_audio.mute" };
+    expect(relayMuteFrame(true, "call", mute)).toBe(JSON.stringify({ type: RELAY_MUTE }));
+    expect(relayMuteFrame(true, "call", { type: "session.input_audio.unmute" })).toBe(
+      JSON.stringify({ type: RELAY_UNMUTE }),
+    );
+    // With the house key here there is no relay; Ouvir and samples are billed muted or not, as on DougBot's own site.
+    expect(relayMuteFrame(false, "call", mute)).toBeNull();
+    expect(relayMuteFrame(true, "sample", mute)).toBeNull();
+    expect(relayMuteFrame(true, "call", { type: "session.close" })).toBeNull();
+    // What it sends is a frame the relay takes, never one it refuses.
+    expect(houseFrame(JSON.stringify({ type: RELAY_MUTE }))).toEqual({ kind: "mute" });
+  });
+
+  test("audio faster than real time costs its length", async () => {
+    f = await setup();
+    const r = relay({ credits: 1000 });
+    const key = crypto.randomUUID();
+    const started = await r.voice.startHouse({ installationId: INSTALLATION, wallet: WALLET, key, maxSeconds: "600" });
+    if (!started.ok) throw new Error(started.code);
+    const pipe = r.voice.openHouse(started.id, peer());
+    await tick();
+    // Two seconds of the voice's answer (24 kHz PCM16: 48,000 bytes a second) every wall-clock second, for ten.
+    const twoSeconds = Buffer.alloc(96_000).toString("base64");
+    for (let s = 0; s < 10; s++) {
+      r.clock.at += 1000;
+      r.model.say({ type: "response.output_audio.delta", delta: twoSeconds });
+    }
+    pipe?.close();
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    expect((await rowOf(key))?.seconds).toBe(20);
   });
 
   test("an empty wallet is refused before the model is dialled", async () => {
@@ -451,6 +550,40 @@ describe("the house voice at the relay", () => {
   });
 });
 
+test("sixteen sessions at once on a one-minute wallet share that minute", async () => {
+  f = await setup();
+  // Was (the review's proof): each of the sixteen got the whole balance, 960 seconds for 20 credits.
+  const r = relay({ credits: 20 });
+  const made = await Promise.all(
+    Array.from({ length: 16 }, () =>
+      r.voice.startHouse({
+        installationId: INSTALLATION,
+        wallet: WALLET,
+        key: crypto.randomUUID(),
+        maxSeconds: "3600",
+      }),
+    ),
+  );
+  const rows = await f.db.select().from(schema.walletRelaySessions);
+  expect(rows.reduce((sum, row) => sum + row.maxSeconds, 0)).toBeLessThanOrEqual(60);
+  expect(made.filter((m) => m.ok)).toHaveLength(1);
+  expect(made.filter((m) => !m.ok && m.code === "no_credit")).toHaveLength(15);
+  // A GPT-Live session on the same wallet finds the minute taken too.
+  expect(
+    await r.voice.createGptLive({
+      installationId: INSTALLATION,
+      wallet: WALLET,
+      body: {
+        key: crypto.randomUUID(),
+        maxSeconds: 60,
+        safetyIdentifier: "0123456789abcdef0123456789abcdef",
+        session: { model: LIVE_VOICE_MODEL, instructions: "x", audio: { output: { voice: "marin" } } },
+        transport: { type: "webrtc", sdp: "v=0 offer" },
+      },
+    }),
+  ).toMatchObject({ ok: false, status: 402 });
+});
+
 describe("GPT-Live at the relay", () => {
   const request = (over: Record<string, unknown> = {}) => ({
     key: crypto.randomUUID(),
@@ -545,5 +678,90 @@ describe("GPT-Live at the relay", () => {
       await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body: request() }),
     ).toMatchObject({ ok: false, status: 402, code: "no_credit" });
     expect(ai.asked).toHaveLength(0);
+  });
+
+  test("a wallet service that doesn't answer: refused as an outage, even a full hour on an empty wallet", async () => {
+    f = await setup();
+    // Was (the review's proof): a balance that couldn't be read gave any wallet, even one nobody paid, its whole hour.
+    const fake = createFakeZimMedia({ credits: 0 });
+    const down = async () => {
+      throw new Error("down");
+    };
+    const ai = openai();
+    const voice = createRelayVoice({
+      db: f.db,
+      media: fake,
+      charges: createWalletCharges({ db: f.db, media: { ...fake, balance: down } }),
+      houseKey: "house-empirio",
+      openaiKey: "house-openai",
+      openHouse: model().open,
+      openSideband: null,
+      fetch: ai.fetch,
+      retryMs: 0,
+    });
+    expect(
+      await voice.createGptLive({
+        installationId: INSTALLATION,
+        wallet: "r_a_wallet_nobody_ever_paid",
+        body: request(),
+      }),
+    ).toMatchObject({ ok: false, status: 503, code: "gpt_live_unavailable" });
+    expect(
+      await voice.startHouse({
+        installationId: INSTALLATION,
+        wallet: "r_other",
+        key: crypto.randomUUID(),
+        maxSeconds: "60",
+      }),
+    ).toMatchObject({ ok: false, status: 503, code: "house_voice_unavailable" });
+    expect(ai.asked).toHaveLength(0);
+    expect(await f.db.select().from(schema.walletRelaySessions)).toHaveLength(0);
+  });
+
+  test("the relay's line to OpenAI lost: charged the wall-clock time it ran, up to its limit, and closed there", async () => {
+    f = await setup();
+    const ai = openai();
+    const opened: string[] = [];
+    const sent: string[] = [];
+    let lose: (() => void) | null = null;
+    const open = ((url: string, _key: string, on: { message(d: string): void; close(): void }) => {
+      opened.push(url);
+      lose = on.close;
+      return { send: (d: string) => sent.push(d), close: () => {} };
+    }) as NonNullable<LiveVoiceDeps["openSideband"]>;
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: open });
+    const body = request({ maxSeconds: 120 });
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    // OpenAI said 10 seconds, then the line dropped, and the session ran on with the installation for 100.
+    r.clock.at += 100_000;
+    (lose as unknown as () => void)();
+    await until(() => opened.length > 1, 3000);
+    expect(opened.length).toBeGreaterThan(1);
+    // Restarted, the relay never saw its end: the sweep closes it at OpenAI by its id and charges its whole limit.
+    r.clock.at += 10 * 60_000;
+    const after = relay({ credits: 1000, fetch: ai.fetch, sideband: open, clock: r.clock });
+    expect(await after.voice.sweep()).toBe(1);
+    expect(opened.at(-1)).toContain("/live/sessions/sess_1/attach");
+    expect(sent).toContain(JSON.stringify({ type: "session.close" }));
+    const row = await rowOf(body.key);
+    expect(row).toMatchObject({ seconds: 120 });
+    const [charge] = await f.db.select().from(schema.walletCharges);
+    expect(charge?.costNanoUsd).toBe(liveVoiceCost(120));
+  });
+
+  test("a session settled by the clock is charged the time it ran, not OpenAI's last count", async () => {
+    f = await setup();
+    const ai = openai();
+    const sb = sideband();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sb.open });
+    const body = request({ maxSeconds: 120 });
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    sb.emit({ type: "session.usage", usage: { seconds: 10 } });
+    r.clock.at += 90_000;
+    sb.emit({ type: "session.closed", reason: "close_requested" });
+    await until(async () => Boolean((await rowOf(body.key))?.chargedAt));
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 90 });
   });
 });

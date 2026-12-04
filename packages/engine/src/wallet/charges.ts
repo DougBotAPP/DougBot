@@ -1,8 +1,8 @@
 import { type ZimMedia, ZimMediaError } from "@dougbot/adapters";
-import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import type { WalletServiceId } from "./services";
 
-const { walletCharges } = schema;
+const { walletCharges, walletRelayHolds } = schema;
 
 /**
  * Charges that never get lost and never slow a call (docs/adr/doug-0135-doug-wallet.md §6), on a server that reaches
@@ -21,14 +21,38 @@ export interface WalletCharges {
     calls?: number;
   }): Promise<void>;
   /**
-   * Whether the wallet holds `credits` beyond what its unsent calls will take: its balance (read at most every 15 s)
-   * minus their estimate. A wallet that didn't answer reads as able to pay: the call goes, its charge waits.
+   * What the wallet can still spend: its balance (read at most every 15 s) less what is owed or held against it, its
+   * unsent calls' estimate, the relay's holds for AI calls running and its voice sessions not yet charged. When the
+   * wallet service doesn't answer, the last balance it gave within ten minutes stands in; with none, null: the
+   * balance isn't known, and nothing is served against it.
+   */
+  available(wallet: string): Promise<number | null>;
+  /**
+   * Whether `available` covers `credits` (default one). A wallet whose balance isn't known can't pay: the relay reads
+   * that as an outage (§5), never as credit.
    */
   canPay(wallet: string, credits?: number): Promise<boolean>;
+  /**
+   * Decides a reservation against what the wallet can spend, one at a time per wallet (a transaction-scoped lock), so
+   * calls at once never take the same credits: `decide` gets what is available now and writes its hold in `tx` (a
+   * voice session's row, `hold`'s row). Null when the balance isn't known (`decide` isn't run).
+   */
+  reserve<T>(wallet: string, decide: (available: number, tx: Executor) => Promise<T>): Promise<T | null>;
+  /**
+   * Holds `credits` against the wallet for an AI call while it runs (`wallet_relay_holds`, by the call's id), when the
+   * wallet can spend them: `held`, `short` (it can't; nothing held) or `unknown` (the balance isn't known).
+   */
+  hold(input: { id: string; wallet: string; credits: number; ttlMs: number }): Promise<"held" | "short" | "unknown">;
+  /** A hold's credits changed (the call's real cost, kept until its charge is taken); `ttlMs` moves its expiry. */
+  setHold(id: string, credits: number, ttlMs?: number): Promise<void>;
+  /** A hold is over: its charge is written (or there was nothing to charge). */
+  release(id: string): Promise<void>;
   /** An estimate of what a cost turns into, from the catalog's `usage` (the wallet service decides the real one). */
   creditsFor(costNanoUsd: number): Promise<number>;
   /** The balance the wallet service just said (a charge's or a balance read's answer). */
   noteBalance(wallet: string, balance: number): void;
+  /** The wallet's balance changed where this server doesn't see it (a generation through the relay): read it again. */
+  forgetBalance(wallet: string): void;
   /** The workers' tick: sends what is still to be charged. Never throws. */
   settle(): Promise<{ batches: number; credits: number }>;
 }
@@ -37,6 +61,8 @@ export interface WalletCharges {
 export const WALLET_DEFAULT_PRICING = { creditsPerUsd: 1000, marginBps: 1500 } as const;
 
 const BALANCE_TTL_MS = 15_000;
+/** How old a balance may be to stand in while the wallet service doesn't answer (§5: never credit it didn't give). */
+const BALANCE_STALE_MS = 10 * 60_000;
 const PRICING_TTL_MS = 10 * 60_000;
 /** Batches one tick sends at most; the rest wait for the next. */
 const BATCHES_PER_TICK = 200;
@@ -92,17 +118,41 @@ export function createWalletCharges(deps: {
     const seen = balances.get(wallet);
     if (seen && now() - seen.at < BALANCE_TTL_MS) return seen.balance;
     const read = await media.balance(wallet).catch(() => null);
-    if (!read) return null;
+    if (!read) return seen && now() - seen.at < BALANCE_STALE_MS ? seen.balance : null;
     balances.set(wallet, { balance: read.balance, at: now() });
     return read.balance;
   }
 
-  async function unsentCost(wallet: string): Promise<number> {
-    const [row] = await db
-      .select({ cost: sql<string>`coalesce(sum(${walletCharges.costNanoUsd}), 0)` })
-      .from(walletCharges)
-      .where(and(eq(walletCharges.wallet, wallet), isNull(walletCharges.sentAt), isNull(walletCharges.failedAt)));
-    return Number(row?.cost ?? 0);
+  /** What is owed or held against a wallet, in credits: unsent calls (estimated), AI holds, uncharged sessions. */
+  async function owedAndHeld(ex: Executor, wallet: string): Promise<number> {
+    const at = new Date(now()).toISOString();
+    const [row] = rowsOf<{ cost: string; holds: string; sessions: string }>(
+      await ex.execute(sql`
+      select
+        (select coalesce(sum(cost_nano_usd), 0) from wallet_charges
+          where wallet = ${wallet} and sent_at is null and failed_at is null)::text as cost,
+        (select coalesce(sum(credits), 0) from wallet_relay_holds
+          where wallet = ${wallet} and expires_at > ${at}::timestamptz)::text as holds,
+        (select coalesce(sum(held_credits), 0) from wallet_relay_sessions
+          where wallet = ${wallet} and charged_at is null)::text as sessions`),
+    );
+    return (await creditsFor(Number(row?.cost ?? 0))) + Number(row?.holds ?? 0) + Number(row?.sessions ?? 0);
+  }
+
+  async function available(wallet: string): Promise<number | null> {
+    const balance = await balanceOf(wallet);
+    if (balance === null) return null;
+    return balance - (await owedAndHeld(db, wallet));
+  }
+
+  async function reserve<T>(wallet: string, decide: (available: number, tx: Executor) => Promise<T>) {
+    const balance = await balanceOf(wallet);
+    if (balance === null) return null;
+    return db.transaction(async (tx) => {
+      // One reservation at a time per wallet, across processes: the next one reads this one's hold.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`wallet-hold:${wallet}`}))`);
+      return decide(balance - (await owedAndHeld(tx, wallet)), tx);
+    });
   }
 
   return {
@@ -119,11 +169,42 @@ export function createWalletCharges(deps: {
         .onConflictDoNothing({ target: walletCharges.key });
     },
 
+    available,
+
     async canPay(wallet, credits = 1) {
-      const balance = await balanceOf(wallet);
-      if (balance === null) return true;
-      const pending = await creditsFor(await unsentCost(wallet));
-      return balance - pending >= credits;
+      const left = await available(wallet);
+      return left !== null && left >= credits;
+    },
+
+    reserve,
+
+    async hold(input) {
+      const credits = Math.max(0, Math.ceil(input.credits));
+      const result = await reserve(input.wallet, async (left, tx) => {
+        if (left < Math.max(1, credits)) return "short" as const;
+        await tx.insert(walletRelayHolds).values({
+          id: input.id,
+          wallet: input.wallet,
+          credits,
+          expiresAt: new Date(now() + input.ttlMs),
+        });
+        return "held" as const;
+      });
+      return result ?? "unknown";
+    },
+
+    async setHold(id, credits, ttlMs) {
+      await db
+        .update(walletRelayHolds)
+        .set({
+          credits: Math.max(0, Math.ceil(credits)),
+          ...(ttlMs !== undefined ? { expiresAt: new Date(now() + ttlMs) } : {}),
+        })
+        .where(eq(walletRelayHolds.id, id));
+    },
+
+    async release(id) {
+      await db.delete(walletRelayHolds).where(eq(walletRelayHolds.id, id));
     },
 
     creditsFor,
@@ -132,10 +213,18 @@ export function createWalletCharges(deps: {
       balances.set(wallet, { balance, at: now() });
     },
 
+    forgetBalance(wallet) {
+      // Kept as a stale stand-in for an outage, never as the fresh balance.
+      const seen = balances.get(wallet);
+      if (seen) balances.set(wallet, { balance: seen.balance, at: Math.min(seen.at, now() - BALANCE_TTL_MS) });
+    },
+
     async settle() {
       let sentBatches = 0;
       let charged = 0;
       try {
+        // Holds a crash left behind count for nothing once they expired; gone a day later.
+        await db.delete(walletRelayHolds).where(lt(walletRelayHolds.expiresAt, new Date(now() - 86_400_000)));
         // Each wallet and service's rows not yet in a batch get one, in one statement: a row written meanwhile waits
         // for the next tick, and two ticks at once never put a row in two batches.
         await db.execute(sql`

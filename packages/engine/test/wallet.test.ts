@@ -239,7 +239,7 @@ describe("charges (§6)", () => {
     expect((await charges.settle()).batches).toBe(1);
   });
 
-  test("canPay takes the unsent off the balance; a wallet that didn't answer can pay", async () => {
+  test("canPay takes the unsent off the balance; a wallet that never answered can't pay", async () => {
     f = await setup();
     const media = createFakeZimMedia({ credits: 3 });
     const charges = createWalletCharges({ db: f.db, media });
@@ -251,7 +251,69 @@ describe("charges (§6)", () => {
     expect(await charges.canPay(ORG, 0.5)).toBe(true);
     const down = createFakeZimMedia();
     down.failNext(502);
-    expect(await createWalletCharges({ db: f.db, media: down }).canPay(OTHER, 100)).toBe(true);
+    // It used to read as able to pay; a balance nobody could read is never credit (§5): the relay refuses as an outage.
+    expect(await createWalletCharges({ db: f.db, media: down }).canPay(OTHER, 100)).toBe(false);
+  });
+
+  test("a wallet service that stops answering: the last balance within ten minutes stands in, then nothing", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 50 });
+    const clock = { at: Date.now() };
+    const charges = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await charges.available(ORG)).toBe(50);
+    const balance = media.balance;
+    media.balance = async () => {
+      throw new Error("down");
+    };
+    clock.at += 5 * 60_000;
+    expect(await charges.available(ORG)).toBe(50);
+    clock.at += 6 * 60_000;
+    expect(await charges.available(ORG)).toBeNull();
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 1, ttlMs: 60_000 })).toBe("unknown");
+    // A wallet it never read is never served.
+    expect(await charges.available(OTHER)).toBeNull();
+    media.balance = balance;
+  });
+
+  test("holds and open voice sessions count against the wallet until they end; expired holds don't", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const clock = { at: Date.now() };
+    const charges = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    const a = crypto.randomUUID();
+    expect(await charges.hold({ id: a, wallet: ORG, credits: 60, ttlMs: 60_000 })).toBe("held");
+    expect(await charges.available(ORG)).toBe(40);
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 41, ttlMs: 60_000 })).toBe("short");
+    await f.db.insert(schema.walletRelaySessions).values({
+      installationId: INSTALLATION,
+      wallet: ORG,
+      key: crypto.randomUUID(),
+      service: "house-voice",
+      maxSeconds: 60,
+      heldCredits: 20,
+    });
+    expect(await charges.available(ORG)).toBe(20);
+    await charges.setHold(a, 10);
+    expect(await charges.available(ORG)).toBe(70);
+    await charges.release(a);
+    expect(await charges.available(ORG)).toBe(80);
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 30, ttlMs: 1000 })).toBe("held");
+    clock.at += 2000;
+    expect(await charges.available(ORG)).toBe(80);
+  });
+
+  test("a burst of calls on a small wallet: refused once the holds reach the balance", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const charges = createWalletCharges({ db: f.db, media });
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 10, ttlMs: 60_000 }),
+      ),
+    );
+    expect(results.filter((r) => r === "held")).toHaveLength(10);
+    expect(results.filter((r) => r === "short")).toHaveLength(15);
+    expect(await charges.available(ORG)).toBe(0);
   });
 });
 

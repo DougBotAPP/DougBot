@@ -2115,6 +2115,17 @@ export const EXTRA_COLUMNS = [
   // A batch the wallet service refused for good is parked, out of the next ticks and of what the wallet owes (§6).
   `ALTER TABLE "wallet_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
+  // What the wallet relay holds against a wallet while it serves (§6): each voice session's limit until it is charged,
+  // and each AI call's most until its charge is written, so calls at once never spend the same credits.
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "held_credits" integer NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_holds" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "credits" integer NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "expires_at" timestamp with time zone NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_holds_wallet_index" ON "wallet_relay_holds" ("wallet")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

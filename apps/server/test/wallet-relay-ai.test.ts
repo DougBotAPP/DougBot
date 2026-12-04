@@ -69,7 +69,7 @@ const DEEPSEEK_EVENTS = [
   { type: "message_stop" },
 ];
 
-async function relayPair(answer: (call: Upstream) => Response, credits = 1000) {
+async function relayPair(answer: (call: Upstream) => Response, credits = 1000, lookups: number[] = []) {
   const providers = fakeProviders(answer);
   pair = await createWalletRelayPair({
     credits,
@@ -80,6 +80,7 @@ async function relayPair(answer: (call: Upstream) => Response, credits = 1000) {
         houseKey: "ds-house-key",
         navigatorKey: "sk-or-house",
         navigatorModels: [NAVIGATOR],
+        generationLookupMs: lookups,
       },
     },
   });
@@ -144,7 +145,7 @@ test("a streamed answer is passed on intact, and its tokens charged once to the 
   expect(await settleRelayHouseAiCharges(p.relay.db, p.relay.media, new Date(Date.now() + 3600_000))).toBe(0);
 });
 
-test("an answer that broke off is charged what the provider reported by then", async () => {
+test("an answer that broke off is charged at least what crossed before it", async () => {
   const head = DEEPSEEK_EVENTS.slice(0, 3);
   const { pair: p, wallet } = await relayPair(() => {
     const encoder = new TextEncoder();
@@ -167,8 +168,9 @@ test("an answer that broke off is charged what the provider reported by then", a
   await res.text().catch(() => "");
   await walletRelayAiSettled();
   const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
-  // What `message_start` said: 1M prompt tokens and the one output token so far.
-  expect(row).toMatchObject({ wallet, inputTokens: 1_000_000, outputTokens: 1 });
+  // What `message_start` said: 1M prompt tokens. The output used to be the one token reported so far, which let an
+  // answer cut off before `message_delta` go unpaid; now it is the larger of that and what crossed ("Olá, ": 2).
+  expect(row).toMatchObject({ wallet, inputTokens: 1_000_000, outputTokens: 2 });
 });
 
 test("an empty wallet is 402 and an outage 503, and neither is charged", async () => {
@@ -286,4 +288,164 @@ test("end to end: an installation's reserve AI call reaches DeepSeek through the
   expect(
     p.relay.media.balanceOf(relayWalletKey((await access.key()).split(".")[0] as string, crypto.randomUUID())),
   ).toBe(1000);
+});
+
+// ─── An answer cut off before its usage, many calls at once, a wallet that doesn't answer (§6, §8.5) ─────────────
+
+const encoder = new TextEncoder();
+
+/** A provider that streams `first`, then (a moment later, as a separate network chunk) `rest`. */
+function twoChunks(first: string, rest: string) {
+  let step = 0;
+  return new Response(
+    new ReadableStream({
+      async pull(controller) {
+        if (step === 0) controller.enqueue(encoder.encode(first));
+        else if (step === 1) {
+          await new Promise((done) => setTimeout(done, 50));
+          controller.enqueue(encoder.encode(rest));
+        } else controller.close();
+        step++;
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+/** Reads the first chunk of the answer (the whole content) and hangs up, as a modified installation would. */
+async function readFirstChunkAndLeave(res: Response) {
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+  const first = await reader.read();
+  await reader.cancel();
+  return new TextDecoder().decode(first.value);
+}
+
+const data = (o: object) => `data: ${JSON.stringify(o)}\n\n`;
+const NAVIGATOR_CONTENT = [
+  data({ id: "gen-1", model: NAVIGATOR, choices: [{ index: 0, delta: { content: "x".repeat(20_000) } }] }),
+  data({ id: "gen-1", model: NAVIGATOR, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
+].join("");
+const NAVIGATOR_USAGE = `${data({ id: "gen-1", model: NAVIGATOR, choices: [], usage: { prompt_tokens: 200_000, completion_tokens: 8000, cost: 0.5 } })}data: [DONE]\n\n`;
+const navigate = { model: NAVIGATOR, stream: true, messages: [{ role: "user", content: "hi" }] };
+
+test("navigator: content read, gone before OpenRouter's usage: charged what OpenRouter recorded for it", async () => {
+  // Was (the review's proof): nothing was charged for a call OpenRouter billed the house US$ 0.50.
+  const {
+    pair: p,
+    providers,
+    key,
+    wallet,
+  } = await relayPair(
+    (call) =>
+      call.url.includes("/generation?id=gen-1")
+        ? Response.json({ data: { id: "gen-1", total_cost: 0.5 } })
+        : twoChunks(NAVIGATOR_CONTENT, NAVIGATOR_USAGE),
+    1000,
+    [0],
+  );
+  const res = await navigator(p, key, navigate);
+  expect(await readFirstChunkAndLeave(res)).toContain('"finish_reason":"stop"');
+  await new Promise((done) => setTimeout(done, 200));
+  await walletRelayAiSettled();
+  expect(providers.calls.at(-1)?.headers.get("authorization")).toBe("Bearer sk-or-house");
+  const rows = await p.relay.db.select().from(schema.walletCharges);
+  expect(rows).toEqual([expect.objectContaining({ wallet, service: "navigator", costNanoUsd: 500_000_000 })]);
+  // The call's hold ended with its charge.
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("navigator: gone before the usage and OpenRouter can't say: the estimate at the ceiling price, never zero", async () => {
+  const { pair: p, key } = await relayPair(() => twoChunks(NAVIGATOR_CONTENT, NAVIGATOR_USAGE), 1000, []);
+  await readFirstChunkAndLeave(await navigator(p, key, navigate));
+  await new Promise((done) => setTimeout(done, 200));
+  await walletRelayAiSettled();
+  const [row] = await p.relay.db.select().from(schema.walletCharges);
+  // 20,000 characters crossed: at least 6,667 output tokens at US$ 8 a million, plus the prompt from the request.
+  expect(row?.costNanoUsd).toBeGreaterThanOrEqual(6667 * 8000);
+});
+
+test("reserve AI: content read, gone before message_delta: the output that crossed is charged", async () => {
+  // Was (the review's proof): one output token charged for an answer DeepSeek billed 64,000.
+  const ev = (o: { type: string } & Record<string, unknown>) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`;
+  const content = [
+    ev({
+      type: "message_start",
+      message: {
+        id: "m1",
+        type: "message",
+        role: "assistant",
+        model: HOUSE_AI_MODEL,
+        content: [],
+        usage: { input_tokens: 10, output_tokens: 1 },
+      },
+    }),
+    ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
+    ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "y".repeat(200_000) } }),
+    ev({ type: "content_block_stop", index: 0 }),
+  ].join("");
+  const tail = `${ev({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 64_000 } })}${ev({ type: "message_stop" })}`;
+  const { pair: p, key } = await relayPair(() => twoChunks(content, tail));
+  const res = await house(p, key, { ...ask, max_tokens: 64_000 });
+  expect(await readFirstChunkAndLeave(res)).toContain("content_block_stop");
+  await new Promise((done) => setTimeout(done, 200));
+  await walletRelayAiSettled();
+  const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
+  // 200,000 characters crossed: past the 64,000 the call allowed, so what DeepSeek billed.
+  expect(row?.outputTokens).toBe(64_000);
+  expect(row?.inputTokens).toBe(10);
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("a burst of calls on a small wallet is refused once their holds reach the balance", async () => {
+  // Each call holds its most (64,000 output tokens at 800 a million: 52 credits) while it runs.
+  let release: () => void = () => {};
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  const {
+    pair: p,
+    providers,
+    key,
+    wallet,
+  } = await relayPair(() => {
+    // The answers stay open until the burst was decided.
+    let sent = false;
+    return new Response(
+      new ReadableStream({
+        async pull(controller) {
+          if (sent) return controller.close();
+          await gate;
+          sent = true;
+          controller.enqueue(
+            encoder.encode(DEEPSEEK_EVENTS.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("")),
+          );
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }, 200);
+  const answers = await Promise.all(Array.from({ length: 8 }, () => house(p, key, { ...ask, max_tokens: 64_000 })));
+  const statuses = answers.map((a) => a.status);
+  expect(statuses.filter((s) => s === 200)).toHaveLength(3);
+  expect(statuses.filter((s) => s === 402)).toHaveLength(5);
+  expect(providers.calls).toHaveLength(3);
+  expect(await p.relay.charges.available(wallet)).toBeLessThan(52);
+  release();
+  await Promise.all(answers.map((a) => a.text()));
+  await walletRelayAiSettled();
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("a relay whose wallet service is down serves nothing to a wallet it never read", async () => {
+  const { pair: p, providers, key } = await relayPair(() => sse(DEEPSEEK_EVENTS));
+  p.relay.media.balance = async () => {
+    throw new ZimMediaError("down", 503);
+  };
+  const res = await house(p, key, ask);
+  expect(res.status).toBe(503);
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe("house_ai_unavailable");
+  const nav = await navigator(p, key, navigate);
+  expect(nav.status).toBe(503);
+  expect(((await nav.json()) as { error: { code: string } }).error.code).toBe("navigator_unavailable");
+  expect(providers.calls).toHaveLength(0);
 });
