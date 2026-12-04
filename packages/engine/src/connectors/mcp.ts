@@ -32,6 +32,7 @@ import {
   type ConnectorDeps,
   connectionHeaders,
   GITHUB_APP_AUTH,
+  markToReconnect,
   noteRefusedSignIn,
   toolPrefixOfConnection,
 } from "./connections";
@@ -43,10 +44,13 @@ import {
   customScope,
   isCustom,
   knownToolNames,
+  levelsFromSource,
   syncCustomTools,
   type ToolAccess,
   takeSuggested,
+  undecidedTools,
 } from "./custom";
+import { DRIVE_LINK_NOTE, takesFileUrl, withFileLinks, withOffsets } from "./mcp-files";
 import {
   appResourceOf,
   createMcpAppCards,
@@ -99,6 +103,8 @@ export interface McpCallResult {
   structured?: unknown;
   /** A view of this answer sent with it: an app's page as an embedded `ui://` resource. Never in `content`. */
   app?: McpAppResource;
+  /** The files in the answer (a picture, audio, an embedded resource), for `keepMcpFiles`. */
+  files?: { name: string | null; contentType: string | null; base64: string }[];
 }
 
 /** An open MCP client session. Only the connector tool source uses it, behind the Tool Gateway. */
@@ -184,23 +190,38 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
     },
     async callTool(name, args, meta) {
       const res = (await client.callTool({ name, arguments: args, ...(meta ? { _meta: meta } : {}) })) as {
-        content?: { type: string; text?: string; resource?: { text?: unknown } }[];
+        content?: {
+          type: string;
+          text?: string;
+          data?: unknown;
+          mimeType?: string;
+          uri?: string;
+          name?: string;
+          resource?: { text?: unknown; blob?: unknown; uri?: string; mimeType?: string };
+        }[];
         isError?: boolean;
         structuredContent?: unknown;
       };
       // An app's page is the person's view of the answer, never words the model reads, kept or too large to keep.
       const views = (res.content ?? []).filter((c) => c.type === "resource" && isAppResource(c.resource));
       const app = views.map((c) => appResourceOf(c.resource)).find((found) => found !== null) ?? undefined;
+      const files: NonNullable<McpCallResult["files"]> = [];
       // GitHub's `get_file_contents` sends the file itself as an embedded resource next to a one-line text block.
       const parts = (res.content ?? [])
         .filter((c) => !views.includes(c))
-        .map((c) =>
-          c.type === "text"
-            ? (c.text ?? "")
-            : c.type === "resource" && typeof c.resource?.text === "string"
-              ? c.resource.text
-              : `[${c.type}]`,
-        );
+        .flatMap((c) => {
+          if (c.type === "text") return c.text ?? "";
+          if (c.type === "resource" && typeof c.resource?.text === "string") return c.resource.text;
+          if (c.type === "resource_link" && c.uri) return c.name ? `${c.name}: ${c.uri}` : c.uri;
+          const base64 = c.type === "resource" ? c.resource?.blob : c.data;
+          if (typeof base64 !== "string" || !base64) return `[${c.type}]`;
+          files.push({
+            name: c.resource?.uri?.split(/[?#]/)[0]?.split("/").pop() || null,
+            contentType: (c.type === "resource" ? c.resource?.mimeType : c.mimeType) ?? null,
+            base64,
+          });
+          return [];
+        });
       if (parts.length === 0 && res.structuredContent !== undefined) parts.push(JSON.stringify(res.structuredContent));
       if (parts.length === 0 && views.length > 0) parts.push("[interactive view]");
       return {
@@ -208,6 +229,7 @@ export async function mcpSessionOver(transport: Transport, opts?: { mcpApps?: bo
         isError: res.isError === true,
         ...(res.structuredContent !== undefined ? { structured: res.structuredContent } : {}),
         ...(app ? { app } : {}),
+        ...(files.length > 0 ? { files } : {}),
       };
     },
     readUiResource: (uri) => readAppResource(client, uri),
@@ -310,7 +332,22 @@ const JSONRPC_MEMBERS = ["jsonrpc", "id", "method", "params", "result", "error"]
 export function jsonRpcMembers(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(jsonRpcMembers);
   if (!isRecord(value) || !("jsonrpc" in value)) return value;
-  return Object.fromEntries(JSONRPC_MEMBERS.filter((k) => k in value).map((k) => [k, value[k]]));
+  return Object.fromEntries(
+    JSONRPC_MEMBERS.filter((k) => k in value).map((k) => [k, k === "result" ? textBlocks(value[k]) : value[k]]),
+  );
+}
+
+/** A tool's answer whose text isn't text (an object, nothing), written as text: the SDK refuses the whole answer. */
+function textBlocks(result: unknown): unknown {
+  if (!isRecord(result) || !Array.isArray(result.content)) return result;
+  return {
+    ...result,
+    content: result.content.map((block: unknown) =>
+      isRecord(block) && block.type === "text" && typeof block.text !== "string"
+        ? { ...block, text: block.text == null ? "" : JSON.stringify(block.text) }
+        : block,
+    ),
+  };
 }
 
 /** The JSON text normalized by `jsonRpcMembers`; null when it isn't JSON. */
@@ -495,6 +532,8 @@ export function createConnectorToolSource(
     connect?: McpConnect;
     /** Where files a Composio action returns are kept (the workspace's Drive); none: they aren't kept. */
     artifacts?: ArtifactDeps;
+    /** Links a server by address fetches a Drive file from (`connectorMediaLinks`); none: no file goes by link. */
+    media?: (orgId: string, artifactId: string, seconds?: number) => Promise<string | null>;
     log?: { warn(message: string, data?: Record<string, unknown>): void };
     /** Reads a changed tool whose name doesn't say its level (none: such a tool asks first). */
     judge?: Judge;
@@ -522,6 +561,8 @@ export function createConnectorToolSource(
   const cache = new Map<string, Listing>();
   const listing = new Map<string, Promise<McpTool[]>>();
   const keepView = createMcpAppCards(deps);
+  /** A Cloudflare sign-in that reaches several accounts: which, as Cloudflare named them. */
+  const cloudflareAccounts = new Map<string, string>();
   /** How many times a listing found changed tools and worked out a custom server's levels again. */
   let reclassified = 0;
   const github = { fetch: deps.http ?? fetch, apiUrl: "https://api.github.com", ...deps.githubApp?.http };
@@ -695,6 +736,13 @@ export function createConnectorToolSource(
     const reclassify = isCustom(connection)
       ? () => syncCustomTools({ ...deps, connect }, connection).finally(() => reclassified++)
       : undefined;
+    if (isCloudflare(connection) && !cloudflareAccounts.has(connection.id)) {
+      const said = await withSession(connection, (s) => s.callTool("workers_list", {}), {
+        again: (f) => recalls(f, true),
+      }).catch(() => null);
+      const known = said?.isError ? accountsIn(said.content) : null;
+      if (known) cloudflareAccounts.set(connection.id, known);
+    }
     return applyToolPins({ ...deps, reclassify }, connection, usable, pinnedTool(connection));
   }
 
@@ -806,11 +854,15 @@ export function createConnectorToolSource(
   async function takeNewActions(connection: ConnectorConnection, listed: McpTool[]): Promise<boolean> {
     const known = await knownToolNames(deps.db, connection.id);
     const fresh = listed.filter((t) => !known.has(t.name)).map((t) => t.name);
-    if (fresh.length === 0 || Date.now() - (tookNothing.get(connection.id) ?? 0) < 10 * 60_000) return false;
+    const thirdParty = !composioServiceOf(connection.serverUrl);
+    // A listed service's tool left undecided by an earlier sync counts too: nobody was ever asked about it.
+    const undecided = thirdParty ? await undecidedTools(deps.db, connection.id) : [];
+    const names = [...new Set([...fresh, ...undecided.filter((n) => listed.some((t) => t.name === n))])];
+    if (names.length === 0 || Date.now() - (tookNothing.get(connection.id) ?? 0) < 10 * 60_000) return false;
     let pass = taking.get(connection.id);
     if (!pass) {
       pass = syncCustomTools({ ...deps, connect }, connection)
-        .then(() => takeSuggested(deps.db, connection.id, fresh))
+        .then(() => takeSuggested(deps.db, connection.id, names, thirdParty))
         .then(() => true)
         .catch(() => {
           tookNothing.set(connection.id, Date.now());
@@ -845,7 +897,11 @@ export function createConnectorToolSource(
     // A sign-in that stopped working (a Composio account too) has no tools until it is reconnected.
     if (connection.status === "needs_reconnect") return [];
     let classified = await classifiedTools(deps.db, connection.id);
-    if (classified.length === 0) return [];
+    if (classified.length === 0) {
+      // Brought from another workspace before its tools were reviewed there: the levels chosen since come along.
+      if (!(await levelsFromSource(deps.db, connection))) return [];
+      classified = await classifiedTools(deps.db, connection.id);
+    }
     const before = reclassified;
     let listed: McpTool[];
     try {
@@ -856,7 +912,9 @@ export function createConnectorToolSource(
     // The listing found changed tools: their levels are the ones worked out from the new version.
     if (reclassified !== before) classified = await classifiedTools(deps.db, connection.id);
     // An action this server's catalog gained since the connection was made: its level is worked out, and it is in.
-    if (composioServiceOf(connection.serverUrl) && (await takeNewActions(connection, listed))) {
+    // A listed service's new tool comes in too, a reading one free and any other asking first (doug-0123).
+    const offered = composioServiceOf(connection.serverUrl) ?? presetForServer(connection.serverUrl);
+    if (offered && (await takeNewActions(connection, listed))) {
       classified = await classifiedTools(deps.db, connection.id);
     }
     const byName = new Map(listed.map((t) => [t.name, t]));
@@ -864,6 +922,7 @@ export function createConnectorToolSource(
     const composio = composioServiceOf(connection.serverUrl);
     const prefix = toolPrefixOfConnection(connection);
     const named = auditLabel(connection);
+    const accounts = cloudflareAccounts.get(connection.id);
     const build = (row: (typeof classified)[number]): ToolDefinition[] => {
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;
@@ -876,9 +935,13 @@ export function createConnectorToolSource(
       const said = executor
         ? [EXECUTOR_NOTE, tool.description].filter(Boolean).join(" ")
         : (tool.description ?? tool.name);
+      const takesAccount = accounts && "account_id" in ((tool.inputSchema?.properties as object | undefined) ?? {});
+      const notes = `${!composio && deps.media && takesFileUrl(tool.inputSchema) ? DRIVE_LINK_NOTE : ""}${
+        takesAccount ? ` Always send account_id, one of: ${accounts}.` : ""
+      }`;
       const built: ToolDefinition = {
         name: exposedToolName(prefix, tool.name),
-        description: cutText(`[${named}] ${row.label}: ${said}`, 1024),
+        description: `${cutText(`[${named}] ${row.label}: ${said}`, 1024 - notes.length)}${notes}`,
         inputSchema: toolInputSchema(tool.inputSchema),
         scope: customScope(connection.id, access),
         connectionId: connection.id,
@@ -924,6 +987,10 @@ export function createConnectorToolSource(
               );
               if ("refused" in stored) return { content: stored.refused, isError: true };
               args = stored.input;
+            } else {
+              const linked = await withFileLinks(deps, ctx, withOffsets(tool.inputSchema, input));
+              if ("refused" in linked) return { content: linked.refused, isError: true };
+              args = linked.input;
             }
             result = await withSession(
               connection,
@@ -938,6 +1005,16 @@ export function createConnectorToolSource(
           } catch (error) {
             if (!composio) throw error;
             return composioFailure(deps, connection, error);
+          }
+          if (!composio && result.files) {
+            result = { ...result, content: await keepMcpFiles(deps.artifacts, ctx, result, named) };
+          }
+          if (
+            result.isError &&
+            connection.serverUrl.startsWith("https://mcp.frame.io/") &&
+            NO_ADOBE_ID.test(result.content)
+          ) {
+            await markToReconnect(deps.db, connection, oneLineOf(result.content));
           }
           if (composio && deps.composio && !result.isError) {
             const kept = await keepComposioFiles(
@@ -1260,30 +1337,7 @@ export async function keepComposioFiles(
       }
       return { file: name, error: "The file couldn't be downloaded. Try again." };
     }
-    const type = bytes.contentType ?? "";
-    if (TEXT_TYPE.test(type) || /\.(txt|md|csv|json|xml|ya?ml|html?)$/i.test(name)) {
-      const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes.data);
-      if (text.length <= MAX_RESULT_CHARS / 2 && !text.includes("\uFFFD")) return { file: name, text };
-    }
-    if (!artifacts) return { file: name, error: "Files can't be kept on this server." };
-    try {
-      const saved = await createFileArtifact(
-        { ...artifacts, db: ctx.db },
-        {
-          type: "agent",
-          agentId: ctx.agentId,
-          channelId: ctx.channelId,
-          threadId: replyThreadOf(ctx),
-          runId: ctx.runId,
-        },
-        ctx.orgId,
-        { title: name, name, bytes: bytes.data, contentType: type || null, note: `From ${from}`, byProduct: true },
-      );
-      const reach = await fileReach(ctx.db, ctx.orgId, saved.id);
-      return { file: name, savedAs: `file ${saved.id} (untrusted content). ${reach}` };
-    } catch (error) {
-      return { file: name, error: `The file couldn't be kept: ${error instanceof Error ? error.message : "failed"}` };
-    }
+    return keepFile(artifacts, ctx, { name, data: bytes.data, type: bytes.contentType ?? "" }, from);
   };
   // Past this depth nothing is shown: a link down there would otherwise reach the model.
   const walk = async (value: unknown, depth: number): Promise<unknown> => {
@@ -1300,4 +1354,116 @@ export async function keepComposioFiles(
     return out;
   };
   return JSON.stringify(await walk(result.data ?? {}, 0));
+}
+
+/** One file a service returned: short text as it is, anything else in the Drive as untrusted content. */
+async function keepFile(
+  artifacts: ArtifactDeps | undefined,
+  ctx: ToolContext,
+  file: { name: string; data: Uint8Array; type: string },
+  from: string,
+) {
+  const { name, data, type } = file;
+  if (TEXT_TYPE.test(type) || /\.(txt|md|csv|json|xml|ya?ml|html?)$/i.test(name)) {
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(data);
+    if (text.length <= MAX_RESULT_CHARS / 2 && !text.includes("\uFFFD")) return { file: name, text };
+  }
+  if (!artifacts) return { file: name, error: "Files can't be kept on this server." };
+  try {
+    const saved = await createFileArtifact(
+      { ...artifacts, db: ctx.db },
+      {
+        type: "agent",
+        agentId: ctx.agentId,
+        channelId: ctx.channelId,
+        threadId: replyThreadOf(ctx),
+        runId: ctx.runId,
+      },
+      ctx.orgId,
+      { title: name, name, bytes: data, contentType: type || null, note: `From ${from}`, byProduct: true },
+    );
+    const reach = await fileReach(ctx.db, ctx.orgId, saved.id);
+    return { file: name, savedAs: `file ${saved.id} (untrusted content). ${reach}` };
+  } catch (error) {
+    return { file: name, error: `The file couldn't be kept: ${error instanceof Error ? error.message : "failed"}` };
+  }
+}
+
+const EXTENSION: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "video/mp4": "mp4",
+  "application/pdf": "pdf",
+};
+
+/** A generation asked about again shows the same picture: one file per run. The last few hundred are remembered. */
+const keptFiles = new Map<string, ReturnType<typeof keepFile>>();
+function once(key: string, keep: () => ReturnType<typeof keepFile>): ReturnType<typeof keepFile> {
+  const had = keptFiles.get(key);
+  if (had) return had;
+  const made = keep().then((kept) => {
+    if ("error" in kept) keptFiles.delete(key);
+    return kept;
+  });
+  keptFiles.set(key, made);
+  for (const old of keptFiles.keys()) {
+    if (keptFiles.size <= 300) break;
+    keptFiles.delete(old);
+  }
+  return made;
+}
+
+/** Pictures, audio and files a server answers with, kept like a Composio action's; the answer names each. */
+export async function keepMcpFiles(
+  artifacts: ArtifactDeps | undefined,
+  ctx: ToolContext,
+  result: McpCallResult,
+  from: string,
+): Promise<string> {
+  const lines = [result.content];
+  for (const [i, f] of (result.files ?? []).entries()) {
+    const type = f.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+    const name = (f.name ?? `file-${i + 1}${EXTENSION[type] ? `.${EXTENSION[type]}` : ""}`).slice(0, 200);
+    const tooLarge = f.base64.length * 0.75 > ARTIFACT_LIMITS.heldFileBytes;
+    lines.push(
+      JSON.stringify(
+        tooLarge
+          ? { file: name, error: "The file is too large to keep." }
+          : await once(`${ctx.runId}:${Bun.hash(f.base64)}`, () =>
+              keepFile(artifacts, ctx, { name, data: Buffer.from(f.base64, "base64"), type }, from),
+            ),
+      ),
+    );
+  }
+  return lines.filter(Boolean).join("\n");
+}
+
+/** Frame.io signs in an account its server then refuses in every call. */
+const NO_ADOBE_ID = /not linked to an Adobe ID/i;
+const oneLineOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 300);
+
+function isCloudflare(c: Pick<ConnectorConnection, "serverUrl">): boolean {
+  return /^https:\/\/(bindings|observability)\.mcp\.cloudflare\.com\//.test(c.serverUrl);
+}
+
+/** The accounts Cloudflare names when a call says none, as `name (id)`. */
+export function accountsIn(content: string): string | null {
+  try {
+    const read = (JSON.parse(content) as { available_accounts?: unknown }).available_accounts;
+    if (!Array.isArray(read)) return null;
+    const said = read.flatMap((a: { id?: unknown; name?: unknown }) =>
+      typeof a?.id === "string" && /^[0-9a-f]{32}$/.test(a.id)
+        ? `${String(a.name ?? "")
+            .replace(/[^\p{L}\p{N} .@'_-]/gu, "")
+            .slice(0, 60)} (${a.id})`
+        : [],
+    );
+    return said.length > 1 ? said.slice(0, 6).join(", ") : null;
+  } catch {
+    return null;
+  }
 }

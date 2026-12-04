@@ -14,10 +14,10 @@ export const MEDIA_LINK_PATH = "/api/connector-media/";
  * only for a file the agent may read (`NativeCall.file` first).
  */
 export function connectorMediaLinks(deps: { secret: string; publicUrl: string; resolveHost?: ResolveHost }) {
-  return async (orgId: string, artifactId: string, now = Date.now()) => {
+  return async (orgId: string, artifactId: string, seconds = MEDIA_LINK_SECONDS, now = Date.now()) => {
     if (!(await reachableFromInternet(deps.publicUrl, deps.resolveHost).catch(() => false))) return null;
     const payload = Buffer.from(
-      JSON.stringify({ o: orgId, a: artifactId, e: Math.floor(now / 1000) + MEDIA_LINK_SECONDS }),
+      JSON.stringify({ o: orgId, a: artifactId, e: Math.floor(now / 1000) + seconds }),
     ).toString("base64url");
     return `${deps.publicUrl.replace(/\/$/, "")}${MEDIA_LINK_PATH}${payload}.${connectorMediaSignature(deps.secret, payload)}`;
   };

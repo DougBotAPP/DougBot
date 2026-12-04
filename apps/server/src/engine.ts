@@ -858,6 +858,11 @@ export function buildEngine(o: EngineOptions) {
         connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
         mcpApps: config.MCP_APPS === "on",
         artifacts,
+        media: connectorMediaLinks({
+          secret: config.AGENTES_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
         log: o.log,
         judge: context.judge,
         githubApp: githubAppAccess,
