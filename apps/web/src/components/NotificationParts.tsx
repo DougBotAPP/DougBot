@@ -128,7 +128,7 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="agent" size={16} />
       </span>
     );
-  if (n.kind === "usage_limit")
+  if (n.kind === "usage_limit" || n.kind === "usage_cap")
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
         <Icon name="wallet" size={16} />
@@ -406,6 +406,11 @@ export function Headline({
         default:
           return k("usageLimitRefused", { name });
       }
+    }
+    case "usage_cap": {
+      const agentName = n.source.agentId ? (dir.anyAgent(n.source.agentId)?.name ?? n.source.label ?? "") : "";
+      if (!agentName) return <>{t("usageCaps.notice.workspace")}</>;
+      return <>{t("usageCaps.notice.agent", { name: agentName })}</>;
     }
     case "right_hand_decided":
       return k("rightHandDecided", { name, count: n.count });

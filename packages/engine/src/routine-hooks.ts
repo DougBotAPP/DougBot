@@ -24,6 +24,7 @@ import { oneLine } from "./mail/text";
 import { type EventMerge, queueEventRun, type RoutineEventPayload } from "./routine-events";
 import { assertCanWork, closedOrg } from "./standing";
 import { untrustedBlock } from "./untrusted";
+import { checkUsageCap, retryAfterSeconds } from "./usage-caps";
 
 /**
  * Routines started by a webhook (ADR 0106): each has its own address, `<PUBLIC_URL>/api/hooks/<token>`. A call is
@@ -168,7 +169,14 @@ type RoutineRef = { id: string; orgId: string; name: string };
 type HookRow = typeof routineHooks.$inferSelect;
 
 /** How a call ended: `duplicate` is a repeat within 24 hours (nothing new ran). */
-export const HOOK_OUTCOMES = ["accepted", "duplicate", "bad_signature", "too_large", "rate_limited"] as const;
+export const HOOK_OUTCOMES = [
+  "accepted",
+  "duplicate",
+  "bad_signature",
+  "too_large",
+  "rate_limited",
+  "usage_cap",
+] as const;
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
 /** One call as a routine's page lists it: when, how it ended, its size and the routine run it went into. */
@@ -314,6 +322,7 @@ export async function sendRoutineHookTest(deps: RoutineHookDeps, routine: Routin
 export type HookAnswer =
   | { status: 202; runId: string | null; duplicate: boolean }
   | { status: 401 | 404 | 413 | 429; code: "invalid_signature" | "not_found" | "too_large" | "rate_limited" }
+  | { status: 429; code: "usage_cap"; resetsAt: string; retryAfterSeconds: number }
   /** A method the address doesn't answer: `allow` lists the ones it does. */
   | { status: 405; code: "method_not_allowed"; allow: HookMethod[] };
 
@@ -365,6 +374,16 @@ export async function receiveRoutineHook(
   ) {
     return { status: 202, runId: null, duplicate: false };
   }
+  const cap = await checkUsageCap(deps.db, hook.orgId, { agentId: hook.agentId, personWaiting: false });
+  if (cap.blocked) {
+    await logCall(deps.db, hook, { outcome: "usage_cap", status: 429, bytes: body.byteLength });
+    return {
+      status: 429,
+      code: "usage_cap",
+      resetsAt: cap.blocked.resetsAt,
+      retryAfterSeconds: retryAfterSeconds(cap.blocked.resetsAt),
+    };
+  }
   const answer = await accept(deps, hook, {
     headers: input.headers,
     body,
@@ -379,7 +398,7 @@ export async function receiveRoutineHook(
 
 async function liveHook(db: Database, tokenHash: string) {
   const [row] = await db
-    .select({ hook: routineHooks })
+    .select({ hook: routineHooks, agentId: routines.agentId })
     .from(routineHooks)
     .innerJoin(routines, eq(routines.id, routineHooks.routineId))
     .innerJoin(organizations, eq(organizations.id, routines.orgId))
@@ -392,7 +411,7 @@ async function liveHook(db: Database, tokenHash: string) {
         sql`not ${closedOrg}`,
       ),
     );
-  return row?.hook ?? null;
+  return row ? { ...row.hook, agentId: row.agentId } : null;
 }
 
 /** Within the routine's limit. Past it, one line a minute in its calls, however many are refused. */

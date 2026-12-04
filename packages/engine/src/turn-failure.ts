@@ -1,6 +1,6 @@
 import type { ProviderFailureCause } from "@dougbot/adapters";
 import { ProviderError, providerCause } from "@dougbot/providers";
-import { BudgetExceededError, PersonLimitError } from "./errors";
+import { BudgetExceededError, PersonLimitError, UsageCapExceededError } from "./errors";
 
 /**
  * Normalized failure causes for turn-level recovery and failover (ADR doug-0094).
@@ -169,7 +169,12 @@ function fromProviderFailureCause(
  * (ADR doug-0094). Budget and person spending limits always classify as `"other"` and never fail over.
  */
 export function classifyTurnFailure(error: unknown): TurnFailureCause {
-  if (error instanceof BudgetExceededError || error instanceof PersonLimitError) return "other";
+  if (
+    error instanceof BudgetExceededError ||
+    error instanceof PersonLimitError ||
+    error instanceof UsageCapExceededError
+  )
+    return "other";
 
   if (error instanceof ProviderError) {
     const words = `${error.said ?? ""} ${error.message}`;

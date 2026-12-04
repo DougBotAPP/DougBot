@@ -102,6 +102,7 @@ export const RUN_CODES = [
   "audience",
   "agent_not_in_channel",
   "budget_exceeded",
+  "usage_cap",
   "provider_error",
   "provider_unavailable",
   "gave_up",

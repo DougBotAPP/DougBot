@@ -2,6 +2,7 @@ import { and, desc, type Executor, eq, inArray, isNull, or, schema, sql } from "
 import { type AuthorityRun, fedByRoutine, type RunAuthority, runAuthority, transcriptKeys } from "./authority";
 import { caches, cachesEnabled } from "./cache";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
+import { ownTypedSql } from "./message-origin";
 import { postedBySql } from "./message-place";
 
 const { agentRuns, agentRunSteps, messages } = schema;
@@ -165,8 +166,9 @@ const PERSON_WORDS_LIMIT = 200;
 
 /**
  * What people wrote in a conversation (its thread and the channel's top level), newest first, joined: an address,
- * handle or credential found here was written by a person, not read from outside. A person's message marked
- * `meta.readOutside` (sent through an AI app, ADR 0119) is left out.
+ * handle or credential found here was written by a person, not read from outside. Only what they typed in DougBot's
+ * own apps counts (`ownTyped`, ADR 0250): a message posted with a token, sent through an AI app (ADR 0119), relayed
+ * from WhatsApp or the Approval Portal, or bridged in is left out.
  */
 export async function personWords(
   db: Executor,
@@ -181,9 +183,8 @@ export async function personWords(
       and(
         eq(messages.orgId, orgId),
         eq(messages.channelId, channelId),
-        eq(messages.authorType, "person"),
+        ownTypedSql(),
         isNull(messages.deletedAt),
-        sql`coalesce(${messages.meta}->>'readOutside', '') <> 'true'`,
         threadId
           ? or(isNull(messages.threadId), eq(messages.id, threadId), eq(messages.threadId, threadId))
           : isNull(messages.threadId),

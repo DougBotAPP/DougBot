@@ -76,6 +76,8 @@ export const RESET_KEEPS = [
   "storage_migrations",
   "app_grants",
   "app_tokens",
+  // An integration app (ADR 0251) is the workspace's connection, like a connector: its channels go with the channels.
+  "integration_apps",
   "oauth_app_requests",
   "blobs",
   "usage_records",
@@ -124,6 +126,7 @@ export const RESET_KEEPS_JOBS = [
   "email.send",
   "plan.waiting",
   "usage.person_limit",
+  "usage.cap_reached",
   "join_request.file",
   "connector.forget_accounts",
   "vault.sync",
@@ -143,6 +146,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "integration_app_channels",
   "agent_actions",
   "agent_budget_periods",
   // A conversation's CLI session (docs/adr/doug-0068-agent-as-cli-session.md): the conversations it bound go too.
@@ -472,7 +476,11 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
     // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
     await tx
       .update(schema.organizationSettings)
-      .set({ dougTeam: null, commonInstructions: "" })
+      .set({
+        dougTeam: null,
+        commonInstructions: "",
+        usageCaps: sql`${schema.organizationSettings.usageCaps} - 'agents'`,
+      })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx
       .update(schema.whatsappAccounts)

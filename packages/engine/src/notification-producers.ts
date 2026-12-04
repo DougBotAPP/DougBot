@@ -831,7 +831,7 @@ async function notifyTaskMessage(deps: NotificationDeps, message: typeof message
     .where(and(eq(issues.orgId, message.orgId), eq(issues.conversationChannelId, message.channelId)));
   const author =
     message.authorType === "person" ? message.authorUserId : message.authorAgentId ? message.authorAgentId : null;
-  if (!issue || !author) return;
+  if (!issue || !author || message.authorType === "app") return;
   const text = readableBody(message.body, message.meta);
   if (!text.trim()) return;
   await notifyIssueComment(deps, { type: message.authorType, id: author }, issue.id, message.id, text, {

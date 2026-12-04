@@ -154,6 +154,7 @@ import type {
   GifKey,
   HouseAi,
   InstallableCli,
+  IntegrationAppInput,
   InviteBatch,
   InviteLinkChoices,
   Issue,
@@ -236,6 +237,7 @@ import type {
   SearchKind,
   SectorName,
   SeriesScope,
+  SetUsageCapsInput,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -263,6 +265,7 @@ import type {
   ThreadPatch,
   ToolDecision,
   UnreadEvent,
+  UsageCapLimits,
   WebhookProvider,
   WebhookSetup,
   WifiPairing,
@@ -4413,6 +4416,24 @@ export const usePlanUsage = (orgId: string) => {
   return useQuery({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
 };
 
+/** Daily/monthly usage caps in USD or tokens for this workspace and its agents. */
+export const useUsageCaps = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.usageCaps(orgId), queryFn: () => api.orgs.usageCaps(orgId), enabled });
+};
+
+export const useSetUsageCaps = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SetUsageCapsInput) => api.orgs.setUsageCaps(orgId, input),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.usageCaps(orgId), data);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "usage-caps"] });
+    },
+  });
+};
+
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
 export const usePeopleUsage = (orgId: string, period: { since?: string; until?: string } = {}, enabled = true) => {
   const api = useApi();
@@ -4503,6 +4524,27 @@ export const useAgentPlanUsage = (orgId: string, agentId: string) => {
   return useQuery({
     queryKey: keys.agentPlanUsage(orgId, agentId),
     queryFn: () => api.agents.planUsage(orgId, agentId),
+  });
+};
+
+export const useAgentUsageCaps = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentUsageCaps(orgId, agentId),
+    queryFn: () => api.agents.usageCaps(orgId, agentId),
+    enabled,
+  });
+};
+
+export const useSetAgentUsageCaps = (orgId: string, agentId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (limits: UsageCapLimits) => api.agents.setUsageCaps(orgId, agentId, limits),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.agentUsageCaps(orgId, agentId), data);
+      void qc.invalidateQueries({ queryKey: keys.usageCaps(orgId) });
+    },
   });
 };
 
@@ -8830,6 +8872,45 @@ export function useAppActions(orgId: string) {
       meta: { silent: true },
       onSuccess: done,
     }),
+  };
+}
+
+/** Settings › Integrations (ADR 0251): the workspace's integration apps. */
+export const useIntegrationApps = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.integrationApps(orgId),
+    queryFn: () => api.integrationApps.list(orgId),
+    enabled,
+  });
+};
+
+/** Make, change, rotate and remove integration apps; what shows once comes back in each answer. */
+export function useIntegrationAppActions(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const done = () => void qc.invalidateQueries({ queryKey: keys.integrationApps(orgId) });
+  const silent = { meta: { silent: true }, onSuccess: done };
+  return {
+    create: useMutation({
+      mutationFn: (input: IntegrationAppInput) => api.integrationApps.create(orgId, input),
+      ...silent,
+    }),
+    update: useMutation({
+      mutationFn: (v: { appId: string; input: Partial<IntegrationAppInput> }) =>
+        api.integrationApps.update(orgId, v.appId, v.input),
+      ...silent,
+    }),
+    newToken: useMutation({ mutationFn: (appId: string) => api.integrationApps.newToken(orgId, appId), ...silent }),
+    revokeToken: useMutation({
+      mutationFn: (appId: string) => api.integrationApps.revokeToken(orgId, appId),
+      ...silent,
+    }),
+    newWebhookSecret: useMutation({
+      mutationFn: (appId: string) => api.integrationApps.newWebhookSecret(orgId, appId),
+      ...silent,
+    }),
+    remove: useMutation({ mutationFn: (appId: string) => api.integrationApps.remove(orgId, appId), ...silent }),
   };
 }
 

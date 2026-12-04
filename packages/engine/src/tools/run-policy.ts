@@ -1,6 +1,6 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import { decidesAgentApprovals } from "../approval-rules";
-import { fedByRoutine, type RunAuthority } from "../authority";
+import { fedByRoutine, fromApp, type RunAuthority } from "../authority";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
 import type { ToolDefinition } from "./types";
@@ -247,6 +247,9 @@ const ROUTINE_REACH = new Set([
   "interrupt_agent",
   "retry_thread",
 ]);
+
+/** What a run an integration app's message started reads without asking (ADR 0252): the web holds nothing of ours. */
+const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a post for a client's approval and its new
@@ -591,6 +594,13 @@ export function toolPolicy(
   if (authority.kind !== "routine" && !fed) {
     if (what.kind === "hand_off") return refuse(REFUSALS.handOffOnly);
     return asks ? APPROVE : ALLOW;
+  }
+  // Someone outside writes what feeds a run an app's message started and reads its reply (ADR 0252): any look at the
+  // workspace's data, an internal change and a word to another conversation or agent ask a person first, so an
+  // injected request can't carry the workspace out through the reply.
+  if (fromApp(authority)) {
+    if (what.kind === "read" && !PUBLIC_READS.has(tool.name)) return APPROVE;
+    if (what.kind === "internal" || (what.kind === "elsewhere" && ROUTINE_REACH.has(tool.name))) return APPROVE;
   }
   // What a routine read feeds a run its report or work woke (`fedByRoutine`): that run keeps the routine's
   // bounds, replies where it is, and asks a person before writing to a connected app.

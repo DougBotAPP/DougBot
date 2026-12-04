@@ -1935,7 +1935,7 @@ export interface ChannelCategory {
 /** A channel's latest top-level message, for the conversation list. */
 export interface ChannelLastMessage {
   id: string;
-  authorType: "person" | "agent";
+  authorType: AuthorType | "app";
   authorId: string | null;
   /** Null when the author was deleted. */
   authorName: string | null;
@@ -1965,7 +1965,8 @@ export interface Message {
   id: string;
   channelId: string;
   threadId: string | null;
-  author: { type: AuthorType; id: string | null };
+  /** `app`: an integration app (ADR 0251); `appAuthor(meta)` reads its name, color and sender. */
+  author: { type: AuthorType | "app"; id: string | null };
   body: string;
   mentionedAgentIds: string[];
   agentRunId: string | null;
@@ -3957,7 +3958,7 @@ export interface ReplyRef {
   messageId: string;
   /** Its thread (null = the main timeline). */
   threadId: string | null;
-  author: { type: AuthorType; id: string | null };
+  author: { type: AuthorType | "app"; id: string | null };
   authorName: string;
   excerpt: string;
   /** What it quotes was a GIF or a sticker (ADR 0091): the quote says so where its excerpt is empty. */
@@ -5130,7 +5131,13 @@ export const ROUTINE_HOOK_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as
 export type RoutineHookMethod = (typeof ROUTINE_HOOK_METHODS)[number];
 
 /** How a call to a routine's address ended: `duplicate` repeated an idempotency key within 24 hours. */
-export type RoutineHookOutcome = "accepted" | "duplicate" | "bad_signature" | "too_large" | "rate_limited";
+export type RoutineHookOutcome =
+  | "accepted"
+  | "duplicate"
+  | "bad_signature"
+  | "too_large"
+  | "rate_limited"
+  | "usage_cap";
 
 export interface RoutineHookCall {
   id: string;
@@ -6749,7 +6756,8 @@ export type ThreadChange =
 
 /** A person or an agent in a thread (`id` null: someone who left). */
 export interface ThreadActor {
-  type: AuthorType;
+  /** `app`: an integration app (ADR 0251). */
+  type: AuthorType | "app";
   id: string | null;
 }
 
@@ -8003,6 +8011,8 @@ export type NotificationKind =
    * decides, waiting, with `raiseToUsd`), `raised` or `refused` (the person). The person's own carry a percent only.
    */
   | "usage_limit"
+  /** Workspace or agent daily/monthly usage cap (USD or tokens) reached once per period/limit. */
+  | "usage_cap"
   /**
    * ADR 0139: someone chose this person to approve for them (`latest.statusTo` `always` or `while_out`,
    * `latest.expiresAt` its end), or the covered person hears the cover said no (`declined`) or an admin ended it
@@ -8208,6 +8218,8 @@ export interface NotificationLatest {
   percent?: number;
   /** `usage_limit` to who decides: the limit, the raise offered, where the limit comes from, this month's requests. */
   limitUsd?: number;
+  /** `usage_cap`: the token limit reached (`limitUsd` holds USD caps). */
+  limitTokens?: number;
   raiseToUsd?: number;
   limitFrom?: string;
   runs?: number;
@@ -9198,6 +9210,67 @@ export interface AgentPlanUsage {
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];
   current: PlanAccountUsage | null;
+}
+
+export type UsageCapStops = "unattended" | "everything";
+
+export interface UsageCapLimits {
+  dailyUsd?: number | null;
+  monthlyUsd?: number | null;
+  dailyTokens?: number | null;
+  monthlyTokens?: number | null;
+}
+
+export interface UsageCapState {
+  id: string;
+  scope: "workspace" | "agent";
+  agentId: string | null;
+  period: "day" | "month";
+  periodKey: string;
+  unit: "usd" | "tokens";
+  used: number;
+  limit: number;
+  percent: number;
+  warn: boolean;
+  reached: boolean;
+  resetsAt: string;
+}
+
+export interface UsageCapBucketTotals {
+  today: { usd?: number; tokens: number };
+  month: { usd?: number; tokens: number };
+}
+
+export interface UsageCapsView {
+  stops: UsageCapStops;
+  money: boolean;
+  canEdit: boolean;
+  workspace: UsageCapLimits;
+  agents: Record<string, UsageCapLimits>;
+  totals: UsageCapBucketTotals;
+  agentTotals: Record<string, UsageCapBucketTotals>;
+  states: UsageCapState[];
+  blockedUnattended: UsageCapState | null;
+  blockedEverything: UsageCapState | null;
+}
+
+export interface AgentUsageCapsView {
+  agentId: string;
+  stops: UsageCapStops;
+  money: boolean;
+  canEdit: boolean;
+  limits: UsageCapLimits;
+  totals: UsageCapBucketTotals;
+  states: UsageCapState[];
+  workspaceBlocking: UsageCapState | null;
+  blockedUnattended: UsageCapState | null;
+  blockedEverything: UsageCapState | null;
+}
+
+export interface SetUsageCapsInput {
+  stops?: UsageCapStops;
+  workspace?: UsageCapLimits;
+  agents?: Record<string, UsageCapLimits>;
 }
 
 // ── AI apps (ADR 0119): this server as a remote MCP server ──
@@ -10351,4 +10424,36 @@ export interface LiveActivityInput {
   appId?: string;
   sandbox?: boolean;
   locale: string;
+}
+
+/** An integration app (ADR 0251) as Settings › Integrations lists it. Its token is never shown again. */
+export interface IntegrationApp {
+  id: string;
+  name: string;
+  color: string;
+  channels: { channelId: string; canPost: boolean }[];
+  /** The live token's last four characters; null once revoked. */
+  tokenHint: string | null;
+  tokenCreatedAt: string | null;
+  webhookUrl: string | null;
+  webhookLastAt: string | null;
+  /** `http_<status>`, `network` or `address_refused`; null when the last delivery went through. */
+  webhookLastError: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface IntegrationAppInput {
+  name: string;
+  color?: string;
+  channels: { channelId: string; canPost: boolean }[];
+  webhookUrl?: string | null;
+}
+
+/** What a change shows once: a new token, a new webhook signing secret. */
+export interface IntegrationAppSecrets {
+  app: IntegrationApp;
+  token?: string;
+  webhookSecret?: string | null;
 }

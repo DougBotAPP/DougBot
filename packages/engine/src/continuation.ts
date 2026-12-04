@@ -26,6 +26,7 @@ import { runStretchOf } from "./stretch";
 import { reportTeamIncident } from "./team-incidents";
 import { HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+import { parseUsageCapRunError } from "./usage-caps";
 
 /**
  * The continuation controller (ADR 0097): every turn of every run kind that reaches its final answer ends in exactly
@@ -944,13 +945,15 @@ export async function reportRunFailure(
   reason: string,
   cause?: { code?: string; plan?: string },
 ) {
-  const skipNotify = UNREPORTED.has(reason);
+  const capReached = parseUsageCapRunError(reason) !== null;
+  const skipNotify = UNREPORTED.has(reason) || capReached;
   const skipIncident =
     reason === "agent_archived" ||
     reason === "person_limit" ||
     reason === "canceled" ||
     canceledBy(reason) !== null ||
-    standingErrorDetail(reason) !== null;
+    standingErrorDetail(reason) !== null ||
+    capReached;
   if (run.background || (skipNotify && skipIncident)) return;
   try {
     const channel = await getChannelCached(deps.db, run.orgId, run.channelId);

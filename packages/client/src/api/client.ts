@@ -118,6 +118,7 @@ import type {
   AgentStyle,
   AgentTwins,
   AgentUsage,
+  AgentUsageCapsView,
   AiAccounts,
   AiLimit,
   AiStatus,
@@ -248,6 +249,9 @@ import type {
   InstallableCli,
   Instance,
   InstinctMode,
+  IntegrationApp,
+  IntegrationAppInput,
+  IntegrationAppSecrets,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -443,6 +447,7 @@ import type {
   SeriesScope,
   ServerTelemetry,
   ServerUpdate,
+  SetUsageCapsInput,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -490,6 +495,8 @@ import type {
   UndoAllResult,
   UnreadFile,
   UnreadTask,
+  UsageCapLimits,
+  UsageCapsView,
   UsageQueue,
   UsageReport,
   WaitingList,
@@ -1072,6 +1079,8 @@ export interface ApiClient {
     usageReport(orgId: string, since?: string): Promise<UsageReport>;
     /** Every plan account by computer and the API per agent, this month (ADR 0063). */
     planUsage(orgId: string): Promise<OrgPlanUsage>;
+    usageCaps(orgId: string): Promise<UsageCapsView>;
+    setUsageCaps(orgId: string, input: SetUsageCapsInput): Promise<UsageCapsView>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
@@ -1135,6 +1144,8 @@ export interface ApiClient {
     list(orgId: string): Promise<Agent[]>;
     /** Its month by account and day, and the account it thinks with now (ADR 0063). */
     planUsage(orgId: string, agentId: string): Promise<AgentPlanUsage>;
+    usageCaps(orgId: string, agentId: string): Promise<AgentUsageCapsView>;
+    setUsageCaps(orgId: string, agentId: string, limits: UsageCapLimits): Promise<AgentUsageCapsView>;
     /** The agents as a team: grouped by person, with who consulted whom in the last day. */
     team(orgId: string): Promise<Team>;
     /**
@@ -3253,6 +3264,19 @@ export interface ApiClient {
     /** 409 `token_limit` past 10 live tokens per person here. */
     createToken(orgId: string, input: PersonalTokenInput): Promise<CreatedPersonalToken>;
     revokeToken(orgId: string, grantId: string): Promise<void>;
+  };
+  /**
+   * Integration apps (ADR 0251), for who may manage connectors: programs that post in chosen channels as themselves.
+   * A token (`agi_…`) and a webhook's signing secret show once, in the answer that made them.
+   */
+  integrationApps: {
+    list(orgId: string): Promise<IntegrationApp[]>;
+    create(orgId: string, input: IntegrationAppInput): Promise<IntegrationAppSecrets>;
+    update(orgId: string, appId: string, input: Partial<IntegrationAppInput>): Promise<IntegrationAppSecrets>;
+    newToken(orgId: string, appId: string): Promise<IntegrationAppSecrets>;
+    revokeToken(orgId: string, appId: string): Promise<IntegrationApp>;
+    newWebhookSecret(orgId: string, appId: string): Promise<IntegrationAppSecrets>;
+    remove(orgId: string, appId: string): Promise<void>;
   };
   /** "Lembrar": one-off reminders in conversations (also routines in Rotinas). */
   reminders?: {

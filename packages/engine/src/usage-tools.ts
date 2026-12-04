@@ -6,6 +6,7 @@ import { type AgentPlanUsageView, type ApiAgentUsage, agentUsageFor, type PlanAc
 import { personBehindCall } from "./requester";
 import { describeWhen } from "./schedule";
 import type { ToolDefinition, ToolSource } from "./tools/types";
+import { checkUsageCap } from "./usage-caps";
 import { grantUsageOverride, IGNORE_LIMIT_TOOL } from "./usage-pause";
 
 export const USAGE_TOOL = "get_my_usage";
@@ -96,10 +97,23 @@ export function createUsageToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
     async execute(_input, ctx) {
       const now = new Date();
       const person = await personBehindCall(ctx);
-      const [{ view, brain, api }, zone] = await Promise.all([
+      const [{ view, brain, api }, zone, cap] = await Promise.all([
         agentUsageFor(ctx.db, null, ctx.orgId, ctx.agentId, now),
         zoneOf(ctx.db, ctx.orgId, person),
+        checkUsageCap(ctx.db, ctx.orgId, { agentId: ctx.agentId, personWaiting: true, now }),
       ]);
+      const capNotes = cap.states
+        .filter((s) => s.unit === "tokens" || s.reached)
+        .map((s) => {
+          const scopeLabel = s.scope === "workspace" ? "Workspace" : "Your";
+          const periodLabel = s.period === "day" ? "daily" : "monthly";
+          const resets = describeWhen(new Date(s.resetsAt), zone, now);
+          const count =
+            s.unit === "tokens"
+              ? `${s.used.toLocaleString("en-US")} / ${s.limit.toLocaleString("en-US")} tokens`
+              : `${s.percent}% used`;
+          return `- ${scopeLabel} ${periodLabel} cap (${cap.stops}): ${count}${s.reached ? " (reached)" : ""}, resets ${resets}.`;
+        });
       const onApi = brain === "model";
       const parts = [
         view.current
@@ -109,6 +123,7 @@ export function createUsageToolSource(deps: { pubsub?: PubSub } = {}): ToolSourc
             : "No plan thinks for you right now.",
         tokensText(view),
         api && (onApi || view.sources.some((s) => s.type === "api")) ? budgetText(api, zone, now) : "",
+        capNotes.length > 0 ? `Usage caps:\n${capNotes.join("\n")}` : "",
         "People see the same on your page's Usage tab and in Settings › AI and usage (in Portuguese, Uso and Configurações › IA e uso). Amounts in US$ are there too, for people allowed to see the workspace's costs, never here.",
       ];
       return { content: parts.filter(Boolean).join("\n\n") };
