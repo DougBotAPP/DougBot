@@ -100,6 +100,9 @@ Third-party software keeps its own license. The license texts are next to what t
     (`docs/team-incidents.md`, `server/incidents.ts`, `server/chief-of-staff.ts`, and
     `server/host/chief-notices.ts` -> `packages/engine/src/team-incidents.ts`,
     `docs/adr/doug-0133-team-incidents.md`).
+  - Daily and monthly usage cap evaluation, UTC reset windows, and `unattended` vs. `everything`
+    gate semantics (`docs/usage-caps.md`, `server/usage-caps.ts`, `server/usage-caps-config.ts`,
+    and `server/host/usage-cap-gate.ts` -> `packages/engine/src/usage-caps.ts`).
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

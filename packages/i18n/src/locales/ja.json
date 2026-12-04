@@ -7165,6 +7165,7 @@
         "model_unlisted": "OpenRouterでは{{model}}が提供されなくなりました。エージェントの設定で別のモデルを選んでください。",
         "no_ai": "エージェントに使えるAIがありませんでした。",
         "person_limit": "依頼した人が今月の利用上限に達しました。",
+        "usage_cap": "使用上限に達しました。リセットを待っています。",
         "org_paused": "ワークスペースのエージェントは一時停止中です。",
         "org_suspended": "ワークスペースは利用できません。",
         "org_deleting": "ワークスペースは削除中です。",
@@ -9749,7 +9750,8 @@
         "duplicate": "重複のため無視",
         "bad_signature": "拒否: 署名が正しくありません",
         "too_large": "拒否: 256 KBを超えています",
-        "rate_limited": "拒否: 1分あたりの呼び出しが多すぎます"
+        "rate_limited": "拒否: 1分あたりの呼び出しが多すぎます",
+        "usage_cap": "拒否：利用上限に達しました"
       }
     },
     "setup": {
@@ -10386,6 +10388,7 @@
       "interrupted": "サーバーの再起動で中断されました",
       "no_ai": "エージェントに使えるAIがありませんでした",
       "person_limit": "実行されませんでした: 作成者が今月の利用上限に達しました",
+      "usage_cap": "スキップ: 使用上限に達しました",
       "org_paused": "実行されませんでした: ワークスペースのエージェントが一時停止されていました",
       "org_suspended": "実行されませんでした: ワークスペースが利用できませんでした",
       "org_deleting": "実行されませんでした: ワークスペースが削除中でした",
@@ -20181,6 +20184,7 @@
       "work_computer_resumed": "戻りました。途中だった作業を再開します。",
       "no_ai": "まだ返信できません。AIが接続されていません。",
       "person_limit": "依頼した人が今月の利用上限に達しました。",
+      "usage_cap": "使用上限に達しました。",
       "no_ai_signed_out": "まだ返信できません。AIがログアウトされています。",
       "no_ai_not_signed_in": "まだ返信できません。私のコンピューターで{{brain}}にログインしていません。",
       "no_ai_computer_away": "今は返信できません。私のプランのコンピューターが使えません。",
@@ -25496,5 +25500,42 @@
     "components": "測定した部品",
     "relative": "基準のMacの{{n}}倍",
     "findings": "日々の作業が変わる点"
+  },
+  "usageCaps": {
+    "title": "使用上限",
+    "subtitle": "USDまたはトークン単位の日次・月次上限（UTCの日・月でリセット）",
+    "agentTitle": "エージェントの使用上限",
+    "agentSubtitle": "このエージェントの任意の日次・月次上限",
+    "stopsLabel": "上限到達時の動作",
+    "stopsUnattended": "自律タスクのみ",
+    "stopsEverything": "すべて停止",
+    "stopsUnattendedHelp": "定期タスク、Webhook、連携、自律引き継ぎを停止し、人のチャットメッセージは止めません",
+    "stopsEverythingHelp": "上限到達後はチャットの新しいターンや手動実行もブロックします",
+    "dailyUsd": "日次支出上限 (USD)",
+    "monthlyUsd": "月次支出上限 (USD)",
+    "dailyTokens": "日次トークン上限",
+    "monthlyTokens": "月次トークン上限",
+    "placeholderNone": "上限なし",
+    "utcHint": "すべてのモデルの新規入力・出力トークンを計測します。解除するには空欄または0にしてください",
+    "todaySummary": "本日 (UTC): {{tokens}}",
+    "monthSummary": "今月 (UTC): {{tokens}}",
+    "scopeWorkspace": "ワークスペース上限",
+    "scopeAgent": "エージェント上限",
+    "periodDailyUsd": "日次 USD",
+    "periodMonthlyUsd": "月次 USD",
+    "periodDailyTokens": "日次トークン",
+    "periodMonthlyTokens": "月次トークン",
+    "resetsAt": "{{when}}にリセット",
+    "nearLimit": "80% 到達",
+    "atLimit": "上限到達",
+    "workspaceBlockedNote": "ワークスペース上限に達しているため、{{when}}まで自律作業はブロックされます",
+    "agentsConfigured": "上限設定済みのエージェント",
+    "saved": "使用上限を保存しました。",
+    "invalid": "0または有効な正の上限を入力してください。",
+    "notice": {
+      "workspace": "ワークスペースの使用上限に達しました",
+      "agent": "{{name}} が使用上限に達しました",
+      "resets": "{{when}}にリセット"
+    }
   }
 }

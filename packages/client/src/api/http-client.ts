@@ -79,6 +79,7 @@ import type {
   AgentStyle,
   AgentTwins,
   AgentUsage,
+  AgentUsageCapsView,
   AiAccounts,
   AiLimit,
   AiStatus,
@@ -346,6 +347,7 @@ import type {
   UndoAllResult,
   UnreadFile,
   UnreadTask,
+  UsageCapsView,
   UsageQueue,
   UsageReport,
   WaitingList,
@@ -1255,6 +1257,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ),
       usageReport: (orgId, since) => request<UsageReport>(`${org(orgId)}/usage/report`, { query: { since } }),
       planUsage: (orgId) => request<OrgPlanUsage>(`${org(orgId)}/usage/plans`),
+      usageCaps: (orgId) => request<UsageCapsView>(`${org(orgId)}/usage/caps`),
+      setUsageCaps: (orgId, input) =>
+        request<UsageCapsView>(`${org(orgId)}/usage/caps`, { method: "PUT", json: input }),
       peopleUsage: (orgId, period = {}) => request<PeopleUsage>(`${org(orgId)}/usage/people`, { query: period }),
       peopleUsageCsvUrl: (orgId, period = {}) => {
         const qs = new URLSearchParams(Object.entries(period).filter((e): e is [string, string] => !!e[1]));
@@ -1336,6 +1341,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     agents: {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),
+      usageCaps: (orgId, agentId) => request<AgentUsageCapsView>(`${org(orgId)}/agents/${enc(agentId)}/usage/caps`),
+      setUsageCaps: (orgId, agentId, limits) =>
+        request<AgentUsageCapsView>(`${org(orgId)}/agents/${enc(agentId)}/usage/caps`, {
+          method: "PUT",
+          json: limits,
+        }),
       team: (orgId) => request<Team>(`${org(orgId)}/team`),
       setLines: (orgId, changes) =>
         request<{ previous: AgentLineChange[] }>(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),

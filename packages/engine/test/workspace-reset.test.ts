@@ -14,6 +14,7 @@ import {
   listMachineRequests,
   ORG_RESET_JOB,
   type OutboxJob,
+  orgUsageCaps,
   postPersonMessage,
   RESET_ERASES,
   RESET_KEEPS,
@@ -24,8 +25,10 @@ import {
   requestReset,
   resetWorkspace,
   scheduleDeletion,
+  setAgentUsageCaps,
   setCommonInstructions,
   setDeletionHold,
+  setUsageCaps,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -225,6 +228,13 @@ describe("workspace reset", () => {
     f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     await setCommonInstructions(f.db, f.owner.id, f.org.id, "Always follow policy A.");
+    await setUsageCaps(f.db, f.owner.id, f.org.id, {
+      stops: "everything",
+      workspace: { dailyUsd: 25, monthlyTokens: 500_000 },
+    });
+    await setAgentUsageCaps(f.db, f.owner.id, f.org.id, f.agent.id, {
+      dailyTokens: 10_000,
+    });
     await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
       name: "Sales",
       instructions: "Always quote net price.",
@@ -267,6 +277,11 @@ describe("workspace reset", () => {
     expect(await count("artifact_versions")).toBe(0);
     expect(await count("agent_groups")).toBe(0);
     expect((await getCommonInstructions(f.db, f.owner.id, f.org.id)).instructions).toBe("");
+    expect(await orgUsageCaps(f.db, f.org.id)).toEqual({
+      stops: "everything",
+      workspace: { dailyUsd: 25, monthlyTokens: 500_000 },
+      agents: {},
+    });
     for (const key of stored) expect(f.platformBlobs.objects.has(key)).toBe(false);
     expect(file.id).toBeTruthy();
 

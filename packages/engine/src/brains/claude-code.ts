@@ -30,6 +30,7 @@ import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMes
 import { addPersonSpend } from "../person-usage";
 import { apiNano } from "../plan-usage";
 import { runnerUpdateWay } from "../runner-update";
+import { recordUsageCapActivity } from "../usage-caps";
 import { computerPrompt, systemWithConversation } from "./prompt";
 import {
   askingPermissions,
@@ -625,5 +626,6 @@ export async function recordPlanUsage(
     if (equivalent)
       await addPersonSpend(db, { orgId: input.orgId, personId: input.personId, amountNanoUsd: equivalent });
   }
+  await recordUsageCapActivity(db, input.orgId, input.agentId).catch(() => {});
   return row?.id ?? null;
 }

@@ -6,6 +6,7 @@ import { cutText, pgSafeJson } from "./format";
 import { recordRunFinished } from "./operator-events";
 import { standingErrorDetail } from "./standing";
 import { cliErrorWords, redactCredentials } from "./tool-detail";
+import { parseUsageCapRunError, USAGE_CAP_ERROR } from "./usage-caps";
 
 const { agentRuns, agentRunSteps } = schema;
 
@@ -124,6 +125,8 @@ export const NO_AI = "no_ai" as const;
 export const KEPT_ON_HOLD = "plan_hold";
 /** A run's error when the person behind it is at their monthly AI limit (ADR 0141): its card says so. */
 export const PERSON_LIMIT = "person_limit" as const;
+/** A run's error when a workspace or agent daily/monthly usage cap blocked new work. */
+export const USAGE_CAP = USAGE_CAP_ERROR;
 /** An older run's error from when a run waited at most 30 minutes for room on its computer (still worded). */
 export const COMPUTER_BUSY = "computer_busy" as const;
 /** A run's error when it went in circles and its kind of run can't end with Continuar (a routine's). */
@@ -350,6 +353,8 @@ export function runErrorDetail(error: string | null | undefined): {
     "windows_sandbox",
   ];
   if (simple.includes(error)) return { errorCode: `run.${error}` };
+  const cap = parseUsageCapRunError(error);
+  if (cap) return { errorCode: "run.usage_cap", ...(cap.resetsAt ? { errorParams: { resetsAt: cap.resetsAt } } : {}) };
   if (error === STALLED_ERROR) return { errorCode: "run.stuck" };
   if (error === "timeout") return { errorCode: "run.computer_timeout", errorParams: { code: error } };
   const cli = CLI_FAILURE.exec(error);

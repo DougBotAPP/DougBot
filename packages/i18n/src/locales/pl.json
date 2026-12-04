@@ -7913,6 +7913,7 @@
         "model_unlisted": "OpenRouter nie oferuje już {{model}}. Wybierz inny model w ustawieniach agenta.",
         "no_ai": "Agent nie miał dostępnej AI.",
         "person_limit": "Osoba, która prosiła, osiągnęła limit użycia w tym miesiącu.",
+        "usage_cap": "Osiągnięto limit użycia. Oczekiwanie na reset.",
         "org_paused": "Agenci przestrzeni roboczej są wstrzymani.",
         "org_suspended": "Przestrzeń robocza jest niedostępna.",
         "org_deleting": "Przestrzeń robocza jest usuwana.",
@@ -10701,7 +10702,8 @@
         "duplicate": "Powtórzone, pominięte",
         "bad_signature": "Odrzucone: zły podpis",
         "too_large": "Odrzucone: ponad 256 KB",
-        "rate_limited": "Odrzucone: za dużo wywołań na minutę"
+        "rate_limited": "Odrzucone: za dużo wywołań na minutę",
+        "usage_cap": "Odrzucono: osiągnięto limit użycia"
       }
     },
     "setup": {
@@ -11368,6 +11370,7 @@
       "interrupted": "Przerwane przez restart serwera",
       "no_ai": "Agent nie miał dostępnej AI",
       "person_limit": "Nie uruchomiono: twórca osiągnął limit użycia w tym miesiącu",
+      "usage_cap": "Pominięto: osiągnięto limit użycia",
       "org_paused": "Nie uruchomiono: agenci przestrzeni roboczej byli wstrzymani",
       "org_suspended": "Nie uruchomiono: przestrzeń robocza była niedostępna",
       "org_deleting": "Nie uruchomiono: przestrzeń robocza była usuwana",
@@ -22021,6 +22024,7 @@
       "work_computer_resumed": "Wróciłem. wznawiam przerwane zadanie.",
       "no_ai": "Nie mogę jeszcze odpowiadać: nie mam połączonego AI.",
       "person_limit": "Osoba, która prosiła, osiągnęła limit użycia w tym miesiącu.",
+      "usage_cap": "Osiągnięto limit użycia.",
       "no_ai_signed_out": "Nie mogę jeszcze odpowiadać: moje AI jest wylogowane.",
       "no_ai_not_signed_in": "Nie mogę jeszcze odpowiadać: {{brain}} nie jest zalogowany na moim komputerze.",
       "no_ai_computer_away": "Nie mogę teraz odpowiedzieć: komputer mojego planu jest niedostępny.",
@@ -27740,5 +27744,42 @@
     "components": "Zmierzone podzespoły",
     "relative": "{{n}}× referencyjny Mac",
     "findings": "Co zmienia twój dzień"
+  },
+  "usageCaps": {
+    "title": "Limity użycia",
+    "subtitle": "Dzienne i miesięczne limity w USD lub tokenach, resetowane według dnia lub miesiąca UTC",
+    "agentTitle": "Limity użycia agenta",
+    "agentSubtitle": "Opcjonalne limity dzienne i miesięczne dla tego agenta",
+    "stopsLabel": "Po osiągnięciu limitu",
+    "stopsUnattended": "Praca autonomiczna",
+    "stopsEverything": "Wszystko",
+    "stopsUnattendedHelp": "Zatrzymuje zadania cykliczne, webhooki, integracje i autonomiczne przekazania, nigdy ludzkich wiadomości",
+    "stopsEverythingHelp": "Blokuje także nowe tury czatu i uruchomienia ręczne po osiągnięciu limitu",
+    "dailyUsd": "Dzienny limit wydatków (USD)",
+    "monthlyUsd": "Miesięczny limit wydatków (USD)",
+    "dailyTokens": "Dzienny limit tokenów",
+    "monthlyTokens": "Miesięczny limit tokenów",
+    "placeholderNone": "Brak limitu",
+    "utcHint": "Liczy nowe tokeny wejściowe i wyjściowe we wszystkich modelach. Pozostaw puste lub zero, aby usunąć",
+    "todaySummary": "Dzisiaj (UTC): {{tokens}}",
+    "monthSummary": "W tym miesiącu (UTC): {{tokens}}",
+    "scopeWorkspace": "Limit przestrzeni roboczej",
+    "scopeAgent": "Limit agenta",
+    "periodDailyUsd": "USD dziennie",
+    "periodMonthlyUsd": "USD miesięcznie",
+    "periodDailyTokens": "Tokeny dziennie",
+    "periodMonthlyTokens": "Tokeny miesięcznie",
+    "resetsAt": "Reset {{when}}",
+    "nearLimit": "Osiągnięto 80%",
+    "atLimit": "Limit osiągnięty",
+    "workspaceBlockedNote": "Osiągnięto limit przestrzeni roboczej, praca autonomiczna jest zablokowana do {{when}}",
+    "agentsConfigured": "Agenci z limitami",
+    "saved": "Limity użycia zapisane.",
+    "invalid": "Wpisz zero lub poprawny dodatni limit.",
+    "notice": {
+      "workspace": "Osiągnięto limit użycia przestrzeni roboczej",
+      "agent": "{{name}} osiągnął limit użycia",
+      "resets": "Reset {{when}}"
+    }
   }
 }

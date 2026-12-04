@@ -47,6 +47,7 @@ import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./pers
 import { assertCanWork, standingRefusal } from "./standing";
 import { maskValues, redactCredentials } from "./tool-detail";
 import { budgetPercent, monthStartUtc, withEffectiveBudget } from "./usage";
+import { assertUsageCapAllowed, recordUsageCapActivity, type UsageCapLog } from "./usage-caps";
 
 const {
   usageRecords,
@@ -86,6 +87,8 @@ export interface ModelGatewayDeps {
     spentNanoUsd: number;
     budgetNanoUsd: number;
   }): Promise<void> | void;
+  /** Structured logger for 80%/100% usage cap warnings. */
+  log?: UsageCapLog;
 }
 
 export interface GatewayEmbeddings {
@@ -121,6 +124,10 @@ export interface GatewayCall {
    * limit before the call. Absent or null: nobody's (an agent's own work).
    */
   personId?: string | null;
+  /** Whether a human is waiting for this call (`stops: "unattended"` skips blocking). */
+  personWaiting?: boolean;
+  /** Check usage caps even when `runId` is present (executor gates before turn 0 instead). */
+  checkUsageCap?: boolean;
   system: SystemPrompt;
   messages: ModelMessage[];
   maxTokens: number;
@@ -185,6 +192,8 @@ export interface AgentCompleteCall {
   maxTokens: number;
   effort?: ModelRequest["effort"];
   outputSchema?: Record<string, unknown>;
+  /** Whether a human is waiting for this call (defaults to false for background helpers). */
+  personWaiting?: boolean;
   signal?: AbortSignal;
 }
 
@@ -871,6 +880,14 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       // one step each (as a plan's can, ADR 0141); a reservation like the agent's would close it.
       const personId = call.personId ?? null;
       if (personId) await assertPersonUnderLimit(db, agent.orgId, personId, now());
+      if (!call.runId || call.checkUsageCap) {
+        await assertUsageCapAllowed(db, agent.orgId, {
+          agentId: agent.id,
+          personWaiting: call.personWaiting ?? false,
+          now: now(),
+          log: deps.log,
+        });
+      }
       const { reservation, maxTokens } = await reserve(
         agent,
         agent.model,
@@ -923,6 +940,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         if (houseRecord && usage) await houseCharge(agent, houseRecord, usage);
         if (personId && usage)
           await addPersonSpend(db, { orgId: agent.orgId, personId, amountNanoUsd: actual, at: now() });
+        if (usage) await recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log });
         await noteKeyAnswer(db, agent.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
@@ -948,6 +966,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           { orgId: agent.orgId, personId, amountNanoUsd: record.cost, at: now() },
           personSpent,
         );
+      await recordUsageCapActivity(db, agent.orgId, agent.id, { now: now(), log: deps.log });
       const refused = result.thinking?.refused;
       return {
         ...result,
@@ -1125,6 +1144,12 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     /** A call for the organization (router, summaries). Not streamed to anyone; no agent budget. */
     async complete(call: OrgCall): Promise<GatewayResult> {
       await assertCanWork(db, call.orgId);
+      await assertUsageCapAllowed(db, call.orgId, {
+        agentId: call.agentId ?? null,
+        personWaiting: true,
+        now: now(),
+        log: deps.log,
+      });
       const providerId = modelProvider(call.model);
       if (!providerId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
       const provider = providerFor(providerId);
@@ -1159,7 +1184,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         });
       } catch (error) {
         const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
-        if (usage) await recordUsage(db, { ...base, model: call.model, usage, partial: true });
+        if (usage) {
+          await recordUsage(db, { ...base, model: call.model, usage, partial: true });
+          await recordUsageCapActivity(db, call.orgId, call.agentId ?? null, { now: now(), log: deps.log });
+        }
         await noteKeyAnswer(db, call.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
@@ -1171,6 +1199,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         reportedCost: result.costNanoUsd,
         partial: false,
       });
+      await recordUsageCapActivity(db, call.orgId, call.agentId ?? null, { now: now(), log: deps.log });
       return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
     },
 
@@ -1213,6 +1242,12 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         }
       }
       const info = await infoFor(call.orgId, call.model);
+      await assertUsageCapAllowed(db, call.orgId, {
+        agentId: effectiveAgent.id,
+        personWaiting: call.personWaiting ?? false,
+        now: now(),
+        log: deps.log,
+      });
       const request: ModelRequest = {
         model: call.model,
         system: call.system,
@@ -1270,6 +1305,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           await settle(tx, reservation, actual, effectiveAgent);
         });
         if (houseRecord && usage) await houseCharge(effectiveAgent, houseRecord, usage);
+        if (usage) await recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log });
         await noteKeyAnswer(db, call.orgId, key.credentialId, error);
         throw masked(error, label(providerId), key);
       }
@@ -1288,6 +1324,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       });
       if (key.house && deps.house) await houseCharge(effectiveAgent, record.id, result.usage);
       await checkThresholds(effectiveAgent, spent, record.cost);
+      await recordUsageCapActivity(db, call.orgId, effectiveAgent.id, { now: now(), log: deps.log });
       return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
     },
   };
@@ -1352,6 +1389,7 @@ export async function adminIds(db: Database, orgId: string, permission: RolePerm
 export async function assertLiveVoiceAllowed(db: Database, orgId: string, agent: Agent | null, personId: string) {
   await assertCanWork(db, orgId, agent?.id ?? null);
   await assertPersonUnderLimit(db, orgId, personId);
+  await assertUsageCapAllowed(db, orgId, { agentId: agent?.id ?? null, personWaiting: true });
   if (!agent) return;
   const { monthlyBudgetNanoUsd: budget } = await withEffectiveBudget(db, agent);
   const { spentNanoUsd, reservedNanoUsd } = await agentBudgetState(db, orgId, agent.id);
@@ -1395,4 +1433,5 @@ export async function recordLiveVoiceUsage(
   if (input.personId) {
     await addPersonSpend(db, { orgId: input.orgId, personId: input.personId, amountNanoUsd: input.costNanoUsd, at });
   }
+  await recordUsageCapActivity(db, input.orgId, input.agentId, { now: at });
 }

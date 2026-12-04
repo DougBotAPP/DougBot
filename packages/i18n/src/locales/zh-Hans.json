@@ -7199,6 +7199,7 @@
         "model_unlisted": "OpenRouter 不再提供 {{model}}。请在智能体设置中选择其他模型。",
         "no_ai": "智能体当时没有可用的 AI。",
         "person_limit": "提出请求的人已达到本月的使用额度。",
+        "usage_cap": "已达到使用上限，正在等待重置。",
         "org_paused": "工作区的智能体已暂停。",
         "org_suspended": "工作区不可用。",
         "org_deleting": "工作区正在删除中。",
@@ -9796,7 +9797,8 @@
         "duplicate": "重复，已忽略",
         "bad_signature": "已拒绝：签名错误",
         "too_large": "已拒绝：超过 256 KB",
-        "rate_limited": "已拒绝：每分钟调用次数过多"
+        "rate_limited": "已拒绝：每分钟调用次数过多",
+        "usage_cap": "已拒绝：达到使用上限"
       }
     },
     "setup": {
@@ -10430,6 +10432,7 @@
       "interrupted": "因服务器重启而中断",
       "no_ai": "智能体当时没有可用的 AI",
       "person_limit": "未运行:创建者已达到本月的使用额度",
+      "usage_cap": "已跳过：达到使用上限",
       "org_paused": "未运行：工作区的智能体已暂停",
       "org_suspended": "未运行：工作区不可用",
       "org_deleting": "未运行：工作区正在被删除",
@@ -20257,6 +20260,7 @@
       "work_computer_resumed": "我回来了，正在继续之前未完成的工作。",
       "no_ai": "我暂时无法回答：我还没有连接 AI。",
       "person_limit": "提出请求的人已达到本月的使用额度。",
+      "usage_cap": "已达到使用上限。",
       "no_ai_signed_out": "我暂时无法回答：我的 AI 已退出登录。",
       "no_ai_not_signed_in": "我暂时无法回答：{{brain}} 还没有在我的电脑上登录。",
       "no_ai_computer_away": "我现在无法回答：我的套餐所在的电脑不可用。",
@@ -25682,5 +25686,42 @@
     "components": "已测量的部件",
     "relative": "参考 Mac 的 {{n}} 倍",
     "findings": "改变你日常的发现"
+  },
+  "usageCaps": {
+    "title": "使用上限",
+    "subtitle": "按美元或 Token 设置每日和每月上限，按 UTC 日或月重置",
+    "agentTitle": "智能体使用上限",
+    "agentSubtitle": "此智能体的可选每日和每月限额",
+    "stopsLabel": "达到上限时",
+    "stopsUnattended": "仅后台任务",
+    "stopsEverything": "全部停止",
+    "stopsUnattendedHelp": "停止定时任务、Webhook、集成与自主交接，绝不拦截聊天中的人类消息",
+    "stopsEverythingHelp": "达到任意上限后同时阻止新的对话回合与手动运行",
+    "dailyUsd": "每日消费上限 (USD)",
+    "monthlyUsd": "每月消费上限 (USD)",
+    "dailyTokens": "每日 Token 上限",
+    "monthlyTokens": "每月 Token 上限",
+    "placeholderNone": "无上限",
+    "utcHint": "统计所有模型的新增输入与输出 Token。留空或设为 0 可取消上限",
+    "todaySummary": "今日 (UTC): {{tokens}}",
+    "monthSummary": "本月 (UTC): {{tokens}}",
+    "scopeWorkspace": "工作区上限",
+    "scopeAgent": "智能体上限",
+    "periodDailyUsd": "每日美元",
+    "periodMonthlyUsd": "每月美元",
+    "periodDailyTokens": "每日 Token",
+    "periodMonthlyTokens": "每月 Token",
+    "resetsAt": "于 {{when}} 重置",
+    "nearLimit": "已达 80%",
+    "atLimit": "已达上限",
+    "workspaceBlockedNote": "当前已达到工作区上限，后台任务将暂停至 {{when}}",
+    "agentsConfigured": "已设上限的智能体",
+    "saved": "已保存使用上限。",
+    "invalid": "请输入 0 或有效的正数上限。",
+    "notice": {
+      "workspace": "已达到工作区使用上限",
+      "agent": "{{name}} 已达到使用上限",
+      "resets": "于 {{when}} 重置"
+    }
   }
 }
