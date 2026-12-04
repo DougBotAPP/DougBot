@@ -18,6 +18,7 @@ import { usePageUrl } from "@/components/artifacts/HtmlFrame";
 import { SaveAsApp, useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useOrg } from "@/components/org-context";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { CardSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
@@ -363,6 +364,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   const query = useArtifact(org.id, id, version);
   const keep = useKeepBlock(org.id, id);
   const toast = useToast();
+  const localAppsOn = useLocalAppsOn();
   const localAppsWords = useLocalAppsWords();
   const saveApp = useSaveAsAppAction(org.id, id);
   const a = query.data;
@@ -376,7 +378,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   }
   const agentId = a.createdBy.id;
   const subtitle = a.inDrive ? t("blocks.inDrive") : a.content.subtitle;
-  const canSaveApp = !a.content.spec && Boolean(a.content.html?.trim());
+  const canSaveApp = localAppsOn && !a.content.spec && Boolean(a.content.html?.trim());
   return (
     <section className="live-block" aria-label={a.title}>
       <CardSky color={colorOf(dir.anyAgent(agentId))} />

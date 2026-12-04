@@ -36,6 +36,8 @@ const click = async (el: Element) => {
   await settle(6);
 };
 
+const seedLocalAppsState = () => seedState({ authConfig: { localApps: true } });
+
 const pickMenu = async (scope: HTMLElement, triggerName: string | RegExp, itemName: string | RegExp) => {
   const trigger = within(scope).getByRole("button", { name: triggerName });
   trigger.focus();
@@ -61,9 +63,53 @@ describe("mini-apps words & brand", () => {
   });
 });
 
+describe("default-off feature flag", () => {
+  test("hides Save as app, Ferramentas tile, and renders disabled states without API calls when off", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const block = await api.artifacts.create(ORG_ID, {
+      title: "Bloco HTML",
+      channelId: ENG_ID,
+      content: { kind: "block", subtitle: "HTML ao vivo", html: "<button>Ok</button>" },
+    });
+    state.messages.push({
+      id: "m-live-off",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Aqui:",
+      mentionedAgentIds: [],
+      agentRunId: "r-live-off",
+      meta: { artifacts: [{ id: block.id, version: 1 }] },
+      createdAt: new Date().toISOString(),
+    });
+
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
+    expect(screen().queryByRole("button", { name: "Salvar como app" })).toBeNull();
+    cleanup();
+
+    await renderApp(`/org/${ORG_ID}/tools`, { api });
+    await settle(10);
+    expect(screen().queryByText("Mini-apps")).toBeNull();
+    cleanup();
+
+    await renderApp(`/org/${ORG_ID}/apps`, { api });
+    await settle(10);
+    expect(screen().getByText("Mini-apps desativados")).toBeTruthy();
+    expect(state.calls.some((c) => c.method.startsWith("localApps."))).toBe(false);
+    cleanup();
+
+    await renderApp(`/local-app/${ORG_ID}/la_starter_ledger__`, { api });
+    await settle(10);
+    expect(screen().getByText("Mini-apps desativados")).toBeTruthy();
+    expect(state.calls.some((c) => c.method.startsWith("localApps."))).toBe(false);
+  });
+});
+
 describe("SaveAsApp on HTML pages and HTML Live Blocks", () => {
   test("saves an HTML Live Block as a Mini-App and navigates to its page", async () => {
-    const state = seedState();
+    const state = seedLocalAppsState();
     const api = createFakeApi(state);
     const block = await api.artifacts.create(ORG_ID, {
       title: "Simulador de Margem",
@@ -95,7 +141,7 @@ describe("SaveAsApp on HTML pages and HTML Live Blocks", () => {
   });
 
   test("saves an HTML artifact from its viewer modal and closes the modal", async () => {
-    const state = seedState();
+    const state = seedLocalAppsState();
     const api = createFakeApi(state);
     const list = await api.artifacts.list(ORG_ID);
     const htmlArt = list.find((a) => a.kind === "html")!;
@@ -128,7 +174,7 @@ describe("SaveAsApp on HTML pages and HTML Live Blocks", () => {
 
 describe("LocalAppsPage catalog", () => {
   test("lists starters + saved apps, filters, searches, renames inline, opens window, and supports Undo on remove", async () => {
-    const state = seedState();
+    const state = seedLocalAppsState();
     const api = createFakeApi(state);
     const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
     const { app: saved } = await api.localApps.save(ORG_ID, { artifactId: htmlArt.id, name: "Radar Semanal" });
@@ -198,7 +244,7 @@ describe("LocalAppsPage catalog", () => {
 
 describe("LocalAppView runtime & Electron desktop bridge", () => {
   test("mounts sandboxed iframe, switches/pins versions, bridges postMessage RPC, and toggles Add to Desktop", async () => {
-    const state = seedState();
+    const state = seedLocalAppsState();
     const api = createFakeApi(state);
     const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
     const { app } = await api.localApps.save(ORG_ID, { artifactId: htmlArt.id, name: "CRM Mini" });

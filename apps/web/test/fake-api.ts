@@ -1946,6 +1946,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         socialProviders: { google: false, github: true },
         signupOpen: true,
         firstRun: false,
+        localApps: false,
         ...state.authConfig,
       }),
       signInOptions: async (input, humanCheck) => {

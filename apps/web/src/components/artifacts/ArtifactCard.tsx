@@ -18,6 +18,7 @@ import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
@@ -54,6 +55,7 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   const query = useArtifact(org.id, ref.deleted ? null : ref.id, ref.version);
   const a = query.data;
   const navigate = useNavigate();
+  const localAppsOn = useLocalAppsOn();
   const localAppsWords = useLocalAppsWords();
   const saveApp = useSaveAsAppAction(org.id, ref.id);
   // A live file is the file as it is now (ADR 0196 §7), whichever version the message named: its head's preview.
@@ -92,7 +94,7 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   const actions = (): MenuEntry[] => [
     { kind: "item", id: "open", label: t("contextMenu.open"), icon: "eye", run: open },
     { kind: "item", id: "download", label: t("contextMenu.download"), icon: "download", run: save },
-    ...(a.kind === "html"
+    ...(localAppsOn && a.kind === "html"
       ? ([
           {
             kind: "item",

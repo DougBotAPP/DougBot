@@ -45,6 +45,10 @@ All four tables are registered in `RESET_ERASES` (`packages/engine/src/workspace
 - In `apps/desktop`, the main window invokes `localAppOpenWindow`, `localAppInstall`, `localAppUninstall`, `localAppAddToDesktop`, `localAppRemoveFromDesktop`, `localAppListInstalled`, and `localAppCleanup` through the existing `this_mac` bridge without changing `main-window.cjs` globals beyond adding `localApps: true` on `window.__agentesDesktop`.
 - Standalone Electron `BrowserWindow` instances share the authenticated session, restrict navigation to their own `/local-app/<orgId>/<appId>` URL, and use a dedicated frozen sandboxed preload (`local-app-window.cjs`). Deep links use `dougbot://app/<orgId>/<appId>?window=1`, and OS launchers / Desktop shortcuts track an ownership marker (`X-DougBot-LocalApp`) so cleanup never touches user files.
 
+### 5. Default-off feature flag (`LOCAL_APPS`)
+
+- Mini-Apps are disabled by default behind `LOCAL_APPS` (`false` in `packages/config/src/schema.ts`). When off, `GET /api/app/auth-config` reports `localApps: false`, all `/api/app/organizations/{orgId}/local-apps*` routes return `404`, and the web UI hides "Save as app", the Mini-apps catalog navigation entries, and workspace tool toggles while rendering a disabled empty state on direct `/org/$orgId/apps*` or `/local-app/*` visits.
+
 ## Consequences
 
 - Agents and users gain installable, versioned, sandboxed workspace Mini-Apps that persist independently of chat threads.

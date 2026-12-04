@@ -5,7 +5,7 @@ import { Card, CardHeader, Icon, Switch } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useMarketplaceWords } from "./marketplace/words";
 import { useOrg } from "./org-context";
-import { SIDEBAR_TOOLS, useMediaOn, usePortalOn } from "./SidebarSetup";
+import { SIDEBAR_TOOLS, useLocalAppsOn, useMediaOn, usePortalOn } from "./SidebarSetup";
 import { useReviewWords } from "./video-review/words";
 import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
@@ -39,6 +39,7 @@ export function WorkspaceToolsCard() {
   const editable = can(org, "configure");
   const portal = usePortalOn();
   const media = useMediaOn();
+  const localApps = useLocalAppsOn();
   const whatsapp = useWhatsApp(org.id).data?.on === true;
   const review = useReviewWords();
   const marketplace = useMarketplaceWords();
@@ -49,7 +50,11 @@ export function WorkspaceToolsCard() {
     [];
   const tools = WORKSPACE_TOOLS.filter(
     (id) =>
-      id !== "threads" && (id !== "portal" || portal) && (id !== "media" || media) && (id !== "whatsapp" || whatsapp),
+      id !== "threads" &&
+      (id !== "portal" || portal) &&
+      (id !== "media" || media) &&
+      (id !== "localApps" || localApps) &&
+      (id !== "whatsapp" || whatsapp),
   ) as WorkspaceTool[];
   const label = (id: WorkspaceTool) =>
     id === "whatsapp"

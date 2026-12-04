@@ -6,12 +6,53 @@ import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type Test
 let t: TestServer;
 afterEach(() => t?.close());
 
+test("disabled by default: auth-config reports localApps=false and local-apps routes return 404", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+
+  const owner = browser(t);
+  await signUp(owner, "owner-off@example.com");
+  const { orgId } = await seedOrg(owner);
+
+  const authConfig = (await (await owner("/api/app/auth-config")).json()) as { localApps: boolean };
+  expect(authConfig.localApps).toBe(false);
+
+  const base = `/api/app/organizations/${orgId}/local-apps`;
+  const appId = "la_starter_ledger__";
+
+  for (const [method, path, payload] of [
+    ["GET", base, undefined],
+    ["POST", base, { artifactId: crypto.randomUUID() }],
+    ["GET", `${base}/${appId}`, undefined],
+    ["PATCH", `${base}/${appId}`, { name: "Renamed" }],
+    ["DELETE", `${base}/${appId}`, undefined],
+    ["POST", `${base}/${appId}/restore`, {}],
+    ["GET", `${base}/${appId}/document`, undefined],
+  ] as const) {
+    const res = await owner(path, method === "GET" || method === "DELETE" ? { method } : { method, json: payload });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: { code: "local_apps.off", message: "Mini-apps are disabled on this server" },
+    });
+  }
+
+  const rpcRes = await owner(`${base}/${appId}/rpc`, {
+    json: { method: "dougbot/state/keys", params: {} },
+  });
+  expect(rpcRes.status).toBe(404);
+  expect(await rpcRes.json()).toEqual({
+    ok: false,
+    error: { code: "not_found", message: "Mini-apps are disabled on this server" },
+  });
+});
+
 test("HTTP CRUD, auth/CSRF, Cache-Control on /document, starter restore, and RPC state & connectors", async () => {
   const fakeMcp = fakeGithubMcp();
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, mcpConnect: fakeMcp.connect });
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", LOCAL_APPS: "true" }, mcpConnect: fakeMcp.connect });
 
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
+  const authConfig = (await (await owner("/api/app/auth-config")).json()) as { localApps: boolean };
+  expect(authConfig.localApps).toBe(true);
   const meJson = (await (await owner("/api/app/me")).json()) as { user: { id: string } };
   const ownerId = meJson.user.id;
   const { orgId, channelId, agentId } = await seedOrg(owner);

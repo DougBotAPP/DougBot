@@ -1,4 +1,6 @@
-import { PageHeader } from "@dougbot/ui";
+import { useAuthConfig } from "@dougbot/client";
+import { EmptyState, PageHeader } from "@dougbot/ui";
+import { LoadingCards } from "@/components/Loading";
 import { LocalAppsSection } from "@/components/local-apps/LocalAppsSection";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useOrg } from "@/components/org-context";
@@ -9,11 +11,20 @@ import { useOrg } from "@/components/org-context";
  */
 export function LocalAppsPage() {
   const { org } = useOrg();
+  const auth = useAuthConfig();
   const w = useLocalAppsWords();
   return (
     <div className="page page--list">
       <PageHeader title={w.title} meta={w.subtitle} />
-      <LocalAppsSection orgId={org.id} />
+      {auth.isLoading ? (
+        <LoadingCards count={2} />
+      ) : auth.data?.localApps === true ? (
+        <LocalAppsSection orgId={org.id} />
+      ) : (
+        <EmptyState size="page" icon="layers" title={w.frame.disabledTitle}>
+          {w.frame.disabledText}
+        </EmptyState>
+      )}
     </div>
   );
 }

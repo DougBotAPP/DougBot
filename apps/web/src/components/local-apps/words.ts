@@ -77,6 +77,8 @@ const en = {
     notFoundTitle: "Mini-app not found",
     notFoundText: "It may have been removed from this workspace.",
     backToApps: "See mini-apps",
+    disabledTitle: "Mini-apps are turned off",
+    disabledText: "This server does not have installable mini-apps enabled.",
   },
   meta: {
     sample: "Workspace sample",
@@ -155,6 +157,8 @@ const pt: typeof en = {
     notFoundTitle: "Mini-app não encontrado",
     notFoundText: "Ele pode ter sido removido deste workspace.",
     backToApps: "Ver mini-apps",
+    disabledTitle: "Mini-apps desativados",
+    disabledText: "Este servidor não está com os mini-apps instaláveis ativados.",
   },
   meta: {
     sample: "Exemplo do workspace",

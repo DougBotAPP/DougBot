@@ -2,6 +2,7 @@ import type { LocalApp } from "@dougbot/client";
 import { useSaveLocalApp } from "@dougbot/client";
 import { Button } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { useToast } from "@/lib/toast";
 import { useLocalAppError, useLocalAppsWords } from "./words";
 
@@ -46,8 +47,10 @@ export function SaveAsApp({
   compact?: boolean;
   onSaved?: (app: LocalApp) => void;
 }) {
+  const localAppsOn = useLocalAppsOn();
   const w = useLocalAppsWords();
   const { run, isPending } = useSaveAsAppAction(orgId, artifactId, onSaved);
+  if (!localAppsOn) return null;
   return (
     <Button
       type="button"

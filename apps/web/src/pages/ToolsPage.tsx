@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
-import { SIDEBAR_TOOLS, useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
+import { SIDEBAR_TOOLS, useHiddenTools, useLocalAppsOn, useMediaOn } from "@/components/SidebarSetup";
 import { openPalette } from "@/components/shell-events";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
@@ -77,9 +77,13 @@ const LIVE_MS = 30_000;
 /** Computes the primary and secondary tool grids from `@dougbot/client`'s `toolTilesHere` plus workspace access tools. */
 export function toolsPageTiles(
   hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean; member: boolean },
+  have: { media: boolean; whatsapp: boolean; member: boolean; localApps?: boolean },
 ): { first: ToolsGridId[]; more: ToolTile[] } {
-  const tiles = toolTilesHere(hidden, { media: have.media, whatsapp: have.whatsapp });
+  const tiles = toolTilesHere(hidden, {
+    media: have.media,
+    whatsapp: have.whatsapp,
+    localApps: have.localApps,
+  });
   const baseFirst: ToolsGridId[] = tiles.filter((id) => !MORE.has(id));
   const extra: ToolsGridId[] = have.member ? ["vault", "computer"] : [];
   const first: ToolsGridId[] = [...baseFirst, ...extra];
@@ -108,9 +112,15 @@ export function ToolsPage() {
   const marketplace = useMarketplaceWords();
   const hidden = useHiddenTools();
   const media = useMediaOn();
+  const localAppsOn = useLocalAppsOn();
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = !!whatsapp?.on && (whatsapp.manage || whatsapp.accounts.length > 0);
-  const { first, more } = toolsPageTiles(hidden, { media, whatsapp: whatsappOn, member: can(org, "read") });
+  const { first, more } = toolsPageTiles(hidden, {
+    media,
+    whatsapp: whatsappOn,
+    member: can(org, "read"),
+    localApps: localAppsOn,
+  });
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
   const proposals = overview?.proposalsWaitingForMe ?? 0;

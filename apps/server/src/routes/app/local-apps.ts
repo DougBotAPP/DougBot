@@ -14,12 +14,16 @@ import {
   withComposio,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import { apiError } from "../../http/errors";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 /**
  * Installable Mini-Apps routes (docs/adr/doug-0133-mini-apps.md, adapted from OpenMausBot Apache-2.0).
  */
 const tags = ["LocalApps"];
+const localAppsOff = <C extends Context>(c: C) =>
+  apiError(c, 404, "local_apps.off", "Mini-apps are disabled on this server");
 
 const AppParams = OrgParams.extend({
   appId: z
@@ -118,6 +122,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId } = c.req.valid("param");
       const apps = await listLocalApps(localAppsDeps(), c.get("user").id, orgId);
       return c.json({ apps }, 200);
@@ -147,6 +152,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
       const result = await saveLocalApp(localAppsDeps(), c.get("user").id, orgId, input);
@@ -169,6 +175,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const item = await getLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
       return c.json({ app: item }, 200);
@@ -197,6 +204,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const item = await updateLocalApp(localAppsDeps(), c.get("user").id, orgId, appId, c.req.valid("json"));
       return c.json({ app: item }, 200);
@@ -217,6 +225,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const out = await removeLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
       return c.json(out, 200);
@@ -237,6 +246,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const restored = await restoreStarterLocalApp(localAppsDeps(), c.get("user").id, orgId, appId);
       return c.json({ app: restored }, 200);
@@ -260,6 +270,7 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) return localAppsOff(c);
       const { orgId, appId } = c.req.valid("param");
       const { rev } = c.req.valid("query");
       const document = await getLocalAppDocument(localAppsDeps(), c.get("user").id, orgId, appId, rev);
@@ -296,6 +307,12 @@ export function localAppRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      if (!deps.config.LOCAL_APPS) {
+        return c.json(
+          { ok: false as const, error: { code: "not_found", message: "Mini-apps are disabled on this server" } },
+          404,
+        );
+      }
       const { orgId, appId } = c.req.valid("param");
       const req = c.req.valid("json");
       const composio = composioConnectorsOf(deps.adapters.mail);

@@ -32,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { openLivePage } from "@/components/live/open";
 import { SaveAsApp } from "@/components/local-apps/SaveAsApp";
 import { useOrg } from "@/components/org-context";
+import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
@@ -63,6 +64,7 @@ export function ArtifactViewer({
   const { org } = useOrg();
   const toast = useToast();
   const authorName = useAuthorName();
+  const localAppsOn = useLocalAppsOn();
   const channels = useChannels(org.id);
   const query = useArtifact(org.id, id, version);
   const [editing, setEditing] = useState(false);
@@ -97,7 +99,9 @@ export function ArtifactViewer({
   // A table is saved whole as a new version; a document is a live file edited on its own page (ADR 0200).
   const canEditNow = Boolean(a?.canEdit && !old && !editing && a?.kind === "table");
   const canSaveApp = Boolean(
-    a && (a.kind === "html" || (a.content.kind === "block" && !a.content.spec && Boolean(a.content.html?.trim()))),
+    localAppsOn &&
+      a &&
+      (a.kind === "html" || (a.content.kind === "block" && !a.content.spec && Boolean(a.content.html?.trim()))),
   );
   // A snapshot (a screenshot, a photo) has no versions: no history beside it, no "Enviar nova versão" (ADR 0019).
   const versioned = a?.versioned !== false;

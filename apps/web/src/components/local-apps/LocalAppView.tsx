@@ -1,4 +1,4 @@
-import { useLocalApp, useLocalAppDocument, useRemoveLocalApp, useUpdateLocalApp } from "@dougbot/client";
+import { useAuthConfig, useLocalApp, useLocalAppDocument, useRemoveLocalApp, useUpdateLocalApp } from "@dougbot/client";
 import {
   Alert,
   Button,
@@ -35,6 +35,37 @@ export function LocalAppView({
   appId: string;
   standalone?: boolean;
 }) {
+  const auth = useAuthConfig();
+  const w = useLocalAppsWords();
+  const rootClass = standalone ? "la-view la-view--window" : "la-view";
+
+  if (auth.isLoading) {
+    return (
+      <div className={rootClass}>
+        <div className="la-frame__state" aria-busy="true">
+          <Spinner />
+          <span>{w.frame.loading}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (auth.data?.localApps !== true) {
+    return (
+      <div className={rootClass}>
+        <div className="la-frame__state">
+          <EmptyState size="page" icon="layers" title={w.frame.disabledTitle}>
+            {w.frame.disabledText}
+          </EmptyState>
+        </div>
+      </div>
+    );
+  }
+
+  return <LocalAppRuntime orgId={orgId} appId={appId} standalone={standalone} />;
+}
+
+function LocalAppRuntime({ orgId, appId, standalone = false }: { orgId: string; appId: string; standalone?: boolean }) {
   const navigate = useNavigate();
   const toast = useToast();
   const w = useLocalAppsWords();
