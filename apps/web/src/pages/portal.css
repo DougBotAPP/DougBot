@@ -1711,7 +1711,8 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 44px;
+  /* "Show again" stays 8 from the row's edges and its divider. */
+  padding: var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 .portal-hidden__name {

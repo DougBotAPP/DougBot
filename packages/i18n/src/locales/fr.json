@@ -24660,8 +24660,9 @@
       }
     },
     "empty": {
-      "clients": "Pas encore de clients sur le portail",
-      "clientsText": "Un client s'affiche ici dès que le portail en a un.",
+      "clients": "Pas encore de client ni de projet",
+      "clientsText": "Créez le premier avec Nouveau.",
+      "clientsViewer": "Le premier est créé par une personne qui peut confier du travail aux agents.",
       "column": "Rien ici",
       "posted": "Rien de publié pour l'instant",
       "noDate": "Sans date"

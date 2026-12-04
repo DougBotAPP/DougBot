@@ -24697,6 +24697,8 @@ export const en = {
     empty: {
       clients: "No client or project yet",
       clientsText: "Make the first one in New.",
+      /** The same empty page for who may not make one. */
+      clientsViewer: "Someone who may give agents work makes the first one.",
       column: "Nothing here",
       posted: "Nothing posted yet",
       noDate: "No date",

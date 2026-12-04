@@ -25281,8 +25281,9 @@
       }
     },
     "empty": {
-      "clients": "W portalu nie ma jeszcze klientów",
-      "clientsText": "Klient pojawi się tutaj, gdy tylko portal będzie go miał.",
+      "clients": "Nie ma jeszcze klienta ani projektu",
+      "clientsText": "Utwórz pierwszy w menu Nowy.",
+      "clientsViewer": "Pierwszy tworzy osoba, która może zlecać pracę agentom.",
       "column": "Nic tu nie ma",
       "posted": "Nic jeszcze nie opublikowano",
       "noDate": "Brak daty"

@@ -24562,6 +24562,7 @@ export const ptBR = {
     empty: {
       clients: "Nenhum cliente ou projeto ainda",
       clientsText: "Crie o primeiro em Novo.",
+      clientsViewer: "O primeiro é criado por quem pode dar trabalho aos agentes.",
       column: "Nada aqui",
       posted: "Nada postado ainda",
       noDate: "Sem data",

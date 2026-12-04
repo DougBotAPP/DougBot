@@ -23828,8 +23828,9 @@
       }
     },
     "empty": {
-      "clients": "Portalda henüz müşteri yok",
-      "clientsText": "Portalda bir müşteri olduğunda burada görünür.",
+      "clients": "Henüz müşteri veya proje yok",
+      "clientsText": "İlkini Yeni'den oluşturun.",
+      "clientsViewer": "İlkini, ajanlara iş verebilen biri oluşturur.",
       "column": "Burada bir şey yok",
       "posted": "Henüz paylaşılan yok",
       "noDate": "Tarih yok"

@@ -24668,8 +24668,9 @@
       }
     },
     "empty": {
-      "clients": "Ancora nessun cliente nel portale",
-      "clientsText": "Un cliente compare qui non appena il portale ne ha uno.",
+      "clients": "Ancora nessun cliente o progetto",
+      "clientsText": "Crea il primo da Nuovo.",
+      "clientsViewer": "Il primo lo crea chi può dare lavoro agli agenti.",
       "column": "Niente qui",
       "posted": "Ancora niente di pubblicato",
       "noDate": "Senza data"

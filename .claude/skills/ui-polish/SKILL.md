@@ -91,6 +91,13 @@ The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-s
 50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
 51. What waits on the person is a round glass button at the top of every tab root, beside their face, with its count on its corner (the bell, `NoticesButton`), opening its page pushed with a way back. Never a fifth place in the tab bar, which keeps four so iOS 26's round search fits beside it, and never a tab hidden from the bar (it opens alone, with no way out). Where there is no round search, a large page's search is a field under its title, never one more round button at the top: four cut the workspace's name at 375. `apps/mobile/test/features/home-light.test.ts` holds it.
 
+Empty places
+52. An empty place keeps the button that fills it, in simple mode and with every option alike, on the web and the phone:
+    for who may, the button on the empty page (and the head's, where the full page has one), never only a line pointing
+    elsewhere ("on the web"). For who may not, a line saying who can. A simple page that stands in for a full one
+    (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
+    `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
+
 ## Routine for every UI change
 
 1. A big batch (many screens or reports): show proposals first, with the before, the after and the reporter's exact words per item. Build after the go-ahead.

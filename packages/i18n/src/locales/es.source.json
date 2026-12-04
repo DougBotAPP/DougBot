@@ -57898,10 +57898,13 @@
     "value": "Published"
   },
   "portal.empty.clients": {
-    "value": "No clients at the portal yet"
+    "value": "No client or project yet"
   },
   "portal.empty.clientsText": {
-    "value": "A client shows here once the portal has one."
+    "value": "Make the first one in New."
+  },
+  "portal.empty.clientsViewer": {
+    "value": "Someone who may give agents work makes the first one."
   },
   "portal.empty.column": {
     "value": "Nothing here"

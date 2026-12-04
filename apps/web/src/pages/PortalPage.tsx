@@ -1,4 +1,4 @@
-import type { Channel, PortalCard, PortalMadeAs } from "@dougbot/client";
+import type { Channel, PortalCard } from "@dougbot/client";
 import {
   isPortalOff,
   useChannels,
@@ -35,7 +35,7 @@ import {
   usePortalClientLogos,
 } from "@/components/portal/client-color";
 import { HiddenClients } from "@/components/portal/client-edit";
-import { NewBoardDialog } from "@/components/portal/NewBoardDialog";
+import { NewBoardButton } from "@/components/portal/NewBoardDialog";
 import { NewListDialog } from "@/components/portal/NewListDialog";
 import { PlanLegend } from "@/components/portal/PlanLegend";
 import { PortalBoard } from "@/components/portal/PortalBoard";
@@ -71,10 +71,29 @@ export function PortalPage() {
 }
 
 /**
+ * No client or project yet, the same page in simple mode and with every option: what to do and the button that does it,
+ * or for who can't, who can.
+ */
+export function NoClients({ changes }: { changes: boolean }) {
+  const { t } = useTranslation();
+  const look = useRightHandLook();
+  return (
+    <EmptyState
+      size="page"
+      agent={look}
+      title={t("portal.empty.clients")}
+      actions={changes && <NewBoardButton variant="primary" />}
+    >
+      {t(changes ? "portal.empty.clientsText" : "portal.empty.clientsViewer")}
+    </EmptyState>
+  );
+}
+
+/**
  * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
  * the place stays, and says what it will be. No data, no buttons, nothing that waits.
  */
-function PortalSoon() {
+export function PortalSoon() {
   const { t } = useTranslation();
   return (
     <div className="page portal-soon">
@@ -97,9 +116,7 @@ function PortalHere() {
   const changes = can(org, "assign_work");
   const overview = usePortalOverview(org.id);
   const board = usePortalBoard(org.id, client);
-  const look = useRightHandLook();
   const [newList, setNewList] = useState(false);
-  const [newBoard, setNewBoard] = useState<PortalMadeAs | null>(null);
   const [legend, setLegend] = useState(false);
   const plan = usePortalPlan(org.id, legend ? client : null);
   // The client's group, as its sidebar row draws it (the mock's Cronograma header): who spoke last, the Doug over its
@@ -135,24 +152,7 @@ function PortalHere() {
   const lists = tab === "plan" || tab === "materials";
   const actions = changes && !off && (client ? board.data && lists : overview.data) && (
     <>
-      {!client && (
-        <Menu
-          align="end"
-          label={t("portal.newBoard.label")}
-          trigger={
-            <Button icon="plus" className="portal-new-btn" aria-label={t("portal.newBoard.label")}>
-              <span className="portal-act__words">{t("portal.newBoard.button")}</span>
-            </Button>
-          }
-        >
-          <MenuItem icon="person" onSelect={() => setNewBoard("client")}>
-            {t("portal.newBoard.client")}
-          </MenuItem>
-          <MenuItem icon="layers" onSelect={() => setNewBoard("project")}>
-            {t("portal.newBoard.project")}
-          </MenuItem>
-        </Menu>
-      )}
+      {!client && <NewBoardButton compact />}
       {!client && clients.length > 0 && (
         <Button
           variant="primary"
@@ -366,9 +366,7 @@ function PortalHere() {
             overview.data &&
             (clients.length === 0 ? (
               <>
-                <EmptyState size="page" agent={look} title={t("portal.empty.clients")}>
-                  {t("portal.empty.clientsText")}
-                </EmptyState>
+                <NoClients changes={changes} />
                 {changes && <HiddenClients hidden={overview.data.hidden ?? []} />}
               </>
             ) : (
@@ -402,16 +400,6 @@ function PortalHere() {
         </>
       )}
 
-      {newBoard && (
-        <NewBoardDialog
-          as={newBoard}
-          onClose={() => setNewBoard(null)}
-          onMade={(made) => {
-            setNewBoard(null);
-            go({ client: made, tab: "plan" });
-          }}
-        />
-      )}
       {/* "New list": made first in the schedule, which then shows it; cards are made in the list itself. */}
       {client && (
         <NewListDialog
