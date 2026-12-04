@@ -28,3 +28,17 @@ Nothing told whether those decisions held in production. `routing_decisions` kep
 
 - **Keeping the state and questions too**, to replay judgments against a new model. Message text would then live in a second place with its own retention and access; the evals keep curated cases for replay instead.
 - **Labeling with a model** ("was this the right agent?"). It would be the judge grading itself; what people did next is outside evidence.
+
+## Addendum 2026-12-04: truths and tuned bars
+
+Code: `packages/engine/src/jev-tuning.ts` (`noteJudgmentEvidence`, `labelJudgmentTruths`, `suggestBar`, `nextBar`, `tuneThresholds`, `refreshTunedBars`, `tunedBar`, `tuningTable`), `jev_judgments.subject_id`/`truth`/`truth_at`/`evidence` and the table `jev_thresholds` in `EXTRA_COLUMNS`, read by `chooseToolGroups` (`tool-loading.ts`) and the mention wake in `jobs.ts`, the evidence written from `run-tools.ts`.
+
+1. **A judgment says what each question is about.** `JudgeRequest.subject` (the message decided on) and `keys` (per question: an agent id, a tool group's key) are kept with it and never sent to the judge.
+2. **The truth of each yes/no question is written once it can't change** (`truth`, per question id):
+   - `tool_groups` ("will it need this group?"): after the run ended, whether it called a tool of that group (`evidence`, noted from `run-tools.ts` on every call, loaded or through `use_tool`).
+   - `mention_needs_nothing` ("does this mention leave the agent nothing to do?"): after `OUTCOME_WINDOW_MS`, a woken agent that ended without a message had nothing to do; one that wasn't woken had nothing to do unless someone @mentioned it again in that place within the window.
+3. **Bars are tuned from the truths, slowly.** Each kind in `TUNABLE` has the code's bar and two costs (reading the condition true when it wasn't, and false when it was) that give that bar back for a judge whose probabilities are right. Once a week the labeled pairs of the last 30 days give the bar with the least cost (0.05 grid, ties toward the code's), with at least 100 labels and 10 of each truth; the bar moves toward it by 0.05 at most and never beyond 0.15 of the code's. A change of the code's bar starts over from it.
+4. **Callers read `tunedBar(kind, codeBar)`**, synchronous, from what each replica read on the workers' tick. The safety judgments (`permission_change`, `mission_command_risk`, `connector_tool_level`) are not in `TUNABLE` and never will be: a person changes those in code.
+5. **`bun run report:jev`** also prints each tuned kind: its bar, the code's, the suggestion, the labels and how often each bar reads wrong.
+
+The truths are observational: a group loaded up front gets used more readily than one the agent has to search for, and a woken agent may answer when it needn't. The band and the step keep such bias from moving a bar far; the report shows the error at both bars so a person can tell.
