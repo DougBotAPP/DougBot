@@ -14,6 +14,7 @@ import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { clearBarTop, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { BarLeft } from "./BarLeft";
 import { IconButton } from "./IconButton";
 import { sheetColors } from "./palette";
 import { useTheme } from "./theme";
@@ -236,7 +237,11 @@ function plateBack(label: string): NativeStackNavigationOptions {
   return {
     headerBackVisible: false,
     headerLeft: ({ canGoBack }) =>
-      canGoBack ? <IconButton icon="back" label={label} plate onPress={() => goBack()} /> : null,
+      canGoBack ? (
+        <BarLeft>
+          <IconButton icon="back" label={label} plate onPress={() => goBack()} />
+        </BarLeft>
+      ) : null,
   };
 }
 
