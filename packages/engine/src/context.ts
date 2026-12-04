@@ -52,6 +52,7 @@ import { instinctBlock, instinctModeOf } from "./instinct";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileConversationBrief, liveRefLine } from "./live/conversation";
+import { activeMeetingContextLine } from "./meetings";
 import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
@@ -1172,6 +1173,7 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  const activeMeetingLine = await activeMeetingContextLine(db, run.orgId, channel.id).catch(() => null);
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1265,6 +1267,7 @@ export async function buildRunContext(
             .join("\n\n"),
     },
     ...(capabilities ? [{ text: capabilities }] : []),
+    ...(activeMeetingLine ? [{ conversation: true, text: `# Live meeting\n${activeMeetingLine}` }] : []),
     // Follows the requester (whose part of the team it names).
     ...(team ? [{ conversation: true, text: team }] : []),
     ...(options.skills && options.skills.length > 0
