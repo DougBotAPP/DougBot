@@ -20017,7 +20017,10 @@
       "up": "{{label}} yukarı taşı",
       "down": "{{label}} aşağı taşı",
       "remove": "{{label}} kaldır",
-      "saved": "Yedek hesapların sırası kaydedildi."
+      "saved": "Yedek hesapların sırası kaydedildi.",
+      "level": "{{label}} yedekken çaba düzeyi",
+      "levelAbout": "Her hesabın çabası yalnızca başka bir hesabın yerini aldığında geçerlidir. Otomatikte aynı yapay zekâ ajanın çabasını korur, başka bir yapay zekâ kendi varsayılanını kullanır.",
+      "xhigh": "çok yüksek"
     },
     "logins_one": "{{count}} oturum",
     "logins_other": "{{count}} oturum",

@@ -682,6 +682,30 @@ export const ANTIGRAVITY_MODELS: readonly { id: string; label: string }[] = [
   { id: "gemini-3.8-flash-low", label: "Gemini 3.8 Flash (Low)" },
 ];
 
+/** How hard a computer brain can be asked to think, as the runner's protocol names it. */
+export type StandInEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
+/**
+ * The levels a backup account takes while it stands in (ADR doug-0003, addendum 2026-12-03), by its CLI: Codex and Grok
+ * run `xhigh` and `max` as `high`, Gemini's are the levels of its model's names, and Cursor and OpenCode take none.
+ */
+export function standInEfforts(kind: string): readonly StandInEffort[] {
+  if (kind === "claude_code") return ["low", "medium", "high", "xhigh", "max"];
+  if (kind === "antigravity") return ["low", "medium", "high", "xhigh"];
+  return kind === "codex" || kind === "grok" ? ["low", "medium", "high"] : [];
+}
+
+/**
+ * A Gemini model at `effort`: its CLI takes the level in the model's name (`gemini-4-hydrogen-high`), so the name of
+ * the same model at that level, at high where it has no extra high; a model with no level in its name is left as it is.
+ */
+export function geminiAtEffort(model: string, effort: StandInEffort): string {
+  const base = /^(.+)-(?:low|medium|high|xhigh)$/.exec(model)?.[1];
+  if (!base) return model;
+  const at = (level: StandInEffort) => ANTIGRAVITY_MODELS.find((m) => m.id === `${base}-${level}`)?.id;
+  return at(effort) ?? (effort === "xhigh" || effort === "max" ? (at("xhigh") ?? at("high")) : undefined) ?? model;
+}
+
 /**
  * An Antigravity CLI account's `provider` when it signs in to Gemini Enterprise (`oauth-business`, ADR 0143); none:
  * a personal Google account (Google AI Pro or Ultra).

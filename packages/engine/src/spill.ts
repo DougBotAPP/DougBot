@@ -10,6 +10,7 @@ import {
   NO_AI_CODES,
   planIsOwners,
   providerFailureHeld,
+  standInEffortOf,
   storedPlanUsage,
 } from "./brains/select";
 import type { BrainAccount, BrainSession } from "./brains/types";
@@ -184,6 +185,9 @@ export async function nextAccountPlan(
         createdBy: machineAccounts.createdBy,
         ownerName: schema.users.name,
         usage: machineAccounts.usage,
+        kind: machineAccounts.kind,
+        useOrder: machineAccounts.useOrder,
+        standInEffort: machineAccounts.standInEffort,
       })
       .from(machineAccounts)
       .innerJoin(schema.organizationMembers, ownerIsMember)
@@ -206,7 +210,13 @@ export async function nextAccountPlan(
   const chain: SeatRow[] = [];
   let earliest: number | null = null;
   for (const r of rows) {
-    const account: BrainAccount = { id: r.id, label: r.label, status: "active" };
+    // Back on the agent's own account: its own level.
+    const account: BrainAccount = {
+      id: r.id,
+      label: r.label,
+      status: "active",
+      ...(r.id === options.own ? {} : standInEffortOf(r)),
+    };
     const usage = (r.usage as PlanUsage | null) ?? null;
     const model = isAutoModel(plan.model) ? autoPlanModel(undefined, plan.model, usage) : plan.model;
     const why = computerBrainUnavailable(plan.kind, machineId, status, now, account, true, usage, model);
@@ -254,7 +264,14 @@ export async function movedAccountPlan(
   const machineId = plan.session?.machineId;
   if (!machineId || plan.kind === "model") return null;
   const [row] = await deps.db
-    .select({ id: machineAccounts.id, label: machineAccounts.label, status: machineAccounts.status })
+    .select({
+      id: machineAccounts.id,
+      label: machineAccounts.label,
+      status: machineAccounts.status,
+      kind: machineAccounts.kind,
+      useOrder: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
+    })
     .from(machineAccounts)
     .innerJoin(schema.organizationMembers, ownerIsMember)
     .where(and(eq(machineAccounts.id, accountId), chainWhere(agent, plan.kind, machineId, forPerson, [])));
@@ -263,6 +280,7 @@ export async function movedAccountPlan(
     id: row.id,
     label: row.label,
     status: row.status === "active" ? "active" : "signed_out",
+    ...standInEffortOf(row),
   };
   const [status, usage] = await Promise.all([
     deps.machines ? deps.machines.status(machineId).catch(() => null) : null,

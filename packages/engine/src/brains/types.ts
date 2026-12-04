@@ -114,6 +114,8 @@ export interface BrainAccount {
   provider?: string;
   /** It thinks while the agent's own account, this one, is at its plan's limit (`standInAccount`). */
   standsInFor?: { id: string; label: string };
+  /** The level its owner chose for while it stands in (`standInEffortOf`), in place of the turn's; absent: automatic. */
+  standInEffort?: BrainEffort;
 }
 
 /** A tool as the engine offers it to a brain (same data the Tool Gateway lists for the run). */

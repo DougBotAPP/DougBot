@@ -48998,6 +48998,15 @@
   "usageViews.standIn.saved": {
     "value": "Backup order saved."
   },
+  "usageViews.standIn.level": {
+    "value": "Effort of {{label}} as a backup"
+  },
+  "usageViews.standIn.levelAbout": {
+    "value": "Each account's effort applies only while it stands in for another. On automatic, the same AI keeps the agent's effort and another AI uses its own default."
+  },
+  "usageViews.standIn.xhigh": {
+    "value": "extra high"
+  },
   "usageViews.logins": {
     "value": {
       "one": "{{count}} login",

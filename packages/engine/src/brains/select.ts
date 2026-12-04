@@ -15,12 +15,14 @@ import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
 import {
   autoPlanModel,
   claudeCodeModel,
+  geminiAtEffort,
   modelLimitOf,
   ownLimitsModel,
   PLAN_FORBIDDEN_TEXT,
   PLAN_INACTIVE_TEXT,
   planOf,
   speedFits,
+  standInEfforts,
 } from "@dougbot/providers/plans";
 import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
@@ -798,6 +800,8 @@ export async function standInAccount(
       usage: machineAccounts.usage,
       createdBy: machineAccounts.createdBy,
       serves: machineAccounts.serves,
+      useOrder: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
     })
     .from(machineAccounts)
     .where(
@@ -840,6 +844,7 @@ export async function standInAccount(
     label: other.label,
     status: "active",
     ...(other.provider ? { provider: other.provider } : {}),
+    ...standInEffortOf({ ...other, kind }),
     standsInFor: { id: own.id, label: own.label },
   };
 }
@@ -852,6 +857,43 @@ export const STAND_IN_MODELS: Partial<Record<BrainKind, string>> = {
   codex: "gpt-6.1-sol",
   antigravity: "gemini-4-hydrogen-medium",
 };
+
+/**
+ * What an account thinks with while it stands in (ADR doug-0003, addendum 2026-12-03): the level its owner set in their
+ * order, where it still has a place there and its CLI takes that level. Nothing: automatic, the turn's own.
+ */
+export function standInEffortOf(row: {
+  kind: string;
+  useOrder: number | null;
+  standInEffort: string | null;
+}): Pick<BrainAccount, "standInEffort"> {
+  const level = standInEfforts(row.kind).find((e) => e === row.standInEffort);
+  return level && row.useOrder !== null ? { standInEffort: level } : {};
+}
+
+/** The same for one account by its id, where what chose it read no more than that. */
+export async function storedStandInEffort(db: Executor, orgId: string, accountId: string) {
+  const { machineAccounts } = schema;
+  const [row] = await db
+    .select({
+      kind: machineAccounts.kind,
+      useOrder: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
+    })
+    .from(machineAccounts)
+    .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
+  return row ? standInEffortOf(row) : {};
+}
+
+/**
+ * The model and effort a plan's turn goes out with: while a backup account thinks, the level its owner chose, in place
+ * of the turn's, and for Gemini the model's name at that level. An agent on its own account never reads it.
+ */
+export function turnLevel(plan: Pick<BrainPlan, "kind" | "model" | "effort" | "account">) {
+  const chosen = plan.kind === "model" ? undefined : plan.account?.standInEffort;
+  const model = chosen && plan.kind === "antigravity" && plan.model ? geminiAtEffort(plan.model, chosen) : plan.model;
+  return { model, effort: chosen ?? plan.effort };
+}
 
 /**
  * Brains whose CLI doesn't keep the right hand to our server's tools (ADR 0137 §4), so none of them stands in for it
@@ -925,6 +967,7 @@ export async function chainStandIn(
       usage: machineAccounts.usage,
       createdBy: machineAccounts.createdBy,
       rank: machineAccounts.useOrder,
+      standInEffort: machineAccounts.standInEffort,
       serves: machineAccounts.serves,
     })
     .from(machineAccounts)
@@ -978,6 +1021,7 @@ export async function chainStandIn(
       label: next.label,
       status: "active",
       ...(next.provider ? { provider: next.provider } : {}),
+      ...standInEffortOf({ ...next, useOrder: next.rank }),
       standsInFor: { id: own.id, label: own.label },
     },
   };
@@ -1409,7 +1453,13 @@ export async function resolveBrain(
         planForOthers: true,
       };
       const there = await resolveBrain(deps, given, run, conversation, { ...options, thinker });
-      if (!there.unavailable) return { ...there, standIn };
+      if (!there.unavailable) {
+        const account =
+          there.account?.id === standIn.brainAccountId
+            ? { ...there.account, ...(await storedStandInEffort(deps.db, agent.orgId, standIn.brainAccountId)) }
+            : there.account;
+        return { ...there, ...(account ? { account } : {}), standIn };
+      }
       // That plan can't think either (a runner too old there, say): only the key is left.
       standIn = await rightHandStandIn(deps, agent, person, unavailable.code, { keyOnly: true }).catch(() => null);
     }

@@ -20675,7 +20675,10 @@
       "up": "Sposta su {{label}}",
       "down": "Sposta giù {{label}}",
       "remove": "Rimuovi {{label}}",
-      "saved": "Ordine degli account di riserva salvato."
+      "saved": "Ordine degli account di riserva salvato.",
+      "level": "Impegno di {{label}} come riserva",
+      "levelAbout": "L’impegno di ogni account vale solo mentre ne sostituisce un altro. In automatico, la stessa IA mantiene l’impegno dell’agente e un’altra IA usa il suo predefinito.",
+      "xhigh": "molto alto"
     },
     "logins_one": "{{count}} accesso",
     "logins_many": "{{count}} accessi",

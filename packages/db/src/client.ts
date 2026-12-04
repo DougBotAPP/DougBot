@@ -143,6 +143,8 @@ export const EXTRA_COLUMNS = [
   // stand-in one (ADR doug-0003, addendum 2026-11-20): a stand-in place moves over once and leaves the old column.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "use_order" integer`,
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
+  // How hard an account thinks while it stands in (ADR doug-0003, addendum 2026-12-03); null: automatic.
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_effort" text`,
   // A routine named from its instructions was cut at 60 characters mid-word ("…nesta DM privada com"): the same name cut
   // at its last whole word with "…" (`routineNameOf` in packages/engine/src/routines.ts). Once: the new name no longer
   // matches its instructions' first 60 characters. Reminders (`once`) keep theirs: the app shows their text.

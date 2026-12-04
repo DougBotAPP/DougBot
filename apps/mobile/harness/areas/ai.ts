@@ -48,6 +48,7 @@ const account = (
   shared: true,
   serves: "everyone",
   useOrder: null,
+  standInEffort: null,
   movable: true,
   machineId: machine[0],
   computer: machine[1],
@@ -69,6 +70,8 @@ export const ACCOUNTS = [
     usedBy: ["Junin"],
     usedByIds: ["a-junin"],
     usage: usage(34, 52),
+    useOrder: 2,
+    standInEffort: "low",
   }),
   account(3, "claude_code", "Claude 3", "financeiro.estudiofarol@outlook.com", "pro", STUDIO, {
     usage: usage(8, 12),
@@ -77,6 +80,7 @@ export const ACCOUNTS = [
     usedBy: ["Kiara"],
     usedByIds: ["a-kiara"],
     usage: usage(46, 20),
+    useOrder: 3,
   }),
   account(5, "codex", "ChatGPT 2", "contato@estudiofarol.com.br", "pro", STUDIO, { usage: usage(3, 9) }),
 ];
