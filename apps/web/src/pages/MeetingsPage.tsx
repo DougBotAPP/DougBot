@@ -3,7 +3,7 @@ import { Button, Icon, PageHeader, Tabs } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useOrg } from "@/components/org-context";
-import { ACTIVE_STATES, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "@/meetings/hub-format";
+import { ACTIVE_STATES, type MeetingFocus, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "@/meetings/hub-format";
 import { InsightsTab } from "@/meetings/InsightsTab";
 import { LibraryTab } from "@/meetings/LibraryTab";
 import { UpcomingTab } from "@/meetings/UpcomingTab";
@@ -13,9 +13,15 @@ type HubTab = "upcoming" | "library" | "insights";
 
 /**
  * Reuniões (docs/adr/doug-0127-meetings-hub.md): the call the bot is in now, the person's upcoming meetings, the
- * transcripts and minutes, and the numbers of them. Project boards stay in Tarefas and Quadros, never here.
+ * transcripts and minutes, and the questions and insights across them. A citation or a decision on Insights opens
+ * Transcrições & Atas at its line. Project boards stay in Tarefas and Quadros, never here.
  */
 export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab) => void }) {
+  const [focus, setFocus] = useState<MeetingFocus | null>(null);
+  const openAt = (next: MeetingFocus) => {
+    setFocus(next);
+    onTab("library");
+  };
   return (
     <div className="page page--full mh">
       <PageHeader title="Reuniões" meta="Agenda, transcrições e atas das chamadas com o Doug" />
@@ -23,7 +29,10 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
       <div className="tabs-bar">
         <Tabs
           value={tab}
-          onValueChange={onTab}
+          onValueChange={(next) => {
+            setFocus(null);
+            onTab(next);
+          }}
           label="Reuniões"
           items={[
             { value: "upcoming", label: "Próximas" },
@@ -36,8 +45,8 @@ export function MeetingsPage({ tab, onTab }: { tab: HubTab; onTab: (tab: HubTab)
       </div>
       <div className="mh-body">
         {tab === "upcoming" && <UpcomingTab />}
-        {tab === "library" && <LibraryTab />}
-        {tab === "insights" && <InsightsTab />}
+        {tab === "library" && <LibraryTab focus={focus} />}
+        {tab === "insights" && <InsightsTab onOpen={openAt} />}
       </div>
     </div>
   );

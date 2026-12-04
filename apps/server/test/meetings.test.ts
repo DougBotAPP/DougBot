@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { createFakeMeetingBridge } from "@dougbot/adapters";
 import { actionCardOf } from "@dougbot/client/lib/action-cards";
-import { type ExternalCalendarClient, pollDueMeetingSessions } from "@dougbot/engine";
+import { eq, schema } from "@dougbot/db";
+import { createChannel, type ExternalCalendarClient, pollDueMeetingSessions } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let activeServer: TestServer | null = null;
@@ -384,5 +386,137 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect(canceled.status).toBe(200);
     expect(await canceled.json()).toEqual({ id: made.id, canceled: true });
     expect((await owner(`${base}/upcoming/${made.id}`, { method: "DELETE" })).status).toBe(404);
+  });
+
+  test("search, ask and insights across meetings (doug-0127 phase 3): ranked, cited, private meetings isolated", async () => {
+    const t = await createTestServer();
+    activeServer = t;
+    const owner = browser(t);
+    await signUp(owner, "owner@example.com");
+    const { orgId, channelId, agentId } = await seedOrg(owner);
+    const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+    const base = `/api/app/organizations/${orgId}/meetings`;
+    const [ownerRow] = await t.db.select().from(schema.users).where(eq(schema.users.email, "owner@example.com"));
+    const secret = await createChannel(t.db, ownerRow!.id, orgId, { name: "diretoria", visibility: "private" });
+
+    const seed = async (channel: string, title: string, lines: [string, string][]) => {
+      const id = randomUUID();
+      const ended = new Date(Date.now() - 86_400_000);
+      await t.db.insert(schema.meetingSessions).values({
+        id,
+        orgId,
+        agentId,
+        channelId: channel,
+        platform: "google_meet",
+        urlHash: randomUUID(),
+        urlCiphertext: "sealed",
+        urlWrappedDataKey: "sealed",
+        urlKekId: "kek",
+        urlLabel: "meet.google.com/abc-defg-hij",
+        title,
+        status: "ended",
+        sessionCode: "abc123",
+        durationSeconds: 600,
+        startedAt: new Date(ended.getTime() - 600_000),
+        endedAt: ended,
+        summaryJson: {
+          templateId: "executive",
+          generatedAt: ended.toISOString(),
+          overview: title,
+          highlights: [],
+          decisions: [{ id: "d-1", text: lines[0]![1], quoteSeq: 1 }],
+          actionItems: [
+            {
+              id: "a-2",
+              title: lines[1]![1],
+              ownerHint: null,
+              dueHint: null,
+              quoteSeq: 2,
+              issueId: null,
+              issueNumber: null,
+            },
+          ],
+          topics: ["piloto"],
+          talkShare: [],
+        },
+      });
+      await t.db.insert(schema.meetingSegments).values(
+        lines.map(([who, text], i) => ({
+          id: randomUUID(),
+          orgId,
+          sessionId: id,
+          seq: i + 1,
+          speakerName: who,
+          text,
+          startMs: i * 10_000,
+          endMs: i * 10_000 + 9_000,
+        })),
+      );
+      return id;
+    };
+    const open = await seed(channelId, "Cliente Acme", [
+      ["Ana", "Fechamos o piloto da Acme por 30 dias."],
+      ["Carlos", "Vou enviar o contrato do piloto amanhã."],
+    ]);
+    const hidden = await seed(secret.id, "Diretoria Acme", [
+      ["Rui", "Decidimos cancelar o piloto da Acme em segredo."],
+      ["Rui", "Vou avisar o jurídico sobre o piloto."],
+    ]);
+
+    const search = await owner(`${base}/search?q=${encodeURIComponent("piloto Acme")}&limit=10`);
+    expect(search.status).toBe(200);
+    const ownerHits = ((await search.json()) as { hits: { sessionId: string; seq: number }[] }).hits;
+    expect(new Set(ownerHits.map((h) => h.sessionId))).toEqual(new Set([open, hidden]));
+
+    const memberSearch = await member(`${base}/search?q=${encodeURIComponent("piloto segredo")}`);
+    expect(memberSearch.status).toBe(200);
+    const memberBody = await memberSearch.text();
+    expect(memberBody).toContain(open);
+    expect(memberBody).not.toContain(hidden);
+    expect(memberBody).not.toContain("segredo");
+    expect((await owner(`${base}/search?q=x&platform=zoom`)).status).toBe(400);
+
+    // The workspace's small model (the test server's fake one) answers through the gateway, with the citations.
+    const ask = await member(`${base}/ask`, { json: { question: "O que fechamos sobre o piloto?" } });
+    expect(ask.status).toBe(200);
+    const answer = (await ask.json()) as { mode: string; answer: string; citations: { sessionId: string }[] };
+    expect(answer.mode).toBe("llm");
+    expect(answer.answer.length).toBeGreaterThan(0);
+    expect(answer.citations.map((c) => c.sessionId)).toEqual([open, open]);
+    expect(JSON.stringify(answer)).not.toContain("segredo");
+    const empty = await member(`${base}/ask`, { json: { question: "orçamento de marketing" } });
+    expect(((await empty.json()) as { mode: string }).mode).toBe("empty");
+    expect((await member(`${base}/ask`, { json: { question: "" } })).status).toBe(400);
+
+    const insights = await member(`${base}/insights?range=7d`);
+    expect(insights.status).toBe(200);
+    const digest = (await insights.json()) as {
+      range: string;
+      totals: { sessionsCount: number; decisionsCount: number; openActionItemsCount: number };
+      openActionItems: { sessionId: string; itemId: string }[];
+      topTopics: { topic: string; count: number }[];
+    };
+    expect(digest.range).toBe("7d");
+    expect(digest.totals).toMatchObject({ sessionsCount: 1, decisionsCount: 1, openActionItemsCount: 1 });
+    expect(digest.topTopics).toEqual([{ topic: "piloto", count: 1 }]);
+    expect(JSON.stringify(digest)).not.toContain(hidden);
+    const ownerDigest = (await (await owner(`${base}/insights`)).json()) as { totals: { sessionsCount: number } };
+    expect(ownerDigest.totals.sessionsCount).toBe(2);
+    expect((await owner(`${base}/insights?range=1y`)).status).toBe(400);
+
+    // An open step goes to Projects from the digest, and leaves it.
+    const item = digest.openActionItems[0]!;
+    const sent = await member(`${base}/${item.sessionId}/action-items/${item.itemId}/send-to-project`, { json: {} });
+    expect(sent.status).toBe(200);
+    const after = (await (await member(`${base}/insights?range=7d`)).json()) as { openActionItems: unknown[] };
+    expect(after.openActionItems).toEqual([]);
+
+    // Outside the workspace, or signed out, nothing.
+    const otherOrg = "/api/app/organizations/00000000-0000-4000-8000-000000000099/meetings";
+    expect((await owner(`${otherOrg}/search?q=piloto`)).status).toBe(403);
+    expect((await owner(`${otherOrg}/ask`, { json: { question: "piloto" } })).status).toBe(403);
+    expect((await owner(`${otherOrg}/insights`)).status).toBe(403);
+    expect((await browser(t)(`${base}/search?q=piloto`)).status).toBe(401);
+    expect((await browser(t)(`${base}/insights`)).status).toBe(401);
   });
 });

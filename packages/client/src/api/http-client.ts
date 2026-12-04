@@ -743,6 +743,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request(`${org(orgId)}/meetings/${enc(sessionId)}/follow-up`, { json: input }),
       briefing: (orgId, eventId, options) =>
         request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/briefing${options?.refresh ? "?refresh=true" : ""}`),
+      search: (orgId, options) => {
+        const qs = new URLSearchParams({ q: options.q });
+        if (options.platform) qs.set("platform", options.platform);
+        if (options.speaker) qs.set("speaker", options.speaker);
+        if (options.days) qs.set("days", String(options.days));
+        if (options.limit) qs.set("limit", String(options.limit));
+        return request(`${org(orgId)}/meetings/search?${qs}`);
+      },
+      ask: (orgId, input) => request(`${org(orgId)}/meetings/ask`, { json: input }),
+      insights: (orgId, options) =>
+        request(`${org(orgId)}/meetings/insights${options?.range ? `?range=${options.range}` : ""}`),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),

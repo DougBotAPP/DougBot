@@ -610,6 +610,7 @@ describe("Meetings hub engine (PGlite)", () => {
       "meeting_list_upcoming",
       "meeting_reschedule",
       "meeting_schedule",
+      "meeting_search_history",
     ]);
     expect(await source.tools({ ...ctx, background: true })).toEqual([]);
 

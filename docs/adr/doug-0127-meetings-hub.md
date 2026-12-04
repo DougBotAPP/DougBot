@@ -1,6 +1,6 @@
 # doug-0127: Meetings hub (`Reuniões`)
 
-Status: accepted (2026-12-04), phases 1 and 2 built · This instance's own · Builds on doug-0126 (meeting bot)
+Status: accepted (2026-12-04), phases 1, 2 and 3 built · This instance's own · Builds on doug-0126 (meeting bot)
 
 ## Context
 
@@ -82,10 +82,36 @@ erased by a workspace reset (they are read again from the calendars); they are m
 
 Every read checks the meeting's conversation (`requireChannelAccess`).
 
-### Phase 3
+### Phase 3 (built)
 
-Questions across meetings ("what did we promise this client?") answered from the transcripts with citations, and
-aggregated insights (recurring themes, open commitments, talk time) on the Insights tab.
+`searchMeetingHistory`, `askMeetingsHistory` and `getMeetingsInsights` in `packages/engine/src/meetings-insights.ts`,
+the agent tool `meeting_search_history` in `meetings-hub.ts`, routes `GET …/meetings/search`, `POST …/meetings/ask`
+and `GET …/meetings/insights` (registered before `/{sessionId}`), `api.meetings.search|ask|insights`, and the web's
+Insights tab (`apps/web/src/meetings/InsightsTab.tsx`).
+
+1. **One gate.** Every search, answer, digest and tool call reads only meetings in the conversations the person reads
+   (`userVisibleChannels`, archived ones included), in their workspace. A private conversation's meeting never shows
+   up, not even as a count, for someone outside it.
+2. **Search.** What was said, who said it, the titles and the minutes (`summary_json`), matched without accents or case
+   in plain SQL (`translate(lower(…))`, so PGlite runs it and no extension is needed), each word cut to a short stem
+   so plurals and tenses meet, stopwords of both languages left out. Ranked in code: a word in the line weighs most,
+   then the speaker, the title and the minutes, then how many of the query's words a line holds and how recent the
+   meeting is; at most three lines per meeting. A meeting found by its title or minutes alone answers with the line
+   its matching decision or step came from. Filters: platform, speaker, last N days.
+3. **"Pergunte às suas reuniões".** The lines found (up to eight, each with the line before and after) and the
+   minutes' decisions and steps holding the same words go to the workspace's small model (`completeSummary`, as in
+   phase 2), all inside `untrustedBlock`; it answers in Portuguese citing `[#n]`. Without a model, or when it fails,
+   code lists the lines found. Nothing found: a fixed sentence, and no model is asked. Every citation carries the
+   meeting, the line and its time, and on the page opens Transcrições & Atas at that line (scrolled to and marked;
+   one older than the 200 lines loaded shows as a quote above the transcript).
+4. **Insights.** For 7, 30 or 90 days: meetings recorded (failed ones left out), hours, Meet and Teams, decisions and
+   open next steps counted from the minutes, recurring topics grouped without accents or case, the newest decisions,
+   the steps not yet sent to a project (each "Mandar para Projetos →" in one click), and talk time by speaker from
+   speech lines only.
+5. **The agent's search.** `meeting_search_history` (no scope, like the meeting bot's own tools; a person's run only)
+   returns the lines, and each meeting's decisions and next steps, inside `untrustedBlock`.
+6. **Send to project under a lock.** The whole send holds the session row (`for update`) from the check to the stamp,
+   so two clicks at once on one step make one task, and the second answers with it.
 
 ## Consequences
 

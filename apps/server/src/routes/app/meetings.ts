@@ -1,9 +1,11 @@
 import {
+  askMeetingsHistory,
   cancelScheduledMeeting,
   generateMeetingFollowUp,
   generateMeetingStructuredSummary,
   getMeetingHubRules,
   getMeetingSessionView,
+  getMeetingsInsights,
   getUpcomingMeetingBriefing,
   joinScheduledMeeting,
   leaveMeetingSession,
@@ -12,11 +14,13 @@ import {
   listUpcomingMeetings,
   MEETING_AUTO_JOIN_MODES,
   MEETING_AUTO_JOIN_OVERRIDES,
+  MEETING_INSIGHT_RANGES,
   MEETING_SUMMARY_TEMPLATES,
   type MeetingDeps,
   type MeetingHubDeps,
   meetingSettingsView,
   scheduleMeeting,
+  searchMeetingHistory,
   sendMeetingActionItemToProject,
   setScheduledEventAutoJoin,
   startMeetingSession,
@@ -549,6 +553,140 @@ const followUpRoute = createRoute({
   },
 });
 
+// ─── Search, questions and insights across meetings (doug-0127 phase 3) ─────────
+
+const PlatformEnum = z.enum(["google_meet", "microsoft_teams"]);
+
+const HistoryHitSchema = z.object({
+  sessionId: z.uuid(),
+  sessionTitle: z.string(),
+  platform: PlatformEnum,
+  endedAt: z.string().nullable(),
+  seq: z.number().int(),
+  startMs: z.number().int(),
+  endMs: z.number().int(),
+  speakerName: z.string(),
+  excerpt: z.string(),
+  score: z.number(),
+});
+
+const searchRoute = createRoute({
+  method: "get",
+  path: "/organizations/{orgId}/meetings/search",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: OrgParams,
+    query: z.object({
+      q: z.string().max(300).optional(),
+      platform: PlatformEnum.optional(),
+      speaker: z.string().max(120).optional(),
+      days: z.coerce.number().int().min(1).max(3650).optional(),
+      limit: z.coerce.number().int().min(1).max(50).optional(),
+    }),
+  },
+  responses: {
+    200: json(z.object({ hits: z.array(HistoryHitSchema) }), "Lines of the meetings the person reads, best first"),
+    ...errors,
+  },
+});
+
+const askRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/ask",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: OrgParams,
+    body: body(
+      z.object({
+        question: z.string().min(1).max(500),
+        days: z.number().int().min(1).max(3650).optional(),
+        platform: PlatformEnum.optional(),
+      }),
+    ),
+  },
+  responses: {
+    200: json(
+      z.object({
+        answer: z.string(),
+        mode: z.enum(["llm", "extractive", "empty"]),
+        citations: z.array(
+          z.object({
+            index: z.number().int(),
+            sessionId: z.uuid(),
+            sessionTitle: z.string(),
+            platform: PlatformEnum,
+            endedAt: z.string().nullable(),
+            seq: z.number().int(),
+            startMs: z.number().int(),
+            speakerName: z.string(),
+            excerpt: z.string(),
+          }),
+        ),
+      }),
+      "An answer from the meetings the person reads, with its citations",
+    ),
+    ...errors,
+  },
+});
+
+const insightsRoute = createRoute({
+  method: "get",
+  path: "/organizations/{orgId}/meetings/insights",
+  tags: ["Meetings"],
+  security,
+  request: { params: OrgParams, query: z.object({ range: z.enum(MEETING_INSIGHT_RANGES).optional() }) },
+  responses: {
+    200: json(
+      z.object({
+        range: z.enum(MEETING_INSIGHT_RANGES),
+        totals: z.object({
+          sessionsCount: z.number().int(),
+          totalMinutes: z.number().int(),
+          meetCount: z.number().int(),
+          teamsCount: z.number().int(),
+          decisionsCount: z.number().int(),
+          openActionItemsCount: z.number().int(),
+        }),
+        topTopics: z.array(z.object({ topic: z.string(), count: z.number().int() })),
+        recentDecisions: z.array(
+          z.object({
+            sessionId: z.uuid(),
+            sessionTitle: z.string(),
+            endedAt: z.string().nullable(),
+            id: z.string(),
+            text: z.string(),
+            quoteSeq: z.number().int().nullable(),
+          }),
+        ),
+        openActionItems: z.array(
+          z.object({
+            sessionId: z.uuid(),
+            sessionTitle: z.string(),
+            endedAt: z.string().nullable(),
+            itemId: z.string(),
+            title: z.string(),
+            ownerHint: z.string().nullable(),
+            dueHint: z.string().nullable(),
+            quoteSeq: z.number().int().nullable(),
+          }),
+        ),
+        topSpeakers: z.array(
+          z.object({
+            speakerName: z.string(),
+            durationMs: z.number().int(),
+            sharePct: z.number(),
+            sessionsCount: z.number().int(),
+          }),
+        ),
+      }),
+      "The meetings of the period, aggregated",
+    ),
+    ...errors,
+  },
+});
+
 export function meetingRoutes(deps: AppDeps) {
   const router = createAppRouter(deps);
   router.use("/organizations/:orgId/meetings*", requireSession(deps.auth));
@@ -631,6 +769,30 @@ export function meetingRoutes(deps: AppDeps) {
       await getUpcomingMeetingBriefing(meetingDeps(), c.get("user").id, orgId, eventId, { refresh: fresh }),
       200,
     );
+  });
+
+  router.openapi(searchRoute, async (c) => {
+    const { orgId } = c.req.valid("param");
+    const q = c.req.valid("query");
+    const hits = await searchMeetingHistory(meetingDeps(), c.get("user").id, orgId, {
+      query: q.q ?? "",
+      platform: q.platform,
+      speaker: q.speaker,
+      days: q.days,
+      limit: q.limit,
+    });
+    return c.json({ hits }, 200);
+  });
+
+  router.openapi(askRoute, async (c) => {
+    const { orgId } = c.req.valid("param");
+    return c.json(await askMeetingsHistory(meetingDeps(), c.get("user").id, orgId, c.req.valid("json")), 200);
+  });
+
+  router.openapi(insightsRoute, async (c) => {
+    const { orgId } = c.req.valid("param");
+    const { range } = c.req.valid("query");
+    return c.json(await getMeetingsInsights(meetingDeps(), c.get("user").id, orgId, { range }), 200);
   });
 
   router.openapi(rulesRoute, async (c) =>

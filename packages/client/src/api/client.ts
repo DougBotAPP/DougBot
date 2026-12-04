@@ -617,6 +617,74 @@ export interface MeetingBriefing {
   attendeeCount: number;
 }
 
+/** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
+export type MeetingPlatformId = "google_meet" | "microsoft_teams";
+
+export interface MeetingHistoryHit {
+  sessionId: string;
+  sessionTitle: string;
+  platform: MeetingPlatformId;
+  endedAt: string | null;
+  seq: number;
+  startMs: number;
+  endMs: number;
+  speakerName: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface MeetingHistoryCitation {
+  index: number;
+  sessionId: string;
+  sessionTitle: string;
+  platform: MeetingPlatformId;
+  endedAt: string | null;
+  seq: number;
+  startMs: number;
+  speakerName: string;
+  excerpt: string;
+}
+
+export interface MeetingHistoryAnswer {
+  answer: string;
+  mode: "llm" | "extractive" | "empty";
+  citations: MeetingHistoryCitation[];
+}
+
+export type MeetingInsightRange = "7d" | "30d" | "90d";
+
+export interface MeetingsInsights {
+  range: MeetingInsightRange;
+  totals: {
+    sessionsCount: number;
+    totalMinutes: number;
+    meetCount: number;
+    teamsCount: number;
+    decisionsCount: number;
+    openActionItemsCount: number;
+  };
+  topTopics: { topic: string; count: number }[];
+  recentDecisions: {
+    sessionId: string;
+    sessionTitle: string;
+    endedAt: string | null;
+    id: string;
+    text: string;
+    quoteSeq: number | null;
+  }[];
+  openActionItems: {
+    sessionId: string;
+    sessionTitle: string;
+    endedAt: string | null;
+    itemId: string;
+    title: string;
+    ownerHint: string | null;
+    dueHint: string | null;
+    quoteSeq: number | null;
+  }[];
+  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
+}
+
 export interface MeetingSettingsInfo {
   available: boolean;
   workersOnline: number;
@@ -3097,6 +3165,16 @@ export interface ApiClient {
       input: { channel: "email" | "whatsapp"; recipientHint?: string },
     ): Promise<MeetingFollowUpDraft>;
     briefing?(orgId: string, eventId: string, options?: { refresh?: boolean }): Promise<MeetingBriefing>;
+    /** Search, questions and insights across meetings (doug-0127 phase 3). Optional so older fakes type-check. */
+    search?(
+      orgId: string,
+      options: { q: string; platform?: MeetingPlatformId; speaker?: string; days?: number; limit?: number },
+    ): Promise<{ hits: MeetingHistoryHit[] }>;
+    ask?(
+      orgId: string,
+      input: { question: string; days?: number; platform?: MeetingPlatformId },
+    ): Promise<MeetingHistoryAnswer>;
+    insights?(orgId: string, options?: { range?: MeetingInsightRange }): Promise<MeetingsInsights>;
   };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;

@@ -718,7 +718,8 @@ export function buildEngine(o: EngineOptions) {
       createPhoneToolSource(phone),
       // External meeting bot controls (docs/adr/doug-0126-meeting-bot.md): listed only when `MEETING_BRIDGE_URL` is set.
       createMeetingToolSource(meetings),
-      // The Meetings hub's agenda for agents (docs/adr/doug-0127-meetings-hub.md): list, schedule, move and cancel.
+      // The Meetings hub for agents (docs/adr/doug-0127-meetings-hub.md): list, schedule, move and cancel meetings,
+      // and search past ones (phase 3).
       createMeetingHubToolSource(meetingsHub),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),

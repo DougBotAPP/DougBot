@@ -134,3 +134,12 @@ export function splitEmails(text: string): string[] {
     .map((e) => e.trim())
     .filter(Boolean);
 }
+
+/** A line of a meeting to open in Transcrições & Atas (a citation, a decision, a next step): phase 3 of doug-0127. */
+export interface MeetingFocus {
+  sessionId: string;
+  /** The transcript line to show; null opens the meeting at its start. */
+  seq: number | null;
+  excerpt: string;
+  speakerName: string | null;
+}

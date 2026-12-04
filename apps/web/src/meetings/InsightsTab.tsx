@@ -1,78 +1,336 @@
+import type { MeetingHistoryAnswer, MeetingHistoryCitation, MeetingInsightRange } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
-import { Card, CardHeader, Skeleton } from "@dougbot/ui";
-import { useQuery } from "@tanstack/react-query";
+import { errorText } from "@dougbot/client/lib/errors";
+import { Button, Card, CardHeader, ChipButton, EmptyState, Input, Segmented, Skeleton } from "@dougbot/ui";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { minutesLabel, PLATFORM_NAMES } from "./hub-format";
+import { useToast } from "@/lib/toast";
+import { dateTime, type MeetingFocus, msStamp } from "./hub-format";
+
+const RANGES: { value: MeetingInsightRange; label: string; days: number }[] = [
+  { value: "7d", label: "7 dias", days: 7 },
+  { value: "30d", label: "30 dias", days: 30 },
+  { value: "90d", label: "90 dias", days: 90 },
+];
 
 /**
- * Insights (docs/adr/doug-0127-meetings-hub.md): phase 1 shows the numbers already kept (meetings, minutes, per
- * platform, people heard most); questions across meetings and the summaries' themes arrive in phase 3.
+ * Insights (docs/adr/doug-0127-meetings-hub.md, phase 3): a question answered from the meetings the person reads,
+ * with citations that open the transcript at the line, and the period's digest: counts, recurring topics, recent
+ * decisions, next steps still open (each sent to Projects in one click) and who spoke most.
  */
-export function InsightsTab() {
+export function InsightsTab({ onOpen }: { onOpen: (focus: MeetingFocus) => void }) {
   const api = useApi();
-  const { org } = useOrg();
-  const query = useQuery({
-    queryKey: ["meetings", org.id, "library", "", "all"],
-    enabled: Boolean(api.meetings?.library),
-    queryFn: () => api.meetings!.library!(org.id, { limit: 100 }),
-  });
-  if (query.isPending) return <Skeleton height={120} />;
-  const sessions = query.data?.sessions ?? [];
-  const totals = query.data?.totals ?? { meetings: 0, minutes: 0 };
-  const perPlatform = (["google_meet", "microsoft_teams"] as const).map((p) => ({
-    platform: p,
-    count: sessions.filter((s) => s.platform === p).length,
-  }));
-  const people = new Map<string, number>();
-  for (const s of sessions) for (const p of s.participants) people.set(p.name, (people.get(p.name) ?? 0) + 1);
-  const frequent = [...people.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const average = sessions.length > 0 ? sessions.reduce((n, s) => n + s.durationSeconds, 0) / sessions.length : 0;
-
+  const [range, setRange] = useState<MeetingInsightRange>("30d");
+  if (!api.meetings?.insights || !api.meetings.ask) return null;
   return (
     <div className="mh-insights">
-      <dl className="mh-stats">
-        <div className="mh-stat">
-          <dt>Reuniões</dt>
-          <dd>{totals.meetings}</dd>
-        </div>
-        <div className="mh-stat">
-          <dt>Minutos transcritos</dt>
-          <dd>{totals.minutes}</dd>
-        </div>
-        <div className="mh-stat">
-          <dt>Duração média</dt>
-          <dd>{average > 0 ? minutesLabel(average) : "—"}</dd>
-        </div>
-        {perPlatform.map((p) => (
-          <div key={p.platform} className="mh-stat">
-            <dt>{PLATFORM_NAMES[p.platform]}</dt>
-            <dd>{p.count}</dd>
-          </div>
-        ))}
-      </dl>
-      {frequent.length > 0 && (
-        <Card>
-          <CardHeader icon="members" title="Quem mais aparece nas reuniões" />
-          <ol className="mh-people">
-            {frequent.map(([name, n]) => (
-              <li key={name}>
-                <span>{name}</span>
-                <span className="mh-muted">
-                  {n} {n === 1 ? "reunião" : "reuniões"}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
-      <Card>
-        <CardHeader icon="sparkle" title="Em breve: perguntas entre reuniões" />
-        <p className="mh-muted mh-soon">
-          Pergunte ao Doug o que foi decidido sobre um cliente em todas as reuniões, veja os temas que se repetem e os
-          compromissos em aberto. As atas com modelos, o briefing antes da chamada e o envio para projetos chegam antes
-          disso.
-        </p>
-      </Card>
+      <AskCard onOpen={onOpen} />
+      <Digest range={range} onRange={setRange} onOpen={onOpen} />
     </div>
   );
+}
+
+function AskCard({ onOpen }: { onOpen: (focus: MeetingFocus) => void }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const { org } = useOrg();
+  const [question, setQuestion] = useState("");
+  const [range, setRange] = useState<MeetingInsightRange>("90d");
+  const ask = useMutation({
+    mutationFn: (q: string) =>
+      api.meetings!.ask!(org.id, { question: q, days: RANGES.find((r) => r.value === range)?.days }),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const q = question.trim();
+    if (q) ask.mutate(q);
+  };
+  const open = (c: MeetingHistoryCitation) =>
+    onOpen({ sessionId: c.sessionId, seq: c.seq, excerpt: c.excerpt, speakerName: c.speakerName });
+
+  return (
+    <Card>
+      <CardHeader icon="sparkle" title="Pergunte às suas reuniões" />
+      <div className="mh-card__body">
+        <form className="mh-ask" onSubmit={submit}>
+          <Input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            maxLength={500}
+            placeholder="Ex.: o que combinamos com o cliente Acme?"
+            aria-label="Pergunta sobre as reuniões"
+          />
+          <div className="mh-ask__acts">
+            <Segmented
+              size="sm"
+              label="Período da pergunta"
+              value={range}
+              onValueChange={setRange}
+              options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+            />
+            <Button type="submit" variant="primary" loading={ask.isPending} disabled={!question.trim()}>
+              Perguntar
+            </Button>
+          </div>
+        </form>
+        {ask.isError && (
+          <p className="mh-error" role="alert">
+            {errorText(t, ask.error)}
+          </p>
+        )}
+        {ask.data && <Answer answer={ask.data} onCite={open} />}
+      </div>
+    </Card>
+  );
+}
+
+/** The answer with each `[#n]` it cites made a button, then every citation as a pill under it. */
+function Answer({ answer, onCite }: { answer: MeetingHistoryAnswer; onCite: (c: MeetingHistoryCitation) => void }) {
+  const { i18n } = useTranslation();
+  const byIndex = new Map(answer.citations.map((c) => [c.index, c]));
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of answer.answer.matchAll(/\[#(\d+)\]/g)) {
+    const cite = byIndex.get(Number(m[1]));
+    if (!cite || m.index === undefined) continue;
+    parts.push(answer.answer.slice(last, m.index));
+    parts.push(
+      <button
+        key={`c-${m.index}`}
+        type="button"
+        className="mh-cite"
+        onClick={() => onCite(cite)}
+        aria-label={`Abrir trecho ${cite.index}: ${cite.sessionTitle}`}
+      >
+        {cite.index}
+      </button>,
+    );
+    last = m.index + m[0].length;
+  }
+  parts.push(answer.answer.slice(last));
+
+  return (
+    <div className="mh-answer" aria-live="polite">
+      <p className="mh-answer__text">
+        {parts.map((p, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one answer never move.
+          <Fragment key={i}>{p}</Fragment>
+        ))}
+      </p>
+      {answer.mode === "extractive" && (
+        <p className="mh-muted mh-answer__note">Trechos encontrados, sem resumo da IA.</p>
+      )}
+      {answer.citations.length > 0 && (
+        <ul className="mh-cites" aria-label="Fontes">
+          {answer.citations.map((c) => (
+            <li key={c.index}>
+              <ChipButton onClick={() => onCite(c)}>
+                [{c.index}] {c.sessionTitle} · {msStamp(c.startMs)} · {c.speakerName}
+                {c.endedAt ? ` · ${dateTime(c.endedAt, i18n.language)}` : ""}
+              </ChipButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Digest({
+  range,
+  onRange,
+  onOpen,
+}: {
+  range: MeetingInsightRange;
+  onRange: (r: MeetingInsightRange) => void;
+  onOpen: (focus: MeetingFocus) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const api = useApi();
+  const { org } = useOrg();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const query = useQuery({
+    queryKey: ["meetings", org.id, "insights", range],
+    queryFn: () => api.meetings!.insights!(org.id, { range }),
+    placeholderData: keepPreviousData,
+  });
+  const send = useMutation({
+    mutationFn: (item: { sessionId: string; itemId: string }) =>
+      api.meetings!.sendToProject!(org.id, item.sessionId, item.itemId),
+    onSuccess: (res) => {
+      if (res.created) toast.show(`Tarefa #${res.issueNumber} criada em Tarefas`);
+      qc.invalidateQueries({ queryKey: ["meetings", org.id, "insights"] });
+      qc.invalidateQueries({ queryKey: ["meetings", org.id, "session", res.session.id] });
+    },
+    onError: (e) => toast.show(errorText(t, e)),
+  });
+
+  const data = query.data;
+  const totals = data?.totals;
+  return (
+    <section className="mh-digest" aria-label="Resumo do período">
+      <div className="mh-digest__bar">
+        <h2 className="mh-digest__title">Resumo do período</h2>
+        <Segmented
+          size="sm"
+          label="Período"
+          value={range}
+          onValueChange={onRange}
+          options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+        />
+      </div>
+      {query.isPending ? (
+        <Skeleton height={160} />
+      ) : query.isError ? (
+        <EmptyState
+          size="panel"
+          title="Não deu para carregar"
+          actions={<Button onClick={() => query.refetch()}>Tentar de novo</Button>}
+        >
+          {errorText(t, query.error)}
+        </EmptyState>
+      ) : !data || !totals || totals.sessionsCount === 0 ? (
+        <EmptyState size="panel" agent title="Nenhuma reunião neste período">
+          Quando o Doug entra numa reunião, os temas, decisões e combinados aparecem aqui.
+        </EmptyState>
+      ) : (
+        <>
+          <dl className="mh-stats">
+            <Stat label="Reuniões gravadas" value={totals.sessionsCount} />
+            <Stat label="Horas em call" value={hours(totals.totalMinutes)} />
+            <Stat label="Decisões registradas" value={totals.decisionsCount} />
+            <Stat label="Combinados em aberto" value={totals.openActionItemsCount} />
+            <Stat label="Meet · Teams" value={`${totals.meetCount} · ${totals.teamsCount}`} />
+          </dl>
+
+          {data.topTopics.length > 0 && (
+            <Card>
+              <CardHeader icon="sparkle" title="Temas mais recorrentes" />
+              <ul className="mh-card__body mh-topics">
+                {data.topTopics.map((x) => (
+                  <li key={x.topic} className="mh-topic">
+                    <span>{x.topic}</span>
+                    <span className="mh-topic__count">{x.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <div className="mh-digest__cols">
+            <Card>
+              <CardHeader icon="check" title="Decisões recentes" />
+              <div className="mh-card__body">
+                {data.recentDecisions.length === 0 ? (
+                  <p className="mh-muted">Nenhuma decisão nas atas deste período.</p>
+                ) : (
+                  <ul className="mh-rows">
+                    {data.recentDecisions.map((d) => (
+                      <li key={`${d.sessionId}-${d.id}`}>
+                        <button
+                          type="button"
+                          className="mh-row"
+                          onClick={() =>
+                            onOpen({ sessionId: d.sessionId, seq: d.quoteSeq, excerpt: d.text, speakerName: null })
+                          }
+                        >
+                          <span className="mh-row__title">{d.text}</span>
+                          <span className="mh-meeting__meta">
+                            <span>{d.sessionTitle}</span>
+                            {d.endedAt && <span>{dateTime(d.endedAt, i18n.language)}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader icon="waiting" title="Combinados em aberto" />
+              <div className="mh-card__body">
+                {data.openActionItems.length === 0 ? (
+                  <p className="mh-muted">Todos os próximos passos já viraram tarefa.</p>
+                ) : (
+                  <ul className="mh-steps">
+                    {data.openActionItems.map((a) => {
+                      const key = `${a.sessionId}:${a.itemId}`;
+                      const sending =
+                        send.isPending && `${send.variables?.sessionId}:${send.variables?.itemId}` === key;
+                      return (
+                        <li key={key} className="mh-step">
+                          <button
+                            type="button"
+                            className="mh-step__main mh-row"
+                            onClick={() =>
+                              onOpen({ sessionId: a.sessionId, seq: a.quoteSeq, excerpt: a.title, speakerName: null })
+                            }
+                          >
+                            <span className="mh-step__title">{a.title}</span>
+                            <span className="mh-meeting__meta">
+                              <span>{a.sessionTitle}</span>
+                              {a.ownerHint && <span>{a.ownerHint}</span>}
+                              {a.dueHint && <span>Prazo: {a.dueHint}</span>}
+                            </span>
+                          </button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            loading={sending}
+                            disabled={send.isPending && !sending}
+                            onClick={() => send.mutate({ sessionId: a.sessionId, itemId: a.itemId })}
+                          >
+                            Mandar para Projetos →
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </Card>
+          </div>
+
+          {data.topSpeakers.length > 0 && (
+            <Card>
+              <CardHeader icon="members" title="Participação por falante" />
+              <ul className="mh-card__body mh-talk">
+                {data.topSpeakers.map((s) => (
+                  <li key={s.speakerName} className="mh-talk__row">
+                    <span className="mh-talk__who">{s.speakerName}</span>
+                    <span className="mh-talk__bar" aria-hidden="true">
+                      <span className="mh-talk__fill" style={{ width: `${Math.min(100, Math.max(0, s.sharePct))}%` }} />
+                    </span>
+                    <span className="mh-talk__pct">
+                      {s.sharePct}% · {msStamp(s.durationMs)} · {s.sessionsCount}{" "}
+                      {s.sessionsCount === 1 ? "reunião" : "reuniões"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="mh-stat">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+function hours(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = minutes / 60;
+  return `${h < 10 ? h.toFixed(1).replace(".", ",") : Math.round(h)} h`;
 }

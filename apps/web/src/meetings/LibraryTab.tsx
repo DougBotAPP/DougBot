@@ -1,28 +1,35 @@
-import type { MeetingLibraryItem } from "@dougbot/client";
+import type { MeetingLibraryItem, MeetingSessionItem } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Chip, EmptyState, Icon, SearchField, Segmented, Skeleton, Toolbar } from "@dougbot/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { dateTime, minutesLabel, msStamp, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "./hub-format";
+import { dateTime, type MeetingFocus, minutesLabel, msStamp, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "./hub-format";
 import { SummaryPanel } from "./SummaryPanel";
 
 type PlatformFilter = "all" | "google_meet" | "microsoft_teams";
 
 /**
  * Transcrições & Atas (docs/adr/doug-0127-meetings-hub.md): every meeting the bot was in, in the conversations the
- * person reads, searched by title, people or what was said; one opens its transcript beside the list.
+ * person reads, searched by title, people or what was said; one opens its transcript beside the list. A `focus` from
+ * Insights (a citation, a decision) opens its meeting at that line, even one older than the list shows.
  */
-export function LibraryTab() {
+export function LibraryTab({ focus = null }: { focus?: MeetingFocus | null }) {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
   const [q, setQ] = useState("");
   const [platform, setPlatform] = useState<PlatformFilter>("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(focus?.sessionId ?? null);
+  const [target, setTarget] = useState<MeetingFocus | null>(focus);
+  useEffect(() => {
+    if (!focus) return;
+    setOpenId(focus.sessionId);
+    setTarget(focus);
+  }, [focus]);
   const search = useDeferredValue(q.trim());
 
   const query = useQuery({
@@ -38,9 +45,13 @@ export function LibraryTab() {
   });
   const sessions = query.data?.sessions ?? [];
   const open = sessions.find((s) => s.id === openId) ?? null;
+  const close = () => {
+    setOpenId(null);
+    setTarget(null);
+  };
 
   return (
-    <div className="mh-library" data-open={open ? "" : undefined}>
+    <div className="mh-library" data-open={openId ? "" : undefined}>
       <div className="mh-library__list">
         <Toolbar
           label="Filtrar reuniões"
@@ -102,7 +113,10 @@ export function LibraryTab() {
                   type="button"
                   className="mh-session"
                   aria-current={s.id === openId ? "true" : undefined}
-                  onClick={() => setOpenId(s.id === openId ? null : s.id)}
+                  onClick={() => {
+                    setTarget(null);
+                    setOpenId(s.id === openId ? null : s.id);
+                  }}
                 >
                   <span className="mh-session__title">{s.title || s.urlLabel}</span>
                   <span className="mh-meeting__meta">
@@ -118,49 +132,106 @@ export function LibraryTab() {
           </ul>
         )}
       </div>
-      {open && <SessionDetail item={open} onClose={() => setOpenId(null)} />}
+      {openId && (
+        <SessionDetail
+          key={openId}
+          sessionId={openId}
+          item={open}
+          focus={target?.sessionId === openId ? target : null}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }
 
-function SessionDetail({ item, onClose }: { item: MeetingLibraryItem; onClose: () => void }) {
+/** What the header needs, from the list's row or, for a meeting the list doesn't show, from the session itself. */
+function headerOf(item: MeetingLibraryItem | null, session: MeetingSessionItem | undefined) {
+  const from = item ?? session;
+  if (!from) return null;
+  return {
+    title: from.title || from.urlLabel,
+    urlLabel: from.urlLabel,
+    platform: from.platform,
+    status: from.status,
+    durationSeconds: from.durationSeconds,
+    startedAt: from.startedAt ?? from.createdAt,
+    transcriptArtifactId: from.transcriptArtifactId,
+    participants: from.participants,
+  };
+}
+
+function SessionDetail({
+  sessionId,
+  item,
+  focus,
+  onClose,
+}: {
+  sessionId: string;
+  item: MeetingLibraryItem | null;
+  focus: MeetingFocus | null;
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
   const [find, setFind] = useState("");
-  const live = !["ended", "interrupted", "failed"].includes(item.status);
   const detail = useQuery({
-    queryKey: ["meetings", org.id, "session", item.id],
-    queryFn: () => api.meetings!.get(org.id, item.id, 200),
-    refetchInterval: live ? 8_000 : false,
+    queryKey: ["meetings", org.id, "session", sessionId],
+    queryFn: () => api.meetings!.get(org.id, sessionId, 200),
+    refetchInterval: (q) =>
+      ["ended", "interrupted", "failed"].includes(q.state.data?.status ?? item?.status ?? "ended") ? false : 8_000,
   });
+  const head = headerOf(item, detail.data);
+  const live = head ? !["ended", "interrupted", "failed"].includes(head.status) : false;
   const needle = find.trim().toLowerCase();
   const segments = (detail.data?.recentSegments ?? []).filter(
     (s) => !needle || s.text.toLowerCase().includes(needle) || s.speakerName.toLowerCase().includes(needle),
   );
+  // The line a citation points at: scrolled to the middle of the transcript and marked. One older than the last 200
+  // lines loaded shows as a quote above the transcript instead.
+  const listRef = useRef<HTMLOListElement>(null);
+  const focusShown = focus?.seq != null && segments.some((s) => s.seq === focus.seq);
+  useEffect(() => {
+    if (!focusShown || focus?.seq == null) return;
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-seq="${focus.seq}"]`);
+    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [focusShown, focus?.seq]);
+
+  if (!head) {
+    return (
+      <aside className="mh-detail" aria-label="Reunião">
+        <header className="mh-detail__head">
+          <span />
+          <Button size="sm" variant="ghost" icon="close" aria-label="Fechar transcrição" onClick={onClose} />
+        </header>
+        {detail.isError ? <p className="mh-error">{errorText(t, detail.error)}</p> : <Skeleton height={120} />}
+      </aside>
+    );
+  }
 
   return (
-    <aside className="mh-detail" aria-label={item.title || item.urlLabel}>
+    <aside className="mh-detail" aria-label={head.title}>
       <header className="mh-detail__head">
         <div>
-          <h2 className="mh-detail__title">{item.title || item.urlLabel}</h2>
+          <h2 className="mh-detail__title">{head.title}</h2>
           <div className="mh-meeting__meta">
-            <span>{dateTime(item.startedAt ?? item.createdAt, i18n.language)}</span>
-            <span>{PLATFORM_NAMES[item.platform]}</span>
-            <span>{item.urlLabel}</span>
-            {item.durationSeconds > 0 && <span>{minutesLabel(item.durationSeconds)}</span>}
+            <span>{dateTime(head.startedAt, i18n.language)}</span>
+            <span>{PLATFORM_NAMES[head.platform]}</span>
+            <span>{head.urlLabel}</span>
+            {head.durationSeconds > 0 && <span>{minutesLabel(head.durationSeconds)}</span>}
           </div>
         </div>
         <Button size="sm" variant="ghost" icon="close" aria-label="Fechar transcrição" onClick={onClose} />
       </header>
       <div className="mh-detail__facts">
         <Chip icon={live ? "sound" : "check"} tone={live ? "info" : "neutral"}>
-          {SESSION_STATUS_NAMES[item.status] ?? item.status}
+          {SESSION_STATUS_NAMES[head.status] ?? head.status}
         </Chip>
-        {item.transcriptArtifactId && (
+        {head.transcriptArtifactId && (
           <Link
             to="/org/$orgId/drive/$fileId"
-            params={{ orgId: org.id, fileId: item.transcriptArtifactId }}
+            params={{ orgId: org.id, fileId: head.transcriptArtifactId }}
             className="mh-detail__drive"
           >
             <Icon name="drive" />
@@ -168,12 +239,21 @@ function SessionDetail({ item, onClose }: { item: MeetingLibraryItem; onClose: (
           </Link>
         )}
       </div>
-      {item.participants.length > 0 && (
+      {head.participants.length > 0 && (
         <p className="mh-detail__people">
-          <strong>Participantes vistos:</strong> {item.participants.map((p) => p.name).join(", ")}
+          <strong>Participantes vistos:</strong> {head.participants.map((p) => p.name).join(", ")}
         </p>
       )}
       {!live && detail.data && <SummaryPanel key={detail.data.id} session={detail.data} />}
+      {focus && !focusShown && (
+        <blockquote className="mh-quote">
+          <span className="mh-meeting__meta">
+            {focus.seq != null && <span>Trecho #{focus.seq}</span>}
+            {focus.speakerName && <span>{focus.speakerName}</span>}
+          </span>
+          {focus.excerpt}
+        </blockquote>
+      )}
       <SearchField
         size="sm"
         value={find}
@@ -190,9 +270,15 @@ function SessionDetail({ item, onClose }: { item: MeetingLibraryItem; onClose: (
       ) : segments.length === 0 ? (
         <p className="mh-muted">{needle ? "Nada com esse termo." : "Sem falas transcritas."}</p>
       ) : (
-        <ol className="mh-transcript">
+        <ol className="mh-transcript" ref={listRef}>
           {segments.map((s) => (
-            <li key={s.id} className="mh-seg" data-kind={s.kind}>
+            <li
+              key={s.id}
+              className="mh-seg"
+              data-kind={s.kind}
+              data-seq={s.seq}
+              data-focus={focus?.seq === s.seq ? "" : undefined}
+            >
               <span className="mh-seg__at">{msStamp(s.startMs)}</span>
               <span className="mh-seg__who">{s.speakerName || "Sistema"}</span>
               <span className="mh-seg__text">{s.text}</span>
