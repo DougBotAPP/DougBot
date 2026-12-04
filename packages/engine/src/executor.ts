@@ -77,6 +77,7 @@ import {
   SMALL_TALK_CHOICE,
   withAuto,
 } from "./auto-model";
+import { AUTOMATIC_PICK } from "./automatic-pick";
 import type { BlockSpecReader } from "./block-state";
 import { ASK_CHOICES_TOOL, SHOW_BLOCK_TOOL, someoneAnswers } from "./blocks";
 import { brainOf } from "./brain-settings";
@@ -959,7 +960,17 @@ export interface Transcript {
    * (`meta.modelStandIn`): labels for the line under the reply, the id that answered, and the computer and account
    * of the key, for its "Usar o <modelo> em todos".
    */
-  modelStandIn?: { plan: string; from: string; to: string; model?: string; machineId?: string; account?: string };
+  modelStandIn?: {
+    plan: string;
+    /** The labels of a fixed model the key lacks and of the one that answered. Absent with `auto`. */
+    from?: string;
+    to?: string;
+    /** A computer's "Automático" gave way: no model is named; `model` is for its "use it for all". */
+    auto?: true;
+    model?: string;
+    machineId?: string;
+    account?: string;
+  };
   /**
    * The right hand's turn was stopped at a tool of its CLI's own (`tools_not_locked`) and the run went on with the
    * brain picked again without it (`noteUnlocked`, ADR doug-0003, addendum 2026-11-17): the brain it left. Once a run.
@@ -989,6 +1000,8 @@ export interface Transcript {
     model?: string | null;
     /** A plan wait on one model's refusal (`refusalScope`): a fresh reading of the account doesn't wake it. */
     scope?: ModelScope;
+    /** With `scope`: "Automático" picked that model, so nothing said of the wait names it. */
+    auto?: true;
     /** Parked again on its limit right after a wake: no wake for `REPARK_STEADY_MS` after that park, only its timer. */
     steady?: true;
     /** A plan pause's: where its plan was read. */
@@ -2161,10 +2174,11 @@ async function executeRunInner(
     model?: string,
     said?: string,
     notYours?: Pick<AgentAi, "owner" | "plan">,
+    modelAuto?: boolean,
   ) => {
     if (!run.background) {
       const cardDeps = { db, pubsub: deps.pubsub, gateway: deps.gateway, machines: deps.machines };
-      await postNoAiCard({ ...cardDeps, judge: deps.context?.judge }, run, why, own, model, said, notYours)
+      await postNoAiCard({ ...cardDeps, judge: deps.context?.judge }, run, why, own, model, said, notYours, modelAuto)
         .catch((error) => addRunStep(db, run, "error", { reason: "no_ai_card", message: String(error) }))
         .catch(() => {});
     }
@@ -4830,7 +4844,10 @@ async function executeRunInner(
         options.failed?.(new BrainFailure(u.code, u.message, true));
       }
       const said = line === "cli_failed" ? cliWords({ code: u.code, message: u.message }) : "";
-      await failNoAi(line, undefined, ownModel?.label, said || undefined);
+      // A model "Automático" picked is never named: the card names "Automático" (docs/adr/doug-0122).
+      const picked = autoBrain && ownModel !== null;
+      const named = picked ? AUTOMATIC_PICK : ownModel?.label;
+      await failNoAi(line, undefined, named, said || undefined, undefined, picked);
       return "failed";
     }
     // Signed out, the command-line tool missing, no computer: nothing signals that it's fixed (only the
@@ -5744,17 +5761,27 @@ async function executeRunInner(
             return null;
           }
           const ownModel = scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
-          const modelWords: Record<string, string> = ownModel ? { model: ownModel.label, agent: agent.name } : {};
+          // A model "Automático" picked is never named: the note speaks of "Automático" (docs/adr/doug-0122).
+          const picked = autoBrain && ownModel !== null;
+          const modelWords: Record<string, string> = ownModel
+            ? { ...(picked ? {} : { model: ownModel.label }), agent: agent.name }
+            : {};
+          const its = ownModel ? (picked ? "A model Automatic uses" : ownModel.label) : "";
           const [code, text] = budget
             ? [
                 "budget_wait",
                 "My budget for the month ran out. I'll go on when it renews, or sooner if an admin raises it.",
               ]
             : ownModel && scope === "region"
-              ? [
-                  "plan_model_region_wait",
-                  `This model (${ownModel.label}) needs the Global region on in OpenCode (Settings › Privacy).`,
-                ]
+              ? picked
+                ? [
+                    "plan_model_auto_region_wait",
+                    `${its} on ${name} needs the Global region on in OpenCode (Settings › Privacy).`,
+                  ]
+                : [
+                    "plan_model_region_wait",
+                    `This model (${ownModel.label}) needs the Global region on in OpenCode (Settings › Privacy).`,
+                  ]
               : ownModel && scope === "inactive"
                 ? [
                     "plan_inactive_wait",
@@ -5762,13 +5789,13 @@ async function executeRunInner(
                   ]
                 : ownModel && scope === "off"
                   ? [
-                      "plan_model_off_wait",
-                      `OpenCode refused ${ownModel.label} with this key: the model or the account is turned off there. Turn it on in OpenCode or change ${agent.name}'s model.`,
+                      picked ? "plan_model_auto_off_wait" : "plan_model_off_wait",
+                      `OpenCode refused ${picked ? "a model Automatic uses" : ownModel.label} with this key: the model or the account is turned off there. Turn it on in OpenCode or change ${agent.name}'s model.`,
                     ]
                   : ownModel
                     ? [
-                        known ? "plan_model_limit_wait" : "plan_model_limit_wait_unknown",
-                        `${ownModel.label} hit its own limit on ${name}. The plan's other models keep working: change ${agent.name}'s model or wait ${known ? "until it resets" : "for it to reset"}.`,
+                        `plan_model_${picked ? "auto_" : ""}limit_wait${known ? "" : "_unknown"}`,
+                        `${its} hit its own limit on ${name}. The plan's other models keep working: change ${agent.name}'s model or wait ${known ? "until it resets" : "for it to reset"}.`,
                       ]
                     : u.chain
                       ? [
@@ -5829,6 +5856,7 @@ async function executeRunInner(
       ...(resetsAt ? { resetsAt } : {}),
       ...(budget ? {} : { plan: name, model: plan.model ?? null }),
       ...(scope ? { scope } : {}),
+      ...(scope && autoBrain ? { auto: true as const } : {}),
       ...(steady ? { steady: true as const } : {}),
       ...(u.pause ? { source: u.pause.source } : {}),
       ...(u.chain ? { chain: u.chain } : {}),
@@ -7363,12 +7391,11 @@ async function executeRunInner(
             const provider = turnPlan.account?.provider;
             if (to && to !== from) {
               plan = { ...plan, model: to };
-              const fromModel = ownLimitsModel(provider, from);
               const toModel = ownLimitsModel(provider, to);
               transcript.modelStandIn = {
+                // Neither the model refused nor the one that answers is named: both are "Automático"'s picks.
+                auto: true,
                 plan: planName(turnPlan.kind, provider),
-                from: fromModel?.label ?? from ?? "",
-                to: toModel?.label ?? to,
                 ...(toModel ? { model: toModel.id } : {}),
                 machineId,
                 ...(turnPlan.account?.id ? { account: turnPlan.account.id } : {}),

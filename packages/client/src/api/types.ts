@@ -8650,6 +8650,8 @@ export interface TaskWait {
   /** A wait on one model's refusal (its own limit, the region it needs, switched off): the model's name, and which. */
   model: string | null;
   scope: "model" | "region" | "off" | "inactive" | null;
+  /** "Automático" picked that model: say "Automático", never `model` (absent on an older server). */
+  auto?: boolean;
   /** Paused near a limit: how far along, and the plan's window. */
   percent: number | null;
   window: string | null;

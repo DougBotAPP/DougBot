@@ -110,3 +110,19 @@ message to a parked run of a fixed model the key doesn't offer asked for that mo
   when none of them is waiting on a quota.
 - A model the key doesn't offer, with every other aside, gives way to the one whose quota renews first
   (`unspentModel`): a new message asks a model that may answer.
+
+## Addendum 2026-12-04: a coding plan's "Automático" is never named by its pick either
+
+The rule of the addendum above, now on a computer's plan too: on "Automático", what people read names "Automático" or the
+plan, never the model it mapped to. This replaces the earlier words there, which named that model.
+
+- A wait on one model's refusal (its own limit, the region it needs, switched off) is marked as "Automático"'s
+  (`waitingForBrain.auto`). Its note is `plan_model_auto_*`, and the task list, the widgets and the right hand's card
+  say "a model Automatic uses" in the reader's words (`auto`, `modelAuto`). The wait still keeps the model's id: only
+  that model's reset or answer wakes it.
+- The server sends "Automatic" where an app older than these fields reads a model's name (`AUTOMATIC_PICK`).
+- The line under a reply that "Automático" gave with another model names neither the refused one nor the one that
+  answered (`meta.modelStandIn.auto`, which stores no labels). Its button stays, as "use the one that answered for
+  all", and opens the key's models on that one, where the person sees and chooses it. A reply stored before reads the
+  same.
+- A model a person chose is still named. The AI settings pages, where models are chosen, are unchanged.

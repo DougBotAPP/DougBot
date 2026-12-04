@@ -4173,6 +4173,13 @@ export const en = {
       /** `model`: a model the plan refused for its key (the model or the whole account switched off there). */
       model_off:
         "{{name}} can't answer: OpenCode refused {{model}} with this key. Turn the model or the account on in OpenCode, or choose another model.",
+      /** The three above where "Automático" picked the model: it is never named. */
+      model_limitAuto:
+        "{{name}} can't answer now: a model Automatic uses reached its own limit on the plan. The plan's other models still work.",
+      model_regionAuto:
+        "{{name}} can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      model_offAuto:
+        "{{name}} can't answer: OpenCode refused a model Automatic uses with this key. Turn the model or the account on in OpenCode, or choose another model.",
       /** The key's OpenCode account has no active Go subscription: every model of the plan is refused. */
       plan_inactive:
         "{{name}} can't answer: OpenCode Go isn't active on this key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
@@ -20838,7 +20845,9 @@ export const en = {
     /** Under a reply "Automático" gave with another model because the plan refused the one it maps to (`meta.modelStandIn`). */
     modelStandIn: {
       text: "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it.",
-      useAll: "Use {{model}} for all",
+      /** A coding plan's "Automático" gave way: neither model is named. */
+      auto: "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it.",
+      useAnswered: "Use the one that answered for all",
       pick: "Choose model",
     },
     /** When a waiting agent goes on (`usageWhen`). */
@@ -21485,6 +21494,15 @@ export const en = {
       /** OpenCode refused the model for the key (the model or the whole account switched off there): no reset to wait for. */
       plan_model_off_wait:
         "OpenCode refused {{model}} with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model.",
+      /** The four above where "Automático" picked the model: it is never named. */
+      plan_model_auto_limit_wait:
+        "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}.",
+      plan_model_auto_limit_wait_unknown:
+        "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset.",
+      plan_model_auto_region_wait:
+        "A model Automatic uses on {{plan}} needs the Global region turned on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      plan_model_auto_off_wait:
+        "{{plan}} refused a model Automatic uses with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model.",
       /** The key's OpenCode account has no active Go subscription: no reset to wait for. */
       plan_inactive_wait:
         "OpenCode Go isn't active on this key's OpenCode account, so none of its models answer. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
@@ -21534,6 +21552,11 @@ export const en = {
         "I can't answer: {{model}} needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
       no_ai_model_off:
         "I can't answer: OpenCode refused {{model}} with my key. Turn the model or the account on in OpenCode, or change my model.",
+      no_ai_model_limitAuto: "I can't answer now: a model Automatic uses reached its own limit on my plan.",
+      no_ai_model_regionAuto:
+        "I can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings\u00a0›\u00a0Privacy).",
+      no_ai_model_offAuto:
+        "I can't answer: OpenCode refused a model Automatic uses with my key. Turn the model or the account on in OpenCode, or change my model.",
       no_ai_plan_inactive:
         "I can't answer: OpenCode Go isn't active on my key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
       no_ai_commands_off: "I can't answer now: commands are turned off on my plan's computer.",
@@ -23114,6 +23137,10 @@ export const en = {
       planLimit: "{{plan}} plan at its limit",
       modelLimit: "{{model}} at its limit",
       modelRegion: "{{model}} needs the Global region",
+      /** The same where "Automático" picked the model: it is never named. */
+      autoModelLimit: "A model Automatic uses is at its limit",
+      autoModelRegion: "A model Automatic uses needs the Global region",
+      autoModelOff: "OpenCode refused a model Automatic uses",
       modelRegionNext: "Turn it on in OpenCode (Settings\u00a0›\u00a0Privacy)",
       modelOff: "OpenCode refused {{model}}",
       modelOffNext: "Turn it on in OpenCode or choose another model",
@@ -23143,6 +23170,8 @@ export const en = {
       planLimit: "{{what}} waiting: the {{plan}} plan hit its limit and comes back {{when}}.",
       modelLimit:
         "{{what}} waiting: {{model}} hit its limit and comes back {{when}}. The plan's other models keep working.",
+      autoModelLimit:
+        "{{what}} waiting: a model Automatic uses hit its limit and comes back {{when}}. The plan's other models keep working.",
       budgetOut: "{{what}} waiting: this month's budget ran out and comes back {{when}}.",
     },
     /** A task asked in the conversation the list is read from ("here"), on its line. */

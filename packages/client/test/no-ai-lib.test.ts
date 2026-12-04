@@ -54,6 +54,7 @@ import {
   planHoldOf,
   planHoldPhoneLine,
   planLineFix,
+  planLineKey,
   planMark,
   planOfAccount,
   planOfKind,
@@ -1012,6 +1013,20 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     expect(serverBody(pt, "…", meta("commands_off"))).toBe(
       "Agora não consigo responder: os comandos estão desligados no computador do meu plano.",
     );
+  });
+
+  test('the right hand: a model "Automático" picked is never named, on the card or its note', () => {
+    const auto = { model: "Automatic", modelAuto: true as const };
+    const off = card("model_off", auto) as NoAiCard & { planLine: "model_off"; modelAuto?: true };
+    expect(off.modelAuto).toBe(true);
+    expect(pt(planLineKey(off.planLine, undefined, off.modelAuto), { name: "Doug", model: off.model })).toBe(
+      "Doug não consegue responder: o OpenCode recusou um modelo do Automático com esta chave. Ligue o modelo ou a conta no OpenCode, ou escolha outro modelo.",
+    );
+    for (const reason of ["model_limit", "model_region", "model_off"] as const) {
+      const said = serverBody(pt, "…", meta(reason, auto));
+      expect(said).toContain("um modelo do Automático");
+      expect(said).not.toContain("o Automatic");
+    }
   });
 
   test("every plan here serves only someone else: whose they are, and the person's own plan as the way out", () => {

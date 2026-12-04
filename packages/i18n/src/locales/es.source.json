@@ -9511,6 +9511,15 @@
   "noAi.rightHand.model_off": {
     "value": "{{name}} can't answer: OpenCode refused {{model}} with this key. Turn the model or the account on in OpenCode, or choose another model."
   },
+  "noAi.rightHand.model_limitAuto": {
+    "value": "{{name}} can't answer now: a model Automatic uses reached its own limit on the plan. The plan's other models still work."
+  },
+  "noAi.rightHand.model_regionAuto": {
+    "value": "{{name}} can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings › Privacy)."
+  },
+  "noAi.rightHand.model_offAuto": {
+    "value": "{{name}} can't answer: OpenCode refused a model Automatic uses with this key. Turn the model or the account on in OpenCode, or choose another model."
+  },
   "noAi.rightHand.plan_inactive": {
     "value": "{{name}} can't answer: OpenCode Go isn't active on this key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it."
   },
@@ -49526,8 +49535,11 @@
   "chat.modelStandIn.text": {
     "value": "{{plan}} refused {{from}} with this key. I answered with {{to}}, which works with it."
   },
-  "chat.modelStandIn.useAll": {
-    "value": "Use {{model}} for all"
+  "chat.modelStandIn.auto": {
+    "value": "{{plan}} refused a model Automatic picked with this key. I answered with another one that works with it."
+  },
+  "chat.modelStandIn.useAnswered": {
+    "value": "Use the one that answered for all"
   },
   "chat.modelStandIn.pick": {
     "value": "Choose model"
@@ -51070,6 +51082,18 @@
   "chat.body.plan_model_off_wait": {
     "value": "OpenCode refused {{model}} with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model."
   },
+  "chat.body.plan_model_auto_limit_wait": {
+    "value": "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}."
+  },
+  "chat.body.plan_model_auto_limit_wait_unknown": {
+    "value": "A model Automatic uses hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset."
+  },
+  "chat.body.plan_model_auto_region_wait": {
+    "value": "A model Automatic uses on {{plan}} needs the Global region turned on in OpenCode (Settings › Privacy)."
+  },
+  "chat.body.plan_model_auto_off_wait": {
+    "value": "{{plan}} refused a model Automatic uses with this key: the model or the account is turned off there. Turn it on in OpenCode or change {{agent}}'s model."
+  },
   "chat.body.plan_inactive_wait": {
     "value": "OpenCode Go isn't active on this key's OpenCode account, so none of its models answer. Check the Go subscription in OpenCode, or connect a key from the account that has it."
   },
@@ -51183,6 +51207,15 @@
   },
   "chat.body.no_ai_model_off": {
     "value": "I can't answer: OpenCode refused {{model}} with my key. Turn the model or the account on in OpenCode, or change my model."
+  },
+  "chat.body.no_ai_model_limitAuto": {
+    "value": "I can't answer now: a model Automatic uses reached its own limit on my plan."
+  },
+  "chat.body.no_ai_model_regionAuto": {
+    "value": "I can't answer: a model Automatic uses needs the Global region on in OpenCode (Settings › Privacy)."
+  },
+  "chat.body.no_ai_model_offAuto": {
+    "value": "I can't answer: OpenCode refused a model Automatic uses with my key. Turn the model or the account on in OpenCode, or change my model."
   },
   "chat.body.no_ai_plan_inactive": {
     "value": "I can't answer: OpenCode Go isn't active on my key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it."
@@ -54357,6 +54390,15 @@
   "taskManager.wait.modelRegion": {
     "value": "{{model}} needs the Global region"
   },
+  "taskManager.wait.autoModelLimit": {
+    "value": "A model Automatic uses is at its limit"
+  },
+  "taskManager.wait.autoModelRegion": {
+    "value": "A model Automatic uses needs the Global region"
+  },
+  "taskManager.wait.autoModelOff": {
+    "value": "OpenCode refused a model Automatic uses"
+  },
   "taskManager.wait.modelRegionNext": {
     "value": "Turn it on in OpenCode (Settings › Privacy)"
   },
@@ -54425,6 +54467,9 @@
   },
   "taskManager.waitGroup.modelLimit": {
     "value": "{{what}} waiting: {{model}} hit its limit and comes back {{when}}. The plan's other models keep working."
+  },
+  "taskManager.waitGroup.autoModelLimit": {
+    "value": "{{what}} waiting: a model Automatic uses hit its limit and comes back {{when}}. The plan's other models keep working."
   },
   "taskManager.waitGroup.budgetOut": {
     "value": "{{what}} waiting: this month's budget ran out and comes back {{when}}."

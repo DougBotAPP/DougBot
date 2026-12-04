@@ -58,6 +58,21 @@ test("a pause says how far along and when it's back; past the reset, a moment; u
   expect(words(task("plan", wait({ resetsAt: null })))?.next).toContain("taskManager.wait.whenRenews");
 });
 
+test('a model "Automático" picked is never named, in a row or over a group', () => {
+  const limit = { code: "plan_limit", percent: null, window: null, model: "Automatic", auto: true };
+  for (const [scope, key] of [
+    ["model", "taskManager.wait.autoModelLimit"],
+    ["region", "taskManager.wait.autoModelRegion"],
+    ["off", "taskManager.wait.autoModelOff"],
+  ] as const)
+    expect(words(task("plan", wait({ ...limit, scope })))?.state).toBe(key);
+  const own = wait({ ...limit, scope: "model" });
+  const [group] = taskWaitGroups([task("plan", own), task("plan", own, { runId: "r2" })]);
+  if (!group) throw new Error("no group");
+  const line = taskWaitGroupText(t, "en", group, now);
+  expect(line).toStartWith("taskManager.waitGroup.autoModelLimit");
+});
+
 test("a limit: the plan's, a model's own, the region it needs, the budget", () => {
   const limit = { code: "plan_limit", percent: null, window: null };
   expect(words(task("plan", wait(limit)))?.state).toContain("taskManager.wait.planLimit");

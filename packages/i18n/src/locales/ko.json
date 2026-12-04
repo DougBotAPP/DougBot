@@ -3740,6 +3740,9 @@
       "model_limit": "{{name}}은(는) 지금 답할 수 없어요: {{model}}이(가) 요금제에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 작동해요.",
       "model_region": "{{name}}은(는) 답할 수 없어요: {{model}}은(는) OpenCode에서 Global 리전을 켜야 해요(Settings › Privacy).",
       "model_off": "{{name}}이(가) 답할 수 없어요. OpenCode가 이 키로 {{model}}을(를) 거부했어요. OpenCode에서 모델이나 계정을 켜거나 다른 모델을 고르세요.",
+      "model_limitAuto": "{{name}}이(가) 지금은 답할 수 없어요. 자동이 쓰는 모델이 요금제에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
+      "model_regionAuto": "{{name}}이(가) 답할 수 없어요. 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "model_offAuto": "{{name}}이(가) 답할 수 없어요. OpenCode가 이 키로 자동이 쓰는 모델을 거부했어요. OpenCode에서 모델이나 계정을 켜거나 다른 모델을 고르세요.",
       "plan_inactive": "{{name}}이(가) 답할 수 없어요. 이 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니에요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "commands_off": "{{name}}은(는) 지금 답할 수 없어요: 요금제 컴퓨터에서 명령이 꺼져 있어서 관리하는 사람이 켜야 해요.",
       "useKey": "API 키 쓰기"
@@ -19672,7 +19675,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}}이(가) 이 키로 {{from}}을(를) 거부했어요. 이 키로 작동하는 {{to}}(으)로 답했어요.",
-      "useAll": "모두에게 {{model}} 사용",
+      "auto": "{{plan}}이(가) 이 키로 자동이 고른 모델을 거부했어요. 이 키로 작동하는 다른 모델로 답했어요.",
+      "useAnswered": "답한 모델을 모두에게 사용",
       "pick": "모델 선택"
     },
     "usageWhen": {
@@ -20224,6 +20228,10 @@
       "plan_model_limit_wait_unknown": "{{model}} 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 초기화될 때까지 기다리세요.",
       "plan_model_region_wait": "이 모델({{model}})을 쓰려면 OpenCode의 설정 › 개인정보에서 Global 리전을 켜야 해요.",
       "plan_model_off_wait": "OpenCode가 이 키로 {{model}}을(를) 거부했어요. 모델이나 계정이 OpenCode에서 꺼져 있어요. OpenCode에서 켜거나 {{agent}}의 모델을 바꾸세요.",
+      "plan_model_auto_limit_wait": "자동이 쓰는 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 {{when}}에 초기화될 때까지 기다리세요.",
+      "plan_model_auto_limit_wait_unknown": "자동이 쓰는 모델이 {{plan}}에서 자체 한도에 도달했어요. 요금제의 다른 모델은 계속 쓸 수 있어요. {{agent}}의 모델을 바꾸거나 초기화될 때까지 기다리세요.",
+      "plan_model_auto_region_wait": "{{plan}}에서 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "plan_model_auto_off_wait": "{{plan}}이(가) 이 키로 자동이 쓰는 모델을 거부했어요. 모델이나 계정이 꺼져 있어요. OpenCode에서 켜거나 {{agent}}의 모델을 바꾸세요.",
       "plan_inactive_wait": "이 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니라서 어떤 모델도 답하지 않아요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "budget_wait": "이번 달 예산을 다 썼어요. {{when}}에 이어 가거나, 관리자가 한도를 올리면 더 일찍 이어 갈게요.",
       "usage_wait_canceled": "취소했어요. 한도가 초기화돼도 실행되지 않아요.",
@@ -20264,6 +20272,9 @@
       "no_ai_model_limit": "지금은 답할 수 없어요: {{model}}이(가) 내 요금제에서 자체 한도에 도달했어요.",
       "no_ai_model_region": "답할 수 없어요: {{model}}은(는) OpenCode에서 Global 리전을 켜야 해요(Settings › Privacy).",
       "no_ai_model_off": "답할 수 없어요. OpenCode가 제 키로 {{model}}을(를) 거부했어요. OpenCode에서 모델이나 계정을 켜거나 제 모델을 바꾸세요.",
+      "no_ai_model_limitAuto": "지금은 답할 수 없어요. 자동이 쓰는 모델이 제 요금제에서 자체 한도에 도달했어요.",
+      "no_ai_model_regionAuto": "답할 수 없어요. 자동이 쓰는 모델에는 OpenCode의 Settings › Privacy에서 Global 리전을 켜야 해요.",
+      "no_ai_model_offAuto": "답할 수 없어요. OpenCode가 제 키로 자동이 쓰는 모델을 거부했어요. OpenCode에서 모델이나 계정을 켜거나 제 모델을 바꾸세요.",
       "no_ai_plan_inactive": "답할 수 없어요. 제 키의 OpenCode 계정에서 OpenCode Go가 활성 상태가 아니에요. OpenCode에서 Go 구독을 확인하거나 Go가 있는 계정의 키를 연결하세요.",
       "no_ai_commands_off": "지금은 답할 수 없어요: 내 요금제 컴퓨터에서 명령이 꺼져 있어요.",
       "no_ai_cli_missing": "아직 답할 수 없어요: 내 AI 프로그램이 내 컴퓨터에 설치되어 있지 않아요.",
@@ -21705,6 +21716,9 @@
       "planLimit": "{{plan}} 요금제 한도 도달",
       "modelLimit": "{{model}} 한도 도달",
       "modelRegion": "{{model}}에 Global 리전이 필요해요",
+      "autoModelLimit": "자동의 모델이 한도에 도달",
+      "autoModelRegion": "자동의 모델에 Global 리전이 필요해요",
+      "autoModelOff": "OpenCode가 자동의 모델을 거부함",
       "modelRegionNext": "OpenCode에서 켜세요(Settings › Privacy)",
       "modelOff": "OpenCode가 {{model}}을(를) 거부함",
       "modelOffNext": "OpenCode에서 켜거나 다른 모델을 고르세요",
@@ -21729,6 +21743,7 @@
       "pausedBudget": "{{what}} 일시 중지: 이번 달 예산이 {{percent}}%이고 {{when}} 다시 시작해요. 남은 양은 대화에 써요.",
       "planLimit": "{{what}} 대기 중: {{plan}} 요금제가 한도에 도달했고 {{when}} 다시 시작해요.",
       "modelLimit": "{{what}} 대기 중: {{model}}이(가) 한도에 도달했고 {{when}} 다시 시작해요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
+      "autoModelLimit": "{{what}} 대기 중: 자동이 쓰는 모델이 한도에 도달했고 {{when}} 다시 시작해요. 요금제의 다른 모델은 계속 쓸 수 있어요.",
       "budgetOut": "{{what}} 대기 중: 이번 달 예산을 다 썼고 {{when}} 다시 시작해요."
     },
     "where": {

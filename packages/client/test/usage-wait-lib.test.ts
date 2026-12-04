@@ -127,18 +127,21 @@ test("a model's own limit: the note names the model and the way out, the brain c
     'chat.body.plan_inactive_wait {"model":"MiniMax M3","when":""}',
   );
   expect(usageWaitFix({ bodyCode: "plan_inactive_wait" }, { admin: true, owner: true })).toBeNull();
-  // Automático answered with another model: the line under the reply, and nothing for a malformed or absent one.
-  const standIn = { modelStandIn: { plan: "OpenCode Go", from: "MiniMax M3", to: "GLM-5.3" } };
-  expect(modelStandInText(t, standIn)).toBe(
-    'chat.modelStandIn.text {"plan":"OpenCode Go","from":"MiniMax M3","to":"GLM-5.3"}',
+  // A fixed model the key lacks: the line under the reply names the person's pick and the one that answered.
+  const fixed = { modelStandIn: { plan: "Gemini", from: "Gemini 4 Argon", to: "Gemini 4 Hydrogen" } };
+  expect(modelStandInText(t, fixed)).toBe(
+    'chat.modelStandIn.text {"plan":"Gemini","from":"Gemini 4 Argon","to":"Gemini 4 Hydrogen"}',
   );
   expect(modelStandInText(t, { modelStandIn: { plan: "x", from: 1, to: "y" } })).toBeNull();
   expect(modelStandInText(t, {})).toBeNull();
-  // Its key, for "Usar o GLM-5.3 em todos": only on a reply that says which computer and account it ran on.
-  expect(modelStandInKey(standIn)).toBeNull();
-  expect(
-    modelStandInKey({ modelStandIn: { ...standIn.modelStandIn, model: "glm-5.3", machineId: "m1", account: "a1" } }),
-  ).toEqual({ machineId: "m1", account: "a1", model: "glm-5.3", to: "GLM-5.3" });
+  // A computer's "Automático" gave way: neither model is named, on a new reply or an older one that stored them.
+  const auto = { auto: true, plan: "OpenCode Go", model: "glm-5.3", machineId: "m1", account: "a1" };
+  const older = { plan: "OpenCode Go", from: "MiniMax M3", to: "GLM-5.3", model: "glm-5.3", machineId: "m1" };
+  for (const modelStandIn of [auto, older])
+    expect(modelStandInText(t, { modelStandIn })).toBe('chat.modelStandIn.auto {"plan":"OpenCode Go"}');
+  // Its key, for "use the one that answered for all": only where it says which computer and account it ran on.
+  expect(modelStandInKey(fixed)).toBeNull();
+  expect(modelStandInKey({ modelStandIn: auto })).toEqual({ machineId: "m1", account: "a1", model: "glm-5.3" });
 });
 
 test("a wait's way out: another model or another AI for its owner or an admin, a higher budget for an admin", () => {

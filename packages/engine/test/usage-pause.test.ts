@@ -45,6 +45,7 @@ import {
   setAgentBrain,
   stopRun,
   storedPlanLimit,
+  taskManager,
   updateAgent,
   usageQueue,
   usageWaitKey,
@@ -2026,16 +2027,22 @@ describe("a model OpenCode refuses for the key (a 403: the model or the account 
     expect(seen.at(-1)?.model).toBe("deepseek-v4.1-flash");
   });
 
-  test("Automático with no model known to answer: one go on a tagged model of the plan, then it waits naming that one", async () => {
+  test("Automático with no model known to answer: one go on a tagged model of the plan, then it waits naming none", async () => {
     f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
     await goAgent(f, "auto", reading());
     const { brain, seen } = scripted(() => [{ type: "error", code: "claude_failed", message: FORBIDDEN }]);
     await post(f, "@dev olha isso");
     await drainOutbox(f.db, accountHandlers(f, brain));
     expect(seen.map((t) => t.model)).toEqual(["opus", "glm-5.3"]);
-    expect(waitOf((await runs(f))[0])).toMatchObject({ scope: "off" });
-    const [note] = await notes(f, "plan_model_off_wait");
-    expect(note?.meta.bodyParams).toMatchObject({ model: "GLM-5.3" });
+    expect(waitOf((await runs(f))[0])).toMatchObject({ scope: "off", model: "glm-5.3", auto: true });
+    // "Automático" is the person's choice: neither the note nor the task list names what it tried.
+    expect(await notes(f, "plan_model_off_wait")).toEqual([]);
+    const [note] = await notes(f, "plan_model_auto_off_wait");
+    expect(note?.meta.bodyParams).toEqual({ plan: "OpenCode Go", agent: f.agent.name });
+    expect(note?.body).toStartWith("OpenCode refused a model Automatic uses with this key");
+    expect(JSON.stringify([note?.body, note?.meta])).not.toMatch(/GLM|MiniMax|glm|minimax/);
+    const task = (await taskManager(f.db, f.owner.id, f.org.id)).tasks.find((t) => t.wait?.scope === "off");
+    expect(task?.wait).toMatchObject({ model: "Automatic", auto: true });
   });
 
   test("Automático's stand-in says so under the reply, once, and the refusal stays until someone picks the model again", async () => {
@@ -2050,12 +2057,13 @@ describe("a model OpenCode refuses for the key (a 403: the model or the account 
     const replies = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id, {})).filter(
       (m) => m.author.type === "agent" && m.body === "feito",
     );
-    expect(replies[0]?.meta.modelStandIn).toMatchObject({
+    // Neither the model refused nor the one that answered is named; its id stays for "use it for all".
+    expect(replies[0]?.meta.modelStandIn).toEqual({
+      auto: true,
       plan: "OpenCode Go",
-      from: "MiniMax M3",
-      to: "GLM-5.3",
       model: "glm-5.3",
       account: accountId,
+      machineId: expect.any(String),
     });
     // A day later MiniMax M3 is still held: the next run starts on the model that answers, and says nothing.
     setSystemTime(new Date(Date.now() + 86_400_000));

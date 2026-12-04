@@ -4003,6 +4003,9 @@
       "model_limit": "{{name}} ne peut pas répondre maintenant : {{model}} a atteint sa propre limite sur l'abonnement. Les autres modèles de l'abonnement fonctionnent toujours.",
       "model_region": "{{name}} ne peut pas répondre : {{model}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "model_off": "{{name}} ne peut pas répondre : OpenCode a refusé {{model}} avec cette clé. Activez le modèle ou le compte dans OpenCode, ou choisissez un autre modèle.",
+      "model_limitAuto": "{{name}} ne peut pas répondre pour l'instant : un modèle utilisé par Automatique a atteint sa propre limite sur l'abonnement. Les autres modèles fonctionnent toujours.",
+      "model_regionAuto": "{{name}} ne peut pas répondre : un modèle utilisé par Automatique a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} ne peut pas répondre : OpenCode a refusé avec cette clé un modèle utilisé par Automatique. Activez le modèle ou le compte dans OpenCode, ou choisissez un autre modèle.",
       "plan_inactive": "{{name}} ne peut pas répondre : OpenCode Go n'est pas actif sur le compte OpenCode de cette clé. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "commands_off": "{{name}} ne peut pas répondre maintenant : les commandes sont désactivées sur l'ordinateur de l'abonnement, et la personne qui s'en occupe doit les activer.",
       "useKey": "Utiliser une clé API"
@@ -20890,7 +20893,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} a refusé {{from}} avec cette clé. J'ai répondu avec {{to}}, qui fonctionne avec elle.",
-      "useAll": "Utiliser {{model}} pour tous",
+      "auto": "{{plan}} a refusé avec cette clé un modèle choisi par Automatique. J'ai répondu avec un autre, qui fonctionne avec elle.",
+      "useAnswered": "Utiliser pour tous celui qui a répondu",
       "pick": "Choisir le modèle"
     },
     "usageWhen": {
@@ -21465,6 +21469,10 @@
       "plan_model_limit_wait_unknown": "{{model}} a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise.",
       "plan_model_region_wait": "Ce modèle ({{model}}) a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode a refusé {{model}} avec cette clé : le modèle ou le compte y est désactivé. Activez-le dans OpenCode ou changez le modèle de {{agent}}.",
+      "plan_model_auto_limit_wait": "Un modèle utilisé par Automatique a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise {{when}}.",
+      "plan_model_auto_limit_wait_unknown": "Un modèle utilisé par Automatique a atteint sa propre limite sur {{plan}}. Les autres modèles de l'abonnement fonctionnent toujours : changez le modèle de {{agent}} ou attendez qu'il se réinitialise.",
+      "plan_model_auto_region_wait": "Un modèle utilisé par Automatique sur {{plan}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} a refusé avec cette clé un modèle utilisé par Automatique : le modèle ou le compte y est désactivé. Activez-le dans OpenCode ou changez le modèle de {{agent}}.",
       "plan_inactive_wait": "OpenCode Go n'est pas actif sur le compte OpenCode de cette clé, donc aucun de ses modèles ne répond. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "budget_wait": "Mon budget du mois est épuisé. Je reprendrai {{when}}, ou plus tôt si un admin l'augmente.",
       "usage_wait_canceled": "Annulé. Ça ne s'exécutera pas quand la limite se renouvellera.",
@@ -21505,6 +21513,9 @@
       "no_ai_model_limit": "Je ne peux pas répondre maintenant : {{model}} a atteint sa propre limite sur mon abonnement.",
       "no_ai_model_region": "Je ne peux pas répondre : {{model}} a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
       "no_ai_model_off": "Je ne peux pas répondre : OpenCode a refusé {{model}} avec ma clé. Activez le modèle ou le compte dans OpenCode, ou changez mon modèle.",
+      "no_ai_model_limitAuto": "Je ne peux pas répondre pour l'instant : un modèle utilisé par Automatique a atteint sa propre limite sur mon abonnement.",
+      "no_ai_model_regionAuto": "Je ne peux pas répondre : un modèle utilisé par Automatique a besoin de la région Global activée dans OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "Je ne peux pas répondre : OpenCode a refusé avec ma clé un modèle utilisé par Automatique. Activez le modèle ou le compte dans OpenCode, ou changez mon modèle.",
       "no_ai_plan_inactive": "Je ne peux pas répondre : OpenCode Go n'est pas actif sur le compte OpenCode de ma clé. Vérifiez l'abonnement Go dans OpenCode, ou connectez une clé du compte qui a Go.",
       "no_ai_commands_off": "Je ne peux pas répondre maintenant : les commandes sont désactivées sur l'ordinateur de mon abonnement.",
       "no_ai_cli_missing": "Je ne peux pas encore répondre : le programme de mon IA n'est pas installé sur mon ordinateur.",
@@ -23099,6 +23110,9 @@
       "planLimit": "Abonnement {{plan}} à sa limite",
       "modelLimit": "{{model}} à sa limite",
       "modelRegion": "{{model}} a besoin de la région Global",
+      "autoModelLimit": "Un modèle d'Automatique est à sa limite",
+      "autoModelRegion": "Un modèle d'Automatique a besoin de la région Global",
+      "autoModelOff": "OpenCode a refusé un modèle d'Automatique",
       "modelRegionNext": "Activez-la dans OpenCode (Settings › Privacy)",
       "modelOff": "OpenCode a refusé {{model}}",
       "modelOffNext": "Activez-le dans OpenCode ou choisissez un autre modèle",
@@ -23125,6 +23139,7 @@
       "pausedBudget": "{{what}} en pause : le budget du mois est à {{percent}} % et revient {{when}}. Le reste est gardé pour les conversations.",
       "planLimit": "{{what}} en attente : l'abonnement {{plan}} a atteint sa limite et revient {{when}}.",
       "modelLimit": "{{what}} en attente : {{model}} a atteint sa limite et revient {{when}}. Les autres modèles de l'abonnement fonctionnent toujours.",
+      "autoModelLimit": "{{what}} en attente : un modèle utilisé par Automatique a atteint sa limite et revient {{when}}. Les autres modèles de l'abonnement fonctionnent toujours.",
       "budgetOut": "{{what}} en attente : le budget du mois est épuisé et revient {{when}}."
     },
     "where": {

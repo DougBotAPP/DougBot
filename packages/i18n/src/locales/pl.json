@@ -4133,6 +4133,9 @@
       "model_limit": "{{name}} nie może teraz odpowiedzieć: {{model}} osiągnął własny limit w planie. Pozostałe modele planu nadal działają.",
       "model_region": "{{name}} nie może odpowiedzieć: {{model}} wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
       "model_off": "{{name}} nie może odpowiedzieć: OpenCode odrzucił {{model}} z tym kluczem. Włącz model albo konto w OpenCode albo wybierz inny model.",
+      "model_limitAuto": "{{name}} nie może teraz odpowiedzieć: model używany przez tryb Automatycznie osiągnął własny limit w planie. Pozostałe modele planu działają dalej.",
+      "model_regionAuto": "{{name}} nie może odpowiedzieć: model używany przez tryb Automatycznie wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} nie może odpowiedzieć: OpenCode odrzucił z tym kluczem model używany przez tryb Automatycznie. Włącz model albo konto w OpenCode albo wybierz inny model.",
       "plan_inactive": "{{name}} nie może odpowiedzieć: OpenCode Go nie jest aktywny na koncie OpenCode tego klucza. Sprawdź subskrypcję Go w OpenCode albo podłącz klucz z konta, które ma Go.",
       "commands_off": "{{name}} nie może teraz odpowiedzieć: polecenia są wyłączone na komputerze planu i osoba, która się nim opiekuje, musi je włączyć.",
       "useKey": "Użyj klucza API"
@@ -21490,7 +21493,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} odrzucił {{from}} z tym kluczem. Odpowiedziałem przez {{to}}, który z nim działa.",
-      "useAll": "Użyj {{model}} dla wszystkich",
+      "auto": "{{plan}} odrzucił z tym kluczem model wybrany przez tryb Automatycznie. Odpowiedziałem przez inny, który z nim działa.",
+      "useAnswered": "Użyj dla wszystkich tego, który odpowiedział",
       "pick": "Wybierz model"
     },
     "usageWhen": {
@@ -22072,6 +22076,10 @@
       "plan_model_limit_wait_unknown": "{{model}} osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi.",
       "plan_model_region_wait": "Ten model ({{model}}) wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode odrzucił {{model}} z tym kluczem: model albo konto jest tam wyłączone. Włącz je w OpenCode albo zmień model agenta {{agent}}.",
+      "plan_model_auto_limit_wait": "Model używany przez tryb Automatycznie osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi {{when}}.",
+      "plan_model_auto_limit_wait_unknown": "Model używany przez tryb Automatycznie osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi.",
+      "plan_model_auto_region_wait": "Model używany przez tryb Automatycznie w {{plan}} wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} odrzucił z tym kluczem model używany przez tryb Automatycznie: model albo konto jest tam wyłączone. Włącz je w OpenCode albo zmień model agenta {{agent}}.",
       "plan_inactive_wait": "OpenCode Go nie jest aktywny na koncie OpenCode tego klucza, więc żaden z jego modeli nie odpowiada. Sprawdź subskrypcję Go w OpenCode albo podłącz klucz z konta, które ma Go.",
       "budget_wait": "Skończył mi się budżet na ten miesiąc. Będę kontynuować {{when}} albo wcześniej, jeśli administrator go zwiększy.",
       "usage_wait_canceled": "Anulowano. Nie uruchomi się, gdy limit się odnowi.",
@@ -22112,6 +22120,9 @@
       "no_ai_model_limit": "Nie mogę teraz odpowiedzieć: {{model}} osiągnął własny limit w moim planie.",
       "no_ai_model_region": "Nie mogę odpowiedzieć: {{model}} wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
       "no_ai_model_off": "Nie mogę odpowiedzieć: OpenCode odrzucił {{model}} z moim kluczem. Włącz model albo konto w OpenCode albo zmień mój model.",
+      "no_ai_model_limitAuto": "Nie mogę teraz odpowiedzieć: model używany przez tryb Automatycznie osiągnął własny limit w moim planie.",
+      "no_ai_model_regionAuto": "Nie mogę odpowiedzieć: model używany przez tryb Automatycznie wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "Nie mogę odpowiedzieć: OpenCode odrzucił z moim kluczem model używany przez tryb Automatycznie. Włącz model albo konto w OpenCode albo zmień mój model.",
       "no_ai_plan_inactive": "Nie mogę odpowiedzieć: OpenCode Go nie jest aktywny na koncie OpenCode mojego klucza. Sprawdź subskrypcję Go w OpenCode albo podłącz klucz z konta, które ma Go.",
       "no_ai_commands_off": "Nie mogę teraz odpowiedzieć: polecenia są wyłączone na komputerze mojego planu.",
       "no_ai_cli_missing": "Jeszcze nie mogę odpowiedzieć: program mojego AI nie jest zainstalowany na moim komputerze.",
@@ -23686,6 +23697,9 @@
       "planLimit": "Plan {{plan}} na limicie",
       "modelLimit": "{{model}} na limicie",
       "modelRegion": "{{model}} wymaga regionu Global",
+      "autoModelLimit": "Model trybu Automatycznie na limicie",
+      "autoModelRegion": "Model trybu Automatycznie wymaga regionu Global",
+      "autoModelOff": "OpenCode odrzucił model trybu Automatycznie",
       "modelRegionNext": "Włącz go w OpenCode (Settings › Privacy)",
       "modelOff": "OpenCode odrzucił {{model}}",
       "modelOffNext": "Włącz go w OpenCode albo wybierz inny model",
@@ -23713,6 +23727,7 @@
       "pausedBudget": "Wstrzymane ({{what}}): budżet miesiąca jest na {{percent}}% i wznowi {{when}}. Reszta zostaje na rozmowy.",
       "planLimit": "Czekają ({{what}}): plan {{plan}} osiągnął limit i wznowi {{when}}.",
       "modelLimit": "Czekają ({{what}}): {{model}} osiągnął limit i wznowi {{when}}. Pozostałe modele planu działają dalej.",
+      "autoModelLimit": "Czekają ({{what}}): model używany przez tryb Automatycznie osiągnął limit i wznowi {{when}}. Pozostałe modele planu działają dalej.",
       "budgetOut": "Czekają ({{what}}): budżet na ten miesiąc się skończył i wznowi {{when}}."
     },
     "where": {

@@ -133,7 +133,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const title = answering
     ? t("noAi.card.answering", { name })
     : planLine
-      ? t(planLineKey(planLine, card.why), {
+      ? t(planLineKey(planLine, card.why, card.modelAuto), {
           name,
           model: card.model,
           why: card.why,
