@@ -462,7 +462,9 @@ test("Scenario 11 (Blocker c — Scoped plan_limit #155): model-scoped plan_limi
       setTimeout(() => {
         if (frame.op === "brain.turn") {
           seenModels.push(frame.model ?? "");
-          if (frame.model === "sonnet" || frame.model === "minimax-m3") {
+          // Automático sends Claude Code's flagship alias (`opus`, doug-0093 addendum 2026-12-03); OpenCode Go has no
+          // `opus` model, so it runs `sonnet`'s, MiniMax M3, the one at its limit here.
+          if (frame.model === "opus" || frame.model === "sonnet" || frame.model === "minimax-m3") {
             return void reply({
               type: "result",
               id: frame.id,
@@ -578,7 +580,7 @@ test("Scenario 11 (Blocker c — Scoped plan_limit #155): model-scoped plan_limi
     await t.drain();
 
     // 1. Model-scoped plan_limit switched to another model of the same account and succeeded.
-    expect(seenModels).toEqual(["sonnet", "deepseek-v4.1-flash"]);
+    expect(seenModels).toEqual(["opus", "deepseek-v4.1-flash"]);
     // 2. The whole account is NOT paused (`planLimitOf` stays null, and `glm-5.3` stays available).
     const [acctRow] = await t.db.select().from(schema.machineAccounts).where(eq(schema.machineAccounts.id, accountId));
     expect(planLimitOf(paired.machineId, "claude_code", accountId, acctRow?.usage as never)).toBeNull();
@@ -608,7 +610,7 @@ test("Scenario 11 (Blocker c — Scoped plan_limit #155): model-scoped plan_limi
     const r2 = await api(`/channels/${channelId}/messages`, { json: { body: "@ops confirma outro modelo" } });
     expect(r2.status).toBe(201);
     await t.drain();
-    expect(seenModels).toEqual(["sonnet", "deepseek-v4.1-flash", "glm-5.3"]);
+    expect(seenModels).toEqual(["opus", "deepseek-v4.1-flash", "glm-5.3"]);
 
     const chanMsgs = await t.db
       .select()
