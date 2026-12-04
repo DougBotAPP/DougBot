@@ -1017,17 +1017,17 @@ describe("take over", () => {
 
   test("consulted agent asking for browser help posts its card in the origin conversation and surfaces in consultationConversation", async () => {
     const machine = await start();
-    const piseiro = await createAgent(
+    const scout = await createAgent(
       f.db,
       f.owner.id,
       f.org.id,
-      { name: "Piseiro", handle: "piseiro", role: "Scout", instructions: "Browse.", credentialId: f.credential.id },
+      { name: "Scout", handle: "scout", role: "Scout", instructions: "Browse.", credentialId: f.credential.id },
       { model: "claude-sonnet-5-5" },
     );
-    await f.db.update(schema.agents).set({ machineId: machine.machineId }).where(eq(schema.agents.id, piseiro.id));
-    await grantScopes(f.db, f.org.id, piseiro.id, [{ connectionId: null, scope: BROWSER_SCOPE }]);
+    await f.db.update(schema.agents).set({ machineId: machine.machineId }).where(eq(schema.agents.id, scout.id));
+    await grantScopes(f.db, f.org.id, scout.id, [{ connectionId: null, scope: BROWSER_SCOPE }]);
     const ownerDougDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
-    const ownerPiseiroDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, piseiro.id);
+    const ownerScoutDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, scout.id);
     await postPersonMessage(deps(), f.owner.id, f.org.id, ownerDougDm.id, { body: "vê o idealista" });
     const askerRun = (await runs()).find((r) => r.agentId === f.agent.id);
     if (!askerRun) throw new Error("no asker run");
@@ -1036,19 +1036,19 @@ describe("take over", () => {
       agentId: f.agent.id,
       runId: askerRun.id,
       hop: 1,
-      targetAgentId: piseiro.id,
+      targetAgentId: scout.id,
       body: "Entra no Idealista e vê as mensagens",
       chain: [f.agent.id],
     });
     if (!sent) throw new Error("no sent consultation");
-    const helperRun = (await runs()).find((r) => r.agentId === piseiro.id);
+    const helperRun = (await runs()).find((r) => r.agentId === scout.id);
     if (!helperRun) throw new Error("no helper run");
     await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, helperRun.id));
 
     const ctx = {
       db: f.db,
       orgId: f.org.id,
-      agentId: piseiro.id,
+      agentId: scout.id,
       runId: helperRun.id,
       channelId: helperRun.channelId,
       threadRootId: helperRun.threadRootId,
@@ -1058,19 +1058,19 @@ describe("take over", () => {
     await tool?.execute({ instructions: "Resolva o captcha no Idealista" }, ctx);
 
     const [h] = await handoffs();
-    expect(h).toMatchObject({ agentId: piseiro.id, runId: helperRun.id, requestedForUserId: f.owner.id });
-    // Card landed right where Gabriel talked to Doug, never in Gabriel ↔ Piseiro DM.
+    expect(h).toMatchObject({ agentId: scout.id, runId: helperRun.id, requestedForUserId: f.owner.id });
+    // Card landed right where the owner talked to Doug, never in the owner ↔ Scout DM.
     const inDougDm = await listMessages(f.db, f.owner.id, f.org.id, ownerDougDm.id);
-    const inPiseiroDm = await listMessages(f.db, f.owner.id, f.org.id, ownerPiseiroDm.id);
+    const inScoutDm = await listMessages(f.db, f.owner.id, f.org.id, ownerScoutDm.id);
     expect(inDougDm.some((m) => m.id === h?.id && m.meta.bodyCode === "browser_handoff")).toBe(true);
-    expect(inPiseiroDm.some((m) => m.id === h?.id)).toBe(false);
+    expect(inScoutDm.some((m) => m.id === h?.id)).toBe(false);
 
-    // Also verify legacy/cross-channel browser handoffs already stranded in Gabriel ↔ Piseiro DM still surface
+    // Also verify legacy/cross-channel browser handoffs already stranded in the owner ↔ Scout DM still surface
     // inside consultationConversation for readable viewers, while staying hidden from non-readers.
     const crossDmCard = await insertMessage(f.db, {
       orgId: f.org.id,
-      channelId: ownerPiseiroDm.id,
-      author: { type: "agent", agentId: piseiro.id, runId: helperRun.id, hop: 1 },
+      channelId: ownerScoutDm.id,
+      author: { type: "agent", agentId: scout.id, runId: helperRun.id, hop: 1 },
       body: "Preciso de ajuda no navegador: Entra no Idealista",
       meta: { bodyCode: "browser_handoff", browserHandoff: { id: "00000000-0000-4000-8000-000000000099" } },
     });
@@ -1078,7 +1078,7 @@ describe("take over", () => {
     await f.db.insert(schema.browserHandoffs).values({
       id: crossDmCard.id,
       orgId: f.org.id,
-      agentId: piseiro.id,
+      agentId: scout.id,
       runId: helperRun.id,
       machineId: machine.machineId,
       screen: "browser",
