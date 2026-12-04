@@ -44,6 +44,7 @@ import {
   type Lane,
   type LaneLimits,
   LOOP_LATE_MS,
+  labelRoutingOutcomes,
   listenForRunCancels,
   type MachineCaller,
   type MailDeps,
@@ -62,6 +63,7 @@ import {
   purgeApps,
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
+  purgeJudgments,
   purgeLiveActivities,
   purgeTelegramUpdates,
   queueApprovalDigests,
@@ -268,6 +270,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
+  jevOutcomes: 5 * 60_000,
   /** Time-based proactive routine events (calendar starting/ended, overdue tasks, stale/due-soon cards, unanswered WhatsApp). */
   proactiveEvents: 5 * 60_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
@@ -477,6 +481,12 @@ export function startWorkers(deps: WorkerDeps) {
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
     const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
+  every("jevOutcomes", WORKER_INTERVALS_MS.jevOutcomes, async () => {
+    const labeled = await labelRoutingOutcomes(db);
+    const purged = await purgeJudgments(db);
+    if (labeled > 0 || purged > 0) log.info("jev outcomes", { labeled, purged });
   });
 
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {
