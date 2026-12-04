@@ -50845,6 +50845,12 @@
   "builtinTools.expand.description": {
     "value": "Opens a memory or message in full."
   },
+  "builtinTools.product_help.label": {
+    "value": "Read the help pages"
+  },
+  "builtinTools.product_help.description": {
+    "value": "Looks up how DougBot works in its help pages, to answer questions about the app."
+  },
   "builtinTools.remember.label": {
     "value": "Remember"
   },

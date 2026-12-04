@@ -455,7 +455,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Eine Aktion im eigenen Postfach von jemandem wartet nur auf diese Person. Neuer Zugriff für einen Agenten wartet auf die, die Agenten verwalten.",
-          "Doug, deine rechte Hand, kann außerdem für dich neue Agenten freigeben, die andere Agenten vorschlagen, und Änderungen an Modell, Budget und Kanälen eines Agenten, nur wenn du darum gebeten hast. Wer dich vertritt und was Doug freigibt, legst du unter **Einstellungen\u00a0›\u00a0Du\u00a0›\u00a0Freigaben** fest.",
+          "Doug, deine rechte Hand, kann außerdem für dich neue Agenten freigeben, die andere Agenten vorschlagen, und Änderungen an Modell, Budget und Kanälen eines Agenten, nur wenn du darum gebeten hast. Wer dich vertritt und was Doug freigibt, legst du unter **Einstellungen\u00a0›\u00a0Dein Konto\u00a0›\u00a0Freigaben** fest.",
         ],
       },
       {
@@ -777,7 +777,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Dein Konto",
         blocks: [
-          "Öffne die Adresse deines Servers und registriere dich: Das erste Konto wird Inhaber. Danach ist die Registrierung zu, und Leute kommen per Einladung dazu, über **Einstellungen\u00a0›\u00a0Mitglieder und Einladungen**.",
+          "Öffne die Adresse deines Servers und registriere dich: Das erste Konto wird Inhaber. Danach ist die Registrierung zu, und Leute kommen per Einladung dazu, über **Einstellungen\u00a0›\u00a0Mitglieder\u00a0›\u00a0Einladungen**.",
           "Bei Tailscale brauchen die Leute, die du einlädst, auch dein Tailnet. Lade sie zuerst unter https://console.tailscale.com/admin/users ein und dann in agentes.chat.",
         ],
       },
@@ -857,6 +857,52 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Die vollständige Anleitung",
         blocks: [
           "Alle Einstellungen, ein eigener Proxy wie nginx, der Betrieb ohne Docker, ein Ablauf für KI-Agenten, die ihn selbst installieren, und was zu tun ist, wenn etwas fehlschlägt, stehen in `SELF_HOSTING.md` im Repository von agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "KI-Tarife und -Konten",
+    summary:
+      "Womit deine Agenten denken, wann eine Anmeldung für alle reicht und wie du das Konto eines Agenten wechselst.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Eine KI verbinden",
+        blocks: [
+          "Ein Agent denkt mit einem KI-Konto: einem Tarif, den du schon bezahlst, einmal angemeldet, oder einem API-Schlüssel. Die Tarife sind Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code und MiniMax.",
+          "Drück auf **KI verbinden** in **Einstellungen\u00a0›\u00a0KI und Verbrauch**. Diese Seite listet alle KI-Konten des Workspace mit dem Verbrauch jedes Kontos.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Eine Anmeldung für alle deine Agenten",
+        blocks: [
+          "Eine Anmeldung bleibt auf dem Computer, auf dem sie gemacht wurde. Dort denkt eine Anmeldung bei Claude, ChatGPT, Gemini oder Grok für jeden deiner Agenten, dem du sie gibst. Ein API-Schlüssel auch. Du brauchst nie einen Tarif pro Agent.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin und OpenCode",
+        blocks: [
+          "Wo jeder Agent als eigener Benutzer auf dem Computer arbeitet, wie auf dem [Computer des Workspace](/help/workspace-computer), verlangen Cursor, Devin und OpenCode eine Anmeldung pro Agent. Es ist dasselbe Konto und derselbe Tarif, für jeden Agenten neu angemeldet, und sie teilen sich seine Limits. **Eine KI für das Team verbinden** kennzeichnet diese Tarife mit **Eine Anmeldung pro Agent** und führt dich nacheinander durch die Anmeldung jedes Agenten.",
+          "Auf einem Computer, auf dem die Agenten als du arbeiten, etwa in der App auf deinem eigenen Computer, denkt auch hier eine Anmeldung für alle.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Das Konto eines Agenten wechseln",
+        blocks: [
+          "Drück auf der Seite des Agenten auf die KI nach **Denkt mit**. Wähl ein anderes Konto, das schon verbunden ist, oder verbinde eine andere KI.",
+          "Beim Wechseln stellt **Alle mit diesem Konto** auch deine anderen Agenten um, die noch am alten Konto hängen. Wurde ein Konto abgemeldet, drück dort auf **Erneut anmelden** in **Einstellungen\u00a0›\u00a0KI und Verbrauch**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limits und Kosten",
+        blocks: [
+          "Was auf einem Tarif läuft, zählt gegen dessen eigene Limits, und ein Schlüssel wird pro Nutzung abgerechnet. Erreicht ein Tarif sein Limit, kann der Agent mit einem anderen, schon verbundenen Konto denken, bis sich der Tarif erneuert.",
+          "Was die Bedingungen eines Tarifs abdecken, klärst du mit seinem Anbieter, und die Wahl zwischen Tarif und Schlüssel liegt bei dir.",
         ],
       },
     ],

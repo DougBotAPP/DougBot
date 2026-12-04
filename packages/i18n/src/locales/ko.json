@@ -20110,6 +20110,10 @@
       "label": "항목 열기",
       "description": "메모리나 메시지를 전체로 열어요."
     },
+    "product_help": {
+      "label": "도움말 페이지 읽기",
+      "description": "앱에 관한 질문에 답하려고 도움말 페이지에서 DougBot의 작동 방식을 찾아봅니다."
+    },
     "remember": {
       "label": "기억하기",
       "description": "정정, 선호, 사실 등 배운 것을 저장해요."

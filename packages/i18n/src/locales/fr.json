@@ -21346,6 +21346,10 @@
       "label": "Ouvrir l'élément",
       "description": "Ouvre un souvenir ou un message en entier."
     },
+    "product_help": {
+      "label": "Lire les pages d'aide",
+      "description": "Cherche comment fonctionne DougBot dans ses pages d'aide, pour répondre aux questions sur l'app."
+    },
     "remember": {
       "label": "Se souvenir",
       "description": "Enregistre ce qu'il a appris : une correction, une préférence, un fait."
