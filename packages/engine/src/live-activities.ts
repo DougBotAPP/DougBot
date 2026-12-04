@@ -707,7 +707,7 @@ async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Pr
         ? { dismissAt: new Date(now.getTime() + (old ? 0 : summary.dismissInMs)) }
         : { staleAt: new Date(now.getTime() + LIVE_ACTIVITY_STALE_MS) }),
     };
-    out.push({ id: a.id, message, state: summary.state, end });
+    out.push({ id: a.id, message, state: { ...summary.state }, end });
   }
   if (gone.length > 0) await db.update(liveActivities).set({ endedAt: now }).where(inArray(liveActivities.id, gone));
   if (out.length === 0) return 0;
