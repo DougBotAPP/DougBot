@@ -271,9 +271,17 @@ for that workspace, with its own memory of an empty wallet (skipped for a minute
 - **Usage.** A wallet-paid call's row is `billed_to` `wallet` with Jev's cost; `jevMonth` (the owner's card) leaves
   those out. `JevKeyView.wallet` says when nothing of the installation's is set and the wallet answers.
 - **At the relay.** `POST jev/systemone` (`routes/wallet-relay/jev.ts`) checks the shape with `jevRelayRequest`
-  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on), 402 `no_credit` before Jev is called, calls with the relay
-  server's own key (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503
-  `jev_unavailable` charge nothing. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
+  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on) and takes only the models DougBot's own features send
+  (`walletRelayJevModels`: `jev-latest` for the judge and the router, `jev-preview` and the relay's `JEV_VISION_MODEL`
+  for screens; any other 400), 402 `no_credit` before Jev is called, calls with the relay server's own key
+  (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503 `jev_unavailable` charge
+  nothing.
+- **One installation never turns Jev off for the others.** A relayed call reports into the server's own key memory
+  (which every DougBot workspace and every installation reads) only what is truly the key's: an outage (5xx, no
+  answer) and the key answering again. A refusal of one installation's request (401, 403, credit words in an error) is
+  held for that installation alone for five minutes (`WALLET_RELAY_JEV_REFUSED_HOLD_MS`, answered 503 without calling),
+  and a 429 its burst hit for the `retry-after` time (answered 429). The memory is the relay process's own, per
+  installation. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
   Served only while the key is the server's own (`JevKey.own`: the environment's or a saved one), which is also its
   `served` line. `GET services` says `{ costNanoUsd: 42, unit: "input_token", model: "jev-latest" }`.
 - **The wallet's page.** `own`: a key or week of the installation's, on a server that isn't `direct` (there the key is
