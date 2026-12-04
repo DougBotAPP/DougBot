@@ -14,7 +14,7 @@ import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } fro
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
 import type { RoutineBrief } from "./routine-brief";
-import { personCanPost } from "./routine-state";
+import { endedItsRoutine, personCanPost, tellRoutineFinished } from "./routine-state";
 import { goalOf } from "./run-goal";
 import { type AgentRun, addRunStep } from "./runs";
 import { REQUEST_SECRET_TOOL } from "./secrets";
@@ -305,12 +305,16 @@ export async function routineDeliveryBlock(tx: Executor, brief: RoutineBrief): P
       active: routines.active,
       deletedAt: routines.deletedAt,
       triggerType: routines.triggerType,
+      pausedReason: routines.pausedReason,
       creator: routines.createdByUserId,
     })
     .from(routines)
     .where(eq(routines.id, brief.routineId));
-  if (!routine || routine.deletedAt) return "deleted";
-  if (!routine.active && brief.trigger !== "manual" && routine.triggerType !== "once") return "paused";
+  // `completed`: the run that finished (or deleted) its own routine still delivers its report; every other run of it
+  // was ended then, and a person's delete clears the reason.
+  const finished = routine?.pausedReason === "completed";
+  if (!routine || (routine.deletedAt && !finished)) return "deleted";
+  if (!routine.active && !finished && brief.trigger !== "manual" && routine.triggerType !== "once") return "paused";
   // Its creator now (an admin or the agent's owner may have taken it over since it fired).
   if (!routine.creator) return "creator_no_access";
   if (!(await personCanPost(tx, routine.orgId, routine.creator, brief.deliverTo.channelId))) return "creator_no_access";
@@ -424,8 +428,16 @@ export async function deliverRoutineReport(
   });
 }
 
-/** Ends the routine run `skipped` with why its report couldn't be delivered (while still open). */
+/**
+ * Ends the routine run `skipped` with why its report couldn't be delivered (while still open). Returns whether the run
+ * had finished its own routine, so its people still have to hear that it stopped (`tellRoutineFinished`).
+ */
 async function blockRoutineRun(tx: Executor, brief: RoutineBrief, orgId: string, code: HandOffBlock) {
+  const [before] = await tx
+    .select({ status: routineRuns.status, code: routineRuns.code })
+    .from(routineRuns)
+    .where(and(eq(routineRuns.id, brief.routineRunId), eq(routineRuns.orgId, orgId)))
+    .for("update");
   await tx
     .update(routineRuns)
     .set({ status: "skipped", code, finishedAt: new Date() })
@@ -436,6 +448,7 @@ async function blockRoutineRun(tx: Executor, brief: RoutineBrief, orgId: string,
         inArray(routineRuns.status, ["queued", "starting", "started"]),
       ),
     );
+  return endedItsRoutine(before);
 }
 
 const BLOCKED: Record<HandOffBlock | "stopped", string> = {
@@ -1058,8 +1071,10 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         }
         const block = await routineDeliveryBlock(tx, brief);
         if (block) {
-          await blockRoutineRun(tx, brief, run.orgId, block);
-          return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.` };
+          const unheard = (await blockRoutineRun(tx, brief, run.orgId, block))
+            ? { orgId: run.orgId, routineId: brief.routineId, routineRunId: brief.routineRunId }
+            : null;
+          return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.`, unheard };
         }
         const report = routineReportParts(input.report);
         const delivered = await deliverRoutineReport(tx, {
@@ -1075,7 +1090,12 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         return { delivered };
       });
-      if ("refused" in handed) return { content: handed.refused ?? "", isError: true };
+      if ("refused" in handed) {
+        if ("unheard" in handed && handed.unheard) {
+          await tellRoutineFinished({ db: ctx.db, pubsub: deps.pubsub }, handed.unheard).catch(() => {});
+        }
+        return { content: handed.refused ?? "", isError: true };
+      }
       await publishDelivery(deps.pubsub, handed.delivered);
       const { unreachedAgents: agents, unreachedPeople: people } = handed.delivered.message.meta;
       const note = unreachedNote(stringsOf(agents), "that conversation", false, stringsOf(people), true);

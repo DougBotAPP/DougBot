@@ -172,7 +172,7 @@ export function describeCapabilities(
     means = turnMeans(names);
     if (loaded.has("create_artifact")) {
       lines.push(
-        '- Requests for a PDF (or Word file): create a document with `create_artifact` (kind `document`); the file\'s card offers "Download PDF".',
+        '- Requests for a PDF (or Word file): `create_artifact` (`document`, card has "Download PDF") for text docs, or HTML to Chrome PDF + `upload_file` for visual moodboards.',
       );
     }
     if (loaded.has("run_code")) {

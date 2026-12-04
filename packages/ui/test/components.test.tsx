@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -1556,12 +1557,16 @@ describe("ListRow and RunMark", () => {
     expect(rule(".ac-row")).toContain("align-items: flex-start");
   });
 
-  test("a run mark is a decorative 8px canvas carrying its status", () => {
+  test("a run mark is a decorative 8px glass dot carrying its status", () => {
     const { container } = render(<RunMark color="sky" status="failed" />);
-    const mark = container.querySelector("canvas.ac-run-mark") as HTMLCanvasElement;
+    const mark = container.querySelector(".ac-run-mark") as HTMLElement;
     expect(mark.getAttribute("role")).toBeNull();
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.dataset.status).toBe("failed");
-    expect(mark.style.width).toBe("8px");
+    const css = readFileSync(new URL("../src/styles/components.css", import.meta.url), "utf8");
+    const rule = css.split("\n.ac-run-mark {")[1]?.split("}")[0] ?? "";
+    expect(rule).toContain("width: 8px");
+    expect(rule).toContain("height: 8px");
   });
 });
 

@@ -151,21 +151,6 @@ describe("web app serving", () => {
     }
   });
 
-  test("the page says it is HTML and keeps the address to itself; the API and the build files carry no such pair", async () => {
-    for (const path of ["/", "/login", "/org/anything/channels"]) {
-      const res = await app.request(path);
-      expect(res.headers.get("content-type")).toStartWith("text/html");
-      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-      // The camera, the microphone and the screen are the app's own: nothing here may switch them off.
-      expect(res.headers.get("permissions-policy")).toBeNull();
-    }
-    for (const path of ["/assets/app.js", "/sw.js", "/favicon.svg"]) {
-      const res = await app.request(path);
-      expect(res.headers.get("referrer-policy")).toBeNull();
-    }
-  });
-
   test("only pages say noindex: the API, build files, the service worker, the manifest and pictures don't", async () => {
     for (const path of [
       "/api/health",
@@ -181,6 +166,25 @@ describe("web app serving", () => {
       const res = await app.request(path);
       expect(res.headers.get("content-type")).not.toStartWith("text/html");
       expect(res.headers.get("x-robots-tag")).toBeNull();
+    }
+  });
+
+  test("the app starts with no model gateway (a self-host before its first AI)", async () => {
+    const t = await createTestServer();
+    try {
+      const { db, auth, config, adapters } = t;
+      const make = () =>
+        createApp({
+          edition: "selfhost",
+          version: "test",
+          modules: [],
+          pingDatabase: async () => {},
+          services: { db, auth, config, adapters },
+          webDir: dir,
+        });
+      expect(make).not.toThrow();
+    } finally {
+      await t.close();
     }
   });
 

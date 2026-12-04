@@ -1,7 +1,18 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { CLEANING_VERSION, contentDigest, IMAGE_RULES } from "../packages/engine/scripts/doug-team-image";
+import { TEST_DOUG_TEAM_TEXTS } from "../packages/engine/test/doug-team-texts";
 
 const root = resolve(import.meta.dir, "..");
 const dir = mkdtempSync(join(tmpdir(), "dougbot-publish-"));
@@ -27,6 +38,8 @@ set -euo pipefail
 state=$STUB_STATE
 printf '%s\\n' "docker $*" >>"$state/calls"
 case "$*" in
+"run --rm -i --network none -v "*) exec bun "$STUB_ROOT/packages/engine/scripts/doug-team-image.ts" --check ;;
+"buildx build "*) git get-tar-commit-id <.source-offer/commit.tar >"$state/exported" ;;
 "buildx inspect --bootstrap "*) echo "Name: $3"; echo "Platforms: $(cat "$state/platforms")" ;;
 "buildx inspect "*) [[ -f $state/builder ]] ;;
 "buildx create "*) touch "$state/builder" ;;
@@ -36,8 +49,21 @@ case "$*" in
 esac
 `;
 
+// The texts as the cleaning makes them, from the tests' stand-ins: never the real ones.
+const standIns = {
+  agents: TEST_DOUG_TEAM_TEXTS.agents,
+  skills: Object.fromEntries(
+    Object.entries(TEST_DOUG_TEAM_TEXTS.skills).filter(([slug]) => !IMAGE_RULES.withheld.includes(slug)),
+  ),
+};
+const cleaned = JSON.stringify({
+  ...standIns,
+  cleaned: { version: CLEANING_VERSION, sha256: contentDigest(standIns) },
+});
+const check = "docker run --rm -i --network none -v ";
+
 let runs = 0;
-function machine(opts: { builder?: boolean; platforms: string; published?: string[] }) {
+function machine(opts: { builder?: boolean; platforms: string; published?: string[]; texts?: string | null }) {
   runs += 1;
   const repo = join(dir, `repo-${runs}`);
   const state = join(dir, `state-${runs}`);
@@ -51,6 +77,10 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   git(repo, "commit", "--quiet", "-m", "first");
   const commit = git(repo, "rev-parse", "HEAD");
   const builtAt = git(repo, "log", "-1", "--format=%cI");
+  if (opts.texts !== null) {
+    mkdirSync(join(repo, ".doug-texts"));
+    writeFileSync(join(repo, ".doug-texts/texts.json"), opts.texts ?? cleaned);
+  }
   writeFileSync(join(bin, "docker"), stubDocker);
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(state, "calls"), "");
@@ -60,10 +90,13 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   return {
     commit,
     builtAt,
+    /** The commit of the export the build saw, and whether the export is still there afterwards. */
+    exported: () => readFileSync(join(state, "exported"), "utf8").trim(),
+    exportLeft: () => existsSync(join(repo, ".source-offer/commit.tar")),
     publish(args: string[] = []) {
       const run = Bun.spawnSync(["bash", join(repo, "deploy/publish-image.sh"), ...args], {
         cwd: dir,
-        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state },
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state, STUB_ROOT: root },
       });
       const calls = readFileSync(join(state, "calls"), "utf8").split("\n").filter(Boolean);
       return { code: run.exitCode, out: `${run.stdout}${run.stderr}`, calls };
@@ -74,6 +107,13 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
 const amd64WithArm = "linux/amd64, linux/amd64/v2, linux/arm64, linux/386";
 
 describe("deploy/publish-image.sh", () => {
+  test("the build gets the commit's export for the source offer, and none stays behind", () => {
+    const at = machine({ platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64"] });
+    expect(at.publish().code).toBe(0);
+    expect(at.exported()).toBe(at.commit);
+    expect(at.exportLeft()).toBe(false);
+  });
+
   test("first run: makes its builder, then pushes one tag for amd64 and arm64 with the commit in the image", () => {
     const at = machine({ platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64", "unknown/unknown"] });
     const { code, out, calls } = at.publish();
@@ -81,7 +121,10 @@ describe("deploy/publish-image.sh", () => {
       `Published ghcr.io/dougbotapp/dougbot:doug-${at.commit} and :latest for linux/amd64,linux/arm64.`,
     );
     expect(code).toBe(0);
-    expect(calls).toEqual([
+    expect(out).not.toContain("WITHOUT the Doug team");
+    expect(calls[0]).toStartWith(check);
+    expect(calls[0]).toContain("oven/bun:1.4.4 bun /engine/scripts/doug-team-image.ts --check");
+    expect(calls.slice(1)).toEqual([
       "docker buildx inspect dougbot-multiarch",
       "docker buildx create --name dougbot-multiarch --driver docker-container",
       "docker buildx inspect --bootstrap dougbot-multiarch",
@@ -124,6 +167,38 @@ describe("deploy/publish-image.sh", () => {
     expect(out).toContain("dry run: nothing pushed");
     expect(calls.find((c) => c.startsWith("docker buildx build"))).toContain("--output type=image,push=false .");
     expect(calls.some((c) => c.includes("imagetools"))).toBe(false);
+  });
+
+  /** Published all the same, with the warning at the start and at the end. */
+  function publishedWithout(texts: string | null, why: string) {
+    const at = machine({ builder: true, platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64"], texts });
+    const { code, out, calls } = at.publish();
+    expect(code).toBe(0);
+    expect(out.split("WARNING: this image goes WITHOUT the Doug team:").length - 1).toBe(2);
+    expect(out).toContain(why);
+    expect(out.trim().split("\n").at(-1)).toContain("WITHOUT the Doug team");
+    expect(calls.find((c) => c.startsWith("docker buildx build"))).toContain("--output type=image,push=true .");
+    return calls;
+  }
+
+  test("without the texts it publishes without the team, and says so", () => {
+    const calls = publishedWithout(null, ".doug-texts/texts.json");
+    expect(calls.some((c) => c.startsWith(check))).toBe(false);
+  });
+
+  test("the original, which the cleaning never marked, publishes without the team", () => {
+    publishedWithout(JSON.stringify(TEST_DOUG_TEAM_TEXTS), "was not accepted (refused: it holds skills kept out");
+    publishedWithout(JSON.stringify(standIns), "the original is never published");
+  });
+
+  test("a broken file publishes without the team", () => {
+    publishedWithout("{ broken", "was not accepted (refused: the file is not JSON)");
+  });
+
+  test("the check runs on the Bun the Dockerfile builds with", () => {
+    const script = readFileSync(join(root, "deploy/publish-image.sh"), "utf8");
+    const bun = /oven\/bun:[\d.]+/.exec(readFileSync(join(root, "Dockerfile"), "utf8"))?.[0] as string;
+    expect(script).toContain(`${bun} \\\n`);
   });
 
   test("anything else is refused", () => {

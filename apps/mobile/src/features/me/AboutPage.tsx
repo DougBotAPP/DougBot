@@ -26,7 +26,8 @@ const link = (href: string) => (
 export function AboutPage() {
   const { t } = useTranslation();
   const instance = useQuery(instanceQuery(useApi()));
-  const source = instance.data?.sourceUrl ?? DOUGBOT_SOURCE_URL;
+  // Before the server answers there is no address to open: the public repository's is by invitation.
+  const source = instance.data ? (instance.data.sourceUrl ?? DOUGBOT_SOURCE_URL) : null;
   return (
     <Page title={t("settings.section.about")}>
       <View style={styles.mark}>
@@ -38,10 +39,10 @@ export function AboutPage() {
         {/* The address under its label: side by side both were cut with "…" (ui-polish 17). */}
         <GroupedRow
           label={t("mobile.brand.source")}
-          sub={shownAddress(source)}
+          sub={source ? shownAddress(source) : "…"}
           subLines={2}
           chevron
-          onPress={() => openLink(source)}
+          onPress={() => source && openLink(source)}
         />
       </GroupedList>
       <GroupedFooter>

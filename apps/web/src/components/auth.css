@@ -311,6 +311,15 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
 .auth__fine a {
   color: var(--muted);
 }
+/* A link standing alone (the server's source, docs/adr/doug-0125-source-offer.md): its target grows to a finger's
+   size on touch, its line staying where it is. */
+@media (pointer: coarse) {
+  .auth__source a {
+    display: inline-block;
+    padding: 13px 12px;
+    margin: -13px -12px;
+  }
+}
 /* A screen in place of the app (a suspended workspace, an account waiting for its deletion): the other workspaces
    stacked under their heading, and deleting the account apart at the foot (ADR 0088 §10). */
 .auth__ways,

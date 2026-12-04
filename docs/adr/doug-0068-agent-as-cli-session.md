@@ -358,6 +358,15 @@ collects their results. Nothing of it is built here, but §7 and §8 are kept op
 - **Lanes bound the fan-out.** A child's run is a side task of its agent (§7): `MAX_TASK_TURNS` and the server's
   slots apply, and a held child says why.
 
+## Addendum 2026-12-03: visual research, protected instructions & skills parity
+
+A forensic audit against direct Claude Code sessions identified five pipeline regressions in CLI-session and runner tool delivery that degraded multi-modal research and creative deliverables (such as HTML/PDF moodboards):
+
+1. **Protected instruction & house-skill delivery**: Agent instructions with internal `# ` headings were split by `contextSections`, leaving body sections unprotected in `leanSystem`. `demoteEmbeddedH1` now shifts embedded H1 headings (outside fenced code blocks) to `## `, `agentInstructions` joins workspace additions with `## Added by this workspace`, `leanSystem` truncates rather than dropping rank-0 instructions if budget is tight, and `jobSkills` resolves protected house skill bodies via `skillBodyOf` without requiring `useCount > 0`.
+2. **Deliverable depth & PDF generation**: `# Chat format` replaces the blanket brevity rule with task-matched length, agents-DM Work instructions retain full findings/links/observations/artifact IDs in `Result`, `ask_agent` / `tell_agent` raise limits to 16,000 chars with optional `artifact_ids`, and PDF guidance directs visual/moodboard layouts to styled HTML printed via headless Chrome + `upload_file`.
+3. **Research & visual tools upfront**: `DIRECT_TOOLS` and `ALWAYS_LOADED` now expose `image_search`, `browser_open`, `browser_do`, `browser_read`, `browser_screenshot`, `web_task` (and `run_code`, `create_artifact`, `upload_file` in `ALWAYS_LOADED`), `BRAIN_BUILTIN_TOOLS` enables `TodoWrite`, `Skill`, `Task`, and `Agent` (with `claudePermissionSettings` allowing them and deduplicating `Skill`), non-`cliSession` `claude_code` work turns receive resolved `jobSkills` as `--plugin-dir` skills, delegated turns preserve `# Available skills` in `system.txt` when omitted, and `searchTools` supports PT-BR ↔ EN synonyms.
+4. **Media extraction & visual browser screenshots**: `web_fetch` (`extractPageMedia`) extracts deduplicated image/video URLs from HTML pages, `image_search` clearly flags Wikimedia-only fallback when Brave/SearXNG keys are unset, `web_task` favors complete gathering before finishing, and `browser_screenshot` attaches JPEG previews (`images`) for the model on protocol ≥ 17 (including shared signed-in browser profiles, with optional Drive persistence when `share: true`).
+
 An orchestrator built on this gets its own ADR: who may start one, how its children's budgets add up, and how a
 person sees and stops the whole tree.
 

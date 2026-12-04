@@ -55,6 +55,31 @@ relay.onMessage((message) => {
 
 window.addEventListener("focus", () => relay.send({ type: "refresh" }));
 
+/** The server's own source archive, when it offers it (docs/adr/doug-0125-source-offer.md); read once per server. */
+let source: { server: string; url: string | null } | null = null;
+
+function readSource(server: string) {
+  source = { server, url: null };
+  void fetch(`${server}/api/app/auth-config`, { credentials: "omit" })
+    .then((res) => (res.ok ? (res.json() as Promise<{ sourceDownload?: unknown }>) : null))
+    .then((config) => {
+      const url = config?.sourceDownload;
+      if (source?.server !== server || typeof url !== "string" || !/^https?:\/\//.test(url)) return;
+      source = { server, url };
+      const snapshot = relay.snapshot();
+      if (snapshot) render(snapshot);
+    })
+    .catch(() => undefined);
+}
+
+function sourceLine(server: string | null): HTMLElement[] {
+  if (!server) return [];
+  if (source?.server !== server) readSource(server);
+  if (!source?.url) return [];
+  const link = el("a", { href: source.url, target: "_blank", rel: "noreferrer" }, t("settingsSourceCode"));
+  return [el("p", { className: "note note--source" }, link)];
+}
+
 function hostOf(url: string | null): string {
   if (!url) return "";
   try {
@@ -390,5 +415,9 @@ function render(snapshot: WorkerSnapshot) {
     buildAdvancedSection(snapshot),
   );
 
-  root.replaceChildren(brandHeader(t("settingsPage"), { label: t("onboardingPage"), href: "onboarding.html" }), card);
+  root.replaceChildren(
+    brandHeader(t("settingsPage"), { label: t("onboardingPage"), href: "onboarding.html" }),
+    card,
+    ...sourceLine(snapshot.server),
+  );
 }

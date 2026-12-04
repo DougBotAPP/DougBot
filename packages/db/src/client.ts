@@ -1563,6 +1563,8 @@ export const EXTRA_COLUMNS = [
   // A routine's own AI when it isn't its agent's (docs/adr/doug-0085-routine-brain.md): kept outside `target`, which
   // `syncWidgetRoutine` rewrites whole.
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
+  // An event routine's cooldown (docs/adr/doug-0128-finite-routines-and-cooldown.md).
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "cooldown_minutes" integer`,
   // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,

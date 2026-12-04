@@ -152,7 +152,7 @@ test("every brain reads that it carries one conversation on: no name up front, n
     expect(text).toContain(AGENT_CONDUCT_POLICY);
     // A computer brain (Claude Code, Codex) gets the same system text, with its own tools added.
     expect(forComputerBrain(text)).toContain(AGENT_CONDUCT_POLICY);
-    expect(text).toContain("about as short as the message you answer");
+    expect(text).toContain("match length to the task");
   }
   expect(AGENT_CONDUCT_POLICY).toContain("Don't open with the person's name");
   expect(AGENT_CONDUCT_POLICY).toContain("repeat what was already said here");

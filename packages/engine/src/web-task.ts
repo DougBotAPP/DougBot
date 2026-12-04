@@ -111,7 +111,7 @@ Rules:
 - Never pay, buy, book, delete, publish, send a message or submit anything that commits to something, unless the task says to do exactly that.
 - You have no passwords and type none: a sign-in you would need is "stuck".
 - To find something, use the site's own search, or a search engine (https://duckduckgo.com/html/?q=...).
-- Finish as soon as you have what the task asks for: don't browse further to be thorough.`;
+- Gather everything the task asks for thoroughly and accurately, then finish without aimless wandering.`;
 
 /** Models that failed lately (by the server's clock): skipped until their rest is over. */
 const resting = new Map<string, number>();

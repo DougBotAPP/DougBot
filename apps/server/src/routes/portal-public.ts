@@ -178,7 +178,9 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
-    return c.json(await clientPageData(db, client), 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
+    // Whoever uses the page over the network is offered the server's source (docs/adr/doug-0125-source-offer.md).
+    const page = { ...(await clientPageData(db, client)), source: deps.sourceDownload ?? null };
+    return c.json(page, 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
   });
 
   // The client's decision: approve, or ask for a change (a note, maybe on a second of a video or a spot of a slide).

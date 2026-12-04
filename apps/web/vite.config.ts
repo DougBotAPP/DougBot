@@ -42,9 +42,10 @@ export default defineConfig({
     },
   },
   // `screen.html`: the agent's screen for the phone app (ADR 0098), a small page of its own, not the web app.
+  // Production builds omit source maps so the server never ships them into WEB_DIR without authentication.
   build: {
     outDir: "dist",
-    sourcemap: true,
+    sourcemap: false,
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),

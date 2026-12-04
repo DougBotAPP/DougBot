@@ -78,6 +78,7 @@ import {
   revisitOpenWork,
   sendForgottenMarks,
   settleHouseAiCharges,
+  startCooledRoutineRuns,
   sweepCompanyRequests,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -639,7 +640,9 @@ export function startWorkers(deps: WorkerDeps) {
 
   every("routines", WORKER_INTERVALS_MS.routines, async () => {
     const fired = await fireDueRoutines({ db, pubsub: deps.pubsub });
-    if (fired > 0) log.info("routines fired", { fired });
+    // Events a routine gathered during its cooldown, once it is over (docs/adr/doug-0128-finite-routines-and-cooldown.md).
+    const cooled = await startCooledRoutineRuns({ db });
+    if (fired + cooled > 0) log.info("routines fired", { fired, cooled });
   });
 
   every("proactiveEvents", WORKER_INTERVALS_MS.proactiveEvents, async () => {

@@ -39,14 +39,7 @@ export function SaveBar({
       >
         <Icon name={problem ? "info" : "edit"} size={14} />
         {problem ? (
-          <>
-            <span>{problem}</span>
-            {problemChange && (
-              <Button variant="link" onClick={() => onJump(problemChange)}>
-                {problemChange.label}
-              </Button>
-            )}
-          </>
+          <span>{problem}</span>
         ) : (
           <>
             <b>{t("agentPage.changesCount", { count: changes.length })}</b>
@@ -58,6 +51,11 @@ export function SaveBar({
           </>
         )}
       </span>
+      {problemChange && (
+        <Button variant="link" onClick={() => onJump(problemChange)}>
+          {problemChange.label}
+        </Button>
+      )}
       <Popover
         label={t("agentPage.saveBar.title")}
         side="top"

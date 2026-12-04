@@ -48,6 +48,7 @@ import {
   dougKey,
   dougQgOf,
   dougSkills,
+  offeredDougAgents,
 } from "./index";
 import { type Business, dougPicks } from "./picks";
 import { dougTeamTextsLoaded } from "./texts";
@@ -103,6 +104,8 @@ export interface DougTemplateView {
    * listed unchecked; docs/adr/doug-0051-team-by-business.md).
    */
   picks: Record<Business, string[]>;
+  /** The workspace has the Doug team already: using it, or a business of it, is refused (`doug_team.made`). */
+  made: boolean;
 }
 
 /** A channel name in one language, or its English one where that language's isn't a valid name. */
@@ -114,9 +117,10 @@ const channelName = (locale: AppLocale, qg: DougQg) => {
 
 /** Who is made: the templates of `handles`, all of them when absent. Unknown handles are refused. */
 function chosenTemplates(handles: readonly string[] | null | undefined) {
-  const all = dougAgents();
+  const all = offeredDougAgents();
   if (!handles) return all;
-  const known = new Set(all.map((t) => t.handle));
+  // A handle of the roster this server has no text for is no stranger: it is just not made.
+  const known = new Set(dougAgents().map((t) => t.handle));
   const strangers = handles.filter((h) => !known.has(h));
   if (strangers.length > 0) {
     throw new ValidationError(`The Doug team has no ${strangers.map((h) => `@${h}`).join(", ")}`, "doug_team.unknown", {
@@ -134,6 +138,9 @@ async function orgName(db: Database, orgId: string) {
   return org?.name ?? "";
 }
 
+/** Routines already read, shared by the teams of one gallery: they repeat from one business type to the next. */
+export type RoutineReads = Map<string, Promise<ProposedRoutine>>;
+
 /**
  * The card's team in `locale`: each chosen agent but the right hand with a free handle (`rosa-2` when ROSA's is taken)
  * and its QG's channel (`qg-design-2` when #qg-design is a private channel this person isn't in), its routines read in
@@ -145,9 +152,23 @@ async function dougParams(
   chosen: readonly DougAgentTemplate[],
   locale: AppLocale,
   personal = false,
+  reads: RoutineReads = new Map(),
 ) {
-  const [org, taken] = await Promise.all([orgName(deps.db, at.orgId), takenHandles(deps.db, at.orgId)]);
+  const [org, taken, zone] = await Promise.all([
+    orgName(deps.db, at.orgId),
+    takenHandles(deps.db, at.orgId),
+    // Read once: the team has dozens of routines, and the gallery reads a team per business type.
+    routineTimezone(deps.db, at.personId, at.orgId),
+  ]);
   const t = (key: string) => serverText(locale, key, { org });
+  const readRoutine = (handle: string, r: DougAgentTemplate["routines"][number]) => {
+    const key = `${handle}:${r.name}:${r.cron}`;
+    const had = reads.get(key);
+    if (had) return had;
+    const read = checkRoutine(deps, at, { schedule: r.cron, prompt: r.prompt, title: r.name }, zone);
+    reads.set(key, read);
+    return read;
+  };
   // A personal workspace makes no channel: its agents live in their DM with the person (ADR 0159), and the routines
   // report there too (docs/adr/doug-0030-time-doug.md §8).
   if (personal) {
@@ -162,8 +183,7 @@ async function dougParams(
     const routines = new Map<string, ProposedRoutine[]>();
     for (const a of chosen) {
       const read: ProposedRoutine[] = [];
-      for (const r of a.routines)
-        read.push(await checkRoutine(deps, at, { schedule: r.cron, prompt: r.prompt, title: r.name }));
+      for (const r of a.routines) read.push(await readRoutine(a.handle, r));
       routines.set(a.handle, read);
       if (a.handle === DOUG_RIGHT_HAND) continue;
       team.push({
@@ -222,8 +242,7 @@ async function dougParams(
   const routines = new Map<string, ProposedRoutine[]>();
   for (const a of chosen) {
     const read: ProposedRoutine[] = [];
-    for (const r of a.routines)
-      read.push(await checkRoutine(deps, at, { schedule: r.cron, prompt: r.prompt, title: r.name }));
+    for (const r of a.routines) read.push(await readRoutine(a.handle, r));
     routines.set(a.handle, read);
     if (a.handle === DOUG_RIGHT_HAND) continue;
     const qg = dougQgOf(a);
@@ -263,8 +282,9 @@ export async function dougTeamParams(
   handles: readonly string[],
   locale: AppLocale,
   personal: boolean,
+  reads?: RoutineReads,
 ) {
-  return (await dougParams(deps, at, chosenTemplates(handles), locale, personal)).params;
+  return (await dougParams(deps, at, chosenTemplates(handles), locale, personal, reads)).params;
 }
 
 /** The gallery's entry (`GET …/team-templates?with=doug`), in the person's language. */
@@ -276,14 +296,11 @@ export async function dougTemplateView(
 ): Promise<DougTemplateView> {
   const locale = await personLocale(deps.db, userId, preferred);
   const personal = await isPersonalWorkspace(deps.db, orgId);
-  const all = dougAgents();
-  const { params, channelOf } = await dougParams(
-    deps,
-    { orgId, channelId: "", personId: userId },
-    all,
-    locale,
-    personal,
-  );
+  const all = offeredDougAgents();
+  const [{ params, channelOf }, live] = await Promise.all([
+    dougParams(deps, { orgId, channelId: "", personId: userId }, all, locale, personal),
+    liveDougTeam(deps.db, orgId),
+  ]);
   return {
     id: DOUG_TEMPLATE,
     name: serverText(locale, "dougTeam.name"),
@@ -308,6 +325,7 @@ export async function dougTemplateView(
     }),
     needsComputer: all.filter((a) => a.needsComputer).map((a) => a.handle),
     picks: dougPicks(),
+    made: live !== null,
   };
 }
 

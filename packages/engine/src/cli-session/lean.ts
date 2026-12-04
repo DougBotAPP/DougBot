@@ -1,5 +1,6 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
 import { memoryReviewSettingsOf } from "../context/memory-review";
+import { skillBodyOf } from "../doug-team/protected";
 import { contextSections } from "./turn-context";
 
 /**
@@ -69,19 +70,25 @@ export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: stri
     .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))
     .sort((a, b) => a.r - b.r || a.i - b.i);
   let room = budget;
-  const kept = new Set<number>();
+  const kept = new Map<number, string>();
   const dropped: string[] = [];
   for (const s of order) {
     if (s.text.length + 2 <= room) {
-      kept.add(s.i);
+      kept.set(s.i, s.text);
       room -= s.text.length + 2;
+    } else if (s.r === 0 && room > 100) {
+      // Never drop the agent's own instructions completely if they exceed the remaining budget.
+      kept.set(s.i, s.text.slice(0, room - 2).trimEnd());
+      room = 0;
     } else dropped.push(s.heading);
   }
   const left = [...contextSections(system).keys()].filter((h) => LEFT_OUT.some((r) => r.test(h)));
   return {
     text: sections
-      .filter((_, i) => kept.has(i))
-      .map(([, text]) => text)
+      .flatMap(([, _text], i) => {
+        const text = kept.get(i);
+        return text !== undefined ? [text] : [];
+      })
       .join("\n\n"),
     dropped: [...left, ...dropped],
   };
@@ -144,15 +151,16 @@ export async function essentialMemory(
 }
 
 /**
- * The skills of the agent's job, for its CLI to hold (§6): the ones it made or learned, then those it used most, at
- * most `SKILLS_MAX_PER_AGENT`. A skill nobody ever used and the agent didn't make stays out (the doc's video skills on
- * a manager): its body is still a `load_skill` away when someone names it.
+ * The skills enabled for the agent's job, for its CLI to hold (§6): the ones it made or learned, then those used
+ * most, then house skills, up to `SKILLS_MAX_PER_AGENT`. Resolves protected house skill bodies via `skillBodyOf` and
+ * omits only skills with an empty body.
  */
 export async function jobSkills(db: Executor, orgId: string, agentId: string) {
   const { agentSkills, skillRevisions, skills } = schema;
-  return db
+  const rows = await db
     .select({
       slug: skills.slug,
+      houseSkill: skills.houseSkill,
       description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
       body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
     })
@@ -168,9 +176,20 @@ export async function jobSkills(db: Executor, orgId: string, agentId: string) {
         eq(agentSkills.agentId, agentId),
         eq(agentSkills.enabled, true),
         isNull(skills.deletedAt),
-        sql`(${skills.useCount} > 0 or ${skills.ownerAgentId} = ${agentId}::uuid)`,
       ),
     )
-    .orderBy(sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`, desc(skills.useCount), skills.slug)
+    .orderBy(
+      sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
+      desc(skills.useCount),
+      sql`(${skills.houseSkill} is not null) desc`,
+      skills.slug,
+    )
     .limit(SKILLS_MAX_PER_AGENT);
+  return rows
+    .map((r) => ({
+      slug: r.slug,
+      description: r.description,
+      body: skillBodyOf({ houseSkill: r.houseSkill, body: r.body }),
+    }))
+    .filter((s) => s.body.trim().length > 0);
 }
