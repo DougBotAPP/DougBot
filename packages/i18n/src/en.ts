@@ -9234,8 +9234,8 @@ export const en = {
       renewedState: "Renewed · works until {{date}}",
       /** An invitation's row when its email didn't go (a mail server that refuses or can't be reached). */
       mailFailed: "The email didn’t go",
-      notSent: "The email to {{email}} didn’t go. Copy the link and send it to them yourself.",
-      sending: "The email to {{email}} is still going out. The list says if it doesn’t go.",
+      notSent: "The email to {{email}} didn’t go. Copy the link.",
+      sending: "The email to {{email}} is still going out.",
       resentState: "Sent again · works until {{date}}",
       copied: "Link to {{email}}'s invitation copied. It's the same as in the email.",
       copiedNoEmail: "Link to {{email}}'s invitation copied.",

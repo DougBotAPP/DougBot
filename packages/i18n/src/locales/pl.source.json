@@ -21055,10 +21055,10 @@
     "value": "The email didn’t go"
   },
   "members.invitations.notSent": {
-    "value": "The email to {{email}} didn’t go. Copy the link and send it to them yourself."
+    "value": "The email to {{email}} didn’t go. Copy the link."
   },
   "members.invitations.sending": {
-    "value": "The email to {{email}} is still going out. The list says if it doesn’t go."
+    "value": "The email to {{email}} is still going out."
   },
   "members.invitations.resentState": {
     "value": "Sent again · works until {{date}}"

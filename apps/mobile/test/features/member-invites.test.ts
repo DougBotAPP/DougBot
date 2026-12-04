@@ -232,7 +232,7 @@ describe("Convidar pessoas (ADR 0090 §5)", () => {
     const pt = await translator("pt-BR");
     const stuck: BatchInviteResult = { email: "ana@acme.com", status: "invited", delivery: "failed" };
     const news = batchNews(pt, [stuck], ["#produto"]);
-    expect(news?.title).toBe("O e-mail para ana@acme.com não saiu. Copie o link e mande para a pessoa.");
+    expect(news?.title).toBe("O e-mail para ana@acme.com não saiu. Copie o link.");
     expect(news?.failed).toBe(true);
     const mixed = batchNews(pt, [{ email: "rui@acme.com", status: "invited", delivery: "sent" }, stuck], []);
     expect(mixed?.title).toBe("Convite enviado para rui@acme.com.");

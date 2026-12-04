@@ -758,7 +758,7 @@ describe("People › Convites", () => {
     expect(rafael().querySelector(".members-row__state")?.textContent).toBe("O e-mail não saiu");
     await click(within(rafael()).getByRole("button", { name: "Reenviar" }));
     await settle(4);
-    expect(text()).toContain("O e-mail para rafael@acme.com não saiu. Copie o link e mande para a pessoa.");
+    expect(text()).toContain("O e-mail para rafael@acme.com não saiu. Copie o link.");
     expect(text()).not.toContain("Mandei de novo");
     expect(text()).not.toContain("Mandado de novo");
     // Still there to try again, once the mail server is right.
