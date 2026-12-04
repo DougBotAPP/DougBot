@@ -1713,15 +1713,18 @@ html[data-shape="lab"] .channel__header.lab-head {
     display: none;
   }
 }
-/* Narrower still (the agent's panel open beside it, which shows the name large): the face alone, a 40 circle. */
-@container lab-head (max-width: 400px) {
-  html[data-shape="lab"] .lab-head .lab-head__name {
-    display: none;
-  }
-  html[data-shape="lab"] .lab-head .lab-head__pill {
-    justify-content: center;
-    width: 40px;
-    padding: 0;
+/* Narrower still on a wide window (the agent's panel open beside it, which shows the name large): the face alone, a 40
+   circle. Never on a phone, where nothing else says who the conversation is with. */
+@media (min-width: 761px) {
+  @container lab-head (max-width: 400px) {
+    html[data-shape="lab"] .lab-head .lab-head__name {
+      display: none;
+    }
+    html[data-shape="lab"] .lab-head .lab-head__pill {
+      justify-content: center;
+      width: 40px;
+      padding: 0;
+    }
   }
 }
 .lab-sessions {
@@ -1807,6 +1810,25 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   }
   html[data-shape="lab"] .channel__header.lab-head {
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
+  }
+  /* The name gives way by wrapping inside its pill, which keeps its place after the way back: never cut or dropped. */
+  html[data-shape="lab"] .lab-head .dm-who {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  html[data-shape="lab"] .lab-head__pill {
+    min-width: 0;
+    height: auto;
+    min-height: 40px;
+    padding-block: 2px;
+    padding-inline-end: 12px;
+  }
+  html[data-shape="lab"] .lab-head__name {
+    min-width: 0;
+    font-size: 16px;
+    line-height: 18px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   html[data-shape="lab"] .ac-composer__row {
     padding: 6px 8px;

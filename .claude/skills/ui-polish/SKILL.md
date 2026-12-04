@@ -92,6 +92,14 @@ The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-s
 51. What waits on the person is a round glass button at the top of every tab root, beside their face, with its count on its corner (the bell, `NoticesButton`), opening its page pushed with a way back. Never a fifth place in the tab bar, which keeps four so iOS 26's round search fits beside it, and never a tab hidden from the bar (it opens alone, with no way out). Where there is no round search, a large page's search is a field under its title, never one more round button at the top: four cut the workspace's name at 375. `apps/mobile/test/features/home-light.test.ts` holds it.
 52. Usage in words people use: a share of a window ("semana 36%") or money, never "tokens"; an address by its start ("ana.ribeiro…"), never wrapped over three lines; what every row would repeat ("de Ana · Todos usam") said once over the list. A plan's bar on the phone is the lime while it has room (`usePlanTone`), never black on the light stage. A tool's app is where it happens ("Publicar no Instagram", `toolNames.on`), never a noun of it. `apps/mobile/test/features/usage-sheet.test.ts` and `packages/client/test/tool-review.test.ts` hold it.
 
+The phone's browser (a self-hosted test of 4 December 2026)
+54. A side panel's × covers nothing of the page under it: a head with controls of its own at the top right puts them on
+    the ×'s line, 8 before it. Geometry rule `paneclose`.
+55. A conversation on a phone always says who it is with and has a way back. A header may drop the name only beside a
+    docked pane on a wide window. A long name wraps in its pill, never cut.
+56. The phone's floating tab bar keeps its end places 8 inside the pill's round caps, so its last word is never pressed
+    against the rim at 320 or 390. `apps/web/test/phone-browser-css.test.ts` holds 55 and 56.
+
 Empty places
 52. An empty place keeps the button that fills it, in simple mode and with every option alike, on the web and the phone:
     for who may, the button on the empty page (and the head's, where the full page has one), never only a line pointing

@@ -22,7 +22,7 @@ import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
 import { SessionTabs } from "@/components/lab/SessionTabs";
-import { COMPACT_QUERY, NavBack, NavToggle, useMediaQuery } from "@/components/NavDrawer";
+import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton } from "@/components/ReachLines";
@@ -120,7 +120,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     if (labShape(org))
       return (
         <header className="channel__header lab-head">
-          <NavToggle />
+          <NavBack />
           <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
             <div className="dm-who__text lab-head__pill">
               {agent ? (
