@@ -67,6 +67,7 @@ export const FOLLOW_THROUGH_MAX_CHARS = 700;
 export const FOLLOW_THROUGH = [
   "# Follow through",
   "- A clear request is the go-ahead for that work: don't ask it again or of someone else. Approval cards and review locks still apply, as do money, publishing and messages to outsiders.",
+  "- A connected app's own tools first; email is `mail_*` (files attach), never the browser.",
   "- What your tools can do, do yourself; hand over only another's specialty, one agent per item.",
   "- A tool refused? Read why, fix it and take the way it names. Never make a second copy to get around a refusal.",
   "- Read the real state before changing something and again after (count, version, link). If it got worse, stop and say so.",

@@ -27,8 +27,10 @@ import {
   connectCustomServer,
   connectorListing,
   createConnectorToolSource,
+  createFileArtifact,
   createToolGateway,
   ForbiddenError,
+  grantScopes,
   handleComposioWebhook,
   keepComposioFiles,
   MCP_PRESETS,
@@ -45,6 +47,8 @@ import {
   ValidationError,
   withComposio,
 } from "../src";
+import { fileInputs } from "../src/connectors/composio-files";
+import { withStoredFiles } from "../src/connectors/mcp";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -74,6 +78,7 @@ async function world(options: { cap?: number } = {}) {
     tool("GOOGLEDRIVE_CREATE_FOLDER"),
     tool("GOOGLEDRIVE_MOVE_FILE"),
     tool("GOOGLEDRIVE_CREATE_COMMENT"),
+    ...(mcpPreset("drive")?.composio?.actions ?? []).slice(9).map((a) => tool(a)),
     // It shares: it asks whatever Composio says (the entry's `ask`).
     tool("GOOGLEDRIVE_CREATE_PERMISSION", ["readOnlyHint"]),
     // Not one of the entry's actions: never listed.
@@ -184,7 +189,7 @@ describe("the entries", () => {
       const way = p.composio;
       if (!way) continue;
       const prefix = `${way.prefix ?? way.toolkit.toUpperCase()}_`;
-      expect([p.id, way.actions.length >= 8 && way.actions.length <= 20]).toEqual([p.id, true]);
+      expect([p.id, way.actions.length >= 8 && way.actions.length <= 40]).toEqual([p.id, true]);
       for (const action of way.actions) {
         expect([action, action.startsWith(prefix)]).toEqual([action, true]);
         expect([action, action.startsWith("COMPOSIO_") || openEnded(action)]).toEqual([action, false]);
@@ -209,10 +214,20 @@ describe("the entries", () => {
       }),
     );
     expect(asking).toEqual({
-      instagram: ["INSTAGRAM_SEND_TEXT_MESSAGE"],
+      instagram: [
+        "INSTAGRAM_SEND_TEXT_MESSAGE",
+        "INSTAGRAM_POST_IG_COMMENT_REPLIES",
+        "INSTAGRAM_DELETE_COMMENT",
+        "INSTAGRAM_SEND_IMAGE",
+      ],
       facebook: ["FACEBOOK_DELETE_POST", "FACEBOOK_DELETE_COMMENT"],
       linkedin: ["LINKEDIN_DELETE_POST"],
-      youtube: ["YOUTUBE_CREATE_COMMENT_REPLY", "YOUTUBE_SET_COMMENT_MODERATION_STATUS", "YOUTUBE_DELETE_COMMENT"],
+      youtube: [
+        "YOUTUBE_CREATE_COMMENT_REPLY",
+        "YOUTUBE_SET_COMMENT_MODERATION_STATUS",
+        "YOUTUBE_DELETE_COMMENT",
+        "YOUTUBE_DELETE_VIDEO",
+      ],
       pinterest: ["PINTEREST_UPDATE_BOARD", "PINTEREST_DELETE_PIN", "PINTEREST_DELETE_BOARD"],
       reddit: ["REDDIT_DELETE_REDDIT_POST", "REDDIT_DELETE_REDDIT_COMMENT"],
       whatsapp: [
@@ -222,11 +237,12 @@ describe("the entries", () => {
         "WHATSAPP_SEND_INTERACTIVE_BUTTONS",
         "WHATSAPP_SEND_INTERACTIVE_LIST",
         "WHATSAPP_SEND_LOCATION",
+        "WHATSAPP_SEND_MEDIA_BY_ID",
       ],
     });
-    // What Composio's own apps can't do stays out: Instagram's comments, Reddit's inbox and votes.
+    // What Composio's own apps can't do stays out: Reddit's inbox and votes.
     const listed = (id: string, word: RegExp) => mcpPreset(id)?.composio?.actions.filter((a) => word.test(a));
-    expect(listed("instagram", /COMMENT|MENTION|TAGS/)).toEqual([]);
+    expect(listed("instagram", /MENTION|TAGS/)).toEqual([]);
     expect(listed("reddit", /INBOX|PRIVATE_MESSAGE|VOTE|WIKI|MODERAT/)).toEqual([]);
     expect(social.map((id) => [id, mcpPreset(id)?.category])).toEqual(social.map((id) => [id, "social"]));
   });
@@ -708,5 +724,83 @@ describe("tools through Composio", () => {
     expect(w.fake.state.deletedAccounts).toEqual([code]);
     expect(w.fake.state.grantsKept).toEqual([code]);
     expect(w.fake.state.revokedAccounts).toEqual([]);
+  });
+});
+
+describe("files into an action", () => {
+  const file = {
+    type: "object",
+    file_uploadable: true,
+    description: "File.",
+    properties: { s3key: { type: "string" } },
+  };
+  test("an agent names a Drive file by its id; the call carries it stored at Composio", async () => {
+    const schema = fileInputs({
+      type: "object",
+      properties: {
+        one: file,
+        many: { anyOf: [file, { type: "array", items: file }] },
+        deep: { type: "array", items: { type: "object", properties: { image: file, name: { type: "string" } } } },
+      },
+    });
+    expect(JSON.stringify(schema)).not.toContain("s3key");
+    const {
+      world: w,
+      ctx,
+      id,
+    } = await (async () => {
+      const world_ = await world();
+      const run = await runOf(f);
+      const a = await createFileArtifact(
+        f.artifactDeps,
+        { type: "agent", agentId: f.agent.id, channelId: run.channelId, threadId: null, runId: run.runId },
+        f.org.id,
+        {
+          title: "nota.pdf",
+          name: "nota.pdf",
+          bytes: new TextEncoder().encode("%PDF-1.4"),
+          contentType: "application/pdf",
+        },
+      );
+      return { world: world_, ctx: run, id: a.id };
+    })();
+    const out = await withStoredFiles(
+      { client: w.fake.client, artifacts: f.artifactDeps },
+      ctx,
+      { toolkit: "googledrive", slug: "GOOGLEDRIVE_UPLOAD_FILE" },
+      schema,
+      { one: id, many: [id], deep: [{ image: id, name: "capa" }] },
+    );
+    if ("refused" in out) throw new Error(out.refused);
+    const stored = { name: "nota.pdf", mimetype: "application/pdf" };
+    expect(out.input).toMatchObject({ one: stored, many: [stored], deep: [{ image: stored, name: "capa" }] });
+    expect(w.fake.state.uploads.size).toBe(3);
+    const bad = await withStoredFiles(
+      { client: w.fake.client, artifacts: f.artifactDeps },
+      ctx,
+      { toolkit: "googledrive", slug: "X" },
+      schema,
+      { one: "/tmp/nota.pdf" },
+    );
+    expect("refused" in bad && bad.refused).toContain("upload_file");
+  });
+
+  test("a connection made before an action was offered gets it, at our own level", async () => {
+    const w = await world();
+    const { connection } = await w.connect("ana@acme.com");
+    w.fake.addTools("googledrive", VERSION, [
+      tool("GOOGLEDRIVE_FIND_FILE", ["readOnlyHint"]),
+      tool("GOOGLEDRIVE_UPLOAD_FILE"),
+      tool("GOOGLEDRIVE_TRASH_FILE"),
+    ]);
+    const source = createConnectorToolSource({
+      ...w.deps,
+      connect: withComposio(w.deps.connect as never, { client: { ...w.fake.client } }),
+    });
+    const ctx = await runOf(f);
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: connection.id, scope: "*" }]);
+    const names = (await source.tools(ctx)).map((t) => [t.name, t.sensitive]);
+    expect(names).toContainEqual(["google_drive_upload_file", false]);
+    expect(names).toContainEqual(["google_drive_trash_file", true]);
   });
 });

@@ -88,6 +88,24 @@ export interface MailQuery {
   limit?: number;
 }
 
+/** A file that goes with an outgoing message, its bytes whole. */
+export interface OutgoingAttachment {
+  filename: string;
+  contentType: string;
+  data: Uint8Array;
+}
+
+/** A file about to be stored where Composio's tools read it (`ComposioClient.createUpload`). */
+export interface ComposioUpload {
+  toolkit: ComposioToolkit;
+  /** The tool that takes the file (`GMAIL_SEND_EMAIL`). */
+  slug: string;
+  filename: string;
+  contentType: string;
+  /** Hex MD5 of the bytes. */
+  md5: string;
+}
+
 export interface OutgoingMail {
   /** An address of this mailbox (alias); absent = the mailbox address. */
   from?: string;
@@ -100,6 +118,8 @@ export interface OutgoingMail {
   inReplyTo?: string;
   /** Forward this message (provider id): its text quoted below, its attachments attached. */
   forwardOf?: string;
+  /** Files that go with a new message, a reply or a draft (a forward carries its original's). */
+  attachments?: OutgoingAttachment[];
 }
 
 export interface MailProvider {
@@ -280,6 +300,10 @@ export interface ComposioClient {
    * `FileTooLargeError` without reading the rest.
    */
   fetchFile(url: string, maxBytes?: number): Promise<Uint8Array>;
+  /** Where to put a file a tool takes: the key the tool names it by, and a link to PUT it at (null: already there). */
+  createUpload(input: ComposioUpload): Promise<{ key: string; url: string | null }>;
+  /** Stores a file for a tool (`createUpload`, then the bytes straight to the link); returns the tool's key for it. */
+  uploadFile(input: Omit<ComposioUpload, "md5">, data: Uint8Array): Promise<string>;
   /** A "new message" trigger on the account; `query` is a Gmail search (Outlook: filtered on our side). */
   createMailTrigger(input: {
     toolkit: ComposioMailToolkit;

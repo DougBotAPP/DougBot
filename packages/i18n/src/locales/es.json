@@ -5866,6 +5866,7 @@
       "to": "Para",
       "cc": "Cc",
       "bcc": "Cco",
+      "attachments": "Adjuntos",
       "subject": "Asunto",
       "noSubject": "(sin asunto)",
       "toSender": "Para quien envió el mensaje",

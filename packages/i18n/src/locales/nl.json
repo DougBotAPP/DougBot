@@ -5721,6 +5721,7 @@
       "to": "Aan",
       "cc": "Cc",
       "bcc": "Bcc",
+      "attachments": "Bijlagen",
       "subject": "Onderwerp",
       "noSubject": "(geen onderwerp)",
       "toSender": "Aan de afzender van het bericht",

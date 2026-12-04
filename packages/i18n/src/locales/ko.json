@@ -5539,6 +5539,7 @@
       "to": "받는 사람",
       "cc": "참조",
       "bcc": "숨은 참조",
+      "attachments": "첨부 파일",
       "subject": "제목",
       "noSubject": "(제목 없음)",
       "toSender": "메시지를 보낸 사람에게",

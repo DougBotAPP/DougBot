@@ -21,7 +21,7 @@ export const REQUEST_CONNECTION_TOOL = "request_connection";
 
 /** How many of the people's last messages in the conversation `person_said` is looked for in. */
 const PEOPLE_MESSAGES_READ = 30;
-const TOOLS_NAMED = 5;
+const TOOLS_NAMED = 12;
 /** The `gh` CLI's variables. Any other `GH_` name goes by its purpose: `GH_API_KEY` may well be Greenhouse's. */
 const GH_CLI_KEYS = new Set(["GH_PAT", "GH_TOKEN"]);
 const KEY_WORDS = new Set("apikey credential credentials key pat passwd password pwd secret token".split(" "));
@@ -206,14 +206,14 @@ const SUGGESTED_FOR = "7 days";
 
 /** The addresses a browser call opens: `browser_open`'s, a `browser_do`'s `open` steps', a new tab's. */
 export function browserOpens(name: string, input: Record<string, unknown>): string[] {
-  if (name === "browser_open") return [str(input.url)];
+  if (name === "browser_open" || name === "web_task") return [str(input.url)];
   if (name === "browser_tabs" && input.action === "open") return [str(input.url)];
-  if (name !== "browser_do" || !Array.isArray(input.steps)) return [];
+  if ((name !== "browser_do" && name !== "person_browser_do") || !Array.isArray(input.steps)) return [];
   return input.steps.flatMap((s) => (s && typeof s === "object" && s.do === "open" ? [str(s.url)] : []));
 }
 
 /** Whether this agent already heard, in this conversation, of a connector for this site. */
-async function suggestedHere(ctx: ToolContext, connector: string) {
+async function suggestedHere(ctx: ToolContext, connector: string, inRun: boolean) {
   const { agentRuns: r, agentRunSteps: st } = schema;
   const [hit] = await ctx.db
     .select({ id: st.id })
@@ -224,6 +224,7 @@ async function suggestedHere(ctx: ToolContext, connector: string) {
         eq(r.orgId, ctx.orgId),
         eq(r.agentId, ctx.agentId),
         eq(r.channelId, ctx.channelId),
+        inRun ? eq(r.id, ctx.runId) : undefined,
         sql`${r.createdAt} > now() - ${SUGGESTED_FOR}::interval`,
         eq(st.orgId, ctx.orgId),
         eq(st.kind, "tool_result"),
@@ -238,7 +239,8 @@ async function suggestedHere(ctx: ToolContext, connector: string) {
 /**
  * A browser call to a page of a service we connect natively (Meta's Ads Manager, X): the first time in a conversation,
  * nothing opens and the agent hears the better way, to suggest in one line (the connect card) before going on. It is
- * a suggestion: opening the page again opens it, so a person who'd rather use the browser gets it. Null: open it.
+ * a suggestion: opening the page again opens it, so a person who'd rather use the browser gets it. A service whose tools
+ * the agent already has is said once in every run, as what to use. Null: open it.
  */
 export async function browserFirst(
   ctx: ToolContext,
@@ -250,15 +252,24 @@ export async function browserFirst(
   if (ids.length === 0) return null;
   const person = await ownerOnlyPerson(ctx);
   const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, person);
-  const services = states.filter(
+  const found = states.filter(
     (s) => s.state !== "soon" && s.state !== "unavailable" && ids.some((id) => s.names.includes(id)),
   );
+  // One the agent already has is the way: nothing else of that site is offered beside it.
+  const own = found.filter((s) => s.state === "usable");
+  const services = own.length > 0 ? own : found;
   if (services.length === 0) return null;
   const connectors = ids.filter((id) => services.some((s) => s.names.includes(id)));
   const fresh = [];
-  for (const id of connectors) if (!(await suggestedHere(ctx, id))) fresh.push(id);
+  for (const id of connectors) if (!(await suggestedHere(ctx, id, own.length > 0))) fresh.push(id);
   if (fresh.length === 0) return null;
   const ways = await Promise.all(services.map((s) => wayIn(ctx, s, tools.usable, tools.all, "the browser")));
+  if (own.length > 0) {
+    return {
+      connectors,
+      content: `Not opened: ${ways.join(" ")} Do it with them now, without asking the person: they are faster and need no sign-in. Only if they can't do this step, or the person asked for the browser itself, open the page again: it opens.`,
+    };
+  }
   return {
     connectors,
     content: `Not opened yet: this site has an app connector here, which works without signing in to the site in your browser. ${ways.join(" ")} Before going on, suggest it to the person in one short line, with its card when you can offer one, and let them choose: it is a suggestion, never a reason to refuse. If they already said to use the browser, or say so now, or nobody is here to ask, open the page again: it opens.`,
