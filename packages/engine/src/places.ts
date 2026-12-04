@@ -4,18 +4,22 @@ import { nextAnswerIds } from "./answer-cards";
 import { cutText } from "./format";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { ANSWER_HINT, WEB_USAGE_PROVIDER } from "./web-tools";
+import type { WebWallet } from "./web-wallet";
 
 /**
  * Places for a reply (docs/adr/doug-0054-rich-answers.md): `place_search` finds shops, restaurants, parkings, hotels…
  * near somewhere, each a numbered card (`p1`) with its address, rating, price, position and photo, for `::card[p1]`
  * and `::map[p1,p2]`. Google Places (`GOOGLE_PLACES_API_KEY`) when the server has its key: ratings, reviews, photos,
  * open now. Otherwise OpenStreetMap's Nominatim, which needs no key and gives names, addresses, positions and sites
- * (a place's picture is then its site's own, read by `answer-images`).
+ * (a place's picture is then its site's own, read by `answer-images`). With no key of its own, Google Places paid by
+ * the workspace's Doug Wallet through DougBot's relay comes before Nominatim (docs/adr/doug-0135-doug-wallet.md §8.7).
  */
 export const PLACE_SEARCH_TOOL = "place_search";
 
 export interface PlaceToolDeps {
   googlePlacesKey?: string | null;
+  /** Doug Wallet through DougBot's relay (docs/adr/doug-0135-doug-wallet.md §8.7), with no Google key of one's own. */
+  wallet?: WebWallet | null;
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   usage?: {
     recordExternalUsage(input: {
@@ -28,6 +32,7 @@ export interface PlaceToolDeps {
       inputTokens: number;
       outputTokens: number;
       costNanoUsd: number;
+      billedTo?: "platform" | "wallet";
     }): Promise<unknown>;
   } | null;
 }
@@ -38,9 +43,10 @@ export type FoundPlace = Omit<AnswerCard, "id" | "kind">;
 const TIMEOUT_MS = 10_000;
 const USER_AGENT = "DougBot/1.0 (+https://dougbot.app)";
 /** Google's Text Search (Pro fields) per call, in billionths of a dollar: what the usage row says it cost. */
-const GOOGLE_TEXT_SEARCH_NANO_USD = 35_000_000;
+export const GOOGLE_TEXT_SEARCH_NANO_USD = 35_000_000;
 
-const GOOGLE_FIELDS = [
+/** The fields asked of Google's Text Search, here and at Doug Wallet's relay. */
+export const GOOGLE_FIELDS = [
   "places.id",
   "places.displayName",
   "places.formattedAddress",
@@ -187,7 +193,26 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
     return parseNominatim(await res.json());
   };
 
-  const record = (ctx: ToolContext, model: string, costNanoUsd: number) =>
+  /**
+   * Google Places through Doug Wallet's relay, which answers Google's own JSON (docs/adr/doug-0135-doug-wallet.md §8.7).
+   * A refusal or an outage fails like Google's own key would, and Nominatim goes next.
+   */
+  const viaWallet = async (query: string, limit: number, language: string, ctx: ToolContext) => {
+    const wallet = deps.wallet;
+    if (!wallet || !(await wallet.usable(ctx.orgId, "places"))) throw new Error("Doug Wallet doesn't pay for it here");
+    const res = await wallet.call(ctx.orgId, "places", "places/search", {
+      body: { query, limit, language },
+      timeoutMs: TIMEOUT_MS + 5000,
+    });
+    if (!res) throw new Error("Doug Wallet couldn't pay for it now");
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`answered ${res.status}`);
+    }
+    return parseGooglePlaces((await res.json()) as Record<string, unknown>);
+  };
+
+  const record = (ctx: ToolContext, model: string, costNanoUsd: number, billedTo?: "wallet") =>
     deps.usage
       ?.recordExternalUsage({
         orgId: ctx.orgId,
@@ -199,6 +224,7 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
         inputTokens: 0,
         outputTokens: 0,
         costNanoUsd,
+        ...(billedTo ? { billedTo } : {}),
       })
       .catch(() => {});
 
@@ -223,8 +249,12 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
       const limit = typeof input.limit === "number" ? Math.min(10, Math.max(1, Math.round(input.limit))) : 6;
       const language = /^[a-z]{2}(-[A-Z]{2})?$/.test(String(input.language ?? "")) ? String(input.language) : "pt-BR";
       const failed: string[] = [];
-      const sources: { id: string; cost: number; find: typeof google }[] = [
-        ...(deps.googlePlacesKey ? [{ id: "google-places", cost: GOOGLE_TEXT_SEARCH_NANO_USD, find: google }] : []),
+      const sources: { id: string; cost: number; find: typeof google; wallet?: true }[] = [
+        ...(deps.googlePlacesKey
+          ? [{ id: "google-places", cost: GOOGLE_TEXT_SEARCH_NANO_USD, find: google }]
+          : deps.wallet
+            ? [{ id: "google-places", cost: GOOGLE_TEXT_SEARCH_NANO_USD, find: viaWallet, wallet: true as const }]
+            : []),
         { id: "nominatim", cost: 0, find: nominatim },
       ];
       for (const source of sources) {
@@ -235,7 +265,7 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
           failed.push(`${source.id}: ${error instanceof Error ? error.message : String(error)}`);
           continue;
         }
-        await record(ctx, source.id, source.cost);
+        await record(ctx, source.id, source.cost, source.wallet ? "wallet" : undefined);
         if (found.length === 0) {
           failed.push(`${source.id}: no places`);
           continue;
@@ -244,7 +274,7 @@ export function createPlaceToolSource(deps: PlaceToolDeps = {}): ToolSource {
         const cards: AnswerCard[] = found.map((p, i) => ({ ...p, id: ids[i] as string, kind: "place" }));
         return {
           content: `${cards.map((c) => placeLine(c.id, c)).join("\n")}\n${ANSWER_HINT}`,
-          data: { provider: source.id, results: cards.length, cards },
+          data: { provider: source.id, ...(source.wallet ? { paidBy: "wallet" } : {}), results: cards.length, cards },
         };
       }
       return {

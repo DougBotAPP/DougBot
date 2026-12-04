@@ -23,6 +23,7 @@ import {
   approvalsLevelOf,
   asksOf,
   authorizeStream,
+  BRAVE_SEARCH_NANO_USD,
   type BrainTurn,
   blockSpecAt,
   bunHouseSocket,
@@ -128,19 +129,23 @@ import {
   createWalletCharges,
   createWebTaskToolSource,
   createWebToolSource,
+  createWebWallet,
   createWhatsAppToolSource,
   createWikiToolSource,
   createWithdrawRequestToolSource,
   createWorkspaceToolSource,
   createWorkToolSource,
+  creditsAt,
   deliverToApp,
   deviceWaitHooks,
   type EmailArt,
   emailArtAt,
   envSpeechEngines,
+  FIRECRAWL_SCRAPE_NANO_USD,
   feedbackDestination,
   type GatewayEmbeddings,
   type GitProxyDeps,
+  GOOGLE_TEXT_SEARCH_NANO_USD,
   GrokBrain,
   getAgentCached,
   type HouseAi,
@@ -200,6 +205,7 @@ import {
   type WalletCharges,
   type WalletViewDeps,
   type WhatsAppAgentDeps,
+  walletRelayModelAccess,
   warmAgentBrowser,
   withComposio,
   withJudgeFallback,
@@ -315,17 +321,17 @@ export function buildEngine(o: EngineOptions) {
           // The reserve AI (§8.5).
           "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
           // The navigator of `web_task` (§8.5).
-          navigator: () => false,
+          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
           // Speech to text on the environment's engines (§8.6).
           speech: () => false,
           // The WhatsApp agent's voice notes (§8.6).
           tts: () => false,
           // Web search (§8.7).
-          "web-search": () => false,
+          "web-search": () => Boolean(config.BRAVE_SEARCH_API_KEY),
           // Page reading (§8.7).
-          "web-scrape": () => false,
+          "web-scrape": () => Boolean(config.FIRECRAWL_API_KEY),
           // Places (§8.7).
-          places: () => false,
+          places: () => Boolean(config.GOOGLE_PLACES_API_KEY),
         },
       })
     : null;
@@ -368,19 +374,48 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
-  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet, or on a server
+  // that reaches the wallet through DougBot's relay, through the relay while it serves it (doug-0135 §8.5). Doug
+  // Wallet's switch for it stops it too.
+  const relayModels = dougWallet?.relay ? walletRelayModelAccess(dougWallet.relay) : null;
+  const houseWalletOn = dougWallet ? (orgId: string) => dougWallet.on(orgId, "house-ai") : undefined;
   const house: HouseAi | null =
     config.HOUSE_AI_DEEPSEEK_KEY && directWallet
-      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: directWallet, ...(o.log ? { log: o.log } : {}) }
-      : null;
+      ? {
+          apiKey: config.HOUSE_AI_DEEPSEEK_KEY,
+          media: directWallet,
+          ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+          ...(o.log ? { log: o.log } : {}),
+        }
+      : dougWallet && relayModels
+        ? {
+            relay: {
+              served: () => dougWallet.served("house-ai"),
+              baseURL: (orgId) => relayModels.baseURL("house", orgId),
+              key: relayModels.key,
+            },
+            media: dougWallet.media,
+            ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+            ...(o.log ? { log: o.log } : {}),
+          }
+        : null;
   const gateway = createModelGateway({
     db,
     keyWrappers,
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
     house,
-    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it.
+    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it, else the
+    // workspace's, else, on a server on DougBot's wallet relay, the relay paid by the workspace's wallet (doug-0135 §8.5).
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorRelay:
+      dougWallet && relayModels
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
+            key: relayModels.key,
+          }
+        : null,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -638,6 +673,39 @@ export function buildEngine(o: EngineOptions) {
     sources: adapters.vaultSources ?? {},
     pubsub: adapters.pubsub,
   };
+  // Web search, page reading and places paid by Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7): through DougBot's
+  // relay on a server with no key of its own for them; on a server with the house keys they stay the operator's.
+  const webWallet = createWebWallet(dougWallet);
+  {
+    const direct = dougWallet?.mode === "direct";
+    const house = {
+      "web-search": Boolean(config.BRAVE_SEARCH_API_KEY),
+      "web-scrape": Boolean(config.FIRECRAWL_API_KEY),
+      places: Boolean(config.GOOGLE_PLACES_API_KEY),
+    };
+    const own = {
+      "web-search": Boolean(config.BRAVE_SEARCH_API_KEY || config.SEARXNG_URL),
+      "web-scrape": Boolean(o.firecrawlLocal || config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL),
+      places: Boolean(config.GOOGLE_PLACES_API_KEY),
+    };
+    const costs = {
+      "web-search": { unit: "query", nanoUsd: BRAVE_SEARCH_NANO_USD },
+      "web-scrape": { unit: "page", nanoUsd: FIRECRAWL_SCRAPE_NANO_USD },
+      places: { unit: "query", nanoUsd: GOOGLE_TEXT_SEARCH_NANO_USD },
+    };
+    for (const id of ["web-search", "web-scrape", "places"] as const) {
+      // A house key on a direct server is the operator's (platform); any other key or server here is the workspace's.
+      walletPlatform[id] = async () => direct && house[id];
+      walletOwn[id] = async () => own[id] && !(direct && house[id]);
+      walletPrice[id] = async (pricing) => ({ unit: costs[id].unit, credits: creditsAt(costs[id].nanoUsd, pricing) });
+    }
+    walletRelayServices.web = {
+      braveKey: config.BRAVE_SEARCH_API_KEY,
+      firecrawlKey: config.FIRECRAWL_API_KEY,
+      googlePlacesKey: config.GOOGLE_PLACES_API_KEY,
+      ...(o.resolveHost ? { resolveHost: o.resolveHost } : {}),
+    };
+  }
   // The agent's own browser on its connected computer (ADR 0040): `browser:use`, when the machine serves it.
   // Targets in words, checks and finds go to the judge (ADR 0054); screenshots only to Jev's vision model.
   // A saved login from the Vault is sealed for the agent's computer at the step that types it (ADR 0144).
@@ -662,6 +730,16 @@ export function buildEngine(o: EngineOptions) {
     vault,
     models: config.NAVIGATOR_MODELS.split(","),
   });
+  // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
+  // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
+  // its own, and the operator's where this server's key answers it.
+  walletRelayServices.ai = {
+    houseKey: config.HOUSE_AI_DEEPSEEK_KEY ?? null,
+    navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorModels: config.NAVIGATOR_MODELS.split(","),
+  };
+  walletOwn.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "workspace";
+  walletPlatform.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "server";
   // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
   const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
@@ -904,8 +982,9 @@ export function buildEngine(o: EngineOptions) {
       }),
       browserTools,
       webTask,
-      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else the agent's
-      // own browser, else DuckDuckGo's HTML page.
+      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
+      // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
+      // DuckDuckGo's HTML page.
       createWebToolSource({
         braveKey: config.BRAVE_SEARCH_API_KEY,
         searxngUrl: config.SEARXNG_URL,
@@ -921,11 +1000,12 @@ export function buildEngine(o: EngineOptions) {
         // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
         // then the workspace's fixed IP, then this server's own address.
         lent: (orgId) => egressFetch.wayOut(orgId),
+        wallet: webWallet,
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
       // OpenStreetMap's Nominatim.
-      createPlaceToolSource({ googlePlacesKey: config.GOOGLE_PLACES_API_KEY, usage: gateway }),
+      createPlaceToolSource({ googlePlacesKey: config.GOOGLE_PLACES_API_KEY, wallet: webWallet, usage: gateway }),
       // The agent's own desktop (ADR 0062): `desktop:use` with Run code, when its computer serves desktop use.
       createDesktopToolSource({
         machines: { hub: machineHub },
