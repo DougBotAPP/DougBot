@@ -754,7 +754,7 @@ function RowBody({
                 <ChatMedia media={media} align="end" liveId={m.id} />
               </View>
             ) : null}
-            {(body || media) && files.length > 0 ? (
+            {(choiceReply || body || player || media) && files.length > 0 ? (
               <View style={styles.meFiles}>
                 <MessageFiles files={files} align="end" />
               </View>
