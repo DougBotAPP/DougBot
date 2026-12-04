@@ -294,18 +294,18 @@ describe("when a decided request ended", () => {
 
 describe("matching pending asks to a consultation's run and subscribing", () => {
   test("matches blocking asks by agentId and runId, ignores other runs and non-blocking proposals", () => {
-    const proposal = ask("p1", 1, { kind: "proposal", agentId: "piseiro", runId: "r-piseiro" });
-    const otherRunBrowser = ask("h-other", 2, { kind: "browser", agentId: "piseiro", runId: "r-other" });
-    const myBrowser = ask("h-mine", 3, { kind: "browser", agentId: "piseiro", runId: "r-piseiro" });
+    const proposal = ask("p1", 1, { kind: "proposal", agentId: "scout", runId: "r-scout" });
+    const otherRunBrowser = ask("h-other", 2, { kind: "browser", agentId: "scout", runId: "r-other" });
+    const myBrowser = ask("h-mine", 3, { kind: "browser", agentId: "scout", runId: "r-scout" });
     const myApproval = ask("a-mine", 4, { kind: "approval", agentId: "atlas", runId: "r-atlas" });
 
-    expect(askForConsult([proposal, otherRunBrowser], "piseiro", "r-piseiro")).toBeNull();
-    expect(askForConsult([proposal, otherRunBrowser, myBrowser], "piseiro", "r-piseiro")).toEqual({
+    expect(askForConsult([proposal, otherRunBrowser], "scout", "r-scout")).toBeNull();
+    expect(askForConsult([proposal, otherRunBrowser, myBrowser], "scout", "r-scout")).toEqual({
       ask: myBrowser,
       on: "answer",
     });
     expect(askForConsult([myApproval], "atlas", "r-atlas")).toEqual({ ask: myApproval, on: "approval" });
-    expect(askForConsult([myBrowser], "piseiro", null)).toEqual({ ask: myBrowser, on: "answer" });
+    expect(askForConsult([myBrowser], "scout", null)).toEqual({ ask: myBrowser, on: "answer" });
   });
 
   test("subscribeWaiting notifies when asks are added, updated, or dropped", () => {
@@ -314,7 +314,7 @@ describe("matching pending asks to a consultation's run and subscribing", () => 
     const off = store.subscribeWaiting(() => {
       ticks += 1;
     });
-    const item = ask("h1", 1, { kind: "browser", agentId: "piseiro", runId: "r-1" });
+    const item = ask("h1", 1, { kind: "browser", agentId: "scout", runId: "r-1" });
     store.put(item);
     expect(ticks).toBe(1);
     expect(store.getWaiting()).toEqual([item]);
