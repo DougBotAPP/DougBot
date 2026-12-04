@@ -70,6 +70,25 @@ describe("the relay's identity", () => {
     expect(await installation.db.select().from(schema.instanceWalletRelay)).toEqual(before ? [before] : []);
   });
 
+  test("a top-up's return address is the one the installation registered, moved only by its own calls", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    const [row] = await relay.db.select().from(schema.walletRelayInstallations);
+    // Someone without its secret can't move it.
+    const stranger = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${row?.id}.wrong`, "x-dougbot-public-url": "https://evil.example" },
+    });
+    expect(stranger.status).toBe(401);
+    const [after] = await relay.db.select().from(schema.walletRelayInstallations);
+    expect(after?.publicUrl).toBe(INSTALLATION_URL);
+    const home = await installation.media.topup(ORG, {
+      pack: "pack_10",
+      returnUrl: `${INSTALLATION_URL}/org/${ORG}/wallet`,
+      requestedBy: { type: "user", id: "u" },
+    });
+    expect(home.checkoutUrl).toBeTruthy();
+  });
+
   test("past its per-minute limit, 429", async () => {
     pair = await createWalletRelayPair();
     const { relay, installation } = pair;
