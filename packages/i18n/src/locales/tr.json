@@ -5621,6 +5621,27 @@
     "askPlain": "Devam etmek için onayınız gerekiyor:",
     "askPlainOther": "Devam etmek için bir onay gerekiyor:",
     "seeEmail": "E-postayı gör",
+    "draft": {
+      "edit": "Düzenle",
+      "cancel": "Düzenlemeyi iptal et",
+      "from": "Kimden",
+      "bcc": "Gizli",
+      "bccExample": "ayse@ornek.com, can@ornek.com",
+      "subject": "Konu",
+      "body": "Mesaj",
+      "send": "Onayla ve gönder",
+      "publish": "Onayla ve paylaş",
+      "save": "Onayla ve kaydet",
+      "holdSend": "Göndermek için basılı tut",
+      "holdPublish": "Paylaşmak için basılı tut",
+      "holdAll": "Tümünü onaylamak için basılı tut",
+      "edited": "Sen düzenledin, henüz onaylanmadı",
+      "position": "{{n}} / {{total}}",
+      "previous": "Önceki",
+      "next": "Sonraki",
+      "steps": "İncelenecek mesajlar",
+      "withFile": "Ekli bir dosyayla"
+    },
     "seeDetails": "Ayrıntıları gör",
     "go": {
       "post": "Paylaşabilirsin",
@@ -10505,6 +10526,7 @@
       "waitingPlanUnknown": "{{plan}} planının sıfırlanması bekleniyor"
     },
     "pausedReason": {
+      "completed": "Tamamlandı: hedefine ulaşıldı",
       "creator_left": "Duraklatıldı: oluşturan kişi çalışma alanından ayrıldı",
       "creator_no_access": "Duraklatıldı: oluşturan kişi artık o konuşmaya yazamıyor",
       "agent_archived": "Duraklatıldı: ajan arşivlendi",
@@ -10563,6 +10585,7 @@
       "skipped": "Çalışmadı"
     },
     "code": {
+      "completed": "Durduruldu: yinelenen görev zaten tamamlanmıştı",
       "previous_running": "Atlandı: önceki hâlâ çalışıyordu",
       "ronda_nothing": "Atlandı: son devriyeden bu yana değişiklik yok",
       "ronda_quiet": "Atlandı: harekete geçmeye değer bir şey yok",
@@ -16308,6 +16331,7 @@
       "create_routine": "Rutin oluştur",
       "update_routine": "Rutini güncelle",
       "delete_routine": "Rutini sil",
+      "finish_routine": "Rutini bitir",
       "run_routine_now": "Rutini şimdi çalıştır",
       "list_routines": "Rutinleri listele",
       "schedule_action": "Eylem zamanla",
@@ -17443,7 +17467,19 @@
       "notRequester": "Bunu yalnızca isteyen kişi gönderebilir."
     },
     "approval": {
-      "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın."
+      "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın.",
+      "notEditable": "Bu istekte değiştirebileceğin bir metin yok.",
+      "editsOnRefuse": "Ret mesajı değiştiremez. Neyin değişeceğini gerekçeye yaz.",
+      "fieldNotEditable": "İsteğin o kısmı değiştirilemez.",
+      "editInvalid": "Uygulama bu metni kabul etmiyor. Kontrol edip tekrar dene.",
+      "bodyRequired": "Mesajı yaz.",
+      "subjectRequired": "Konuyu yaz.",
+      "subjectOneLine": "Konu tek satırdır.",
+      "textTooLong": "Metin en fazla {{max}} karakter olabilir.",
+      "bccTooMany": "Gizli kopya en fazla {{max}} adres alır.",
+      "bccInvalid": "\"{{value}}\" bir e-posta adresi değil.",
+      "recipientNotAllowed": "Bu ajan {{value}} adresine e-posta gönderemez.",
+      "fromNotAllowed": "Bu ajan o adresten gönderemez."
     },
     "mail": {
       "relayUnreachable": "DougBot'un bağlayıcı hizmeti yanıt vermedi, bu yüzden bu uygulama şu an bağlanamıyor. Birkaç dakika sonra tekrar deneyin.",

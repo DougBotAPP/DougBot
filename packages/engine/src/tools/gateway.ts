@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dou
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
+import { editedFields, editNote } from "../approval-drafts";
 import {
   COMMAND_RULE_TOOL,
   coveringRules,
@@ -1136,7 +1137,18 @@ export function createToolGateway(deps: {
           .from(routines)
           .where(and(eq(routines.id, approval.routineId), eq(routines.orgId, ctx.orgId)))
       : [];
-    return `Approved ahead: «${approval.title}» goes out by itself ${describeWhen(approval.runAt, routine?.timezone ?? "UTC")}, without asking again. Tell the person it's set, with that day and time in their words. To change its content or time, call schedule_action again with replaces set to ${approval.id}.`;
+    const note = `Approved ahead: «${approval.title}» goes out by itself ${describeWhen(approval.runAt, routine?.timezone ?? "UTC")}, without asking again. Tell the person it's set, with that day and time in their words. To change its content or time, call schedule_action again with replaces set to ${approval.id}.`;
+    const changed = await editedFields(ctx.db, approval);
+    if (changed.length === 0) return note;
+    return `${editNote(approval, changed)}\nAt its time, run it with run_approved_action and id ${approval.id}: calling the tool with your own text asks again.\n\n${note}`;
+  }
+
+  /** `runApproved`, with what the agent must know when its approver edited the message first: what really went out. */
+  async function runAsApproved(ctx: ToolContext, approval: Approval, toolUseId: string): Promise<ToolOutput> {
+    const output = await runApproved(ctx, approval, toolUseId);
+    if (approval.status !== "approved") return output;
+    const changed = await editedFields(ctx.db, approval);
+    return changed.length > 0 ? { ...output, content: `${editNote(approval, changed)}\n\n${output.content}` } : output;
   }
 
   /**
@@ -1730,7 +1742,7 @@ export function createToolGateway(deps: {
 
       // Its tool_result step, audit and team action are the approved action's own (`runApproved`).
       if (ahead) {
-        const output = withRepo(await runApproved(ctx, ahead, call.toolUseId));
+        const output = withRepo(await runAsApproved(ctx, ahead, call.toolUseId));
         const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, ahead.id));
         return { type: "result", output, ...(ran ? { ran } : {}) };
       }
@@ -1889,7 +1901,7 @@ export function createToolGateway(deps: {
     async executeApproved(ctx: ToolContext, approval: Approval): Promise<ToolOutput> {
       const runAt = approval.runAt;
       if (approval.status === "approved" && runAt) return { content: await aheadNote(ctx, { ...approval, runAt }) };
-      return runApproved(ctx, approval, approval.toolUseId);
+      return runAsApproved(ctx, approval, approval.toolUseId);
     },
   };
 
