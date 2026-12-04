@@ -5783,6 +5783,27 @@
     "askPlain": "J'ai besoin de votre accord pour continuer :",
     "askPlainOther": "J'ai besoin d'un accord pour continuer :",
     "seeEmail": "Voir l'e-mail",
+    "draft": {
+      "edit": "Modifier",
+      "cancel": "Annuler la modification",
+      "from": "De",
+      "bcc": "Cci",
+      "bccExample": "ana@exemple.com, ben@exemple.com",
+      "subject": "Objet",
+      "body": "Message",
+      "send": "Approuver et envoyer",
+      "publish": "Approuver et publier",
+      "save": "Approuver et enregistrer",
+      "holdSend": "Maintenir pour envoyer",
+      "holdPublish": "Maintenir pour publier",
+      "holdAll": "Maintenir pour tout approuver",
+      "edited": "Modifié par vous, pas encore approuvé",
+      "position": "{{n}} sur {{total}}",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "steps": "Messages à relire",
+      "withFile": "Avec un fichier joint"
+    },
     "seeDetails": "Voir les détails",
     "go": {
       "post": "Publier",
@@ -10873,6 +10894,7 @@
       "waitingPlanUnknown": "En attente du renouvellement de l'abonnement {{plan}}"
     },
     "pausedReason": {
+      "completed": "Terminée : son objectif est atteint",
       "creator_left": "En pause : la personne qui l'a créée a quitté l'espace de travail",
       "creator_no_access": "En pause : la personne qui l'a créée ne peut plus publier dans cette conversation",
       "agent_archived": "En pause : l'agent a été archivé",
@@ -10936,6 +10958,7 @@
       "skipped": "Ne s'est pas exécutée"
     },
     "code": {
+      "completed": "Arrêtée : la tâche récurrente était déjà terminée",
       "previous_running": "Sautée : la précédente était encore en cours",
       "ronda_nothing": "Ignorée : rien n'a changé depuis la dernière ronde",
       "ronda_quiet": "Ignorée : rien qui vaille d'agir",
@@ -16886,6 +16909,7 @@
       "create_routine": "Créer une routine",
       "update_routine": "Modifier une routine",
       "delete_routine": "Supprimer une routine",
+      "finish_routine": "Terminer une routine",
       "run_routine_now": "Exécuter une routine maintenant",
       "list_routines": "Lister les routines",
       "schedule_action": "Programmer une action",
@@ -18053,7 +18077,19 @@
       "notRequester": "Seule la personne qui l'a demandé peut l'envoyer."
     },
     "approval": {
-      "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci."
+      "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci.",
+      "notEditable": "Cette demande n’a pas de texte que vous puissiez modifier.",
+      "editsOnRefuse": "Un refus ne peut pas modifier le message. Indiquez dans le motif ce qu’il faut changer.",
+      "fieldNotEditable": "Cette partie de la demande ne peut pas être modifiée.",
+      "editInvalid": "L’application n’accepte pas ce texte. Vérifiez-le et réessayez.",
+      "bodyRequired": "Écrivez le message.",
+      "subjectRequired": "Écrivez l’objet.",
+      "subjectOneLine": "L’objet tient sur une seule ligne.",
+      "textTooLong": "Le texte peut contenir jusqu’à {{max}} caractères.",
+      "bccTooMany": "La copie cachée accepte jusqu’à {{max}} adresses.",
+      "bccInvalid": "\"{{value}}\" n’est pas une adresse e-mail.",
+      "recipientNotAllowed": "Cet agent ne peut pas écrire à {{value}}.",
+      "fromNotAllowed": "Cet agent ne peut pas envoyer depuis cette adresse."
     },
     "mail": {
       "relayUnreachable": "Le service de connecteurs de DougBot n’a pas répondu : cette app ne peut pas être connectée pour le moment. Réessayez dans quelques minutes.",
@@ -23522,6 +23558,7 @@
       "none": "Aucun de ceux-ci",
       "noneSub": "Dis ce que tu fais et {{name}} la monte",
       "tailor": "Ensuite, demandez-moi simplement de l'adapter à votre activité.",
+      "renamed": "Vos agents ne sont ni supprimés ni renommés. Quand un @ est déjà pris, le nouveau arrive en {{handles}}.",
       "titlePersonal": "Tes agents",
       "leadPersonal": "Des agents prêts pour ce dont tu as besoin. Ensuite {{name}} les ajuste avec toi.",
       "heldLeadPersonal": "Choisissez ce qui se rapproche le plus de vos besoins. Vous changez tout après.",

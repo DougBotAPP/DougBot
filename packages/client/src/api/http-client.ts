@@ -1741,9 +1741,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       list: async (orgId, filter = {}) =>
         (await request<{ approvals: Approval[] }>(`${org(orgId)}/approvals`, { query: filter })).approvals,
       get: (orgId, id) => request<Approval>(`${org(orgId)}/approvals/${enc(id)}`),
-      approve: (orgId, id, reason, always, via) =>
+      approve: (orgId, id, reason, always, via, edits) =>
         request<Approval>(`${org(orgId)}/approvals/${enc(id)}/approve`, {
-          json: { ...(reason ? { reason } : {}), ...(always ? { always: true } : {}), ...(via ? { via } : {}) },
+          json: {
+            ...(reason ? { reason } : {}),
+            ...(always ? { always: true } : {}),
+            ...(via ? { via } : {}),
+            ...(edits ? { edits } : {}),
+          },
         }),
       refuse: (orgId, id, reason, via) =>
         request<Approval>(`${org(orgId)}/approvals/${enc(id)}/refuse`, {

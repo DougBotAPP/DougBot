@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isAppDownload, isHelpPage, isSignInUrl, openExternal } from "../../electron/main/commands";
+import {
+  isAboutUrl,
+  isAppDownload,
+  isHelpPage,
+  isSignInUrl,
+  isSourceArchive,
+  openExternal,
+} from "../../electron/main/commands";
 import * as d from "../../electron/main/deep-link";
 import { type AppHooks, hooks, registerHooks, resetHooks } from "../../electron/main/hooks";
 import { answerFor, capabilityAllows, dispatch, register, registeredCommands, respond } from "../../electron/main/ipc";
@@ -167,6 +174,23 @@ describe("what opens in the browser", () => {
     ]) {
       expect(isHelpPage(bad)).toBe(false);
     }
+    expect(isSourceArchive("https://dougbot.app/source/dougbot-source-abcdef1.tar.gz", [])).toBe(true);
+    expect(
+      isSourceArchive("https://srv.example.com/source/dougbot-source-abcdef1.tar.gz", ["https://srv.example.com"]),
+    ).toBe(true);
+    for (const bad of [
+      "https://dougbot.app.evil.com/source/dougbot-source-abcdef1.tar.gz",
+      "https://unknown.example.com/source/dougbot-source-abcdef1.tar.gz",
+      "https://dougbot.app/docs/source",
+      "ftp://dougbot.app/source/dougbot-source-abcdef1.tar.gz",
+      "not a url",
+    ]) {
+      expect(isSourceArchive(bad, ["https://srv.example.com"])).toBe(false);
+    }
+    expect(isAboutUrl("https://www.gnu.org/licenses/agpl-3.0.html")).toBe(true);
+    expect(isAboutUrl("https://agentes.chat")).toBe(true);
+    expect(isAboutUrl("https://github.com/DougBotAPP/dougbot")).toBe(true);
+    expect(isAboutUrl("https://github.com/DougBotAPP/dougbot/issues")).toBe(false);
   });
 
   test("anything else goes to the main window, and what is no link opens nothing", async () => {

@@ -428,7 +428,7 @@ describe("standingKey stability, deploy fallback, and session start counters", (
     });
     await drainOutbox(f.db, handlers);
     expect(judgeCalls).toBe(0);
-    expect(seen[0]?.model).toBe("sonnet");
-    expect(seen[0]?.effort).toBe("medium");
+    expect(seen[0]?.model).toBe("opus");
+    expect(seen[0]?.effort).toBe("high");
   });
 });

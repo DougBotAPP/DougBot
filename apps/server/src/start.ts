@@ -70,6 +70,7 @@ import {
   createGifKey,
   createLocalKeyWrapper,
   defaultEmailFrom,
+  dougTeamTextsSource,
   drainLocalRuns,
   EMAIL_PICTURES,
   emailArtFor,
@@ -357,9 +358,10 @@ async function boot(
 
   // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
   // database steps, which turn rows made before into references to them. Without them the team is not offered.
-  if (config.DOUG_TEAM_TEXTS) {
+  const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
+  if (dougTexts) {
     try {
-      const texts = await loadDougTeamTexts(config.DOUG_TEAM_TEXTS, { token: config.DOUG_TEAM_TEXTS_TOKEN });
+      const texts = await loadDougTeamTexts(dougTexts, { token: config.DOUG_TEAM_TEXTS_TOKEN });
       setDougTeamTexts(texts);
       log.info("Doug team texts loaded", {
         agents: Object.keys(texts.agents).length,

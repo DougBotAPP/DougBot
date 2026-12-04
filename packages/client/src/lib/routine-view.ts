@@ -78,6 +78,7 @@ export function runPixels(runs: readonly RoutineRun[]): { status: RunStatus; wei
  * own failure, a plain `error`) falls back to the status.
  */
 export const RUN_CODES = [
+  "completed",
   "previous_running",
   "ronda_nothing",
   "ronda_quiet",
@@ -262,6 +263,7 @@ export const usageContinueBlock = (r: Pick<Routine, "canManage" | "usagePause">)
 
 /** Paused reasons with their own words (`routines.pausedReason.<reason>`). */
 const PAUSED_REASONS = [
+  "completed",
   "creator_left",
   "creator_no_access",
   "agent_archived",
@@ -336,8 +338,14 @@ export function routineStateWords(
       };
     case "paused": {
       const reason = (PAUSED_REASONS as readonly string[]).includes(r.pausedReason ?? "") ? r.pausedReason : null;
+      // Finished is nothing to fix: it reads as quietly as a person's pause.
       return reason
-        ? { key: `routines.pausedReason.${reason}`, values: {}, icon: "pause", tone: "waiting" }
+        ? {
+            key: `routines.pausedReason.${reason}`,
+            values: {},
+            icon: "pause",
+            tone: reason === "completed" ? "neutral" : "waiting",
+          }
         : { key: "routines.state.paused", values: {}, icon: "pause", tone: "neutral" };
     }
     default:

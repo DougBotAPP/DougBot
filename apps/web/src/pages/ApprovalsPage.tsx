@@ -25,6 +25,7 @@ import {
   RUNNING_FOR_MS,
   runKeys,
 } from "@dougbot/client/lib/approval-card";
+import { useApprovalDraftsState } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approveAlwaysOffered } from "@dougbot/client/lib/approval-kind";
 import { approvalLead } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
@@ -108,6 +109,7 @@ import {
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
+import { ApprovalDraftBlock, editedWords, useDraftButton } from "@/components/ApprovalDraft";
 import {
   AheadLine,
   ApproveAlways,
@@ -861,9 +863,14 @@ export function ApproveButton({
   const { t } = useTranslation();
   const { org } = useOrg();
   const decide = useDecideApproval(org.id);
+  // An edited message is approved in its own words, and goes with its edits (`useDecideApproval`).
+  const draft = useDraftButton(approval);
+  const edited = draft.edited ? editedWords(t, approval) : null;
   return (
     <HoldToApprove
-      label={label ?? (once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`))}
+      label={edited?.label ?? label ?? (once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`))}
+      holdLabel={edited?.hold}
+      blocked={draft.blocked}
       quiet={once}
       high={approvalRisk(approval) === "high"}
       block={block}
@@ -892,8 +899,14 @@ export function HoldToApprove({
   pending,
   onGo,
   quiet,
+  blocked,
+  holdLabel,
 }: {
   label: string;
+  /** Can't go as it is (an edited message the server would refuse). */
+  blocked?: boolean;
+  /** What a held button reads ("Segure para aprovar" by default). */
+  holdLabel?: string;
   /** Not the leading button of its bar. */
   quiet?: boolean;
   high: boolean;
@@ -930,7 +943,7 @@ export function HoldToApprove({
         block={block}
         icon={quiet ? undefined : "check"}
         data-approve={id}
-        disabled={pending}
+        disabled={pending || blocked}
         loading={pending}
         onClick={(e) => onGo(e.currentTarget)}
       >
@@ -938,7 +951,7 @@ export function HoldToApprove({
       </Button>,
     );
   const start = (el: HTMLElement) => {
-    if (timer.current || pending) return;
+    if (timer.current || pending || blocked) return;
     held.current = false;
     setHolding(true);
     timer.current = setTimeout(() => {
@@ -963,7 +976,7 @@ export function HoldToApprove({
       className={cx("ap-hold", holding && "is-holding")}
       data-approve={id}
       aria-label={t("approvals.holdLabel", { action: label })}
-      disabled={pending}
+      disabled={pending || blocked}
       loading={pending}
       onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
         if (e.button > 0) return;
@@ -994,7 +1007,7 @@ export function HoldToApprove({
       }}
     >
       {/* One label: a shorter one while held would shrink the button out from under the pointer. */}
-      {t("approvals.hold")}
+      {holdLabel ?? t("approvals.hold")}
     </Button>,
   );
 }
@@ -1004,11 +1017,24 @@ export function HoldToApprove({
  * may decide (one joining during the click is never approved unseen). Held when any of them is high risk.
  * Nothing when fewer than two are theirs: each item's own buttons do. `children` sit between the two ("Aprovar sempre").
  */
-export function ApproveAll({ items, label, children }: { items: Approval[]; label?: string; children?: ReactNode }) {
+export function ApproveAll({
+  items,
+  label,
+  holdLabel,
+  children,
+}: {
+  items: Approval[];
+  label?: string;
+  /** What it reads when held, where another held button stands beside it. */
+  holdLabel?: string;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const decide = useDecideApprovals(org.id);
   const { ids } = approveAllScope(items);
+  // The edited ones among them go with their edits (`useDecideApprovals`); one that can't be sent holds the tap.
+  const drafts = useApprovalDraftsState(ids);
   const [confirmRefuse, setConfirmRefuse] = useState(false);
   const [reason, setReason] = useState("");
   if (ids.length < 2) return null;
@@ -1017,9 +1043,11 @@ export function ApproveAll({ items, label, children }: { items: Approval[]; labe
     <>
       <HoldToApprove
         label={label ?? t("approval.all.approve")}
+        holdLabel={holdLabel}
         high={high}
         id={`all-${ids[0]}`}
         pending={decide.isPending}
+        blocked={drafts.blocked > 0}
         onGo={(el) => {
           const burst = prepareBurst(el);
           decide.mutate({ ids, decision: "approve" }, { onSuccess: burst });
@@ -1589,32 +1617,37 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           }
           subtitle={[via.name, target].filter(Boolean).join(" · ") || undefined}
         />
-        {a.email ? (
-          <EmailLetter email={a.email} full />
-        ) : text ? (
-          <div>
-            <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
-              <Markdown source={text.text} variant="message" />
-            </div>
-            {folded && (
-              <button
-                type="button"
-                className="ac-link folded-body__more"
-                onClick={() => {
-                  reveal();
-                  setUnfold(true);
-                }}
-              >
-                {t("channel.long.more")}
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {runsCode && said}
-            <ExactAction approval={a} bare />
-          </>
-        )}
+        <ApprovalDraftBlock
+          approval={a}
+          read={
+            a.email ? (
+              <EmailLetter email={a.email} full />
+            ) : text ? (
+              <div>
+                <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
+                  <Markdown source={text.text} variant="message" />
+                </div>
+                {folded && (
+                  <button
+                    type="button"
+                    className="ac-link folded-body__more"
+                    onClick={() => {
+                      reveal();
+                      setUnfold(true);
+                    }}
+                  >
+                    {t("channel.long.more")}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {runsCode && said}
+                <ExactAction approval={a} bare />
+              </>
+            )
+          }
+        />
         {pr && (
           <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
             {t("approvals.panel.openPr")}

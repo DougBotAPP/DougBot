@@ -284,6 +284,9 @@ const Routine = z
     access: Access,
     report: Report,
     ownActions: OwnActions,
+    cooldownMinutes: z.number().int().nullable().openapi({
+      description: "An event routine's least minutes between runs; what arrives meanwhile waits and goes together.",
+    }),
     pausedReason: z.string().nullable().openapi({
       description:
         "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`); null when a person paused it.",

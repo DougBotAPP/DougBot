@@ -92,6 +92,7 @@ import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { openPalette, useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
+import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { RailUsage } from "./RailUsage";
 
 /** What the list shows: everything, or one kind. */
@@ -191,6 +192,7 @@ export function LabSidebar() {
   const drawer = useNavDrawer();
   const compact = useMediaQuery(COMPACT_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  useSpecularPointer(!compact);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   // The tab over the list: Todas, Não lidas, or one of the person's categories (its id).
@@ -304,6 +306,11 @@ export function LabSidebar() {
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
   const unreadCount = everyRow.filter((r) => r.unread > 0).length;
+  const tabIndicator = useSlidingIndicator(tabsRef, '[role="tab"][aria-selected="true"]', "x", !compact && !collapsed, [
+    tab,
+    folderNames,
+    unreadCount,
+  ]);
   const pinnedKeys = new Set<string>([
     ...pins.agents.map((id) => `a:${id}`),
     ...pins.people.map((id) => `p:${id}`),
@@ -487,7 +494,22 @@ export function LabSidebar() {
           className="lab-side__tablist"
           data-more-start={tabsMore.start || undefined}
           data-more-end={tabsMore.end || undefined}
+          data-has-indicator={tabIndicator.active || undefined}
         >
+          <span
+            aria-hidden="true"
+            className="lab-side__tab-indicator"
+            data-active={tabIndicator.active || undefined}
+            data-glide={tabIndicator.glide || undefined}
+            style={
+              tabIndicator.active
+                ? ({
+                    "--tab-x": `${tabIndicator.pos}px`,
+                    "--tab-w": `${tabIndicator.size}px`,
+                  } as CSSProperties)
+                : undefined
+            }
+          />
           <button type="button" role="tab" aria-selected={!unreadOnly && !openFolder} onClick={() => setTab("all")}>
             {t("lab.all")}
           </button>
@@ -1030,6 +1052,15 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     : 0;
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
   const railRef = useRef<HTMLElement>(null);
+  const mainGroupRef = useRef<HTMLDivElement>(null);
+  const endGroupRef = useRef<HTMLDivElement>(null);
+  const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
+  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
+    hiddenTools.length,
+    portalOn,
+    whatsappShown,
+  ]);
+  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", !inline && !compact, [unread]);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
@@ -1083,7 +1114,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   return (
     <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
       {!inline && <RailLabel rail={railRef} />}
-      <div className="lab-rail__group">
+      <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(!inline && mainLens.active) || undefined}>
+        {!inline && <RailLens lens={mainLens} />}
         {pages.map((p) => (
           <Link
             key={p.id}
@@ -1129,7 +1161,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           )}
         </Menu>
       </div>
-      <div className="lab-rail__group lab-rail__end">
+      <div
+        ref={endGroupRef}
+        className="lab-rail__group lab-rail__end"
+        data-has-lens={(!inline && endLens.active) || undefined}
+      >
+        {!inline && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
             November 2026). */}
         <RailUsage />
@@ -1156,6 +1193,25 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         <AccountMenu face />
       </div>
     </nav>
+  );
+}
+
+function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number; glide: boolean } }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="lab-rail__lens"
+      data-active={lens.active || undefined}
+      data-glide={lens.glide || undefined}
+      style={
+        lens.active
+          ? ({
+              "--lens-y": `${lens.pos}px`,
+              "--lens-h": `${lens.size}px`,
+            } as CSSProperties)
+          : undefined
+      }
+    />
   );
 }
 

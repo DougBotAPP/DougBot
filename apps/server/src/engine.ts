@@ -557,6 +557,7 @@ export function buildEngine(o: EngineOptions) {
     publicUrl: config.PUBLIC_URL,
     errors: o.errors,
     vault,
+    artifacts,
   });
   // The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a fast navigator plans, Jev finds and checks,
   // in the Doug's seat when it has one for the run, else in the server's own browser.
@@ -1105,8 +1106,10 @@ export function buildEngine(o: EngineOptions) {
       });
       return result.text;
     },
-    postMessage: (userId, orgId, channelId, body, meta) =>
-      postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta }),
+    postMessage: (userId, orgId, channelId, body, meta, attachments) =>
+      postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta, attachments }),
+    // A long call's whole transcript is a file of its conversation.
+    artifacts,
     log: o.log,
   };
   // With no gateway too: a number of Meta's own Cloud API needs none.

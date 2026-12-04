@@ -6,6 +6,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
+import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
 import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
@@ -182,6 +183,7 @@ export interface AppOptions {
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
+ * - `/install/doug-update.sh` the machine updater script for docker-compose installs (ADR doug-0063)
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
@@ -547,6 +549,11 @@ export function createApp(options: AppOptions) {
   app.get("/install/docker-compose.yml", (c) =>
     c.body(composeFile, 200, { "content-type": "application/yaml; charset=utf-8", "cache-control": "no-store" }),
   );
+  // The machine updater (`deploy/update/doug-update.sh`, docs/adr/doug-0063-update-from-the-app.md): served by the
+  // server itself so no GitHub repository access or invitation is needed.
+  app.get("/install/doug-update.sh", (c) =>
+    c.body(updaterScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
+  );
 
   if (options.webDir) {
     // The build leaves a `.br` and a `.gz` beside each text file (apps/web/vite-precompress.ts): sent as they are to
@@ -555,6 +562,7 @@ export function createApp(options: AppOptions) {
     // Client-side routing: unknown non-API paths render the web app.
     const spa = serveStatic({ root: options.webDir, path: "index.html", precompressed: true });
     const isApi = (path: string) => path.startsWith("/api/");
+    const isSourceMap = (path: string) => /\.map(?:\.(?:br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
     const setupFile = join(options.webDir, "install", "setup.js");
@@ -568,6 +576,7 @@ export function createApp(options: AppOptions) {
     });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
+      if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });
       const res = await assets(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "no-cache");
@@ -586,6 +595,7 @@ export function createApp(options: AppOptions) {
     // Emails' pictures and font: fetched by mail clients and Gmail's image proxy, so readable without a
     // session and from any origin; never the SPA when missing. A changed picture gets a new name.
     app.get("/email/*", async (c) => {
+      if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });
       const res = await assets(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "public, max-age=31536000, immutable");
@@ -616,10 +626,16 @@ export function createApp(options: AppOptions) {
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
-    app.use("/*", (c, next) => (isApi(c.req.path) ? next() : assets(c, next)));
+    app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
     // and `vite:preloadError` then load the new version. No CDN keeps the 404.
     app.get("/assets/*", (c) => c.text("Not found", 404, { "cache-control": "no-store" }));
+    // Source maps are never served from static roots even if present in WEB_DIR; workspace routes keep working.
+    app.get("/*", (c, next) =>
+      /^\/[^/]+\.map(?:\.(?:br|gz))?$/i.test(c.req.path)
+        ? c.text("Not found", 404, { "cache-control": "no-store" })
+        : next(),
+    );
     // Files crawlers and agents ask every site for: one this build doesn't ship is a 404, never index.html with a 200.
     // Exact addresses at the root, never a pattern: an address inside a workspace may end like a file (a wiki page's
     // slug), and the router tests a pattern against the rest of the path, not one segment.

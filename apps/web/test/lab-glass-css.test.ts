@@ -1,0 +1,134 @@
+import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { atRule, builtCss, declarations, rules, topLevel } from "./built-css";
+
+const SRC = join(import.meta.dir, "../src");
+const read = (file: string) => Bun.file(join(SRC, file)).text();
+const last = (sheet: string, selector: string, property: string) =>
+  declarations(sheet, selector)
+    .filter(([p]) => p === property)
+    .at(-1)?.[1];
+
+const parseBox = (value: string | undefined) => (value ?? "").trim().split(/\s+/).map(Number.parseFloat);
+
+describe("lab glassmorphic surface, clearance and motion", () => {
+  test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
+    const lab = topLevel(await read("lab.css"));
+    const lightSel = 'html[data-shape="lab"][data-theme="light"]';
+    const rim = last(lab, lightSel, "--lab-glass-rim") ?? "";
+    const lens = last(lab, lightSel, "--lab-lens-shadow") ?? "";
+    const pane = last(lab, lightSel, "--lab-pane-rim") ?? "";
+    const spec = last(lab, lightSel, "--lab-pointer-spec") ?? "";
+    const ready = last(lab, lightSel, "--lab-composer-ready-shadow") ?? "";
+    expect(rim).toContain("#ffffff");
+    expect(lens).toContain("#ffffff");
+    expect(pane).toContain("#ffffff");
+    expect(spec).toContain("255, 255, 255");
+    expect(ready).toContain("#ffffff");
+    expect(rim).not.toContain("--dg-luz");
+    expect(lens).not.toContain("--dg-luz");
+    expect(pane).not.toContain("--dg-luz");
+  });
+
+  test("the scrollable page pane keeps ::before disabled and never applies backdrop-filter", async () => {
+    const css = await builtCss("src/styles.css");
+    const desktop = atRule(css, "@media (min-width: 761px)");
+    expect(last(desktop, 'html[data-shape="lab"] .shell__pages', "backdrop-filter")).toBeUndefined();
+    expect(last(desktop, 'html[data-shape="lab"] .shell__pages', "-webkit-backdrop-filter")).toBeUndefined();
+    const beforeRules = rules(desktop).filter((r) =>
+      r.selectors.some(
+        (s) => s.includes("html[data-shape=lab]") && s.includes(".shell__pages") && s.endsWith(":before"),
+      ),
+    );
+    expect(beforeRules.length).toBeGreaterThan(0);
+    expect(beforeRules.at(-1)?.declarations).toContainEqual(["content", "none"]);
+  });
+
+  test("generous edge clearance on Doug hero, conversation rows, session tabs and Bento tiles", async () => {
+    const lab = topLevel(await read("lab.css"));
+    const home = topLevel(await read("pages/lab-home.css"));
+
+    const dougPad = parseBox(last(lab, ".lab-side__doug", "padding"));
+    const [dTop = 0, dRight = dTop, dBottom = dTop, dLeft = dRight] = dougPad;
+    expect(dTop).toBeGreaterThanOrEqual(16);
+    expect(dBottom).toBeGreaterThanOrEqual(16);
+    expect(dLeft).toBeGreaterThanOrEqual(24);
+    expect(dRight).toBeGreaterThanOrEqual(24);
+    expect(Number.parseFloat(last(lab, ".lab-side__doug", "min-width") ?? "0")).toBeGreaterThanOrEqual(120);
+
+    const rowPad = parseBox(last(lab, ".lab-side__row", "padding"));
+    const [rTop = 0, rRight = rTop, rBottom = rTop, rLeft = rRight] = rowPad;
+    expect(rTop).toBeGreaterThanOrEqual(10);
+    expect(rBottom).toBeGreaterThanOrEqual(10);
+    expect(rLeft).toBeGreaterThanOrEqual(12);
+    expect(rRight).toBeGreaterThanOrEqual(12);
+
+    expect(last(lab, ".lab-sessions__tab", "height")).toBe("40px");
+    expect(last(lab, ".lab-sessions__tab", "border-radius")).toBe("999px");
+    expect(last(lab, ".lab-sessions__close", "border-radius")).toBe("999px");
+
+    const tilePad = parseBox(last(home, ".lab-mural__tile", "padding"));
+    const [tTop = 0, tRight = tTop] = tilePad;
+    expect(tTop).toBeGreaterThanOrEqual(20);
+    expect(tRight).toBeGreaterThanOrEqual(22);
+  });
+
+  test("reduced motion stops transitions/animations/transforms and never uses transition: all", async () => {
+    for (const file of ["lab.css", "pages/lab-home.css"]) {
+      const source = await read(file);
+      const flat = source.replace(/\/\*[\s\S]*?\*\//g, "");
+      const allRules = rules(flat).filter((r) =>
+        r.declarations.some(([p, v]) => /^transition(-property)?$/.test(p) && /\ball\b/.test(v)),
+      );
+      expect(allRules).toEqual([]);
+      const reduce = atRule(source, "@media (prefers-reduced-motion: reduce)");
+      expect(reduce.length).toBeGreaterThan(0);
+      expect(reduce).toContain("transition: none");
+      expect(reduce).toContain("transform: none");
+    }
+    const labSource = await read("lab.css");
+    const homeSource = await read("pages/lab-home.css");
+    const labReduce = atRule(labSource, "@media (prefers-reduced-motion: reduce)");
+    const homeReduce = atRule(homeSource, "@media (prefers-reduced-motion: reduce)");
+    expect(labReduce).toContain("animation: none");
+    expect(labReduce).toContain(".lab-side__doug");
+    expect(labReduce).toContain(".lab-side__doug::after");
+    expect(labReduce).toContain(".lab-side__row");
+    expect(labReduce).toContain(".lab-rail__button");
+    expect(labReduce).toContain(".lab-rail__lens");
+    expect(labReduce).toContain(".lab-side__tab-indicator");
+    expect(labReduce).toContain(".ac-composer::after");
+    expect(labReduce).toContain(".ac-popover");
+    expect(homeReduce).toContain(".lab-mural__tile::after");
+    expect(homeReduce).toContain("transition-delay: 0ms");
+  });
+
+  test("premium animations define sliding rail/tab indicators, pointer spotlight, ready composer rim, spring pop and Bento stagger", async () => {
+    const labSource = await read("lab.css");
+    const labTop = topLevel(labSource);
+    const homeSource = await read("pages/lab-home.css");
+
+    expect(last(labTop, ".lab-rail__lens", "pointer-events")).toBe("none");
+    expect(last(labTop, '.lab-rail__lens[data-glide="true"]', "transition")).toContain("var(--spring)");
+    expect(last(labTop, ".lab-side__tab-indicator", "pointer-events")).toBe("none");
+    expect(last(labTop, '.lab-side__tab-indicator[data-glide="true"]', "transition")).toContain("var(--spring)");
+
+    expect(last(labTop, ".lab-side__doug::after", "pointer-events")).toBe("none");
+    expect(last(labTop, 'html[data-shape="lab"] .ac-composer::after', "pointer-events")).toBe("none");
+    expect(last(labTop, 'html[data-shape="lab"] .ac-composer:has(.ac-composer__send[data-ready])', "box-shadow")).toBe(
+      "var(--lab-composer-ready-shadow)",
+    );
+    expect(last(topLevel(homeSource), 'html[data-shape="lab"] .lab-mural__tile::after', "pointer-events")).toBe("none");
+
+    const labMotion = atRule(labSource, "@media (prefers-reduced-motion: no-preference)");
+    expect(labMotion).toContain("ac-pop-down");
+    expect(labMotion).toContain("ac-pop-up");
+    expect(labMotion).toContain("var(--spring)");
+
+    const homeMotion = atRule(homeSource, "@media (prefers-reduced-motion: no-preference)");
+    expect(homeMotion).toContain("--tile-delay: 35ms");
+    expect(homeMotion).toContain("--tile-delay: 70ms");
+    expect(homeMotion).toContain("--tile-delay: 105ms");
+    expect(homeMotion).toContain("@starting-style");
+  });
+});
