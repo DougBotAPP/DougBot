@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Expression } from "../agent/engine.js";
-import { addLiveAgent, drawLive, type LiveAgent } from "../agent/live";
+import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { PIXEL_ART } from "../brand/doug";
 import DougBot, { type DougBotEstado } from "../brand/dougbot-avatar.js";
 import type { EstadoDoKit } from "../brand/dougbot-avatares.js";
@@ -211,7 +211,10 @@ function AgentBody({
   const { color, eyes, accessory } = look.current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
-    if (live.current) drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
+    if (live.current) {
+      drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
+      wakeLiveAgents();
+    }
   }, [color, eyes, accessory, state, expression, framed]);
   return <canvas className="ac-avatar__canvas" ref={canvas} />;
 }

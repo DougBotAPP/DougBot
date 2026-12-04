@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { DOUG_OUTLINE_BOX, dougOutline, type OutlinePoint, outlineSlice } from "../brand/doug-outline";
 import { cx } from "../cx";
+import { onSight, sight } from "../sight";
 import type { AgentColor } from "./AgentLook";
 
 /**
@@ -35,6 +36,10 @@ export const outlinePhase = (ms: number) => (ms % OUTLINE_LAP_MS) / OUTLINE_LAP_
 
 const reduced = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+const sightPaused = () => {
+  const s = sight();
+  return s === "away" || s === "hidden";
+};
 const now = () => (typeof performance === "object" ? performance.now() : Date.now());
 
 // One clock for every spinner on the page (not one timer each), throttled to 30 fps on rAF when visible.
@@ -42,8 +47,13 @@ const draws = new Set<(phase: number | null) => void>();
 let rafId = 0;
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let lastTickAt = -Infinity;
+let followsSight = false;
 
 function tickClock() {
+  if (reduced() || sightPaused() || (typeof document !== "undefined" && document.hidden)) {
+    stopClock();
+    return;
+  }
   for (const d of draws) d(outlinePhase(now()));
 }
 
@@ -59,7 +69,7 @@ function stopClock() {
 
 function stepRaf(ts: number) {
   rafId = 0;
-  if (draws.size === 0 || reduced()) {
+  if (draws.size === 0 || reduced() || sightPaused()) {
     lastTickAt = -Infinity;
     return;
   }
@@ -68,20 +78,30 @@ function stepRaf(ts: number) {
     lastTickAt = ts;
     for (const d of draws) d(outlinePhase(ts));
   }
-  if (draws.size > 0 && !reduced()) rafId = requestAnimationFrame(stepRaf);
+  if (draws.size > 0 && !reduced() && !sightPaused()) rafId = requestAnimationFrame(stepRaf);
+}
+
+function wakeClock() {
+  if (draws.size === 0 || reduced() || sightPaused()) return;
+  if (typeof requestAnimationFrame === "function") {
+    if (!rafId) rafId = requestAnimationFrame(stepRaf);
+  } else if (!intervalId) {
+    intervalId = setInterval(tickClock, TICK_MS);
+  }
 }
 
 function join(draw: (phase: number | null) => void) {
+  if (!followsSight) {
+    followsSight = true;
+    onSight((s) => {
+      if (s === "away" || s === "hidden") stopClock();
+      else wakeClock();
+    });
+  }
   draws.add(draw);
   const still = reduced();
   draw(still ? null : outlinePhase(now()));
-  if (!still) {
-    if (typeof requestAnimationFrame === "function") {
-      if (!rafId) rafId = requestAnimationFrame(stepRaf);
-    } else if (!intervalId) {
-      intervalId = setInterval(tickClock, TICK_MS);
-    }
-  }
+  wakeClock();
   return () => {
     draws.delete(draw);
     if (draws.size === 0) stopClock();

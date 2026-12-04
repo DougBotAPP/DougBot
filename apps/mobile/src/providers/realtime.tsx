@@ -1,5 +1,11 @@
-import { type ConnectionStatus, keys, type Me, RealtimeConnection, realtimeUrl } from "@dougbot/client";
-import { LiveQueryClient } from "@dougbot/client/lib/live-query-client";
+import {
+  type ConnectionStatus,
+  catchUpWorkspace,
+  keys,
+  type Me,
+  RealtimeConnection,
+  realtimeUrl,
+} from "@dougbot/client";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +24,7 @@ export interface RealtimeState {
 
 const RealtimeContext = createContext<RealtimeState>({ connection: null, status: "idle" });
 
-const refreshAll = (qc: QueryClient) => (qc instanceof LiveQueryClient ? qc.refreshAll() : void qc.invalidateQueries());
+const refreshAll = (qc: QueryClient) => void catchUpWorkspace(qc, true);
 
 /**
  * One WebSocket per organization (`/api/ws?orgId=`), with the session cookie and the app header on the
