@@ -177,6 +177,9 @@ wallet holds.
   which only the relay holds, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a
   request, so the relay charges what it served and the installation charges nothing.
 - Usage rows of a wallet-paid call are `billed_to` `wallet` (never `platform`: the platform cap doesn't count them).
+  Every sum says on purpose whether they belong: a workspace's own spend on a screen counts them (`WORKSPACE_SPEND`,
+  `org` and `wallet`: the Usage page's totals, a widget's cost, a stretch's spend against an agent's budget), the
+  platform cap never does (`platform` alone), and Jev's month on the owner's card leaves them out (`jevMonth`).
 - A server says at every boot that the wallet's services go through DougBot's relay and how to stop it.
 
 ### 8. The services
