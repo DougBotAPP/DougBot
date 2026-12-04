@@ -134,6 +134,26 @@ describe("a take is a row above the text", () => {
     expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__pills");
     expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__tools");
   });
+
+  test("with files attached and no typed text, data-typed stays off so the microphone stays available", () => {
+    setup("", {
+      canSendEmpty: true,
+      attachments: <ComposerFile name="doc.pdf" status="done" removeLabel="Remover doc.pdf" onRemove={() => {}} />,
+    });
+    const root = document.querySelector(".ac-composer") as HTMLElement;
+    expect(root.hasAttribute("data-typed")).toBe(false);
+    expect(screen.getByRole("button", { name: "Gravar áudio" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Enviar" }) as HTMLButtonElement).disabled).toBe(false);
+
+    act(() => fireEvent.change(field(), { target: { value: "   " } }));
+    expect(root.hasAttribute("data-typed")).toBe(false);
+
+    act(() => fireEvent.change(field(), { target: { value: "olá" } }));
+    expect(root.hasAttribute("data-typed")).toBe(true);
+
+    act(() => fireEvent.change(field(), { target: { value: "" } }));
+    expect(root.hasAttribute("data-typed")).toBe(false);
+  });
 });
 
 describe("nothing typed: the take's keys as they were", () => {
