@@ -336,7 +336,14 @@ import {
   unreachedPeople,
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
-import { forgetSpentModel, modelLacked, modelSpent, noteSpentModel, unspentModel } from "./model-quota";
+import {
+  forgetSpentModel,
+  modelLacked,
+  modelSpent,
+  noteOverloadedModel,
+  noteSpentModel,
+  unspentModel,
+} from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
@@ -7353,6 +7360,15 @@ async function executeRunInner(
               transcript.modelSwap = true;
               transcript.lackedModel ??= thinker.model;
             }
+          } else if (
+            error instanceof ProviderError &&
+            turnCause === "provider_unavailable" &&
+            isAutoModel(agent.model)
+          ) {
+            // Overloaded or down for this model ("Automático" only): another model of the same key answers now instead
+            // of the run waiting it out, and the next runs skip it for a while (docs/adr/doug-0122, addendum 2026-12-04).
+            noteOverloadedModel(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
+            transcript.modelSwap = true;
           }
           const modelWorked = (transcript.executedCalls ?? 0) > 0;
           // A model refused outright answered nothing: what the run did before stays, whatever the cause reads as.
