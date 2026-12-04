@@ -17,7 +17,14 @@ interface TalkEntryModule {
   addListener?(event: "onTalk", listener: () => void): EventSubscription;
   addListener?(event: "onCallAction", listener: (e: { action: string }) => void): EventSubscription;
   /** iOS, with the widget extension: the call as a Live Activity. */
-  callStart?(name: string, color: string, startedAt: number, state: CallActivityState): Promise<boolean>;
+  callStart?(
+    name: string,
+    color: string,
+    startedAt: number,
+    state: CallActivityState,
+    agentId: string,
+    brand: string,
+  ): Promise<boolean>;
   callUpdate?(state: CallActivityState): Promise<void>;
   callEnd?(): Promise<void>;
 }
@@ -70,8 +77,14 @@ export const talkEntry = {
       return null;
     }
   },
-  callStart: (name: string, color: string, startedAt: number, state: CallActivityState) =>
-    quietly(() => native?.callStart?.(name, color, startedAt, state)),
+  callStart: (
+    name: string,
+    color: string,
+    startedAt: number,
+    state: CallActivityState,
+    agentId: string,
+    brand: string,
+  ) => quietly(() => native?.callStart?.(name, color, startedAt, state, agentId, brand)),
   callUpdate: (state: CallActivityState) => quietly(() => native?.callUpdate?.(state)),
   callEnd: () => quietly(() => native?.callEnd?.()),
   onCallAction: (listener: (e: { action: string }) => void) => native?.addListener?.("onCallAction", listener) ?? null,

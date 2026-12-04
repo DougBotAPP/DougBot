@@ -108,3 +108,76 @@ field for field (a test holds both).
 - On a server that sends through the push relay, iPhones get neither the block's buttons nor Live Activities.
 - An iPhone can't run a button with the app force-quit if the system won't start it in the background; the press then
   waits for the next launch, which sends it once (its `clientId`).
+
+## Addendum 2026-12-04: one activity per workspace, updated by the app, in our own look
+
+The first version followed one run per activity and only the server updated it, through APNs with its own key. No
+server of ours has that key, so no activity ever started (`…/start` answered `available: false` and the app stopped
+there), and a person sending work to three agents would have had three cards. The owner asked for the lock screen and
+the Dynamic Island in the next iPhone build, in a look of our own: one activity that sums up several agents, the app
+keeping it up to date itself, and the server's pushes only for while the app is closed.
+
+### What it follows
+
+One activity per person and workspace: their own work there since it started (`since`), every non-background run
+their messages started (a run canceled before it started, or done without a reply, is no work to show). The one in
+front is what matters most: waiting on the person (an approval, a question, a secret, their help in the browser, a
+connection), then at work (also while it waits on a colleague's answer, `ask_agent`), then in line (its computer, its
+plan, its AI); the newest of a kind. Once nothing is open, the last to end. The others show as faces, at most three,
+and a count. All of it is `liveSummary` in `packages/engine/src/live-activities.ts`; the app never words it.
+
+### What it shows
+
+Only what the server has: the agent's name and role; its own line (`set_status`, when that run wrote it) or what was
+asked; the steps of its plan when its computer brain keeps one (`run-plan.ts`: "3 de 4 · legendas", segments and the
+island's ring), never an estimate, so a run without a plan shows its time instead; the question it asked
+(`ask_user`, in the language's quotes) with its choices as buttons when they fit one row (at most three, short); the
+approval's title (an approval is never decided from the lock screen: a tap opens it); and, once done, what it delivered
+(`runProof`'s labels, three and "+N"). The words come in the phone's language (`liveWorking`… in the push strings),
+including what it says once out of date (`stale`).
+
+The look is the app's: dark glass (light glass in the light theme) with the green glow under it that the app's bars
+have, the agent's face drawn by the app from the avatar kit in the kit's own state for the moment (working, asking,
+done), "DOUGBOT · <workspace>" in small mono capitals, the line in green at work, amber waiting on the person, ✓ when
+done, the time in mono counting by itself. The Dynamic Island: the face (stacked faces with several) and, on the right,
+the plan's ring, the time, the count with several, or how it ended; expanded, the card with its bar. The call's
+activity takes the same look: the face, "Falando…" in green, the time, a green wave of the state and its two buttons.
+Faces are files in the app group, `<agentId>-<look>-<dark|light>.png`, drawn once a launch (and again when a look
+changes), the ones no activity used for a month removed.
+
+### Who updates it
+
+- **The app, always.** It starts the activity whether or not the server pushes, and keeps it up to date itself
+  (`apps/mobile/src/features/live-activity/follow.ts`) from `GET …/live-activities/state?since=`: on every change its
+  socket tells (debounced), every 10 seconds while it is open, and every 3 seconds for the 25 seconds iOS lends it once
+  it goes to the background (a background task). An update the app makes goes out of date 5 minutes later where nothing
+  else will update it (15 where the server pushes): the card then says to open the app instead of showing a state that
+  may be old. When the app comes back, it reads every activity again, ends the ones whose work is over and answers what
+  was pressed meanwhile.
+- **The server, while the app is closed** (only with its own APNs key, §4). The app registers each activity's token
+  with its `since`, and says whether it shows the activity itself (`POST /push/live-activities/presence`): true on
+  registering and every minute while open (it lapses after two minutes, so an app killed in the foreground doesn't
+  silence the server), false when it goes to the background. The server pushes nothing but the end
+  while the app shows it; its first push afterwards repeats the whole state at priority 5. A tick every 5 seconds sends
+  at most one update per activity, only what changed, and the unchanged state again every 10 minutes so its stale date
+  moves on. Priority 10, which Apple budgets, only for a new wait on the person and the end.
+- **The end.** Nothing open: the end with the last state, staying an hour (the proof of what was done), at once when it
+  was over in half a minute or the person stopped it. Apple's eight hours end it too.
+
+### Answering from the lock screen
+
+A question's buttons are `DougAnswerIntent` (a `LiveActivityIntent`, iOS 17), compiled into the app too
+(`plugins/with-talk-shortcuts.js`), so the system runs it in the app's process: it queues the press in the app group's
+defaults, tells the app's module, and waits up to 25 seconds for the JavaScript to answer the question with the session
+it has (`POST …/questions/{id}/answer`, the card's own call) and say so. The intent asks for the phone's owner first
+(`requiresAuthentication`, Face ID on the lock screen, the app stays closed), as a notification's buttons do (§1): the
+session is readable only with the phone unlocked, and whoever holds a locked phone must not answer as its owner.
+
+### What it still needs
+
+- The widget extension ships only with `DOUGBOT_APPLE_TARGETS=1` on the build (Xcode Cloud's environment, the iOS
+  workflow's or EAS's), with `app.dougbot.live` and `app.dougbot.notice` on the Apple team (doug-0126 §5).
+- Updates with the app closed need `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_APP_IDS` on the server (and
+  `PUSH_SENDER` `auto` or `direct`). Without them every activity still starts, follows the work while the app runs and
+  for its half minute in the background, and then says it is out of date until the app opens again.
+- No build ever shipped the first version's widget, so its content state was replaced, not extended.
