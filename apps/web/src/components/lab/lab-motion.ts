@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
-const SPEC_SELECTOR = ".lab-side__doug, .lab-mural__tile, .ac-composer";
+const SPEC_SELECTOR = ".lab-mural__tile, .ac-composer";
 
 export interface IndicatorRect {
   pos: number;
@@ -120,8 +120,8 @@ export function useSlidingIndicator(
 }
 
 /**
- * Update `--spec-x` / `--spec-y` on hovered specular lab surfaces (`.lab-side__doug`,
- * `.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener.
+ * Update `--spec-x` / `--spec-y` on hovered specular lab surfaces
+ * (`.lab-mural__tile`, `.ac-composer`) using a single rAF-coalesced passive mouse listener.
  */
 export function useSpecularPointer(enabled: boolean): void {
   useEffect(() => {

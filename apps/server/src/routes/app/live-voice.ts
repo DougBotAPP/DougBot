@@ -90,7 +90,10 @@ const PhoneLine = z
   .object({
     state: z
       .enum(["off", "ok"])
-      .openapi({ description: "`ok`: the Doug here may call, through one of its owners' lines." }),
+      .openapi({ description: "`ok`: the Doug here may call, through an owner's line or the house line." }),
+    source: z.enum(["none", "house", "owner"]),
+    hasHouseLine: z.boolean(),
+    capabilities: z.array(z.string()),
     fromNumber: z.string().openapi({ description: "The number calls go out from here." }),
     mine: z
       .object({ url: z.string(), fromNumber: z.string(), hint: z.string() })

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 
+// An AI account at its limit shares the hold's rules (ADR doug-0003, addendum 2026-11-27): `:is(.hold-banner,.ai-limit)`.
 test("what ships wraps a hold from its top, its lead and its button on the first line; the other notices are one-line strips, and on phones all share the hold's top line, end their buttons at the right edge and a lone main button takes the row", async () => {
   const css = await builtCss();
   const shipped = topLevel(css);

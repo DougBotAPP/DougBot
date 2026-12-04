@@ -392,9 +392,9 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
     expect(failed?.text).not.toMatch(/#\d|\d+ min|Passos/);
   });
 
-  test("calm chat's dots: a long work at work or in line keeps the agent busy, nothing else does", () => {
+  test("calm chat's dots: only a long work at work this very moment keeps the agent busy", () => {
     expect(workKeepsBusy(work({}))).toBe(true);
-    expect(workKeepsBusy(work({ status: "queued", state: "queued" }))).toBe(true);
+    expect(workKeepsBusy(work({ status: "queued", state: "queued" }))).toBe(false);
     expect(workKeepsBusy(work({ state: "waiting_input" }))).toBe(false);
     expect(workKeepsBusy(work({ state: "paused" }))).toBe(false);
     expect(workKeepsBusy(work({ status: "done", state: null }))).toBe(false);

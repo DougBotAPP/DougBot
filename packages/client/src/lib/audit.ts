@@ -234,6 +234,8 @@ const AREAS = [
   "credential",
   "vault",
   "video_review",
+  // Doug Wallet's services, switched on and off (docs/adr/doug-0135-doug-wallet.md §9).
+  "wallet",
 ] as const;
 
 /** What a call or a change didn't go through with, in the tool's own words (often English): the technical part's. */

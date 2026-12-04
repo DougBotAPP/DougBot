@@ -25,7 +25,13 @@ import { pendingReturns } from "./follow-through";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { authorIdOf } from "./integrations/author";
 import { landedAfterSql } from "./message-place";
-import { type PreviewMeta, previewMeta, readableBody } from "./message-preview";
+import {
+  type PreviewMediaKind,
+  type PreviewMeta,
+  previewMediaKind,
+  previewMeta,
+  readableBody,
+} from "./message-preview";
 import { type Message, messageView, replyExcerpt } from "./messages";
 import { pendingCommandsSql } from "./mission-command-rules";
 import { quietNoticeSql } from "./notices";
@@ -124,8 +130,17 @@ export interface ThreadInfo {
   context: ThreadContextView | null;
   replyCount: number;
   lastActivityAt: string;
-  /** `meta`: what the app needs to show a server-written body in the reader's language (null: plain). */
-  lastMessage: { author: Actor; excerpt: string; meta: PreviewMeta | null; createdAt: string } | null;
+  /**
+   * `meta`: what the app needs to show a server-written body in the reader's language (null: plain). `mediaKind`: what
+   * a message with no words of its own was (`previewMediaKind`).
+   */
+  lastMessage: {
+    author: Actor;
+    excerpt: string;
+    meta: PreviewMeta | null;
+    mediaKind: PreviewMediaKind | null;
+    createdAt: string;
+  } | null;
   /** Distinct authors of the root and the replies: people and agents. */
   participants: Actor[];
   /**
@@ -1357,6 +1372,7 @@ function toView(
           author: { type: last.authorType, id: authorIdOf(last) },
           excerpt: replyExcerpt(readableBody(last.body, last.meta)),
           meta: previewMeta(last.meta),
+          mediaKind: previewMediaKind(last.body, last.meta),
           createdAt: last.createdAt.toISOString(),
         }
       : null,

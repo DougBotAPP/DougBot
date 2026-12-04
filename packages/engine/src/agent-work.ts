@@ -1,5 +1,6 @@
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { decidableBySql } from "./approvals";
+import { maySql } from "./permissions";
 import { replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
@@ -102,14 +103,18 @@ export const waitSinceIn = (r: string) =>
         (select min(pq.created_at) from agent_questions pq
           where pq.org_id = ${r}.org_id and pq.run_id = ${r}.id and pq.status = 'open'),
         (select min(ps.created_at) from secret_requests ps
-          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'))
+          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'),
+        (select min(bh.created_at) from browser_handoffs bh
+          where bh.org_id = ${r}.org_id and bh.run_id = ${r}.id and bh.kind = 'ask'
+            and bh.status in ('pending', 'active')))
       when 'queued' then case when ${r}.started_at is null then ${r}.created_at end
     end,
     ${r}.updated_at)`);
 
 /**
  * Whether a run waits on `viewerId`, over the run alias `r`: an approval they may decide (`decidableBySql`), or the
- * question or secret asked of them. An agent's line and the task manager's rows read the same rule.
+ * question, secret, or browser/desktop help asked of them. An agent's line and the task manager's rows read the same
+ * rule.
  */
 export const waitsOnViewerIn = (r: string, viewerId: string) => {
   const run = sql.raw(r);
@@ -124,6 +129,17 @@ export const waitsOnViewerIn = (r: string, viewerId: string) => {
       or exists (select 1 from secret_requests s
         where s.org_id = ${run}.org_id and s.run_id = ${run}.id and s.status = 'pending'
           and s.requested_for_user_id = ${viewer})
+      or exists (select 1 from browser_handoffs bh
+        where bh.org_id = ${run}.org_id and bh.run_id = ${run}.id and bh.kind = 'ask'
+          and bh.status = 'pending' and bh.expires_at > now()
+          and ((bh.screen = 'desktop' and ${maySql(sql`bh.org_id`, viewer, "own_computers")})
+            or (bh.screen <> 'desktop' and ${maySql(sql`bh.org_id`, viewer, "own_browsers")}))
+          and (bh.requested_for_user_id = ${viewer}
+            or exists (select 1 from agents ba
+              where ba.id = bh.agent_id and ba.org_id = bh.org_id and ba.owner_user_id = ${viewer})
+            or (bh.requested_for_user_id is null
+              and ((bh.screen = 'desktop' and ${maySql(sql`bh.org_id`, viewer, "control_computers")})
+                or (bh.screen <> 'desktop' and ${maySql(sql`bh.org_id`, viewer, "control_browsers")})))))
     else false end`;
 };
 

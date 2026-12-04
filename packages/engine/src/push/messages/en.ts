@@ -59,6 +59,8 @@ export interface PushStrings {
   sentGif: string;
   sentSticker: string;
   sentVoice: string;
+  /** A picture with no words. */
+  sentPhoto: string;
   usageWarningTitle: (percent: number) => string;
   usageReachedMineTitle: string;
   usageMineBody: string;
@@ -109,16 +111,20 @@ export interface PushStrings {
   teamWatchStill: (count: number) => string;
   /** The button beside a live block's own on a notification (docs/adr/doug-0021-lock-screen.md): opens the conversation. */
   openAction: string;
-  /** A Live Activity's line (docs/adr/doug-0021-lock-screen.md): who waits, then how far the work is. */
-  liveYouWait: string;
-  liveWaitsOnYou: string;
-  liveQueued: string;
-  liveStarting: string;
+  /**
+   * A Live Activity's words (docs/adr/doug-0021-lock-screen.md, addendum 2026-12-04): how its line starts by what the
+   * work is doing, the step of its plan ("3 de 4"), the agent's question in the language's quotes, and what it says
+   * once it is out of date.
+   */
   liveWorking: string;
-  liveAlmost: string;
+  liveQueued: string;
+  liveWaitsOnYou: string;
   liveDone: string;
   liveStopped: string;
   liveFailed: string;
+  liveStep: (n: number, total: number) => string;
+  liveQuote: (text: string) => string;
+  liveStale: string;
 }
 
 export const en: PushStrings = {
@@ -190,6 +196,7 @@ export const en: PushStrings = {
   sentGif: "Sent a GIF",
   sentSticker: "Sent a sticker",
   sentVoice: "Sent a voice message",
+  sentPhoto: "📷 Photo",
   usageWarningTitle: (p) => `You've used ${p}% of your limit this month`,
   usageReachedMineTitle: "You've reached your usage limit this month",
   usageMineBody: "Tap to see your usage.",
@@ -230,13 +237,13 @@ export const en: PushStrings = {
   teamWeekReadyPersonal: "Your week is ready",
   teamWatchStill: (n) => (n === 1 ? "1 thing still waits on you" : `${n} things still wait on you`),
   openAction: "Open",
-  liveYouWait: "you're waiting",
-  liveWaitsOnYou: "waiting on you",
-  liveQueued: "in line",
-  liveStarting: "starting",
-  liveWorking: "working on it",
-  liveAlmost: "almost there",
-  liveDone: "done",
-  liveStopped: "stopped",
-  liveFailed: "didn't finish",
+  liveWorking: "Working",
+  liveQueued: "In line",
+  liveWaitsOnYou: "Waiting on you",
+  liveDone: "Done",
+  liveStopped: "Stopped",
+  liveFailed: "Didn't finish",
+  liveStep: (n, total) => `${n} of ${total}`,
+  liveQuote: (text) => `“${text}”`,
+  liveStale: "Open the app to see how it's going",
 };

@@ -14,6 +14,7 @@ import type { LiveActivitySender } from "./push-apns";
 import type { RateLimiter } from "./rate-limiter";
 import type { SearchIndexResolver } from "./search";
 import type { VaultSources } from "./vault/source";
+import type { WalletRelayClient } from "./wallet-relay";
 import type { WebPushSender } from "./web-push";
 import type { WhatsAppGateway } from "./whatsapp";
 import type { ZimMedia } from "./zim-media";
@@ -83,6 +84,7 @@ export * from "./vault/source";
 export * from "./video-glance";
 export * from "./video-light";
 export * from "./voice-out";
+export * from "./wallet-relay";
 export * from "./web-push";
 export * from "./whatsapp";
 export * from "./whatsapp-media";
@@ -161,4 +163,9 @@ export interface Adapters {
    * `ZIM_MEDIA_SECRET`); null/absent = no media page, no wallet, no `generate_image`/`generate_video`.
    */
   zimMedia?: ZimMedia | null;
+  /**
+   * DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §2): on a server without the wallet service's address and
+   * secret, the wallet and the house services through dougbot.app; null/absent = none (a `direct` or an `off` server).
+   */
+  walletRelay?: WalletRelayClient | null;
 }

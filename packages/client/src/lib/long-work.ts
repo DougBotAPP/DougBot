@@ -504,6 +504,8 @@ function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
   };
 }
 
-/** Calm chat's dots: a long work here still at work or in line, the same as a live run (`CalmTyping`). */
-export const workKeepsBusy = (w: WorkView) =>
-  w.status === "queued" || (w.status === "live" && (w.state === "working" || w.state === "queued"));
+/**
+ * Calm chat's dots: a long work here at work this very moment, the same as a live run (`CalmTyping`). One in line, or
+ * waiting on an approval, an answer, a computer or a renewed plan, is not at work: the dots never hop for it.
+ */
+export const workKeepsBusy = (w: WorkView) => w.status === "live" && w.state === "working";

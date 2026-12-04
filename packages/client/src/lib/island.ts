@@ -54,15 +54,16 @@ export function settledBy(event: NotificationEvent, now = Date.now()): string | 
 const TITLED = new Set(["approval", "mission_stopped", "routine_failed", "routine_paused"]);
 
 /**
- * The line under a notice's headline: the message's snippet, an approval's action, the word for a GIF, a sticker
- * or a voice message (ADR 0091, 0100). The desktop app's banners say the same.
+ * The line under a notice's headline: the message's snippet, an approval's action, the word for a GIF, a sticker,
+ * a voice message or a picture (ADR 0091, 0100). The desktop app's banners say the same.
  */
 export function noticeLine(
   n: Pick<AppNotification, "kind" | "latest">,
   mediaWord: (kind: MediaKind) => string,
 ): string {
   const media = mediaKindOf(n.latest.media);
-  if (media === "voice") return mediaWord(media);
+  // A picture's text is only its file's name.
+  if (media === "voice" || media === "photo") return mediaWord(media);
   const [first, second] = TITLED.has(n.kind) ? [n.latest.title, n.latest.text] : [n.latest.text, n.latest.title];
   return (first ?? second ?? "") || (media ? mediaWord(media) : "");
 }

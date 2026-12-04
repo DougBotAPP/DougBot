@@ -43,6 +43,8 @@
 }
 .portal-card__head > .ac-btn {
   flex: none;
+}
+.portal-card__head > .ac-btn:last-child {
   margin: 0 calc(var(--action-clear) - var(--space-3)) 0 0;
 }
 .portal-card__chips {
@@ -1089,7 +1091,7 @@ section.plan-legend {
 }
 .plan-labels__new {
   grid-template-columns: 16px minmax(0, 1fr) 132px auto;
-  padding-top: var(--space-3);
+  padding-block: var(--space-3);
   border-top: 1px solid var(--line2);
 }
 @media (max-width: 640px) {
@@ -2119,7 +2121,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
     background: none;
     box-shadow: none;
   }
-  .plan-legend::-webkit-scrollbar {
+  section.plan-legend::-webkit-scrollbar {
     display: none;
   }
   .plan-legend__row,
@@ -2376,7 +2378,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   box-shadow: var(--vd-pill-shadow);
 }
 .portal-plan .plan-card .portal-card__head > .ac-btn + .ac-btn {
-  right: 36px;
+  right: 40px;
 }
 @media (hover: hover) {
   .portal-plan .plan-card:not(:hover, :focus-within) .portal-card__head > .ac-btn {
@@ -2890,6 +2892,7 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   }
   .page.portal .portal-back.ac-btn {
     min-width: 44px;
+    min-height: 44px;
   }
 }
 /* A post's two ways out at its foot, "Request and history" and "Open at the portal", 16 apart, wrapping whole. */

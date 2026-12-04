@@ -520,6 +520,11 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The most credits the house AI may spend in a month here; null: no limit but the wallet. */
   houseAiMonthlyCredits: integer(),
   /**
+   * Doug Wallet's services this workspace switched off (docs/adr/doug-0135-doug-wallet.md §9), by their
+   * `WALLET_SERVICES` id; every served service is on by default.
+   */
+  walletOff: text().array().notNull().default(sql`'{}'::text[]`),
+  /**
    * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the agents' web traffic leaves through a residential proxy
    * rented from Zim Mídia and paid monthly from its credits, when no person's computer lends its internet. Off until an
    * owner or admin turns it on.

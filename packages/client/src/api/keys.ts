@@ -37,6 +37,8 @@ export const keys = {
   /** Live voice with GPT-Live (ADR doug-0006): whether it works here. */
   liveVoice: (orgId: string) => ["org", orgId, "live-voice"] as const,
   houseAi: (orgId: string) => ["org", orgId, "house-ai"] as const,
+  /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md): the same as `walletKeys.all`. */
+  wallet: (orgId: string) => ["org", orgId, "wallet"] as const,
   fixedIp: (orgId: string) => ["org", orgId, "fixed-ip"] as const,
   phoneLine: (orgId: string) => ["org", orgId, "phone-line"] as const,
   /** A conversation's live voice room (its Join banner). */

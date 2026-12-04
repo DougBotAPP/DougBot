@@ -416,7 +416,7 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-height: 20px;
   padding: 0;
   border: 0;
@@ -636,8 +636,8 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 .calm-typing {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 22px;
+  gap: 6px;
+  height: 20px;
   padding: 0;
   border: 0;
   background: none;
@@ -648,34 +648,37 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 11px;
+  height: 11px;
   line-height: 0;
 }
 .calm-typing__bot .ac-avatar {
-  width: 15px;
-  height: 15px;
+  width: 11px;
+  height: 11px;
 }
 .calm-typing__dots {
   display: inline-flex;
   align-items: center;
-  height: 15px;
-  gap: 4px;
+  height: 14px;
+  gap: 5px;
   line-height: 0;
 }
 .calm-typing__dots span {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--radius-full);
-  background: var(--ink2);
-  opacity: 0.32;
+  background: var(--vd-accent, #c5ff52);
+  opacity: 0.35;
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* Each hop on a layer of its own: repainted in place, the composer's glass below never redraws the strip under it. */
   .calm-typing__bot {
     animation: calm-typing-hop 1.08s ease-in-out infinite;
+    will-change: transform;
   }
   .calm-typing__dots span {
     animation: calm-typing-dot 1.15s ease-in-out infinite;
+    will-change: transform, opacity;
   }
   .calm-typing__dots span:nth-child(2) {
     animation-delay: 0.16s;
@@ -693,7 +696,7 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
     transform: translateY(1px) scale(1.06, 0.92) rotate(0deg);
   }
   45% {
-    transform: translateY(-3px) scale(0.97, 1.05) rotate(-7deg);
+    transform: translateY(-2px) scale(0.97, 1.05) rotate(-7deg);
   }
   70% {
     transform: translateY(0.5px) scale(1.04, 0.95) rotate(4deg);
@@ -704,13 +707,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 }
 @keyframes calm-typing-dot {
   0%,
-  70%,
+  72%,
   100% {
     opacity: 0.32;
-    transform: translateY(0);
+    transform: translateY(0) scale(0.84);
   }
-  35% {
-    opacity: 0.95;
-    transform: translateY(-2px);
+  36% {
+    opacity: 1;
+    transform: translateY(-3.5px) scale(1.16);
   }
 }

@@ -18,6 +18,7 @@ import {
   readPushData,
   systemToken,
 } from "./push-payload";
+import { probePushSupport } from "./push-support";
 import { accountsSharing, placeAccounts, placeKey, signedInServers } from "./server";
 import { pushPlace, serverOf } from "./server-choice";
 import { readValue, STORED, writeValue } from "./storage";
@@ -138,6 +139,14 @@ interface Registration {
   token?: string;
 }
 
+let support: Promise<boolean> | null = null;
+
+/** Whether this app can get pushes on this phone at all (`push-support.ts`), asked once a launch. */
+export function pushSupported(): Promise<boolean> {
+  support ??= probePushSupport(Platform.OS, () => Notifications.getDevicePushTokenAsync());
+  return support;
+}
+
 /** Registrations run one at a time: asking the system for the token may also fire the token listener. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -165,6 +174,8 @@ async function phoneToken(): Promise<string | null> {
 
 async function register({ ask, locale, token: given }: Registration): Promise<boolean> {
   if (!Device.isDevice) return false;
+  // An app that can't get a token here never asks the system for its permission: nothing would come of a yes.
+  if (!(await pushSupported())) return false;
   // The listener's token is the one just registered (asking the system for it fired the listener): done.
   if (given && (await readValue(STORED.pushToken)) === given) return true;
   // Turned off while this one waited in the queue: registering now would turn it back on.

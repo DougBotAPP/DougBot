@@ -3,6 +3,7 @@
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
+import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -395,6 +396,11 @@ export interface AuthConfig {
   approvalPortalEmbedded?: boolean;
   /** The server generates images and videos from a credit wallet (ADR doug-0011): the apps show Mídia. */
   zimMedia?: boolean;
+  /**
+   * How the server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's
+   * wallet relay) or null (no wallet). Absent from an older server.
+   */
+  wallet?: "direct" | "relay" | null;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**
@@ -2325,6 +2331,8 @@ export type ChannelEvent =
       change: "started" | "summarized";
       startedByUserId?: string;
     }
+  /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
+  | { type: "phone.call"; channelId: string; call: PhoneCall }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /**
@@ -2703,6 +2711,7 @@ export type UserEvent =
   | NotificationEvent
   | ThreadFollowEvent
   | VoiceDroppedEvent
+  | { type: "phone.caller_id"; number: string; verified: boolean }
   | { type: string };
 
 // ── Approvals, connectors, scopes ─────────────────────────────────────────────
@@ -3969,8 +3978,11 @@ export interface ReplyRef {
 
 // ── GIFs and stickers in chat (ADR 0091) ──────────────────────────────────────
 
-/** A message's media: a GIF or one of an agent's stickers. */
-export type MediaKind = "gif" | "sticker" | "voice";
+/**
+ * What a message with no words of its own was, as a preview, a quote or a notification names it: a GIF, one of an
+ * agent's stickers, a voice message, a picture or another file.
+ */
+export type MediaKind = "gif" | "sticker" | "voice" | "photo" | "file";
 
 /**
  * `message.meta.voice` (ADR 0100): the message is this recording. `message.body` holds its words for the agents; people
@@ -10246,8 +10258,14 @@ export interface PortalPipeline {
 /** Live voice with GPT-Live in this workspace (ADR doug-0006). */
 /** A person's phone line for their Doug (docs/adr/doug-0035-phone-calls.md): one per owner, for every workspace they own. */
 export interface PhoneLine {
-  /** `ok`: the Doug here may call, through one of the workspace's owners' lines. */
+  /** `ok`: the Doug here may call, through an owner's line or the built-in house line. */
   state: "off" | "ok";
+  /** Which line is active here (`owner` overrides `house`). */
+  source?: PhoneLineSource;
+  /** Whether the server has a built-in house calling service configured. */
+  hasHouseLine?: boolean;
+  /** Capabilities supported by the active calling service. */
+  capabilities?: string[];
   /** The number calls go out from here. */
   fromNumber: string;
   /** The person's own line, only to them: its token's last 4 characters, never the token. */
@@ -10409,22 +10427,61 @@ export interface HouseLiveSession {
 export type LiveSessionStart = LiveSession | HouseLiveSession | { transport: "offer" };
 /** What a Live Activity shows (docs/adr/doug-0021-lock-screen.md), as the server sends it and the widget draws it. */
 export interface LiveActivityState {
-  title: string;
-  line: string;
-  progress: number;
   phase: "queued" | "work" | "wait" | "done" | "stopped" | "failed";
+  /** The agent in front: its face is the app's drawing of it (`<agentId>-<look>-<theme>.png` in the app group). */
+  agentId: string;
+  agentName: string;
+  role: string;
+  color: string;
+  line: string;
+  detail: string;
+  stepsDone: number;
+  steps: number;
+  stepLine: string;
+  /** When the work in front started (seconds since 1970). */
+  since: number;
+  /** How many of my runs are open. */
+  open: number;
+  /** The open runs' agents, the one in front first (at most three). */
+  faces: string[];
+  /** A question's answers the lock screen offers, the first the main one. */
+  answers: string[];
+  questionId: string;
+  channelId: string;
+  threadId: string;
+  /** What it says once it is out of date. */
+  stale: string;
 }
 
-/** The run a message I sent started, for a Live Activity; `available` false: this server sends none. */
+/**
+ * The run a message I sent started, for a Live Activity, and where it follows my work from (`since`, seconds since
+ * 1970); `available`: this server also pushes its updates while the app is closed.
+ */
 export interface LiveActivityStart {
   available: boolean;
-  start: { runId: string; agentId: string; agentName: string; agentHandle: string; state: LiveActivityState } | null;
+  start: {
+    runId: string;
+    agentId: string;
+    agentName: string;
+    agentHandle: string;
+    since: number;
+    state: LiveActivityState;
+  } | null;
 }
 
-/** A Live Activity's push token for a run (an iPhone's app and Apple's environment, as its pushes). */
+/** What my Live Activity shows now; `ended`: it ends with `state` and stays `dismissInMs`; `state` null: nothing. */
+export interface LiveActivityNow {
+  state: LiveActivityState | null;
+  ended: boolean;
+  dismissInMs: number;
+  /** This server also pushes the activity's updates while the app is closed. */
+  pushes: boolean;
+}
+
+/** A Live Activity's push token for my work in a workspace (an iPhone's app and Apple's environment, as its pushes). */
 export interface LiveActivityInput {
-  runId: string;
   token: string;
+  since: number;
   appId?: string;
   sandbox?: boolean;
   locale: string;

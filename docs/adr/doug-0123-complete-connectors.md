@@ -34,3 +34,21 @@ the "All Mail" folder refusing every message, expired Instagram sign-ins shown a
 - An agent with write access to a connection gets its new write actions without a review.
 - A file goes through the server's memory whole (256 MB at most).
 - Uploads through the relay need a relay with `/files/upload`.
+
+## Addendum (2026-12-03): servers by address
+
+Every connection outside Composio was opened and read live. What was found, and what changed:
+
+1. **Files out.** `drive:<artifact id>` where a tool asks for a file's URL becomes a signed link good for a day
+   (`withFileLinks` in `connectors/mcp-files.ts`, `connectorMediaLinks`), only for a file the agent may read; whoever
+   holds the link opens that one file until then.
+2. **Files in.** A picture, audio or embedded file in an answer was the word `[image]`; it is kept in the Drive as
+   untrusted content (`keepMcpFiles`), the same one once per run. An answer whose text isn't text no longer fails.
+3. **New tools of a listed service** (`presetForServer`) come in: a reading one free, any other asking a person. A
+   server added by its address still waits for a review.
+4. **Brought before its review**: a connection carried from a workspace whose tools weren't reviewed yet takes the
+   levels a person chose there since (`levelsFromSource`).
+5. **Calls slightly off** are put right before any check or approval (`tools/repair-input.ts`): `file_id` for `fileId`,
+   a number for an id, wrapped arguments. Only when that alone makes the call valid; nothing is guessed. A time without
+   the offset its field asks for takes the call's own `timezone`.
+6. Cloudflare's several accounts are named in its tools; a Frame.io account with no Adobe ID shows as to reconnect.

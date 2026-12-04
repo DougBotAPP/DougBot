@@ -51,7 +51,13 @@ test("phone calls: readiness, the person's own number, and a request without a l
   await signUp(b, "ana@acme.test");
   const { orgId } = await seedOrg(b);
   const ready = await b(`/api/app/organizations/${orgId}/phone-calls/ready`);
-  expect(await ready.json()).toEqual({ state: "no_line", canSetUp: true, myNumber: null });
+  expect(await ready.json()).toMatchObject({
+    state: "no_line",
+    canSetUp: true,
+    myNumber: null,
+    source: "none",
+    canTakeOver: false,
+  });
 
   expect((await b("/api/app/account/phone", { method: "PUT", json: { number: "11 9" } })).status).toBe(400);
   const saved = await b("/api/app/account/phone", { method: "PUT", json: { number: "+55 11 99999-0101" } });
