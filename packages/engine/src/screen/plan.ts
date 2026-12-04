@@ -1,8 +1,27 @@
 import type { ScreenKind } from "@dougbot/adapters";
 import type { Judge } from "../judge";
+import type { PlanContact } from "../vault/contact-fill";
+import {
+  type ContactEntry,
+  type ContactPlan,
+  contactOutcome,
+  contactRewrites,
+  FORM_FIELDS,
+  type FormField,
+  type FormInput,
+  fillOrder,
+  formFieldOf,
+  formInputs,
+  nationalPhone,
+  planContactForm,
+  startsLookup,
+  stillHolds,
+  withTraits,
+} from "../vault/contact-match";
 import { type ConditionResult, checkCondition, findDismiss, findInPage } from "./checks";
 import {
   diffObservations,
+  type InputTraits,
   SCREEN_NOUN,
   type ScreenChanges,
   type ScreenElement,
@@ -42,7 +61,8 @@ export type ScreenVerb =
   | "double_click"
   | "right_click"
   | "drag"
-  | "type";
+  | "type"
+  | "fill_contact";
 
 /** One step as the agent writes it. */
 export interface ScreenStep {
@@ -61,6 +81,10 @@ export interface ScreenStep {
   secret?: string;
   /** `type_secret`: a Vault login's id (ADR 0144), typed instead of a named `secret`. */
   login?: string;
+  /** `fill_contact`: a Vault contact's id (ADR 0144 §12). */
+  contact?: string;
+  /** `fill_contact`: fields named by the agent (a number or words), for those their label doesn't give away. */
+  fields?: Partial<Record<FormField, string>>;
   /** `type_secret` of a code split in one box per character (ADR 0144): every box in order, instead of `target`. */
   targets?: string[];
   direction?: "up" | "down" | "left" | "right";
@@ -88,6 +112,7 @@ const STEP_TEXT = [
   "key",
   "secret",
   "login",
+  "contact",
   "until",
   "find",
   "expect",
@@ -105,6 +130,11 @@ export function screenStepOf(v: unknown, verbs: readonly ScreenVerb[]): ScreenSt
   if (out.do === "select" && out.text !== undefined) out.value ??= out.text;
   if (s.direction === "up" || s.direction === "down" || s.direction === "left" || s.direction === "right") {
     out.direction = s.direction;
+  }
+  if (s.fields && typeof s.fields === "object") {
+    const given = s.fields as Record<string, unknown>;
+    const named = FORM_FIELDS.flatMap((k) => (typeof given[k] === "string" ? [[k, given[k] as string] as const] : []));
+    if (named.length > 0) out.fields = Object.fromEntries(named);
   }
   if (Array.isArray(s.targets)) {
     const boxes = s.targets.filter((t): t is string => typeof t === "string");
@@ -177,6 +207,11 @@ export interface ScreenSurface {
   capture?(region?: ScreenRegion): Promise<ScreenImage | null>;
   /** `capture` takes a region: a small target found on the image is looked at again up close. */
   regions?: boolean;
+  /**
+   * What the page's own inputs say of these fields, by ref (ADR 0144 §12): a `fill_contact` step reads it so a
+   * password input its label doesn't give away is never written. A ref it can't read is left out.
+   */
+  inputTraits?(refs: string[]): Promise<Map<string, InputTraits>>;
 }
 
 export interface PlanDeps {
@@ -203,12 +238,43 @@ export interface PlanDeps {
    * throw work away: the plan stops there and says what covers it.
    */
   dismiss?: boolean;
+  /** A Vault contact for a `fill_contact` step (ADR 0144 §12): checked for the run now, or why it can't be used. */
+  contact?: (id: string) => Promise<PlanContact | string>;
   /** How long an `expect` that isn't true yet may take to become true (default `EXPECT_GRACE_MS`). */
   expectGraceMs?: number;
   now?: () => number;
 }
 
 export type StepStatus = "done" | "failed" | "skipped";
+
+/** A field a `fill_contact` step speaks of: what it asks for and where it is. Never a value, never the page's words. */
+export interface ContactFieldReport {
+  field: FormField;
+  ref: string;
+  role: string;
+  required: boolean;
+}
+
+/** What a `fill_contact` step did with a Vault contact (ADR 0144 §12). */
+export interface ContactFillReport {
+  filled: ContactFieldReport[];
+  /** Fields that said it already. */
+  already: ContactFieldReport[];
+  /** Fields someone had written something else in: left as they were. */
+  kept: ContactFieldReport[];
+  /** Empty fields the contact holds nothing for: what is left to ask a person. */
+  missing: ContactFieldReport[];
+  /** Lists with no option that says what the contact holds. */
+  noOption: ContactFieldReport[];
+  /** Fields the page didn't take, or didn't keep as written. */
+  failed: ContactFieldReport[];
+  /** Fields the contact holds nothing for, which the page filled by itself. */
+  byPage: ContactFieldReport[];
+  /** What the contact holds that no field here asked for. */
+  unplaced: FormField[];
+  /** Other required fields still empty, not contact details. */
+  otherRequired: string[];
+}
 
 export interface StepReport {
   step: ScreenStep;
@@ -227,6 +293,8 @@ export interface StepReport {
   ran?: boolean;
   /** What a `type_secret` typed, by name (the site a Vault login was typed for, ADR 0144): never a value. */
   typed?: string;
+  /** What a `fill_contact` did, field by field. */
+  contact?: ContactFillReport;
   /** An `open` the site sent to another page than the one asked (a deep link it doesn't take). */
   landedElsewhere?: boolean;
   /** `read` with `find`: the lines that answer it (page text, untrusted), or why there are none. */
@@ -275,6 +343,8 @@ const STALE = /stale|unknown ref|ref\b.*\b(not found|no longer|invalid)|no eleme
 export const MAX_CODE_BOXES = 12;
 /** Longest a `wait` step waits. */
 export const MAX_WAIT_MS = 120_000;
+/** How long a page's own lookup (a postal code's, a country's) gets before a filled form is checked again. */
+export const CONTACT_LOOKUP_MS = 1500;
 const POLL_MS = 700;
 /** A wait gives up after this many failed looks or judgments in a row. */
 const WAIT_FAILURES = 3;
@@ -422,6 +492,9 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
         return;
       case "wait":
         await waitStep(step, report);
+        return;
+      case "fill_contact":
+        await contactStep(step, report);
         return;
       case "read":
         await readStep(step, report);
@@ -638,6 +711,180 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       default:
         throw new Stop(`can't ${step.do} a target`);
     }
+  }
+
+  /**
+   * The screen's fields, with what their own inputs say of those a contact might go into (`mapped`: the ones the
+   * agent named): a password input is never one, whatever its label.
+   */
+  async function contactInputs(mapped: ReadonlyMap<string, FormField>, also?: string): Promise<FormInput[]> {
+    const inputs = formInputs(screen ?? (await look()));
+    if (!deps.surface.inputTraits) return inputs;
+    const fieldOf = (i: FormInput) => mapped.get(i.key) ?? formFieldOf(i.name);
+    const asked = inputs.filter((i) => !i.sensitive && (i.ref === also || fieldOf(i)));
+    if (asked.length === 0) return inputs;
+    const traits = await deps.surface.inputTraits(asked.map((i) => i.ref)).catch(() => null);
+    return traits ? inputs.map((i) => withTraits(i, fieldOf(i), traits.get(i.ref))) : inputs;
+  }
+
+  /** The field the agent named for a detail: found like any target, and never a password, card or code field. */
+  async function namedField(words: string, field: FormField) {
+    const found = await find(words, "fill", false).catch(() => find(words, "select", false));
+    const ref = "ref" in found.at ? found.at.ref : null;
+    const named = ref ? formInputs(screen ?? (await look())).find((i) => i.ref === ref) : undefined;
+    if (!named) throw new Stop(`"${words}" isn't a field of the ${noun} something can be written into`);
+    const inputs = await contactInputs(new Map([[named.key, field]]), named.ref);
+    const input = inputs.find((i) => i.key === named.key) ?? named;
+    if (input.sensitive) {
+      throw new Stop(
+        `${input.role} (${input.ref}) is a password, card, code or sign-in field: contact details never go there`,
+      );
+    }
+    if (input.locked) throw new Stop(`${input.role} (${input.ref}) is read only: it can't be written`);
+    return input.key;
+  }
+
+  /**
+   * Writes one detail into its field, found again on the screen as it is now (numbers change as a form does). What
+   * was typed, or null when the page didn't take it.
+   */
+  async function writeContact(entry: ContactEntry): Promise<string | null> {
+    const field = () => (screen ? formInputs(screen).find((i) => i.key === entry.input.key && !i.sensitive) : null);
+    const current = async () => {
+      if (field()) return field();
+      await look();
+      return field();
+    };
+    const action = entry.action as NonNullable<ContactEntry["action"]>;
+    const send = (kind: "fill" | "select", ref: string, text = action.text) =>
+      deps.surface.perform(kind === "fill" ? { kind, at: { ref }, text } : { kind, at: { ref }, value: text }, {
+        settle: true,
+      });
+    let input = await current();
+    if (!input) return null;
+    let out = await send(action.kind, input.ref);
+    if (!out.ok && STALE.test(out.error)) {
+      await look();
+      input = field();
+      if (!input) return null;
+      out = await send(action.kind, input.ref);
+    }
+    // A list whose options the page doesn't show may be a box to type in.
+    if (!out.ok && action.kind === "select" && !input.options && !COVERED.test(out.error)) {
+      out = await send("fill", input.ref);
+    }
+    if (!out.ok) {
+      if (COVERED.test(out.error)) {
+        throw new Stop(`something covers the form (a banner or a dialog): deal with it first, then fill again`);
+      }
+      return null;
+    }
+    await lookAfter(out.observation);
+    // A box with suggestions (a `datalist`) may answer a choice as done and stay empty: typed instead.
+    let after = field();
+    if (action.kind === "select" && !input.options && after?.value === "") {
+      const typed = await send("fill", after.ref);
+      if (typed.ok) await lookAfter(typed.observation);
+    }
+    // A national phone mask cuts a number that starts with the country's code: typed again without it.
+    const national = entry.field === "phone" && action.kind === "fill" ? nationalPhone(action.text) : null;
+    after = field();
+    if (national && after && !stillHolds("phone", after.value, action.text)) {
+      const typed = await send("fill", after.ref, national);
+      if (!typed.ok) return action.text;
+      await lookAfter(typed.observation);
+      return national;
+    }
+    return action.text;
+  }
+
+  /**
+   * `fill_contact` (ADR 0144 §12): a Vault contact written into the fields of this screen that ask for what it holds.
+   * It only writes into fields: it never clicks, presses a key or sends the form.
+   */
+  async function contactStep(step: ScreenStep, report: StepReport) {
+    const id = step.contact?.trim();
+    if (!id) throw new Stop("say which Vault contact (`contact`: its id from vault_list)");
+    if (!deps.contact) throw new Stop("Vault contacts aren't filled here");
+    const contact = await deps.contact(id);
+    if (typeof contact === "string") throw new Stop(contact);
+    await look();
+    const mapped = new Map<string, FormField>();
+    for (const field of FORM_FIELDS) {
+      const words = step.fields?.[field]?.trim();
+      if (words) mapped.set(await namedField(words, field), field);
+    }
+    let inputs = await contactInputs(mapped);
+    const url = screen?.url ?? null;
+    const first = planContactForm(inputs, contact.fields, mapped);
+    if (first.entries.length === 0) {
+      throw new Stop(
+        `no field on the ${noun} asks for contact details by its label: open the form first, or name the fields yourself (\`fields\`: {"phone": "e7"})`,
+      );
+    }
+    const written = new Map<string, string>();
+    const failed = new Set<string>();
+    let last: ContactPlan = first;
+    /** `last` reads the form as it is: nothing was written since. */
+    let upToDate = true;
+    const write = async (entries: ContactEntry[]) => {
+      for (const entry of fillOrder(entries)) {
+        if (deps.signal?.aborted) throw new Stop("stopped");
+        const held = await deps.hold?.();
+        if (held) throw new Stop(held);
+        upToDate = false;
+        const typed = await writeContact(entry);
+        if (typed === null) failed.add(entry.input.key);
+        else {
+          written.set(entry.input.key, typed);
+          report.ran = true;
+        }
+      }
+    };
+    /** The form as it is now. */
+    const replan = async () => {
+      inputs = await contactInputs(mapped);
+      last = planContactForm(inputs, contact.fields, mapped);
+      upToDate = true;
+    };
+    const todo = first.entries.filter((e) => e.state === "fill");
+    try {
+      await write(todo);
+      if (written.size > 0) {
+        // The page may answer what went in: a postal code's lookup writes the address over, or reveals its fields.
+        if (startsLookup(todo)) await deps.surface.perform({ kind: "pause", ms: CONTACT_LOOKUP_MS }, { settle: false });
+        await look();
+        await replan();
+        const again = contactRewrites(contact.fields, first, last, written, failed);
+        if (again.length > 0) {
+          await write(again);
+          await replan();
+        }
+      }
+    } finally {
+      // Stopped midway, the report still reads the screen as it is.
+      if (!upToDate && written.size > 0 && screen) await replan();
+      const outcome = contactOutcome(contact.fields, first, last, inputs, written, failed);
+      const said = (e: ContactEntry): ContactFieldReport => ({
+        field: e.field,
+        ref: e.input.ref,
+        role: e.input.role,
+        required: e.input.required,
+      });
+      report.contact = {
+        filled: outcome.filled.map(said),
+        already: outcome.already.map(said),
+        kept: outcome.kept.map(said),
+        missing: outcome.missing.map(said),
+        noOption: outcome.noOption.map(said),
+        failed: outcome.failed.map(said),
+        byPage: outcome.byPage.map(said),
+        unplaced: outcome.unplaced,
+        otherRequired: outcome.otherRequired,
+      };
+      if (written.size > 0) await contact.used(url).catch(() => undefined);
+    }
+    if (todo.length > 0 && report.contact.filled.length === 0) throw new Stop("the page didn't take any of the fields");
   }
 
   async function targeted(step: ScreenStep, report: StepReport) {

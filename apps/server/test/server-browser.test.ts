@@ -221,3 +221,30 @@ test("a workspace's session leaves through its fixed IP (doug-0075); the shared 
   const forged = `Proxy-Authorization: Basic ${Buffer.from(`o.${orgId}:wrong`).toString("base64")}`;
   expect(await ask(proxy, `CONNECT loja.com.br:443 HTTP/1.1\r\n${forged}\r\n\r\n`)).toStartWith("HTTP/1.1 407");
 });
+
+test("the driver reads a field's attribute (ADR 0144 §12) and nothing else with `get`", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "dbb-get-"));
+  const ran: string[][] = [];
+  const browser = createServerBrowser({
+    bin: "agent-browser",
+    dir,
+    proxy: { url: "http://u:p@127.0.0.1:1", urlFor: () => "http://u:p@127.0.0.1:1", close: async () => {} },
+    maxSessions: 1,
+    spawn: async (args) => {
+      ran.push(args);
+      return { success: true, data: { value: "password" } };
+    },
+  });
+  cleanup.push(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const link = browser.link("person");
+  const get = (args: string[]) => link.act({ command: "get", args, timeoutSeconds: 5 });
+  expect(await get(["attr", "@e1", "type"])).toEqual({ ok: true, data: { value: "password" } });
+  const before = ran.length;
+  for (const args of [["url"], ["html", "body"], ["cdp-url"], ["attr", "@e1"]]) {
+    expect((await get(args)).ok).toBe(false);
+  }
+  expect(ran).toHaveLength(before);
+});
