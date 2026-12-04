@@ -23,7 +23,7 @@ import { appPage, isAppPage } from "./protocol";
 import { emitTo, registerPage, unregisterPage } from "./windows";
 
 export const LABEL = "notch";
-export const WINDOW_SIZE = { width: 614, height: 380 } as const;
+export const WINDOW_SIZE = { width: 640, height: 590 } as const;
 export const COMPACT_MIN_HEIGHT = 50;
 export const COMPACT_HOVER_ROOM = 18;
 export const COLLAPSE_SETTLE_MS = 700;
@@ -223,7 +223,7 @@ async function makeWindow(): Promise<void> {
     made.showInactive();
   });
   made.on("blur", () => {
-    void setInteractive(false, false, false).catch(() => {});
+    void setInteractive(false, false, expanded).catch(() => {});
   });
   made.on("move", () => {
     if (win !== made || made.isDestroyed() || !cachedNotch) return;

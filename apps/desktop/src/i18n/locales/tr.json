@@ -584,7 +584,23 @@
     "open": "Aç",
     "openApp": "DougBot'i aç",
     "someAgent": "Bir ajan",
-    "stop": "Durdur"
+    "stop": "Durdur",
+    "pin": "Açık sabitle",
+    "unpin": "Sabitlemeyi kaldır",
+    "collapse": "Daralt",
+    "tasks": "Görevler",
+    "all": "Tümü",
+    "agents": "Ajanlar",
+    "workspaces": "Çalışma alanları",
+    "commands": "Komutlar",
+    "longest": "En uzun",
+    "latest": "En son",
+    "running": "Çalışıyor",
+    "environment": "Ortam",
+    "activity": "Etkinlik",
+    "activeTime": "Etkin süre",
+    "inProgress": "Devam ediyor",
+    "online": "Çevrimiçi"
   },
   "prefs": {
     "nav": {

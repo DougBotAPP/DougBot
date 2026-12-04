@@ -80,6 +80,8 @@ export function useTeamFirst(orgId: string, personal: boolean) {
 }
 /** Whether the server generates images and videos from a credit wallet (ADR doug-0011): Mídia is a tool only there. */
 export const useMediaOn = () => useAuthConfig().data?.zimMedia === true;
+/** Whether installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133). */
+export const useLocalAppsOn = () => useAuthConfig().data?.localApps === true;
 /** The workspace's tools an admin took out of the sidebar for everyone (Settings › General). */
 export const useHiddenTools = (): readonly string[] => useOrgIfAny()?.org.hiddenTools ?? [];
 /**

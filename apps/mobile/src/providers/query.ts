@@ -1,9 +1,11 @@
+import { notifyOncePerFrame } from "@dougbot/client";
 import { LiveQueryClient } from "@dougbot/client/lib/live-query-client";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, notifyManager } from "@tanstack/react-query";
 import { AppState, type AppStateStatus } from "react-native";
 
-/** One query client for the app; refetches when the app comes back to the foreground. */
+/** One query client for the app; batches notifications per frame and refetches when the app returns to foreground. */
 export function createQueryClient() {
+  notifyManager.setScheduler(notifyOncePerFrame());
   return new LiveQueryClient({
     defaultOptions: {
       queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true },
