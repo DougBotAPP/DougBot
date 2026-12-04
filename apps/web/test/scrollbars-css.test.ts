@@ -114,8 +114,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   // The lab's sidebar tabs (Todas, Não lidas and the person's categories), a board's table, the client portal's
   // filter chips and a post's picture strip.
   ".lab-side__tablist": "strip",
-  // A table wider than the board read with a pointer keeps our scrollbar.
-
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
   ".ig-strip": "strip",
