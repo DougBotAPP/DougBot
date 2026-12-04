@@ -74,16 +74,36 @@ export function aheadPhase(
   return a.status === "canceled" ? "canceled" : null;
 }
 
-/** What the action touches: only what the request itself says. */
+/**
+ * When a request ended, as its decided card dates it (the same on the web and the phone): when someone decided it
+ * (approved, refused, canceled). Expiring records no decision (engine `expireApprovals`): one that expired is dated by
+ * its deadline, and one approved ahead that never ran (`lapsed`) by the time it was due. Null while it waits.
+ */
+export function approvalEndedAt(
+  a: Pick<Approval, "status" | "decidedAt" | "expiresAt" | "runAt" | "executedAt">,
+): string | null {
+  if (a.status === "pending") return null;
+  if (a.status !== "expired") return a.decidedAt;
+  return aheadPhase(a) === "lapsed" ? (a.runAt ?? a.expiresAt) : a.expiresAt;
+}
+
+/** The values that name where an action runs: only these say it goes to production. */
+const ENV_KEYS = new Set(["environment", "env", "stage", "target_env", "deploy_env", "deployment_environment"]);
+
+/**
+ * What the action touches: only what the request itself says. Production comes from the action (a deploy, a
+ * rollback) or a value that names the environment, never from words in a text it writes: a pull request's
+ * description that mentions production goes nowhere.
+ */
 export function approvalTraits(a: Pick<Approval, "tool" | "scope" | "params">): ApprovalTrait[] {
   const action = approvalAction(a);
   if (action === "draft") return ["unsent", "deletable"];
-  const values = Object.values(a.params ?? {})
-    .filter((v) => typeof v === "string")
-    .join(" ")
-    .toLowerCase();
+  const toProduction = Object.entries(a.params ?? {}).some(
+    ([key, value]) =>
+      ENV_KEYS.has(key.toLowerCase()) && typeof value === "string" && /^prod(uction)?$/i.test(value.trim()),
+  );
   const traits: ApprovalTrait[] = [];
-  if (action === "deploy" || action === "rollback" || /\bprod(uction)?\b/.test(values)) traits.push("production");
+  if (action === "deploy" || action === "rollback" || toProduction) traits.push("production");
   if (action === "delete" || action === "send") traits.push("irreversible");
   else if (action === "merge" || action === "deploy") traits.push("reversible");
   if (action === "send" || action === "publish") traits.push("external");

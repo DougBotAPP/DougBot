@@ -38,6 +38,7 @@ const COMMANDS: ReadonlySet<string> = new Set([
   "keyboard",
   "eval",
   "snapshot",
+  "get",
 ]);
 
 /** The flags those commands come with (a wait's load and timeout, a script in base64): no global one. */
@@ -213,6 +214,8 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     const flagsOk = FLAGS_OF[c.command] ?? [];
     if (c.args.some((a) => a.startsWith("-") && !flagsOk.includes(a))) return "that flag isn't taken here";
     if (c.command === "open" && !webAddress(c.args[0] ?? "")) return "only http and https addresses open here";
+    // A field's own attributes (ADR 0144 §12), nothing else `get` reads.
+    if (c.command === "get" && (c.args[0] !== "attr" || c.args.length !== 3)) return "only a field's attribute is read";
     return null;
   }
 

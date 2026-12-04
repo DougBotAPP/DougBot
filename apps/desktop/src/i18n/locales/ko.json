@@ -627,7 +627,23 @@
     "open": "열기",
     "openApp": "DougBot 열기",
     "someAgent": "에이전트",
-    "stop": "중지"
+    "stop": "중지",
+    "pin": "열린 상태 고정",
+    "unpin": "고정 해제",
+    "collapse": "접기",
+    "tasks": "작업",
+    "all": "전체",
+    "agents": "에이전트",
+    "workspaces": "워크스페이스",
+    "commands": "명령",
+    "longest": "최장",
+    "latest": "최신",
+    "running": "실행 중",
+    "environment": "환경",
+    "activity": "활동",
+    "activeTime": "활성 시간",
+    "inProgress": "진행 중",
+    "online": "연결됨"
   },
   "prefs": {
     "nav": {

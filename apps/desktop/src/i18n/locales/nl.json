@@ -632,7 +632,23 @@
     "open": "Openen",
     "openApp": "DougBot openen",
     "someAgent": "Een agent",
-    "stop": "Stoppen"
+    "stop": "Stoppen",
+    "pin": "Open vastzetten",
+    "unpin": "Losmaken",
+    "collapse": "Inklappen",
+    "tasks": "Taken",
+    "all": "Alle",
+    "agents": "Agents",
+    "workspaces": "Werkruimten",
+    "commands": "Opdrachten",
+    "longest": "Langste",
+    "latest": "Nieuwste",
+    "running": "Actief",
+    "environment": "Omgeving",
+    "activity": "Activiteit",
+    "activeTime": "Actieve tijd",
+    "inProgress": "Bezig",
+    "online": "Verbonden"
   },
   "prefs": {
     "nav": {

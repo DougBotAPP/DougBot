@@ -627,7 +627,23 @@
     "open": "Buka",
     "openApp": "Buka DougBot",
     "someAgent": "Seorang agen",
-    "stop": "Hentikan"
+    "stop": "Hentikan",
+    "pin": "Sematkan tetap terbuka",
+    "unpin": "Lepas sematan",
+    "collapse": "Ciutkan",
+    "tasks": "Tugas",
+    "all": "Semua",
+    "agents": "Agen",
+    "workspaces": "Ruang kerja",
+    "commands": "Perintah",
+    "longest": "Terlama",
+    "latest": "Terbaru",
+    "running": "Berjalan",
+    "environment": "Lingkungan",
+    "activity": "Aktivitas",
+    "activeTime": "Waktu aktif",
+    "inProgress": "Sedang berjalan",
+    "online": "Terhubung"
   },
   "prefs": {
     "nav": {

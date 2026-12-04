@@ -47,9 +47,14 @@ export function icon(name: TrayState | "color"): NativeImage {
   const cached = ICON_CACHE.get(name);
   if (cached) return cached;
   const { nativeImage } = api();
+  const macTemplate = name !== "color" && isMac();
   // Read through `fs` (not the path), so the packed app's archive is no different from a folder.
-  const image = nativeImage.createFromBuffer(readFileSync(iconPath(name)));
-  if (name !== "color" && isMac()) image.setTemplateImage(true);
+  // Mac template PNGs are 36×36 (18 pt @2x from `scripts/icons.ts`), so `scaleFactor: 2` gives 18×18 pt Retina icons.
+  const bytes = readFileSync(iconPath(name));
+  const image = macTemplate
+    ? nativeImage.createFromBuffer(bytes, { scaleFactor: 2 })
+    : nativeImage.createFromBuffer(bytes);
+  if (macTemplate) image.setTemplateImage(true);
   ICON_CACHE.set(name, image);
   return image;
 }

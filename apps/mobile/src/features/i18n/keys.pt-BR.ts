@@ -159,8 +159,6 @@ export const featureKeysPtBR = {
   approval: {
     asksIn: "pede sua autorização · #{{channel}}",
     asksYou: "pede sua autorização",
-    expiresIn_one: "expira em {{count}} min",
-    expiresIn_other: "expira em {{count}} min",
     refuse: "Recusar",
     approve: "Aprovar",
     hold: "Segure para aprovar",
@@ -180,6 +178,16 @@ export const featureKeysPtBR = {
       why: "Por quê",
       service: "Serviço",
       nextTime: "Da próxima vez",
+    },
+    /** Under an email's title on its card and its screen: the mailbox it goes from. */
+    fromMailbox: "de {{from}}",
+    /** "Request details", pushed from the request's screen: what it runs with and where it came from. */
+    details: {
+      does: "O que {{name}} vai fazer",
+      /** Under the values: the exact call, between backticks so it reads as code. */
+      exact: "Só desta vez e com estes valores. A chamada exata: `{{call}}`",
+      from: "De onde veio",
+      asked: "Pedido",
     },
     whyPlaceholderF: "Por quê? Opcional, mas a {{name}} aprende com isso",
     whyPlaceholderM: "Por quê? Opcional, mas o {{name}} aprende com isso",
@@ -1886,8 +1894,6 @@ export const featureKeysPtBR = {
       forgotten: "Esquecido",
     },
     thinks: "Pensa com",
-    /** The kind line of the request card on the profile: the agent's name is right above it. */
-    asksApproval: "Pede sua autorização",
     uses: {
       title: "O que ele pode usar",
       title_female: "O que ela pode usar",

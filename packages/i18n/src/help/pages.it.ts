@@ -453,7 +453,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Un’azione nella casella di posta di qualcuno aspetta solo quella persona. Un nuovo accesso per un agente aspetta chi gestisce gli agenti.",
-          "Doug, il tuo braccio destro, può anche approvare per te i nuovi agenti proposti da altri agenti e le modifiche a modello, budget e canali di un agente, solo quando l’hai chiesto tu. Chi ti copre e cosa approva Doug si scelgono in **Impostazioni\u00a0›\u00a0Tu\u00a0›\u00a0Approvazioni**.",
+          "Doug, il tuo braccio destro, può anche approvare per te i nuovi agenti proposti da altri agenti e le modifiche a modello, budget e canali di un agente, solo quando l’hai chiesto tu. Chi ti copre e cosa approva Doug si scelgono in **Impostazioni\u00a0›\u00a0Il tuo account\u00a0›\u00a0Approvazioni**.",
         ],
       },
       {
@@ -774,7 +774,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "owner",
         heading: "Il tuo account",
         blocks: [
-          "Apri l'indirizzo del tuo server e registrati: il primo account diventa il proprietario. Poi le registrazioni si chiudono e le persone entrano su invito, da **Impostazioni\u00a0›\u00a0Membri e inviti**.",
+          "Apri l'indirizzo del tuo server e registrati: il primo account diventa il proprietario. Poi le registrazioni si chiudono e le persone entrano su invito, da **Impostazioni\u00a0›\u00a0Membri\u00a0›\u00a0Inviti**.",
           "Su Tailscale, anche le persone che inviti devono essere nella tua tailnet. Invitale prima su https://console.tailscale.com/admin/users e poi in agentes.chat.",
         ],
       },
@@ -854,6 +854,52 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "La guida completa",
         blocks: [
           "Tutte le impostazioni, un proxy tuo come nginx, l'uso senza Docker, una guida per gli agenti di IA che lo installano da soli e cosa fare quando qualcosa non va sono in `SELF_HOSTING.md`, nel repository di agentes.chat.",
+        ],
+      },
+    ],
+  },
+  "ai-plans": {
+    title: "Piani e account di IA",
+    summary:
+      "Con cosa pensano i tuoi agenti, quando un solo accesso basta per tutti e come cambiare l'account di un agente.",
+    sections: [
+      {
+        id: "connect",
+        heading: "Collegare un'IA",
+        blocks: [
+          "Un agente pensa con un account di IA: un piano che paghi già, con l'accesso fatto una volta, o una chiave API. I piani sono Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, GLM Coding, Kimi Code e MiniMax.",
+          "Premi **Collega un'IA** in **Impostazioni\u00a0›\u00a0IA e consumi**. Quella pagina elenca tutti gli account di IA dello spazio di lavoro, con quanto ha usato ciascuno.",
+        ],
+      },
+      {
+        id: "one-sign-in",
+        heading: "Un accesso per tutti i tuoi agenti",
+        blocks: [
+          "Un accesso resta sul computer dove è stato fatto. Lì, un accesso a Claude, ChatGPT, Gemini o Grok pensa per tutti i tuoi agenti a cui lo dai. Anche una chiave API. Non serve mai un piano per agente.",
+        ],
+      },
+      {
+        id: "per-agent",
+        heading: "Cursor, Devin e OpenCode",
+        blocks: [
+          "Dove ogni agente lavora come utente a sé sul computer, come sul [computer dello spazio di lavoro](/help/workspace-computer), Cursor, Devin e OpenCode chiedono un accesso per agente. È lo stesso account e lo stesso piano, con l'accesso rifatto per ogni agente, e ne condividono i limiti. **Collega un'IA per il team** segna questi piani con **Un accesso per agente** e ti guida nell'accesso di ogni agente, uno dopo l'altro.",
+          "Su un computer dove gli agenti lavorano come te, come l'app sul tuo computer, anche qui un solo accesso pensa per tutti.",
+        ],
+      },
+      {
+        id: "switch",
+        heading: "Cambiare l'account di un agente",
+        blocks: [
+          "Nella pagina dell'agente, premi l'IA dopo **Pensa con**. Scegli un altro account già collegato, o collega un'altra IA.",
+          "Quando cambi, **Tutti su questo account** sposta anche gli altri tuoi agenti ancora sul vecchio account. Se un account si è disconnesso, premi **Accedi di nuovo** su di esso in **Impostazioni\u00a0›\u00a0IA e consumi**.",
+        ],
+      },
+      {
+        id: "limits",
+        heading: "Limiti e costi",
+        blocks: [
+          "Ciò che gira su un piano conta sui limiti del piano stesso, e una chiave si paga a consumo. Quando un piano arriva al limite, l'agente può pensare con un altro account già collegato finché il piano si rinnova.",
+          "Cosa coprono i termini di un piano riguarda te e il suo fornitore, e la scelta tra piano e chiave è tua.",
         ],
       },
     ],

@@ -53,6 +53,7 @@ export interface DynamicIslandProps {
   state: DynamicIslandViewState;
   onStateChange: (state: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => void;
   hoverBehavior?: DynamicIslandHoverBehavior;
+  preventHoverCollapse?: boolean | undefined;
   extendedHoverArea?: boolean | undefined;
   suppressInitialHover?: boolean | undefined;
   hoverContentMotion?: DynamicIslandHoverContentMotion;
@@ -67,8 +68,8 @@ export interface DynamicIslandProps {
   className?: string;
 }
 
-const HOVER_EXPAND_DELAY = 300;
-const HOVER_EXIT_DELAY = 100;
+const HOVER_EXPAND_DELAY = 240;
+const HOVER_EXIT_DELAY = 220;
 const HOVER_WIDTH_GROWTH = 32;
 const DEFAULT_COMPACT_HEIGHT = 32;
 const HOVER_HEIGHT_GROWTH = 8;
@@ -128,6 +129,7 @@ export function DynamicIsland({
   state,
   onStateChange,
   hoverBehavior = "none",
+  preventHoverCollapse,
   extendedHoverArea,
   suppressInitialHover,
   hoverContentMotion = DEFAULT_HOVER_CONTENT_MOTION,
@@ -163,6 +165,8 @@ export function DynamicIsland({
   const pointerInsideRef = useRef(false);
   const initialHoverReadyRef = useRef(!suppressInitialHover);
   const hoverOpenedStateRef = useRef<Exclude<DynamicIslandViewState, "compact"> | null>(null);
+  const suppressHoverExpandRef = useRef(false);
+  const prevStateForHoverRef = useRef<DynamicIslandViewState>(state);
 
   const [isHovering, setIsHoveringState] = useState(false);
   const [layoutState, setLayoutState] = useState<DynamicIslandViewState>(state);
@@ -178,6 +182,8 @@ export function DynamicIsland({
   stateRef.current = state;
   const isHoveringRef = useRef(isHovering);
   isHoveringRef.current = isHovering;
+  const preventHoverCollapseRef = useRef(Boolean(preventHoverCollapse));
+  preventHoverCollapseRef.current = Boolean(preventHoverCollapse);
 
   const setIsHovering = useCallback((hovering: boolean) => {
     isHoveringRef.current = hovering;
@@ -201,6 +207,7 @@ export function DynamicIsland({
     (reason: "pointer" | "keyboard") => {
       clearHoverTimers();
       hoverOpenedStateRef.current = null;
+      if (stateRef.current === "compact") suppressHoverExpandRef.current = false;
       requestStateChange(stateRef.current === "expanded" ? "compact" : "expanded", reason);
     },
     [clearHoverTimers, requestStateChange],
@@ -213,11 +220,11 @@ export function DynamicIsland({
     setIsHovering(true);
     if (hoverExitTimerRef.current !== undefined) clearTimeout(hoverExitTimerRef.current);
     hoverExitTimerRef.current = undefined;
-    if (hoverBehavior !== "expand" || stateRef.current === "expanded") return;
+    if (hoverBehavior !== "expand" || stateRef.current === "expanded" || suppressHoverExpandRef.current) return;
     if (hoverExpandTimerRef.current !== undefined) clearTimeout(hoverExpandTimerRef.current);
     hoverExpandTimerRef.current = setTimeout(() => {
       hoverExpandTimerRef.current = undefined;
-      if (!isHoveringRef.current || stateRef.current === "expanded") return;
+      if (!isHoveringRef.current || stateRef.current === "expanded" || suppressHoverExpandRef.current) return;
       hoverOpenedStateRef.current = "expanded";
       requestStateChange("expanded", "hover");
     }, HOVER_EXPAND_DELAY);
@@ -228,22 +235,22 @@ export function DynamicIsland({
       initialHoverReadyRef.current = true;
       return;
     }
+    suppressHoverExpandRef.current = false;
     if (!pointerInsideRef.current) return;
     pointerInsideRef.current = false;
     if (hoverExpandTimerRef.current !== undefined) clearTimeout(hoverExpandTimerRef.current);
     hoverExpandTimerRef.current = undefined;
-    const openedState = hoverOpenedStateRef.current;
 
     if (hoverExitTimerRef.current !== undefined) clearTimeout(hoverExitTimerRef.current);
     hoverExitTimerRef.current = setTimeout(() => {
       hoverExitTimerRef.current = undefined;
       if (pointerInsideRef.current) return;
       setIsHovering(false);
-      if (!openedState || hoverOpenedStateRef.current !== openedState || stateRef.current !== openedState) return;
+      if (hoverBehavior !== "expand" || preventHoverCollapseRef.current || stateRef.current !== "expanded") return;
       hoverOpenedStateRef.current = null;
       requestStateChange("compact", "hover-exit");
     }, HOVER_EXIT_DELAY);
-  }, [requestStateChange, setIsHovering]);
+  }, [hoverBehavior, requestStateChange, setIsHovering]);
 
   const handlePointerEnter = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -270,6 +277,18 @@ export function DynamicIsland({
     },
     [endHover],
   );
+
+  // Prevent immediate hover re-expansion after manual/action collapse while the pointer remains over the notch.
+  useLayoutEffect(() => {
+    if (prevStateForHoverRef.current === "expanded" && state === "compact" && pointerInsideRef.current) {
+      if (hoverExpandTimerRef.current !== undefined) {
+        clearTimeout(hoverExpandTimerRef.current);
+        hoverExpandTimerRef.current = undefined;
+      }
+      suppressHoverExpandRef.current = true;
+    }
+    prevStateForHoverRef.current = state;
+  }, [state]);
 
   // Stage closing so panel content can exit for 90ms before the island shell shrinks back.
   useLayoutEffect(() => {
@@ -734,6 +753,7 @@ export function DynamicIsland({
       clearHoverTimers();
       pointerInsideRef.current = false;
       hoverOpenedStateRef.current = null;
+      suppressHoverExpandRef.current = false;
       setIsHovering(false);
     };
     window.addEventListener("blur", resetHover);

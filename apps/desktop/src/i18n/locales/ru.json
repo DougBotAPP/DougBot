@@ -642,7 +642,23 @@
     "open": "Открыть",
     "openApp": "Открыть DougBot",
     "someAgent": "Агент",
-    "stop": "Остановить"
+    "stop": "Остановить",
+    "pin": "Закрепить открытым",
+    "unpin": "Открепить",
+    "collapse": "Свернуть",
+    "tasks": "Задачи",
+    "all": "Все",
+    "agents": "Агенты",
+    "workspaces": "Пространства",
+    "commands": "Команды",
+    "longest": "Дольше всех",
+    "latest": "Последняя",
+    "running": "Выполняется",
+    "environment": "Среда",
+    "activity": "Активность",
+    "activeTime": "Активное время",
+    "inProgress": "В работе",
+    "online": "В сети"
   },
   "prefs": {
     "nav": {

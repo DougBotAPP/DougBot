@@ -141,6 +141,28 @@ const FAKE_ISLAND_APPROVAL = {
   approval: { id: "ap1", routine: true, title: "Comentar na issue #42" },
 };
 
+/** An agent's question waiting, for `?island=question`. */
+const FAKE_ISLAND_QUESTION = {
+  ...FAKE_ISLAND_MESSAGE,
+  id: "n3",
+  mode: "question" as const,
+  agent: { id: "ag_ada", name: "Ada", look: { color: "green", eyes: "happy" } },
+  text: "Posso publicar a versão nova do site agora ou prefere revisar antes?",
+  channelId: undefined,
+  unread: 1,
+};
+
+/** A failed run notice, for `?island=failed`. */
+const FAKE_ISLAND_FAILED = {
+  ...FAKE_ISLAND_MESSAGE,
+  id: "n4",
+  mode: "failed" as const,
+  agent: { id: "ag_dev", name: "Dev", look: { color: "indigo", eyes: "wide", accessory: "headphones" } },
+  text: "A conexão com o servidor caiu durante o deploy de produção.",
+  channelId: undefined,
+  unread: 2,
+};
+
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
 /** A claim link as the setup prints it, for the `link` scenario. */
@@ -557,10 +579,19 @@ export function createFakeHost(
     notchOpenApp: async () => {
       console.info("[fake] notch open app");
     },
-    // `?island=message` drops an agent's message on the fake notch a moment after it opens.
+    // `?island=message|approval|question|failed` drops an agent's notification on the fake notch a moment after it opens.
     onIslandMessage: (cb) => {
       const which = new URLSearchParams(location.search).get("island");
-      const message = which === "message" ? FAKE_ISLAND_MESSAGE : which === "approval" ? FAKE_ISLAND_APPROVAL : null;
+      const message =
+        which === "message"
+          ? FAKE_ISLAND_MESSAGE
+          : which === "approval"
+            ? FAKE_ISLAND_APPROVAL
+            : which === "question"
+              ? FAKE_ISLAND_QUESTION
+              : which === "failed"
+                ? FAKE_ISLAND_FAILED
+                : null;
       if (!message) return () => {};
       const timer = setTimeout(() => cb(message), 800);
       return () => clearTimeout(timer);
@@ -569,7 +600,15 @@ export function createFakeHost(
     onIslandRead: (cb) => {
       const params = new URLSearchParams(location.search);
       if (!params.get("read")) return () => {};
-      const message = params.get("island") === "approval" ? FAKE_ISLAND_APPROVAL : FAKE_ISLAND_MESSAGE;
+      const which = params.get("island");
+      const message =
+        which === "approval"
+          ? FAKE_ISLAND_APPROVAL
+          : which === "question"
+            ? FAKE_ISLAND_QUESTION
+            : which === "failed"
+              ? FAKE_ISLAND_FAILED
+              : FAKE_ISLAND_MESSAGE;
       const timer = setTimeout(() => cb(message.id), 6000);
       return () => clearTimeout(timer);
     },

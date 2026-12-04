@@ -642,7 +642,23 @@
     "open": "Otwórz",
     "openApp": "Otwórz DougBot",
     "someAgent": "Agent",
-    "stop": "Zatrzymaj"
+    "stop": "Zatrzymaj",
+    "pin": "Przypnij otwarte",
+    "unpin": "Odepnij",
+    "collapse": "Zwiń",
+    "tasks": "Zadania",
+    "all": "Wszystkie",
+    "agents": "Agenci",
+    "workspaces": "Obszary",
+    "commands": "Polecenia",
+    "longest": "Najdłuższe",
+    "latest": "Najnowsze",
+    "running": "W trakcie",
+    "environment": "Środowisko",
+    "activity": "Aktywność",
+    "activeTime": "Czas aktywny",
+    "inProgress": "W toku",
+    "online": "Połączono"
   },
   "prefs": {
     "nav": {

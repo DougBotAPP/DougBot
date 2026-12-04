@@ -627,7 +627,23 @@
     "open": "打开",
     "openApp": "打开 DougBot",
     "someAgent": "一个智能体",
-    "stop": "停止"
+    "stop": "停止",
+    "pin": "保持展开",
+    "unpin": "取消固定",
+    "collapse": "收起",
+    "tasks": "任务",
+    "all": "全部",
+    "agents": "智能体",
+    "workspaces": "工作区",
+    "commands": "命令",
+    "longest": "最长",
+    "latest": "最新",
+    "running": "运行中",
+    "environment": "环境",
+    "activity": "活动",
+    "activeTime": "活跃时长",
+    "inProgress": "进行中",
+    "online": "在线"
   },
   "prefs": {
     "nav": {
