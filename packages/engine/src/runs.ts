@@ -94,8 +94,10 @@ export function usageWaitOf(run: Pick<AgentRun, "status" | "waitingMachineId" | 
  * the conversation it belongs to. The one rule for the engine, its tools and
  * the bridge: cards and events of a run always land where its replies do.
  */
-export function replyThreadOf(run: Pick<AgentRun, "threadRootId" | "triggerMessageId">): string | null {
-  return run.threadRootId === run.triggerMessageId ? null : run.threadRootId;
+export function replyThreadOf(
+  run: Pick<AgentRun, "threadRootId" | "triggerMessageId"> & { replyInThread?: boolean },
+): string | null {
+  return run.replyInThread || run.threadRootId !== run.triggerMessageId ? run.threadRootId : null;
 }
 
 /**

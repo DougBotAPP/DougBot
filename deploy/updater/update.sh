@@ -65,8 +65,26 @@ export COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PATH_SEPARATOR
 main_file=${files%%,*}
 mkdir -p "$STATE"
 
-# Every service but this one, as `docker compose config` lists them under the active profiles.
-services() { docker compose config --services | grep -vx updater; }
+# Every core service except this one and the meeting sidecars (updated in their own idle-only pass, doug-0126).
+services() { docker compose config --services | grep -vxE 'updater|meeting-bot|meeting-egress'; }
+
+# Meeting sidecars update in a separate non-blocking pass only when idle (0 active calls), never rolling back `dougbot`.
+update_meetings() {
+  meeting_svcs=$(docker compose config --services | grep -xE 'meeting-bot|meeting-egress' || true)
+  if [ -z "$meeting_svcs" ]; then return 0; fi
+  if docker compose ps --quiet meeting-bot 2>/dev/null | grep -q .; then
+    bot_health=$(docker compose exec -T meeting-bot sh -c 'wget -q -T 3 -O - http://127.0.0.1:8092/health 2>/dev/null || true' 2>/dev/null || true)
+    case $bot_health in
+    *'"busy":true'*)
+      say "meeting-bot is in a call: skipping sidecar update until idle"
+      return 0
+      ;;
+    esac
+  fi
+  # shellcheck disable=SC2086 # one word per service
+  docker compose up --detach --no-deps $meeting_svcs >/dev/null 2>&1 ||
+    say "meeting sidecars didn't update; the app stays on the new version"
+}
 
 # The app is back once /api/health answers; announced, it says `restart: ready` once nothing long runs there.
 health() { wget -q -T 5 -O - "$APP/api/health" 2>/dev/null; }
@@ -145,6 +163,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
+    update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi
     return
   fi

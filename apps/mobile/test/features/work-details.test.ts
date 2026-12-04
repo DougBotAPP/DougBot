@@ -35,7 +35,7 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
   test("calm chat (ADR doug-0046 addendum 2026-12-04): no pair, no stand-in lines, no receipts, deliverables only", () => {
     const row = source("MessageRow.tsx");
     expect(row).toContain("const calm = calmChat(org);");
-    expect(row).toContain("!calm && isAgent && m.author.id && consults.length > 0 ? (");
+    expect(row).toContain("!calm && isAgent && m.author.id && paired.length > 0 ? (");
     expect(row).toContain(
       "{!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}",
     );

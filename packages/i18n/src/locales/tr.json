@@ -11514,6 +11514,8 @@
       "reply": "Yanıtla",
       "replies_one": "{{count}} yanıt",
       "replies_other": "{{count}} yanıt",
+      "replying_one": "{{names}} ileti dizisinde yanıtlıyor",
+      "replying_other": "{{names}} ileti dizisinde yanıtlıyor",
       "taskReplies_one": "Görev #{{number}} · {{count}} yanıt",
       "taskReplies_other": "Görev #{{number}} · {{count}} yanıt",
       "closed_one": "İleti dizisi kapatıldı · {{title}} · {{count}} mesaj",
@@ -20136,7 +20138,8 @@
       "talk": "{{name}} ile konuş",
       "missing": "Bu konuşma artık burada değil.",
       "helping": "{{name}} ajanına yardım ediyor",
-      "see": "Konuşmayı gör"
+      "see": "Konuşmayı gör",
+      "relay": "Yanıt ({{name}}): {{excerpt}}. Konuşmayı gör"
     },
     "unshown": "Bu mesaj gösterilemedi",
     "unshownPart": "Bu mesajın bir kısmı gösterilemedi",

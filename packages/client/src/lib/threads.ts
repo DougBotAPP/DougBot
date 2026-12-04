@@ -250,6 +250,12 @@ export function hiddenByThreads(threads: ThreadInfo[], list: Message[]) {
     archived.has(m.id) || Boolean(m.threadId && (collapsed.has(m.threadId) || fromRange.has(m.threadId)));
 }
 
+/**
+ * Closed by itself when the run that answered there ended with nothing waiting (ADR 0261 addendum of 2026-12-02), not
+ * by a person: its first message stays in the channel with the closed line under it, and any reply reopens it.
+ */
+export const closedByItself = (t: Pick<ThreadInfo, "state" | "closedBy">) => t.state === "closed" && !t.closedBy;
+
 /** The chip a thread shows: what it waits on or how it is, never a colored dot. */
 export type ThreadStatus = "needsYou" | "working" | "open" | "closed" | "archived";
 export function threadStatus(t: Pick<ThreadInfo, "state" | "working" | "needsYou">): ThreadStatus {

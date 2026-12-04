@@ -87,6 +87,8 @@ export const channels = pgTable(
     categoryId: uuid().references(() => channelCategories.id, { onDelete: "set null" }),
     /** Order inside its category (or among the channels with none), from 0. */
     position: integer().notNull().default(0),
+    /** Agents asked in the main timeline answer in a thread under the message that called them (ADR 0214 / 0261). Off by default. */
+    replyInThreads: boolean().notNull().default(false),
     /**
      * Channel lead mode (docs/adr/doug-0097-channel-lead-and-context.md): `inherit` (follow workspace default),
      * `agent` (use `leadAgentId`), or `none` (disable channel lead here). Created by `EXTRA_COLUMNS`.

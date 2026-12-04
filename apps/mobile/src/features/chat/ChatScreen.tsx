@@ -17,6 +17,7 @@ import {
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
+  replyingUnder,
   type SearchHit,
   sendHelpers,
   typingIn,
@@ -60,6 +61,7 @@ import {
   consultBlocksNearEnd,
   consultNoticeFolds,
   consultsForLine,
+  relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
@@ -77,6 +79,7 @@ import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
 import { seenMessageId } from "@dougbot/client/lib/seen";
+import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
@@ -218,6 +221,7 @@ import { ChatBackdrop } from "./ChatBackdrop";
 import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatTitle } from "./ChatTitle";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
+import { ConsultPairRow } from "./ConsultGroup";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
@@ -235,6 +239,7 @@ import { useChatLive } from "./live";
 import {
   approvalIdOf,
   buildRows,
+  byTime,
   type ChatRow,
   conversationControls,
   dayInView,
@@ -330,7 +335,8 @@ type Row =
 
 const rowKey = (r: Row) => r.key;
 const isQuietLine = (r: Row | undefined) =>
-  r?.kind === "message" && (isEventLine(r.message.meta) || issueTakenOf(r.message.meta) !== null);
+  r?.kind === "message" &&
+  (r.standIn !== undefined || isEventLine(r.message.meta) || issueTakenOf(r.message.meta) !== null);
 /**
  * A row's type for the list, which keeps sizes per type: messages by how long they are and whether they carry a card
  * (as Expensify buckets them), so a row not measured yet is guessed close to its size and older pages land without a
@@ -338,6 +344,7 @@ const isQuietLine = (r: Row | undefined) =>
  */
 const rowType = (r: Row) => {
   if (r.kind !== "message") return r.kind;
+  if (r.standIn) return "consult-line";
   // A GIF or a sticker alone (ADR 0091) is about its picture's size, not a text's.
   if (voiceOf(r.message.meta)) return "message-voice";
   const media = r.message.body.trim() ? null : messageMediaOf(r.message.meta);
@@ -771,9 +778,42 @@ function Chat({
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
   const waits = useMemo(() => waitsNow, [waitsKey]);
+  // Questions agents asked other agents here: words another agent passes on fold into its next message as a quote,
+  // or into their pair row when no message quotes them (`relayedAnswers`).
+  const consultData = useConsultations(orgId, channelId).data;
+  const relaysNow = useMemo(() => {
+    const shown = isThread && threadId ? list.filter((m) => m.id !== threadId) : list.filter((m) => !m.threadId);
+    return relayedAnswers([...shown].sort(byTime), consultData ?? NO_CONSULTATIONS);
+  }, [isThread, threadId, list, consultData]);
+  const relaysKey = [
+    ...[...relaysNow.relays].map(([id, r]) => `${id}:${r.message.id}`),
+    ...[...relaysNow.standIns].map(([id, c]) => `${id}:${c.id}`),
+  ].join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `relaysKey` stands for the folds
+  const relays = useMemo(() => relaysNow, [relaysKey]);
+  const replying = useMemo(
+    () => (isThread ? new Map<string, string[]>() : replyingUnder(runs, topIds, linkThreads)),
+    [isThread, runs, topIds, linkThreads],
+  );
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
   const messageRows = useMemo<Row[]>(() => {
+    const withRelays = (rows: Row[]): Row[] =>
+      relays.relays.size === 0 && relays.standIns.size === 0
+        ? rows
+        : rows.map((row, i) => {
+            if (row.kind !== "message") return row;
+            const relay = relays.relays.get(row.message.id);
+            const standIn = relays.standIns.get(row.message.id);
+            if (relay) return { ...row, relay };
+            if (standIn) return { ...row, standIn, grouped: false };
+            // Under a pair row, a row of the same agent shows its face and name again, as on the web.
+            const prev = rows[i - 1];
+            return row.grouped && prev?.kind === "message" && relays.standIns.has(prev.message.id)
+              ? { ...row, grouped: false, above: undefined }
+              : row;
+          });
+    const folded = (m: Message) => relays.relayed.has(m.id) && !relays.standIns.has(m.id);
     if (isThread && threadId) {
       const root = list.find((m) => m.id === threadId);
       const replies = list.filter((m) => m.id !== threadId);
@@ -805,12 +845,12 @@ function Chat({
               },
             ]
           : [];
-      return [...head, ...buildRows(replies, (m) => superseded.has(m.id))];
+      return withRelays([...head, ...buildRows(replies, (m) => superseded.has(m.id) || folded(m))]);
     }
     // A thread's replies live in the thread; the channel shows its link.
-    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId);
-    return buildRows(list, hidden);
-  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, t]);
+    const hidden = (m: Message) => superseded.has(m.id) || Boolean(m.threadId) || folded(m);
+    return withRelays(buildRows(list, hidden));
+  }, [isThread, threadId, list, thread.data, channel?.name, dm, superseded, relays, t]);
   // Replies being written here, where their messages will land (docs/adr/doug-0054-rich-answers.md). Their runs are
   // kept (`draftedRuns`): the message that ends one takes its place without rising in, nothing moves.
   const draftedRuns = useRef(new Set<string>());
@@ -883,7 +923,6 @@ function Chat({
   // and posted nothing yet: its reply brings the row), and the working line without the questions a reply near the
   // end shows (an asker at work shows none: the line says them).
   // An exchange between the same two agents draws on its first asking run's reply (`asExchanges`).
-  const consultData = useConsultations(orgId, channelId).data;
   const consultList = useMemo(() => (consultData ? asExchanges(consultData) : NO_CONSULTATIONS), [consultData]);
   const liveTurns = useMemo(
     () => new Set(atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId]))),
@@ -2394,7 +2433,9 @@ function Chat({
         }
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
+        replying={isThread ? undefined : replying.get(item.message.id)?.join(",")}
         inThread={isThread}
+        relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
         onRetry={onRetry}
         onQuote={onQuote}
@@ -2402,7 +2443,7 @@ function Chat({
         seenBy={item.message.id === seenId ? seenBy : undefined}
       />
     ),
-    [isThread, linkThreads, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
+    [isThread, linkThreads, replying, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
   );
 
   const renderItem = useCallback(
@@ -2480,6 +2521,17 @@ function Chat({
             </Animated.View>
           );
         case "message":
+          // A consulted agent's words no message of its asker quotes: its question's pair row in their place (hidden in calm chat).
+          if (item.standIn)
+            return calmChat(org) ? null : (
+              <ConsultPairRow
+                askerId={item.standIn.agentId}
+                channelId={item.message.channelId}
+                items={[item.standIn]}
+                place="line"
+                gap={item.afterLine ? rhythm.part : rhythm.turn}
+              />
+            );
           // What reached an agent's conversation (a routine's report, another agent's answer) and a routine
           // that ran in the background: quiet lines, never a person's or the agent's own voice.
           if (isEventLine(item.message.meta))
@@ -2569,6 +2621,7 @@ function Chat({
       menuOf,
       offerAt,
       dir,
+      org,
     ],
   );
 
