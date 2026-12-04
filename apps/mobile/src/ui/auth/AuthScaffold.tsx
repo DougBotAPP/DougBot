@@ -92,7 +92,8 @@ export interface AuthScaffoldProps {
 
 /**
  * One calm question per screen: a low pixel sky with the agent on its edge, the question as the title, the answer
- * below, the keyboard open from start to end with its return key as the action. Margin 16, rhythm in 8.
+ * below, the keyboard open from start to end. Its return key sends the answer, and so does a button under it: the key
+ * alone is no way on once the keyboard is down. Margin 16, rhythm in 8.
  */
 export function AuthScaffold(props: AuthScaffoldProps) {
   // Another agent asking (the first run's right hand) or a team on the edge (an invitation's): their own sky. The rest

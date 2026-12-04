@@ -1,6 +1,14 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
-import { HIDDEN_TAB_ROUTES, SEARCH_TAB_ROUTE, searchTabShown, TAB_INDICATOR, TAB_LIME } from "@/features/shell/places";
+import { Platform, useWindowDimensions } from "react-native";
+import {
+  HIDDEN_TAB_ROUTES,
+  SEARCH_TAB_ROUTE,
+  searchTabShown,
+  TAB_INDICATOR,
+  TAB_LIME,
+  tabLabelSize,
+} from "@/features/shell/places";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { recordAction } from "@/lib/breadcrumbs";
 import { TAB_BADGE } from "@/lib/nav";
@@ -28,13 +36,24 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
+  // Android's words grow with the phone's text size only as far as each fits its place (`tabLabelSize`).
+  const { width, fontScale } = useWindowDimensions();
+  const size =
+    Platform.OS === "android"
+      ? tabLabelSize(
+          tabs.map((tab) => tab.label),
+          width,
+          fontScale,
+        )
+      : undefined;
+  const sized = size ? { fontSize: size } : null;
   const lime = TAB_LIME[scheme];
   const stage = stageLook(scheme).base;
   return (
     <NativeTabs
       tintColor={lime}
       iconColor={{ default: colors.faint, selected: lime }}
-      labelStyle={{ default: { color: colors.faint }, selected: { color: colors.ink } }}
+      labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}
       // iOS 26 draws its own glass and ignores these; Android and older iOS take the stage's color.
       backgroundColor={stage}
       // iOS draws badge text in white whatever we ask: a red dark enough for it, in both themes.

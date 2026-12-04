@@ -76,6 +76,35 @@ export const PLACES_WITH_SEARCH = 4;
 /** Whether Buscar is the round search tab beside the bar: the system's Liquid Glass, and room for it. */
 export const searchTabShown = (liquid: boolean, places: number) => liquid && places <= PLACES_WITH_SEARCH;
 
+/** The size Android's bar writes a place's word in, in sp, and the smallest a word is ever drawn at, in dp. */
+const TAB_LABEL = 12;
+const TAB_LABEL_FLOOR = 10;
+/** The room kept on each side of a word inside its place, in dp. */
+const TAB_LABEL_SIDE = 4;
+
+/** A letter's width in ems in the system's face, on the generous side: a size picked by it never cuts a word. */
+const emsOf = (letter: string) => {
+  if (/[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFF60]/.test(letter)) return 1;
+  if (/[mwMWшщюмжы]/.test(letter)) return 0.9;
+  if (/[ijlIJİıfrt.,' -]/.test(letter)) return 0.42;
+  return /\p{Lu}/u.test(letter) ? 0.72 : 0.6;
+};
+
+/**
+ * Android's tab bar grows its words with the phone's text size and then cuts them ("Conv…", "Ferra…" at 200%): four
+ * places share the screen's width and a word has one line. So the words grow only as far as the longest one fits its
+ * place, never less than a floor. The answer is the `fontSize` to give the bar, in sp (which the system scales by
+ * `fontScale`), or undefined at the system's normal text size and under, where the bar keeps its own. iOS's bar doesn't
+ * grow its words, so only Android asks.
+ */
+export function tabLabelSize(labels: readonly string[], width: number, fontScale: number): number | undefined {
+  if (!(fontScale > 1) || !(width > 0) || labels.length === 0) return undefined;
+  const room = width / labels.length - 2 * TAB_LABEL_SIDE;
+  const widest = Math.max(1, ...labels.map((label) => [...label].reduce((ems, letter) => ems + emsOf(letter), 0)));
+  const drawn = Math.max(TAB_LABEL_FLOOR, Math.min(TAB_LABEL * fontScale, room / widest));
+  return Math.floor((drawn / fontScale) * 100) / 100;
+}
+
 /** The selected tab in the brand's lime, readable on each theme's bar. */
 export const TAB_LIME = { dark: "#C5FF52", light: "#3F8500" } as const;
 
