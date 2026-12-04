@@ -765,6 +765,7 @@ test("folders, tools and settings from the app: system folders refused, everythi
     taskMaxSeconds: 14400,
     brainIdleMinutes: DEFAULT_LIMITS.brainIdleMinutes,
     brainMaxProcesses: DEFAULT_LIMITS.brainMaxProcesses,
+    keepAwakeOnAc: false,
     workspace: expect.any(String),
     keepAwakeOnAc: false,
     managedBy: "desktop",
