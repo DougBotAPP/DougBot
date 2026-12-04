@@ -1091,7 +1091,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           },
         ]
       : []),
-    ...page("marketplace", "/org/$orgId/marketplace", "sparkle", marketplaceWords.title),
+    ...page("marketplace", "/org/$orgId/marketplace", "store", marketplaceWords.title),
     {
       id: "apps",
       to: "/org/$orgId/settings/$section",

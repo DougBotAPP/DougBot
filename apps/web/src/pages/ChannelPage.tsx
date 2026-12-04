@@ -4952,6 +4952,18 @@ function ActivityBar({
   const active = entries.length > 0;
   // The agents at work here, each said under the last message (none waiting on an approval: its card says that).
   const working = runs.filter((r) => r.status === "thinking" || r.status === "queued" || r.status === "running");
+  // Calm chat has no "Atualizar" on a quiet row (`LiveRunStatus`): its dots ask the server themselves, at most once a
+  // minute, whether a run with no news for minutes is still at work, so they never hop on for a run that ended unheard.
+  const api = useApi();
+  const liveStore = useLiveStore();
+  const checkedQuiet = useRef(0);
+  const quietIds = calm ? working.filter((r) => isQuiet(r, now)).map((r) => r.runId) : [];
+  const quietKey = quietIds.join(",");
+  useEffect(() => {
+    if (!quietKey || now - checkedQuiet.current < 60_000) return;
+    checkedQuiet.current = now;
+    void reconcileChannelRuns(api, liveStore, org.id, channelId, quietKey.split(","));
+  }, [quietKey, now, api, liveStore, org.id, channelId]);
   const agents = entries.filter((e) => e.type === "agent");
   // The strip behind the bar (and the orbit) take the color of the first agent at work.
   const firstAgent = agents[0];
