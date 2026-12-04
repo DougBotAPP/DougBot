@@ -703,6 +703,15 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_posts_client" ON "portal_posts" ("org_id", "client", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "portal_post_archive" (
+    "post_id" uuid PRIMARY KEY REFERENCES "portal_posts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "archived_by" text,
+    "reason" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_archive_org_client" ON "portal_post_archive" ("org_id", "client", "archived_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_post_files" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

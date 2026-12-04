@@ -31,6 +31,7 @@ import {
   NO_IPHONE_RESTART,
   narrowsAudience,
   newComputerOf,
+  permissionWaitLines,
   phoneCloseState,
   phoneScreenCover,
   phoneScreenUrl,
@@ -728,5 +729,40 @@ describe("agents use a person's computer's internet (ADR 0237)", () => {
     expect(lendsInternet({ devices: [computer({ machineKind: "managed" })] })).toBe(true);
     expect(lendsInternet({ devices: [computer({})] })).toBe(false);
     expect(lendsInternet(undefined)).toBe(false);
+  });
+});
+
+describe("permission waits (ADR 0255)", () => {
+  test("permissionWaitLines formats title, DougBot next step, and who asked for what", () => {
+    const withAgent = permissionWaitLines(
+      t,
+      { permission: "disk", trigger: "ls ~/Desktop", agentId: "a1", since: "2026-11-26T18:00:00.000Z" },
+      "Sam's MacBook",
+      "Mail helper",
+    );
+    expect(withAgent.title).toContain("Full Disk Access");
+    expect(withAgent.title).toContain("Sam's MacBook");
+    expect(withAgent.next).toContain("DougBot");
+    expect(withAgent.next).not.toMatch(/agentes\.chat/i);
+    expect(withAgent.asked).toContain("Mail helper");
+    expect(withAgent.asked).toContain("ls ~/Desktop");
+
+    const noAgent = permissionWaitLines(
+      t,
+      { permission: "screen", trigger: "screencapture -x out.png", since: "2026-11-26T18:00:00.000Z" },
+      "Sam's MacBook",
+    );
+    expect(noAgent.title).toContain("Screen Recording");
+    expect(noAgent.asked).toContain("screencapture -x out.png");
+    expect(noAgent.asked).not.toContain("Mail helper");
+
+    const noTrigger = permissionWaitLines(
+      t,
+      { permission: "accessibility", trigger: "", since: "2026-11-26T18:00:00.000Z" },
+      "Sam's MacBook",
+      "Mail helper",
+    );
+    expect(noTrigger.title).toContain("Accessibility");
+    expect(noTrigger.asked).toBeNull();
   });
 });

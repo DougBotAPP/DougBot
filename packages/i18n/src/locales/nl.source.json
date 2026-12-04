@@ -39947,6 +39947,15 @@
   "toolNames.label.desktop_ask_person": {
     "value": "Ask someone to take over the computer"
   },
+  "toolNames.label.apps_list": {
+    "value": "See the open apps"
+  },
+  "toolNames.label.apps_read": {
+    "value": "Read an app"
+  },
+  "toolNames.label.apps_act": {
+    "value": "Use an app"
+  },
   "toolNames.label.computer_use": {
     "value": "Use the computer"
   },
@@ -44257,6 +44266,42 @@
   },
   "machines.access.agentPlaceholder": {
     "value": "<agent>"
+  },
+  "devices.permission.title": {
+    "value": "Waiting for {{permission}} on {{computer}}"
+  },
+  "devices.permission.next": {
+    "value": "Allow it in the DougBot app there."
+  },
+  "devices.permission.askedBy": {
+    "value": "Asked by {{agent}} to run {{trigger}}"
+  },
+  "devices.permission.asked": {
+    "value": "Needed to run {{trigger}}"
+  },
+  "devices.permission.names.app_management": {
+    "value": "App Management"
+  },
+  "devices.permission.names.screen": {
+    "value": "Screen Recording"
+  },
+  "devices.permission.names.accessibility": {
+    "value": "Accessibility"
+  },
+  "devices.permission.names.disk": {
+    "value": "Full Disk Access"
+  },
+  "devices.permission.names.network": {
+    "value": "Local Network"
+  },
+  "devices.permission.names.camera": {
+    "value": "Camera"
+  },
+  "devices.permission.names.microphone": {
+    "value": "Microphone"
+  },
+  "devices.permission.names.automation": {
+    "value": "Automation"
   },
   "devices.leadCloud": {
     "value": "Where your agents work: the workspace computer and the devices people connect."
@@ -57760,6 +57805,36 @@
   "portal.post.deleteTitle": "Delete this post?",
   "portal.post.deleteOf": "Delete the post {{title}}",
   "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
+  "portal.post.archive": {
+    "value": "Take off the portal"
+  },
+  "portal.post.archiveOf": {
+    "value": "Take off the portal: {{title}}"
+  },
+  "portal.post.archiveTitle": {
+    "value": "Take this post off the portal?"
+  },
+  "portal.post.archiveText": {
+    "value": "“{{title}}” leaves the client's page and the board, and the client is no longer told of it. Nothing is deleted, and you can undo it under “Taken off the portal” below the board."
+  },
+  "portal.post.archived": {
+    "value": "Post taken off the portal. Undo it under “Taken off the portal”."
+  },
+  "portal.post.archivedList": {
+    "value": "Taken off the portal ({{count}})"
+  },
+  "portal.post.restore": {
+    "value": "Undo"
+  },
+  "portal.post.restoreOf": {
+    "value": "Bring back to the portal: {{title}}"
+  },
+  "portal.post.restored": {
+    "value": "Post back at the portal."
+  },
+  "portal.post.archivedWhen": {
+    "value": "taken off"
+  },
   "portal.schedule.action": {
     "value": "Schedule post"
   },

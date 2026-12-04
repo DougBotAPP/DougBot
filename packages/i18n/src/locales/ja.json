@@ -15998,7 +15998,10 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "apps_list": "開いているアプリを見る",
+      "apps_read": "アプリを読む",
+      "apps_act": "アプリを使う"
     }
   },
   "toolReview": {
@@ -17597,6 +17600,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "{{computer}}で{{permission}}の許可を待っています",
+      "next": "そのコンピュータのDougBotアプリで許可してください。",
+      "askedBy": "{{agent}}が{{trigger}}の実行に必要としています",
+      "asked": "{{trigger}}の実行に必要です",
+      "names": {
+        "app_management": "App管理",
+        "screen": "画面収録",
+        "accessibility": "アクセシビリティ",
+        "disk": "フルディスクアクセス",
+        "network": "ローカルネットワーク",
+        "camera": "カメラ",
+        "microphone": "マイク",
+        "automation": "オートメーション"
+      }
+    },
     "leadCloud": "エージェントが作業する場所: ワークスペースのコンピューターと、メンバーが接続したデバイス。",
     "lead": "エージェントが作業する場所: メンバーが接続したコンピューターとスマートフォン。",
     "connect": "デバイスを接続",
@@ -23152,7 +23171,17 @@
       "deleted": "投稿を削除しました。",
       "deleteTitle": "この投稿を削除しますか？",
       "deleteOf": "投稿 {{title}} を削除",
-      "deleteText": "「{{title}}」はポータルから消え、クライアントには表示されなくなります。ファイルは Drive に残ります。"
+      "deleteText": "「{{title}}」はポータルから消え、クライアントには表示されなくなります。ファイルは Drive に残ります。",
+      "archive": "ポータルから外す",
+      "archiveOf": "ポータルから外す: {{title}}",
+      "archiveTitle": "この投稿をポータルから外しますか？",
+      "archiveText": "「{{title}}」はクライアントのページとボードから外れ、クライアントにも通知されなくなります。何も削除されず、ボード下の「ポータルから外した投稿」から元に戻せます。",
+      "archived": "投稿をポータルから外しました。「ポータルから外した投稿」から元に戻せます。",
+      "archivedList": "ポータルから外した投稿 ({{count}})",
+      "restore": "元に戻す",
+      "restoreOf": "ポータルに戻す: {{title}}",
+      "restored": "投稿をポータルに戻しました。",
+      "archivedWhen": "除外日"
     },
     "schedule": {
       "action": "投稿を予約",

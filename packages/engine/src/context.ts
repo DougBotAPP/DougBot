@@ -40,6 +40,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
+import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -139,11 +140,11 @@ export const ROUTINE_NO_REPLY = "NO_REPLY";
 
 /** Memory guidance when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
 export const MEMORY_REVIEW_TURN_LINE =
-  "- A background review updates your memory after conversations: when a person corrects how you do a task, apply the fix right away without calling memory tools or announcing that you will remember it, unless they explicitly ask you to remember or forget something.";
+  "- Background review updates memory after chats: apply general feedback without memory tools unless asked, while lasting rules for how to do a task go into that task's skill in the same turn via update_skill/create_skill.";
 
-/** In-turn single-step skill revision guidance, active only in `automatic` skill learning mode (doug-0096). */
+/** In-turn skill revision guidance, active only in `automatic` skill learning mode (doug-0096, doug-0133). */
 export const SKILL_REVISION_TURN_LINE =
-  "- When you loaded one of your own skills in this turn and the user corrects how to follow it, or a step fails and you find the fix, revise only that step in your skill with `update_skill`.";
+  "- When a person corrects or adds how to do a task (in their words), patch that loaded skill with `update_skill` (`old_text`/`new_text`) or `create_skill` (`person_rules: true`) right away.";
 
 /**
  * Approval someone else gives (ADR 0126): the agent's instructions or the workspace's rules say a person or a role
@@ -715,7 +716,7 @@ export async function buildRunContext(
      */
     capabilities?: string | Promise<string>;
     /** Skills enabled for the agent (name and description; the body loads on demand). */
-    skills?: { name: string; description: string; houseSkill?: string | null }[];
+    skills?: PromptSkillEntry[];
     /** `find_agent` is available: name the other agents in "# Your team". */
     team?: boolean;
     /** `expand` is available: long old messages come cut short, reopened with it (token-trim B9). */
@@ -1300,11 +1301,7 @@ export async function buildRunContext(
     ...(options.skills && options.skills.length > 0
       ? [
           {
-            text: [
-              "# Available skills",
-              ...options.skills.map((s) => `- ${s.name}: ${skillBlurb(s.description)}`),
-              "When the task matches a skill, load it with `load_skill` before acting and follow its instructions.",
-            ].join("\n"),
+            text: skillsPromptBlock(options.skills, skillBlurb),
           },
         ]
       : []),
@@ -2435,7 +2432,7 @@ export function devicesText(devices: {
       devices.computers.some((c) => c.os === "windows") ? " Commands on Windows run in cmd.exe." : ""
     }`,
     devices.computers.some((c) => c.os === "darwin")
-      ? 'A screenshot of a person\'s Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. If it is refused or comes out blank, ask the person to allow Screen Recording in the DougBot app there (Preferences › General › Permissions). A file there refused with "Operation not permitted" or "Permission denied" needs Full Disk Access, turned on in the same place. Never suggest terminal flags, restarting programs or saving a file for you to read.'
+      ? "A screenshot of a person's Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. For one app's window, capture the screen: finding windows through osascript or System Events needs another permission (Automation). If the command says it waits for a permission, the DougBot app there is already asking the person and you will be told once it is allowed: say so in one line, don't ask them again and don't retry. A file there refused with \"Operation not permitted\" or \"Permission denied\" needs Full Disk Access, which the person turns on in the DougBot app there (Preferences › General › Permissions). Never suggest terminal flags, restarting programs or saving a file for you to read."
       : "",
   ]
     .filter(Boolean)

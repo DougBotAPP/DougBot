@@ -41,6 +41,13 @@ import {
 } from "./items";
 import { overlap } from "./judgments";
 import { proposeSkillChange } from "./proposals";
+import {
+  holdsPersonRules,
+  markPersonRulesMetadata,
+  patchSkillBody,
+  personRuleSkillFor,
+  skillUpdateVerdict,
+} from "./skill-rules";
 import { type ContextDeps, judgeOf, resolveSummaryModel } from "./summaries";
 
 const {
@@ -159,22 +166,46 @@ async function readsInRun(ctx: RunCtx & { db: Database }, name: string) {
  * and, with `decides`, that they asked in their own words and may decide it (`ownWords`, ADR 0092 §5): it applies at
  * once whatever the setting or a lock, a file that runs aside.
  */
+export type SkillBodyChange =
+  | string
+  | {
+      body?: string;
+      oldText?: string;
+      newText?: string;
+      personRules?: boolean;
+      files?: SkillFileEdit[];
+    };
+
+export interface SkillChangeActor {
+  person: string | null;
+  decides: boolean;
+  ownTyped?: string | null;
+  canEditAgent?: boolean;
+  reviewActive?: boolean;
+  reviewSkillLearning?: "automatic" | "ask" | "off";
+}
+
 export async function changeSkillAsAgent(
   deps: { db: Database; pubsub?: PubSub; judge?: Judge; blobs?: BlobStoreResolver },
   ctx: RunCtx & { db: Database },
   slug: string,
-  change: string | { body?: string; files?: SkillFileEdit[] },
+  change: SkillBodyChange,
   trust: "high" | "low",
-  asked?: { person: string | null; decides: boolean },
+  asked?: SkillChangeActor,
 ): Promise<SkillChange> {
   const name = slug.trim().toLowerCase();
-  const { body: rawBody, files = [] } = typeof change === "string" ? { body: change } : change;
+  const opts = typeof change === "string" ? { body: change } : change;
+  const { body: rawBody, oldText, newText, personRules, files = [] } = opts;
+  const isPatch = oldText !== undefined || newText !== undefined;
+  if (isPatch && rawBody !== undefined) {
+    throw new ValidationError("Give either body (full rewrite) or old_text + new_text (patch), not both.");
+  }
   const edits = files.map((e) => ({ ...e, path: cleanSkillPath(e.path.trim()) }));
-  const text = rawBody?.trim();
-  if (text === "" || (text === undefined && edits.length === 0))
+  const rawTrimmed = rawBody?.trim();
+  if (!isPatch && (rawTrimmed === "" || (rawTrimmed === undefined && edits.length === 0)))
     throw new ValidationError("Give the skill's new body or the files to change.");
-  for (const t of [text ?? "", ...edits.map((e) => e.content)])
-    if (looksLikeSecret(t)) throw new ValidationError("This looks like a credential, so it can't go in a skill.");
+  for (const t of [rawTrimmed ?? "", oldText ?? "", newText ?? "", ...edits.map((e) => e.content)])
+    if (t && looksLikeSecret(t)) throw new ValidationError("This looks like a credential, so it can't go in a skill.");
   const reads = await readsInRun(ctx, name);
   if (!reads.loaded) throw new ValidationError(`Load the skill ${name} with load_skill first, then change it.`);
   const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, name, ctx.runId);
@@ -184,9 +215,17 @@ export async function changeSkillAsAgent(
     throw new ForbiddenError("House skills can't be modified by agents.");
   }
   const own = skill.origin === "agent";
+  const isOwnAgentSkill = own && skill.ownerAgentId === ctx.agentId;
   if (own) {
-    if (skill.ownerAgentId !== ctx.agentId) throw new ForbiddenError("That skill belongs to another agent.");
+    if (!isOwnAgentSkill) throw new ForbiddenError("That skill belongs to another agent.");
     if (skill.locked) throw new ForbiddenError("A person locked this skill, so it can't be changed.");
+  }
+  let text = rawTrimmed;
+  if (isPatch) {
+    const patched = patchSkillBody(skill.body, oldText ?? "", newText ?? "");
+    if ("error" in patched) throw new ValidationError(patched.error);
+    text = patched.body;
+    if (looksLikeSecret(text)) throw new ValidationError("This looks like a credential, so it can't go in a skill.");
   }
   const existing = new Map((await skillFilesOf(ctx.db, skill)).map((f) => [f.path, f]));
   const kept =
@@ -220,26 +259,41 @@ export async function changeSkillAsAgent(
   for (const t of [text ?? "", ...textFiles.map((f) => f.content)])
     if (await changesPermissions(deps.judge, ctx.orgId, t))
       throw new ValidationError("A skill can't change permissions or approvals.");
+
+  const person = asked?.person ?? null;
+  const canManageSkills = asked?.decides ?? false;
+  const ownTyped = asked?.ownTyped !== undefined ? asked.ownTyped : canManageSkills ? person : null;
+  const canEditAgent = asked?.canEditAgent !== undefined ? asked.canEditAgent : person ? canManageSkills : true;
+  const marksPersonRules = holdsPersonRules(skill.metadata) || (Boolean(ownTyped) && (personRules === true || isPatch));
+  const nextMetadata = marksPersonRules ? markPersonRulesMetadata(skill.metadata) : (skill.metadata ?? {});
+  const metadataChanged = marksPersonRules && !holdsPersonRules(skill.metadata);
+  const agentsImprove = !own && !skill.locked && !skill.ownerUserId ? await agentsImproveSkill(ctx.db, skill) : false;
+
+  const verdict = skillUpdateVerdict({
+    houseSkill: skill.houseSkill !== null,
+    origin: skill.origin,
+    isOwnAgentSkill,
+    locked: skill.locked,
+    personalOwnerId: skill.ownerUserId,
+    trust,
+    person,
+    ownTyped,
+    canEditAgent,
+    canManageSkills,
+    agentsImprove,
+    reviewActive: asked?.reviewActive ?? false,
+    reviewSkillLearning: asked?.reviewSkillLearning ?? "automatic",
+  });
+  if (verdict.decision === "refuse") {
+    throw verdict.kind === "forbidden" ? new ForbiddenError(verdict.message) : new ValidationError(verdict.message);
+  }
+  const why = verdict.decision === "propose" ? verdict.why : undefined;
+
   const bodyChanged = text !== undefined && text !== skill.body;
-  if (!bodyChanged && textFiles.length === 0 && scripts.length === 0)
+  if (!bodyChanged && !metadataChanged && textFiles.length === 0 && scripts.length === 0)
     return { action: "unchanged", proposalIds: [], scripts: [] };
   await assertSkillChangeRoom(ctx.db, ctx, skill.id);
 
-  const why =
-    trust === "low"
-      ? "outside"
-      : own || asked?.decides
-        ? undefined
-        : skill.locked
-          ? "locked"
-          : (await agentsImproveSkill(ctx.db, skill))
-            ? undefined
-            : "person";
-  // A proposal shows the skill's text to who reviews it: a personal skill's is its person's alone.
-  if (skill.ownerUserId && (why || scripts.length > 0))
-    throw new ValidationError(
-      "This is a personal skill, and this change would need someone else's review. Show the person the change to make in their Skills.",
-    );
   const proposalIds: string[] = [];
   const propose = async (body: string, file?: { path: string; text: string }) => {
     const p = await proposeSkillChange(
@@ -249,7 +303,7 @@ export async function changeSkillAsAgent(
     if (p) proposalIds.push(p.id);
   };
   let next: SkillRow | undefined;
-  if (!why && (bodyChanged || textFiles.length > 0)) {
+  if (!why && (bodyChanged || metadataChanged || textFiles.length > 0)) {
     const blobs = deps.blobs && textFiles.length > 0 ? await pinBlobs(deps.blobs, ctx.orgId) : deps.blobs;
     next = await ctx.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
@@ -269,7 +323,7 @@ export async function changeSkillAsAgent(
       const rev = await appendSkillRevision(db, skill, {
         description: skill.description,
         body: newBody,
-        metadata: skill.metadata ?? {},
+        metadata: nextMetadata,
         createdByKind: "agent",
         createdById: ctx.agentId,
       });
@@ -284,6 +338,13 @@ export async function changeSkillAsAgent(
           ),
         );
       const before = snapshotOf(skill);
+      const actionParams = {
+        name: skill.name,
+        revision: rev.revision,
+        ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}),
+        ...(isPatch ? { patched: true } : {}),
+        ...(marksPersonRules ? { personRules: true } : {}),
+      };
       if (sharedWithOthers) {
         // Other agents keep reading their own installed revision or `skills.body`; only update files if needed.
         if (textFiles.length > 0) {
@@ -292,16 +353,12 @@ export async function changeSkillAsAgent(
             files: textFiles.map((f) => ({ path: f.path, data: new TextEncoder().encode(f.content) })),
           });
         }
-        const isolated: SkillRow = { ...skill, body: rev.body, version: rev.revision };
+        const isolated: SkillRow = { ...skill, body: rev.body, version: rev.revision, metadata: nextMetadata };
         await recordAgentActions(db, ctx, [
           {
             kind: "skill.updated",
             target: { type: "skill", id: skill.id, title: skill.name },
-            params: {
-              name: skill.name,
-              revision: rev.revision,
-              ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}),
-            },
+            params: actionParams,
             before,
             after: snapshotOf(isolated),
           },
@@ -310,17 +367,14 @@ export async function changeSkillAsAgent(
       }
       const row = await writeSkillChange({ db, blobs }, skill, {
         body: newBody,
+        metadata: nextMetadata,
         files: textFiles.map((f) => ({ path: f.path, data: new TextEncoder().encode(f.content) })),
       });
       await recordAgentActions(db, ctx, [
         {
           kind: "skill.updated",
           target: { type: "skill", id: skill.id, title: skill.name },
-          params: {
-            name: skill.name,
-            revision: rev.revision,
-            ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}),
-          },
+          params: actionParams,
           before,
           after: snapshotOf(row),
         },
@@ -380,7 +434,14 @@ export const SKILL_CREATE_LIMITS = { perRun: 2, perDay: 6 };
 export async function createSkillAsAgent(
   deps: { db: Database; judge?: Judge },
   ctx: RunCtx & { db: Database },
-  input: { name: string; description: string; body: string; person?: string | null },
+  input: {
+    name: string;
+    description: string;
+    body: string;
+    person?: string | null;
+    personRules?: boolean;
+    canEditAgent?: boolean;
+  },
 ): Promise<SkillRow> {
   const name = input.name.trim().toLowerCase();
   const description = input.description.trim();
@@ -390,6 +451,9 @@ export async function createSkillAsAgent(
   if (looksLikeSecret(`${description}\n${body}`))
     throw new ValidationError("This looks like a credential, so it can't go in a skill.");
   const owner = input.person && (await personalSkillsOn(ctx.db, ctx.orgId)) ? input.person : null;
+  if (owner === null && input.person && input.canEditAgent === false) {
+    throw new ForbiddenError("Only someone who can edit this agent can create a shared skill for it.");
+  }
   const [taken] = await ctx.db
     .select({ id: skills.id, deletedAt: skills.deletedAt })
     .from(skills)
@@ -398,8 +462,39 @@ export async function createSkillAsAgent(
     throw new ConflictError(
       taken.deletedAt
         ? `A removed skill keeps the name ${name}: pick another name.`
-        : `A skill named ${name} already exists here: load it and fix it with update_skill, or pick another name.`,
+        : `A skill named ${name} already exists here: load it with load_skill and update it with update_skill (old_text/new_text), or pick another name.`,
     );
+  const ownSkills = await ctx.db
+    .select({
+      slug: skills.slug,
+      name: skills.name,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      metadata: sql<Record<string, unknown>>`coalesce(${skillRevisions.metadata}, ${skills.metadata})`,
+    })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
+    .where(
+      and(
+        eq(agentSkills.orgId, ctx.orgId),
+        eq(agentSkills.agentId, ctx.agentId),
+        eq(agentSkills.enabled, true),
+        eq(skills.orgId, ctx.orgId),
+        eq(skills.origin, "agent"),
+        eq(skills.ownerAgentId, ctx.agentId),
+        isNull(skills.deletedAt),
+        owner ? or(eq(skills.ownerUserId, owner), isNull(skills.ownerUserId)) : isNull(skills.ownerUserId),
+      ),
+    );
+  const dup = personRuleSkillFor({ name, description }, ownSkills);
+  if (dup) {
+    throw new ConflictError(
+      `"${dup.slug}" already holds the person's rules for this kind of task: load it with load_skill and update it with update_skill (old_text/new_text) instead of creating a second skill.`,
+    );
+  }
   if (await changesPermissions(deps.judge, ctx.orgId, `${description}\n${body}`))
     throw new ValidationError("A skill can't change permissions or approvals.");
   const [made] = await ctx.db
@@ -420,6 +515,7 @@ export async function createSkillAsAgent(
     throw new ValidationError("You already made skills in this turn: put the rest in one of them with update_skill.");
   if ((made?.day ?? 0) >= SKILL_CREATE_LIMITS.perDay)
     throw new ValidationError("You made enough skills today: save this one with save_how_to and make it tomorrow.");
+  const metadata = input.personRules ? markPersonRulesMetadata({}) : {};
   return ctx.db.transaction(async (tx) => {
     const db = tx as unknown as Database;
     const [skill] = await db
@@ -430,6 +526,7 @@ export async function createSkillAsAgent(
         name,
         description,
         body,
+        metadata,
         source: "manual",
         origin: "agent",
         ownerAgentId: ctx.agentId,
@@ -443,7 +540,7 @@ export async function createSkillAsAgent(
       revision: 1,
       description,
       body,
-      metadata: {},
+      metadata,
       createdByKind: "agent",
       createdById: ctx.agentId,
     });
@@ -454,7 +551,7 @@ export async function createSkillAsAgent(
       {
         kind: "skill.created",
         target: { type: "skill", id: skill.id, title: name },
-        params: { name, asked: true },
+        params: { name, asked: true, ...(input.personRules ? { personRules: true } : {}) },
         before: null,
         after: { skillId: skill.id, noteIds: [] },
       },
@@ -815,7 +912,7 @@ export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = n
   const { db } = deps;
   const before = new Date(now.getTime() - SKILL_ARCHIVE_AFTER_DAYS * 86_400_000);
   const stale = await db
-    .select({ id: skills.id, slug: skills.slug })
+    .select({ id: skills.id, slug: skills.slug, metadata: skills.metadata })
     .from(skills)
     .where(
       and(
@@ -833,7 +930,9 @@ export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = n
       .from(routines)
       .where(and(eq(routines.orgId, orgId), eq(routines.active, true), isNull(routines.deletedAt)))
   ).map((r) => r.prompt);
-  const gone = stale.filter((s) => !prompts.some((p) => p.includes(s.slug))).map((s) => s.id);
+  const gone = stale
+    .filter((s) => !holdsPersonRules(s.metadata) && !prompts.some((p) => p.includes(s.slug)))
+    .map((s) => s.id);
   if (gone.length === 0) return 0;
   await db.update(skills).set({ deletedAt: now }).where(inArray(skills.id, gone));
   return gone.length;
@@ -861,6 +960,7 @@ export type ReviewedSkillInput =
       name: string;
       description: string;
       instructions: string;
+      metadata?: Record<string, unknown>;
       ownerUserId?: string | null;
       createdByKind?: "reviewer" | "agent" | "person";
       createdById?: string | null;
@@ -873,6 +973,7 @@ export type ReviewedSkillInput =
       expectedRevision?: number;
       description: string;
       instructions: string;
+      metadata?: Record<string, unknown>;
       createdByKind?: "reviewer" | "agent" | "person";
       createdById?: string | null;
     };
@@ -910,6 +1011,7 @@ export async function saveReviewedSkill(
     if (!slug || !SKILL_NAME.test(slug)) throw new ValidationError(`Invalid skill name: ${input.name}`);
     validateSkill({ name: slug, description, body });
     const owner = input.ownerUserId && (await personalSkillsOn(db, input.orgId)) ? input.ownerUserId : null;
+    const metadata = input.metadata ?? {};
     return db.transaction(async (tx) => {
       const tdb = tx as unknown as Database;
       const [taken] = await tdb
@@ -917,6 +1019,35 @@ export async function saveReviewedSkill(
         .from(skills)
         .where(and(eq(skills.orgId, input.orgId), eq(skills.slug, slug), skillsOf(owner)));
       if (taken) throw new ConflictError(`A skill named ${slug} already exists.`);
+      const ownSkills = await tdb
+        .select({
+          slug: skills.slug,
+          name: skills.name,
+          description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+          metadata: sql<Record<string, unknown>>`coalesce(${skillRevisions.metadata}, ${skills.metadata})`,
+        })
+        .from(agentSkills)
+        .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+        .leftJoin(
+          skillRevisions,
+          and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+        )
+        .where(
+          and(
+            eq(agentSkills.orgId, input.orgId),
+            eq(agentSkills.agentId, input.agentId),
+            eq(agentSkills.enabled, true),
+            eq(skills.orgId, input.orgId),
+            eq(skills.origin, "agent"),
+            eq(skills.ownerAgentId, input.agentId),
+            isNull(skills.deletedAt),
+            owner ? or(eq(skills.ownerUserId, owner), isNull(skills.ownerUserId)) : isNull(skills.ownerUserId),
+          ),
+        );
+      const dup = personRuleSkillFor({ name: slug, description }, ownSkills);
+      if (dup) {
+        throw new ConflictError(`"${dup.slug}" already holds the person's rules for this kind of task.`);
+      }
       const [skill] = await tdb
         .insert(skills)
         .values({
@@ -925,7 +1056,7 @@ export async function saveReviewedSkill(
           name: slug,
           description,
           body,
-          metadata: {},
+          metadata,
           source: "manual",
           origin: "agent",
           ownerAgentId: input.agentId,
@@ -941,7 +1072,7 @@ export async function saveReviewedSkill(
         revision: 1,
         description,
         body,
-        metadata: {},
+        metadata,
         createdByKind: input.createdByKind ?? "reviewer",
         createdById: input.createdById ?? input.agentId,
       });
@@ -963,9 +1094,14 @@ export async function saveReviewedSkill(
       .select({
         skill: skills,
         installedRevision: agentSkills.installedRevision,
+        revMetadata: skillRevisions.metadata,
       })
       .from(agentSkills)
       .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+      .leftJoin(
+        skillRevisions,
+        and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+      )
       .where(
         and(
           eq(agentSkills.orgId, input.orgId),
@@ -988,10 +1124,11 @@ export async function saveReviewedSkill(
     if (input.expectedRevision !== undefined && currentRev !== input.expectedRevision) {
       throw new ConflictError("Skill revision changed concurrently.");
     }
+    const nextMetadata = input.metadata ?? row.revMetadata ?? skill.metadata ?? {};
     const rev = await appendSkillRevision(tdb, skill, {
       description,
       body,
-      metadata: skill.metadata ?? {},
+      metadata: nextMetadata,
       createdByKind: input.createdByKind ?? "reviewer",
       createdById: input.createdById ?? input.agentId,
     });
@@ -1017,12 +1154,13 @@ export async function saveReviewedSkill(
         ),
       );
     if (Number(others?.n ?? 0) === 0) {
-      // Exclusive to this agent: keep `skills` in sync for twins and UI listings while preserving `skill_files` & `metadata`.
+      // Exclusive to this agent: keep `skills` in sync for twins and UI listings while preserving `skill_files`.
       await tdb
         .update(skills)
         .set({
           description,
           body,
+          metadata: nextMetadata,
           version: rev.revision,
           updatedAt: new Date(),
         })

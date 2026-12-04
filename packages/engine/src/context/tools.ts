@@ -312,7 +312,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "save_how_to",
       description:
-        "Save how you did something that took figuring out (several tries, a new API, a script you wrote), so next time you do it right away: what it is for, the exact way (address, command, parameters, which key it needs from a person through request_secret, never a secret's value) and where the script and any key file are on your computer. Write the method only, without private details from this conversation. Saving again under the same key replaces the old version. It comes back when a later request is about it. Save it on your own, before you answer.",
+        "Save how you did something non-trivial (retries, API, script) for next time: purpose, exact command/parameters/paths and any secret key name via request_secret (never its value). Write the method only, without private conversation details. Reusing a key replaces it. Save on your own before answering.",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -322,7 +322,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             minLength: 3,
             maxLength: 120,
             description:
-              "One plain line a person who doesn't code understands, in the language of the conversation, no paths, code or ids, e.g. 'Listar os modelos da API da Acme'. The technical detail goes in how.",
+              "Plain title a non-coder understands, in conversation language, no paths/code/ids; put details in how.",
           },
           key: {
             type: "string",
@@ -646,7 +646,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save, on your own, what you learn: a person correcting you or saying how they want things done (even in passing), a lasting fact about the company or its people. How its systems work (where code lives, how a tool behaves) is a note for yourself. Cite what grounds it (basis: person_said when a person here said it, found when you found it), write it as a fact ("Ana wants reports in Portuguese"), not as an order to yourself, and skip one-off requests. A person telling you not to do something again, or to always do it another way ("don\'t forward this to other agents", "não faça mais isso"), is a preference: save it in your own words, saying what to do instead, with everywhere: true to follow it everywhere (word it without private details from this one). A person\'s lasting rule for your work (no need to ask before each send, where to send things): kind rule, kept under their name everywhere, routines too. Asked to keep something for all of you ("everyone, remember…", "pessoal, lembrem…"): save it once with for: "team" (everywhere: false keeps it to this conversation); never ask other agents for copies. Never a secret\'s value; a system\'s host, port, user and key file path are a note for yourself.',
+        'Save on your own: general preferences and a lasting fact about the company or its people. How its systems work (where code lives, how a tool behaves) is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task (format, section order, fields) go in its skill via create_skill/update_skill, not here. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -662,7 +662,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             type: "string",
             enum: ["this_workspace", "all_workspaces"],
             description:
-              "Where you work as the same agent in other workspaces too (other companies): this_workspace for this company's own business (its clients, people, numbers, files, decisions), all_workspaces for craft that holds anywhere (how to do the work). Left out: facts, decisions and notes stay here; preferences and rules go everywhere.",
+              "Cross-workspace agents: this_workspace for company business (clients, people, numbers, files, decisions), all_workspaces for craft; default keeps facts/notes here.",
           },
         },
         required: ["content"],
@@ -1453,9 +1453,9 @@ async function saveForTeam(
  * from any conversation, lands on the same key and replaces or strengthens the old one.
  */
 const PLAIN_TITLE =
-  "One plain line a person who doesn't code understands, in the language of the conversation, no paths, code or ids (shown first; content holds the detail).";
+  "Plain line a non-coder understands, in conversation language, no paths/code/ids; put details in content.";
 const KEY_DESCRIPTION =
-  "A short, stable name for what this is about, in English, technical words welcome ('northwind api list models'; for a term, the term itself). The same thing always gets the same key; two different things never share one.";
+  "Short stable English key, technical words welcome ('northwind api models'; terms use the term). Same topic reuses the key; distinct topics never share one.";
 
 /**
  * A new memory, or a new version of one: a receipt with Undo, its line the plain summary (the title). The same thing
