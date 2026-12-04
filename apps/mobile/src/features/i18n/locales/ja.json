@@ -3,6 +3,33 @@
     "failed": "うまくいきませんでした。もう一度お試しください。",
     "send": "送信"
   },
+  "carplay": {
+    "state": {
+      "connecting": "呼び出し中",
+      "listening": "聞いています",
+      "thinking": "作業中",
+      "speaking": "話しています",
+      "muted": "マイクはオフ"
+    },
+    "notice": {
+      "signedOut": "DougBotはサインアウトしています",
+      "noMic": "DougBotはマイクを使えません",
+      "voiceOff": "このワークスペースでは音声を使えません",
+      "noCredits": "音声のクレジットがなくなりました",
+      "offline": "今は接続できません",
+      "noAgent": "ここには話せるエージェントがいません",
+      "busy": "スマートフォンで通話中です",
+      "failed": "うまくいきませんでした",
+      "paused": "一時停止中",
+      "ended": "話せます"
+    },
+    "current": "選択中",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "end": "終了",
+    "agents": "エージェント",
+    "talk": "話す"
+  },
   "shortcuts": {
     "title": "ショートカット",
     "on": "アプリの外からエージェントと話す",

@@ -27,6 +27,9 @@ const suffix = variant === "production" ? "" : `.${variant}`;
 // extension. Off until their identifiers exist on the Apple team (see `plugins`), and `NSSupportsLiveActivities` is declared
 // only with them: an app that says it starts Live Activities but ships no widget for them is declaring what it can't do.
 const appleTargets = process.env.DOUGBOT_APPLE_TARGETS === "1";
+// The app in CarPlay (docs/adr/doug-0130-carplay-voice.md). Off until Apple gives the team the entitlement: with it on, a
+// device build asks for a provisioning profile that has it.
+const carPlay = process.env.DOUGBOT_CARPLAY === "1";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://dougbot.app";
 // Links to this host open the app (universal links / App Links); the server publishes the matching /.well-known
 // files (apps/server/src/app-links.ts).
@@ -418,6 +421,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
     // the App Store Connect key can't register an identifier, and EAS stops the whole build on it. Turned on by
     // `DOUGBOT_APPLE_TARGETS=1`, which also declares `NSSupportsLiveActivities`.
+    // CarPlay: the car's scene, its entitlement and its Swift, all of it only with `DOUGBOT_CARPLAY=1`.
+    ...(carPlay ? ["./plugins/with-carplay"] : []),
     ...(appleTargets ? ["@bacons/apple-targets" as const] : []),
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:

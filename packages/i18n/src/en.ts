@@ -21409,7 +21409,8 @@ export const en = {
       provider_unavailable: "My AI provider isn't answering right now. I'll answer as soon as it's back.",
       provider_wait_rate_limit:
         "{{provider}} is limiting requests on this key right now. I'll answer as soon as it lets me.",
-      provider_wait_down: "{{provider}} is down or overloaded right now. I'll answer as soon as it's back.",
+      provider_wait_down:
+        "{{provider}} is down or overloaded right now. I'll answer as soon as it's back. In a hurry? Switch this agent's AI and I'll answer right away.",
       provider_wait_timeout: "{{provider}} is taking too long to answer. I'll answer as soon as it responds.",
       provider_wait_unreachable:
         "The connection from our server to {{provider}} failed. I'll answer as soon as it's back.",

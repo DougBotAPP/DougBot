@@ -3,6 +3,33 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "send": "Senden"
   },
+  "carplay": {
+    "state": {
+      "connecting": "Ruft an",
+      "listening": "Hört zu",
+      "thinking": "Arbeitet daran",
+      "speaking": "Spricht",
+      "muted": "Mikrofon aus"
+    },
+    "notice": {
+      "signedOut": "DougBot ist abgemeldet",
+      "noMic": "DougBot hat keinen Mikrofonzugriff",
+      "voiceOff": "Sprache ist in diesem Workspace nicht verfügbar",
+      "noCredits": "Das Sprachguthaben ist aufgebraucht",
+      "offline": "Gerade keine Verbindung",
+      "noAgent": "Hier gibt es keinen Agenten zum Sprechen",
+      "busy": "Auf dem Handy läuft schon ein Anruf",
+      "failed": "Das hat nicht geklappt",
+      "paused": "Pausiert",
+      "ended": "Bereit zum Sprechen"
+    },
+    "current": "Ausgewählt",
+    "mute": "Stumm",
+    "unmute": "Ton an",
+    "end": "Beenden",
+    "agents": "Agenten",
+    "talk": "Sprechen"
+  },
   "shortcuts": {
     "title": "Kurzbefehle",
     "on": "Außerhalb der App mit einem Agenten sprechen",

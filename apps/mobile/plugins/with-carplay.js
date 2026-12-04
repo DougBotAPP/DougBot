@@ -1,0 +1,87 @@
+/**
+ * Expo config plugin: the app in CarPlay (docs/adr/doug-0130-carplay-voice.md). Off unless `DOUGBOT_CARPLAY=1` when the
+ * config is read (app.config.ts leaves the plugin out, so a build without it is the build of before: no entitlement,
+ * no scene, no Swift). On, Apple must have given the team the entitlement, or a device build can't be signed.
+ * The Swift goes in the app's own target: a pod would be there in every build.
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  IOSConfig,
+  withDangerousMod,
+  withEntitlementsPlist,
+  withInfoPlist,
+  withXcodeProject,
+} = require("expo/config-plugins");
+
+const ENTITLEMENT = "com.apple.developer.carplay-voice-based-conversation";
+const ROLE = "CPTemplateApplicationSceneSessionRoleApplication";
+const SOURCES = ["plugins/carplay/DougCarScene.swift", "plugins/carplay/DougCar.m"];
+/** The one line the native side says by itself, by language. */
+const WORDS = "plugins/carplay/words.json";
+
+/** The Info.plist with the car's scene beside the phone's, which stays as it was. */
+function withCarScene(plist) {
+  const manifest = plist.UIApplicationSceneManifest ?? {};
+  const scenes = manifest.UISceneConfigurations ?? {};
+  return {
+    ...plist,
+    UIApplicationSceneManifest: {
+      ...manifest,
+      UISceneConfigurations: {
+        ...scenes,
+        [ROLE]: [
+          {
+            UISceneClassName: "CPTemplateApplicationScene",
+            UISceneConfigurationName: "DougBot CarPlay",
+            UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).DougCarSceneDelegate",
+          },
+        ],
+      },
+    },
+  };
+}
+
+function withCarPlay(config) {
+  config = withEntitlementsPlist(config, (c) => {
+    c.modResults[ENTITLEMENT] = true;
+    return c;
+  });
+  config = withInfoPlist(config, (c) => {
+    c.modResults = withCarScene(c.modResults);
+    return c;
+  });
+  config = withDangerousMod(config, [
+    "ios",
+    async (c) => {
+      const { projectRoot, platformProjectRoot, projectName } = c.modRequest;
+      for (const file of SOURCES)
+        fs.copyFileSync(path.join(projectRoot, file), path.join(platformProjectRoot, projectName, path.basename(file)));
+      return c;
+    },
+  ]);
+  return withXcodeProject(config, async (c) => {
+    const project = c.modResults;
+    const { projectName, projectRoot, platformProjectRoot } = c.modRequest;
+    for (const file of SOURCES)
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath: `${projectName}/${path.basename(file)}`,
+        groupName: projectName,
+        project,
+        verbose: false,
+      });
+    const words = JSON.parse(fs.readFileSync(path.join(projectRoot, WORDS), "utf8"));
+    await IOSConfig.Locales.writeStringsFile({
+      localesMap: words,
+      supportingDirectory: path.join(platformProjectRoot, projectName, "Supporting"),
+      fileName: "DougCar.strings",
+      projectName,
+      project,
+    });
+    for (const language of Object.keys(words)) project.addKnownRegion(language);
+    return c;
+  });
+}
+
+module.exports = withCarPlay;
+Object.assign(module.exports, { withCarScene, ENTITLEMENT, ROLE, SOURCES, WORDS });

@@ -216,7 +216,7 @@ function VideoScene() {
         </span>
       ))}
       <span className="cl-chip cl-glass cl-editor__by">
-        <BotFace bot={SONY} guess={24} semBrilho className="cl-chip__face" />
+        <BotFace bot={SONY} guess={24} className="cl-chip__face" />
         {t(`${k}.by` as never)}
       </span>
     </div>
@@ -263,7 +263,7 @@ function OpsScene() {
               {CARDS.filter((c) => c.col === col).map((c) => (
                 <span key={c.key} className="cl-ops__card">
                   {t(`${k}.${c.key}` as never)}
-                  <BotFace bot={c.bot} guess={20} semBrilho className="cl-ops__face" />
+                  <BotFace bot={c.bot} guess={20} className="cl-ops__face" />
                 </span>
               ))}
             </span>
@@ -271,7 +271,7 @@ function OpsScene() {
         </span>
       </div>
       <span className="cl-chip cl-glass cl-ops__brief">
-        <BotFace bot={DOUG} guess={24} semBrilho className="cl-chip__face" />
+        <BotFace bot={DOUG} guess={24} className="cl-chip__face" />
         {t(`${k}.brief` as never)}
       </span>
     </div>
@@ -310,7 +310,7 @@ function WhatsAppScene() {
         </div>
       </div>
       <span className="cl-phone__agent cl-glass">
-        <BotFace bot={MARK} guess={28} semBrilho className="cl-phone__face" />
+        <BotFace bot={MARK} guess={28} className="cl-phone__face" />
         {t(`${k}.agent` as never)}
       </span>
     </div>
@@ -348,7 +348,7 @@ function PortalScene() {
         <span className="cl-portal__btn">{t(`${k}.adjust` as never)}</span>
       </span>
       <span className="cl-portal__by">
-        <BotFace bot={ROSA} guess={24} semBrilho className="cl-portal__face" />
+        <BotFace bot={ROSA} guess={24} className="cl-portal__face" />
         {t(`${k}.by` as never)}
       </span>
     </div>

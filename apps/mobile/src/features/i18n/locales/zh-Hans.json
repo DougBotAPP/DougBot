@@ -3,6 +3,33 @@
     "failed": "操作失败，请重试。",
     "send": "发送"
   },
+  "carplay": {
+    "state": {
+      "connecting": "正在呼叫",
+      "listening": "正在听",
+      "thinking": "正在处理",
+      "speaking": "正在说话",
+      "muted": "麦克风已关闭"
+    },
+    "notice": {
+      "signedOut": "DougBot 未登录",
+      "noMic": "DougBot 没有麦克风权限",
+      "voiceOff": "此工作区无法使用语音",
+      "noCredits": "语音额度已用完",
+      "offline": "现在没有网络连接",
+      "noAgent": "这里没有可以对话的智能体",
+      "busy": "手机上已有通话",
+      "failed": "没有成功",
+      "paused": "已暂停",
+      "ended": "可以说话了"
+    },
+    "current": "已选择",
+    "mute": "静音",
+    "unmute": "取消静音",
+    "end": "结束",
+    "agents": "智能体",
+    "talk": "说话"
+  },
   "shortcuts": {
     "title": "快捷方式",
     "on": "在应用外与智能体对话",
