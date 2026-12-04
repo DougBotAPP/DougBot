@@ -242,8 +242,10 @@ jobs:
       - run: bun install --frozen-lockfile --cpu="*"
 
       # Signing and notarization (Developer ID .p12 + App Store Connect API key) are optional (ADR 0036 §10): with all
-      # six Apple secrets the app is signed and notarized by electron-builder; with none, it is ad-hoc signed and the
-      # first open asks for "Open Anyway"; some but not all is a mistake. electron-builder reads the certificate from
+      # six Apple secrets the app is signed and notarized by electron-builder; with none, it is signed with our own
+      # certificate when MACOS_SELF_SIGNED_P12 and its password are set (not notarized, but every version keeps one
+      # designated requirement, so macOS privacy grants survive updates, ADR 0255 §6), else ad-hoc signed; the first
+      # open asks for "Open Anyway" in both; some but not all is a mistake. electron-builder reads the certificate from
       # CSC_LINK / CSC_KEY_PASSWORD and the notarization key from APPLE_API_KEY (the .p8's path), APPLE_API_KEY_ID and
       # APPLE_API_ISSUER; the secrets keep the names they have always had.
       - name: Signing secrets
@@ -256,6 +258,8 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          MACOS_SELF_SIGNED_P12: ${{ secrets.MACOS_SELF_SIGNED_P12 }}
+          MACOS_SELF_SIGNED_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_PASSWORD }}
         run: |
           APPLE=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8)
           MISSING=()
@@ -263,8 +267,14 @@ jobs:
             if [ -z "${!name}" ]; then MISSING+=("$name"); fi
           done
           if [ "${#MISSING[@]}" -eq "${#APPLE[@]}" ]; then
-            echo "::warning::No Apple signing secrets: the macOS app is ad-hoc signed, not notarized"
             echo "apple=false" >> "$GITHUB_OUTPUT"
+            if [ -n "$MACOS_SELF_SIGNED_P12" ] && [ -n "$MACOS_SELF_SIGNED_PASSWORD" ]; then
+              echo "::warning::No Apple signing secrets: the macOS app is signed with our own certificate, not notarized"
+              echo "selfsigned=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::No Apple signing secrets: the macOS app is ad-hoc signed, not notarized"
+              echo "selfsigned=false" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           if [ "${#MISSING[@]}" -gt 0 ]; then
@@ -333,6 +343,19 @@ jobs:
           chmod +x "$BIN_DIR/agent-browser"
           lipo -info "$BIN_DIR/agent-browser"
 
+      # agent-desktop and its macOS helper ship next to the runner (ADR 0258): pinned archive verified against SHA-256,
+      # lipo'd across arm64 + x64 for the universal app bundle.
+      - name: Fetch agent-desktop
+        shell: bash
+        run: |
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$RUNNER_TEMP/ad-arm64" aarch64-apple-darwin
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$RUNNER_TEMP/ad-x64" x86_64-apple-darwin
+          for bin in agent-desktop agent-desktop-macos-helper; do
+            lipo -create -output "$BIN_DIR/$bin" "$RUNNER_TEMP/ad-arm64/$bin" "$RUNNER_TEMP/ad-x64/$bin"
+            chmod +x "$BIN_DIR/$bin"
+            lipo -info "$BIN_DIR/$bin"
+          done
+
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -367,11 +390,47 @@ jobs:
           bun run verify:preload
           ./node_modules/.bin/electron-builder --mac --universal --publish never
 
+      # Own code-signing certificate (apps/desktop/scripts/self-signed-cert.sh): keeps a fixed designated requirement so
+      # macOS privacy grants survive app updates when Developer ID secrets aren't configured.
+      - name: Self-signed certificate
+        if: ${{ steps.signing.outputs.selfsigned == 'true' }}
+        shell: bash
+        env:
+          MACOS_SELF_SIGNED_P12: ${{ secrets.MACOS_SELF_SIGNED_P12 }}
+          MACOS_SELF_SIGNED_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_PASSWORD }}
+        run: |
+          CERT_PATH="$RUNNER_TEMP/selfsigned.p12"
+          printf '%s' "$MACOS_SELF_SIGNED_P12" | base64 --decode > "$CERT_PATH"
+          test -s "$CERT_PATH"
+          openssl pkcs12 -in "$CERT_PATH" -clcerts -nokeys -passin env:MACOS_SELF_SIGNED_PASSWORD \
+            -out "$RUNNER_TEMP/selfsigned.pem" 2>/dev/null \
+            || openssl pkcs12 -legacy -in "$CERT_PATH" -clcerts -nokeys \
+              -passin env:MACOS_SELF_SIGNED_PASSWORD -out "$RUNNER_TEMP/selfsigned.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain \
+            "$RUNNER_TEMP/selfsigned.pem"
+          {
+            echo "CSC_LINK=$CERT_PATH"
+            echo "CSC_KEY_PASSWORD<<__DOUGBOT_CSC_EOF__"
+            printf '%s\n' "$MACOS_SELF_SIGNED_PASSWORD"
+            echo "__DOUGBOT_CSC_EOF__"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the app (universal, self-signed)
+        if: ${{ steps.signing.outputs.selfsigned == 'true' }}
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          rm -rf release
+          bun scripts/install-electron.ts
+          bun run build
+          bun run verify:preload
+          ./node_modules/.bin/electron-builder --mac --universal --publish never -c.mac.hardenedRuntime=false
+
       # No Apple secrets: no CSC_* or APPLE_* variables at all (an empty one still counts as set for the packager), an
       # ad-hoc signature, and no hardened runtime, which with an ad-hoc signature keeps Chromium's helper processes
       # from starting.
       - name: Build the app (universal, ad-hoc signed)
-        if: ${{ steps.signing.outputs.apple != 'true' }}
+        if: ${{ steps.signing.outputs.apple != 'true' && steps.signing.outputs.selfsigned != 'true' }}
         working-directory: apps/desktop
         shell: bash
         env:
@@ -388,14 +447,19 @@ jobs:
         shell: bash
         env:
           APPLE: ${{ steps.signing.outputs.apple }}
+          SELF_SIGNED: ${{ steps.signing.outputs.selfsigned }}
         run: |
           APP=$(ls -d apps/desktop/release/mac-universal/*.app | head -1)
           RES="$APP/Contents/Resources"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign --verify --strict --verbose=2 "$RES/bin/agentes-runner"
           codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
+          codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
+          codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
           "$RES/bin/agent-browser" --version
+          "$RES/bin/agent-desktop" --version
           test -s "$RES/licenses/agent-browser/LICENSE"
+          test -s "$RES/licenses/agent-desktop/LICENSE"
           test -s "$RES/licenses/bun/LICENSE.md"
           test -s "$RES/LICENSE"
           test -s "$RES/NOTICE"
@@ -413,8 +477,13 @@ jobs:
           # The Mac's own words for the system's dialogs, one folder per language.
           test -s "$RES/pt-BR.lproj/InfoPlist.strings"
           if [ "$APPLE" != "true" ]; then
-            codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
-            echo "::notice::Ad-hoc signed: no notarization, the first open asks for Open Anyway"
+            if [ "$SELF_SIGNED" = "true" ]; then
+              codesign -dv "$APP" 2>&1 | grep -q '^Authority=DougBot Signing$'
+              echo "::notice::Signed with our certificate: not notarized, the first open asks for Open Anyway"
+            else
+              codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc$'
+              echo "::notice::Ad-hoc signed: no notarization, the first open asks for Open Anyway"
+            fi
             exit 0
           fi
           # Apple may take a moment to hand out the ticket after accepting the notarization, and the build's
@@ -578,6 +647,11 @@ jobs:
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
           cp "$OUT" "$BIN_DIR/arm64/agent-browser.exe"
+
+      - name: Fetch agent-desktop
+        run: |
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-pc-windows-msvc
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-pc-windows-msvc
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -815,6 +889,10 @@ jobs:
           echo "$SHA  $OUT" | sha256sum -c -
           chmod +x "$OUT"
 
+      - name: Fetch agent-desktop
+        shell: bash
+        run: bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}"
+
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -913,7 +991,7 @@ jobs:
         shell: bash
         run: |
           dpkg-deb -c "out/DougBot_${VERSION}_${{ matrix.pkg }}.deb" > deb.txt
-          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/server/native.js /resources/server/node_modules/@electric-sql/pglite/package.json /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
+          for f in /resources/bin/agentes-runner /resources/bin/agent-browser /resources/bin/agent-desktop /resources/server/native.js /resources/server/node_modules/@electric-sql/pglite/package.json /resources/web/index.html /resources/licenses/bun/LICENSE.md /resources/licenses/agent-browser/LICENSE /resources/licenses/agent-desktop/LICENSE /resources/icons/tray/color.png /resources/app.asar; do
             grep -q -- "$f\$" deb.txt || { echo "::error::$f is not in the deb"; exit 1; }
           done
 
@@ -925,7 +1003,7 @@ jobs:
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
-          for name in agentes-runner agent-browser; do
+          for name in agentes-runner agent-browser agent-desktop; do
             cmp "$BIN_DIR/$name" "$dir/squashfs-root/resources/bin/$name" \
               || { echo "::error::The AppImage's $name isn't the one built"; exit 1; }
           done

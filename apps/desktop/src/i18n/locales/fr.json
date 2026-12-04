@@ -1,4 +1,46 @@
 {
+  "permissionAsk": {
+    "title": "DougBot a besoin de {{permission}}",
+    "done": "Je l’ai autorisé",
+    "later": "Pas maintenant",
+    "trayTitle": "En attente de {{permission}}",
+    "why": {
+      "app_management": "Les agents en ont besoin pour modifier des apps sur ce {{device}}.",
+      "screen": "Les agents en ont besoin pour faire des captures d’écran de ce {{device}}.",
+      "accessibility": "Les agents en ont besoin pour cliquer et taper dans les apps de ce {{device}}.",
+      "disk": "Les agents en ont besoin pour ouvrir vos fichiers sans que macOS demande pour chaque dossier.",
+      "network": "Les agents en ont besoin pour joindre les téléphones et appareils de votre réseau.",
+      "camera": "Les agents en ont besoin pour utiliser la caméra de ce {{device}}.",
+      "microphone": "Les agents en ont besoin pour utiliser le micro de ce {{device}}.",
+      "automation": "Les agents en ont besoin pour piloter d’autres apps sur ce {{device}}."
+    },
+    "by": "Demandé par {{agent}}",
+    "how": "Comment l’autoriser",
+    "steps": {
+      "settings": "Ouvrez Réglages Système › Confidentialité et sécurité › {{pane}}.",
+      "prefs": "Ouvrez Préférences Système › Sécurité et confidentialité › Confidentialité › {{pane}}, puis cliquez sur le cadenas pour faire des modifications.",
+      "turnOn": "Activez DougBot.",
+      "turnOnAdd": "Activez DougBot. Absent de la liste ? Cliquez sur +, puis choisissez DougBot dans Applications.",
+      "automation": "Sous DougBot, activez l’app que l’agent veut contrôler.",
+      "reopen": "Quand macOS le demande, choisissez Quitter et rouvrir : DougBot se rouvre ici et l’agent reprend tout seul.",
+      "back": "Revenez ici et cliquez sur Je l’ai autorisé."
+    },
+    "panes": {
+      "screen": "Enregistrement de l’écran",
+      "screen15": "Enregistrement de l’écran et de l’audio système",
+      "disk": "Accès complet au disque",
+      "accessibility": "Accessibilité",
+      "automation": "Automatisation",
+      "app_management": "Gestion des apps",
+      "network": "Réseau local",
+      "camera": "Caméra",
+      "microphone": "Micro"
+    },
+    "onTitle": "{{permission}} est activé",
+    "goesOn": "{{agent}} reprend ce qu’il faisait.",
+    "goOn": "Les agents qui attendaient reprennent ce qu’ils faisaient.",
+    "ok": "OK"
+  },
   "device": {
     "mac": "Mac",
     "windows": "PC",
@@ -142,7 +184,13 @@
     "quitTitle": "Quitter DougBot ?",
     "quitBody": "Les agents ne peuvent pas utiliser ce {{device}} quand l'app est fermée. Ce qui tourne déjà se termine et envoie le résultat quand vous la rouvrez.",
     "quitHereBody": "DougBot s'arrête sur ce {{device}} : personne ne peut l'utiliser, ici, sur votre téléphone ou celui de vos collègues, tant que vous ne rouvrez pas l'app.",
-    "quitConfirm": "Quitter"
+    "quitConfirm": "Quitter",
+    "apps": {
+      "title": "{{agent}} utilise {{app}}",
+      "detail": "Votre souris et votre clavier restent à vous",
+      "stop": "Arrêter",
+      "stopped": "{{agent}} n'utilise plus vos apps"
+    }
   },
   "first": {
     "addTitle": "Ajouter un espace de travail",

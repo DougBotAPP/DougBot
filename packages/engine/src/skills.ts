@@ -7,6 +7,7 @@ import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { mapInBatches } from "./batches";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
+import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
 import { dougSkillHere } from "./doug-team/texts";
 import { type ErrorParams, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
@@ -1858,9 +1859,13 @@ export async function writeSkillVersion(
 export async function writeSkillChange(
   deps: { db: Database; blobs?: BlobStoreResolver },
   s: SkillRow,
-  change: { body: string; files: SkillFileInput[] },
+  change: { body: string; metadata?: Record<string, unknown>; files: SkillFileInput[] },
 ): Promise<SkillRow> {
-  if (change.files.length === 0) return writeSkillVersion(deps.db, s, { body: change.body });
+  const text = {
+    body: change.body,
+    ...(change.metadata !== undefined ? { metadata: change.metadata } : {}),
+  };
+  if (change.files.length === 0) return writeSkillVersion(deps.db, s, text);
   if (!deps.blobs) throw new ValidationError("Skill files can't be changed on this server (no storage)");
   const skillDeps = { db: deps.db, blobs: deps.blobs };
   const planned = await planFiles(skillDeps, s.orgId, change.files);
@@ -1869,7 +1874,7 @@ export async function writeSkillChange(
     ...(await skillFilesOf(deps.db, s)).filter((f) => !changed.has(f.path)),
     ...planned.files.map((f) => ({ path: f.path, size: f.size })),
   ]);
-  const row = await writeSkillVersion(deps.db, s, { body: change.body });
+  const row = await writeSkillVersion(deps.db, s, text);
   await deps.db
     .delete(skillFiles)
     .where(
@@ -2259,6 +2264,9 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
       version: sql<number>`coalesce(${agentSkills.installedRevision}, ${skills.version})::int`,
       ownerUserId: skills.ownerUserId,
       houseSkill: skills.houseSkill,
+      origin: skills.origin,
+      ownerAgentId: skills.ownerAgentId,
+      metadata: sql<Record<string, unknown>>`coalesce(${skillRevisions.metadata}, ${skills.metadata})`,
       hasOwnText: sql<boolean>`btrim(${skills.body}) <> ''`,
     })
     .from(agentSkills)
@@ -2282,7 +2290,11 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
     { orgId, agentId, runId },
     rows.filter((r) => hasText(r, r.hasOwnText)),
   );
-  return usable.map(({ ownerUserId: _o, hasOwnText: _t, ...s }) => s);
+  return usable.map(({ ownerUserId: _o, hasOwnText: _t, origin, ownerAgentId, metadata, ...s }) => ({
+    ...s,
+    learned: origin === "agent" && ownerAgentId === agentId && s.houseSkill === null,
+    personRules: holdsPersonRules(metadata),
+  }));
 }
 
 /** A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). */

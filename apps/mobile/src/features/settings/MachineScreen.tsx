@@ -79,7 +79,7 @@ import { Note } from "../ai/parts";
 import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice } from "../devices/logic";
-import { StatusLine } from "../devices/parts";
+import { PermissionWaits, StatusLine } from "../devices/parts";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { AgentFace } from "../shared/Face";
@@ -290,6 +290,13 @@ export function MachineScreen({ machineId }: { machineId: string }) {
           </Text>
         ) : null}
       </View>
+
+      {device?.permissions?.length ? (
+        <>
+          <Gap />
+          <PermissionWaits device={device} />
+        </>
+      ) : null}
 
       {pausable ? (
         <>

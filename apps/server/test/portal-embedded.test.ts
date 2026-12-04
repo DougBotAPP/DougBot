@@ -345,3 +345,47 @@ test("a post already released for publication can't be deleted from the board", 
   expect(await code(refused)).toBe("portal.refused");
   expect((await portal.items()).map((i) => i.id)).toEqual([item]);
 });
+
+test("taking a post off the portal hides it from the board and client, lists it under archived, and restores it", async () => {
+  const { api } = await start();
+  const { client } = (await (
+    await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
+  ).json()) as { client: { link: string } };
+  const token = client.link.split("/").at(-1) as string;
+  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
+  const item = (
+    await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Duplicado", caption: "x" })
+  ).item as string;
+
+  const archived = await api(`/portal/clients/padaria-aurora/items/${item}/archive`, {
+    method: "POST",
+    json: { reason: "duplicado" },
+  });
+  expect(archived.status).toBe(204);
+  expect((await portal.items()).map((i) => i.id)).toEqual([]);
+  expect(((await (await t.app.request(`/p/api/${token}`)).json()) as ClientPage).posts).toEqual([]);
+
+  const listRes = await api("/portal/clients/padaria-aurora/archived");
+  expect(listRes.status).toBe(200);
+  const { items } = (await listRes.json()) as {
+    items: { id: string; title: string; archivedAt: string | null; archivedBy: string | null }[];
+  };
+  expect(items.map((i) => i.id)).toEqual([item]);
+  expect(items[0]?.archivedAt).toBeTruthy();
+  expect(items[0]?.archivedBy).toBeTruthy();
+
+  const restored = await api(`/portal/clients/padaria-aurora/items/${item}/restore`, { method: "POST", json: {} });
+  expect(restored.status).toBe(204);
+  expect((await portal.items()).map((i) => i.id)).toEqual([item]);
+  expect(((await (await t.app.request(`/p/api/${token}`)).json()) as ClientPage).posts.map((p) => p.id)).toEqual([
+    item,
+  ]);
+
+  // Scheduled posts are refused by archive just like delete.
+  await portal.editItem("padaria-aurora", item, { status: "approved" });
+  await portal.scheduleItem("padaria-aurora", item, new Date(Date.now() + 86_400_000).toISOString());
+  const refused = await api(`/portal/clients/padaria-aurora/items/${item}/archive`, { method: "POST", json: {} });
+  expect(refused.status).toBe(400);
+  expect(await code(refused)).toBe("portal.refused");
+});

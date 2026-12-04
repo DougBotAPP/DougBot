@@ -190,6 +190,7 @@ const ELSEWHERE = new Set([
   "ask_agent",
   "tell_agent",
   "interrupt_agent",
+  "retry_thread",
   "schedule_reminder",
   "cancel_reminder",
   "schedule_action",
@@ -221,6 +222,7 @@ const ELSEWHERE = new Set([
   "portal_card",
   // A client of the installation's own portal, with its contacts and its link (docs/adr/doug-0031).
   "portal_clients",
+  "portal_archive",
   // A message to someone outside, as a WhatsApp number (docs/adr/doug-0004-whatsapp-bridge.md).
   "whatsapp_send",
   // Native macOS automation on a connected Mac (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): interactive runs only.
@@ -237,7 +239,14 @@ const ELSEWHERE = new Set([
 const SELF_WORK = new Set(["work_in_background", "post_update", "steer_work", "stop_work"]);
 
 /** What a routine may use of `ELSEWHERE`, by name. */
-const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent", "interrupt_agent"]);
+const ROUTINE_REACH = new Set([
+  "post_message",
+  "send_dm",
+  "ask_agent",
+  "tell_agent",
+  "interrupt_agent",
+  "retry_thread",
+]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a post for a client's approval and its new
@@ -378,6 +387,8 @@ const LOOKS_ONLY = new Set([
   "browser_profile",
   "desktop_read",
   "desktop_screenshot",
+  "apps_list",
+  "apps_read",
   "git_clone",
   "team_status",
   "show_sector_card",

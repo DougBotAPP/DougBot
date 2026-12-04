@@ -470,6 +470,7 @@ import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
+import { resolveTeamIncidentsForThread } from "./team-incidents";
 import { carriesCredential, cliErrorWords, maskCredentials, maskCredentialsExcept, scrubSignIns } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import { chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
@@ -1868,22 +1869,25 @@ async function executeRunInner(
       if (reviewOn) {
         if (status === "done") {
           const memSteps = await db
-            .select({ id: agentRunSteps.id })
+            .select({ name: sql<string>`${agentRunSteps.data}->>'name'` })
             .from(agentRunSteps)
             .where(
               and(
                 eq(agentRunSteps.runId, run.id),
                 eq(agentRunSteps.kind, "tool_result"),
-                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget', 'create_skill', 'update_skill')`,
                 sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
               ),
             )
-            .limit(1)
             .catch(() => []);
+          const memoryCommitted = memSteps.some(
+            (s) => s.name === "remember" || s.name === "update_memory" || s.name === "forget",
+          );
+          const skillCommitted = memSteps.some((s) => s.name === "create_skill" || s.name === "update_skill");
           await recordReviewTurn(
             { db, pubsub: deps.pubsub },
             { ...run, status: "done" },
-            { memoryCommitted: memSteps.length > 0 },
+            { memoryCommitted, skillCommitted },
           ).catch(() => {});
         } else if (status === "failed" || status === "canceled") {
           await flushHeldNotices(
@@ -1964,6 +1968,9 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+      await resolveTeamIncidentsForThread(db, run.orgId, run.agentId, run.channelId, run.threadRootId, run.id).catch(
+        () => {},
+      );
     }
     if (status === "done") {
       await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [

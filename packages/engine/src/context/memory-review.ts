@@ -27,10 +27,12 @@ import {
 } from "./memory-review-prompt";
 import { resolveReviewModel } from "./review-model";
 import { parseSkillWriterOutput, revisionKeepsSkill, skillWriterPrompt, writerCanRevise } from "./skill-learning";
+import { heldByPersonRuleSkill, holdsPersonRules, withReviewNote } from "./skill-rules";
 import { collectWorkSteps, type SkillSuggestionMeta, type WorkStep } from "./skill-suggestion";
 import { type ContextDeps, isTrustedMessage } from "./summaries";
 
 const {
+  agentActions,
   agents,
   agentRuns,
   agentSkills,
@@ -388,7 +390,7 @@ export async function recordReviewTurn(
     typeof agentRuns.$inferSelect,
     "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "status" | "background"
   >,
-  input: { memoryCommitted: boolean },
+  input: { memoryCommitted: boolean; skillCommitted?: boolean },
 ): Promise<boolean> {
   if (run.background) return false;
   if (run.status !== "done") return false;
@@ -408,10 +410,11 @@ export async function recordReviewTurn(
   });
   const now = new Date();
 
-  if (input.memoryCommitted) {
-    // Reset turn counter; only advance cursor when skill learning is off so workflow lessons are still reviewed.
+  if (input.memoryCommitted || input.skillCommitted) {
+    // Reset turn counter when memory or a skill already landed in-turn; only advance cursor when skill learning is
+    // off and only memory was committed, so workflow lessons stay visible.
     const nextCursor =
-      settings.skillLearning === "off"
+      input.memoryCommitted && !input.skillCommitted && settings.skillLearning === "off"
         ? await latestMessageIdInConversation(deps.db, run.orgId, run.channelId, threadId)
         : state.lastReviewedMessageId;
     await deps.db
@@ -624,13 +627,20 @@ async function loadConversationMessages(
   return { messages: chat, lastMessageId, runIds: [...runIds], hasUntrusted, earlierSuggestions };
 }
 
-async function loadAgentReviewSkills(db: Database, orgId: string, agentId: string): Promise<ReviewSkillEntry[]> {
+async function loadAgentReviewSkills(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  writtenSkillIds: ReadonlySet<string> = new Set(),
+): Promise<{ skills: ReviewSkillEntry[]; personRuleBodies: string[] }> {
   const rows = await db
     .select({
       skillId: skills.id,
       slug: skills.slug,
       name: skills.name,
       description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+      metadata: sql<Record<string, unknown>>`coalesce(${skillRevisions.metadata}, ${skills.metadata})`,
       origin: skills.origin,
       ownerAgentId: skills.ownerAgentId,
       locked: skills.locked,
@@ -653,14 +663,28 @@ async function loadAgentReviewSkills(db: Database, orgId: string, agentId: strin
     )
     .orderBy(asc(skills.name));
 
-  return rows.map((r) => ({
-    skillId: r.skillId,
-    slug: r.slug,
-    name: r.name,
-    description: r.description,
-    // Only own, unlocked, non-house skills may be automatically updated by the reviewer.
-    canUpdate: r.houseSkill === null && !r.locked && r.origin === "agent" && r.ownerAgentId === agentId,
-  }));
+  const entries: ReviewSkillEntry[] = [];
+  const personRuleBodies: string[] = [];
+  for (const r of rows) {
+    const personRules = holdsPersonRules(r.metadata);
+    const writtenInChat = writtenSkillIds.has(r.skillId);
+    const noteOnly = personRules || writtenInChat;
+    if (noteOnly && r.body) personRuleBodies.push(r.body);
+    entries.push({
+      skillId: r.skillId,
+      slug: r.slug,
+      name: r.name,
+      description: r.description,
+      // Only own, unlocked, non-house skills may be automatically updated by the reviewer.
+      canUpdate: r.houseSkill === null && !r.locked && r.origin === "agent" && r.ownerAgentId === agentId,
+      personRules,
+      writtenInChat,
+      noteOnly,
+      metadata: r.metadata,
+      body: r.body,
+    });
+  }
+  return { skills: entries, personRuleBodies };
 }
 
 function summarizeChangesLine(changes: readonly MemoryReviewChange[]): string {
@@ -689,7 +713,8 @@ async function runSkillWriter(
 ): Promise<{ action: "created" | "updated"; skillId: string; slug: string; name: string; revision: number } | null> {
   const { db, gateway } = deps;
   let current: { description: string; instructions: string; revision: number } | undefined;
-  if (suggestion.action === "update") {
+  let currentMetadata: Record<string, unknown> | undefined;
+  if (suggestion.action === "update" || suggestion.action === "note") {
     if (!suggestion.skillId) return null;
     const [row] = await db
       .select({
@@ -697,6 +722,7 @@ async function runSkillWriter(
         installedRevision: agentSkills.installedRevision,
         revDescription: skillRevisions.description,
         revBody: skillRevisions.body,
+        revMetadata: skillRevisions.metadata,
       })
       .from(agentSkills)
       .innerJoin(skills, eq(skills.id, agentSkills.skillId))
@@ -717,6 +743,31 @@ async function runSkillWriter(
     if (!row || row.skill.houseSkill !== null || row.skill.locked) return null;
     const body = row.revBody ?? row.skill.body;
     const description = row.revDescription ?? row.skill.description;
+    const meta = row.revMetadata ?? row.skill.metadata ?? {};
+    currentMetadata = meta;
+    // Person-rule skills (or skills created/updated in this chat) are never rewritten by the background reviewer:
+    // append at most one line under `## Review notes` when not already covered by the skill body.
+    if (suggestion.action === "note" || holdsPersonRules(meta)) {
+      if (!suggestion.message.trim() || redactForReview(suggestion.message) !== suggestion.message) return null;
+      if (heldByPersonRuleSkill([suggestion.message], [body])) return null;
+      const nextBody = withReviewNote(body, suggestion.message);
+      if (redactForReview(nextBody) !== nextBody) return null;
+      return saveReviewedSkill(
+        { db, judge: deps.judge },
+        {
+          action: "update",
+          orgId: agent.orgId,
+          agentId: agent.id,
+          skillId: suggestion.skillId,
+          expectedRevision: row.installedRevision ?? row.skill.version,
+          description,
+          instructions: nextBody,
+          metadata: meta,
+          createdByKind: "reviewer",
+          createdById: agent.id,
+        },
+      );
+    }
     if (!writerCanRevise(body)) return null;
     if (redactForReview(body) !== body) return null;
     current = {
@@ -761,6 +812,7 @@ async function runSkillWriter(
           expectedRevision: current?.revision,
           description: draft.description,
           instructions: draft.instructions,
+          metadata: currentMetadata,
           createdByKind: "reviewer",
           createdById: agent.id,
         }
@@ -916,16 +968,28 @@ export async function runMemoryReviewJob(
       .reduce((sum, m) => sum + m.text.length, 0);
 
     const learningEnabled = settings.skillLearning !== "off";
-    let reviewSkills: ReviewSkillEntry[] = [];
-    let workSteps: WorkStep[] = [];
-    let canCreate = false;
-    if (learningEnabled) {
-      [reviewSkills, workSteps] = await Promise.all([
-        loadAgentReviewSkills(db, payload.orgId, payload.agentId),
-        collectWorkSteps(db, payload.orgId, excerpt.runIds),
-      ]);
-      canCreate = reviewSkills.length < AGENT_SKILLS_CAP;
+    const writtenSkillIds = new Set<string>();
+    if (excerpt.runIds.length > 0) {
+      const skillActionRows = await db
+        .select({ targetId: agentActions.targetId })
+        .from(agentActions)
+        .where(
+          and(
+            eq(agentActions.orgId, payload.orgId),
+            inArray(agentActions.runId, excerpt.runIds),
+            inArray(agentActions.kind, ["skill.created", "skill.updated"]),
+          ),
+        );
+      for (const row of skillActionRows) {
+        if (row.targetId) writtenSkillIds.add(row.targetId);
+      }
     }
+    const [loadedSkills, workSteps] = await Promise.all([
+      loadAgentReviewSkills(db, payload.orgId, payload.agentId, writtenSkillIds),
+      learningEnabled ? collectWorkSteps(db, payload.orgId, excerpt.runIds) : Promise.resolve([] as WorkStep[]),
+    ]);
+    const reviewSkills = learningEnabled ? loadedSkills.skills : [];
+    const canCreate = learningEnabled && reviewSkills.length < AGENT_SKILLS_CAP;
 
     const profile = {
       name: agent.name,
@@ -979,6 +1043,7 @@ export async function runMemoryReviewJob(
         dmPersonId: dm.personId,
         trust: excerpt.hasUntrusted ? "low" : "high",
         sourceIds: excerpt.messages.map((m) => m.id),
+        personRuleBodies: loadedSkills.personRuleBodies,
       },
       parsed.operations,
     );
@@ -1163,7 +1228,7 @@ async function loadSkillSuggestionMessage(
   if (
     !sug ||
     typeof sug !== "object" ||
-    (sug.action !== "create" && sug.action !== "update") ||
+    (sug.action !== "create" && sug.action !== "update" && sug.action !== "note") ||
     typeof sug.name !== "string" ||
     !sug.name ||
     typeof sug.lesson !== "string" ||
@@ -1197,7 +1262,7 @@ export async function saveSkillSuggestion(
   if (sug.status === "saved" && sug.savedSkillId) {
     return {
       alreadySaved: true,
-      action: sug.action === "update" ? "updated" : "created",
+      action: sug.action === "create" ? "created" : "updated",
       skillId: sug.savedSkillId,
       slug: sug.name,
       name: sug.name,

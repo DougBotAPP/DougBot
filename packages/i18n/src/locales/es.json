@@ -16990,7 +16990,10 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "apps_list": "Ver las apps abiertas",
+      "apps_read": "Leer una app",
+      "apps_act": "Usar una app"
     }
   },
   "toolReview": {
@@ -18657,6 +18660,22 @@
     }
   },
   "devices": {
+    "permission": {
+      "title": "Esperando {{permission}} en {{computer}}",
+      "next": "Permítelo en la app DougBot de ese equipo.",
+      "askedBy": "Lo pidió {{agent}} para ejecutar {{trigger}}",
+      "asked": "Hace falta para ejecutar {{trigger}}",
+      "names": {
+        "app_management": "Gestión de apps",
+        "screen": "Grabación de pantalla",
+        "accessibility": "Accesibilidad",
+        "disk": "Acceso total al disco",
+        "network": "Red local",
+        "camera": "Cámara",
+        "microphone": "Micrófono",
+        "automation": "Automatización"
+      }
+    },
     "leadCloud": "Donde trabajan tus agentes: la computadora del espacio de trabajo y los dispositivos que conectan las personas.",
     "lead": "Donde trabajan tus agentes: las computadoras y los teléfonos que conectan las personas.",
     "connect": "Conectar un dispositivo",
@@ -24441,7 +24460,17 @@
       "deleted": "Publicación eliminada.",
       "deleteTitle": "¿Eliminar esta publicación?",
       "deleteOf": "Eliminar la publicación {{title}}",
-      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive."
+      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive.",
+      "archive": "Quitar del portal",
+      "archiveOf": "Quitar del portal: {{title}}",
+      "archiveTitle": "¿Quitar esta publicación del portal?",
+      "archiveText": "“{{title}}” sale de la página del cliente y del tablero, y el cliente ya no recibe avisos sobre ella. No se borra nada y puedes deshacerlo en “Quitadas del portal”, debajo del tablero.",
+      "archived": "Publicación quitada del portal. Puedes deshacerlo en “Quitadas del portal”.",
+      "archivedList": "Quitadas del portal ({{count}})",
+      "restore": "Deshacer",
+      "restoreOf": "Volver a poner en el portal: {{title}}",
+      "restored": "Publicación de vuelta en el portal.",
+      "archivedWhen": "quitada el"
     },
     "schedule": {
       "action": "Programar publicación",
