@@ -3496,7 +3496,7 @@ test("a failure that keeps coming back parks after its tries in a row, though wa
       {
         type: "error",
         code: "grok_failed",
-        message: "Grok Build exited with code 1: error: connection reset by peer",
+        message: "Grok Build exited with code 1: error: connection reset by peer calling claude-sonnet-5-5",
         retryable: true,
       },
     ];
@@ -3529,7 +3529,8 @@ test("a failure that keeps coming back parks after its tries in a row, though wa
   // Its note names the CLI and what it said (the apps word it, `provider_wait_said`), never "can't answer right now".
   const notes = (await timeline(f)).filter((m) => m.author.type === "agent");
   expect(notes.map((m) => [m.meta.bodyCode, m.meta.bodyParams])).toEqual([
-    ["provider_wait_said", { provider: "Grok Build", detail: "connection reset by peer" }],
+    // What its words say stays; the model they name goes.
+    ["provider_wait_said", { provider: "Grok Build", detail: "connection reset by peer calling …" }],
   ]);
 
   // It passes: the wake answers, and the count starts over.
