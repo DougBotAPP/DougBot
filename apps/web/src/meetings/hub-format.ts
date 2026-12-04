@@ -37,6 +37,14 @@ export const AUTO_JOIN_REASONS: Record<string, string> = {
   internal_only: "Só pessoas do time",
 };
 
+/** The minutes' templates (phase 2 of doug-0127). */
+export const TEMPLATE_NAMES = {
+  executive: "Executivo",
+  sales: "Vendas",
+  daily: "Daily",
+  one_on_one: "1:1",
+} as const;
+
 export const ACTIVE_STATES = new Set(["requested", "joining", "in_lobby", "gating", "live", "paused", "leaving"]);
 
 export const SESSION_STATUS_NAMES: Record<string, string> = {

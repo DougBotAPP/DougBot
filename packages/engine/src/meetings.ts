@@ -27,6 +27,13 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMeetingSegment, publishMeetingUpdated, publishMessageCreated } from "./events";
+import {
+  isMeetingSummaryTemplate,
+  type MeetingStructuredSummary,
+  type MeetingSummaryTemplateId,
+  meetingSummaryOf,
+  writeMeetingStructuredSummary,
+} from "./meetings-insights";
 import { insertMessage, messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { rightHandId } from "./right-hand";
@@ -85,6 +92,11 @@ export interface MeetingDeps {
   fixedIpAvailable?: boolean;
   maxDurationMin?: number;
   lobbyTimeoutSec?: number;
+  /**
+   * The workspace's small model for the minutes and follow-ups (docs/adr/doug-0127-meetings-hub.md, phase 2), through
+   * the Model Gateway; absent or answering null, they are written by code from the transcript.
+   */
+  completeSummary?: (orgId: string, system: string, prompt: string) => Promise<string | null>;
   now?: () => Date;
   log?: { warn(message: string, extra?: Record<string, unknown>): void };
 }
@@ -309,6 +321,9 @@ export interface MeetingSessionView {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
+  /** The minutes' template and the structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+  templateId: MeetingSummaryTemplateId;
+  summaryJson: MeetingStructuredSummary | null;
   recentSegments?: MeetingSegmentView[];
 }
 
@@ -331,7 +346,7 @@ function normalizePlatforms(raw: unknown): MeetingPlatformToggles {
   };
 }
 
-function sessionRowToView(
+export function sessionRowToView(
   row: typeof schema.meetingSessions.$inferSelect,
   recentSegments?: MeetingSegmentView[],
 ): MeetingSessionView {
@@ -357,6 +372,8 @@ function sessionRowToView(
     startedAt: row.startedAt?.toISOString() ?? null,
     endedAt: row.endedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    templateId: isMeetingSummaryTemplate(row.templateId) ? row.templateId : "executive",
+    summaryJson: meetingSummaryOf(row.summaryJson),
     ...(recentSegments ? { recentSegments } : {}),
   };
 }
@@ -1131,7 +1148,26 @@ async function finalizeMeetingSession(
     await deps.bridge.cleanup(session.workerUrl, session.id).catch(() => {});
   }
 
-  const finalView = sessionRowToView(updatedRow ?? { ...session, status: finalState, failureReason, durationSeconds });
+  // The structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2): best effort, never failing the ending.
+  let summarized: typeof updatedRow = null;
+  if (updatedRow && hasSpeech) {
+    try {
+      summarized = await writeMeetingStructuredSummary(
+        deps,
+        updatedRow,
+        isMeetingSummaryTemplate(updatedRow.templateId) ? updatedRow.templateId : "executive",
+      );
+    } catch (error) {
+      deps.log?.warn("failed to write the meeting's structured minutes", {
+        sessionId: session.id,
+        error: String(error),
+      });
+    }
+  }
+
+  const finalView = sessionRowToView(
+    summarized ?? updatedRow ?? { ...session, status: finalState, failureReason, durationSeconds },
+  );
   if (deps.pubsub) {
     if (delivered) await publishDelivery(deps.pubsub, delivered);
     await publishMeetingUpdated(deps.pubsub, {

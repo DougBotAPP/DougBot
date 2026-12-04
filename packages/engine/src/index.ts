@@ -362,6 +362,7 @@ export * from "./media-generation";
 export * from "./media-tools";
 export * from "./meetings";
 export * from "./meetings-hub";
+export * from "./meetings-insights";
 export * from "./member-status";
 export * from "./message-links";
 export * from "./message-memories";

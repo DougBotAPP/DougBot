@@ -189,6 +189,61 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect(ended.status).toBe("ended");
     expect(ended.transcriptArtifactId).toBeTruthy();
 
+    // Phase 2 of doug-0127: the minutes were written when the call ended, by code (no model in this server).
+    const sessionBase = `/api/app/organizations/${orgId}/meetings/${joinedBody.session.id}`;
+    const endedFull = (await (await member(sessionBase)).json()) as {
+      templateId: string;
+      summaryJson: { templateId: string; talkShare: { speakerName: string; sharePct: number }[] } | null;
+    };
+    expect(endedFull.templateId).toBe("executive");
+    expect(endedFull.summaryJson?.talkShare).toEqual([
+      { speakerName: "Ana", segmentCount: 1, durationMs: 12_000, sharePct: 100 },
+    ] as never);
+
+    const summaryRes = await member(`${sessionBase}/summary`, { json: { templateId: "daily" } });
+    expect(summaryRes.status).toBe(200);
+    const summarized = (await summaryRes.json()) as {
+      templateId: string;
+      summaryJson: { highlights: { label: string }[]; actionItems: { id: string; title: string }[] };
+    };
+    expect(summarized.templateId).toBe("daily");
+    expect(summarized.summaryJson.highlights.map((h) => h.label)).toEqual(["Concluído", "Em andamento", "Bloqueios"]);
+    expect((await member(`${sessionBase}/summary`, { json: { templateId: "retro" } })).status).toBe(400);
+
+    // "fechar entrega da sprint sexta-feira" is a next step: it goes to Tarefas once.
+    const item = summarized.summaryJson.actionItems[0]!;
+    expect(item).toBeDefined();
+    const sendPath = `${sessionBase}/action-items/${encodeURIComponent(item.id)}/send-to-project`;
+    const sentRes = await member(sendPath, { json: {} });
+    expect(sentRes.status).toBe(200);
+    const sentBody = (await sentRes.json()) as { issueId: string; issueNumber: number; created: boolean };
+    expect(sentBody.created).toBe(true);
+    const again = (await (await member(sendPath, { json: {} })).json()) as typeof sentBody;
+    expect(again).toMatchObject({ issueId: sentBody.issueId, issueNumber: sentBody.issueNumber, created: false });
+    const issueRes = await member(`/api/app/organizations/${orgId}/issues/${sentBody.issueId}`);
+    expect(issueRes.status).toBe(200);
+    expect(((await issueRes.json()) as { number: number; title: string }).title).toBe(item.title);
+    expect((await member(`${sessionBase}/action-items/nope/send-to-project`, { json: {} })).status).toBe(404);
+
+    const emailRes = await member(`${sessionBase}/follow-up`, { json: { channel: "email", recipientHint: "Ana" } });
+    expect(emailRes.status).toBe(200);
+    const email = (await emailRes.json()) as { channel: string; subject: string | null; body: string };
+    expect(email.channel).toBe("email");
+    expect(email.subject).toContain("Daily de Produto");
+    expect(email.body).toContain("Olá, Ana!");
+    const zap = (await (await member(`${sessionBase}/follow-up`, { json: { channel: "whatsapp" } })).json()) as {
+      subject: string | null;
+    };
+    expect(zap.subject).toBeNull();
+    expect((await member(`${sessionBase}/follow-up`, { json: { channel: "sms" } })).status).toBe(400);
+
+    // Another workspace's address and no session read nothing of it.
+    const otherSession = `/api/app/organizations/00000000-0000-4000-8000-000000000099/meetings/${joinedBody.session.id}`;
+    expect((await owner(`${otherSession}/summary`, { json: {} })).status).toBe(404);
+    expect((await owner(`${otherSession}/follow-up`, { json: { channel: "email" } })).status).toBe(404);
+    expect((await owner(`${otherSession}/action-items/${item.id}/send-to-project`, { json: {} })).status).toBe(404);
+    expect((await browser(t)(`${sessionBase}/summary`, { json: {} })).status).toBe(401);
+
     // Cross-org isolation: a different orgId cannot access this session, and unauthenticated requests get 401
     const crossRead = await owner(
       `/api/app/organizations/00000000-0000-4000-8000-000000000099/meetings/${joinedBody.session.id}`,
@@ -300,6 +355,15 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     const join = await owner(`${base}/upcoming/${made.id}/join`, { json: {} });
     expect(join.status).toBe(400);
 
+    // The briefing before a call (phase 2): the person's own event only.
+    const briefingRes = await owner(`${base}/upcoming/${made.id}/briefing`);
+    expect(briefingRes.status).toBe(200);
+    const briefing = (await briefingRes.json()) as { attendeeCount: number; relatedSessions: unknown[] };
+    expect(briefing.relatedSessions).toEqual([]);
+    expect(briefing.attendeeCount).toBeGreaterThan(0);
+    expect((await owner(`${base}/upcoming/${made.id}/briefing?refresh=true`)).status).toBe(200);
+    expect((await browser(t)(`${base}/upcoming/${made.id}/briefing`)).status).toBe(401);
+
     const library = await owner(`${base}/library?q=nada`);
     expect(library.status).toBe(200);
     expect(await library.json()).toEqual({ sessions: [], totals: { meetings: 0, minutes: 0 } });
@@ -310,6 +374,8 @@ describe("meeting bot routes (ADR doug-0126)", () => {
     expect((await owner(`${otherOrg}/upcoming/${made.id}`, { method: "DELETE" })).status).toBe(403);
     expect((await browser(t)(`${base}/upcoming`)).status).toBe(401);
     const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+    expect((await member(`${base}/upcoming/${made.id}/briefing`)).status).toBe(404);
+    expect((await owner(`${otherOrg}/upcoming/${made.id}/briefing`)).status).toBe(403);
     const memberCancel = await member(`${base}/upcoming/${made.id}`, { method: "DELETE" });
     expect(memberCancel.status).toBe(404);
     expect(((await (await member(`${base}/upcoming`)).json()) as { meetings: unknown[] }).meetings).toHaveLength(1);

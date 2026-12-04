@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { BriefingPanel } from "./BriefingPanel";
 import {
   AUTO_JOIN_MODE_NAMES,
   AUTO_JOIN_REASONS,
@@ -39,6 +40,7 @@ export function UpcomingTab() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<UpcomingMeetingItem | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<string | null>(null);
   const uid = useId();
 
   const query = useQuery({
@@ -242,6 +244,18 @@ export function UpcomingTab() {
                           Entrar agora
                         </Button>
                       )}
+                      {api.meetings?.briefing && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon="chevronDown"
+                          aria-expanded={briefing === m.id}
+                          aria-controls={`${uid}-brief-${m.id}`}
+                          onClick={() => setBriefing(briefing === m.id ? null : m.id)}
+                        >
+                          Briefing pré-call
+                        </Button>
+                      )}
                       <Menu
                         align="end"
                         label={`Ações de ${m.title}`}
@@ -272,6 +286,7 @@ export function UpcomingTab() {
                         )}
                       </Menu>
                     </div>
+                    {briefing === m.id && <BriefingPanel eventId={m.id} id={`${uid}-brief-${m.id}`} />}
                   </li>
                 );
               })}

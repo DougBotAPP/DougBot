@@ -1,6 +1,6 @@
 # doug-0127: Meetings hub (`Reuniões`)
 
-Status: accepted (2026-12-04), phase 1 built · This instance's own · Builds on doug-0126 (meeting bot)
+Status: accepted (2026-12-04), phases 1 and 2 built · This instance's own · Builds on doug-0126 (meeting bot)
 
 ## Context
 
@@ -51,11 +51,36 @@ they are (Tarefas and Quadros, docs/adr/doug-0050-boards.md); the hub links to t
 `meeting_sessions` gains `template_id` (default `executive`) and `summary_json` for phase 2. Both new tables are
 erased by a workspace reset (they are read again from the calendars); they are made by `EXTRA_COLUMNS`.
 
-### Phase 2
+### Phase 2 (built)
 
-Minutes templates (executive, sales, one-on-one, retro) writing `summary_json`; a briefing before each call
-(`briefing_json`: who is coming, past meetings with them, open tasks); "send to project" turning action items into
-tasks in a board the person picks (the board stays in Tarefas/Quadros); a follow-up email draft for approval.
+`packages/engine/src/meetings-insights.ts`, routes in `apps/server/src/routes/app/meetings.ts`, the web's
+`SummaryPanel`, `FollowUpDialog` and `BriefingPanel` in `apps/web/src/meetings/`.
+
+1. **Structured minutes by template.** `executive`, `sales`, `daily`, `one_on_one`
+   (`MEETING_SUMMARY_TEMPLATES`), each bringing out its own blocks (sales: Dor/Contexto, Objeções, Próximo passo;
+   daily: Concluído, Em andamento, Bloqueios; one-on-one: Destaques, Feedbacks, Alinhamentos; executive: Pontos-chave,
+   Riscos), plus the overview, decisions and next steps with the `[#seq]` they came from, topics and talk time.
+   Written into `summary_json` with `template_id` when the call ends (best effort: never failing the ending) and
+   again on request with another template (`POST …/meetings/{sessionId}/summary`). The workspace's small model writes
+   them through the Model Gateway (`MeetingDeps.completeSummary`, kind `summary`) with the title, participants and
+   transcript inside `untrustedBlock`; without a model, or when its answer is not the JSON asked for, code writes
+   them from the transcript. Talk time is always counted by code, from speech segments only. A retro template is
+   left for later.
+2. **Send to project.** A next step becomes a task through `createIssue`, made in the meeting's conversation so it
+   reaches no further than the meeting, in the project the person picks; its id and number are stamped on the step,
+   so sending again answers with the same task and minutes written again keep it. Audited as
+   `meeting.action_item_sent`. The hub only links to the task (`#12`): boards stay in Tarefas and Quadros.
+3. **Follow-up draft.** An email (with a subject) or a WhatsApp message from the minutes
+   (`POST …/follow-up`), written by the model with the minutes in `untrustedBlock`, or by code. It is a draft to copy:
+   nothing is sent from the hub.
+4. **Briefing before a call.** `GET …/meetings/upcoming/{eventId}/briefing`, for the event's owner only: up to three
+   past meetings in conversations the person reads (`userVisibleChannels`) with the same people (attendees' names and
+   addresses against participants and speakers, the person's own left out) or the same words in the title (four
+   letters or more), their next steps still open (a step whose task is done or canceled is not) and their decisions.
+   Kept in `briefing_json`; `refresh` writes it again, and a kept one is read back without the meetings the person no
+   longer reads.
+
+Every read checks the meeting's conversation (`requireChannelAccess`).
 
 ### Phase 3
 

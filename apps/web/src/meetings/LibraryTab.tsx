@@ -8,6 +8,7 @@ import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { dateTime, minutesLabel, msStamp, PLATFORM_NAMES, SESSION_STATUS_NAMES } from "./hub-format";
+import { SummaryPanel } from "./SummaryPanel";
 
 type PlatformFilter = "all" | "google_meet" | "microsoft_teams";
 
@@ -172,6 +173,7 @@ function SessionDetail({ item, onClose }: { item: MeetingLibraryItem; onClose: (
           <strong>Participantes vistos:</strong> {item.participants.map((p) => p.name).join(", ")}
         </p>
       )}
+      {!live && detail.data && <SummaryPanel key={detail.data.id} session={detail.data} />}
       <SearchField
         size="sm"
         value={find}

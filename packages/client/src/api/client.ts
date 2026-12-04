@@ -566,7 +566,55 @@ export interface MeetingSessionItem {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
+  /** The minutes' template and structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+  templateId?: MeetingSummaryTemplateId;
+  summaryJson?: MeetingStructuredSummary | null;
   recentSegments?: MeetingSegmentItem[];
+}
+
+/** The minutes' templates (docs/adr/doug-0127-meetings-hub.md, phase 2). */
+export type MeetingSummaryTemplateId = "executive" | "sales" | "daily" | "one_on_one";
+
+export interface MeetingSummaryActionItem {
+  id: string;
+  title: string;
+  ownerHint: string | null;
+  dueHint: string | null;
+  quoteSeq: number | null;
+  issueId: string | null;
+  issueNumber: number | null;
+}
+
+export interface MeetingStructuredSummary {
+  templateId: MeetingSummaryTemplateId;
+  generatedAt: string;
+  overview: string;
+  highlights: { label: string; value: string }[];
+  decisions: { id: string; text: string; quoteSeq: number | null }[];
+  actionItems: MeetingSummaryActionItem[];
+  topics: string[];
+  talkShare: { speakerName: string; segmentCount: number; durationMs: number; sharePct: number }[];
+}
+
+export interface MeetingFollowUpDraft {
+  channel: "email" | "whatsapp";
+  subject: string | null;
+  body: string;
+}
+
+export interface MeetingBriefing {
+  generatedAt: string;
+  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
+  openActionItems: {
+    sessionId: string;
+    sessionTitle: string;
+    itemId: string;
+    title: string;
+    ownerHint: string | null;
+    dueHint: string | null;
+  }[];
+  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
+  attendeeCount: number;
 }
 
 export interface MeetingSettingsInfo {
@@ -3035,6 +3083,20 @@ export interface ApiClient {
       orgId: string,
       options?: { q?: string; platform?: "google_meet" | "microsoft_teams"; limit?: number },
     ): Promise<MeetingLibrary>;
+    /** Minutes, send to project, follow-up and briefing (doug-0127 phase 2). Optional so older fakes type-check. */
+    summarize?(orgId: string, sessionId: string, templateId?: MeetingSummaryTemplateId): Promise<MeetingSessionItem>;
+    sendToProject?(
+      orgId: string,
+      sessionId: string,
+      itemId: string,
+      options?: { projectId?: string | null },
+    ): Promise<{ issueId: string; issueNumber: number; created: boolean; session: MeetingSessionItem }>;
+    followUp?(
+      orgId: string,
+      sessionId: string,
+      input: { channel: "email" | "whatsapp"; recipientHint?: string },
+    ): Promise<MeetingFollowUpDraft>;
+    briefing?(orgId: string, eventId: string, options?: { refresh?: boolean }): Promise<MeetingBriefing>;
   };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;

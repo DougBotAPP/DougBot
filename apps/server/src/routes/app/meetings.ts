@@ -1,7 +1,10 @@
 import {
   cancelScheduledMeeting,
+  generateMeetingFollowUp,
+  generateMeetingStructuredSummary,
   getMeetingHubRules,
   getMeetingSessionView,
+  getUpcomingMeetingBriefing,
   joinScheduledMeeting,
   leaveMeetingSession,
   listMeetingLibrary,
@@ -9,10 +12,12 @@ import {
   listUpcomingMeetings,
   MEETING_AUTO_JOIN_MODES,
   MEETING_AUTO_JOIN_OVERRIDES,
+  MEETING_SUMMARY_TEMPLATES,
   type MeetingDeps,
   type MeetingHubDeps,
   meetingSettingsView,
   scheduleMeeting,
+  sendMeetingActionItemToProject,
   setScheduledEventAutoJoin,
   startMeetingSession,
   syncUpcomingMeetings,
@@ -62,6 +67,37 @@ const SegmentSchema = z.object({
   createdAt: z.string(),
 });
 
+// The structured minutes (docs/adr/doug-0127-meetings-hub.md, phase 2).
+const TemplateEnum = z.enum(MEETING_SUMMARY_TEMPLATES);
+
+const StructuredSummarySchema = z.object({
+  templateId: TemplateEnum,
+  generatedAt: z.string(),
+  overview: z.string(),
+  highlights: z.array(z.object({ label: z.string(), value: z.string() })),
+  decisions: z.array(z.object({ id: z.string(), text: z.string(), quoteSeq: z.number().int().nullable() })),
+  actionItems: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      ownerHint: z.string().nullable(),
+      dueHint: z.string().nullable(),
+      quoteSeq: z.number().int().nullable(),
+      issueId: z.uuid().nullable(),
+      issueNumber: z.number().int().nullable(),
+    }),
+  ),
+  topics: z.array(z.string()),
+  talkShare: z.array(
+    z.object({
+      speakerName: z.string(),
+      segmentCount: z.number().int(),
+      durationMs: z.number().int(),
+      sharePct: z.number(),
+    }),
+  ),
+});
+
 const SessionSchema = z.object({
   id: z.uuid(),
   orgId: z.uuid(),
@@ -84,6 +120,8 @@ const SessionSchema = z.object({
   startedAt: z.string().nullable(),
   endedAt: z.string().nullable(),
   createdAt: z.string(),
+  templateId: z.enum(MEETING_SUMMARY_TEMPLATES),
+  summaryJson: StructuredSummarySchema.nullable(),
   recentSegments: z.array(SegmentSchema).optional(),
 });
 
@@ -434,6 +472,83 @@ const libraryRoute = createRoute({
   },
 });
 
+// ─── Minutes, send to project, follow-up and briefing (doug-0127 phase 2) ─────
+
+const ItemParams = SessionParams.extend({ itemId: z.string().min(1).max(80) });
+
+const BriefingSchema = z.object({
+  generatedAt: z.string(),
+  relatedSessions: z.array(
+    z.object({ id: z.uuid(), title: z.string(), endedAt: z.string().nullable(), overview: z.string() }),
+  ),
+  openActionItems: z.array(
+    z.object({
+      sessionId: z.uuid(),
+      sessionTitle: z.string(),
+      itemId: z.string(),
+      title: z.string(),
+      ownerHint: z.string().nullable(),
+      dueHint: z.string().nullable(),
+    }),
+  ),
+  recentDecisions: z.array(z.object({ sessionId: z.uuid(), sessionTitle: z.string(), text: z.string() })),
+  attendeeCount: z.number().int(),
+});
+
+const briefingRoute = createRoute({
+  method: "get",
+  path: "/organizations/{orgId}/meetings/upcoming/{eventId}/briefing",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: EventParams,
+    query: z.object({ refresh: z.enum(["true", "false", "1", "0"]).optional() }),
+  },
+  responses: { 200: json(BriefingSchema, "What to know before this meeting"), ...errors },
+});
+
+const summaryRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/summary",
+  tags: ["Meetings"],
+  security,
+  request: { params: SessionParams, body: body(z.object({ templateId: TemplateEnum.optional() })) },
+  responses: { 200: json(SessionSchema, "The meeting with its structured minutes written"), ...errors },
+});
+
+const sendToProjectRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/action-items/{itemId}/send-to-project",
+  tags: ["Meetings"],
+  security,
+  request: { params: ItemParams, body: body(z.object({ projectId: z.uuid().nullable().optional() })) },
+  responses: {
+    200: json(
+      z.object({ issueId: z.uuid(), issueNumber: z.number().int(), created: z.boolean(), session: SessionSchema }),
+      "The task the next step became",
+    ),
+    ...errors,
+  },
+});
+
+const followUpRoute = createRoute({
+  method: "post",
+  path: "/organizations/{orgId}/meetings/{sessionId}/follow-up",
+  tags: ["Meetings"],
+  security,
+  request: {
+    params: SessionParams,
+    body: body(z.object({ channel: z.enum(["email", "whatsapp"]), recipientHint: z.string().max(120).optional() })),
+  },
+  responses: {
+    200: json(
+      z.object({ channel: z.enum(["email", "whatsapp"]), subject: z.string().nullable(), body: z.string() }),
+      "A follow-up draft to copy",
+    ),
+    ...errors,
+  },
+});
+
 export function meetingRoutes(deps: AppDeps) {
   const router = createAppRouter(deps);
   router.use("/organizations/:orgId/meetings*", requireSession(deps.auth));
@@ -508,6 +623,16 @@ export function meetingRoutes(deps: AppDeps) {
     return c.json(await joinScheduledMeeting(hubDeps(), c.get("user").id, orgId, eventId), 200);
   });
 
+  router.openapi(briefingRoute, async (c) => {
+    const { orgId, eventId } = c.req.valid("param");
+    const { refresh } = c.req.valid("query");
+    const fresh = refresh === "true" || refresh === "1";
+    return c.json(
+      await getUpcomingMeetingBriefing(meetingDeps(), c.get("user").id, orgId, eventId, { refresh: fresh }),
+      200,
+    );
+  });
+
   router.openapi(rulesRoute, async (c) =>
     c.json(await getMeetingHubRules(hubDeps(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
@@ -564,6 +689,32 @@ export function meetingRoutes(deps: AppDeps) {
     const { orgId, sessionId } = c.req.valid("param");
     const { limit } = c.req.valid("query");
     return c.json(await getMeetingSessionView(meetingDeps(), c.get("user").id, orgId, sessionId, limit ?? 30), 200);
+  });
+
+  router.openapi(summaryRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    const { templateId } = c.req.valid("json");
+    return c.json(
+      await generateMeetingStructuredSummary(meetingDeps(), c.get("user").id, orgId, sessionId, { templateId }),
+      200,
+    );
+  });
+
+  router.openapi(sendToProjectRoute, async (c) => {
+    const { orgId, sessionId, itemId } = c.req.valid("param");
+    const { projectId } = c.req.valid("json");
+    return c.json(
+      await sendMeetingActionItemToProject(meetingDeps(), c.get("user").id, orgId, sessionId, itemId, { projectId }),
+      200,
+    );
+  });
+
+  router.openapi(followUpRoute, async (c) => {
+    const { orgId, sessionId } = c.req.valid("param");
+    return c.json(
+      await generateMeetingFollowUp(meetingDeps(), c.get("user").id, orgId, sessionId, c.req.valid("json")),
+      200,
+    );
   });
 
   router.openapi(leaveRoute, async (c) => {

@@ -733,6 +733,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const suffix = qs.toString() ? `?${qs}` : "";
         return request(`${org(orgId)}/meetings/library${suffix}`);
       },
+      summarize: (orgId, sessionId, templateId) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/summary`, { json: templateId ? { templateId } : {} }),
+      sendToProject: (orgId, sessionId, itemId, options) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/action-items/${enc(itemId)}/send-to-project`, {
+          json: options?.projectId !== undefined ? { projectId: options.projectId } : {},
+        }),
+      followUp: (orgId, sessionId, input) =>
+        request(`${org(orgId)}/meetings/${enc(sessionId)}/follow-up`, { json: input }),
+      briefing: (orgId, eventId, options) =>
+        request(`${org(orgId)}/meetings/upcoming/${enc(eventId)}/briefing${options?.refresh ? "?refresh=true" : ""}`),
     },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),

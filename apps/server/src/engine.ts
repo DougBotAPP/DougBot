@@ -459,6 +459,23 @@ export function buildEngine(o: EngineOptions) {
     fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
     maxDurationMin: config.MEETING_MAX_DURATION_MIN,
     lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    // The minutes and follow-ups of the Meetings hub (docs/adr/doug-0127-meetings-hub.md, phase 2): the workspace's
+    // small model through the Model Gateway, billed and recorded as a summary; none, and code writes them.
+    completeSummary: async (orgId, system, prompt) => {
+      const model = await smallModelFor({ db, gateway }, orgId, smallModels);
+      if (!model) return null;
+      const result = await gateway.complete({
+        orgId,
+        kind: "summary",
+        model,
+        system,
+        messages: [{ role: "user", content: prompt }],
+        maxTokens: 4096,
+        effort: "none",
+        signal: AbortSignal.timeout(60_000),
+      });
+      return result.text;
+    },
     log: o.log,
   };
   // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): each person's agenda from DougBot's calendar and their
