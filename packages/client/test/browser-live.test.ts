@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { TFunction } from "i18next";
 import {
   BROWSER_DRAG_FLUSH_MS,
   BROWSER_FPS,
@@ -19,8 +18,6 @@ import {
   fitFrame,
   frameMetadata,
   framePoint,
-  handoffFuse,
-  handoffTimeLeft,
   handoffWantsWords,
   inputProblem,
   jpegSize,
@@ -513,15 +510,6 @@ describe("agent browser requests (ADR 0040)", () => {
     expect(browserHandoffOf({ browserHandoff: base })?.id).toBe("h1");
     expect(browserHandoffOf({ browserHandoff: { id: 1 } })).toBeNull();
     expect(browserHandoffOf(null)).toBeNull();
-  });
-
-  test("time left and the fuse", () => {
-    const now = new Date("2026-10-19T10:05:00.000Z").getTime();
-    const t = ((key: string, o?: { count?: number }) => `${o?.count} ${key}`) as unknown as TFunction;
-    expect(handoffTimeLeft(t, base, now)).toBe("5 format.inMinutes");
-    expect(handoffFuse(base, now)).toBeCloseTo(0.5);
-    expect(handoffTimeLeft(t, { expiresAt: null }, now)).toBeNull();
-    expect(handoffTimeLeft(t, base, now + 6 * 60_000)).toBeNull();
   });
 
   test("the watching log keeps the browser calls only", () => {

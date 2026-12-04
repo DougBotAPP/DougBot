@@ -7,7 +7,13 @@ import {
   type MarketplaceDeps,
   previewBotPublish,
   publishBotToMarketplace,
+  publishMarketplaceListingVersion,
   publishSkillToMarketplace,
+  setMarketplaceAgentAutoUpdate,
+  setMarketplaceSkillAutoUpdate,
+  syncMarketplaceAgent,
+  syncMarketplaceSkill,
+  syncOrgMarketplaceInstalls,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
@@ -21,6 +27,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { MarketplaceOrigin } from "./schemas";
 
 /**
  * Marketplace of Bots and Skills HTTP routes (docs/adr/doug-0114-marketplace-bots-skills.md).
@@ -84,8 +91,13 @@ const MarketplaceBotView = z
     authorName: z.string(),
     source: z.enum(["builtin", "listing"]),
     visibility: z.enum(["curated", "org", "public"]),
+    version: z.number().int(),
     installed: z.boolean(),
     installedAgentId: z.uuid().nullable(),
+    installedVersion: z.number().int().nullable(),
+    updateAvailable: z.boolean(),
+    canPublishVersion: z.boolean(),
+    sourceAgentId: z.uuid().nullable().optional(),
     installCount: z.number(),
     canDelete: z.boolean(),
     createdAt: z.string().nullable(),
@@ -105,8 +117,13 @@ const MarketplaceSkillView = z
     authorName: z.string(),
     source: z.enum(["builtin", "listing"]),
     visibility: z.enum(["curated", "org", "public"]),
+    version: z.number().int(),
     installed: z.boolean(),
     installedSkillId: z.uuid().nullable(),
+    installedVersion: z.number().int().nullable(),
+    updateAvailable: z.boolean(),
+    canPublishVersion: z.boolean(),
+    sourceSkillId: z.uuid().nullable().optional(),
     assignedAgentIds: z.array(z.uuid()),
     installCount: z.number(),
     usedByBots: z.array(MarketplaceBotReference),
@@ -209,10 +226,47 @@ const MarketplaceListingSummary = z
     tags: z.array(z.string()),
     visibility: z.enum(["org", "public"]),
     authorName: z.string(),
+    version: z.number().int(),
     installCount: z.number(),
     createdAt: z.string(),
   })
   .openapi("MarketplaceListingSummary");
+
+const MarketplaceBotPartEnum = z.enum(["name", "description", "instructions", "skills", "knowledge"]);
+const MarketplaceSkillPartEnum = z.enum(["name", "description", "instructions"]);
+
+const MarketplaceAgentSyncResult = z
+  .object({
+    agentId: z.uuid(),
+    updated: z.boolean(),
+    fromVersion: z.number().int(),
+    toVersion: z.number().int(),
+    updatedParts: z.array(MarketplaceBotPartEnum),
+    keptCustomParts: z.array(MarketplaceBotPartEnum),
+    addedSkills: z.array(z.string()),
+    preservedDisabledSkills: z.array(z.string()),
+    origin: MarketplaceOrigin,
+  })
+  .openapi("MarketplaceAgentSyncResult");
+
+const MarketplaceSkillSyncResult = z
+  .object({
+    skillId: z.uuid(),
+    updated: z.boolean(),
+    fromVersion: z.number().int(),
+    toVersion: z.number().int(),
+    updatedParts: z.array(MarketplaceSkillPartEnum),
+    keptCustomParts: z.array(MarketplaceSkillPartEnum),
+    origin: MarketplaceOrigin,
+  })
+  .openapi("MarketplaceSkillSyncResult");
+
+const MarketplaceOrgSyncResult = z
+  .object({
+    agents: z.array(MarketplaceAgentSyncResult),
+    skills: z.array(MarketplaceSkillSyncResult),
+  })
+  .openapi("MarketplaceOrgSyncResult");
 
 const MarketplaceBotPublishPreview = z
   .object({
@@ -239,6 +293,14 @@ const ListingParams = OrgParams.extend({
 
 const AgentParams = OrgParams.extend({
   agentId: z.uuid(),
+});
+
+const SkillParams = OrgParams.extend({
+  skillId: z.uuid(),
+});
+
+const AutoUpdateBody = z.object({
+  autoUpdate: z.boolean(),
 });
 
 const toImportedSkill = (s: {
@@ -319,6 +381,7 @@ export function marketplaceRoutes(deps: AppDeps) {
             handle: z.string().trim().min(1).max(40).optional(),
             includeSkills: z.boolean().optional(),
             includeKnowledge: z.boolean().optional(),
+            autoUpdate: z.boolean().optional(),
             locale: z.string().max(20).optional(),
           }),
         ),
@@ -374,6 +437,7 @@ export function marketplaceRoutes(deps: AppDeps) {
             personal: z.boolean().optional(),
             defaultForNewAgents: z.boolean().optional(),
             overwrite: z.boolean().optional(),
+            autoUpdate: z.boolean().optional(),
             locale: z.string().max(20).optional(),
           }),
         ),
@@ -490,6 +554,131 @@ export function marketplaceRoutes(deps: AppDeps) {
       const { orgId, listingId } = c.req.valid("param");
       await deleteMarketplaceListing(db, c.get("user").id, orgId, listingId);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/listings/{listingId}/versions",
+      tags,
+      security,
+      summary: "Publish a new version of an existing marketplace listing and enqueue safe auto-sync",
+      request: {
+        params: ListingParams,
+        body: body(
+          z.object({
+            agentId: z.uuid().optional(),
+            skillId: z.uuid().optional(),
+            name: z.string().trim().min(1).max(120).optional(),
+            summary: z.string().trim().max(300).optional(),
+            description: z.string().trim().max(4000).optional(),
+            category: MarketplaceCategory.optional(),
+            tags: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+            visibility: z.enum(["org", "public"]).optional(),
+            authorName: z.string().trim().max(80).optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(MarketplaceListingSummary, "Published new version"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, listingId } = c.req.valid("param");
+      const listing = await publishMarketplaceListingVersion(
+        db,
+        c.get("user").id,
+        orgId,
+        listingId,
+        c.req.valid("json"),
+      );
+      return c.json(listing, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/agents/{agentId}/sync",
+      tags,
+      security,
+      summary: "Safely sync an installed agent with the latest Marketplace release using 3-way part hashes",
+      request: { params: AgentParams },
+      responses: { 200: json(MarketplaceAgentSyncResult), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const result = await syncMarketplaceAgent(marketplaceDeps(), c.get("user").id, orgId, agentId);
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/skills/{skillId}/sync",
+      tags,
+      security,
+      summary: "Safely sync an installed skill with the latest Marketplace release using 3-way part hashes",
+      request: { params: SkillParams },
+      responses: { 200: json(MarketplaceSkillSyncResult), ...errors },
+    }),
+    async (c) => {
+      const { orgId, skillId } = c.req.valid("param");
+      const result = await syncMarketplaceSkill(marketplaceDeps(), c.get("user").id, orgId, skillId);
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/marketplace/sync",
+      tags,
+      security,
+      summary: "Safely sync all editable Marketplace agents and skills in the organization that have updates",
+      request: { params: OrgParams },
+      responses: { 200: json(MarketplaceOrgSyncResult), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const result = await syncOrgMarketplaceInstalls(marketplaceDeps(), c.get("user").id, orgId);
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/marketplace/agents/{agentId}/auto-update",
+      tags,
+      security,
+      summary: "Enable or disable automatic 3-way Marketplace updates on an installed agent",
+      request: { params: AgentParams, body: body(AutoUpdateBody) },
+      responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const { autoUpdate } = c.req.valid("json");
+      const marketplace = await setMarketplaceAgentAutoUpdate(db, c.get("user").id, orgId, agentId, autoUpdate);
+      return c.json({ marketplace }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/marketplace/skills/{skillId}/auto-update",
+      tags,
+      security,
+      summary: "Enable or disable automatic 3-way Marketplace updates on an installed skill",
+      request: { params: SkillParams, body: body(AutoUpdateBody) },
+      responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, skillId } = c.req.valid("param");
+      const { autoUpdate } = c.req.valid("json");
+      const marketplace = await setMarketplaceSkillAutoUpdate(db, c.get("user").id, orgId, skillId, autoUpdate);
+      return c.json({ marketplace }, 200);
     },
   );
 

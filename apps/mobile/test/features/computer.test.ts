@@ -274,7 +274,7 @@ describe("the profile's Computador entry on the phone", () => {
     expect(entryLine(t, entryState(waiting(), NOW), words)).toBe("Sendo preparado · faltam uns 6 min");
     expect(entryLine(t, entryState(waiting({ held: true }), NOW), words)).toBe("Em pausa por enquanto");
     expect(entryLine(t, entryState(facts({ handoff: request() }), NOW), words)).toBe(
-      "Precisa de você · Entrar no gov.br · 4 min",
+      "Precisa de você · Entrar no gov.br",
     );
     // The phone hears no run here: at work, it says only that.
     expect(entryLine(t, entryState(facts({ working: true }), NOW), words)).toBe("Trabalhando");

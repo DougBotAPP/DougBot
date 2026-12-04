@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { BrowserHandoff, BrowserUnavailableReason, DesktopStatus, Edition, Machine } from "../api/types";
-import { handoffTimeLeft, isWaitingHandoff } from "../browser";
+import { isWaitingHandoff } from "../browser";
 import { drivesOnDesktop } from "../desktop";
 import {
   type EtaView,
@@ -182,12 +182,6 @@ export interface EntryWords {
   now?: Date;
 }
 
-/** "Sign in to gov.br · 4 min": the request and the time it has left. */
-export function askLine(t: TFunction, h: BrowserHandoff, nowMs = Date.now()) {
-  const left = handoffTimeLeft(t, h, nowMs);
-  return left === null ? h.instructions : `${h.instructions} · ${left}`;
-}
-
 /** The entry's status line in the person's words (`agentComputer.status.*`). */
 export function entryLine(t: TFunction, s: EntryState, w: EntryWords): string {
   const now = w.now ?? new Date();
@@ -214,11 +208,12 @@ export function entryLine(t: TFunction, s: EntryState, w: EntryWords): string {
         ? t("agentComputer.status.paused", { computer: w.computer, time: clockAt(w.locale, s.until, now) })
         : t("agentComputer.status.pausedPlain", { computer: w.computer });
     case "needsYou":
-      return t("agentComputer.status.needsYou", { ask: askLine(t, s.handoff, now.getTime()) });
+      // The request alone: nothing counts down on it (ADR 0273).
+      return t("agentComputer.status.needsYou", { ask: s.handoff.instructions });
     case "needsOther":
       return t("agentComputer.status.needsOther", {
         person: w.person(s.userId),
-        ask: askLine(t, s.handoff, now.getTime()),
+        ask: s.handoff.instructions,
       });
     case "you":
       return t("agentComputer.status.you");

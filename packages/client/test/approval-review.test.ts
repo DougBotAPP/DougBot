@@ -1,6 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import { resources } from "@dougbot/i18n";
+import i18next, { type TFunction } from "i18next";
 import type { ApprovalEmail, RunStep } from "../src/index";
-import { approvalEffects, approvalTarget, approvalText, stepsAround } from "../src/lib/approval-review";
+import { approvalEndedAt } from "../src/lib/approval-kind";
+import {
+  approvalChange,
+  approvalDetail,
+  approvalEffects,
+  approvalPlace,
+  approvalTarget,
+  approvalText,
+  approvalWarning,
+  stepsAround,
+  whereOnCard,
+} from "../src/lib/approval-review";
+import { approvalDoing, approvalTitle } from "../src/lib/approval-words";
+import { siteName } from "../src/lib/sites";
 
 const email: ApprovalEmail = {
   verb: "send",
@@ -149,5 +164,173 @@ describe("a run's steps around a request", () => {
   test("a run that asked again later splits at this request's own time", () => {
     const around = stepsAround(steps, { createdAt: at(-60), decidedAt: null, status: "pending" });
     expect(seqs(around.before)).toEqual([1, 2]);
+  });
+});
+
+describe("ADR 0273 request review helpers", () => {
+  const tOf = (lng: string): TFunction => {
+    const instance = i18next.createInstance();
+    void instance.init({ lng, fallbackLng: "en", resources, initAsync: false, interpolation: { escapeValue: false } });
+    return instance.t;
+  };
+  const pt = tOf("pt-BR");
+  const en = tOf("en");
+
+  test("approvalPlace and whereOnCard show only what the title doesn't already say", () => {
+    expect(approvalPlace({ params: { owner: "acme", repo: "loja", pullNumber: 12 } })).toBe("acme/loja");
+    expect(approvalPlace({ params: { channel: "sales" } })).toBe("#sales");
+    expect(
+      whereOnCard("acme/loja", "Atualizar a descrição do PR #12", { kind: "connector", name: "GitHub", logo: true }),
+    ).toEqual({
+      card: "acme/loja",
+      marked: true,
+    });
+    expect(
+      whereOnCard("acme/loja", "Merge PR #12 in acme/loja", { kind: "connector", name: "GitHub", logo: true }),
+    ).toEqual({
+      card: "GitHub",
+      marked: true,
+    });
+    expect(whereOnCard("#sales", "Enviar mensagem", { kind: "connector", name: "Painel", logo: false })).toEqual({
+      card: "#sales · Painel",
+      marked: false,
+    });
+    expect(whereOnCard("docs/a.md", "Enviar e-mail", { kind: "mail", name: "Gmail", logo: true })).toEqual({
+      card: null,
+      marked: false,
+    });
+  });
+
+  test("approvalDetail drops raw params and repeats of title/service", () => {
+    expect(
+      approvalDetail(
+        {
+          tool: "github_update_pull_request",
+          params: { owner: "acme", repo: "loja", pullNumber: 5 },
+          connector: "github",
+          detail: "owner=acme",
+          email: null,
+        },
+        { title: "Atualizar a descrição do PR #5", service: "GitHub" },
+      ),
+    ).toBe("acme/loja");
+    expect(
+      approvalDetail(
+        {
+          tool: "github_merge_pull_request",
+          params: { owner: "acme", repo: "loja", pullNumber: 5 },
+          connector: "github",
+          detail: "acme/loja",
+          email: null,
+        },
+        { title: "Merge PR #5 in acme/loja", service: "GitHub" },
+      ),
+    ).toBe("GitHub");
+    expect(approvalDetail({ tool: "send_email", params: {}, connector: null, detail: "", email })).toBe(
+      "ana@acme.com · Re: Question",
+    );
+  });
+
+  test("approvalChange identifies description, comment, message, and text; skips emails", () => {
+    expect(
+      approvalChange({ tool: "github_update_pull_request", params: { pullNumber: 12, body: "New body" }, email: null }),
+    ).toEqual({ kind: "description", key: "body", text: "New body" });
+    expect(approvalChange({ tool: "github_add_issue_comment", params: { body: "LGTM" }, email: null })).toEqual({
+      kind: "comment",
+      key: "body",
+      text: "LGTM",
+    });
+    expect(approvalChange({ tool: "slack_send_message", params: { text: "Hello team" }, email: null })).toEqual({
+      kind: "message",
+      key: "text",
+      text: "Hello team",
+    });
+    expect(approvalChange({ tool: "send_email", params: { body: "Thanks!" }, email })).toBeNull();
+  });
+
+  test("approvalWarning assigns danger strictly to production", () => {
+    expect(approvalWarning({ tool: "vercel_deploy", scope: "vercel:deploy", params: {} })).toEqual({
+      warning: "production",
+      tone: "danger",
+    });
+    expect(
+      approvalWarning({ tool: "update_config", scope: "custom:ops:write", params: { env: "production" } }),
+    ).toEqual({
+      warning: "production",
+      tone: "danger",
+    });
+    expect(approvalWarning({ tool: "send_email", scope: "mail:send", params: {} })).toEqual({
+      warning: "leaves",
+      tone: "warn",
+    });
+    expect(approvalWarning({ tool: "github_delete_branch", scope: "github:refs.delete", params: {} })).toEqual({
+      warning: "noUndo",
+      tone: "warn",
+    });
+    expect(approvalWarning({ tool: "github_merge_pull_request", scope: "github:pr.merge", params: {} })).toEqual({
+      warning: "revert",
+      tone: "quiet",
+    });
+    expect(approvalWarning({ tool: "draft_email", scope: "mail:draft", params: {} })).toEqual({
+      warning: "unsent",
+      tone: "quiet",
+    });
+    expect(approvalWarning({ tool: "goal_upsert", scope: "panel:write", params: {} })).toBeNull();
+  });
+
+  test("approvalEndedAt prefers decidedAt, or runAt/expiresAt when expired", () => {
+    expect(
+      approvalEndedAt({
+        status: "pending",
+        decidedAt: null,
+        expiresAt: "2026-10-01T10:15:00Z",
+        runAt: null,
+        executedAt: null,
+      }),
+    ).toBeNull();
+    expect(
+      approvalEndedAt({
+        status: "approved",
+        decidedAt: "2026-10-01T10:05:00Z",
+        expiresAt: "2026-10-01T10:15:00Z",
+        runAt: null,
+        executedAt: null,
+      }),
+    ).toBe("2026-10-01T10:05:00Z");
+    expect(
+      approvalEndedAt({
+        status: "expired",
+        decidedAt: null,
+        expiresAt: "2026-10-01T10:15:00Z",
+        runAt: null,
+        executedAt: null,
+      }),
+    ).toBe("2026-10-01T10:15:00Z");
+    expect(
+      approvalEndedAt({
+        status: "expired",
+        decidedAt: "2026-10-01T10:02:00Z",
+        expiresAt: "2026-10-01T10:30:00Z",
+        runAt: "2026-10-01T10:10:00Z",
+        executedAt: null,
+      }),
+    ).toBe("2026-10-01T10:10:00Z");
+  });
+
+  test("GitHub action+object titles, approvalDoing lowercase, and siteName prefix stripping", () => {
+    const updateBody = {
+      tool: "github_update_pull_request",
+      title: "GitHub: update PR",
+      params: { owner: "acme", repo: "app", pullNumber: 128, body: "Nova descrição" },
+      connector: "github",
+      scope: "github:write",
+      email: null,
+    };
+    expect(approvalTitle(pt, updateBody)).toBe("Atualizar a descrição do PR #128");
+    expect(approvalTitle(en, updateBody)).toBe("Update the description of PR #128");
+    expect(approvalDoing(pt, updateBody, "pt-BR")).toBe("atualizar a descrição do PR #128");
+
+    expect(siteName("www.loja.exemplo")).toBe("loja.exemplo");
+    expect(siteName("m.github.com")).toBe("github.com");
   });
 });
