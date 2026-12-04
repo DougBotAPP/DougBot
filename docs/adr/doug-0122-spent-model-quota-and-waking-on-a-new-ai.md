@@ -185,3 +185,15 @@ message stood in its place. The provider's words are repeated only where it gave
 about (`provider error`, a bare status, a reply we couldn't read) is said as only that it answered with an error
 (`provider_wait_failed`, `run.provider_failed`), in the reader's language. The run's record and its steps keep the
 message as it came.
+
+## Addendum 2026-12-04: with every model marked out of quota, each is asked once
+
+With every model of the key marked out of quota, a new message asked one and went back to waiting "until Saturday",
+though another had come back a minute later. The memory of a spent quota is a guess about the next hour, and a refused
+call costs nothing but the call.
+
+- An "Automático" run (or a fixed model the key lacks) with nothing free and nothing only passing out left now asks the
+  models marked out of a quota that renews, the soonest renewal first (`modelsRenewing`), each once per attempt, until
+  one answers. Never one the key doesn't offer.
+- This replaces, in the addendum on a run waiting for a renewal, "it costs one refused call per message": while every
+  quota is really spent, a message costs one per model that may renew.

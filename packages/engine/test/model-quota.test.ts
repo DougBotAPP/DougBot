@@ -293,6 +293,29 @@ test("with every model of the key out of quota it waits for the renewal, and a n
   expect(w.asked()).toHaveLength(calls + 1);
 });
 
+test("with every model marked out of quota, a new message asks each until one that is back answers", async () => {
+  let back = false;
+  const until = Date.now() + 16 * 3600_000;
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    if (model === "gemini-4-neon") return noneOnTier();
+    return back && model === "gemini-3.5-flash-lite" ? null : spent(until);
+  });
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["waiting_input"]);
+  // Flash-Lite is back well before the renewal it said: one message reaches it, past the others still spent.
+  back = true;
+  const before = w.asked().length;
+  await w.say("oi?");
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  const asked = w.asked().slice(before);
+  expect(asked.at(-1)).toBe("gemini-3.5-flash-lite");
+  // Each once, and never one the key doesn't offer.
+  expect(new Set(asked).size).toBe(asked.length);
+  expect(asked).not.toContain("gemini-4-argon");
+  expect(asked).not.toContain("gemini-4-neon");
+});
+
 test('a stand-in of "Automático" that says nothing in time is cut off, and the next one answers', async () => {
   const signals = new Map<string, AbortSignal | undefined>();
   const w = await freeGemini((model, request) => {
@@ -457,10 +480,11 @@ test("a new message to a run of a fixed model the key doesn't offer asks one who
   });
   await w.say("oi");
   await parkedUntil(w);
-  // Still spent: the message tries and the run keeps waiting.
+  // Still spent: the message tries every one that may answer, the soonest renewal first, and the run keeps waiting.
+  const before = w.asked().length;
   await w.say("oi?");
   expect(await parkedUntil(w)).toBe(quota["gemini-3.8-flash"]);
-  expect(w.asked().at(-1)).toBe("gemini-3.8-flash");
+  expect(w.asked().slice(before)).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]);
   back = true;
   await w.say("e agora?");
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);

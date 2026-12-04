@@ -80,6 +80,15 @@ function awaitingQuota(keys: string[], now = Date.now()) {
 }
 
 /**
+ * Of `models`, those out of a quota that comes back (never one the key lacks), the soonest renewal first: what a run
+ * asks once each when nothing else is left, since a quota may be back well before the memory ends
+ * (docs/adr/doug-0122, addendum 2026-12-04).
+ */
+export function modelsRenewing(models: string[], keyOf: (model: string) => string): string[] {
+  return awaitingQuota(models.map(keyOf)).flatMap(({ key }) => models.find((m) => keyOf(m) === key) ?? []);
+}
+
+/**
  * The spent quota a run with nothing left to ask waits for: its last refusal's, unless another of its models (`keys`)
  * renews sooner, or the last was a model the key doesn't offer (`lacked`), which renews nothing and never decides this
  * (docs/adr/doug-0122, addendum 2026-12-04). Returns `error` itself when it is the one to wait for, else one standing

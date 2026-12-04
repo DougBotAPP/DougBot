@@ -342,6 +342,7 @@ import {
   forgetSpentModel,
   modelLacked,
   modelSpent,
+  modelsRenewing,
   modelsStillInQuota,
   noteOverloadedModel,
   noteSpentModel,
@@ -4636,11 +4637,13 @@ async function executeRunInner(
       candidates.push({ model: housed.model, credentialId: housed.credentialId ?? null, house: true });
     }
     // None of those left: a sibling only passing out (overloaded, a rate limit's cooldown) is asked again, the one
-    // that failed longest ago first, before the run waits for anything (docs/adr/doug-0122, addendum 2026-12-04).
+    // that failed longest ago first, and then one marked out of quota, the soonest renewal first, before the run waits
+    // for anything: a new message tries every one that may answer (docs/adr/doug-0122, addendum 2026-12-04).
     if (t.modelSwap && !t.house) {
       const keyOf = (model: string) => apiFailureKey(run.orgId, thinker.credentialId, model);
       const cooling = (key: string) => providerFailureHeld(key, now)?.until ?? 0;
-      for (const model of modelsStillInQuota(siblingModels(thinker.model), keyOf, cooling))
+      const siblings = siblingModels(thinker.model);
+      for (const model of [...modelsStillInQuota(siblings, keyOf, cooling), ...modelsRenewing(siblings, keyOf)])
         candidates.push({ model, credentialId: thinker.credentialId ?? null, again: true });
     }
 
