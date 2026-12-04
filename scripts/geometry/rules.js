@@ -1075,6 +1075,29 @@
       }
     },
     /**
+     * A column that scrolls never squeezes a block to fit itself: a child that would grow taller if it couldn't shrink,
+     * with its content already past its box, is pressed to a sliver of what it holds (the Doug's lens over a long team).
+     * A block that scrolls inside is meant to take what is left.
+     */
+    crushed(out) {
+      const scrolls = (el) => /^(auto|scroll)$/.test(style(el).overflowY);
+      for (const column of document.body.querySelectorAll("*")) {
+        const s = style(column);
+        if (!scrolls(column) || !s.display.includes("flex") || s.flexDirection !== "column" || !seen(column)) continue;
+        for (const el of flow(column)) {
+          if (scrolls(el) || style(el).flexShrink === "0") continue;
+          const px = el.scrollHeight - el.clientHeight;
+          if (!(px > 1) || [...el.querySelectorAll("*")].some(scrolls)) continue;
+          const was = el.style.flexShrink;
+          const tall = el.getBoundingClientRect().height;
+          el.style.flexShrink = "0";
+          const squeezed = el.getBoundingClientRect().height - tall > 1;
+          el.style.flexShrink = was;
+          if (squeezed) out.push({ rule: "crushed", node: el, el: sig(el), box: sig(column), px, text: words(el) });
+        }
+      }
+    },
+    /**
      * A square (a face, a tile, a picture or a box with a surface, 24 to 64px) leading a row, with words on three or more
      * lines beside it and nothing under it: it owns a column while the words are squeezed. Face, name and role go on one
      * line, the rest under them at the row's full width (MediaRow). A channel's or a thread's messages keep their face
