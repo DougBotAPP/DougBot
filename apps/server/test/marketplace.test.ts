@@ -236,4 +236,208 @@ describe("marketplace routes", () => {
     expect((await member(`${base}/publish-preview/bot/${privId}`)).status).toBe(403);
     expect((await member(`${base}/publish/bot`, { json: { agentId: privId, visibility: "public" } })).status).toBe(403);
   });
+
+  test("versioned listings, 3-way provenance/sync routes, auto-update toggle, and zero hash leaks on wire", async () => {
+    t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+    const publisher = browser(t);
+    await signUp(publisher, "pub@example.com");
+    const orgA = await createOrg(publisher, "Publisher Co");
+
+    const consumer = browser(t);
+    await signUp(consumer, "con@example.com");
+    const orgB = await createOrg(consumer, "Consumer Co");
+
+    // Publisher creates a bot + team skill in orgA and publishes v1 publicly.
+    const createBotRes = await publisher(`/api/app/organizations/${orgA}/agents`, {
+      json: { name: "Ops Mentor", handle: "ops-mentor", role: "Ops Role v1", instructions: "Ops Instr v1" },
+    });
+    expect(createBotRes.status).toBe(201);
+    const sourceAgentId = ((await createBotRes.json()) as { id: string }).id;
+
+    const pubRes = await publisher(`/api/app/organizations/${orgA}/marketplace/publish/bot`, {
+      json: {
+        agentId: sourceAgentId,
+        name: "Ops Mentor",
+        summary: "Ops assistant",
+        category: "operations",
+        visibility: "public",
+      },
+    });
+    expect(pubRes.status).toBe(201);
+    const listingV1 = (await pubRes.json()) as { id: string; itemId: string; version: number };
+    expect(listingV1.version).toBe(1);
+
+    // Consumer imports into orgB and checks GET /agents & GET /agents/:id.
+    const importRes = await consumer(`/api/app/organizations/${orgB}/marketplace/bots/${listingV1.itemId}/import`, {
+      json: { autoUpdate: true },
+    });
+    expect(importRes.status).toBe(201);
+    const installedAgentId = ((await importRes.json()) as { agent: { id: string } }).agent.id;
+
+    const listAgentsRes = await consumer(`/api/app/organizations/${orgB}/agents`);
+    expect(listAgentsRes.status).toBe(200);
+    const listAgentsText = await listAgentsRes.text();
+    expect(listAgentsText).not.toContain("releaseHash");
+    expect(listAgentsText).not.toContain("partHashes");
+    expect(listAgentsText).not.toContain("marketplaceSource");
+    const listedAgents = JSON.parse(listAgentsText) as {
+      agents: { id: string; marketplace: { status: string; installedVersion: number; autoUpdate: boolean } | null }[];
+    };
+    const importedView = listedAgents.agents.find((a) => a.id === installedAgentId);
+    expect(importedView?.marketplace?.status).toBe("up_to_date");
+    expect(importedView?.marketplace?.installedVersion).toBe(1);
+    expect(importedView?.marketplace?.autoUpdate).toBe(true);
+
+    // Consumer customizes name and instructions locally, keeping role unedited.
+    const patchRes = await consumer(`/api/app/organizations/${orgB}/agents/${installedAgentId}`, {
+      method: "PATCH",
+      json: { name: "Custom Ops", instructions: "Custom Local Instructions" },
+    });
+    expect(patchRes.status).toBe(200);
+    const patchedAgent = (await patchRes.json()) as { marketplace: { customizedParts: string[] } | null };
+    expect(patchedAgent.marketplace?.customizedParts).toEqual(expect.arrayContaining(["name", "instructions"]));
+
+    // Privacy check: a member without seesDetails sees `marketplace: null`.
+    const memberB = await joinByInvitation(t, consumer, orgB, "viewer@example.com");
+    await consumer(`/api/app/organizations/${orgB}/agents/${installedAgentId}`, {
+      method: "PATCH",
+      json: { audience: { mode: "owner", userIds: [] } },
+    });
+    const privListRes = await memberB(`/api/app/organizations/${orgB}/agents`);
+    expect(privListRes.status).toBe(200);
+    const privList = (await privListRes.json()) as { agents: { id: string; marketplace: unknown }[] };
+    const privRow = privList.agents.find((a) => a.id === installedAgentId);
+    expect(privRow ? privRow.marketplace : null).toBeNull();
+    // Unauthorized member cannot sync or toggle auto-update.
+    expect(
+      (await memberB(`/api/app/organizations/${orgB}/marketplace/agents/${installedAgentId}/sync`, { json: {} }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await memberB(`/api/app/organizations/${orgB}/marketplace/agents/${installedAgentId}/auto-update`, {
+          method: "PUT",
+          json: { autoUpdate: false },
+        })
+      ).status,
+    ).toBe(403);
+
+    // Toggle auto-update off as owner in orgB.
+    const autoOffRes = await consumer(
+      `/api/app/organizations/${orgB}/marketplace/agents/${installedAgentId}/auto-update`,
+      {
+        method: "PUT",
+        json: { autoUpdate: false },
+      },
+    );
+    expect(autoOffRes.status).toBe(200);
+    const autoOffJson = (await autoOffRes.json()) as { marketplace: { autoUpdate: boolean } | null };
+    expect(autoOffJson.marketplace?.autoUpdate).toBe(false);
+
+    // Publisher updates source bot and publishes v2 listing version.
+    await publisher(`/api/app/organizations/${orgA}/agents/${sourceAgentId}`, {
+      method: "PATCH",
+      json: { name: "Ops Mentor v2", role: "Ops Role v2", instructions: "Ops Instr v2" },
+    });
+    const pubV2Res = await publisher(`/api/app/organizations/${orgA}/marketplace/listings/${listingV1.id}/versions`, {
+      json: { name: "Ops Mentor v2" },
+    });
+    expect(pubV2Res.status).toBe(200);
+    expect(((await pubV2Res.json()) as { version: number }).version).toBe(2);
+
+    // Consumer sees updateAvailable in catalog and agent detail.
+    const catBRes = await consumer(`/api/app/organizations/${orgB}/marketplace`);
+    expect(catBRes.status).toBe(200);
+    const catB = (await catBRes.json()) as {
+      bots: { id: string; version: number; installedVersion: number | null; updateAvailable: boolean }[];
+    };
+    const catEntry = catB.bots.find((b) => b.id === listingV1.itemId);
+    expect(catEntry?.version).toBe(2);
+    expect(catEntry?.installedVersion).toBe(1);
+    expect(catEntry?.updateAvailable).toBe(true);
+
+    const detailRes = await consumer(`/api/app/organizations/${orgB}/agents/${installedAgentId}`);
+    expect(detailRes.status).toBe(200);
+    const detailJson = (await detailRes.json()) as {
+      marketplace: {
+        status: string;
+        latestVersion: number | null;
+        pendingUpdateParts: string[];
+        conflictingParts: string[];
+      } | null;
+    };
+    expect(detailJson.marketplace?.status).toBe("update_available");
+    expect(detailJson.marketplace?.latestVersion).toBe(2);
+    expect(detailJson.marketplace?.pendingUpdateParts).toEqual(["description"]);
+    expect(detailJson.marketplace?.conflictingParts).toEqual(expect.arrayContaining(["name", "instructions"]));
+
+    // Explicit 3-way sync updates role while preserving custom name & instructions!
+    const syncRes = await consumer(`/api/app/organizations/${orgB}/marketplace/agents/${installedAgentId}/sync`, {
+      json: {},
+    });
+    expect(syncRes.status).toBe(200);
+    const syncRaw = await syncRes.text();
+    expect(syncRaw).not.toContain("releaseHash");
+    expect(syncRaw).not.toContain("partHashes");
+    const syncJson = JSON.parse(syncRaw) as {
+      updated: boolean;
+      fromVersion: number;
+      toVersion: number;
+      updatedParts: string[];
+      keptCustomParts: string[];
+      origin: { status: string; installedVersion: number };
+    };
+    expect(syncJson.updated).toBe(true);
+    expect(syncJson.fromVersion).toBe(1);
+    expect(syncJson.toVersion).toBe(2);
+    expect(syncJson.updatedParts).toEqual(["description"]);
+    expect(syncJson.keptCustomParts).toEqual(expect.arrayContaining(["name", "instructions"]));
+    expect(syncJson.origin.status).toBe("up_to_date");
+
+    const afterSyncDetail = (await (
+      await consumer(`/api/app/organizations/${orgB}/agents/${installedAgentId}`)
+    ).json()) as {
+      name: string;
+      role: string;
+      instructions: string;
+    };
+    expect(afterSyncDetail.name).toBe("Custom Ops");
+    expect(afterSyncDetail.role).toBe("Ops Role v2");
+    expect(afterSyncDetail.instructions).toBe("Custom Local Instructions");
+
+    // Standalone skill import + GET /skills provenance + skill auto-update + batch sync route.
+    const skillImportRes = await consumer(
+      `/api/app/organizations/${orgB}/marketplace/skills/builtin-skill-checklist-qa/import`,
+      { json: { agentIds: [], autoUpdate: false } },
+    );
+    expect(skillImportRes.status).toBe(201);
+    const installedSkillId = ((await skillImportRes.json()) as { skill: { id: string } }).skill.id;
+
+    const skillsListRes = await consumer(`/api/app/organizations/${orgB}/skills`);
+    expect(skillsListRes.status).toBe(200);
+    const skillsText = await skillsListRes.text();
+    expect(skillsText).not.toContain("releaseHash");
+    expect(skillsText).not.toContain("partHashes");
+    const skillsList = JSON.parse(skillsText) as {
+      skills: { id: string; marketplace: { status: string; autoUpdate: boolean } | null }[];
+    };
+    expect(skillsList.skills.find((s) => s.id === installedSkillId)?.marketplace?.status).toBe("up_to_date");
+
+    const skillAutoRes = await consumer(
+      `/api/app/organizations/${orgB}/marketplace/skills/${installedSkillId}/auto-update`,
+      { method: "PUT", json: { autoUpdate: true } },
+    );
+    expect(skillAutoRes.status).toBe(200);
+    expect(
+      ((await skillAutoRes.json()) as { marketplace: { autoUpdate: boolean } | null }).marketplace?.autoUpdate,
+    ).toBe(true);
+
+    const skillSyncRes = await consumer(`/api/app/organizations/${orgB}/marketplace/skills/${installedSkillId}/sync`, {
+      json: {},
+    });
+    expect(skillSyncRes.status).toBe(200);
+
+    const batchSyncRes = await consumer(`/api/app/organizations/${orgB}/marketplace/sync`, { json: {} });
+    expect(batchSyncRes.status).toBe(200);
+  });
 });

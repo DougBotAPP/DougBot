@@ -4,12 +4,17 @@ import type {
   ImportMarketplaceBotResult,
   ImportMarketplaceSkillInput,
   ImportMarketplaceSkillResult,
+  MarketplaceAgentSyncResult,
   MarketplaceBotPublishPreview,
   MarketplaceCatalogQuery,
   MarketplaceCatalogView,
   MarketplaceListingSummary,
+  MarketplaceOrgSyncResult,
+  MarketplaceOriginView,
+  MarketplaceSkillSyncResult,
   PublishMarketplaceBotInput,
   PublishMarketplaceSkillInput,
+  PublishMarketplaceVersionInput,
 } from "./types";
 
 /** Marketplace of Bots and Skills (docs/adr/doug-0114-marketplace-bots-skills.md). */
@@ -24,7 +29,25 @@ export interface MarketplaceApi {
   previewBotPublish(orgId: string, agentId: string): Promise<MarketplaceBotPublishPreview>;
   publishBot(orgId: string, input: PublishMarketplaceBotInput): Promise<MarketplaceListingSummary>;
   publishSkill(orgId: string, input: PublishMarketplaceSkillInput): Promise<MarketplaceListingSummary>;
+  publishVersion(
+    orgId: string,
+    listingId: string,
+    input?: PublishMarketplaceVersionInput,
+  ): Promise<MarketplaceListingSummary>;
   deleteListing(orgId: string, listingId: string): Promise<void>;
+  syncAgent(orgId: string, agentId: string): Promise<MarketplaceAgentSyncResult>;
+  syncSkill(orgId: string, skillId: string): Promise<MarketplaceSkillSyncResult>;
+  syncAll(orgId: string): Promise<MarketplaceOrgSyncResult>;
+  setAgentAutoUpdate(
+    orgId: string,
+    agentId: string,
+    autoUpdate: boolean,
+  ): Promise<{ marketplace: MarketplaceOriginView | null }>;
+  setSkillAutoUpdate(
+    orgId: string,
+    skillId: string,
+    autoUpdate: boolean,
+  ): Promise<{ marketplace: MarketplaceOriginView | null }>;
 }
 
 const base = (orgId: string) => `/api/app/organizations/${enc(orgId)}/marketplace`;
@@ -50,7 +73,24 @@ export function createMarketplaceApi(request: Requester): MarketplaceApi {
       request<MarketplaceBotPublishPreview>(`${base(orgId)}/publish-preview/bot/${enc(agentId)}`),
     publishBot: (orgId, input) => request<MarketplaceListingSummary>(`${base(orgId)}/publish/bot`, { json: input }),
     publishSkill: (orgId, input) => request<MarketplaceListingSummary>(`${base(orgId)}/publish/skill`, { json: input }),
+    publishVersion: (orgId, listingId, input = {}) =>
+      request<MarketplaceListingSummary>(`${base(orgId)}/listings/${enc(listingId)}/versions`, { json: input }),
     deleteListing: (orgId, listingId) =>
       request<void>(`${base(orgId)}/listings/${enc(listingId)}`, { method: "DELETE" }),
+    syncAgent: (orgId, agentId) =>
+      request<MarketplaceAgentSyncResult>(`${base(orgId)}/agents/${enc(agentId)}/sync`, { method: "POST", json: {} }),
+    syncSkill: (orgId, skillId) =>
+      request<MarketplaceSkillSyncResult>(`${base(orgId)}/skills/${enc(skillId)}/sync`, { method: "POST", json: {} }),
+    syncAll: (orgId) => request<MarketplaceOrgSyncResult>(`${base(orgId)}/sync`, { method: "POST", json: {} }),
+    setAgentAutoUpdate: (orgId, agentId, autoUpdate) =>
+      request<{ marketplace: MarketplaceOriginView | null }>(`${base(orgId)}/agents/${enc(agentId)}/auto-update`, {
+        method: "PUT",
+        json: { autoUpdate },
+      }),
+    setSkillAutoUpdate: (orgId, skillId, autoUpdate) =>
+      request<{ marketplace: MarketplaceOriginView | null }>(`${base(orgId)}/skills/${enc(skillId)}/auto-update`, {
+        method: "PUT",
+        json: { autoUpdate },
+      }),
   };
 }
