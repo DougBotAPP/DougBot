@@ -29,7 +29,7 @@ const plain = (text: string) =>
 
 /** A sign-in, a code, a key, a card or a step on the person's own device: not a question for contact details. */
 const OTHER_STEP =
-  /\b(codigo|code|senha|password|passcode|otp|2fa|mfa|verification|verificacao|captcha|qr|passkey|login|log in|sign in|signin|entrar|logar|token|cartao|card|cvv|(on|from) your (phone|mobile)|no (seu )?celular)\b/;
+  /\b(codigo|code|senha|password|passcode|pin|otp|2fa|mfa|sms|two factor|two step|dois fatores|duas etapas|verification|verificacao|authentication|autenticacao|authenticator|autenticador|captcha|qr|passkey|usuario|username|user name|acesso|login|log in|sign in|signin|entrar|logar|token|cartao|card|cvv|enviamos|enviad[oa]s?|recebeu|received|sent (to )?(you|your)|\d (digits?|digitos?)|(on|from) your (phone|mobile)|no (seu )?celular)\b/;
 const PLACE_CODE = /\b(zip code|postal code|post code|codigo postal|country code)\b/g;
 /** Words that ask the person to say or type something. */
 const ASKS =

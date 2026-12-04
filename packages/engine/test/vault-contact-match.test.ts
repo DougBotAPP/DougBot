@@ -1,18 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import {
   asksForContactDetails,
+  type BrowserReply,
   type ContactPlan,
   contactValue,
   formatPlanReport,
   formFieldOf,
   formInputs,
+  nationalPhone,
   observeSnapshot,
   optionFor,
   planContactForm,
   runPlan,
+  type ScreenAction,
+  type ScreenSurface,
   sensitiveLabel,
   type VaultContactFields,
 } from "../src";
+import { browserSurface } from "../src/browser/surface";
 import { acted, fakeScreen } from "./screen-fixtures";
 
 /**
@@ -231,6 +236,27 @@ describe("which field takes which detail", () => {
   });
 });
 
+/** A fake screen that shows what was typed, as a page does. */
+function typingScreen(text: string, url?: string) {
+  const screen = fakeScreen(text, { kind: "browser", ...(url ? { url } : {}) });
+  const values = new Map<string, string>();
+  const perform = screen.perform.bind(screen);
+  screen.perform = async (action, options) => {
+    if (action.kind === "fill" && "ref" in action.at) values.set(action.at.ref, action.text);
+    screen.show(
+      text
+        .split("\n")
+        .map((line) => {
+          const value = values.get(/ref=(e\d+)/.exec(line)?.[1] ?? "");
+          return value ? `${line}: ${value}` : line;
+        })
+        .join("\n"),
+    );
+    return perform(action, options);
+  };
+  return screen;
+}
+
 describe("the fill_contact step", () => {
   const judge = { name: "none", ask: () => Promise.reject(new Error("no judge")) };
   const contact = (used: (string | null)[]) => async () => ({
@@ -241,9 +267,9 @@ describe("the fill_contact step", () => {
   });
 
   test("writes into fields only: never a click, a key or a password; the report carries no value", async () => {
-    const screen = fakeScreen(
+    const screen = typingScreen(
       `- textbox "Email" [ref=e1]\n- textbox "Password" [ref=e2]\n- textbox "Phone" [ref=e3]\n- button "Pay now" [ref=e4]`,
-      { kind: "browser", url: "https://shop.example/checkout" },
+      "https://shop.example/checkout",
     );
     const used: (string | null)[] = [];
     const report = await runPlan({ judge, orgId: "o", surface: screen, scope: "s", contact: contact(used) }, [
@@ -262,7 +288,7 @@ describe("the fill_contact step", () => {
   });
 
   test("a field the agent names takes the detail; a sensitive one is refused and nothing is written", async () => {
-    const screen = fakeScreen(`- textbox "Reach me at" [ref=e1]\n- textbox "Password" [ref=e2]`, { kind: "browser" });
+    const screen = typingScreen(`- textbox "Reach me at" [ref=e1]\n- textbox "Password" [ref=e2]`);
     const used: (string | null)[] = [];
     const deps = { judge, orgId: "o", surface: screen, scope: "s", contact: contact(used) };
     const refused = await runPlan(deps, [{ do: "fill_contact", contact: "c1", fields: { email: "e2" } }]);
@@ -284,6 +310,222 @@ describe("the fill_contact step", () => {
     ]);
     expect(refused.stopped?.reason).toBe("No Vault contact like that.");
     expect(acted(screen.actions)).toEqual([]);
+  });
+});
+
+/**
+ * A Brazilian form that looks the address up from the postal code, as ViaCEP sites do: once the lookup lands (here,
+ * while the fill waits for it) it writes the street over, fills the neighbourhood and the city, reveals the email and
+ * locks the city.
+ */
+function cepForm(options: { traits?: Record<string, { type?: string; readOnly?: boolean }> } = {}) {
+  const values: Record<string, string> = { e2: "", e3: "", e4: "", e5: "", e6: "+55", e7: "", e9: "" };
+  let looked = false;
+  const field = (label: string, ref: string, attrs = "") =>
+    `- textbox "${label}" [${attrs}ref=${ref}]${values[ref] ? `: ${values[ref]}` : ""}`;
+  const look = () =>
+    observeSnapshot({
+      url: "https://loja.example/cadastro",
+      text: [
+        field("Endereço", "e2"),
+        field("CEP", "e3"),
+        field("Bairro", "e4"),
+        field("Cidade", "e5", looked ? "readonly, " : ""),
+        field("Telefone", "e6"),
+        field("Empresa", "e7"),
+        ...(looked ? [field("E-mail", "e8")] : []),
+        field("Complemento", "e9", "required, "),
+      ].join("\n"),
+    });
+  const actions: ScreenAction[] = [];
+  const surface: ScreenSurface = {
+    kind: "browser",
+    observe: async () => look(),
+    async perform(action) {
+      actions.push(action);
+      if (action.kind === "pause" && values.e3 && !looked) {
+        looked = true;
+        Object.assign(values, { e2: "Rua das Flores", e4: "Centro", e5: "Campinas", e8: "" });
+      }
+      // The company box takes nothing, though it answers that it did (a read-only input).
+      if (action.kind === "fill" && "ref" in action.at && action.at.ref !== "e7") values[action.at.ref] = action.text;
+      return { ok: true, observation: look() };
+    },
+    ...(options.traits
+      ? {
+          async inputTraits(refs: string[]) {
+            return new Map(
+              refs.map((r) => [
+                r,
+                {
+                  type: options.traits?.[r]?.type ?? "text",
+                  autocomplete: "",
+                  readOnly: !!options.traits?.[r]?.readOnly,
+                },
+              ]),
+            );
+          },
+        }
+      : {}),
+  };
+  return { surface, values, actions };
+}
+
+describe("a page that answers what is written", () => {
+  const judge = { name: "none", ask: () => Promise.reject(new Error("no judge")) };
+  const details: VaultContactFields = {
+    address: "Rua das Flores, 123",
+    city: "São Paulo",
+    postalCode: "13010-000",
+    phone: "+55 19 99999-8888",
+    company: "Acme",
+    email: "ana@acme.example",
+  };
+  const fill = (surface: ScreenSurface) =>
+    runPlan(
+      { judge, orgId: "o", surface, scope: "s", contact: async () => ({ fields: details, used: async () => {} }) },
+      [{ do: "fill_contact", contact: "c1" }],
+    );
+
+  test("the saved address wins over the postal code's lookup; revealed fields are filled; the report is true", async () => {
+    const page = cepForm();
+    const report = await fill(page.surface);
+    expect(page.actions[0]).toEqual({ kind: "fill", at: { ref: "e3" }, text: "13010-000" });
+    // The street is the saved one again, number and all; the phone replaced the country code alone.
+    expect(page.values).toMatchObject({ e2: "Rua das Flores, 123", e6: "+55 19 99999-8888", e8: "ana@acme.example" });
+    // The city the page locked with its own answer is never typed over.
+    expect(page.values.e5).toBe("Campinas");
+    const c = report.steps[0]?.contact;
+    expect(c?.filled.map((f) => f.ref)).toEqual(["e2", "e3", "e6", "e8"]);
+    expect(c?.failed.map((f) => f.field)).toEqual(["city", "company"]);
+    expect(c?.byPage.map((f) => f.field)).toEqual(["neighborhood"]);
+    expect(c?.missing.map((f) => f.field)).toEqual(["address2"]);
+    expect(c?.unplaced).toEqual([]);
+    const said = formatPlanReport(report).summary;
+    expect(said).toContain("Filled in by the page itself");
+    expect(said).not.toContain("Flores");
+  });
+
+  test("a password input is never written, whatever its label says, and a read-only one isn't typed in", async () => {
+    const page = cepForm({ traits: { e6: { type: "password" }, e7: { readOnly: true } } });
+    await fill(page.surface);
+    const typed = page.actions.flatMap((a) => (a.kind === "fill" && "ref" in a.at ? [a.at.ref] : []));
+    expect(typed).not.toContain("e6");
+    expect(typed).not.toContain("e7");
+    const named = await runPlan(
+      {
+        judge,
+        orgId: "o",
+        surface: page.surface,
+        scope: "s",
+        contact: async () => ({ fields: details, used: async () => {} }),
+      },
+      [{ do: "fill_contact", contact: "c1", fields: { email: "e6" } }],
+    );
+    expect(named.stopped?.reason).toContain("contact details never go there");
+  });
+
+  test("a national phone mask gets the number without its country's code", async () => {
+    const screen = { value: "" };
+    const look = () =>
+      observeSnapshot({ text: `- textbox "Celular" [ref=e1]${screen.value ? `: ${screen.value}` : ""}` });
+    const surface: ScreenSurface = {
+      kind: "browser",
+      observe: async () => look(),
+      async perform(action) {
+        if (action.kind === "fill") {
+          screen.value = action.text
+            .replace(/\D/g, "")
+            .slice(0, 11)
+            .replace(/(\d{2})(\d{5})(\d{4})/, "($1) $2-$3");
+        }
+        return { ok: true, observation: look() };
+      },
+    };
+    const report = await fill(surface);
+    expect(screen.value).toBe("(19) 99999-8888");
+    expect(report.steps[0]?.contact?.filled.map((f) => f.field)).toEqual(["phone"]);
+    expect(nationalPhone("+1 (212) 555-0100")).toBe("(212) 555-0100");
+    expect(nationalPhone("+351 912 345 678")).toBeNull();
+    expect(nationalPhone("(19) 99999-8888")).toBeNull();
+  });
+
+  test("a mask that cuts a number is said, not counted as filled", async () => {
+    const screen = { value: "" };
+    const look = () =>
+      observeSnapshot({ text: `- textbox "Celular" [ref=e1]${screen.value ? `: ${screen.value}` : ""}` });
+    const surface: ScreenSurface = {
+      kind: "browser",
+      observe: async () => look(),
+      async perform(action) {
+        if (action.kind === "fill") screen.value = "(55) 19999-9988";
+        return { ok: true, observation: look() };
+      },
+    };
+    const report = await fill(surface);
+    expect(report.steps[0]?.contact?.failed.map((f) => f.field)).toEqual(["phone"]);
+    expect(report.stopped?.reason).toBe("the page didn't take any of the fields");
+  });
+
+  test("the agent's browser asks each field's own input for its type, autocomplete and read only", async () => {
+    const asked: string[] = [];
+    const attrs: Record<string, string> = {
+      "@e1 type": "password",
+      "@e2 autocomplete": "cc-number",
+      "@e3 readonly": "",
+    };
+    const reply = (args: string[]): BrowserReply => ({
+      ok: true,
+      data: { value: attrs[`${args[1]} ${args[2]}`] ?? null },
+    });
+    const surface = browserSurface({
+      link: {
+        act: async (c) => reply(c.args),
+        batch: async (list) => {
+          expect(list.length).toBeLessThanOrEqual(40);
+          asked.push(...list.map((c) => `${c.command} ${c.args.join(" ")}`));
+          return list.map((c) => reply(c.args));
+        },
+        capture: async () => null,
+      },
+    });
+    const refs = Array.from({ length: 15 }, (_, i) => `e${i + 1}`);
+    const traits = await surface.inputTraits?.(refs);
+    expect(asked.slice(0, 3)).toEqual(["get attr @e1 type", "get attr @e1 autocomplete", "get attr @e1 readonly"]);
+    expect(asked).toHaveLength(45);
+    expect(traits?.get("e1")).toEqual({ type: "password", autocomplete: "", readOnly: false });
+    expect(traits?.get("e2")).toEqual({ type: "", autocomplete: "cc-number", readOnly: false });
+    expect(traits?.get("e3")).toEqual({ type: "", autocomplete: "", readOnly: true });
+    const inputs = formInputs(
+      observeSnapshot({ text: `- textbox "Email" [protected, ref=e1]\n- textbox "City" [readonly, ref=e2]` }),
+    );
+    expect(inputs.map((i) => [i.sensitive, i.locked])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  test("common Brazilian labels, an empty mask and a list that shows its own name", () => {
+    for (const [label, field] of [
+      ["Seu melhor e-mail", "email"],
+      ["E-mail corporativo", "email"],
+      ["Digite seu e-mail novamente", "email"],
+      ["Rua e número", "address"],
+      ["Nº do CPF", "document"],
+    ]) {
+      expect([label, formFieldOf(label as string) as string]).toEqual([label, field as string]);
+    }
+    const p = plan(
+      `- textbox "Telefone" [ref=e1]: (__) _____-____
+- combobox "Estado" [ref=e2]: UF (options: UF | RJ | SP)
+- combobox "Cidade" [ref=e3]: Cidade (options: Cidade)`,
+      { phone: "11 99999-8888", region: "SP" },
+    );
+    expect(summary(p)).toEqual({
+      e1: ["phone", "fill", "11 99999-8888"],
+      e2: ["region", "fill", "SP"],
+      e3: ["city", "missing", null],
+    });
   });
 });
 
@@ -320,6 +562,15 @@ describe("a question for contact details", () => {
       "Approve the request on your phone",
       "What name should the file have?",
       "Qual o número do cartão?",
+      "Qual é o seu nome de usuário?",
+      "What's your user name?",
+      "Preciso do seu e-mail de acesso, qual é?",
+      "Digite o PIN",
+      "Type the number sent to your phone",
+      "Digite o número que enviamos para o seu e-mail",
+      "Digite o que chegou por SMS no seu telefone",
+      "Abra o autenticador no seu telefone e digite os 6 dígitos",
+      "Preencha seu telefone para a autenticação",
     ]) {
       expect([asked, asksForContactDetails(asked)]).toEqual([asked, false]);
     }

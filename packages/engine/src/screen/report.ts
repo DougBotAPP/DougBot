@@ -57,7 +57,12 @@ export function contactReportText(c: ContactFillReport): string {
     c.noOption.length > 0
       ? `Saved in the Vault, but no option of the list says it, so pick it yourself: ${listed(c.noOption)}.`
       : null,
-    c.failed.length > 0 ? `The page didn't take: ${listed(c.failed)} (fill them yourself).` : null,
+    c.failed.length > 0
+      ? `The page didn't take or didn't keep: ${listed(c.failed)} (check them, and fill them yourself).`
+      : null,
+    c.byPage.length > 0
+      ? `Filled in by the page itself, with nothing saved for them in this contact: ${listed(c.byPage)} (check them; don't ask the person).`
+      : null,
     c.missing.length > 0
       ? `Missing: this Vault contact holds nothing for ${listed(c.missing)}. Ask the person only for these, unless another contact in vault_list holds them.`
       : "Missing: nothing this form asks of a contact. Don't ask the person for contact details.",

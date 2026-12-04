@@ -6,7 +6,7 @@
  * unknown field is left alone, and a field that reads as a password, a card, a code or a sign-in name never takes a
  * contact's detail, whatever the contact holds.
  */
-import type { ScreenElement, ScreenObservation } from "../screen/observation";
+import type { InputTraits, ScreenElement, ScreenObservation } from "../screen/observation";
 import { CONTACT_FIELDS, type VaultContactFields } from "./service";
 
 export type ContactKey = (typeof CONTACT_FIELDS)[number];
@@ -165,6 +165,8 @@ const LABELS: Record<FormField, readonly string[]> = {
     "street address line 1",
     "endereco",
     "endereco linha 1",
+    "endereco e numero",
+    "rua e numero",
     "logradouro",
     "rua",
     "rua avenida",
@@ -233,19 +235,28 @@ const BY_LABEL = new Map<string, FormField>(
 
 /** Words a label carries that say nothing about what it asks for. */
 const FILLER = new Set(
-  "the your a an o os seu sua de do da dos das of please enter informe digite insira preencha field campo optional opcional required obrigatorio new novo nova here aqui".split(
+  "the your a an o os seu sua de do da dos das of best melhor please enter informe digite insira preencha field campo optional opcional required obrigatorio new novo nova here aqui".split(
     " ",
   ),
 );
 
 /** Words that say which of a form's blocks a field is in ("billing", "de entrega"): left out on a second try. */
 const QUALIFIERS = new Set(
-  "billing shipping delivery mailing entrega cobranca faturamento work office trabalho home residencial personal pessoal contact contato primary principal main current atual confirm confirme confirmar confirmation confirmacao repeat repita reenter re".split(
+  "billing shipping delivery mailing entrega cobranca faturamento work office trabalho home residencial personal pessoal contact contato primary principal main current atual confirm confirme confirmar confirmation confirmacao repeat repita reenter re again novamente".split(
     " ",
   ),
 );
 /** Qualifiers that name the company: "company email" is an email, but "company name" is never a person's name. */
-const COMPANY_QUALIFIERS = new Set(["company", "empresa", "business", "comercial"]);
+const COMPANY_QUALIFIERS = new Set([
+  "company",
+  "empresa",
+  "business",
+  "comercial",
+  "corporate",
+  "corporativo",
+  "professional",
+  "profissional",
+]);
 const PERSON_NAMES: ReadonlySet<FormField> = new Set(["fullName", "firstName", "lastName"]);
 
 /** Parts of a label that only say how to write the value. */
@@ -256,6 +267,7 @@ const HOW_TO =
 function plain(text: string): string {
   return text
     .replace(/whatsapp/gi, "whatsapp")
+    .replace(/\bn[º°]\.?/gi, "numero ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -323,6 +335,8 @@ export interface FormInput {
   required: boolean;
   /** A password, card, code or sign-in field: never filled. */
   sensitive: boolean;
+  /** Read only: it can say a detail already, and is never written. */
+  locked: boolean;
   /** Which field this is across looks, whose numbers may change: its role, label and place among those alike. */
   key: string;
 }
@@ -358,7 +372,7 @@ function inputOf(o: ScreenObservation, e: ScreenElement): Omit<FormInput, "key">
   if (!FILLABLE.has(e.role)) return null;
   const m = LINE.exec(e.line);
   const attrs = attrsOf(m?.[1] ?? "");
-  if (has(attrs, "disabled") || has(attrs, "readonly")) return null;
+  if (has(attrs, "disabled")) return null;
   let value = (m?.[2] ?? "").trim();
   let options: string[] | null = null;
   if (e.role === "combobox" || e.role === "listbox") {
@@ -373,10 +387,16 @@ function inputOf(o: ScreenObservation, e: ScreenElement): Omit<FormInput, "key">
         value ||= below.selected ?? "";
       }
     }
-    if (options && PLACEHOLDER.test(plain(value))) value = "";
+    // A list showing its own label or another field's ("Estado", "UF") has nothing chosen.
+    if (options && (PLACEHOLDER.test(plain(value)) || plain(value) === plain(e.name) || formFieldOf(value))) value = "";
   }
   const sensitive =
-    sensitiveLabel(e.name) || value.startsWith("••") || e.context.some((place) => CARD_PLACE.test(plain(place)));
+    has(attrs, "protected") ||
+    sensitiveLabel(e.name) ||
+    value.startsWith("••") ||
+    e.context.some((place) => CARD_PLACE.test(plain(place)));
+  // An input mask with nothing typed in it yet ("(__) _____-____").
+  if (!/[\p{L}\p{N}]/u.test(value)) value = "";
   return {
     ref: e.ref,
     role: e.role,
@@ -385,7 +405,24 @@ function inputOf(o: ScreenObservation, e: ScreenElement): Omit<FormInput, "key">
     options,
     required: has(attrs, "required") || /\*\s*:?\s*$/.test(e.name),
     sensitive,
+    locked: has(attrs, "readonly"),
   };
+}
+
+const PROTECTED_AUTOCOMPLETE = /(^|\s)(current-password|new-password|one-time-code|cc-[a-z-]+)(\s|$)/;
+
+/**
+ * A field with what the page's own input says of it, which a snapshot may leave out: a password input, or one marked
+ * for a password, a one-time code or a card, is sensitive whatever its label. A `username` one is a sign-in's name,
+ * but for the email or phone many sites sign in with.
+ */
+export function withTraits(input: FormInput, field: FormField | null, traits: InputTraits | undefined): FormInput {
+  if (!traits) return input;
+  const auto = traits.autocomplete.toLowerCase();
+  const signInName = /(^|\s)username(\s|$)/.test(auto) && field !== "email" && field !== "phone";
+  const sensitive =
+    input.sensitive || traits.type.toLowerCase() === "password" || PROTECTED_AUTOCOMPLETE.test(auto) || signInName;
+  return { ...input, sensitive, locked: input.locked || traits.readOnly };
 }
 
 /** The fields of a look at the page that something could be written into, in page order. */
@@ -593,21 +630,167 @@ export function planContactForm(
   return {
     entries,
     unplaced: CONTACT_FIELDS.filter((k) => filled(contact[k]) && !used.has(k)),
-    otherRequired: inputs.filter((i) => i.required && !i.value && !i.sensitive && !taken.has(i.key)).map((i) => i.ref),
+    otherRequired: inputs
+      .filter((i) => i.required && !i.value && !i.sensitive && !i.locked && !taken.has(i.key))
+      .map((i) => i.ref),
   };
 }
 
-/** Null: the field holds something and the contact has nothing for it, so there is nothing to say or ask. */
-function entryOf(contact: VaultContactFields, field: FormField, input: FormInput): ContactEntry | null {
+/**
+ * Null: there is nothing to say or ask. The field holds something the contact has nothing for, or can't be typed in
+ * and doesn't hold the detail.
+ */
+function entryOf(contact: VaultContactFields, field: FormField, given: FormInput): ContactEntry | null {
+  // A phone field a site starts with the country's code alone holds nothing yet.
+  const prefix = field === "phone" && /^\+\d{1,3}$/.test(given.value.replace(/[\s()._-]/g, ""));
+  const input = prefix ? { ...given, value: "" } : given;
   const value = contactValue(contact, field, input.name);
   const list = input.role === "combobox" || input.role === "listbox";
-  if (!value) return input.value ? null : { field, input, state: "missing" };
+  if (!value) return input.value || input.locked ? null : { field, input, state: "missing" };
   if (input.options) {
     const option = optionFor(field, value, input.options);
-    if (!option) return { field, input, state: "no_option" };
+    if (!option) return input.locked ? null : { field, input, state: "no_option" };
     if (input.value && same(field, input.value, option)) return { field, input, state: "already" };
+    if (input.locked) return input.value ? { field, input, state: "kept" } : null;
     return { field, input, state: "fill", action: { kind: "select", text: option } };
   }
   if (input.value) return { field, input, state: same(field, input.value, value) ? "already" : "kept" };
+  if (input.locked) return null;
   return { field, input, state: "fill", action: { kind: list ? "select" : "fill", text: value } };
+}
+
+/** Details a page may act on by itself once they are in: it looks the address up, or loads another list. */
+const LOOKUP_TRIGGERS: ReadonlySet<FormField> = new Set(["country", "postalCode", "region"]);
+/** The parts of an address such a lookup writes: there the saved contact wins over what the page put. */
+const LOOKED_UP: ReadonlySet<FormField> = new Set([
+  "address",
+  "address2",
+  "fullAddress",
+  "neighborhood",
+  "city",
+  "region",
+  "country",
+]);
+
+/** Whether writing these may make the page rewrite or reveal other fields. */
+export const startsLookup = (entries: readonly ContactEntry[]) => entries.some((e) => LOOKUP_TRIGGERS.has(e.field));
+
+/**
+ * The order to write in: the country first (changing it reloads a form), then the postal code (a site that fills the
+ * street from it is then written over with the saved address), then the rest as the page has them.
+ */
+export function fillOrder(entries: readonly ContactEntry[]): ContactEntry[] {
+  const rank = (e: ContactEntry) => (e.field === "country" ? 0 : e.field === "postalCode" ? 1 : 2);
+  return [...entries].sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * What is still to write once the page reacted to the first pass (`now`: the plan on the screen as it is then): fields
+ * it revealed or loaded the options of, and parts of the address it wrote over. Never over what a person had written
+ * before the fill began.
+ */
+export function contactRewrites(
+  contact: VaultContactFields,
+  first: ContactPlan,
+  now: ContactPlan,
+  written: ReadonlyMap<string, string>,
+  failed: ReadonlySet<string>,
+): ContactEntry[] {
+  const before = new Map(first.entries.map((e) => [e.input.key, e.state]));
+  return now.entries.flatMap((e): ContactEntry[] => {
+    const { key } = e.input;
+    if (failed.has(key)) return [];
+    const lookedUp = LOOKED_UP.has(e.field);
+    if (e.state === "fill") return !written.has(key) || lookedUp ? [e] : [];
+    if (e.state !== "kept" || !lookedUp || e.input.locked || before.get(key) === "kept") return [];
+    const text = contactValue(contact, e.field, e.input.name);
+    if (!text) return [];
+    const list = e.input.role === "combobox" || e.input.role === "listbox";
+    return [{ ...e, state: "fill", action: { kind: list ? "select" : "fill", text } }];
+  });
+}
+
+/** A Brazilian or North American number without its country's code, which a national mask has no room for. */
+export function nationalPhone(phone: string): string | null {
+  return /^\+\s*(?:55|1)[\s.-]*(?=[(\d])(.{8,})$/.exec(phone.trim())?.[1] ?? null;
+}
+
+/** Whether a field still says what was written into it: a page may refuse it, rewrite it or cut it with a mask. */
+export function stillHolds(field: FormField, has: string, written: string): boolean {
+  if (!has) return false;
+  if (LOOKED_UP.has(field)) return same(field, has, written);
+  if (field !== "phone" && field !== "document" && field !== "postalCode") return true;
+  // A mask may add or leave out a country's code; it must not drop or move the number's other characters.
+  const bare = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const [a, b] = [bare(has), bare(written)];
+  return a === b || (Math.min(a.length, b.length) >= 8 && (a.endsWith(b) || b.endsWith(a)));
+}
+
+export interface ContactOutcome {
+  filled: ContactEntry[];
+  already: ContactEntry[];
+  kept: ContactEntry[];
+  missing: ContactEntry[];
+  noOption: ContactEntry[];
+  /** The page didn't take what was written, or didn't keep it. */
+  failed: ContactEntry[];
+  /** Fields the contact holds nothing for, which the page filled by itself (from the postal code). */
+  byPage: ContactEntry[];
+  unplaced: ContactKey[];
+  otherRequired: string[];
+}
+
+/**
+ * What came of a fill, read from the screen as it is at its end (`inputs`, and `last`, the plan on them): a field is
+ * `filled` only while it still says what was written. `written`: what went into each field, by its key.
+ */
+export function contactOutcome(
+  contact: VaultContactFields,
+  first: ContactPlan,
+  last: ContactPlan,
+  inputs: readonly FormInput[],
+  written: ReadonlyMap<string, string>,
+  failed: ReadonlySet<string>,
+): ContactOutcome {
+  const was = new Map(first.entries.map((e) => [e.input.key, e]));
+  const is = new Map(last.entries.map((e) => [e.input.key, e]));
+  const fields = new Map(inputs.map((i) => [i.key, i]));
+  const out: ContactOutcome = {
+    filled: [],
+    already: [],
+    kept: [],
+    missing: [],
+    noOption: [],
+    failed: [],
+    byPage: [],
+    unplaced: [],
+    otherRequired: last.otherRequired,
+  };
+  const bucket = { already: out.already, kept: out.kept, missing: out.missing, no_option: out.noOption };
+  const listed: ContactEntry[] = [];
+  const put = (list: ContactEntry[], e: ContactEntry) => {
+    list.push(e);
+    listed.push(e);
+  };
+  for (const key of new Set([...was.keys(), ...is.keys()])) {
+    const before = was.get(key);
+    const after = is.get(key);
+    const e = (after ?? before) as ContactEntry;
+    const field = fields.get(key);
+    const text = written.get(key);
+    if (failed.has(key)) put(out.failed, e);
+    else if (text !== undefined) {
+      // A field that is gone (the form moved on) took it.
+      put(!field || stillHolds(e.field, field.value, text) ? out.filled : out.failed, e);
+    } else if (after) {
+      // Still to write only when the fill stopped before it.
+      if (after.state !== "fill") put(bucket[after.state], after);
+    } else if (before && before.state !== "fill") {
+      if (before.state !== "missing") put(bucket[before.state], before);
+      else if (field?.value) put(out.byPage, { ...before, input: field });
+    }
+  }
+  const used = new Set(listed.flatMap((e) => SOURCE[e.field]));
+  out.unplaced = CONTACT_FIELDS.filter((k) => filled(contact[k]) && !used.has(k));
+  return out;
 }

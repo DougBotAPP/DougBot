@@ -193,16 +193,16 @@ test("browser_do fill_contact writes what the Vault holds, says what is missing 
   expect(out.isError).toBeUndefined();
   expect(form.done()).toEqual([
     `open ${form.url}`,
+    "select @e5 Brazil",
     "fill @e4 13010-000",
     "fill @e1 Ana Souza",
     "fill @e2 ana@acme.example",
-    "select @e5 Brazil",
   ]);
   // Never the password, never the button.
   expect(form.values.e8).toBe("");
   const said = out.content.split("<page_content")[0] as string;
   expect(said).toContain(
-    "Filled from the Vault: postal code (CEP) (textbox e4), name (textbox e1), email (textbox e2), country (combobox e5).",
+    "Filled from the Vault: name (textbox e1), email (textbox e2), postal code (CEP) (textbox e4), country (combobox e5).",
   );
   expect(said).toContain("this Vault contact holds nothing for phone (textbox e3)");
   expect(said).not.toContain("ana@acme.example");
@@ -374,7 +374,7 @@ test("web_task fills from the contact the Doug names, never from one the navigat
   const out = await tool?.execute({ task: "Fill the sign-up form", contact: mine.id }, dm);
   expect(out?.isError).toBeUndefined();
   expect(form.values).toMatchObject({ e1: "Ana Souza", e2: "ana@acme.example", e3: "", e5: "Brazil", e8: "" });
-  expect(out?.content).toContain("From the Vault contact: filled postal code (CEP), name, email, country.");
+  expect(out?.content).toContain("From the Vault contact: filled name, email, postal code (CEP), country.");
   expect(out?.content).toContain("Missing in it, and asked by the form: phone. Ask the person only for these.");
   // The navigator is told it may fill, never what the contact holds.
   expect(nav.calls[0]?.system).toContain('{"do":"fill_contact"}');

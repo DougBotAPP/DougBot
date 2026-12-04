@@ -347,6 +347,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
         filledForms = true;
         for (const f of s.contact.filled) written.add(FORM_FIELD_WORDS[f.field]);
         for (const f of s.contact.missing) lacking.add(FORM_FIELD_WORDS[f.field]);
+        for (const f of s.contact.byPage) lacking.delete(FORM_FIELD_WORDS[f.field]);
       }
       page = report.after ?? page;
       const formatted = formatPlanReport(report);

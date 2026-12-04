@@ -423,13 +423,22 @@ a contact in the Vault held most. Now an agent looks first, fills what the Vault
   code/CEP, country). "Nome" beside "Sobrenome" takes the given name; a field for a CNPJ never takes a CPF, nor the
   reverse; a list takes the option that says the value (state codes and names, countries as people write them); a
   neighbourhood only when the saved address names one as such, since a contact has no field for it. An unknown label
-  is left alone, and the agent may name a field itself (`fields`).
+  is left alone, and the agent may name a field itself (`fields`). An input mask with nothing typed, a phone field
+  holding only a country's code and a list showing its own name count as empty. A phone mask that cuts a number
+  starting with +55 or +1 gets it again without that code.
+- **A page that answers.** The country is written first, then the postal code, then the rest. After a country, state
+  or postal code, the page gets 1.5 s and the form is read again: fields it revealed or loaded options for are
+  filled, and where its lookup (a Brazilian CEP's) wrote over or into a part of the address, the saved address is
+  written again. What a person had written before the fill is never written over, nor is a field the page locked.
 - **What it never does:** write into a field that reads as a password, a card, a CVV, a code, a bank account or a
   sign-in name, or into anything in a group named as a payment card's, even when the agent names it; hidden fields
-  aren't on the page it reads. It only writes into fields and picks list options: no click, no key, no submit. It
+  aren't on the page it reads. The label isn't the only test: the agent's browser, the server's and the seat's ask
+  each candidate's input for its `type`, `autocomplete` and `readonly` (`get attr`), and the person's browser marks
+  them in its snapshot (`protected`, `readonly`), so a password input labelled "Email" is skipped. It only writes into fields and picks list options: no click, no key, no submit. It
   leaves a field someone already wrote something else in.
-- **The answer** names, by field and element number, what was filled, what was already there, what a list has no
-  option for, and what is **missing**: fields the form asks for that the contact doesn't hold. That is all the agent
+- **The answer** names, by field and element number, what was filled (only while the field still says it at the end:
+  a read-only box that ignores typing or a mask that cuts a number is reported as not kept), what was already there,
+  what a list has no option for, what the page filled by itself, and what is **missing**: fields the form asks for that the contact doesn't hold. That is all the agent
   asks the person for. It carries no value and none of the page's words (the page follows as untrusted content).
 - **Record:** one `fill` use per step that wrote something, on the item and in the audit log (`vault.item_used`),
   with the page's origin and never a value. The plan's input holds the contact's id only.
@@ -452,8 +461,10 @@ No migration: nothing new is stored but the run step that says the hint was give
 **What this accepts.** A value written into a page is on that page: the agent's next look shows it, as it shows
 anything typed, and so does `web_task`'s navigator, a model on another provider. A page's words could talk an agent
 or the navigator into filling a contact on a page it shouldn't, as they already could into typing what `vault_list`
-showed (ADR 0117's guards are unchanged). The sensitive-field rule reads labels and groups, not the input's type: a
-page that labels a password field "Email" gets the email there. Labels in other languages aren't matched; the agent
+showed (ADR 0117's guards are unchanged). Where an input can't be asked what it is (an extension built before the
+`protected` mark, a computer that refuses `get`), only labels, groups and masked values are left, and an empty
+password field labelled "Email" would get the email there. A lookup slower than the wait can still write over the
+address after the report. Labels in other languages aren't matched; the agent
 names those fields or fills them itself. `desktop_do` has no `fill_contact`.
 
 ## Consequences

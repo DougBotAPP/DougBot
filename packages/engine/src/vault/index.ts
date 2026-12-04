@@ -27,18 +27,26 @@ export { contactForPlan, maySeeVault, type PlanContact } from "./contact-fill";
 export {
   type ContactEntry,
   type ContactKey,
+  type ContactOutcome,
   type ContactPlan,
+  contactOutcome,
+  contactRewrites,
   contactValue,
   FORM_FIELD_WORDS,
   FORM_FIELDS,
   type FormField,
   type FormInput,
+  fillOrder,
   formFieldOf,
   formInputs,
   MAX_FIELDS_PER_DETAIL,
+  nationalPhone,
   optionFor,
   planContactForm,
   sensitiveLabel,
+  startsLookup,
+  stillHolds,
+  withTraits,
 } from "./contact-match";
 export { importVaultCsv } from "./csv";
 export {
