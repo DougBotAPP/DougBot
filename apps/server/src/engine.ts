@@ -100,6 +100,7 @@ import {
   createPhoneToolSource,
   createPlaceToolSource,
   createPortalToolSource,
+  createProductHelpToolSource,
   createPurchaseToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
@@ -549,6 +550,7 @@ export function buildEngine(o: EngineOptions) {
     vision,
     serverBrowser: o.serverBrowser ?? null,
     seatLink: (ctx) => browserTools.seatLink(ctx),
+    vault,
     models: config.NAVIGATOR_MODELS.split(","),
   });
   // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
@@ -558,7 +560,7 @@ export function buildEngine(o: EngineOptions) {
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
-      createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges }),
+      createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges, vault }),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
       createPermissionToolSource(),
       // Missing an app the workspace hasn't connected: a Connect card, and the run goes on once it is
@@ -568,7 +570,7 @@ export function buildEngine(o: EngineOptions) {
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
       }),
       // The agent browser asks a person for help (ADR 0040 §6).
-      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub } }),
+      createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub }, vault }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
       createWithdrawRequestToolSource({ pubsub: adapters.pubsub }),
       // An agent that handled what another waits to answer (its plan, budget or computer) lets it go.
@@ -719,6 +721,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
+      createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,
@@ -816,7 +819,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
-      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision }),
+      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision, vault }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({

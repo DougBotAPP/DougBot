@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { Me, Message, SnapshotStorage } from "../src/index";
-import { createSnapshot, keys, MISSIONS_WAITING_COUNT, SNAPSHOT_MAX_AGE_MS, SNAPSHOT_VERSION } from "../src/index";
+import {
+  createSnapshot,
+  keys,
+  MISSIONS_WAITING_COUNT,
+  readSnapshot,
+  SNAPSHOT_MAX_AGE_MS,
+  SNAPSHOT_VERSION,
+} from "../src/index";
 import { recentConversations } from "../src/lib/recent";
 
 const memory = () => {
@@ -304,4 +311,48 @@ test("restored snapshot queries show immediately and still revalidate on mount i
 
   expect(fetches).toBe(1);
   expect(next.getQueryData(keys.agents("o1"))).toEqual([freshAgent]);
+});
+
+test("readSnapshot, restoreSaved, revalidateRestored, and dirty flush gating", async () => {
+  const qc = new QueryClient();
+  const store = memory();
+  let writes = 0;
+  const counted: SnapshotStorage = {
+    ...store,
+    write: async (v) => {
+      writes++;
+      await store.write(v);
+    },
+  };
+  qc.setQueryData(keys.me, me("u1"));
+  qc.setQueryData(keys.channels("o1"), [{ id: "c1" }]);
+  const snap = createSnapshot(qc, counted, { revalidate: "stale" });
+  const stop = snap.start();
+
+  // First flush writes cleanly; second flush with no changes skips writing.
+  await snap.flush();
+  expect(writes).toBe(1);
+  await snap.flush();
+  expect(writes).toBe(1);
+
+  qc.setQueryData(keys.channels("o1"), [{ id: "c1" }, { id: "c2" }]);
+  await snap.flush();
+  expect(writes).toBe(2);
+  stop();
+
+  const parsed = readSnapshot(store.value());
+  expect(parsed).not.toBeNull();
+  expect(readSnapshot("not-json")).toBeNull();
+  expect(
+    readSnapshot(JSON.stringify({ v: SNAPSHOT_VERSION, savedAt: 0, owner: "u1", state: { queries: [] } })),
+  ).toBeNull();
+
+  const next = new QueryClient();
+  const nextSnap = createSnapshot(next, store, { revalidate: "stale" });
+  if (parsed) nextSnap.restoreSaved(parsed);
+  expect(next.getQueryData(keys.channels("o1"))).toEqual([{ id: "c1" }, { id: "c2" }]);
+  expect(next.getQueryState(keys.channels("o1"))?.isInvalidated).toBe(false);
+
+  await nextSnap.revalidateRestored();
+  expect(next.getQueryState(keys.channels("o1"))?.isInvalidated).toBe(true);
 });

@@ -210,7 +210,7 @@ export function vaultListText(
   const contacts = of("contact");
   if (contacts.length > 0) {
     parts.push(
-      `Contacts (not secret: read and type these fields where the person asked; change them with vault_save):\n${contacts.join("\n")}`,
+      `Contacts (not secret: read and type these fields where the person asked; a \`fill_contact\` step with a contact's id fills a web form with it; ask the person only for what a form needs and none of these holds; change them with vault_save):\n${contacts.join("\n")}`,
     );
   }
   if (items.length > shown.length) {
@@ -235,7 +235,7 @@ export function createVaultToolSource(deps: VaultDeps): ToolSource {
   const list: ToolDefinition = {
     name: VAULT_LIST_TOOL,
     description:
-      "The logins, keys and contact details the Vault shares with you for the person behind this run: look here before asking anyone for a password, a key, an address or a tax id. It never shows a password or a key: sign in with a login's id (`login` in a type_secret step or browser_type_secret) and give keys to run_code by their variable names (`keys`). Contact details are shown in full.",
+      "The logins, keys and contact details the Vault shares with you for the person behind this run: look here before asking anyone for a password, a key, or the name, company, tax id, email, phone or address a page or form needs (`kind: \"contact\"`), and ask only for what it doesn't hold. It never shows a password or a key: sign in with a login's id (`login` in a type_secret step or browser_type_secret) and give keys to run_code by their variable names (`keys`). Contact details are shown in full, and a `fill_contact` step in browser_do or person_browser_do writes a contact into a page's form by its id.",
     scope: VAULT_READ_SCOPE,
     // Titles, descriptions and contacts come from agents, password managers and CSV files (ADR 0117).
     readsOutside: true,
