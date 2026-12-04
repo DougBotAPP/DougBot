@@ -21288,6 +21288,10 @@ export const ptBR = {
         "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_wait_daily_quota_unknown:
         "O limite diário do {{model}} no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key:
+        "A cota diária desta chave no {{provider}} acabou. Ela renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key_unknown:
+        "A cota diária desta chave no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_back: "Minha IA voltou.",
       provider_wait_stopped: "Minha IA não conseguiu responder e a espera foi parada. Mande de novo quando quiser.",
       brain_busy: "Meu computador está ocupado com outras tarefas agora. Respondo assim que ele estiver livre.",

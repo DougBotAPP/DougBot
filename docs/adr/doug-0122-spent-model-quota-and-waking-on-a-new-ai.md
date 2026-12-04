@@ -84,3 +84,15 @@ a connection that only trickled bytes: no second switch, no notice, the run just
   retrying in silence.
 - No deadline for "Automático"'s own pick, a model or backup a person chose on another line, the house AI, or once the
   output has started: a long reply is never cut.
+
+## Addendum 2026-12-04: a wait's note names no model the person didn't choose
+
+The same test's first note said the daily limit of Gemini 4 Neon was used up: a model "Automático" had tried on its own,
+the last one to refuse.
+
+- A spent quota's note names a model only where a person chose it: the agent's own fixed model, or one of its backups.
+  Otherwise it is the key's quota at the provider (`provider_wait_daily_quota_key`, with `_unknown` when no renewal was
+  said), as with "Automático" or a stand-in for a model the key can't answer with.
+- The note that a provider is down already names the provider alone. The line under a reply that a stand-in gave
+  (`meta.modelStandIn`) on a key names the fixed model the person chose and the one that answered, and "Automático" on
+  a key never writes it.

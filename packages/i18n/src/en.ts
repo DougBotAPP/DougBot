@@ -21447,6 +21447,10 @@ export const en = {
         "{{provider}}'s daily limit for {{model}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_wait_daily_quota_unknown:
         "{{provider}}'s daily limit for {{model}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key:
+        "This key's daily quota at {{provider}} is used up. It resets {{when}}, and I'll answer then. To get an answer now, change my model or AI in my settings, or connect a plan.",
+      provider_wait_daily_quota_key_unknown:
+        "This key's daily quota at {{provider}} is used up. I'll answer when it resets. To get an answer now, change my model or AI in my settings, or connect a plan.",
       provider_back: "My AI is back.",
       provider_wait_stopped: "My AI couldn't answer, and the wait was stopped. Send it again when you want.",
       brain_busy: "My computer is busy with other tasks right now. I'll answer as soon as it's free.",

@@ -20772,6 +20772,8 @@
       "provider_wait_ours": "Hesabınız değil, bizim tarafımızdaki bir sorun yapay zekamı engelliyor. Çözülür çözülmez yanıt vereceğim.",
       "provider_wait_daily_quota": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_wait_daily_quota_unknown": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
+      "provider_wait_daily_quota_key_unknown": "{{provider}} üzerinde bu anahtarın günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_back": "Yapay zekam geri döndü.",
       "provider_wait_stopped": "Yapay zekam yanıt veremedi ve bekleme durduruldu. İstediğinde yeniden gönder.",
       "brain_busy": "Bilgisayarım şu anda başka görevlerle meşgul. Boşalır boşalmaz yanıt vereceğim.",

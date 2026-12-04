@@ -1393,16 +1393,29 @@ const computersOwn = (error: unknown, account?: { provider?: string }) => {
   return cli ? "brain" in cli : !error.provider.cause;
 };
 
-/** The note of a spent daily quota, in English: the apps word it in the reader's language (`bodyCode`). */
+/**
+ * The note of a spent daily quota, in English: the apps word it in the reader's language (`bodyCode`). No `model`: the
+ * key's quota, naming none.
+ */
 const quotaNote = (provider: string, model: string, until?: number) => {
   const when = until
     ? ` It resets at ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC, and I'll answer then.`
     : "";
-  return `The daily limit of ${model || "this model"} at ${provider || "my AI provider"} is used up.${when} To get an answer now, change my model or AI in my settings, or connect a plan.`;
+  const at = provider || "my AI provider";
+  const what = model ? `The daily limit of ${model} at ${at}` : `This key's daily quota at ${at}`;
+  return `${what} is used up.${when} To get an answer now, change my model or AI in my settings, or connect a plan.`;
 };
 
-/** `brain`: the turn's brain in words, for a refusal of its runner's (a CLI's own failure names its CLI). */
-const outageNote = (error: unknown, account: { provider?: string } | undefined, brain: string, model: string) => {
+/**
+ * `brain`: the turn's brain in words, for a refusal of its runner's (a CLI's own failure names its CLI). `model`: the
+ * refused model, only where a person chose it; null: the note names the provider alone (docs/adr/doug-0122).
+ */
+const outageNote = (
+  error: unknown,
+  account: { provider?: string } | undefined,
+  brain: string,
+  model: string | null,
+) => {
   // The computer failing on its own isn't its provider: the wait is said as its brain's, a CLI's with what it said.
   const cli = error instanceof BrainFailure ? cliFailureOf(error, account) : null;
   if (cli && "brain" in cli) {
@@ -1422,9 +1435,10 @@ const outageNote = (error: unknown, account: { provider?: string } | undefined, 
   const { cause, provider, detail } = failure;
   if (error instanceof ProviderError && error.quota && cause !== "ours") {
     const until = error.quota.retryAt;
-    return bodyCode(until ? "provider_wait_daily_quota" : "provider_wait_daily_quota_unknown", {
+    const code = `provider_wait_daily_quota${model ? "" : "_key"}${until ? "" : "_unknown"}`;
+    return bodyCode(code, {
       provider,
-      model: modelInfo(model)?.label ?? model,
+      ...(model ? { model: modelInfo(model)?.label ?? model } : {}),
       ...(until ? { until: new Date(until).toISOString() } : {}),
     });
   }
@@ -3348,7 +3362,12 @@ async function executeRunInner(
     const own = error instanceof BrainFailure && computersOwn(error, plan.account) ? error.code : null;
     const machineId = own ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
-    const words = outageNote(error, plan.account, BRAIN_NAMES[brain], thinker.model);
+    // A note names a model only where a person chose it (their agent's own, or a backup of theirs): never one
+    // "Automático" or a stand-in tried on its own.
+    const chosen =
+      (!isAutoModel(agent.model) && thinker.model === agent.model) ||
+      Boolean(agent.backupModels?.some((b) => b.model?.trim() === thinker.model));
+    const words = outageNote(error, plan.account, BRAIN_NAMES[brain], chosen ? thinker.model : null);
     if (words.bodyCode.startsWith("provider_wait_daily_quota")) {
       const until = words.bodyParams?.until;
       t.outage.quota = typeof until === "string" ? { until } : {};

@@ -116,7 +116,7 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   const notes = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, w.fx.agent.id));
   expect(notes[0]?.meta).toMatchObject({
     bodyCode: "provider_wait_daily_quota",
-    bodyParams: { until: new Date(until).toISOString() },
+    bodyParams: { model: "Claude Sonnet 5.5", until: new Date(until).toISOString() },
   });
   // The receipt says a spent quota with its renewal, not a provider that is down.
   const [asked] = await w.fx.db.select().from(schema.messages).where(eq(schema.messages.authorUserId, w.fx.owner.id));
@@ -224,6 +224,8 @@ test('"Automático" out of quota asks again a model that was only overloaded ins
   // The one that failed longest ago first, past its cooldown, until one answers.
   expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
   expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+  // A stand-in of "Automático" is no news about a model the person never chose.
+  expect((await agentNotes(w.fx))[0]?.meta).not.toHaveProperty("modelStandIn");
 });
 
 test('"Automático" with none free starts on the overloaded model that failed longest ago, not on a spent one', async () => {
@@ -268,7 +270,7 @@ test("with every model of the key out of quota it waits for the renewal, and a n
   await w.say(TASK);
   let [run] = await w.runs();
   expect(run?.status).toBe("waiting_input");
-  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota" });
+  expect((await agentNotes(w.fx))[0]?.meta).toMatchObject({ bodyCode: "provider_wait_daily_quota_key" });
   const calls = w.asked().length;
   empty = false;
   await w.say("oi?");
@@ -334,4 +336,37 @@ test("only a stand-in's first output has a deadline", async () => {
   await w.say(TASK);
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+});
+
+/** The one note of a wait for a spent quota: the key's, at the provider, naming no model anywhere in it. */
+async function expectKeyNote(fx: Fixture) {
+  const [note, ...more] = await agentNotes(fx);
+  expect(more).toEqual([]);
+  expect(note?.meta.bodyCode).toStartWith("provider_wait_daily_quota_key");
+  expect(note?.meta.bodyParams).toMatchObject({ provider: "Gemini" });
+  expect(note?.meta.bodyParams).not.toHaveProperty("model");
+  expect(note?.body).toStartWith("This key's daily quota at Gemini is used up.");
+  expect(note?.body).not.toMatch(/Hydrogen|Flash|Argon|Neon/);
+}
+
+test('a spent quota\'s note never names a model "Automático" tried on its own', async () => {
+  const until = Date.now() + 16 * 3600_000;
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    return model === "gemini-4-neon" ? noneOnTier() : spent(until);
+  });
+  await w.say(TASK);
+  expect(w.asked().at(-1)).toBe("gemini-4-neon");
+  await expectKeyNote(w.fx);
+});
+
+test("nor one tried in place of a fixed model the key can't answer with", async () => {
+  const until = Date.now() + 16 * 3600_000;
+  const w = await world("gemini-4-argon", (model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    return model === "gemini-4-neon" ? noneOnTier() : spent(until);
+  });
+  await w.say("oi");
+  expect(w.asked().at(-1)).not.toBe("gemini-4-argon");
+  await expectKeyNote(w.fx);
 });

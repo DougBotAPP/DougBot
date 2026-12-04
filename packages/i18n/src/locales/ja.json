@@ -20212,6 +20212,8 @@
       "provider_wait_ours": "あなたのアカウントではなく、こちら側の問題でAIが止まっています。解決し次第すぐに返信します。",
       "provider_wait_daily_quota": "{{provider}}の{{model}}の1日の上限に達しました。{{when}}にリセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
       "provider_wait_daily_quota_unknown": "{{provider}}の{{model}}の1日の上限に達しました。リセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
+      "provider_wait_daily_quota_key": "{{provider}}のこのキーの1日の上限に達しました。{{when}}にリセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
+      "provider_wait_daily_quota_key_unknown": "{{provider}}のこのキーの1日の上限に達しました。リセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
       "provider_back": "AIが戻りました。",
       "provider_wait_stopped": "AIが応答できず、待機は停止されました。いつでももう一度送ってください。",
       "brain_busy": "コンピューターが現在ほかのタスクで埋まっています。空き次第すぐに返信します。",

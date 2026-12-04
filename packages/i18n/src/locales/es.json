@@ -21357,6 +21357,8 @@
       "provider_wait_ours": "Algo de nuestro lado está bloqueando mi IA, no tu cuenta. Responderé en cuanto se resuelva.",
       "provider_wait_daily_quota": "Se agotó el límite diario de {{model}} en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_wait_daily_quota_unknown": "Se agotó el límite diario de {{model}} en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key": "Se agotó el límite diario de esta clave en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key_unknown": "Se agotó el límite diario de esta clave en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_back": "Mi IA ha vuelto.",
       "provider_wait_stopped": "Mi IA no pudo responder y la espera se detuvo. Envíalo de nuevo cuando quieras.",
       "brain_busy": "Mi computadora está ocupada con otras tareas ahora. Responderé en cuanto se libere.",
