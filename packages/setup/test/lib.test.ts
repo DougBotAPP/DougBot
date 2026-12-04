@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mobileEn } from "../../../apps/mobile/src/i18n/keys.en";
 import { mobilePtBR } from "../../../apps/mobile/src/i18n/keys.pt-BR";
+import { type Lang, TEXTS } from "../src/lang";
 import {
   androidApkOf,
   appLink,
@@ -277,9 +278,13 @@ describe("Jev's key (--typesafe-key)", () => {
     expect(parseOptions([], { AGENTES_SETUP_TYPESAFE_KEY: " ts_live_9f2c " })).toMatchObject({
       options: { typesafeKey: "ts_live_9f2c" },
     });
-    // In --help, after --telemetry, in the options' column.
-    expect(readFileSync(join(import.meta.dir, "../src/cli.ts"), "utf8")).toMatch(
-      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <key> {16}TypeSafe key for Jev, or an OpenRouter key \(sk-or-…\), optional \(\$\{TYPESAFE_KEYS\}\)\n/,
+    // In --help, after --telemetry, in the options' column, in both languages.
+    const help = (lang: Lang) => TEXTS[lang].help("guide", "tag", "name", "api", "sender", "keys", "user", "all");
+    expect(help("en")).toMatch(
+      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <key> {16}TypeSafe key for Jev, or an OpenRouter key \(sk-or-…\), optional \(keys\)\n/,
+    );
+    expect(help("pt")).toMatch(
+      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <chave> {14}Chave da TypeSafe para o Jev/,
     );
   });
 
@@ -1091,7 +1096,8 @@ describe("the agents' computer", () => {
         `const { main } = await import(${JSON.stringify(join(import.meta.dir, "../src/cli.ts"))});`,
         'process.exitCode = await main(["--computer", "yes", "--json"]);',
       ].join("\n");
-      const run = Bun.spawnSync([process.execPath, "-e", script], { cwd: dir, env: { PATH: bin, HOME: bin } });
+      const env = { PATH: bin, HOME: bin, LANG: "en_US.UTF-8" };
+      const run = Bun.spawnSync([process.execPath, "-e", script], { cwd: dir, env });
       expect(JSON.parse(run.stdout.toString())).toEqual({ ok: false, ...notRoot(quoteEnvValue(dir)) });
       expect(run.exitCode).toBe(1);
       expect(existsSync(calls)).toBe(false);
