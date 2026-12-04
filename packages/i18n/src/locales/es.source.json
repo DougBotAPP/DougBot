@@ -18179,6 +18179,9 @@
   "agentPage.activity.errors.provider_unreachable": {
     "value": "The connection from our server to {{provider}} failed. Ask again in a little while."
   },
+  "agentPage.activity.errors.provider_failed": {
+    "value": "{{provider}} answered with an error. Ask again in a little while."
+  },
   "agentPage.activity.errors.provider_said": {
     "value": "The answer from {{provider}}: {{detail}}"
   },
@@ -29051,6 +29054,9 @@
   },
   "skills.source.manual": {
     "value": "Made here"
+  },
+  "skills.source.house": {
+    "value": "From the Doug team"
   },
   "skills.defaultChip": {
     "value": "On for new agents"
@@ -51147,6 +51153,9 @@
   },
   "chat.body.provider_wait_said": {
     "value": "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works."
+  },
+  "chat.body.provider_wait_failed": {
+    "value": "{{provider}} answered with an error. I'll try again and answer as soon as it works."
   },
   "chat.body.provider_wait_ours": {
     "value": "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed."

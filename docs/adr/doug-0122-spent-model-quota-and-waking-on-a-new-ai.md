@@ -139,3 +139,77 @@ names, and any id of the Claude, GPT, Gemini and DeepSeek families that carries 
 - This takes the name out of a person's own model too: where it matters, the agent's settings say which model it is.
 - A coding program's own failure on a run or on the right hand's card ("stopped with an error (…)") still says its
   words as they came.
+
+## Addendum 2026-12-04: a button and a profile name no model Automático picked
+
+A later self-hosted test found the "Pensa com" button reading "Gemini · Gemini 3.5 Flash-Lite" and the profile "IA
+Gemini · Modelo Gemini 3.5 Flash-Lite", as if the person had chosen it: both showed the model that last answered. This
+replaces that part of the earlier design (the model at the account button), and applies the rule above to every place
+that says who thinks for an agent: the header's button, the profile, simple mode's AI block, and the Painel de IA and
+its sheet (doug-0017, doug-0045).
+
+- With no model chosen (Automático, or a coding program's own default), those places say "Automático" with the provider
+  or the plan ("Automático · Gemini" beside the logo, "Modelo Automático" where the AI is said on its own). A model a
+  person chose is still named.
+- The server no longer reads what last answered for an agent, and sends no such field (`answered` is gone from the
+  agent's brain line), so an older app can't name it either. On a coding plan the line says `auto`, not the plan's
+  default model.
+- What each model spent is still in the usage views, and the AI settings pages, where models are chosen, are
+  unchanged.
+
+## Addendum 2026-12-04: the screens beside a quota's note agree with it
+
+The same later test found the note saying the daily quota was used up, with its renewal, and the pane beside it saying
+the AI provider was down. A run parked on a spent quota now says so wherever its wait shows, not only under the message:
+the agent's line (`status.quota`), its work in lists (`work.quota`) and the task manager's row (`work.quota`), with when
+it renews. The lists' short words read as out of limit, and the task manager and the agent's pane count it as a wait on
+its AI, never on a person's reply.
+
+## Addendum 2026-12-04: the pickers offer no model the key can't answer with
+
+The same test followed a note's advice ("switch my model") into a picker that opened on another maker's tab and offered
+Gemini 4 Argon and Neon, which that key had already refused.
+
+- The agent's brain view lists the API models the workspace's keys can't answer with at all (`lackedModels`, from the
+  memory above: `keyLacksModel`). With several keys of one provider, only a model all of them refused counts.
+- The model picker, simple mode's, the intents of the Painel de IA and "Quem pensa" leave them out. The one the agent
+  runs stays, marked as refused by the key. As the memory is in process, after a restart or once it ends they show
+  again until a call is refused.
+- The picker opens on the AI the agent thinks with: on Automático with several keys, the maker the server says it runs
+  on. Which tab is open is no longer fixed at the first render, before the workspace's models are in.
+
+## Addendum 2026-12-04: our technical words are not the provider's
+
+A note read "Gemini respondeu com um erro (provider error)": the provider had explained nothing, and our adapter's own
+message stood in its place. The provider's words are repeated only where it gave some. A failure it explained nothing
+about (`provider error`, a bare status, a reply we couldn't read) is said as only that it answered with an error
+(`provider_wait_failed`, `run.provider_failed`), in the reader's language. The run's record and its steps keep the
+message as it came.
+
+## Addendum 2026-12-04: with every model marked out of quota, each is asked once
+
+With every model of the key marked out of quota, a new message asked one and went back to waiting "until Saturday",
+though another had come back a minute later. The memory of a spent quota is a guess about the next hour, and a refused
+call costs nothing but the call.
+
+- An "Automático" run (or a fixed model the key lacks) with nothing free and nothing only passing out left now asks the
+  models marked out of a quota that renews, the soonest renewal first (`modelsRenewing`), each once per attempt, until
+  one answers. Never one the key doesn't offer.
+- This replaces, in the addendum on a run waiting for a renewal, "it costs one refused call per message": while every
+  quota is really spent, a message costs one per model that may renew.
+
+## Addendum 2026-12-04: "Automático"'s own pick has a longer deadline
+
+Only a stand-in had a deadline for its first output, so a pick that took the call and said nothing would hold the run
+with only "writing" for as long as the connection lasted.
+
+- "Automático"'s own pick now has `PICK_FIRST_OUTPUT_MS` (180 seconds) to produce its first output, twice a stand-in's:
+  it may be at its largest size, and Gemini sends nothing while it thinks. This replaces "No deadline for
+  'Automático''s own pick" above.
+- Only while another model of the same key may still answer. Cut, it is set aside as overloaded and the run goes to
+  the sibling, as a silent stand-in does. A model a person chose, the house AI and a reply already started are never
+  cut.
+- The 4 minutes 26 seconds a self-hosted test measured before its first notice were not this: the calls failed fast
+  and were tried again on the same model, with the job's backoff (5 s, 30 s, 2 min), before the swap and the silent
+  stand-in. The third of those calls read "provider error" and swapped nothing: a Gemini failure inside the stream
+  carries no HTTP status, so it reads as no cause. That is left as it is.

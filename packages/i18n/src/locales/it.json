@@ -7668,6 +7668,7 @@
         "provider_down": "L'IA di {{provider}} è fuori servizio o sovraccarica. Richiedilo tra poco.",
         "provider_timeout": "Nessuna risposta in tempo da {{provider}}. Richiedilo tra poco.",
         "provider_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Richiedilo tra poco.",
+        "provider_failed": "{{provider}} ha risposto con un errore. Richiedilo tra poco.",
         "provider_said": "La risposta di {{provider}}: {{detail}}",
         "canceled": "Qualcuno ha interrotto l'attività.",
         "interrupted": "Interrotta da un riavvio del server.",
@@ -12483,7 +12484,8 @@
       "github": "GitHub",
       "url": "Link",
       "upload": "Caricata",
-      "manual": "Creata qui"
+      "manual": "Creata qui",
+      "house": "Del team di Doug"
     },
     "defaultChip": "Attiva per i nuovi agenti",
     "defaultForNew": "Attiva per i nuovi agenti",
@@ -21505,6 +21507,7 @@
       "provider_wait_timeout": "{{provider}} sta impiegando troppo tempo a rispondere. Risponderò appena lo farà.",
       "provider_wait_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Risponderò appena tornerà.",
       "provider_wait_said": "{{provider}} ha risposto con un errore ({{detail}}). Riprovo e risponderò appena funziona.",
+      "provider_wait_failed": "{{provider}} ha risposto con un errore. Riprovo e risponderò appena funziona.",
       "provider_wait_ours": "Qualcosa da parte nostra sta bloccando la mia IA, non il tuo account. Risponderò appena sarà risolto.",
       "provider_wait_daily_quota": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Si rinnova {{when}} e risponderò allora. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_wait_daily_quota_unknown": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Risponderò quando si rinnova. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",

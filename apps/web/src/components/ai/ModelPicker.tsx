@@ -301,7 +301,8 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
   const all = models.data?.models ?? [];
   const choices = modelChoices(all, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const apiModel = target?.apiModel ?? agent.model;
-  const tiles = modelPickerTiles(t, view, agent.ownerUserId, choices, apiModel, all).filter(
+  const maker = target ? (target.thinks?.mark ?? undefined) : agent.brain?.maker;
+  const tiles = modelPickerTiles(t, view, agent.ownerUserId, choices, apiModel, all, maker).filter(
     (x) => !target?.kinds || target.kinds.includes(x.kind),
   );
   const [busy, setBusy] = useState(false);
@@ -378,6 +379,16 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
   return { tiles, choices, apiModel, busy, effort, pick, setEffort };
 }
 
+/**
+ * The AI whose models are open: the one the person tapped, else the one the agent thinks with. Never fixed at the first
+ * render: the lists that name an API key's AI may come after it.
+ */
+export function useOpenTile(tiles: readonly PickerTile[]) {
+  const [tapped, setTapped] = useState<string>();
+  const tile = tiles.find((x) => x.key === tapped) ?? tiles.find((x) => x.current) ?? tiles[0];
+  return [tile, setTapped] as const;
+}
+
 function PickerBody({
   agent,
   view,
@@ -396,8 +407,7 @@ function PickerBody({
   const connect = useConnectAi();
   const openPanel = useOpenAgentPanel();
   const { tiles, choices, apiModel, busy, effort, pick: pickOn, setEffort } = usePicker(agent, view, target);
-  const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
-  const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
+  const [tile, setTileKey] = useOpenTile(tiles);
   const [accountId, setAccountId] = useState<string | null | undefined>(undefined);
   const account = tile?.accounts.find((a) => a.id === accountId) ?? tile?.accounts[0];
   const rows = tile ? modelPickerModels(t, i18n.language, view, tile, account, choices, apiModel) : [];

@@ -730,10 +730,6 @@ export const Agent = z
           description:
             "An API brain on Automático: the maker its models come from (its own key's, else the workspace's), whose logo shows beside it.",
         }),
-        answered: z.string().optional().openapi({
-          description:
-            "Nobody chose its model (Automático, a CLI's own default): the label of the model that last answered for it; absent before its first answer.",
-        }),
       })
       .optional()
       .openapi({ description: "Who thinks for it (ADR 0032), to show next to its name." }),
@@ -1373,6 +1369,10 @@ export const AgentBrain = z
         description:
           "The workspace's live API keys, id and provider only: the providers its owner may move it onto (only admins list the keys).",
       }),
+    lackedModels: z.array(z.string()).optional().openapi({
+      description:
+        "API models the workspace's keys can't answer with at all (not offered to them, or a limit of 0), as runs found out: pickers offer none of them. Absent: none known.",
+    }),
   })
   .openapi("AgentBrain");
 

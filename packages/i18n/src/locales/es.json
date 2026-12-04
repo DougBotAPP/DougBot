@@ -7627,6 +7627,7 @@
         "provider_down": "La IA de {{provider}} está caída o sobrecargada. Pide de nuevo en un rato.",
         "provider_timeout": "Sin respuesta de {{provider}} a tiempo. Pide de nuevo en un rato.",
         "provider_unreachable": "Falló la conexión de nuestro servidor con {{provider}}. Pide de nuevo en un rato.",
+        "provider_failed": "{{provider}} respondió con un error. Pide de nuevo en un rato.",
         "provider_said": "La respuesta de {{provider}}: {{detail}}",
         "canceled": "Alguien detuvo la tarea.",
         "interrupted": "Interrumpida por un reinicio del servidor.",
@@ -12414,7 +12415,8 @@
       "github": "GitHub",
       "url": "Enlace",
       "upload": "Subida",
-      "manual": "Hecha aquí"
+      "manual": "Hecha aquí",
+      "house": "Del equipo de Doug"
     },
     "defaultChip": "Activada para agentes nuevos",
     "defaultForNew": "Activar para agentes nuevos",
@@ -21409,6 +21411,7 @@
       "provider_wait_timeout": "{{provider}} está tardando demasiado en contestar. Responderé en cuanto conteste.",
       "provider_wait_unreachable": "Falló la conexión de nuestro servidor con {{provider}}. Responderé en cuanto vuelva.",
       "provider_wait_said": "{{provider}} respondió con un error ({{detail}}). Lo intentaré de nuevo y responderé en cuanto funcione.",
+      "provider_wait_failed": "{{provider}} respondió con un error. Lo intentaré de nuevo y responderé en cuanto funcione.",
       "provider_wait_ours": "Algo de nuestro lado está bloqueando mi IA, no tu cuenta. Responderé en cuanto se resuelva.",
       "provider_wait_daily_quota": "Se agotó el límite diario de {{model}} en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_wait_daily_quota_unknown": "Se agotó el límite diario de {{model}} en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",

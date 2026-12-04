@@ -405,9 +405,9 @@ export const ConversationRowView = memo(function ConversationRowView({
         limited: r.kind === "dm" && stoppedByLimit(aiLimits).has(r.with.id),
         line:
           agentShown?.work?.state === "outage"
-            ? { by: "auto", kind: "provider_down", text: null }
+            ? { by: "auto", kind: "provider_down", text: null, quota: agentShown.work.quota }
             : statusLine
-              ? { by: statusLine.by, kind: statusLine.kind, text: statusLine.text }
+              ? { by: statusLine.by, kind: statusLine.kind, text: statusLine.text, quota: statusLine.quota }
               : null,
         working: Boolean(agentShown?.status?.working ?? r.working),
       })

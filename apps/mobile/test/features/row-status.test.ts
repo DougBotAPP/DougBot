@@ -17,6 +17,12 @@ const work = (plan: WorkItem["plan"]): WorkItem =>
 const idle = { state: undefined, limited: false, line: null, working: false } as const;
 
 describe("what an agent's row says at its right (the owner's reference of 4 December 2026)", () => {
+  test("a run parked on a spent quota is paused by the limit, never by a provider that is down", () => {
+    const line = { by: "wait", kind: "provider_down", text: null } as const;
+    expect(rowStatus({ ...idle, line })).toEqual({ kind: "paused", reason: "provider" });
+    expect(rowStatus({ ...idle, line: { ...line, quota: {} } })).toEqual({ kind: "paused", reason: "limit" });
+  });
+
   test("waiting on you comes first, as the pending action's own word, else its kind's", () => {
     const href = "/approval/x" as never;
     expect(

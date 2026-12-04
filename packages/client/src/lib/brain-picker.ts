@@ -36,7 +36,7 @@ import {
   planModelValue,
   planOf,
 } from "./plans";
-import { AUTO, apiProviderOf, isAuto, type ModelChoice, providerLabel } from "./providers";
+import { AUTO, apiProviderOf, isAuto, type ModelChoice, offeredChoices, providerLabel } from "./providers";
 import { isRightHand } from "./right-hand";
 
 /*
@@ -604,6 +604,8 @@ export function modelPickerTiles(
   api: [string, ModelChoice[]][],
   apiModel: string | null,
   models: readonly Model[],
+  /** The maker an agent on Automático runs on (`agent.brain.maker`, the AI status). */
+  maker?: string,
 ): PickerTile[] {
   const runs = (k: MachineAccountKind) => view.options.some((o) => o.kind === k && (o.available || view.brain === k));
   const byChoice = new Map<PlanChoice, PickerAccount[]>();
@@ -657,7 +659,9 @@ export function modelPickerTiles(
       },
     ];
   });
-  const currentProvider = view.brain === "model" ? apiProviderOf(apiModel, models) : undefined;
+  // On Automático with several keys the model alone names none: the maker the server says it runs on.
+  const currentProvider =
+    view.brain === "model" ? ((isAuto(apiModel) ? maker : undefined) ?? apiProviderOf(apiModel, models)) : undefined;
   const keys = api.flatMap(([provider, list]): PickerTile[] =>
     list.some((c) => c.available) || provider === currentProvider
       ? [
@@ -684,7 +688,7 @@ export function modelPickerTiles(
 export function modelPickerModels(
   t: TFunction,
   locale: string,
-  view: Pick<AgentBrain, "brain" | "effectiveModel" | "options" | "account" | "accounts">,
+  view: Pick<AgentBrain, "brain" | "effectiveModel" | "options" | "account" | "accounts" | "lackedModels">,
   tile: PickerTile,
   account: PickerAccount | undefined,
   api: [string, ModelChoice[]][],
@@ -692,7 +696,9 @@ export function modelPickerModels(
   now = Date.now(),
 ): PickerModel[] {
   if (tile.kind === "model") {
-    const list = api.find(([p]) => p === tile.provider)?.[1] ?? [];
+    const list =
+      offeredChoices(api, view.lackedModels, tile.current ? apiModel : null).find(([p]) => p === tile.provider)?.[1] ??
+      [];
     return [
       {
         value: AUTO,
@@ -711,7 +717,8 @@ export function modelPickerModels(
           sub: modelDescription(t, locale, m),
           auto: false,
           checked: tile.current && m.id === apiModel,
-          refused: false,
+          // Only the one it runs stays listed: it says why.
+          refused: view.lackedModels?.includes(m.id) === true,
           textOnly: false,
         })),
     ];

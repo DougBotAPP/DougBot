@@ -7985,6 +7985,7 @@ export const en = {
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
+        provider_failed: "{{provider}} answered with an error. Ask again in a little while.",
         provider_said: "The answer from {{provider}}: {{detail}}",
         canceled: "Someone stopped the task.",
         interrupted: "Interrupted by a server restart.",
@@ -12483,7 +12484,7 @@ export const en = {
     usedBy_one: "{{count}} agent uses it",
     usedBy_other: "{{count}} agents use it",
     updated: "updated {{when}}",
-    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here" },
+    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here", house: "From the Doug team" },
     defaultChip: "On for new agents",
     defaultForNew: "Turn on for new agents",
     editLinkNote: "This skill came from a link: “Update from link” replaces what you change here.",
@@ -21507,6 +21508,7 @@ export const en = {
         "The connection from our server to {{provider}} failed. I'll answer as soon as it's back.",
       provider_wait_said:
         "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
+      provider_wait_failed: "{{provider}} answered with an error. I'll try again and answer as soon as it works.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
       provider_wait_daily_quota:

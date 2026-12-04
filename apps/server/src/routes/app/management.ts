@@ -574,6 +574,9 @@ const ManagedTask = z
           .uuid()
           .nullable()
           .openapi({ description: "The card it waits on, when it waits on a person: its message." }),
+        quota: z.object({ until: z.string().optional() }).optional().openapi({
+          description: "With `outage`: it waits on a spent AI quota, with when it renews if known.",
+        }),
       })
       .nullable()
       .openapi({

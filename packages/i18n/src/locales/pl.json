@@ -7914,6 +7914,7 @@
         "provider_down": "AI w {{provider}} nie działa lub jest przeciążona. Poproś ponownie za chwilę.",
         "provider_timeout": "Brak odpowiedzi od {{provider}} na czas. Poproś ponownie za chwilę.",
         "provider_unreachable": "Połączenie naszego serwera z {{provider}} się nie powiodło. Poproś ponownie za chwilę.",
+        "provider_failed": "{{provider}} odpowiedział błędem. Poproś ponownie za chwilę.",
         "provider_said": "Odpowiedź od {{provider}}: {{detail}}",
         "canceled": "Ktoś zatrzymał zadanie.",
         "interrupted": "Przerwane przez restart serwera.",
@@ -12863,7 +12864,8 @@
       "github": "GitHub",
       "url": "Link",
       "upload": "Przesłana",
-      "manual": "Utworzona tutaj"
+      "manual": "Utworzona tutaj",
+      "house": "Z zespołu Douga"
     },
     "defaultChip": "Włączona dla nowych agentów",
     "defaultForNew": "Włącz dla nowych agentów",
@@ -22106,6 +22108,7 @@
       "provider_wait_timeout": "{{provider}} zbyt długo nie odpowiada. Odpowiem, gdy tylko zareaguje.",
       "provider_wait_unreachable": "Połączenie naszego serwera z {{provider}} się nie powiodło. Odpowiem, gdy tylko wróci.",
       "provider_wait_said": "{{provider}} odpowiedział błędem ({{detail}}). Spróbuję ponownie i odpowiem, gdy tylko zadziała.",
+      "provider_wait_failed": "{{provider}} odpowiedział błędem. Spróbuję ponownie i odpowiem, gdy tylko zadziała.",
       "provider_wait_ours": "Coś po naszej stronie blokuje moją AI, a nie Twoje konto. Odpowiem, gdy tylko to naprawimy.",
       "provider_wait_daily_quota": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odnowi się {{when}} i wtedy odpowiem. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",
       "provider_wait_daily_quota_unknown": "Dzienny limit modelu {{model}} u dostawcy {{provider}} został wyczerpany. Odpowiem, gdy się odnowi. Aby dostać odpowiedź teraz, zmień mój model lub AI w ustawieniach albo podłącz plan.",

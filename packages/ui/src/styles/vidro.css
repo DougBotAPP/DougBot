@@ -2482,7 +2482,8 @@ html[data-theme] .ac-composer .ac-btn {
   display: grid;
   grid-template-columns: repeat(var(--tab-count, 5), minmax(0, 1fr));
   align-items: stretch;
-  padding: 4px;
+  /* The end places stand 8 inside the pill's round caps: the last word is never pressed against the rim. */
+  padding: 4px var(--space-2);
   border-radius: 999px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.07) 100%),
@@ -2514,8 +2515,8 @@ html[data-theme] .ac-composer .ac-btn {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / var(--tab-count, 5));
+  left: var(--space-2);
+  width: calc((100% - 2 * var(--space-2)) / var(--tab-count, 5));
   border-radius: 999px;
   pointer-events: none;
   opacity: 1;

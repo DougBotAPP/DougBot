@@ -286,3 +286,24 @@ test("a CLI whose sandbox can't start on its computer: said as that, never as it
   const other = "Grok Build exited with code 1: error: bwrap exec failed: No such file or directory";
   expect(cliFailureText({ code: "grok_failed", message: other })).toStartWith("cli_failed: Grok Build: ");
 });
+
+test("a failure the provider explained nothing about is never read in our technical words", () => {
+  for (const message of ["provider error", "provider rejected the request (409)"]) {
+    const error = new ProviderError(message, false, 409);
+    error.provider = "Gemini";
+    expect(runErrorDetail(providerFailureText("provider_error", error))?.errorCode).toBe("run.provider_failed");
+  }
+  // The provider's own words stay.
+  const said = new ProviderError(
+    "provider rejected the request (400): bad schema",
+    false,
+    400,
+    undefined,
+    "bad schema",
+  );
+  said.provider = "Gemini";
+  expect(runErrorDetail(providerFailureText("provider_error", said))).toEqual({
+    errorCode: "run.provider_said",
+    errorParams: { provider: "Gemini", detail: "bad schema" },
+  });
+});

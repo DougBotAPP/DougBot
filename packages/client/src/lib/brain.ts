@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Agent, AgentBrainLine, AiStatus, BrainKind, BrainOption, Model } from "../api/types";
 import { type PlanChoice, planLabel, planOfAccount } from "./no-ai";
-import { apiModelName, apiProviderOf, autoMakerOf, isAuto } from "./providers";
+import { apiModelName, apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
 
 /*
  * The engine an agent thinks and works with, as its icon draws it
@@ -73,8 +73,9 @@ export function thinksWith(t: TFunction, plan: PlanChoice, model: string | null,
 /**
  * Who thinks for an agent, web and phone alike: on a plan, the model by the plan that pays for it ("Sonnet pelo plano
  * do Claude"), else the API model, or on Automático the maker of the key it runs on ("Claude"). `mark` falls back to
- * the API's maker. `short` is the same beside the maker's logo (a header's button): the AI and the model that runs now
- * ("Grok · Grok 4.1 Fast"), on Automático or a CLI's own default the one that last answered (`answered`).
+ * the API's maker. `short` is the same beside the maker's logo (a header's button): the AI and the model the person
+ * chose ("Grok · Grok 4.1 Fast"), else "Automático" and the AI ("Automático · Gemini"): never a model Automático or a
+ * CLI's own default picked (docs/adr/doug-0122, addendum 2026-12-04).
  */
 export function agentThinks(
   t: TFunction,
@@ -106,12 +107,13 @@ export function brainLine(
     agents = [],
   }: { owner?: string | null; agents?: readonly { brain?: Pick<AgentBrainLine, "computer"> | null }[] } = {},
 ): { text: string; short: string; kind: EngineKind; mark: string | null } {
-  // Beside its maker's logo: the AI and the model that runs, the one that last answered where nobody chose one.
-  const beside = (ai: string, model: string | null | undefined) => (model && model !== ai ? `${ai} · ${model}` : ai);
+  // Beside its maker's logo: the AI and the model the person chose; with none chosen, "Automático" and the AI.
+  const beside = (first: string, second: string) => (first === second ? first : `${first} · ${second}`);
+  const auto = t("brain.auto.label");
   if (!brain || brain.kind === "model")
     return {
       text: apiModelLabel,
-      short: brain?.maker ? beside(apiModelLabel, brain.answered) : apiModelLabel,
+      short: brain?.maker ? beside(auto, providerLabel(brain.maker)) : apiModelLabel,
       kind: "agent",
       mark: brain?.maker ?? null,
     };
@@ -123,7 +125,7 @@ export function brainLine(
     brain.computer && computers.size > 1 ? t("brain.line.on", { line: named, computer: brain.computer }) : named;
   return {
     text,
-    short: beside(planLabel(t, plan), chosen ?? brain.answered),
+    short: chosen ? beside(planLabel(t, plan), chosen) : beside(auto, planLabel(t, plan)),
     kind: engineOfBrain(brain.kind),
     mark: brain.provider ?? brain.kind,
   };
