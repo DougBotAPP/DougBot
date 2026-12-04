@@ -738,6 +738,7 @@
       "notOwner": "Nicht das Konto der Person, die es installiert hat? Bitte einen Inhaber deines Workspace um einen Link für ein neues Passwort.",
       "title": "Dieser Server verschickt keine E-Mails.",
       "lead": "Bitte einen Inhaber deines Workspace um einen Link für ein neues Passwort. Er erstellt ihn unter Mitglieder, und der Link gilt 1 Stunde.",
+      "server": "Gehört dir dieser Server? Führe darauf im Installationsordner aus:",
       "back": "Zurück zum Passwort"
     },
     "reset": {

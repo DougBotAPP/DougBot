@@ -754,6 +754,7 @@
       "notOwner": "Ce n’est pas le compte de la personne qui l’a installé ? Demandez à un propriétaire de votre workspace un lien de nouveau mot de passe.",
       "title": "Ce serveur n’envoie pas d’e-mails.",
       "lead": "Demandez à un propriétaire de votre workspace un lien de nouveau mot de passe. Il le crée dans Membres, et le lien est valable 1 heure.",
+      "server": "Ce serveur est à toi ? Dessus, dans le dossier d'installation, lance :",
       "back": "Retour au mot de passe"
     },
     "reset": {

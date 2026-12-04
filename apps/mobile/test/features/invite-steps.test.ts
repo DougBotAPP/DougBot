@@ -62,6 +62,7 @@ describe("an email invitation asks only what's missing", () => {
     expect(emailBack("password", "password")).toBeNull();
     expect(emailBack("newPassword", "name")).toBe("name");
     expect(emailBack("forgot", "password")).toBe("password");
+    expect(emailBack("forgotHere", "password")).toBe("password");
     expect(emailBack("sent", "social")).toBe("social");
   });
 

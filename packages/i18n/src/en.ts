@@ -785,6 +785,8 @@ export const en = {
       notOwner: "Not the account of whoever set it up? Ask an owner of your workspace for a new-password link.",
       title: "This server doesn't send email.",
       lead: "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour.",
+      /** Over the command that makes a link on the server, for its owner, who has nobody to ask. */
+      server: "Do you own this server? On it, in the installation folder, run:",
       back: "Back to the password",
     },
     reset: {

@@ -30,6 +30,7 @@ import {
   useLeaveInvite,
 } from "./invite-parts";
 import { EMAIL_ACTIONS, type EmailStep, emailBack, emailStart } from "./invite-steps";
+import { OwnerPasswordCommand } from "./OwnerPasswordCommand";
 
 /**
  * An email invitation, signed out (ADR 0090 §6): only what its address is missing, on the invitation's own screens,
@@ -255,6 +256,7 @@ export function EmailSteps({
         ? [calledYou, t("invite.socialLead", { providers: providerNames })]
         : [t("auth.flow.noPassword"), t("auth.flow.noPasswordLead")],
     forgot: [t("auth.flow.forgot"), t("auth.flow.forgotLead")],
+    forgotHere: [t("auth.forgotHere.title"), t("auth.forgotHere.lead")],
     sent: [t("auth.flow.sent", { email: invited }), t("auth.flow.sentLead")],
   };
   const [title, lead] = bubble[step];
@@ -342,11 +344,9 @@ export function EmailSteps({
           {passwordField(false)}
           <ErrorLine error={error} />
           {enterButton}
-          {canReset ? (
-            <Locked when={pending} keepKeyboard>
-              <Quiet label={t("auth.forgotPassword")} onPress={() => go("forgot")} />
-            </Locked>
-          ) : null}
+          <Locked when={pending} keepKeyboard>
+            <Quiet label={t("auth.forgotPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />
+          </Locked>
         </>
       );
       break;
@@ -360,7 +360,7 @@ export function EmailSteps({
               <SocialButtons providers={linked} divider={false} onError={setError} callbackURL={callbackURL} />
             </View>
           ) : null}
-          {canReset ? <Quiet label={t("auth.flow.createPassword")} onPress={() => go("forgot")} /> : null}
+          <Quiet label={t("auth.flow.createPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />
         </>
       );
       break;
@@ -370,6 +370,15 @@ export function EmailSteps({
           <LockedEmail email={invited} />
           <ErrorLine error={error} />
           <Button variant="primary" wide label={t("auth.flow.sendLink")} loading={pending} onPress={submit} />
+        </>
+      );
+      break;
+    case "forgotHere":
+      body = (
+        <>
+          <LockedEmail email={invited} />
+          <OwnerPasswordCommand email={invited} />
+          <Button variant="secondary" wide label={t("auth.forgotHere.back")} onPress={() => go(start)} />
         </>
       );
       break;

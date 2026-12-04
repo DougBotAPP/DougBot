@@ -777,6 +777,7 @@ export const ptBR = {
       notOwner: "Não é a conta de quem instalou? Peça a um dono do seu workspace um link de senha nova.",
       title: "Este servidor não manda e-mail.",
       lead: "Peça a um dono do seu workspace um link de senha nova. Ele gera em Membros, e o link vale por 1 hora.",
+      server: "É o dono do servidor? Nele, na pasta da instalação, rode:",
       back: "Voltar para a senha",
     },
     reset: {

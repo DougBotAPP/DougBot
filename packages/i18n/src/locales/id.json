@@ -722,6 +722,7 @@
       "notOwner": "Bukan akun orang yang memasangnya? Minta tautan kata sandi baru kepada pemilik workspace kamu.",
       "title": "Server ini tidak mengirim email.",
       "lead": "Minta tautan kata sandi baru kepada pemilik workspace kamu. Ia membuatnya di Anggota, dan tautannya berlaku 1 jam.",
+      "server": "Apakah Anda pemilik server ini? Di server, dalam folder instalasi, jalankan:",
       "back": "Kembali ke kata sandi"
     },
     "reset": {

@@ -1023,12 +1023,22 @@ same for the desktop app that runs the server on its own computer.
 
 **Email.** Without `SMTP_URL` or `MILLIONSEND_API_KEY`, the app writes each email to its log instead
 of sending it (`docker compose logs dougbot | grep 'email (not sent'`), so an invitation link can
-still be copied from there; email verification and password reset stay off. With either set, it
+still be copied from there; email verification and password reset by email stay off (see below). With either set, it
 sends invitations, codes for asking to join through a link, email verification, password reset
 links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are set.
 
-**Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
-my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
+**Password reset** by email needs `SMTP_URL` or `MILLIONSEND_API_KEY`: "Forgot my password" on the
+sign-in page then emails a link to the web app's reset page (`/reset-password`). Without email:
+
+- a member asks an owner of the workspace, who makes a new-password link in Members;
+- the owner of the server, who has nobody above to ask, makes it on the server, in the installation's folder:
+
+  ```sh
+  docker compose run --rm dougbot password-link you@example.com
+  ```
+
+  It prints the link, which works once, for an hour. It works for any account on the server. An install from before
+  the DougBot name calls the service `agentes`.
 
 **WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. There is no image to pull: build one from its source, `git clone --recurse-submodules -b develop https://github.com/fmedeiros95/evolution-go && docker build -t evolution-go:local evolution-go` (`WHATSAPP_GATEWAY_IMAGE` names another). Then add `whatsapp` to `COMPOSE_PROFILES`, set `WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000` and a long random `WHATSAPP_GATEWAY_KEY`, and `docker compose up -d`. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
 

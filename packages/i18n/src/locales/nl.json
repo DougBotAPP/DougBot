@@ -738,6 +738,7 @@
       "notOwner": "Niet het account van wie het installeerde? Vraag een eigenaar van je workspace om een link voor een nieuw wachtwoord.",
       "title": "Deze server verstuurt geen e-mail.",
       "lead": "Vraag een eigenaar van je workspace om een link voor een nieuw wachtwoord. Die maakt hem bij Leden, en de link werkt 1 uur.",
+      "server": "Is deze server van jou? Voer er in de installatiemap dit uit:",
       "back": "Terug naar het wachtwoord"
     },
     "reset": {

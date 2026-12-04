@@ -44,6 +44,7 @@ import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
+import { OwnerPasswordCommand } from "@/components/OwnerPasswordCommand";
 import { OrgMark } from "@/components/ProfilePhoto";
 import { prepareBurst } from "@/components/Sky";
 import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
@@ -453,7 +454,7 @@ function useSignOutHere(token: string) {
 
 /* ---------- An email invitation ---------- */
 
-type EmailStep = "accept" | "other" | "name" | "newPassword" | "password" | "social" | "forgot" | "sent";
+type EmailStep = "accept" | "other" | "name" | "newPassword" | "password" | "social" | "forgot" | "forgotHere" | "sent";
 
 /** The steps that send something a bot could flood, and what their bot check is for (ADR 0075). */
 const EMAIL_CHECKS: Partial<Record<EmailStep, HumanAction>> = {
@@ -700,6 +701,7 @@ function EmailInvitation({
       providers.length > 0 ? t("invite.socialLead", { providers: providerNames }) : t("auth.flow.socialLead"),
     ],
     forgot: [t("auth.flow.forgot"), t("auth.flow.forgotLead")],
+    forgotHere: [t("auth.forgotHere.title"), t("auth.forgotHere.lead")],
     sent: [t("auth.flow.sent", { email: invited }), t("auth.flow.sentLead")],
   };
   const [title, lead] = bubble[step];
@@ -792,11 +794,9 @@ function EmailInvitation({
           <Button type="submit" variant="primary" size="lg" block kbd={["↵"]} loading={pending} disabled={!ready}>
             {enterLabel}
           </Button>
-          {canReset && (
-            <button type="button" className="auth__quiet" onClick={() => go("forgot")}>
-              {t("auth.forgotPassword")}
-            </button>
-          )}
+          <button type="button" className="auth__quiet" onClick={() => go(canReset ? "forgot" : "forgotHere")}>
+            {t("auth.forgotPassword")}
+          </button>
           {providers.length > 0 && (
             <>
               <div className="auth__or">{t("common.or")}</div>
@@ -811,11 +811,9 @@ function EmailInvitation({
         <>
           {locked}
           <SocialButtons callbackURL={back} providers={providers} />
-          {canReset && (
-            <button type="button" className="auth__quiet" onClick={() => go("forgot")}>
-              {t("auth.flow.createPassword")}
-            </button>
-          )}
+          <button type="button" className="auth__quiet" onClick={() => go(canReset ? "forgot" : "forgotHere")}>
+            {t("auth.flow.createPassword")}
+          </button>
         </>
       );
       break;
@@ -831,6 +829,17 @@ function EmailInvitation({
           <button type="button" className="auth__quiet" onClick={() => go(signInStep)}>
             {t("auth.flow.back")}
           </button>
+        </>
+      );
+      break;
+    case "forgotHere":
+      body = (
+        <>
+          {locked}
+          <OwnerPasswordCommand email={invited} />
+          <Button size="lg" block onClick={() => go(signInStep)}>
+            {t("auth.forgotHere.back")}
+          </Button>
         </>
       );
       break;

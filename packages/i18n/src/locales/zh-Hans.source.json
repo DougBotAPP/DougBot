@@ -1796,6 +1796,9 @@
   "auth.forgotHere.lead": {
     "value": "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour."
   },
+  "auth.forgotHere.server": {
+    "value": "Do you own this server? On it, in the installation folder, run:"
+  },
   "auth.forgotHere.back": {
     "value": "Back to the password"
   },

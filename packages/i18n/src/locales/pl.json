@@ -770,6 +770,7 @@
       "notOwner": "To nie konto osoby, która go zainstalowała? Poproś właściciela swojego workspace o link do nowego hasła.",
       "title": "Ten serwer nie wysyła e-maili.",
       "lead": "Poproś właściciela swojego workspace o link do nowego hasła. Tworzy go w Członkach, a link działa 1 godzinę.",
+      "server": "To Twój serwer? Uruchom na nim, w folderze instalacji:",
       "back": "Wróć do hasła"
     },
     "reset": {
