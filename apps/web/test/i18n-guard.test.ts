@@ -31,6 +31,10 @@ const ALLOWED = [
   /^V\d+$/,
   // Marks that stand between two columns ("versus", a close ×).
   /^(vs|×)$/,
+  // The project credited by name in the companies' page footer.
+  /^MausBot$/,
+  // A CSV's header row as the board importer reads it (its column names are code, in English or Portuguese).
+  /^Title,List,Description(&#10;\.\.\.)?$/,
 ];
 const allowed = (s: string) => ALLOWED.some((re) => re.test(s));
 

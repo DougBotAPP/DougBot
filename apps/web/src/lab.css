@@ -965,6 +965,9 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   overflow-y: auto;
   scrollbar-width: none;
 }
+.ac-popover.lab-usage__card::-webkit-scrollbar {
+  display: none;
+}
 .lab-usage__head {
   display: flex;
   align-items: center;

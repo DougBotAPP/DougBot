@@ -1168,7 +1168,7 @@ export function BrowserCard({
     lastStep?.tool === "browser_open"
       ? t("browser.inCard.subWorking", {
           name,
-          now: lowerFirst(t("browser.watch.step.browser_open_plain"), i18n.language),
+          now: lowerFirst(stepText(t, { ...lastStep, detail: null }), i18n.language),
         })
       : sub;
 
