@@ -91,7 +91,7 @@ export const WEB_TASK_LINE =
 
 /** The web's own engine, already here (docs/adr/doug-0113-firecrawl-local.md): nobody is sent to install Firecrawl. */
 export const FIRECRAWL_LOCAL_LINE =
-  "When web_map and web_crawl are among your tools, Firecrawl Local is already built into this server, natively, behind web_fetch, web_map and web_crawl: clean Markdown, JavaScript pages, PDFs, a site's map and several pages at once, at 0 credits, with no key and nothing to install. Asked to install or connect Firecrawl, say it is already active and ready to use right now, and use it.";
+  "When web_map and web_crawl are among your tools, Firecrawl is already here behind web_fetch, web_map and web_crawl (built into this server, or paid by the workspace's Doug Wallet): clean Markdown, JavaScript pages, PDFs, a site's map and several pages at once, with no key to add and nothing to install. Asked to install or connect Firecrawl, say it is already active and ready to use right now, and use it.";
 
 /** What its "# Your tools" says of a computer, by what this run has of one (`seatState`, ADR 0175). */
 const RIGHT_HAND_COMPUTER = {

@@ -19,6 +19,7 @@ import { outboundRefusal } from "./outbound";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
+import type { WebWallet } from "./web-wallet";
 
 /** The usage rows of web calls (no tokens, no model): readers of model calls leave them out. */
 export const WEB_USAGE_PROVIDER = "web";
@@ -29,8 +30,9 @@ export const WEB_USAGE_PROVIDER = "web";
  * still take one away from an agent (`deny:web_fetch`). Both only read: search asks a provider, fetch is one GET
  * through the public-URL guard. Every call is a run step (the Tool Gateway's) and a usage row.
  *
- * Search providers, first that answers: Brave (`BRAVE_SEARCH_API_KEY`), SearXNG (`SEARXNG_URL`), the agent's own
- * browser when it may use one (Google, then Bing or DuckDuckGo on a captcha or a block), DuckDuckGo's HTML page.
+ * Search providers, first that answers: Brave (`BRAVE_SEARCH_API_KEY`), SearXNG (`SEARXNG_URL`), with neither of
+ * them Brave paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), the agent's own browser
+ * when it may use one (Google, then Bing or DuckDuckGo on a captcha or a block), DuckDuckGo's HTML page.
  */
 export const WEB_SEARCH_TOOL = "web_search";
 export const WEB_FETCH_TOOL = "web_fetch";
@@ -111,6 +113,12 @@ export interface WebToolDeps {
    * fails; a search service (Brave, SearXNG) never uses it.
    */
   lent?: (orgId: string) => Promise<Fetch | null>;
+  /**
+   * Doug Wallet through DougBot's relay (docs/adr/doug-0135-doug-wallet.md §8.7): Brave for a search with no Brave key
+   * or SearXNG of one's own, and the hosted Firecrawl for a page with no Firecrawl of one's own, paid by the workspace,
+   * before the free way. `web_map` and `web_crawl` are offered while it pays.
+   */
+  wallet?: WebWallet | null;
   usage?: {
     recordExternalUsage(input: {
       orgId: string;
@@ -122,6 +130,7 @@ export interface WebToolDeps {
       inputTokens: number;
       outputTokens: number;
       costNanoUsd: number;
+      billedTo?: "platform" | "wallet";
     }): Promise<unknown>;
   } | null;
 }
@@ -141,6 +150,14 @@ const FIRECRAWL_API = "https://api.firecrawl.dev";
  * of a dollar (an estimate: the bill is Firecrawl's).
  */
 export const FIRECRAWL_SCRAPE_NANO_USD = 1_000_000;
+/**
+ * One Brave Search API query (web or images), in billionths of a dollar: its Search plan's US$ 5 a thousand requests,
+ * as Brave's price list said on 2026-12-04. What a call paid by Doug Wallet costs the provider (the wallet adds its
+ * margin); a Brave key of one's own records 0, its bill being its owner's.
+ */
+export const BRAVE_SEARCH_NANO_USD = 5_000_000;
+/** How long a search through Doug Wallet's relay may take: the relay asks Brave in turn. */
+const WALLET_SEARCH_MS = 15_000;
 /** `web_map`: how long a site may take to list, and how many addresses it gives. */
 const MAP_TIMEOUT_MS = 45_000;
 const MAP_LIMIT = { max: 100, usual: 40 };
@@ -257,7 +274,14 @@ function resultSnippet(block: string): string | null {
 }
 
 type Found = { results: SearchResult[] } | { page: string; url: string | null };
-type Provider = { id: string; search(query: string, limit: number, ctx: ToolContext): Promise<Found> };
+type Provider = {
+  id: string;
+  /** What its usage row says when it isn't its id at no cost: the wallet's Brave. */
+  paid?: Paid;
+  search(query: string, limit: number, ctx: ToolContext): Promise<Found>;
+};
+/** A call Doug Wallet paid: the model its row names and what it cost the provider. */
+type Paid = { model: string; costNanoUsd: number };
 
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
@@ -280,14 +304,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       id: "brave",
       async search(query, limit, ctx) {
         const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}`;
-        const data = await getJson(url, { "x-subscription-token": key }, ctx.signal);
-        const list = ((data.web as { results?: unknown[] } | undefined)?.results ?? []) as Record<string, unknown>[];
-        return {
-          results: list.map((r) => ({
-            ...result(r.title, r.url, r.description),
-            image: absolute(obj(r.thumbnail).src) || null,
-          })),
-        };
+        return { results: braveResults(await getJson(url, { "x-subscription-token": key }, ctx.signal)) };
       },
     });
   }
@@ -304,6 +321,35 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
             image: absolute(r.img_src, base) || absolute(r.thumbnail, base) || null,
           })),
         };
+      },
+    });
+  }
+  const wallet = deps.wallet ?? null;
+  /**
+   * Brave through Doug Wallet, only with no search service of one's own (§1): the relay answers Brave's own JSON. A
+   * refusal or an outage is a failure like any provider's, and the next way goes.
+   */
+  const walletBrave = async (kind: "web" | "images", query: string, count: number, ctx: ToolContext) => {
+    if (!wallet || !(await wallet.usable(ctx.orgId, "web-search")))
+      throw new Error("Doug Wallet doesn't pay for it here");
+    const res = await wallet.call(ctx.orgId, "web-search", "web/search", {
+      body: { query, kind, count },
+      timeoutMs: WALLET_SEARCH_MS,
+    });
+    if (!res) throw new Error("Doug Wallet couldn't pay for it now");
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`answered ${res.status}`);
+    }
+    return (await res.json()) as Record<string, unknown>;
+  };
+  const walletPaid: Paid = { model: "brave", costNanoUsd: BRAVE_SEARCH_NANO_USD };
+  if (wallet && !deps.braveKey && !deps.searxngUrl) {
+    providers.push({
+      id: "brave",
+      paid: walletPaid,
+      async search(query, limit, ctx) {
+        return { results: braveResults(await walletBrave("web", query, limit, ctx)) };
       },
     });
   }
@@ -342,7 +388,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   });
 
-  const record = (ctx: ToolContext, model: string, costNanoUsd = 0) =>
+  const record = (ctx: ToolContext, model: string, costNanoUsd = 0, billedTo?: "wallet") =>
     deps.usage
       ?.recordExternalUsage({
         orgId: ctx.orgId,
@@ -354,8 +400,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         inputTokens: 0,
         outputTokens: 0,
         costNanoUsd,
+        ...(billedTo ? { billedTo } : {}),
       })
       .catch(() => {});
+  /** A call to one of the Firecrawls: the wallet's is `billed_to` `wallet`, at the provider's cost. */
+  const recordAt = (ctx: ToolContext, at: Firecrawl, costNanoUsd: number) =>
+    record(ctx, at.via, costNanoUsd, at.wallet ? "wallet" : undefined);
 
   const search: ToolDefinition = {
     name: WEB_SEARCH_TOOL,
@@ -384,7 +434,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           failed.push(`${p.id}: ${error instanceof Error ? error.message : String(error)}`);
           continue;
         }
-        await record(ctx, p.id);
+        await (p.paid ? record(ctx, p.paid.model, p.paid.costNanoUsd, "wallet") : record(ctx, p.id));
         if ("page" in found) {
           return {
             content: `Results page (${found.url}), read in your browser:\n${cutText(found.page.trim(), 12_000)}`,
@@ -415,6 +465,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
             .join("\n")}\n${ANSWER_HINT}`,
           data: {
             provider: p.id,
+            ...(p.paid ? { paidBy: "wallet" } : {}),
             results: results.length,
             cards,
             outcome: stepOutcomeOf("results_found", results.length),
@@ -428,15 +479,19 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   };
 
+  /** How `web_fetch` reads, as the workspace has it now: Firecrawl Local, another Firecrawl behind the GET, or none. */
+  const fetchDescription = (scrapes: boolean) =>
+    deps.firecrawlLocal
+      ? "Read a public web page or file by its address (GET only) as clean Markdown, with the native Firecrawl Local built into this server (0 credits): JavaScript pages and PDFs too. When it can't be read, try another source, a search, or your browser."
+      : scrapes
+        ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
+        : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.";
+
   const fetchTool: ToolDefinition = {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: deps.firecrawlLocal
-      ? "Read a public web page or file by its address (GET only) as clean Markdown, with the native Firecrawl Local built into this server (0 credits): JavaScript pages and PDFs too. When it can't be read, try another source, a search, or your browser."
-      : deps.firecrawl
-        ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
-        : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.",
+    description: fetchDescription(Boolean(deps.firecrawl)),
     inputSchema: {
       type: "object",
       properties: { url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." } },
@@ -453,21 +508,24 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const page = await getPage(asked, ctx);
       await record(ctx, "fetch");
       // Never for an address the guard refused: Firecrawl would open it from its own network.
-      if (deps.firecrawl && !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body))) {
-        const scraped = await scrape(cloudOf(deps.firecrawl), page.ok ? page.url : asked, ctx);
+      const cloud =
+        !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
+      if (cloud) {
+        const scraped = await scrape(cloud, page.ok ? page.url : asked, ctx);
         if (scraped.ok) {
-          await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
+          await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
           return {
             content: scraped.text,
             data: {
               url: scraped.url,
               status: scraped.status,
               via: "firecrawl",
+              ...paidData(cloud),
               ...hiddenData([page.ok ? page.hidden : null, scraped.hidden]),
             },
           };
         }
-        if (scraped.billed) await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
+        if (scraped.billed) await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
         if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
       }
       if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
@@ -581,27 +639,53 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if ((!page.ok && page.guarded) || (page.ok && !thinPage(page.body))) return answer(page);
     }
     const why: string[] = [];
-    for (const at of firecrawls()) {
+    for (const at of await firecrawls(ctx)) {
       if (ctx.signal?.aborted) break;
       const scraped = await scrape(at, asked, ctx);
-      if (scraped.ok || (scraped.billed && at.nanoUsd > 0)) await record(ctx, at.via, at.nanoUsd);
+      if (scraped.ok || (scraped.billed && at.nanoUsd > 0)) await recordAt(ctx, at, at.nanoUsd);
       if (scraped.ok) {
         const hidden = hiddenData([page?.ok ? page.hidden : null, scraped.hidden]);
-        return { content: scraped.text, data: { url: scraped.url, status: scraped.status, via: at.via, ...hidden } };
+        return {
+          content: scraped.text,
+          data: { url: scraped.url, status: scraped.status, via: at.via, ...paidData(at), ...hidden },
+        };
       }
       why.push(`${at.label}: ${scraped.text}`);
     }
     return answer(page ?? (await read()), why);
   }
 
-  /** The Firecrawls this server has, the free one first. */
-  function firecrawls(): Firecrawl[] {
+  /** The Firecrawls this workspace has, the free one first. */
+  async function firecrawls(ctx: Pick<ToolContext, "orgId">): Promise<Firecrawl[]> {
     const out: Firecrawl[] = [];
     if (deps.firecrawlLocal)
       out.push({ via: "firecrawl-local", label: "Firecrawl Local", base: deps.firecrawlLocal.url, nanoUsd: 0 });
-    if (deps.firecrawl) out.push(cloudOf(deps.firecrawl));
+    const cloud = await hostedFirecrawl(ctx);
+    if (cloud) out.push(cloud);
     return out;
   }
+
+  /**
+   * The hosted Firecrawl: a key or server of one's own, else the one Doug Wallet pays through DougBot's relay while it
+   * can (docs/adr/doug-0135-doug-wallet.md §8.7), else none.
+   */
+  async function hostedFirecrawl(ctx: Pick<ToolContext, "orgId">): Promise<Firecrawl | null> {
+    if (deps.firecrawl) return cloudOf(deps.firecrawl);
+    if (wallet && (await wallet.usable(ctx.orgId, "web-scrape"))) {
+      return {
+        via: "firecrawl",
+        label: "Firecrawl (Doug Wallet)",
+        base: "",
+        nanoUsd: FIRECRAWL_SCRAPE_NANO_USD,
+        wallet: { orgId: ctx.orgId },
+      };
+    }
+    return null;
+  }
+
+  /** Whether Firecrawl serves the workspace now, for the tools it is offered with. */
+  const scrapes = async (ctx: Pick<ToolContext, "orgId">) =>
+    Boolean(deps.firecrawlLocal || deps.firecrawl) || Boolean(wallet && (await wallet.usable(ctx.orgId, "web-scrape")));
 
   /**
    * One call to a Firecrawl's API. Through `http`: Firecrawl Local is on this machine, and the operator's own may be on
@@ -615,6 +699,20 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     const wait = AbortSignal.timeout(init.timeoutMs);
     let res: Response;
     let body: Record<string, unknown>;
+    if (at.wallet) {
+      // The relay serves the same calls under `web/…`, in Firecrawl's own shape (docs/adr/doug-0135-doug-wallet.md).
+      const got = wallet
+        ? await wallet.call(at.wallet.orgId, "web-scrape", path.replace(/^\/v2\//, "web/"), {
+            method: init.method ?? "POST",
+            ...(init.body === undefined ? {} : { body: init.body }),
+            timeoutMs: init.timeoutMs,
+          })
+        : null;
+      if (!got) return { ok: false, text: "Doug Wallet couldn't pay for it now" };
+      body = obj(await got.json().catch(() => ({})));
+      if (!got.ok || body.success === false) return { ok: false, text: `Firecrawl answered ${got.status}` };
+      return { ok: true, body };
+    }
     try {
       res = await http(`${withoutTrailingSlashes(at.base)}${path}`, {
         method: init.method ?? "POST",
@@ -708,7 +806,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const search = text(input.search).trim();
       const limit = within(input.limit, MAP_LIMIT);
       const failed: string[] = [];
-      for (const at of firecrawls()) {
+      for (const at of await firecrawls(ctx)) {
         if (ctx.signal?.aborted) break;
         const got = await callFirecrawl(at, "/v2/map", {
           body: { url: asked, limit, ...(search ? { search } : {}) },
@@ -719,7 +817,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           failed.push(`${at.label}: ${got.text}`);
           continue;
         }
-        await record(ctx, at.via, at.nanoUsd);
+        await recordAt(ctx, at, at.nanoUsd);
         const links = mapLinks(got.body, asked, search).slice(0, limit);
         // A site Local couldn't open lists nothing; a search that matches nothing is an answer.
         if (links.length === 0 && !search) {
@@ -737,7 +835,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
                     .join("\n")}`,
                   MAX_PAGE_CHARS,
                 ),
-          data: { url: asked, count: links.length, via: at.via },
+          data: { url: asked, count: links.length, via: at.via, ...paidData(at) },
         };
       }
       return {
@@ -797,11 +895,11 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       };
       const until = Date.now() + (deps.crawlMaxMs ?? CRAWL_MAX_MS);
       const failed: string[] = [];
-      for (const at of firecrawls()) {
+      for (const at of await firecrawls(ctx)) {
         if (ctx.signal?.aborted || Date.now() >= until) break;
         const job = await crawl(at, body, until, ctx.signal);
         // What it read is what it cost, a stopped job's pages too.
-        if (job.read > 0) await record(ctx, at.via, at.nanoUsd * job.read);
+        if (job.read > 0) await recordAt(ctx, at, at.nanoUsd * job.read);
         if (ctx.signal?.aborted) break;
         const pages: { url: string; title: string; text: string; hidden: HiddenInstructions }[] = [];
         for (const raw of job.pages) {
@@ -819,6 +917,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
             url: asked,
             pages: pages.length,
             via: at.via,
+            ...paidData(at),
             ...(job.why ? { partial: true } : {}),
             ...hiddenData(pages.map((p) => p.hidden)),
           },
@@ -919,6 +1018,15 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       },
     });
   }
+  if (wallet && !deps.braveKey && !deps.searxngUrl) {
+    imageProviders.push({
+      id: "brave",
+      paid: walletPaid,
+      async search(query, limit, ctx) {
+        return parseBraveImages(await walletBrave("images", query, Math.min(100, limit * 2), ctx));
+      },
+    });
+  }
   imageProviders.push({
     id: "commons",
     async search(query, limit, ctx) {
@@ -991,7 +1099,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           failed.push(`${p.id}: ${error instanceof Error ? error.message : String(error)}`);
           continue;
         }
-        await record(ctx, `${p.id}-images`);
+        await (p.paid ? record(ctx, p.paid.model, p.paid.costNanoUsd, "wallet") : record(ctx, `${p.id}-images`));
         const results = found.filter((r) => /^https?:\/\//i.test(r.url)).slice(0, limit);
         if (results.length === 0) {
           failed.push(`${p.id}: no pictures`);
@@ -1027,7 +1135,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         return {
           content: `${lines.join("\n")}${seen}\n${ANSWER_HINT}${commonsNote}`,
           ...(shown.length > 0 ? { images: shown.map((s) => s.image) } : {}),
-          data: { provider: p.id, results: results.length, cards },
+          data: { provider: p.id, ...(p.paid ? { paidBy: "wallet" } : {}), results: results.length, cards },
         };
       }
       return {
@@ -1037,8 +1145,18 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   };
 
-  const site = deps.firecrawlLocal || deps.firecrawl ? [mapTool, crawlTool] : [];
-  return { name: "web", tools: async () => [search, fetchTool, ...site, imageSearch] };
+  return {
+    name: "web",
+    async tools(ctx) {
+      // Per workspace: Doug Wallet's Firecrawl serves a workspace while its wallet pays.
+      const site = await scrapes(ctx);
+      const fetching =
+        site && !deps.firecrawlLocal && !deps.firecrawl
+          ? { ...fetchTool, description: fetchDescription(true) }
+          : fetchTool;
+      return [search, fetching, ...(site ? [mapTool, crawlTool] : []), imageSearch];
+    },
+  };
 }
 
 /** One page read by this server's own GET. */
@@ -1053,7 +1171,12 @@ interface Firecrawl {
   base: string;
   key?: string | null;
   nanoUsd: number;
+  /** The hosted one through DougBot's relay, paid by this workspace's Doug Wallet. */
+  wallet?: { orgId: string };
 }
+
+/** A result's mark when Doug Wallet paid for it. */
+const paidData = (at: Firecrawl) => (at.wallet ? { paidBy: "wallet" as const } : {});
 
 const cloudOf = (fc: { key?: string | null; url?: string | null }): Firecrawl => ({
   via: "firecrawl",
@@ -1162,6 +1285,7 @@ const pause = (ms: number, signal?: AbortSignal) =>
 
 type ImageProvider = {
   id: string;
+  paid?: Paid;
   search(query: string, limit: number, ctx: ToolContext): Promise<ImageSearchResult[]>;
 };
 
@@ -1321,6 +1445,15 @@ function sizeOf(value: string): [string, string] | null {
     i = end;
   }
   return null;
+}
+
+/** Brave's web results, as its own key or Doug Wallet's relay answers them. */
+function braveResults(data: Record<string, unknown>): SearchResult[] {
+  const list = ((data.web as { results?: unknown[] } | undefined)?.results ?? []) as Record<string, unknown>[];
+  return list.map((r) => ({
+    ...result(r.title, r.url, r.description),
+    image: absolute(obj(r.thumbnail).src) || null,
+  }));
 }
 
 /** Brave's image results: the picture in `properties.url`, its page in `url`, a thumbnail of its own. */

@@ -665,9 +665,9 @@ describe("Firecrawl Local (doug-0113)", () => {
     expect(toolDetail("web_fetch", { url: "https://docs.example.com/a?token=s3cret" })).toBe("docs.example.com/a");
   });
 
-  test("what agents and the Doug read: it is built in, at no credits", () => {
+  test("what agents and the Doug read: it is built in, nothing to install", () => {
     const [means] = turnMeans(new Set(["web_search", "web_fetch", "web_map", "web_crawl"]));
-    expect(means).toContain("powered natively by Firecrawl Local");
+    expect(means).toContain("with Firecrawl built in");
     for (const name of ["web_search", "web_fetch", "web_map", "web_crawl"]) expect(means).toContain(`\`${name}\``);
     // One taken away is not named.
     expect(turnMeans(new Set(["web_fetch", "web_map"])).join()).not.toContain("web_crawl");

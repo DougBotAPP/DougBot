@@ -235,8 +235,40 @@ engines and charges the hour's price by the recording's length. The agent's What
 
 #### 8.7 Web search, page reading and places
 
-`WebToolDeps.wallet` and the place search's twin: asked when the workspace has no key of its own for that service and
-the wallet is ready, before the free way. Results come back in the shape this server's own clients parse.
+`WebToolDeps.wallet` and `PlaceToolDeps.wallet` (`createWebWallet`, `packages/engine/src/web-wallet.ts`): asked when the
+workspace has no way of its own for that service and `ready` says `ready`, before the free way. Only on a `relay`
+server: on a `direct` one the house keys are the operator's, used as before and recorded `platform`.
+
+- Order. `web_search` and `image_search`: a Brave key or SearXNG of one's own (and nothing else of the wallet even when
+  it fails), else Brave through the wallet, then the agent's browser and DuckDuckGo (Wikimedia Commons for pictures).
+  `web_fetch`: Firecrawl Local, the plain GET, a Firecrawl key or server of one's own as before, else the wallet's
+  Firecrawl where the hosted one would be asked. `web_map` and `web_crawl` are offered, per workspace and run, while
+  Firecrawl Local, a Firecrawl of one's own or the wallet serves them. `place_search`: a Google key of one's own, the
+  wallet, then Nominatim. A 402 quiets that service for the workspace for a minute; a 402, an outage or any other
+  refusal falls to the next way without failing the tool.
+- The relay (`apps/server/src/routes/wallet-relay/web.ts`) makes the call the tools make and answers the provider's
+  own JSON, so the installation reads it with the parser it uses for a key of its own: `POST web/search
+  { query, kind: web | images, count }` (Brave; images with safe search pinned to strict), `POST web/scrape { url }`,
+  `POST web/map { url, limit?, search? }`, `POST web/crawl { url, limit?, maxDiscoveryDepth?, includePaths?,
+  excludePaths? }`, `GET web/crawl/:id[?skip=]` and `DELETE web/crawl/:id` (the hosted Firecrawl, its formats and
+  options pinned as the tools pin them), `POST places/search { query, limit?, language? }` (Google's Text Search with
+  the tools' fields but the photo, whose address needs the key). Every address goes through the tools' public-address
+  guard at the relay before anything is sent, and a crawl's page that ended at a guarded address is left out. Caps: a
+  query of 400 characters, 10 web results, 40 pictures, a map of 100 addresses, a crawl of 15 pages and depth 3, ten
+  path filters of 200 characters, 10 places. Per installation and minute: 120 searches, 60 page calls, 60 place
+  searches, 600 reads of crawls (`WALLET_WEB_LIMITS`).
+- Charges, at the provider's cost: a Brave query `BRAVE_SEARCH_NANO_USD` (US$ 5 a thousand, Brave's Search plan on
+  2026-12-04), a scrape or a map `FIRECRAWL_SCRAPE_NANO_USD`, a places query `GOOGLE_TEXT_SEARCH_NANO_USD`, each under
+  the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). A crawl costs nothing to start
+  (the wallet must hold its page limit's worth) and is charged by its pages as its reads say Firecrawl read them, one
+  key per page of its id, so whenever it ends or is last asked it is charged once for what it read. Its id goes to the
+  installation signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read
+  or stop it and nothing is stored to know who started it; a big answer's next part comes back signed the same way.
+- Usage rows of a wallet-paid call keep the direct call's names (provider `web`, model `brave`, `firecrawl`,
+  `google-places`) with the provider's cost and `billed_to` `wallet`; the tools' results say `paidBy: "wallet"`.
+- The wallet's page: `own` where the installation has a key or server of its own (Firecrawl Local counts for
+  `web-scrape`), `platform` where a `direct` server holds the house key, and a price by the query, the page and the
+  query.
 
 ### 9. Switches and what people see
 
