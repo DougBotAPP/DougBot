@@ -3742,6 +3742,9 @@
       "model_limit": "{{name}}は今は返信できません。{{model}}がプランでの独自の上限に達しました。プランのほかのモデルは引き続き使えます。",
       "model_region": "{{name}}は返信できません。{{model}}にはOpenCodeでGlobalリージョンをオンにする必要があります（Settings › Privacy）。",
       "model_off": "{{name}}は返信できません。OpenCodeがこのキーでの{{model}}を拒否しました。OpenCodeでモデルかアカウントをオンにするか、別のモデルを選んでください。",
+      "model_limitAuto": "{{name}}は今は返信できません。自動が使うモデルがプラン内のモデル自体の上限に達しました。プランのほかのモデルはまだ使えます。",
+      "model_regionAuto": "{{name}}は返信できません。自動が使うモデルには、OpenCodeの「Settings › Privacy」でGlobalリージョンをオンにする必要があります。",
+      "model_offAuto": "{{name}}は返信できません。OpenCodeがこのキーで、自動が使うモデルを拒否しました。OpenCodeでモデルかアカウントをオンにするか、別のモデルを選んでください。",
       "plan_inactive": "{{name}}は返信できません。このキーのOpenCodeアカウントでOpenCode Goが有効になっていません。OpenCodeでGoのサブスクリプションを確認するか、Goがあるアカウントのキーを接続してください。",
       "commands_off": "{{name}}は今は返信できません。プランのコンピューターでコマンドがオフになっていて、管理している人がオンにする必要があります。",
       "useKey": "APIキーを使う"
@@ -11429,7 +11432,13 @@
       "at": "{{times}}に",
       "from": "{{time}}から",
       "until": "{{date}}まで",
-      "count_other": "{{count}}回"
+      "count_other": "{{count}}回",
+      "hourRange": "{{from}}から{{to}}まで1時間ごと",
+      "hourRangeBusiness": "平日の{{from}}から{{to}}まで1時間ごと",
+      "hourRangeOn": "{{days}}：{{from}}から{{to}}まで1時間ごと",
+      "oddDays": "毎月の奇数日の{{time}}",
+      "monthStep": "毎月1日から{{n}}日ごとの{{time}}",
+      "custom": "カスタムスケジュール（{{cron}}）"
     }
   },
   "calendar": {
@@ -15141,6 +15150,7 @@
   },
   "toolNames": {
     "order": "verb-last",
+    "on": "{{app}}で{{action}}",
     "verb": {
       "get": "取得",
       "list": "一覧",
@@ -15290,6 +15300,7 @@
       "keyword": "キーワード|キーワード|キーワードの",
       "identity": "ID|ID|IDの",
       "post": "投稿|投稿|投稿の",
+      "media": "メディア|メディア|メディアの",
       "reply": "返信|返信|返信の",
       "error": "エラー|エラー|エラーの",
       "alert": "アラート|アラート|アラートの",
@@ -19688,7 +19699,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}}がこのキーで{{from}}を拒否しました。このキーで使える{{to}}で返信しました。",
-      "useAll": "すべてで{{model}}を使う",
+      "auto": "{{plan}}がこのキーで、自動が選んだモデルを拒否しました。このキーで使える別のモデルで返信しました。",
+      "useAnswered": "返信したモデルをすべてで使う",
       "pick": "モデルを選ぶ"
     },
     "usageWhen": {
@@ -20220,6 +20232,8 @@
       "provider_wait_ours": "あなたのアカウントではなく、こちら側の問題でAIが止まっています。解決し次第すぐに返信します。",
       "provider_wait_daily_quota": "{{provider}}の{{model}}の1日の上限に達しました。{{when}}にリセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
       "provider_wait_daily_quota_unknown": "{{provider}}の{{model}}の1日の上限に達しました。リセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
+      "provider_wait_daily_quota_key": "{{provider}}のこのキーの1日の上限に達しました。{{when}}にリセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
+      "provider_wait_daily_quota_key_unknown": "{{provider}}のこのキーの1日の上限に達しました。リセットされたら返信します。今すぐ返信するには、設定で私のモデルかAIを変更するか、プランを接続してください。",
       "provider_back": "AIが戻りました。",
       "provider_wait_stopped": "AIが応答できず、待機は停止されました。いつでももう一度送ってください。",
       "brain_busy": "コンピューターが現在ほかのタスクで埋まっています。空き次第すぐに返信します。",
@@ -20238,6 +20252,10 @@
       "plan_model_limit_wait_unknown": "{{model}}は{{plan}}でモデル自体の上限に達しました。プランのほかのモデルはそのまま使えます。{{agent}}のモデルを変えるか、リセットまでお待ちください。",
       "plan_model_region_wait": "このモデル（{{model}}）を使うには、OpenCodeの「Settings › Privacy」でGlobalリージョンをオンにする必要があります。",
       "plan_model_off_wait": "OpenCodeがこのキーでの{{model}}を拒否しました。モデルかアカウントがOpenCodeでオフになっています。OpenCodeでオンにするか、{{agent}}のモデルを変えてください。",
+      "plan_model_auto_limit_wait": "自動が使うモデルが{{plan}}でモデル自体の上限に達しました。プランのほかのモデルはそのまま使えます。{{agent}}のモデルを変えるか、{{when}}のリセットまでお待ちください。",
+      "plan_model_auto_limit_wait_unknown": "自動が使うモデルが{{plan}}でモデル自体の上限に達しました。プランのほかのモデルはそのまま使えます。{{agent}}のモデルを変えるか、リセットまでお待ちください。",
+      "plan_model_auto_region_wait": "{{plan}}で自動が使うモデルには、OpenCodeの「Settings › Privacy」でGlobalリージョンをオンにする必要があります。",
+      "plan_model_auto_off_wait": "{{plan}}がこのキーで、自動が使うモデルを拒否しました。モデルかアカウントがオフになっています。OpenCodeでオンにするか、{{agent}}のモデルを変えてください。",
       "plan_inactive_wait": "このキーのOpenCodeアカウントでOpenCode Goが有効になっていないため、どのモデルも応答しません。OpenCodeでGoのサブスクリプションを確認するか、Goがあるアカウントのキーを接続してください。",
       "budget_wait": "今月の予算を使い切りました。{{when}}に再開します。管理者が予算を引き上げればもっと早く再開します。",
       "usage_wait_canceled": "キャンセルしました。上限がリセットされても実行されません。",
@@ -20278,6 +20296,9 @@
       "no_ai_model_limit": "今は返信できません。{{model}}が私のプランでの独自の上限に達しました。",
       "no_ai_model_region": "返信できません。{{model}}にはOpenCodeでGlobalリージョンをオンにする必要があります（Settings › Privacy）。",
       "no_ai_model_off": "返信できません。OpenCodeが私のキーでの{{model}}を拒否しました。OpenCodeでモデルかアカウントをオンにするか、私のモデルを変えてください。",
+      "no_ai_model_limitAuto": "今は返信できません。自動が使うモデルが私のプランでモデル自体の上限に達しました。",
+      "no_ai_model_regionAuto": "返信できません。自動が使うモデルには、OpenCodeの「Settings › Privacy」でGlobalリージョンをオンにする必要があります。",
+      "no_ai_model_offAuto": "返信できません。OpenCodeが私のキーで、自動が使うモデルを拒否しました。OpenCodeでモデルかアカウントをオンにするか、私のモデルを変えてください。",
       "no_ai_plan_inactive": "返信できません。私のキーのOpenCodeアカウントでOpenCode Goが有効になっていません。OpenCodeでGoのサブスクリプションを確認するか、Goがあるアカウントのキーを接続してください。",
       "no_ai_commands_off": "今は返信できません。私のプランのコンピューターでコマンドがオフになっています。",
       "no_ai_cli_missing": "まだ返信できません。私のAIのプログラムがコンピューターにインストールされていません。",
@@ -21719,6 +21740,9 @@
       "planLimit": "{{plan}}プランが上限です",
       "modelLimit": "{{model}}が上限です",
       "modelRegion": "{{model}}にはGlobalリージョンが必要です",
+      "autoModelLimit": "自動のモデルが上限です",
+      "autoModelRegion": "自動のモデルにはGlobalリージョンが必要です",
+      "autoModelOff": "OpenCodeが自動のモデルを拒否",
       "modelRegionNext": "OpenCodeでオンにしてください（Settings › Privacy）",
       "modelOff": "OpenCodeが{{model}}を拒否",
       "modelOffNext": "OpenCodeでオンにするか、別のモデルを選んでください",
@@ -21743,6 +21767,7 @@
       "pausedBudget": "{{what}}を一時停止中: 今月の予算は{{percent}}%で、再開は{{when}}です。残りは会話に使います。",
       "planLimit": "{{what}}が待機中: {{plan}}プランが上限に達しました。再開は{{when}}です。",
       "modelLimit": "{{what}}が待機中: {{model}}が上限に達しました。再開は{{when}}です。プランのほかのモデルはそのまま使えます。",
+      "autoModelLimit": "{{what}}が待機中: 自動が使うモデルが上限に達しました。再開は{{when}}です。プランのほかのモデルはそのまま使えます。",
       "budgetOut": "{{what}}が待機中: 今月の予算を使い切りました。再開は{{when}}です。"
     },
     "where": {
@@ -22779,8 +22804,7 @@
       "feedback": {
         "title": "あなたの声が次を決めます",
         "text": "足りなかったことや気になったことを教えてください。すべて読みます。"
-      },
-      "where": "連絡するには、サイドバーの一番下にある「フィードバックを送る」を使ってください。"
+      }
     },
     "stage": {
       "ready": "チームの準備ができました",
@@ -23231,8 +23255,9 @@
       }
     },
     "empty": {
-      "clients": "ポータルにまだクライアントがいません",
-      "clientsText": "ポータルにクライアントができると、ここに表示されます。",
+      "clients": "クライアントやプロジェクトはまだありません",
+      "clientsText": "「新規」から最初の1件を作成してください。",
+      "clientsViewer": "最初の1件は、エージェントに仕事を依頼できる人が作成します。",
       "column": "ここには何もありません",
       "posted": "まだ投稿されたものはありません",
       "noDate": "日付なし"

@@ -3877,6 +3877,9 @@
       "model_limit": "{{name}} kann gerade nicht antworten: {{model}} hat sein eigenes Limit im Abo erreicht. Die anderen Modelle des Abos funktionieren weiter.",
       "model_region": "{{name}} kann nicht antworten: {{model}} braucht die Region Global, eingeschaltet in OpenCode (Settings › Privacy).",
       "model_off": "{{name}} kann nicht antworten: OpenCode hat {{model}} mit diesem Schlüssel abgelehnt. Schalte das Modell oder das Konto in OpenCode ein, oder wähle ein anderes Modell.",
+      "model_limitAuto": "{{name}} kann gerade nicht antworten: Ein von Automatisch genutztes Modell hat sein eigenes Limit im Abo erreicht. Die anderen Modelle des Abos funktionieren weiter.",
+      "model_regionAuto": "{{name}} kann nicht antworten: Ein von Automatisch genutztes Modell braucht die Global-Region in OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} kann nicht antworten: OpenCode hat ein von Automatisch genutztes Modell mit diesem Schlüssel abgelehnt. Schalte das Modell oder das Konto in OpenCode ein, oder wähle ein anderes Modell.",
       "plan_inactive": "{{name}} kann nicht antworten: OpenCode Go ist im OpenCode-Konto dieses Schlüssels nicht aktiv. Prüfe das Go-Abo in OpenCode, oder verbinde einen Schlüssel des Kontos, das Go hat.",
       "commands_off": "{{name}} kann gerade nicht antworten: Auf dem Computer des Abos sind Befehle ausgeschaltet, und wer ihn betreut, muss sie einschalten.",
       "useKey": "API-Schlüssel verwenden"
@@ -11864,7 +11867,13 @@
       "from": "ab {{time}}",
       "until": "bis {{date}}",
       "count_one": "{{count}}-mal",
-      "count_other": "{{count}}-mal"
+      "count_other": "{{count}}-mal",
+      "hourRange": "Stündlich von {{from}} bis {{to}}",
+      "hourRangeBusiness": "Montag bis Freitag, stündlich von {{from}} bis {{to}}",
+      "hourRangeOn": "{{days}}: stündlich von {{from}} bis {{to}}",
+      "oddDays": "An ungeraden Tagen des Monats um {{time}}",
+      "monthStep": "Alle {{n}} Tage ab dem 1. jedes Monats um {{time}}",
+      "custom": "Eigener Zeitplan ({{cron}})"
     }
   },
   "calendar": {
@@ -15696,6 +15705,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} auf {{app}}",
     "verb": {
       "get": "Hole",
       "list": "Liste",
@@ -15845,6 +15855,7 @@
       "keyword": "Keyword|Keywords|des Keywords",
       "identity": "Profil|Profile|des Profils",
       "post": "Beitrag|Beiträge|des Beitrags",
+      "media": "Medium|Medien|des Mediums",
       "reply": "Antwort|Antworten|der Antwort",
       "error": "Fehler|Fehler|des Fehlers",
       "alert": "Alarm|Alarme|des Alarms",
@@ -20313,7 +20324,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} hat {{from}} mit diesem Schlüssel abgelehnt. Ich habe mit {{to}} geantwortet, das damit funktioniert.",
-      "useAll": "{{model}} für alle verwenden",
+      "auto": "{{plan}} hat ein von Automatisch gewähltes Modell mit diesem Schlüssel abgelehnt. Ich habe mit einem anderen geantwortet, das damit funktioniert.",
+      "useAnswered": "Das antwortende Modell für alle verwenden",
       "pick": "Modell wählen"
     },
     "usageWhen": {
@@ -20851,6 +20863,8 @@
       "provider_wait_ours": "Etwas auf unserer Seite blockiert meine KI, nicht dein Konto. Ich antworte, sobald es behoben ist.",
       "provider_wait_daily_quota": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Es erneuert sich {{when}}, dann antworte ich. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_wait_daily_quota_unknown": "Das Tageslimit für {{model}} bei {{provider}} ist aufgebraucht. Ich antworte, sobald es sich erneuert. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
+      "provider_wait_daily_quota_key": "Das Tageslimit dieses Schlüssels bei {{provider}} ist aufgebraucht. Es erneuert sich {{when}}, dann antworte ich. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
+      "provider_wait_daily_quota_key_unknown": "Das Tageslimit dieses Schlüssels bei {{provider}} ist aufgebraucht. Ich antworte, sobald es sich erneuert. Für eine Antwort jetzt ändere mein Modell oder meine KI in den Einstellungen oder verbinde einen Tarif.",
       "provider_back": "Meine KI ist wieder da.",
       "provider_wait_stopped": "Meine KI konnte nicht antworten, und das Warten wurde gestoppt. Sende es erneut, wann du möchtest.",
       "brain_busy": "Mein Computer ist gerade mit anderen Aufgaben beschäftigt. Ich antworte, sobald er frei ist.",
@@ -20869,6 +20883,10 @@
       "plan_model_limit_wait_unknown": "{{model}} hat sein eigenes Limit bei {{plan}} erreicht. Die anderen Modelle des Abos funktionieren weiter: Wechsle das Modell von {{agent}} oder warte, bis es sich zurücksetzt.",
       "plan_model_region_wait": "Dieses Modell ({{model}}) braucht die Global-Region in OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode hat {{model}} mit diesem Schlüssel abgelehnt: Das Modell oder das Konto ist dort ausgeschaltet. Schalte es in OpenCode ein oder wechsle das Modell von {{agent}}.",
+      "plan_model_auto_limit_wait": "Ein von Automatisch genutztes Modell hat sein eigenes Limit bei {{plan}} erreicht. Die anderen Modelle des Abos funktionieren weiter: Wechsle das Modell von {{agent}} oder warte, bis es sich {{when}} zurücksetzt.",
+      "plan_model_auto_limit_wait_unknown": "Ein von Automatisch genutztes Modell hat sein eigenes Limit bei {{plan}} erreicht. Die anderen Modelle des Abos funktionieren weiter: Wechsle das Modell von {{agent}} oder warte, bis es sich zurücksetzt.",
+      "plan_model_auto_region_wait": "Ein von Automatisch genutztes Modell bei {{plan}} braucht die Global-Region in OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} hat ein von Automatisch genutztes Modell mit diesem Schlüssel abgelehnt: Das Modell oder das Konto ist dort ausgeschaltet. Schalte es in OpenCode ein oder wechsle das Modell von {{agent}}.",
       "plan_inactive_wait": "OpenCode Go ist im OpenCode-Konto dieses Schlüssels nicht aktiv, daher antwortet keines seiner Modelle. Prüfe das Go-Abo in OpenCode, oder verbinde einen Schlüssel des Kontos, das Go hat.",
       "budget_wait": "Mein Monatsbudget ist aufgebraucht. Ich mache {{when}} weiter, oder früher, wenn ein Admin es erhöht.",
       "usage_wait_canceled": "Abgebrochen. Es läuft nicht, wenn das Limit zurückgesetzt ist.",
@@ -20909,6 +20927,9 @@
       "no_ai_model_limit": "Ich kann gerade nicht antworten: {{model}} hat sein eigenes Limit in meinem Abo erreicht.",
       "no_ai_model_region": "Ich kann nicht antworten: {{model}} braucht die Region Global, eingeschaltet in OpenCode (Settings › Privacy).",
       "no_ai_model_off": "Ich kann nicht antworten: OpenCode hat {{model}} mit meinem Schlüssel abgelehnt. Schalte das Modell oder das Konto in OpenCode ein, oder wechsle mein Modell.",
+      "no_ai_model_limitAuto": "Ich kann gerade nicht antworten: Ein von Automatisch genutztes Modell hat sein eigenes Limit in meinem Abo erreicht.",
+      "no_ai_model_regionAuto": "Ich kann nicht antworten: Ein von Automatisch genutztes Modell braucht die Global-Region in OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "Ich kann nicht antworten: OpenCode hat ein von Automatisch genutztes Modell mit meinem Schlüssel abgelehnt. Schalte das Modell oder das Konto in OpenCode ein, oder wechsle mein Modell.",
       "no_ai_plan_inactive": "Ich kann nicht antworten: OpenCode Go ist im OpenCode-Konto meines Schlüssels nicht aktiv. Prüfe das Go-Abo in OpenCode, oder verbinde einen Schlüssel des Kontos, das Go hat.",
       "no_ai_commands_off": "Ich kann gerade nicht antworten: Auf dem Computer meines Abos sind Befehle ausgeschaltet.",
       "no_ai_cli_missing": "Ich kann noch nicht antworten: Das Programm meiner KI ist auf meinem Computer nicht installiert.",
@@ -22372,6 +22393,9 @@
       "planLimit": "{{plan}}-Abo am Limit",
       "modelLimit": "{{model}} am Limit",
       "modelRegion": "{{model}} braucht die Global-Region",
+      "autoModelLimit": "Ein Modell von Automatisch ist am Limit",
+      "autoModelRegion": "Ein Modell von Automatisch braucht die Global-Region",
+      "autoModelOff": "OpenCode hat ein Modell von Automatisch abgelehnt",
       "modelRegionNext": "Schalte sie in OpenCode ein (Settings › Privacy)",
       "modelOff": "OpenCode hat {{model}} abgelehnt",
       "modelOffNext": "Schalte es in OpenCode ein oder wähle ein anderes Modell",
@@ -22397,6 +22421,7 @@
       "pausedBudget": "{{what}} pausiert: Das Monatsbudget steht bei {{percent}} % und geht {{when}} weiter. Der Rest bleibt für die Unterhaltungen.",
       "planLimit": "{{what}} warten: Das {{plan}}-Abo hat sein Limit erreicht und geht {{when}} weiter.",
       "modelLimit": "{{what}} warten: {{model}} hat sein Limit erreicht und geht {{when}} weiter. Die anderen Modelle des Abos funktionieren weiter.",
+      "autoModelLimit": "{{what}} warten: Ein von Automatisch genutztes Modell hat sein Limit erreicht und geht {{when}} weiter. Die anderen Modelle des Abos funktionieren weiter.",
       "budgetOut": "{{what}} warten: Das Monatsbudget ist aufgebraucht und geht {{when}} weiter."
     },
     "where": {
@@ -23450,8 +23475,7 @@
       "feedback": {
         "title": "Dein Feedback entscheidet, was als Nächstes kommt",
         "text": "Sag uns, was gefehlt oder gestört hat. Wir lesen alles."
-      },
-      "where": "Um uns zu schreiben, nutze „Feedback senden“ unten in der Seitenleiste."
+      }
     },
     "stage": {
       "ready": "Dein Team ist bereit",
@@ -23915,8 +23939,9 @@
       }
     },
     "empty": {
-      "clients": "Noch keine Kunden im Portal",
-      "clientsText": "Ein Kunde erscheint hier, sobald das Portal einen hat.",
+      "clients": "Noch kein Kunde oder Projekt",
+      "clientsText": "Lege den ersten Eintrag unter Neu an.",
+      "clientsViewer": "Den ersten legt an, wer den Agenten Arbeit geben darf.",
       "column": "Nichts hier",
       "posted": "Noch nichts gepostet",
       "noDate": "Kein Datum"

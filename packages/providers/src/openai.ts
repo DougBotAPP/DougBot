@@ -56,7 +56,7 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, organization, project, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -94,6 +94,8 @@ export function createOpenAIProvider(
           { signal: request.signal },
         );
         stream.on("event", (event: ResponseStreamEvent) => {
+          // An item added is the model at work: its reasoning streams nothing else here.
+          if (event.type === "response.output_item.added" || event.type.endsWith(".delta")) onOutput?.();
           if (event.type === "response.output_text.delta") {
             partial.outputChars += event.delta.length;
             onDelta(event.delta);

@@ -4069,6 +4069,13 @@
     "choose": "Choisir l'assistant",
     "locked": "Si le téléphone est verrouillé, déverrouillez-le d'abord. Aucune conversation ne s'affiche sur l'écran de verrouillage."
   },
+  "usageSheet": {
+    "covering": "{{name}} prend le relais.",
+    "usingNow": "Qui l'utilise maintenant",
+    "others": "Autres comptes",
+    "seeAll": "Tout voir",
+    "monthWorth": "Ce mois-ci coûterait {{amount}} via l'API"
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

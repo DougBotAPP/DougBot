@@ -4243,6 +4243,13 @@
     "choose": "Wybierz asystenta",
     "locked": "Gdy telefon jest zablokowany, najpierw go odblokuj. Na ekranie blokady nie widać żadnej rozmowy."
   },
+  "usageSheet": {
+    "covering": "{{name}} przejmuje zadania.",
+    "usingNow": "Kto teraz z niego korzysta",
+    "others": "Inne konta",
+    "seeAll": "Zobacz wszystko",
+    "monthWorth": "W tym miesiącu przez API kosztowałoby to {{amount}}"
+  },
   "vidro": {
     "place": {
       "chats": "Czaty",

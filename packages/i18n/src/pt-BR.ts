@@ -4060,6 +4060,12 @@ export const ptBR = {
       /** `model`: a model the plan refused for its key (the model or the whole account switched off there). */
       model_off:
         "{{name}} não consegue responder: o OpenCode recusou o {{model}} com esta chave. Ligue o modelo ou a conta no OpenCode, ou escolha outro modelo.",
+      model_limitAuto:
+        "{{name}} não consegue responder agora: um modelo do Automático chegou ao limite dele no plano. Os outros modelos do plano ainda funcionam.",
+      model_regionAuto:
+        "{{name}} não consegue responder: um modelo do Automático precisa da região Global ligada no OpenCode (Settings\u00a0›\u00a0Privacy).",
+      model_offAuto:
+        "{{name}} não consegue responder: o OpenCode recusou um modelo do Automático com esta chave. Ligue o modelo ou a conta no OpenCode, ou escolha outro modelo.",
       /** The key's OpenCode account has no active Go subscription: every model of the plan is refused. */
       plan_inactive:
         "{{name}} não consegue responder: o OpenCode Go não está ativo na conta do OpenCode desta chave. Confira a assinatura do Go no OpenCode, ou conecte uma chave da conta que tem o Go.",
@@ -12247,6 +12253,13 @@ export const ptBR = {
       until: "até {{date}}",
       count_one: "{{count}} vez",
       count_other: "{{count}} vezes",
+      /** A routine kept as a cron no rule says (an hour range, a step of the month's days, anything else). */
+      hourRange: "De hora em hora, das {{from}} às {{to}}",
+      hourRangeBusiness: "De segunda a sexta, de hora em hora das {{from}} às {{to}}",
+      hourRangeOn: "{{days}}: de hora em hora, das {{from}} às {{to}}",
+      oddDays: "Nos dias ímpares do mês, às {{time}}",
+      monthStep: "A cada {{n}} dias a partir do dia 1 de cada mês, às {{time}}",
+      custom: "Horário personalizado ({{cron}})",
     },
   },
   calendar: {
@@ -16018,6 +16031,8 @@ export const ptBR = {
   },
   toolNames: {
     order: "head-first",
+    /** A tool's action and the app it happens in, its name as the app writes it ("Publicar no Instagram"). */
+    on: "{{action}} no {{app}}",
     verb: {
       get: "Ver",
       list: "Listar",
@@ -16167,6 +16182,7 @@ export const ptBR = {
       keyword: "palavra-chave|palavras-chave|da palavra-chave",
       identity: "perfil|perfis|do perfil",
       post: "post|posts|do post",
+      media: "mídia|mídias|da mídia",
       reply: "resposta|respostas|da resposta",
       error: "erro|erros|do erro",
       alert: "alerta|alertas|do alerta",
@@ -20679,7 +20695,8 @@ export const ptBR = {
     /** Under a reply "Automático" gave with another model because the plan refused the one it maps to (`meta.modelStandIn`). */
     modelStandIn: {
       text: "O {{plan}} recusou o {{from}} com esta chave. Respondi com o {{to}}, que funciona nela.",
-      useAll: "Usar o {{model}} em todos",
+      auto: "O {{plan}} recusou um modelo do Automático com esta chave. Respondi com outro, que funciona nela.",
+      useAnswered: "Usar o que respondeu em todos",
       pick: "Escolher modelo",
     },
     /** When a waiting agent goes on (`usageWhen`). */
@@ -21295,6 +21312,10 @@ export const ptBR = {
         "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_wait_daily_quota_unknown:
         "O limite diário do {{model}} no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key:
+        "A cota diária desta chave no {{provider}} acabou. Ela renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
+      provider_wait_daily_quota_key_unknown:
+        "A cota diária desta chave no {{provider}} acabou. Respondo quando renovar. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",
       provider_back: "Minha IA voltou.",
       provider_wait_stopped: "Minha IA não conseguiu responder e a espera foi parada. Mande de novo quando quiser.",
       brain_busy: "Meu computador está ocupado com outras tarefas agora. Respondo assim que ele estiver livre.",
@@ -21325,6 +21346,14 @@ export const ptBR = {
       /** OpenCode refused the model for the key (the model or the whole account switched off there): no reset to wait for. */
       plan_model_off_wait:
         "O OpenCode recusou o {{model}} com esta chave: o modelo ou a conta está desligado lá. Ligue no OpenCode ou troque o modelo de {{agent}}.",
+      plan_model_auto_limit_wait:
+        "Um modelo do Automático chegou ao limite dele no {{plan}}. Os outros modelos do plano continuam funcionando: troque o modelo de {{agent}} ou espere renovar {{when}}.",
+      plan_model_auto_limit_wait_unknown:
+        "Um modelo do Automático chegou ao limite dele no {{plan}}. Os outros modelos do plano continuam funcionando: troque o modelo de {{agent}} ou espere renovar.",
+      plan_model_auto_region_wait:
+        "Um modelo do Automático no {{plan}} precisa da região Global ligada no OpenCode (Settings\u00a0›\u00a0Privacy).",
+      plan_model_auto_off_wait:
+        "O {{plan}} recusou um modelo do Automático com esta chave: o modelo ou a conta está desligada lá. Ligue no OpenCode ou troque o modelo de {{agent}}.",
       /** The key's OpenCode account has no active Go subscription: no reset to wait for. */
       plan_inactive_wait:
         "O OpenCode Go não está ativo na conta do OpenCode desta chave, então nenhum modelo dele responde. Confira a assinatura do Go no OpenCode, ou conecte uma chave da conta que tem o Go.",
@@ -21376,6 +21405,11 @@ export const ptBR = {
         "Não consigo responder: o {{model}} precisa da região Global ligada no OpenCode (Settings\u00a0›\u00a0Privacy).",
       no_ai_model_off:
         "Não consigo responder: o OpenCode recusou o {{model}} com a minha chave. Ligue o modelo ou a conta no OpenCode, ou troque o meu modelo.",
+      no_ai_model_limitAuto: "Agora não consigo responder: um modelo do Automático chegou ao limite dele no meu plano.",
+      no_ai_model_regionAuto:
+        "Não consigo responder: um modelo do Automático precisa da região Global ligada no OpenCode (Settings\u00a0›\u00a0Privacy).",
+      no_ai_model_offAuto:
+        "Não consigo responder: o OpenCode recusou um modelo do Automático com a minha chave. Ligue o modelo ou a conta no OpenCode, ou troque o meu modelo.",
       no_ai_plan_inactive:
         "Não consigo responder: o OpenCode Go não está ativo na conta do OpenCode da minha chave. Confira a assinatura do Go no OpenCode, ou conecte uma chave da conta que tem o Go.",
       no_ai_commands_off: "Agora não consigo responder: os comandos estão desligados no computador do meu plano.",
@@ -23057,6 +23091,9 @@ export const ptBR = {
       planLimit: "Plano do {{plan}} no limite",
       modelLimit: "{{model}} no limite",
       modelRegion: "{{model}} precisa da região Global",
+      autoModelLimit: "Um modelo do Automático no limite",
+      autoModelRegion: "Um modelo do Automático precisa da região Global",
+      autoModelOff: "OpenCode recusou um modelo do Automático",
       modelRegionNext: "Ligue no OpenCode (Settings\u00a0›\u00a0Privacy)",
       modelOff: "O OpenCode recusou o {{model}}",
       modelOffNext: "Ligue no OpenCode ou escolha outro modelo",
@@ -23086,6 +23123,8 @@ export const ptBR = {
       planLimit: "{{what}} esperando: o plano do {{plan}} chegou ao limite e volta {{when}}.",
       modelLimit:
         "{{what}} esperando: {{model}} chegou ao limite e volta {{when}}. Os outros modelos do plano seguem funcionando.",
+      autoModelLimit:
+        "{{what}} esperando: um modelo do Automático chegou ao limite e volta {{when}}. Os outros modelos do plano continuam funcionando.",
       budgetOut: "{{what}} esperando: o orçamento do mês acabou e volta {{when}}.",
     },
     where: {
@@ -24135,7 +24174,6 @@ export const ptBR = {
         title: "O seu feedback decide o que vem",
         text: "Conte o que faltou ou incomodou. A gente lê tudo.",
       },
-      where: "Para escrever para a gente, use Enviar feedback, no fim da barra lateral.",
     },
     stage: {
       ready: "O seu time está pronto",
@@ -24579,6 +24617,7 @@ export const ptBR = {
     empty: {
       clients: "Nenhum cliente ou projeto ainda",
       clientsText: "Crie o primeiro em Novo.",
+      clientsViewer: "O primeiro é criado por quem pode dar trabalho aos agentes.",
       column: "Nada aqui",
       posted: "Nada postado ainda",
       noDate: "Sem data",

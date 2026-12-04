@@ -562,7 +562,8 @@ a.mi-ref:hover code {
   display: flex;
 }
 @media (max-width: 760px) {
-  .mh.channel__header {
+  .mh.channel__header,
+  [data-theme] .mh.channel__header {
     padding: 8px 12px;
   }
   .mh__mini,

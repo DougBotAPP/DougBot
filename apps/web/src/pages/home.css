@@ -236,7 +236,7 @@ html:not([data-pointer]) .home-continue:focus-visible {
   color: var(--muted);
 }
 /* Each one's queue (ADR doug-0022): a handle to move the task, its place, then the task. The handle 8 from the edge. */
-.team-queue {
+.home-tasks__list.team-queue {
   padding-top: var(--space-1);
 }
 /* Handle and place on the title's first line (15/22), however many lines the task takes. */
@@ -266,7 +266,7 @@ html:not([data-pointer]) .home-continue:focus-visible {
   color: var(--muted);
   text-align: right;
 }
-.team-queue__task {
+.home-tasks__row.team-queue__task {
   flex: 1 1 auto;
   min-width: 0;
   padding-left: var(--space-2);

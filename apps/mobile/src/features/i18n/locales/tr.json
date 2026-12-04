@@ -3925,6 +3925,13 @@
     "choose": "Asistanı seç",
     "locked": "Telefon kilitliyse önce kilidini açarsın. Kilit ekranında hiçbir sohbet görünmez."
   },
+  "usageSheet": {
+    "covering": "{{name}} devraldı.",
+    "usingNow": "Şu an kim kullanıyor",
+    "others": "Diğer hesaplar",
+    "seeAll": "Tümünü gör",
+    "monthWorth": "Bu ay API üzerinden {{amount}} tutardı"
+  },
   "vidro": {
     "place": {
       "chats": "Sohbetler",

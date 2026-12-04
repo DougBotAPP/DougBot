@@ -3925,6 +3925,13 @@
     "choose": "Assistent wählen",
     "locked": "Ist das Handy gesperrt, entsperrst du es zuerst. Auf dem Sperrbildschirm erscheint keine Unterhaltung."
   },
+  "usageSheet": {
+    "covering": "{{name}} springt ein.",
+    "usingNow": "Wer es gerade nutzt",
+    "others": "Weitere Konten",
+    "seeAll": "Alles ansehen",
+    "monthWorth": "Diesen Monat würde es über die API {{amount}} kosten"
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

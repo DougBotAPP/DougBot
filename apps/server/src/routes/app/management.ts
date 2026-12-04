@@ -551,6 +551,7 @@ const ManagedTask = z
         plan: z.string().nullable(),
         model: z.string().nullable(),
         scope: z.enum(["model", "region", "off", "inactive"]).nullable(),
+        auto: z.boolean().optional(),
         percent: z.number().int().nullable(),
         window: z.string().nullable(),
         resetsAt: z.string().nullable(),

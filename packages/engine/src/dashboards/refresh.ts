@@ -470,6 +470,7 @@ async function goOnNow(
       resetsAt: wait.resetsAt,
       scope: wait.scope,
       model: wait.model,
+      ...(wait.auto ? { auto: true } : {}),
       agentName: agent?.name ?? "",
     },
   );

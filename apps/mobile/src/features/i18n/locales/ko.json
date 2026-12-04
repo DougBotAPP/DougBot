@@ -3766,6 +3766,13 @@
     "choose": "어시스턴트 선택",
     "locked": "잠겨 있으면 먼저 잠금을 해제합니다. 잠금 화면에는 대화가 표시되지 않습니다."
   },
+  "usageSheet": {
+    "covering": "{{name}}이(가) 대신 맡고 있어요.",
+    "usingNow": "지금 사용 중",
+    "others": "다른 계정",
+    "seeAll": "모두 보기",
+    "monthWorth": "이번 달 API로는 {{amount}}였을 거예요"
+  },
   "vidro": {
     "place": {
       "chats": "채팅",

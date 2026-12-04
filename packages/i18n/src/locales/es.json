@@ -3998,6 +3998,9 @@
       "model_limit": "{{name}} no puede responder ahora: {{model}} llegó a su propio límite en el plan. Los demás modelos del plan siguen funcionando.",
       "model_region": "{{name}} no puede responder: {{model}} necesita la región Global activada en OpenCode (Settings › Privacy).",
       "model_off": "{{name}} no puede responder: OpenCode rechazó {{model}} con esta clave. Activa el modelo o la cuenta en OpenCode, o elige otro modelo.",
+      "model_limitAuto": "{{name}} no puede responder ahora: un modelo que usa Automático llegó a su propio límite en el plan. Los demás modelos del plan siguen funcionando.",
+      "model_regionAuto": "{{name}} no puede responder: un modelo que usa Automático necesita la región Global activada en OpenCode (Settings › Privacy).",
+      "model_offAuto": "{{name}} no puede responder: OpenCode rechazó con esta clave un modelo que usa Automático. Activa el modelo o la cuenta en OpenCode, o elige otro modelo.",
       "plan_inactive": "{{name}} no puede responder: OpenCode Go no está activo en la cuenta de OpenCode de esta clave. Revisa la suscripción de Go en OpenCode, o conecta una clave de la cuenta que tiene Go.",
       "commands_off": "{{name}} no puede responder ahora: los comandos están desactivados en la computadora del plan, y quien la cuida tiene que activarlos.",
       "useKey": "Usar una clave de API"
@@ -12216,7 +12219,13 @@
       "until": "hasta el {{date}}",
       "count_one": "{{count}} vez",
       "count_many": "{{count}} veces",
-      "count_other": "{{count}} veces"
+      "count_other": "{{count}} veces",
+      "hourRange": "Cada hora, de {{from}} a {{to}}",
+      "hourRangeBusiness": "De lunes a viernes, cada hora de {{from}} a {{to}}",
+      "hourRangeOn": "{{days}}: cada hora de {{from}} a {{to}}",
+      "oddDays": "Los días impares del mes, a las {{time}}",
+      "monthStep": "Cada {{n}} días a partir del día 1 de cada mes, a las {{time}}",
+      "custom": "Horario personalizado ({{cron}})"
     }
   },
   "calendar": {
@@ -16137,6 +16146,7 @@
   },
   "toolNames": {
     "order": "head-first",
+    "on": "{{action}} en {{app}}",
     "verb": {
       "get": "Obtener",
       "list": "Listar",
@@ -16286,6 +16296,7 @@
       "keyword": "palabra clave|palabras clave|de la palabra clave",
       "identity": "identidad|identidades|de la identidad",
       "post": "publicación|publicaciones|de la publicación",
+      "media": "archivo multimedia|archivos multimedia|del archivo multimedia",
       "reply": "respuesta|respuestas|de la respuesta",
       "error": "error|errores|del error",
       "alert": "alerta|alertas|de la alerta",
@@ -20822,7 +20833,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} rechazó {{from}} con esta clave. Respondí con {{to}}, que funciona con ella.",
-      "useAll": "Usar {{model}} en todos",
+      "auto": "{{plan}} rechazó con esta clave un modelo elegido por Automático. Respondí con otro que funciona con ella.",
+      "useAnswered": "Usar en todos el que respondió",
       "pick": "Elegir modelo"
     },
     "usageWhen": {
@@ -21365,6 +21377,8 @@
       "provider_wait_ours": "Algo de nuestro lado está bloqueando mi IA, no tu cuenta. Responderé en cuanto se resuelva.",
       "provider_wait_daily_quota": "Se agotó el límite diario de {{model}} en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_wait_daily_quota_unknown": "Se agotó el límite diario de {{model}} en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key": "Se agotó el límite diario de esta clave en {{provider}}. Se renueva {{when}} y responderé entonces. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
+      "provider_wait_daily_quota_key_unknown": "Se agotó el límite diario de esta clave en {{provider}}. Responderé cuando se renueve. Para responder ya, cambia mi modelo o mi IA en los ajustes, o conecta un plan.",
       "provider_back": "Mi IA ha vuelto.",
       "provider_wait_stopped": "Mi IA no pudo responder y la espera se detuvo. Envíalo de nuevo cuando quieras.",
       "brain_busy": "Mi computadora está ocupada con otras tareas ahora. Responderé en cuanto se libere.",
@@ -21383,6 +21397,10 @@
       "plan_model_limit_wait_unknown": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve.",
       "plan_model_region_wait": "Este modelo ({{model}}) necesita la región Global activada en OpenCode (Settings › Privacy).",
       "plan_model_off_wait": "OpenCode rechazó {{model}} con esta clave: el modelo o la cuenta está desactivado allí. Actívalo en OpenCode o cambia el modelo de {{agent}}.",
+      "plan_model_auto_limit_wait": "Un modelo que usa Automático llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve {{when}}.",
+      "plan_model_auto_limit_wait_unknown": "Un modelo que usa Automático llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve.",
+      "plan_model_auto_region_wait": "Un modelo que usa Automático en {{plan}} necesita la región Global activada en OpenCode (Settings › Privacy).",
+      "plan_model_auto_off_wait": "{{plan}} rechazó con esta clave un modelo que usa Automático: el modelo o la cuenta está desactivado allí. Actívalo en OpenCode o cambia el modelo de {{agent}}.",
       "plan_inactive_wait": "OpenCode Go no está activo en la cuenta de OpenCode de esta clave, así que ninguno de sus modelos responde. Revisa la suscripción de Go en OpenCode, o conecta una clave de la cuenta que tiene Go.",
       "budget_wait": "Se agotó mi presupuesto del mes. Seguiré {{when}}, o antes si un admin lo aumenta.",
       "usage_wait_canceled": "Cancelado. No se ejecutará cuando el límite se renueve.",
@@ -21423,6 +21441,9 @@
       "no_ai_model_limit": "Ahora no puedo responder: {{model}} llegó a su propio límite en mi plan.",
       "no_ai_model_region": "No puedo responder: {{model}} necesita la región Global activada en OpenCode (Settings › Privacy).",
       "no_ai_model_off": "No puedo responder: OpenCode rechazó {{model}} con mi clave. Activa el modelo o la cuenta en OpenCode, o cambia mi modelo.",
+      "no_ai_model_limitAuto": "Ahora no puedo responder: un modelo que usa Automático llegó a su propio límite en mi plan.",
+      "no_ai_model_regionAuto": "No puedo responder: un modelo que usa Automático necesita la región Global activada en OpenCode (Settings › Privacy).",
+      "no_ai_model_offAuto": "No puedo responder: OpenCode rechazó con mi clave un modelo que usa Automático. Activa el modelo o la cuenta en OpenCode, o cambia mi modelo.",
       "no_ai_plan_inactive": "No puedo responder: OpenCode Go no está activo en la cuenta de OpenCode de mi clave. Revisa la suscripción de Go en OpenCode, o conecta una clave de la cuenta que tiene Go.",
       "no_ai_commands_off": "Ahora no puedo responder: los comandos están desactivados en la computadora de mi plan.",
       "no_ai_cli_missing": "Todavía no puedo responder: el programa de mi IA no está instalado en mi computadora.",
@@ -22956,6 +22977,9 @@
       "planLimit": "Plan {{plan}} en su límite",
       "modelLimit": "{{model}} en su límite",
       "modelRegion": "{{model}} necesita la región Global",
+      "autoModelLimit": "Un modelo de Automático está en su límite",
+      "autoModelRegion": "Un modelo de Automático necesita la región Global",
+      "autoModelOff": "OpenCode rechazó un modelo de Automático",
       "modelRegionNext": "Actívala en OpenCode (Settings › Privacy)",
       "modelOff": "OpenCode rechazó {{model}}",
       "modelOffNext": "Actívalo en OpenCode o elige otro modelo",
@@ -22982,6 +23006,7 @@
       "pausedBudget": "{{what}} pausadas: el presupuesto del mes está al {{percent}}% y vuelve {{when}}. Lo que queda es para las conversaciones.",
       "planLimit": "{{what}} esperando: el plan {{plan}} llegó a su límite y vuelve {{when}}.",
       "modelLimit": "{{what}} esperando: {{model}} llegó a su límite y vuelve {{when}}. Los demás modelos del plan siguen funcionando.",
+      "autoModelLimit": "{{what}} esperando: un modelo que usa Automático llegó a su límite y vuelve {{when}}. Los demás modelos del plan siguen funcionando.",
       "budgetOut": "{{what}} esperando: se agotó el presupuesto del mes y vuelve {{when}}."
     },
     "where": {
@@ -24049,8 +24074,7 @@
       "feedback": {
         "title": "Tu feedback decide lo que viene",
         "text": "Cuéntanos qué faltó o qué molestó. Lo leemos todo."
-      },
-      "where": "Para escribirnos, usa Enviar feedback, al final de la barra lateral."
+      }
     },
     "stage": {
       "ready": "Tu equipo está listo",
@@ -24527,8 +24551,9 @@
       }
     },
     "empty": {
-      "clients": "Aún no hay clientes en el portal",
-      "clientsText": "Un cliente aparece aquí en cuanto el portal tenga uno.",
+      "clients": "Aún no hay clientes ni proyectos",
+      "clientsText": "Crea el primero en Nuevo.",
+      "clientsViewer": "El primero lo crea quien puede dar trabajo a los agentes.",
       "column": "Nada por aquí",
       "posted": "Aún no se publicó nada",
       "noDate": "Sin fecha"

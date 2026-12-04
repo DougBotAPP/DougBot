@@ -161,7 +161,7 @@ export function SpeedFallbackLine({ message }: { message: Message }) {
 
 /**
  * Under a reply "Automático" gave with another model because the plan refused the one it maps to
- * (`meta.modelStandIn`). Whoever may change the agent gets "Usar o <modelo> em todos" (the key's screen, on that
+ * (`meta.modelStandIn`), naming neither. Whoever may change the agent gets "Usar o que respondeu em todos" (the key's screen, on that
  * model) when the key is theirs to share, and "Escolher modelo" (the agent's AI page).
  */
 export function ModelStandInLine({ message, text }: { message: Message; text: string }) {
@@ -184,7 +184,7 @@ export function ModelStandInLine({ message, text }: { message: Message; text: st
           <>
             {key && account && planOf(account.provider) ? (
               <EventPillAction
-                label={t("chat.modelStandIn.useAll", { model: key.to })}
+                label={t("chat.modelStandIn.useAnswered")}
                 onPress={() => openKeyForAll(key.machineId, key.account, key.model)}
               />
             ) : null}

@@ -3741,6 +3741,9 @@
       "model_limit": "{{name}} 现在无法回答：{{model}} 已达到它在套餐中的自身上限。套餐中的其他模型仍可使用。",
       "model_region": "{{name}} 无法回答：{{model}} 需要在 OpenCode 中开启 Global 区域（Settings › Privacy）。",
       "model_off": "{{name}} 无法回复：OpenCode 拒绝了用这个密钥调用 {{model}}。请在 OpenCode 中开启该模型或账号，或选择其他模型。",
+      "model_limitAuto": "{{name}} 暂时无法回复：自动使用的一个模型在套餐中达到了自身的限额。套餐里的其他模型仍可使用。",
+      "model_regionAuto": "{{name}} 无法回复：自动使用的一个模型需要在 OpenCode 的 Settings › Privacy 中开启 Global 区域。",
+      "model_offAuto": "{{name}} 无法回复：OpenCode 拒绝了用此密钥调用自动使用的一个模型。请在 OpenCode 中开启该模型或账号，或选择其他模型。",
       "plan_inactive": "{{name}} 无法回复：这个密钥所属的 OpenCode 账号没有启用 OpenCode Go。请在 OpenCode 中检查 Go 订阅，或连接拥有 Go 的账号的密钥。",
       "commands_off": "{{name}} 现在无法回答：套餐所在的电脑上命令已关闭，需要负责这台电脑的人打开。",
       "useKey": "使用 API 密钥"
@@ -11473,7 +11476,13 @@
       "at": "{{times}}",
       "from": "从 {{time}} 开始",
       "until": "直到 {{date}}",
-      "count_other": "{{count}} 次"
+      "count_other": "{{count}} 次",
+      "hourRange": "每天 {{from}} 到 {{to}} 每小时一次",
+      "hourRangeBusiness": "工作日 {{from}} 到 {{to}} 每小时一次",
+      "hourRangeOn": "{{days}}：{{from}} 到 {{to}} 每小时一次",
+      "oddDays": "每月单数日 {{time}}",
+      "monthStep": "每月从 1 日起每 {{n}} 天 {{time}}",
+      "custom": "自定义时间（{{cron}}）"
     }
   },
   "calendar": {
@@ -15211,6 +15220,7 @@
   },
   "toolNames": {
     "order": "modifiers-first",
+    "on": "在{{app}}{{action}}",
     "verb": {
       "get": "获取",
       "list": "列出",
@@ -15360,6 +15370,7 @@
       "keyword": "关键词|关键词",
       "identity": "身份|身份",
       "post": "帖子|帖子",
+      "media": "媒体|媒体",
       "reply": "回复|回复",
       "error": "错误|错误",
       "alert": "告警|告警",
@@ -19752,7 +19763,8 @@
     },
     "modelStandIn": {
       "text": "{{plan}} 用此密钥拒绝了 {{from}}。我改用可用的 {{to}} 回复了。",
-      "useAll": "全部使用 {{model}}",
+      "auto": "{{plan}} 用此密钥拒绝了自动选用的一个模型。我改用另一个可用的模型回复了。",
+      "useAnswered": "全部使用刚才回复的模型",
       "pick": "选择模型"
     },
     "usageWhen": {
@@ -20296,6 +20308,8 @@
       "provider_wait_ours": "问题在我们这边，不是你的账户，它挡住了我的 AI。解决后我会尽快回复。",
       "provider_wait_daily_quota": "{{provider}} 上 {{model}} 的每日额度已用完。额度将于{{when}}重置，届时我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_wait_daily_quota_unknown": "{{provider}} 上 {{model}} 的每日额度已用完。额度重置后我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
+      "provider_wait_daily_quota_key": "此密钥在 {{provider}} 上的每日额度已用完。额度将于{{when}}重置，届时我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
+      "provider_wait_daily_quota_key_unknown": "此密钥在 {{provider}} 上的每日额度已用完。额度重置后我会回复。若要立即得到回复，请在设置中更换我的模型或 AI，或连接订阅方案。",
       "provider_back": "我的 AI 已恢复。",
       "provider_wait_stopped": "我的 AI 没能回复，等待已停止。需要时请再发一次。",
       "brain_busy": "我的电脑正忙于其他任务。空闲后我会尽快回复。",
@@ -20314,6 +20328,10 @@
       "plan_model_limit_wait_unknown": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它重置。",
       "plan_model_region_wait": "这个模型（{{model}}）需要在 OpenCode 的 设置 › 隐私 中开启 Global 区域。",
       "plan_model_off_wait": "OpenCode 拒绝了用这个密钥调用 {{model}}：该模型或账号在那里已关闭。请在 OpenCode 中开启，或更换 {{agent}} 的模型。",
+      "plan_model_auto_limit_wait": "自动使用的一个模型在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它{{when}}重置。",
+      "plan_model_auto_limit_wait_unknown": "自动使用的一个模型在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它重置。",
+      "plan_model_auto_region_wait": "自动在 {{plan}} 中使用的一个模型需要在 OpenCode 的 Settings › Privacy 中开启 Global 区域。",
+      "plan_model_auto_off_wait": "{{plan}} 用此密钥拒绝了自动使用的一个模型：该模型或账号在那里已关闭。请在 OpenCode 中开启，或更换 {{agent}} 的模型。",
       "plan_inactive_wait": "这个密钥所属的 OpenCode 账号没有启用 OpenCode Go，所以它的模型都不会回复。请在 OpenCode 中检查 Go 订阅，或连接拥有 Go 的账号的密钥。",
       "budget_wait": "我本月的预算用完了。我会在{{when}}继续，如果管理员提高预算会更早。",
       "usage_wait_canceled": "已取消。限额重置后不会运行。",
@@ -20354,6 +20372,9 @@
       "no_ai_model_limit": "我现在无法回答：{{model}} 已达到它在我套餐中的自身上限。",
       "no_ai_model_region": "我无法回答：{{model}} 需要在 OpenCode 中开启 Global 区域（Settings › Privacy）。",
       "no_ai_model_off": "我无法回复：OpenCode 拒绝了用我的密钥调用 {{model}}。请在 OpenCode 中开启该模型或账号，或更换我的模型。",
+      "no_ai_model_limitAuto": "我暂时无法回复：自动使用的一个模型在我的套餐中达到了自身的限额。",
+      "no_ai_model_regionAuto": "我无法回复：自动使用的一个模型需要在 OpenCode 的 Settings › Privacy 中开启 Global 区域。",
+      "no_ai_model_offAuto": "我无法回复：OpenCode 拒绝了用我的密钥调用自动使用的一个模型。请在 OpenCode 中开启该模型或账号，或更换我的模型。",
       "no_ai_plan_inactive": "我无法回复：我的密钥所属的 OpenCode 账号没有启用 OpenCode Go。请在 OpenCode 中检查 Go 订阅，或连接拥有 Go 的账号的密钥。",
       "no_ai_commands_off": "我现在无法回答：我套餐所在电脑上的命令已关闭。",
       "no_ai_cli_missing": "我还无法回答：我的 AI 程序没有安装在我的电脑上。",
@@ -21904,6 +21925,9 @@
       "planLimit": "{{plan}} 套餐已达限额",
       "modelLimit": "{{model}} 已达限额",
       "modelRegion": "{{model}} 需要 Global 区域",
+      "autoModelLimit": "自动的一个模型已达限额",
+      "autoModelRegion": "自动的一个模型需要 Global 区域",
+      "autoModelOff": "OpenCode 拒绝了自动的一个模型",
       "modelRegionNext": "请在 OpenCode 中开启（Settings › Privacy）",
       "modelOff": "OpenCode 拒绝了 {{model}}",
       "modelOffNext": "请在 OpenCode 中开启，或选择其他模型",
@@ -21928,6 +21952,7 @@
       "pausedBudget": "{{what}}已暂停：本月预算已用 {{percent}}%，{{when}}继续。剩余额度留给对话。",
       "planLimit": "{{what}}在等待：{{plan}} 套餐已达限额，{{when}}继续。",
       "modelLimit": "{{what}}在等待：{{model}} 已达限额，{{when}}继续。套餐里的其他模型仍可正常使用。",
+      "autoModelLimit": "{{what}}在等待：自动使用的一个模型已达限额，{{when}}继续。套餐里的其他模型仍可正常使用。",
       "budgetOut": "{{what}}在等待：本月预算已用完，{{when}}继续。"
     },
     "where": {
@@ -22964,8 +22989,7 @@
       "feedback": {
         "title": "你的反馈决定接下来做什么",
         "text": "告诉我们缺了什么、哪里让你不顺手。我们每条都看。"
-      },
-      "where": "想给我们留言，请点侧边栏底部的“发送反馈”。"
+      }
     },
     "stage": {
       "ready": "你的团队准备好了",
@@ -23416,8 +23440,9 @@
       }
     },
     "empty": {
-      "clients": "门户里还没有客户",
-      "clientsText": "门户里有了客户，就会显示在这里。",
+      "clients": "还没有客户或项目",
+      "clientsText": "在“新建”中创建第一个。",
+      "clientsViewer": "第一个由可以给智能体安排工作的人创建。",
       "column": "这里没有内容",
       "posted": "还没有已发布的内容",
       "noDate": "无日期"

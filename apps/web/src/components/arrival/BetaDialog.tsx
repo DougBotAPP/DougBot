@@ -16,8 +16,8 @@ const POINTS: readonly { icon: IconName; key: "weekly" | "fails" | "feedback" }[
 ];
 
 /**
- * The beta notice (ADR 0160), once, right after the onboarding: the product is in beta, what that means, and where
- * feedback goes when this server takes it. Every way out goes on (`onContinue`): there is nothing to refuse.
+ * The beta notice (ADR 0160), once, right after the onboarding: the product is in beta, what that means, and, where
+ * this server takes feedback, that it counts. Every way out goes on (`onContinue`): there is nothing to refuse.
  */
 export function BetaDialog({ onContinue, onWrite }: { onContinue: () => void; onWrite: () => void }) {
   const { t } = useTranslation();
@@ -41,12 +41,6 @@ export function BetaDialog({ onContinue, onWrite }: { onContinue: () => void; on
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  const where = feedback ? (
-    <span className="ac-iconline">
-      <Icon name="message" />
-      <span>{t("arrival.beta.where")}</span>
-    </span>
-  ) : undefined;
   return (
     <Dialog
       open
@@ -95,7 +89,7 @@ export function BetaDialog({ onContinue, onWrite }: { onContinue: () => void; on
           ))}
         </ul>
       </DialogBody>
-      <DialogFooter note={where}>
+      <DialogFooter>
         <Button ref={go} variant="primary" kbd={["↵"]} onClick={onContinue}>
           {t("common.continue")}
         </Button>

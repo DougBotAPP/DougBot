@@ -37,6 +37,7 @@ import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "
 import { createsRoutinesFor, managesAgent } from "@dougbot/client/lib/audience";
 import { agentThinks } from "@dougbot/client/lib/brain";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
+import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { formatBytes } from "@dougbot/client/lib/files";
@@ -134,7 +135,6 @@ import {
   zonedInstant,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { type CSSProperties, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FoldedBody } from "@/chat/FoldedBody";
@@ -322,7 +322,7 @@ export function useWhen() {
       return `${
         r.trigger.rule
           ? ruleSentence(t, i18n.language, fromApiRule(r.trigger.rule, toYmd(new Date())), new Date(), false)
-          : everyMinutes(t, r.trigger.cron) || r.trigger.description
+          : cronSentence(t, r.trigger.cron)
       }${zoneNote}`;
     if (r.trigger.type === "once")
       return t("routines.once", { ...onceParts(i18n.language, r.trigger.at, zone), zone: zoneNote });
@@ -636,12 +636,6 @@ export function routineTitle(r: Pick<Routine, "name" | "prompt">) {
   if (first.length <= 60) return first;
   const cut = first.slice(0, 60);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
-}
-
-/** "A cada 30 minutos" for a routine every N minutes (kept as cron `*\/N * * * *`, no rule); "" otherwise. */
-function everyMinutes(t: TFunction, cron: string) {
-  const every = /^\*\/(\d+) \* \* \* \*$/.exec(cron.trim())?.[1] ?? (cron.trim() === "* * * * *" ? "1" : null);
-  return every ? t("recurrence.s.minutely", { count: Number(every) }) : "";
 }
 
 /** The runs as words, for the strip's label and the horizon's tooltips. */

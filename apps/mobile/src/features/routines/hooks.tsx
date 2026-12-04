@@ -6,6 +6,7 @@ import {
   useMailAccounts,
   useRoutineAction,
 } from "@dougbot/client";
+import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { relativeTime, toYmd, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -20,7 +21,7 @@ import { routineHref, widgetHref } from "../links/logic";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type ActionItem, ActionList, copyText, errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { everyMinutes, isInbox, isRunning, nextLine, RUN_SLOTS, routineTitle, runCaption, toastParts } from "./logic";
+import { isInbox, isRunning, nextLine, RUN_SLOTS, routineTitle, runCaption, toastParts } from "./logic";
 import { fromApiRule, nextLabel, ruleSentence } from "./rule";
 
 /** Rotinas' words and actions, shared by the list, a routine's screen and the form. */
@@ -72,12 +73,9 @@ export function useWhenText() {
       const zoneNote = zone !== myZone ? ` (${timezoneName(zone, i18n.language)})` : "";
       if (r.trigger.type === "once")
         return t("routines.once", { ...onceParts(i18n.language, r.trigger.at, zone), zone: zoneNote });
-      const every = everyMinutes(r.trigger.cron);
       const sentence = r.trigger.rule
         ? ruleSentence(t, i18n.language, fromApiRule(r.trigger.rule, toYmd(new Date())), new Date(), false)
-        : every
-          ? t("recurrence.s.minutely", { count: every })
-          : r.trigger.description;
+        : cronSentence(t, r.trigger.cron);
       return `${sentence}${zoneNote}`;
     },
     [t, i18n.language, mailboxes.data, myZone],

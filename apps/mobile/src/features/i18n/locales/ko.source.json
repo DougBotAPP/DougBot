@@ -9644,6 +9644,21 @@
   "talkAndroid.locked": {
     "value": "With the phone locked, you unlock it first. No conversation shows on the lock screen."
   },
+  "usageSheet.covering": {
+    "value": "{{name}} is standing in."
+  },
+  "usageSheet.usingNow": {
+    "value": "Who's using it now"
+  },
+  "usageSheet.others": {
+    "value": "Other accounts"
+  },
+  "usageSheet.seeAll": {
+    "value": "See all"
+  },
+  "usageSheet.monthWorth": {
+    "value": "This month would cost {{amount}} through the API"
+  },
   "vidro.place.chats": {
     "value": "Chats"
   },

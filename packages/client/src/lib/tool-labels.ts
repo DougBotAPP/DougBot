@@ -108,6 +108,21 @@ export const appNameOf = (word: string): string | null => {
 };
 
 /**
+ * An app's name among a tool's words, wherever it stands (`instagram_post`, `send_slack_message`), as one to three
+ * words make it at a name's start (`google_drive`): how the app writes its name, and the words without it. Null: none
+ * of the apps we know.
+ */
+export function appAmong(words: readonly string[]): { app: string | null; words: string[] } {
+  for (let i = 0; i < words.length; i++)
+    for (const n of [3, 2, 1]) {
+      if (i + n > words.length) continue;
+      const app = appNameOf(words.slice(i, i + n).join(""));
+      if (app) return { app, words: [...words.slice(0, i), ...words.slice(i + n)] };
+    }
+  return { app: null, words: [...words] };
+}
+
+/**
  * The words for a tool agents use often, in the language `t` speaks, so no card, list or line shows a name like
  * `merge_pull_request`: the strings' `toolNames.label`, by the tool's own name (`toolKey`). Null: no words for it,
  * and its name is built from its verb and nouns (`toolName` in `tool-review.ts`).

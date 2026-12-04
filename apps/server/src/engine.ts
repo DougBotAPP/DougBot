@@ -198,6 +198,7 @@ import {
   warmAgentBrowser,
   withComposio,
   withJudgeFallback,
+  withJudgmentLog,
   withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
@@ -355,18 +356,23 @@ export function buildEngine(o: EngineOptions) {
       gateway,
       resolveModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
     });
+    // Each judge kept on its own, so a fallback's answer and the failure that led to it are both on record
+    // (docs/adr/doug-0135-jev-outcomes.md).
     context.judge = withJudgeFallback(
-      platformCapJudge(
+      withJudgmentLog(
+        platformCapJudge(
+          db,
+          createJevJudge({
+            key: jevKey,
+            gateway,
+            timeoutMs: config.JEV_TIMEOUT_MS,
+            visionModel: config.JEV_VISION_MODEL,
+            fetch: o.jevFetch,
+          }),
+        ),
         db,
-        createJevJudge({
-          key: jevKey,
-          gateway,
-          timeoutMs: config.JEV_TIMEOUT_MS,
-          visionModel: config.JEV_VISION_MODEL,
-          fetch: o.jevFetch,
-        }),
       ),
-      llmJudge,
+      withJudgmentLog(llmJudge, db),
       () => jevKey.usable(),
     );
   }

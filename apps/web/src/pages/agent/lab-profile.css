@@ -5,7 +5,7 @@
   gap: 24px;
   max-width: 680px;
   margin-inline: auto;
-  padding: 32px 24px;
+  padding: var(--page-top) var(--page-x) 32px;
 }
 .lab-prof__head {
   display: flex;
@@ -125,7 +125,7 @@ html:not([data-pointer]) .lab-prof__row:focus-visible {
 }
 @media (max-width: 760px) {
   .lab-prof {
-    padding: 20px 16px;
+    padding: var(--page-top) var(--page-x) 20px;
   }
   .lab-prof__head {
     flex-wrap: wrap;

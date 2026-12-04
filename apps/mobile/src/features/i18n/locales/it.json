@@ -4069,6 +4069,13 @@
     "choose": "Scegli l'assistente",
     "locked": "Con il telefono bloccato, prima lo sblocchi. Nessuna conversazione appare nella schermata di blocco."
   },
+  "usageSheet": {
+    "covering": "{{name}} sta coprendo.",
+    "usingNow": "Chi lo sta usando ora",
+    "others": "Altri account",
+    "seeAll": "Vedi tutto",
+    "monthWorth": "Questo mese costerebbe {{amount}} tramite l'API"
+  },
   "vidro": {
     "place": {
       "chats": "Chat",

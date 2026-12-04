@@ -129,18 +129,24 @@ export function taskWaitWords(
       }
       if (w?.scope === "region")
         return {
-          state: s("taskManager.wait.modelRegion", { model: w.model ?? "" }),
+          state: w.auto
+            ? s("taskManager.wait.autoModelRegion")
+            : s("taskManager.wait.modelRegion", { model: w.model ?? "" }),
           next: s("taskManager.wait.modelRegionNext"),
         };
       if (w?.scope === "inactive")
         return { state: s("taskManager.wait.planInactive"), next: s("taskManager.wait.planInactiveNext") };
       if (w?.scope === "off")
         return {
-          state: s("taskManager.wait.modelOff", { model: w.model ?? "" }),
+          state: w.auto ? s("taskManager.wait.autoModelOff") : s("taskManager.wait.modelOff", { model: w.model ?? "" }),
           next: s("taskManager.wait.modelOffNext"),
         };
-      if (w?.scope === "model")
-        return { state: s("taskManager.wait.modelLimit", { model: w.model ?? "" }), next: back() };
+      if (w?.scope === "model") {
+        const state = w.auto
+          ? s("taskManager.wait.autoModelLimit")
+          : s("taskManager.wait.modelLimit", { model: w.model ?? "" });
+        return { state, next: back() };
+      }
       if (w?.code === "plan_limit")
         return { state: s("taskManager.wait.planLimit", { plan: w.plan ?? "" }), next: back() };
       return { state: s(waitKey(reason)), next: null };
@@ -214,7 +220,8 @@ export function taskWaitGroupText(t: TFunction, locale: string, group: TaskWaitG
     return closeGap(s("taskManager.waitGroup.pausedPlan", { ...values, when, window }));
   }
   if (w.code === "budget") return s("taskManager.waitGroup.budgetOut", { ...values, when });
-  if (w.scope === "model") return s("taskManager.waitGroup.modelLimit", { ...values, when });
+  if (w.scope === "model")
+    return s(w.auto ? "taskManager.waitGroup.autoModelLimit" : "taskManager.waitGroup.modelLimit", { ...values, when });
   return s("taskManager.waitGroup.planLimit", { ...values, when });
 }
 

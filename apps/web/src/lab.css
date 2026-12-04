@@ -470,16 +470,12 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
      diagonal sheen and a 40px backdrop blur) painted over the solid pane, so a dark chat showed the sheen's steps as
      diagonal bands, the grain, and the blur's tile seams in the Mac app's WebKit. */
   html[data-shape="lab"]
-  :is(
-    .shell__pages,
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-  )::before {
+  :is(.shell__pages, .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)))::before {
     content: none;
   }
   /* The conversation beside a docked pane is a panel as the pane is: solid, drawn once behind its header and messages,
      the header inside its top corners. */
-  html[data-shape="lab"]
-  .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
     content: "";
     box-sizing: border-box;
     border: 1px solid transparent;
@@ -490,13 +486,32 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .channel__header.lab-head,
-  html[data-shape="lab"]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-    > .channel__header {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
     border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
   }
-  html[data-shape="lab"] [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
-  html[data-shape="lab"][data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+  html[data-shape="lab"] [data-theme] .dm-side:not(.dm-side--float),
+  html[data-shape="lab"][data-theme] .dm-side:not(.dm-side--float) {
+    background: var(--lab-pane);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (min-width: 1280px) {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+    content: "";
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--lab-radius);
+    background:
+      linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
+      var(--lab-pane-rim) border-box;
+    box-shadow: var(--lab-pane-shadow);
+  }
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
+    border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
+  }
+  html[data-shape="lab"] [data-theme] .thread-panel--docked,
+  html[data-shape="lab"][data-theme] .thread-panel--docked {
     background: var(--lab-pane);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

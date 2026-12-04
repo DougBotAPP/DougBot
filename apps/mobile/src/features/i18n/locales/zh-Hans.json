@@ -3766,6 +3766,13 @@
     "choose": "选择助理",
     "locked": "手机锁定时，需要先解锁。锁屏上不会显示任何对话。"
   },
+  "usageSheet": {
+    "covering": "{{name}}正在顶替。",
+    "usingNow": "现在谁在用",
+    "others": "其他账户",
+    "seeAll": "查看全部",
+    "monthWorth": "本月若通过 API 将花费 {{amount}}"
+  },
   "vidro": {
     "place": {
       "chats": "聊天",

@@ -250,7 +250,7 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   font-size: 13.5px;
   color: var(--muted);
 }
-.plan-legend {
+div.plan-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

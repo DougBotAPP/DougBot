@@ -3766,6 +3766,13 @@
     "choose": "Pilih asisten",
     "locked": "Saat ponsel terkunci, buka kuncinya dulu. Tidak ada percakapan yang tampil di layar kunci."
   },
+  "usageSheet": {
+    "covering": "{{name}} sedang menggantikan.",
+    "usingNow": "Siapa yang memakainya sekarang",
+    "others": "Akun lain",
+    "seeAll": "Lihat semua",
+    "monthWorth": "Bulan ini akan menelan biaya {{amount}} lewat API"
+  },
   "vidro": {
     "place": {
       "chats": "Obrolan",

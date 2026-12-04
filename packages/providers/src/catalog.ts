@@ -859,6 +859,40 @@ export function modelInfo(model: string): ModelInfo | undefined {
 /** Every model: the catalog's, then the listed ones in their list's order. */
 export const listedModels = (): [string, ModelInfo][] => [...Object.entries(MODEL_CATALOG), ...listed];
 
+/** What may stand before a model's id in a provider's words ("models/gemini-…", "zai-org/GLM-…"). */
+const MODEL_PATH = "(?:(?:models|google|anthropic|openai|deepseek|zai-org|z-ai|moonshotai|minimax|xiaomi|meta)/)*";
+/**
+ * An id of the big makers' families, known to the catalog or not: it carries a number or a model's word, so a page's
+ * address ("gemini-api") and a program ("claude-code") are no model.
+ */
+const MODEL_FAMILY =
+  "(?:claude|gpt|gemini|deepseek)-(?=[a-z0-9.-]*?(?:\\d|\\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\\b))[a-z0-9]+(?:[.-][a-z0-9]+)*";
+
+let modelNames: RegExp | undefined;
+const modelNamePattern = () => {
+  const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
+    const bare = id.slice(id.indexOf(":") + 1);
+    return [id, bare, bare.slice(bare.lastIndexOf("/") + 1), model.label];
+  });
+  // The longest first: "Kimi K3.1 Pro" before "Kimi K3".
+  const names = [...new Set(known)]
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(
+    `(?<![\\w-])${MODEL_PATH}(?:${names.join("|")}|${MODEL_FAMILY})(?:\\[[a-z0-9]+\\])?(?![\\w-])`,
+    "gi",
+  );
+};
+
+/**
+ * A provider's words with no model named in them (docs/adr/doug-0122): the catalog's ids and names, and any id of the
+ * big makers' families, each read as "…". The rest stays as said.
+ */
+export function withoutModelNames(text: string): string {
+  modelNames ??= modelNamePattern();
+  return text.replace(modelNames, "…");
+}
+
 /**
  * The model a provider's system tasks use (summaries, reflection): its cheap
  * one, else its recommended one (a line with no small model, like Kimi's).

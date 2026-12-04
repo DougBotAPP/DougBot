@@ -10,7 +10,16 @@ import {
 } from "@dougbot/client/lib/plan-usage";
 import { planName } from "@dougbot/client/lib/plans";
 import { mixHex } from "@dougbot/ui/agent/engine";
-import { PLAN_ALMOST, PLAN_TONE, planLevel, planLine, planState, planWindows, renewals } from "@dougbot/ui/plan-state";
+import {
+  PLAN_ALMOST,
+  PLAN_TONE,
+  type PlanLevel,
+  planLevel,
+  planLine,
+  planState,
+  planWindows,
+  renewals,
+} from "@dougbot/ui/plan-state";
 import { Canvas, createPicture, Picture, Skia } from "@shopify/react-native-skia";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,9 +36,22 @@ import { useColors } from "../shared/hooks";
 type MeterUsage = { windows: readonly MeterWindow[]; limited?: boolean; at: string };
 
 /**
+ * A plan window's tone in the brand's colors (ui-polish rule 44; the owner's pass of 4 December 2026): the lime while it
+ * has room, as the usage ring at the top (its deep tone on the light stage, where the bright one fades into the card),
+ * then the meters' levels (`PLAN_TONE`): the warning near the limit, red from 90% and at it. The web keeps ink under
+ * 80%; on the phone's light stage a black bar read as the fills the owner turned down.
+ */
+export function usePlanTone() {
+  const { colors: c, scheme } = useTheme();
+  return (level: PlanLevel) => (level === "ok" ? (scheme === "dark" ? c.green : c.greenText) : c[PLAN_TONE[level]]);
+}
+
+/**
  * The bar (`.ac-meter`): a tint track, the value, an estimated part in full tone over it, the "almost" mark. Ink unless
  * a plan's level gives it a `color` (a 6-digit hex: its part's tint adds an alpha to it). `segments`: the value split
- * from the left by agent, each in its colour (its light tone in the dark theme), a hairline of track between them.
+ * from the left by agent, a hairline of track between them, in the bar's own tone, every other one lighter: only the
+ * brand's colors on a meter (ui-polish rule 44; an agent's color, blue on the owner's prints of 4 December 2026, stays
+ * on its face in the list under the bar).
  */
 export function Meter({
   value,
@@ -46,7 +68,7 @@ export function Meter({
   mark?: number;
   color?: string;
 }) {
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const tone = color ?? c.ink;
   const split = segments && segments.length > 0 ? segments : null;
   const parts = part !== undefined || split !== null;
@@ -64,10 +86,10 @@ export function Meter({
       ) : null}
       {split ? (
         <View style={styles.segs}>
-          {split.map((g) => (
+          {split.map((g, i) => (
             <View
               key={g.key}
-              style={{ width: `${Math.min(100, g.value)}%`, backgroundColor: scheme === "dark" ? g.light : g.deep }}
+              style={{ width: `${Math.min(100, g.value)}%`, backgroundColor: i % 2 === 0 ? tone : `${tone}a6` }}
             />
           ))}
         </View>
@@ -80,7 +102,7 @@ export function Meter({
 /**
  * A plan's usage like the provider shows it (the web's `PlanMeter`): a bar per window, tightest first, with its
  * percentage and when it resets; "almost" from 80%, "at the limit until…" at 100%, and how old the numbers are. The
- * bars are ink until a window nears its limit (`planLevel`, `PLAN_TONE`): amber from 80%, red from 90% and at the
+ * bars are the lime until a window nears its limit (`usePlanTone`): the warning from 80%, red from 90% and at the
  * limit, each window by its own level and the words above by the plan's.
  * `compact` (an agent's month, Contas de IA, Você): one line with the tightest windows ("semana 40% · 5h 12%",
  * after `label`), one bar for the fullest, only near the limit when it renews, then how old the numbers are from 10
@@ -103,14 +125,14 @@ export function PlanMeter({
   children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
-  const c = useColors();
+  const toneOf = usePlanTone();
   const text = planMeterText(t, i18n.language);
   const now = Date.now();
   if (compact) {
     const shown = planLine(usage, text, now);
     if (!shown) return null;
     const line = [label, shown.line, shown.age].filter(Boolean).join(" · ");
-    const tone = c[PLAN_TONE[planLevel(shown.top?.used ?? 0, shown.state === "limited")]];
+    const tone = toneOf(planLevel(shown.top?.used ?? 0, shown.state === "limited"));
     return (
       <View style={styles.meterCompact}>
         {line ? (
@@ -137,7 +159,7 @@ export function PlanMeter({
   return (
     <View style={styles.meter}>
       {headline ? (
-        <Text variant="small" style={[styles.bold, { color: c[PLAN_TONE[planLevel(used, state === "limited")]] }]}>
+        <Text variant="small" style={[styles.bold, { color: toneOf(planLevel(used, state === "limited")) }]}>
           {headline}
         </Text>
       ) : null}
@@ -146,7 +168,7 @@ export function PlanMeter({
         // A window that reset is empty again: its parts were the old window's.
         const fresh = !passed(w.resetsAt);
         const level = planLevel(w.used);
-        const tone = c[PLAN_TONE[level]];
+        const tone = toneOf(level);
         return (
           <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
             <View style={styles.windowLine}>

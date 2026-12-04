@@ -3925,6 +3925,13 @@
     "choose": "Assistent kiezen",
     "locked": "Is de telefoon vergrendeld, dan ontgrendel je eerst. Op het vergrendelscherm is geen gesprek te zien."
   },
+  "usageSheet": {
+    "covering": "{{name}} springt in.",
+    "usingNow": "Wie het nu gebruikt",
+    "others": "Andere accounts",
+    "seeAll": "Alles bekijken",
+    "monthWorth": "Deze maand zou via de API {{amount}} kosten"
+  },
   "vidro": {
     "place": {
       "chats": "Chats",

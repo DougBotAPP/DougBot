@@ -6,7 +6,7 @@ import { type AgentRun, outageParkedOf } from "./runs";
 const { agentRuns } = schema;
 
 type Parked = Record<string, unknown> & {
-  outage?: { since: number; n: number; waitId: string; noteId?: string; quotaUntil?: number };
+  outage?: { since: number; n: number; waitId: string; noteId?: string };
 };
 
 /**
@@ -74,13 +74,13 @@ export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds
 }
 
 /**
- * A person wrote to a run parked on a provider outage: one try now, one per message. Not while it waits for a daily
- * quota it knows the end of: asking sooner only spends a refused call.
+ * A person wrote to a run parked on a provider outage or a spent quota: one try now, one per message, on whatever the
+ * choice of model is by then (docs/adr/doug-0122, addendum 2026-12-04).
  */
 export async function wakeParkedOnMessage(db: Database, run: AgentRun, messageId: string): Promise<boolean> {
   if (!outageParkedOf(run)) return false;
   const outage = (run.transcript as Parked | null)?.outage;
-  if (!outage || (outage.quotaUntil ?? 0) > Date.now()) return false;
+  if (!outage) return false;
   await enqueue(db, {
     orgId: run.orgId,
     kind: "agent_run.execute",
