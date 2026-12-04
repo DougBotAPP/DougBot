@@ -353,8 +353,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/with-android-release-signing",
     // No Expo Dev Launcher leftovers (Bonjour, its local network text) outside the development variant.
     ["./plugins/with-local-network", { variant }],
+    // Android's shortcuts to talk to an agent (modules/talk-entry). Before the icons: their entries point at it.
+    "./plugins/with-talk-entry",
     // The app icons a person may pick (ADR 0179): iOS's alternate icons and Android's launcher aliases.
     "./plugins/with-app-icons",
+    // "Falar com o agente" for the Action Button, Siri and Shortcuts (docs/adr/doug-0126-talk-from-the-button.md).
+    "./plugins/with-talk-shortcuts",
     [
       "expo-image-picker",
       {

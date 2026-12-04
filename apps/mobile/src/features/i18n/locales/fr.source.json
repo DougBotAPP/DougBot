@@ -5,6 +5,174 @@
   "app.send": {
     "value": "Send"
   },
+  "shortcuts.title": {
+    "value": "Shortcuts"
+  },
+  "shortcuts.on": {
+    "value": "Talk to an agent from outside the app"
+  },
+  "shortcuts.agent": {
+    "value": "Agent"
+  },
+  "shortcuts.agentDefault": {
+    "value": "Right hand"
+  },
+  "shortcuts.agentDefaultSub": {
+    "value": "Who leads the workspace that is open"
+  },
+  "shortcuts.yourAgent": {
+    "value": "your agent"
+  },
+  "shortcuts.modeTitle": {
+    "value": "When you press"
+  },
+  "shortcuts.modeVoice": {
+    "value": "Talk by voice"
+  },
+  "shortcuts.modeVoiceSub": {
+    "value": "Opens the conversation with the agent already listening."
+  },
+  "shortcuts.modeDictate": {
+    "value": "Dictate a message"
+  },
+  "shortcuts.modeDictateSub": {
+    "value": "Opens the conversation already recording. You send it when you finish."
+  },
+  "shortcuts.test": {
+    "value": "Test now"
+  },
+  "shortcuts.open": {
+    "value": "Open Shortcuts"
+  },
+  "shortcuts.write": {
+    "value": "Write instead"
+  },
+  "shortcuts.startTalk": {
+    "value": "Start talking"
+  },
+  "shortcuts.startDictate": {
+    "value": "Dictate a message"
+  },
+  "shortcuts.turnOnVoice": {
+    "value": "Turn on voice"
+  },
+  "shortcuts.starting": {
+    "value": "Calling {{name}}"
+  },
+  "shortcuts.signInTitle": {
+    "value": "Sign in to talk to your agent"
+  },
+  "shortcuts.signInBody": {
+    "value": "The conversation starts as soon as you sign in."
+  },
+  "shortcuts.bar.connecting": {
+    "value": "Calling"
+  },
+  "shortcuts.bar.speaking": {
+    "value": "Speaking"
+  },
+  "shortcuts.bar.listening": {
+    "value": "Listening"
+  },
+  "shortcuts.bar.muted": {
+    "value": "Microphone off"
+  },
+  "shortcuts.bar.failed": {
+    "value": "Didn't connect"
+  },
+  "shortcuts.bar.stop": {
+    "value": "Stop talking"
+  },
+  "shortcuts.ios.title": {
+    "value": "On this iPhone"
+  },
+  "shortcuts.ios.action": {
+    "value": "Action Button"
+  },
+  "shortcuts.ios.actionSteps": {
+    "value": "In the iPhone's Settings, open Action Button, choose Shortcut and pick Talk to Agent or Dictate to Agent."
+  },
+  "shortcuts.ios.lock": {
+    "value": "Lock Screen button"
+  },
+  "shortcuts.ios.lockSteps": {
+    "value": "Hold the Lock Screen, tap Customize, remove one of the bottom buttons, tap + and choose Shortcut. iOS 18 or later."
+  },
+  "shortcuts.ios.siri": {
+    "value": "With Siri"
+  },
+  "shortcuts.ios.siriSteps": {
+    "value": "Say: Talk to my agent in DougBot."
+  },
+  "shortcuts.ios.backTap": {
+    "value": "Back of the iPhone"
+  },
+  "shortcuts.ios.backTapSteps": {
+    "value": "In the iPhone's Settings, open Accessibility, Touch, Back Tap and pick the shortcut."
+  },
+  "shortcuts.ios.openApp": {
+    "value": "Open the Shortcuts app"
+  },
+  "shortcuts.ios.locked": {
+    "value": "With the iPhone locked, it asks for Face ID or your passcode first. Then the conversation starts by itself."
+  },
+  "shortcuts.stop.confirm.title": {
+    "value": "Talk to {{name}}?"
+  },
+  "shortcuts.stop.confirm.body": {
+    "value": "A link opened this screen. Your microphone is off until you tap the button."
+  },
+  "shortcuts.stop.off.title": {
+    "value": "Shortcuts are off"
+  },
+  "shortcuts.stop.off.body": {
+    "value": "Turn them on to talk to an agent from outside the app."
+  },
+  "shortcuts.stop.gone.title": {
+    "value": "This workspace isn't on this phone"
+  },
+  "shortcuts.stop.gone.body": {
+    "value": "Choose another agent in Shortcuts, or sign in to that account."
+  },
+  "shortcuts.stop.agentGone.title": {
+    "value": "This agent no longer exists"
+  },
+  "shortcuts.stop.agentGone.body": {
+    "value": "Choose another one in Shortcuts."
+  },
+  "shortcuts.stop.agentLocked.title": {
+    "value": "You can't talk to {{name}}"
+  },
+  "shortcuts.stop.agentLocked.body": {
+    "value": "Choose another agent in Shortcuts."
+  },
+  "shortcuts.stop.voiceOff.title": {
+    "value": "Voice calls are off in this workspace"
+  },
+  "shortcuts.stop.voiceOff.body": {
+    "value": "You can dictate or write to {{name}}. Whoever runs the workspace can turn voice on."
+  },
+  "shortcuts.stop.dictateOff.title": {
+    "value": "Voice messages are off in this workspace"
+  },
+  "shortcuts.stop.dictateOff.body": {
+    "value": "You can still write to {{name}}."
+  },
+  "shortcuts.stop.micBlocked.title": {
+    "value": "The microphone is blocked"
+  },
+  "shortcuts.stop.micBlocked.body": {
+    "value": "Allow the microphone in the phone's Settings. The conversation starts when you come back."
+  },
+  "shortcuts.stop.offline.title": {
+    "value": "No answer from the server"
+  },
+  "shortcuts.stop.offline.body": {
+    "value": "Check your connection and try again."
+  },
+  "shortcuts.stop.failed.title": {
+    "value": "The conversation didn't start"
+  },
   "categories.title": {
     "value": "Categories"
   },
@@ -9289,6 +9457,72 @@
   },
   "live.doc.notHere": {
     "value": "This part is edited on the computer"
+  },
+  "talkAndroid.title": {
+    "value": "Buttons on this phone"
+  },
+  "talkAndroid.longPress": {
+    "value": "App icon"
+  },
+  "talkAndroid.longPressSteps": {
+    "value": "Hold the DougBot icon and choose Talk or Dictate. Drag one out to keep it on the home screen."
+  },
+  "talkAndroid.tile": {
+    "value": "Quick Settings"
+  },
+  "talkAndroid.tileAdd": {
+    "value": "Tap to add the Talk tile to the panel you pull down from the top."
+  },
+  "talkAndroid.tileThere": {
+    "value": "The Talk tile is already in the panel."
+  },
+  "talkAndroid.tileSteps": {
+    "value": "Pull down from the top twice, tap the pencil and drag Talk to your agent in."
+  },
+  "talkAndroid.widget": {
+    "value": "Home screen widget"
+  },
+  "talkAndroid.widgetAdd": {
+    "value": "Tap to add Talk and Dictate to the home screen."
+  },
+  "talkAndroid.widgetSteps": {
+    "value": "Hold an empty spot on the home screen, tap Widgets and choose DougBot."
+  },
+  "talkAndroid.keys": {
+    "value": "Phone keys"
+  },
+  "talkAndroid.icon": {
+    "value": "Talk icon in the app list"
+  },
+  "talkAndroid.iconSub": {
+    "value": "For keys and gestures that open an app. It opens the talk screen and waits for one tap, because any app could open it."
+  },
+  "talkAndroid.iconSamsung": {
+    "value": "For the side button: turn this on, then open Settings, Advanced features, Side button, Double press, Open app, and choose DougBot Talk. It waits for one tap, because any app could open it."
+  },
+  "talkAndroid.routines": {
+    "value": "Modes and Routines"
+  },
+  "talkAndroid.routinesSteps": {
+    "value": "Create a routine, choose Open an app or do an app action, then DougBot and Talk. This one starts by itself."
+  },
+  "talkAndroid.gesture": {
+    "value": "Tap on the back of the phone"
+  },
+  "talkAndroid.gestureSteps": {
+    "value": "On a Pixel: Settings, System, Gestures, Quick Tap, Open app. In DougBot's settings there, choose Talk, if it is offered."
+  },
+  "talkAndroid.assistant": {
+    "value": "Use as the phone's assistant"
+  },
+  "talkAndroid.assistantSub": {
+    "value": "Lets you choose DougBot in place of the phone's assistant, which then stops answering its own key. It also answers a headset's voice button. It waits for one tap."
+  },
+  "talkAndroid.choose": {
+    "value": "Choose the assistant"
+  },
+  "talkAndroid.locked": {
+    "value": "With the phone locked, you unlock it first. No conversation shows on the lock screen."
   },
   "vidro.place.chats": {
     "value": "Chats"
