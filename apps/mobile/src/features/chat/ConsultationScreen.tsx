@@ -1,4 +1,12 @@
-import { useChannels, useConsultations, useExchangeConversation } from "@dougbot/client";
+import {
+  browserHandoffOf,
+  handoffIsMine,
+  useChannels,
+  useConsultations,
+  useExchangeConversation,
+} from "@dougbot/client";
+import { questionWaitsOn } from "@dougbot/client/lib/agent-questions";
+import { handoffAsk } from "@dougbot/client/lib/agent-work";
 import {
   consultChoiceKey,
   consultChoiceOf,
@@ -10,11 +18,13 @@ import {
 import { consultSubject } from "@dougbot/client/lib/consultations";
 import { namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { secretRequestOf } from "@dougbot/client/lib/secret-requests";
 import { groupsWith } from "@dougbot/client/lib/timeline";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useOrg } from "@/providers/org";
 import { Button, LineIcon, PixelOrbit, Segmented, SheetSurface, Text } from "@/ui";
 import { chatHref } from "../links/logic";
 import { useColors, useDirectory, useMeId, useOrgId, useWhen } from "../shared/hooks";
@@ -22,11 +32,14 @@ import { agentLook } from "../shared/logic";
 import { SheetTitle } from "../shared/PromptForm";
 import { FocusLive, goBack } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
+import { usePresenceOf } from "../status/hooks";
 import { consultLineLabel } from "./ConsultGroup";
 import { requestComposerText } from "./composer-request";
+import { questionOf } from "./logic";
 import { RowLookContext, useConversationLook } from "./look";
 import { MessageRow } from "./MessageRow";
 import { MessageText } from "./MessageText";
+import { WaitMark } from "./WaitMark";
 
 /**
  * A question an agent asked another from a conversation, in a sheet over it (the web opens it in a dialog, as a
@@ -99,6 +112,39 @@ function Consultation({
   const from = agentGrammar(asker?.name ?? t("mobile.chat.someone"));
   const to = agentGrammar(consulted?.name ?? t("mobile.chat.someone"));
   const state = q ? consultLineState(q, Date.now()) : null;
+  const org = useOrg().org;
+  const presence = usePresenceOf();
+  const mineFromPresence =
+    q?.status === "open" ? handoffAsk(presence.agent(q.consultedAgentId)?.work, q.consultedRunId) : null;
+  const mineFromList = useMemo<"approval" | "answer" | null>(() => {
+    if (q?.status !== "open") return null;
+    const now = Date.now();
+    for (const m of list) {
+      const h = browserHandoffOf(m.meta);
+      if (
+        h?.status === "pending" &&
+        h.kind === "ask" &&
+        (!h.expiresAt || Date.parse(h.expiresAt) > now) &&
+        meId &&
+        handoffIsMine(h, meId, consulted?.ownerUserId, org)
+      ) {
+        return "answer";
+      }
+      const qst = questionOf(m.meta);
+      if (qst?.status === "open" && questionWaitsOn(qst, meId)) return "answer";
+      const sec = secretRequestOf(m.meta);
+      if (
+        sec?.status === "pending" &&
+        (!sec.expiresAt || Date.parse(sec.expiresAt) > now) &&
+        sec.requestedForUserId === meId
+      ) {
+        return "answer";
+      }
+    }
+    return null;
+  }, [q, list, meId, consulted?.ownerUserId, org]);
+  const mine = mineFromPresence ?? mineFromList;
+  const runOpen = q?.status === "open" && Boolean(q.consultedRunId);
   // The consulted agent's own words came: its last one is the answer. Left out (its run also answers a question
   // from another conversation), the answer shows on its own.
   const said = list.some((m) => m.author.id === q?.consultedAgentId && m.channelId !== channelId);
@@ -193,6 +239,7 @@ function Consultation({
               grouped={groupsWith(list[i - 1], m.author, m.createdAt)}
               meId={meId}
               readOnly
+              runOpen={runOpen && m.agentRunId === q?.consultedRunId}
             />
           ))}
         </RowLookContext.Provider>
@@ -206,7 +253,11 @@ function Consultation({
         ) : null}
         {q && state && state !== "answered" ? (
           <View style={[styles.line, styles.pad]} accessibilityLiveRegion="polite">
-            {state === "working" ? (
+            {mine ? (
+              <LineIcon variant="caption" size={12} mark>
+                <WaitMark size={8} />
+              </LineIcon>
+            ) : state === "working" ? (
               <LineIcon variant="caption" size={12} mark>
                 <PixelOrbit color={agentLook(consulted).color} size={12} />
               </LineIcon>
@@ -218,8 +269,17 @@ function Consultation({
                 variant="caption"
               />
             )}
-            <Text variant="caption" tone="faint" style={styles.grow}>
-              {consultLineLabel(t, state, q, to)}
+            <Text
+              variant="caption"
+              tone={mine ? undefined : "faint"}
+              style={[styles.grow, mine ? { color: c.amberInk, fontWeight: "600" } : undefined]}
+            >
+              {mine
+                ? t(mine === "approval" ? "chat.consult.yourApproval" : "chat.consult.yourAnswer", {
+                    name: to.name,
+                    context: to.context,
+                  })
+                : consultLineLabel(t, state, q, to)}
             </Text>
           </View>
         ) : null}

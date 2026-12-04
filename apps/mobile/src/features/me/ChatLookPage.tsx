@@ -9,6 +9,7 @@ import {
   chatLookOf,
   DEFAULT_TEXT_SIZE,
   facesShown,
+  fullMessagesOf,
   mineOnRight,
   openAtOf,
   textSizeOf,
@@ -428,8 +429,8 @@ export function ChatLookPage() {
       <GroupedList>
         <GroupedRow
           label={t("settings.account.chat.fullMessages")}
-          toggle={prefs?.fullMessages === true}
-          onPress={() => save({ fullMessages: prefs?.fullMessages !== true })}
+          toggle={fullMessagesOf(prefs)}
+          onPress={() => save({ fullMessages: !fullMessagesOf(prefs) })}
           hint={{
             name: t("common.about", { label: t("settings.account.chat.fullMessages") }),
             text: t("settings.account.chat.fullMessagesHelp"),

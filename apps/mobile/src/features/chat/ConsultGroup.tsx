@@ -24,7 +24,7 @@ import { joinNames, namesText } from "@dougbot/client/lib/format";
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon, Text } from "@/ui";
@@ -33,9 +33,13 @@ import { consultationHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { usePresenceOf } from "../status/hooks";
+import { askForConsult } from "./ask-store";
+import { useWaitingAsks } from "./asks";
 import { rowBodyInset } from "./logic";
 import { useCardTop, useRowLook } from "./look";
+import { withOpacity } from "./turn";
 import { WaitMark } from "./WaitMark";
+import { JumpToMessageContext } from "./WorkLine";
 
 /** A question's state in words, on the conversation's screen ("A Iris espera uma aprovação"). */
 export const consultLineLabel = (
@@ -149,11 +153,15 @@ export function ConsultPairRow({
   const roomy = useWindowDimensions().width >= SUBJECT_ROOM;
   const live = items.some((x) => x.status === "open");
   const now = useTick(live);
-  // The hand-off's run waits on me (its agent's work for me, ADR 0084 addendum): the pill says so in amber, as the
-  // web's row does.
+  // The hand-off's run waits on me (from local ask cards or agent presence, ADR 0084 / 0095 addendum): the pill
+  // says so in amber and tapping jumps straight to the card here when present, as the web's row does.
+  const waitingAsks = useWaitingAsks();
+  const jumpToMessage = useContext(JumpToMessageContext);
   const presence = usePresenceOf();
   const only = items.length === 1 && items[0]?.status === "open" ? items[0] : undefined;
-  const mine = only ? handoffAsk(presence.agent(only.consultedAgentId)?.work, only.consultedRunId) : null;
+  const localAsk = only ? askForConsult(waitingAsks, only.consultedAgentId, only.consultedRunId) : null;
+  const mine =
+    localAsk?.on ?? (only ? handoffAsk(presence.agent(only.consultedAgentId)?.work, only.consultedRunId) : null);
   const pair = consultPair(items, now, askerId, mine);
   if (!pair) return null;
   // Blue at work, amber when it waits on me, the warning for what went unanswered, quiet otherwise. Never `faint` on
@@ -200,9 +208,10 @@ export function ConsultPairRow({
     >
       <Pressable
         onPress={() => {
+          if (localAsk && jumpToMessage?.(localAsk.ask.messageId)) return;
           if (opens) router.push(consultationHref(opens, channelId, ids));
         }}
-        disabled={!opens}
+        disabled={!localAsk && !opens}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={question || undefined}
@@ -210,62 +219,71 @@ export function ConsultPairRow({
         hitSlop={{ top: 7, bottom: 7 }}
         style={({ pressed }) => [
           styles.pill,
-          { backgroundColor: c.bubbleTheirs, borderColor: c.bubbleTheirsEdge },
+          {
+            backgroundColor: c.bubbleTheirs,
+            borderColor: pair.tone === "you" ? withOpacity(c.amber, 0.45) : c.bubbleTheirsEdge,
+          },
           pressed && styles.pressed,
         ]}
       >
-        <AgentFace agentId={askerId} size={FACE} live={false} />
-        <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.from}>
-          {from}
-        </Text>
-        {pair.tone === "you" ? (
-          <View style={styles.mark}>
-            <WaitMark size={8} />
-          </View>
-        ) : (
-          // In a view that keeps its size: the names give way, never the arrows.
-          <View style={styles.keep}>
-            <Icon name="swap" size={13} color={pair.tone === "live" ? c.agent : c.muted} />
-          </View>
-        )}
-        <View style={styles.faces}>
-          {pair.faces.slice(0, 3).map((f, i) => (
-            <View
-              key={f.agentId}
-              style={[i > 0 && [styles.stacked, { borderColor: c.bubbleTheirs }], f.off && styles.off]}
-            >
-              <AgentFace
-                agentId={f.agentId}
-                size={FACE}
-                live={false}
-                mode={pair.tone === "live" && !f.off ? "think" : "idle"}
-              />
+        <View style={styles.who}>
+          <AgentFace agentId={askerId} size={FACE} live={false} />
+          <Text variant="footnote" tone="ink2" numberOfLines={1} ellipsizeMode="tail" style={styles.from}>
+            {from}
+          </Text>
+          {pair.tone === "you" ? (
+            <View style={styles.mark}>
+              <WaitMark size={8} />
             </View>
-          ))}
+          ) : (
+            // In a view that keeps its size: the names give way, never the arrows.
+            <View style={styles.keep}>
+              <Icon name="swap" size={13} color={pair.tone === "live" ? c.agent : c.muted} />
+            </View>
+          )}
+          <View style={styles.faces}>
+            {pair.faces.slice(0, 3).map((f, i) => (
+              <View
+                key={f.agentId}
+                style={[i > 0 && [styles.stacked, { borderColor: c.bubbleTheirs }], f.off && styles.off]}
+              >
+                <AgentFace
+                  agentId={f.agentId}
+                  size={FACE}
+                  live={false}
+                  mode={pair.tone === "live" && !f.off ? "think" : "idle"}
+                />
+              </View>
+            ))}
+          </View>
+          <Text variant="footnote" tone="ink2" numberOfLines={1} ellipsizeMode="tail" style={styles.name}>
+            {to}
+          </Text>
         </View>
-        <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.name}>
-          {to}
-        </Text>
         {/* The subject carries its own ·: when it has no room left, the dot goes with it. */}
         {subject ? (
-          <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.subject}>
+          <Text variant="footnote" tone="muted" numberOfLines={1} ellipsizeMode="tail" style={styles.subject}>
             {`· ${subject}`}
           </Text>
         ) : null}
         {pair.word || pair.seconds !== null ? (
-          <Text variant="footnote" tone="muted" style={styles.keep}>
-            ·
-          </Text>
-        ) : null}
-        {pair.word ? (
-          <Text variant="footnote" numberOfLines={1} style={[styles.word, { color: tone }]}>
-            {t(pair.word.key, pair.word.values)}
-          </Text>
-        ) : null}
-        {pair.seconds !== null ? (
-          <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.time}>
-            {consultTimeText(t, i18n.language, live, pair.seconds)}
-          </Text>
+          <View style={styles.status}>
+            {!pair.word && pair.seconds !== null ? (
+              <Text variant="footnote" tone="muted" style={styles.keep}>
+                ·
+              </Text>
+            ) : null}
+            {pair.word ? (
+              <Text variant="footnote" numberOfLines={1} ellipsizeMode="tail" style={[styles.word, { color: tone }]}>
+                {t(pair.word.key, pair.word.values)}
+              </Text>
+            ) : null}
+            {pair.seconds !== null ? (
+              <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.time}>
+                {consultTimeText(t, i18n.language, live, pair.seconds)}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </Pressable>
     </View>
@@ -308,19 +326,23 @@ const SUBJECT_ROOM = 420;
 /** The pair's faces. */
 const FACE = 18;
 
-const styles = StyleSheet.create({
+export const CONSULT_PAIR_STYLES = StyleSheet.create({
   // A round pill as wide as what it says, on the bubble's left edge: 6 above and below, 10 at its ends, a hairline
-  // rim (a border, never a shadow: one on every row is an offscreen layer per frame on iOS).
+  // rim (a border, never a shadow: one on every row is an offscreen layer per frame on iOS). Wraps cleanly between
+  // the pair cluster and its status cluster when a narrow screen doesn't fit both on one line so neither names nor
+  // the time ever clip off-screen.
   pill: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
+    rowGap: 3,
     columnGap: 6,
     minHeight: 30,
     paddingVertical: 6,
     paddingHorizontal: 10,
-    borderRadius: 999,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderCurve: "continuous",
     // Nothing spills past the rim on a narrow phone: what gives way is cut inside it, the time always whole.
@@ -336,6 +358,8 @@ const styles = StyleSheet.create({
   from: { fontWeight: "600", flexShrink: 1, minWidth: 0 },
   name: { fontWeight: "600", flexShrink: 0.0001, minWidth: 0 },
   subject: { flexShrink: 100000 },
+  who: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, maxWidth: "100%" },
+  status: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, maxWidth: "100%" },
   faces: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   stacked: { marginLeft: -6, borderLeftWidth: 1.5, borderRadius: 6 },
   off: { opacity: 0.45 },
@@ -350,3 +374,4 @@ const styles = StyleSheet.create({
   relayWho: { flexShrink: 0, maxWidth: "50%", fontWeight: "600" },
   relayWords: { flexShrink: 1 },
 });
+const styles = CONSULT_PAIR_STYLES;

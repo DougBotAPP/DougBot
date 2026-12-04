@@ -23,6 +23,7 @@ import {
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
+import { consultsForLine } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
@@ -482,6 +483,24 @@ export function workingEntries(
   personName: (id: string) => string | undefined = () => undefined,
 ): ActivityEntry[] {
   return barEntries(runs, typing, agentName, personName, consults);
+}
+
+/**
+ * On mobile the working line sits inline right under the asking reply's pill (`ConsultPairRow`), so any asking
+ * consultation or note whose pill is already near the end stays out of this line. Answered notes ("terminou…") and
+ * asks scrolled farther up remain so the conversation never loses sign of them.
+ */
+export function mobileLineConsults<T extends Pick<LiveConsult, "runId" | "kind" | "status">>(
+  consults: readonly T[],
+  nearEnd: ReadonlySet<string>,
+): T[] {
+  return [
+    ...consultsForLine(
+      consults.filter((x) => x.kind !== "note" || x.status === "asking"),
+      nearEnd,
+    ),
+    ...consults.filter((x) => x.kind === "note" && x.status !== "asking"),
+  ];
 }
 
 /**

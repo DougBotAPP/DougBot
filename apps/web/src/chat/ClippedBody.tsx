@@ -1,3 +1,4 @@
+import { fullMessagesOf } from "@dougbot/client/lib/chat-look";
 import { LONG_MESSAGE } from "@dougbot/client/lib/message-length";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +27,7 @@ export function ClippedBody({
 }) {
   const { t } = useTranslation();
   const actions = useChannelActions();
-  const fullMessages = useOrg().org.chatPrefs?.fullMessages === true;
+  const fullMessages = fullMessagesOf(useOrg().org.chatPrefs);
   const foot = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {

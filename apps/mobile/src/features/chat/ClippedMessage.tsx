@@ -1,3 +1,4 @@
+import { fullMessagesOf } from "@dougbot/client/lib/chat-look";
 import { clippedHeight, LONG_MESSAGE } from "@dougbot/client/lib/message-length";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -55,7 +56,7 @@ export function ClippedMessage({
   const screen = useContext(OpenedMessagesContext);
   // Opened from this row: it grows. One the screen kept open comes back open, still.
   const [tapped, setTapped] = useState(false);
-  const fullMessages = useOrg().org?.chatPrefs?.fullMessages === true;
+  const fullMessages = fullMessagesOf(useOrg().org?.chatPrefs);
   const open = fullMessages || tapped || Boolean(screen?.has(id));
   // How tall the words are whole, kept across the list's unmounts (`kept-sizes.ts`): a row coming back is cut from its
   // first frame. Never measured yet, they show no taller than a whole message may, a point past it (`PAST_RULE`: a long

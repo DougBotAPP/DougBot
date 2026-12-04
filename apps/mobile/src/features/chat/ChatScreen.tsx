@@ -213,8 +213,8 @@ import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
 import type { ReplyAnswers } from "./Answers";
 import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStrip";
 import { markRowId, receiptMessageId } from "./agent-receipts";
-import { AskStore } from "./ask-store";
-import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, WaitingHereBar } from "./asks";
+import { AskStore, askForConsult } from "./ask-store";
+import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, useWaitingAsks, WaitingHereBar } from "./asks";
 import { BlockedGate } from "./BlockedGate";
 import { ChannelHello } from "./ChannelHello";
 import { ChannelMembersSheet } from "./ChannelMembers";
@@ -250,6 +250,7 @@ import {
   keepSameRows,
   mayStopRun,
   mergeTimeline,
+  mobileLineConsults,
   openPickOf,
   parseSlash,
   pinTarget,
@@ -498,6 +499,7 @@ function Chat({
   // waits out of view (waiting beats working).
   const [asks] = useState(() => new AskStore());
   const awayAsk = useAwayAsk(asks);
+  const waitingAsks = useWaitingAsks(asks);
 
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
@@ -962,25 +964,20 @@ function Chat({
   // state: its step, what it waits on, or what waits on me (its work for me, when that work is the hand-off's run, says
   // so before the list does).
   const presence = usePresenceOf();
-  const lineConsults = useMemo(
-    () =>
-      [
-        ...consultsForLine(
-          consults.filter((x) => x.kind !== "note"),
-          consultBlocksNearEnd(shownMessages, consultList, undefined, "first"),
-        ),
-        ...consults.filter((x) => x.kind === "note"),
-      ].map((x) => ({
-        ...x,
-        ...consultDetails(
-          x,
-          consultData ?? [],
-          (id, run) => handoffAsk(presence.agent(id)?.work, run),
-          (id) => lineStep(t, presence.agent(id)?.status?.status),
-        ),
-      })),
-    [consults, shownMessages, consultList, consultData, presence, t],
-  );
+  const lineConsults = useMemo(() => {
+    // On mobile the working line sits inline right under the asking reply's pill, so an asking hand-off already drawn
+    // near the end stays out of this line; only answered hand-offs (while the asker writes) or scrolled-away asks remain.
+    const nearEnd = consultBlocksNearEnd(shownMessages, consultList, undefined, "first");
+    return mobileLineConsults(consults, nearEnd).map((x) => ({
+      ...x,
+      ...consultDetails(
+        x,
+        consultData ?? [],
+        (id, run) => askForConsult(waitingAsks, id, run)?.on ?? handoffAsk(presence.agent(id)?.work, run),
+        (id) => lineStep(t, presence.agent(id)?.status?.status),
+      ),
+    }));
+  }, [consults, shownMessages, consultList, consultData, waitingAsks, presence, t]);
 
   // ── Following the end ──
   // The list sticks to the end only while the person is near it (Legend List's maintainScrollAtEnd); farther
@@ -1819,7 +1816,12 @@ function Chat({
           consults: lineConsults,
           typing,
           plans,
-          onSeeConsult: (id: string) => router.push(consultationHref(id, channelId)),
+          onSeeConsult: (id: string) => {
+            const c = consultData?.find((x) => x.id === id);
+            const localAsk = c ? askForConsult(waitingAsks, c.consultedAgentId, c.consultedRunId) : null;
+            if (localAsk && jumpToMessage(localAsk.ask.messageId)) return;
+            router.push(consultationHref(id, channelId));
+          },
           onOpenBrowser: (agentId: string) => {
             // The agent's browser card opens in the conversation (at the end), not another screen.
             toggleBrowser(agentId, true);
