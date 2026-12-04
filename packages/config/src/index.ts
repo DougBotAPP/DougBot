@@ -11,7 +11,14 @@ export {
   mcpCallerIdentity,
   parseGoogleBundles,
 } from "./connectors";
-export { type Config, DOUGBOT_EXTENSION_ID, DOUGBOT_STORE_EXTENSION_ID, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
+export {
+  type Config,
+  DOUGBOT_EXTENSION_ID,
+  DOUGBOT_STORE_EXTENSION_ID,
+  type EnvVarDefinition,
+  type EnvVarName,
+  envVars,
+} from "./schema";
 
 /**
  * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this

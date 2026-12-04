@@ -50,7 +50,6 @@ import {
   takeSuggested,
   undecidedTools,
 } from "./custom";
-import { DRIVE_LINK_NOTE, takesFileUrl, withFileLinks, withOffsets } from "./mcp-files";
 import {
   appResourceOf,
   createMcpAppCards,
@@ -61,6 +60,7 @@ import {
   readAppResource,
   toolUiMeta,
 } from "./mcp-apps";
+import { DRIVE_LINK_NOTE, takesFileUrl, withFileLinks, withOffsets } from "./mcp-files";
 import {
   diagnosed,
   likelyCause,

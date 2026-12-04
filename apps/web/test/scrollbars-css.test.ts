@@ -78,11 +78,6 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".sheet-tabs__strip": "strip",
   ".sheet-tools": "strip",
   ".sl-tools": "strip",
-  ".lab-side__tablist": "strip",
-  ".cp-chips": "strip",
-  ".ig-strip": "strip",
-  // A table wider than the board read with a pointer keeps our scrollbar.
-  ".kb-table-wrap": "content",
   // A document's code block with long lines keeps our scrollbar (ADR 0200).
   ".lf-doc__body pre.lf-doc__code": "content",
   ".sl-rail__list": "strip",
@@ -119,6 +114,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   // The lab's sidebar tabs (Todas, Não lidas and the person's categories), a board's table, the client portal's
   // filter chips and a post's picture strip.
   ".lab-side__tablist": "strip",
+  // A table wider than the board read with a pointer keeps our scrollbar.
+
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
   ".ig-strip": "strip",
