@@ -33,6 +33,7 @@ import {
   type VaultRun,
   type WebTaskDeps,
 } from "../src";
+import { VAULT_LIST_TOOL } from "../src/tools/scopes";
 import { pairMachine } from "./machine-fixtures";
 import { runAskedBy, type VaultFixture, vaultSetup } from "./vault-fixtures";
 
@@ -475,6 +476,8 @@ test("ask_user for contact details is held once while the Vault wasn't looked at
   }
   const held = output(await call(ctx, "ask_user", ASK));
   expect(held.content).toBe(VAULT_CONTACT_HINT);
+  // The hint names the list tool by its own name (written out in contact-ask.ts, outside the import cycle).
+  expect(VAULT_CONTACT_HINT).toContain(`Call ${VAULT_LIST_TOOL} (`);
   expect(held.isError).toBeUndefined();
   // Nothing was read of any contact for the hint.
   expect(await uses(ctx.runId)).toEqual([]);

@@ -14,8 +14,12 @@ import type { VaultDeps } from "./service";
 
 const { agentRunSteps, vaultItems, vaultUses } = schema;
 
-/** What the run reads in place of its question, once. */
-export const VAULT_CONTACT_HINT = `Not asked yet: the Vault has contact details shared with you for this request, and you haven't looked in it. Call ${VAULT_LIST_TOOL} (kind: "contact"), fill in every field it already holds (a \`fill_contact\` step with the contact's id in browser_do or person_browser_do, or \`fill\`), and ask only for what is missing. If you need something the Vault doesn't hold, ask again: it goes through.`;
+/**
+ * What the run reads in place of its question, once. The tool's name is written out rather than read from
+ * `tools/scopes.ts`: this module sits inside that one's import cycle, and a constant read at load came out
+ * uninitialized. `vault-contact-fill.test.ts` holds the two names equal.
+ */
+export const VAULT_CONTACT_HINT = `Not asked yet: the Vault has contact details shared with you for this request, and you haven't looked in it. Call vault_list (kind: "contact"), fill in every field it already holds (a \`fill_contact\` step with the contact's id in browser_do or person_browser_do, or \`fill\`), and ask only for what is missing. If you need something the Vault doesn't hold, ask again: it goes through.`;
 
 /** The text without accents or case, with "e-mail" as one word. */
 const plain = (text: string) =>
