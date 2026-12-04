@@ -5387,3 +5387,65 @@ export function parseToolNotice(f: Record<string, unknown>): ToolNotice | null {
     ...(moved === true ? { moved } : {}),
   };
 }
+
+export const LOCAL_MCP_LIMITS = { servers: 40, keys: 10, needs: 20 } as const;
+/** A server's name as `claude mcp add` takes it, and a variable's name. */
+export const LOCAL_MCP_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+export const LOCAL_MCP_VAR = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/**
+ * A server name its tools can't pass for another server's. Claude Code names them `mcp__<name>__<tool>`, with each
+ * character outside `[A-Za-z0-9_-]` turned into `_`, and splits on `__`: `agentes__x`, `agentes_` or `agentes..` would
+ * read as our bridge, which the launch allows with no prompt (`--allowedTools mcp__agentes`).
+ */
+export function localMcpNameOk(name: string): boolean {
+  if (!LOCAL_MCP_NAME.test(name)) return false;
+  const tool = name.replace(/[^A-Za-z0-9_-]/g, "_");
+  return tool !== "agentes" && !tool.includes("__") && !tool.endsWith("_");
+}
+
+/** One of the owner's user-scope MCP servers as the runner reports it: its name, kind and the variables it waits for. */
+export interface LocalMcpServerInfo {
+  name: string;
+  type: "stdio" | "http" | "sse";
+  /** `env` (stdio) or `headers` values that are empty or only `${VAR}`: what a Vault key could fill. */
+  needs?: string[];
+  /**
+   * Variables it names only as `${VAR:-default}`: nothing is missing, a Vault key would only replace the default. A
+   * runner before this field lists them in `needs`; a server before it ignores it.
+   */
+  optional?: string[];
+}
+
+/** `brain.turn.localMcp`: the servers this turn loads, by name, each with its sealed Vault keys. */
+export interface LocalMcpTurn {
+  servers: { name: string; keys?: { name: string; box: WireSecretBox }[] }[];
+  /** The one-use key (`vault.key`) every box is sealed to (`vaultAad` with use `mcp`); absent when no server has keys. */
+  keyId?: string;
+}
+
+const varNames = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? [...new Set(v.filter((n): n is string => isString(n) && LOCAL_MCP_VAR.test(n)))].slice(0, LOCAL_MCP_LIMITS.needs)
+    : [];
+
+/** `executors.claude.mcpServers` as a runner reported it, checked; anything else is dropped. */
+export function parseLocalMcpServers(v: unknown): LocalMcpServerInfo[] {
+  if (!Array.isArray(v)) return [];
+  const out: LocalMcpServerInfo[] = [];
+  for (const s of v) {
+    if (!isObject(s) || !isString(s.name) || !localMcpNameOk(s.name)) continue;
+    if (s.type !== "stdio" && s.type !== "http" && s.type !== "sse") continue;
+    if (out.some((x) => x.name === s.name)) continue;
+    const needs = varNames(s.needs);
+    const optional = varNames(s.optional).filter((n) => !needs.includes(n));
+    out.push({
+      name: s.name,
+      type: s.type,
+      ...(needs.length ? { needs } : {}),
+      ...(optional.length ? { optional } : {}),
+    });
+    if (out.length >= LOCAL_MCP_LIMITS.servers) break;
+  }
+  return out;
+}

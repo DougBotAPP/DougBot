@@ -110,7 +110,7 @@ export function ThreadReplyLine({
   );
   const found = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
   const state = workShown && found === "working" ? null : found;
-  const people = thread.participants.flatMap((p) => (p.id ? [{ type: p.type, id: p.id }] : []));
+  const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   const at = thread.lastMessage?.createdAt ?? thread.lastActivityAt;
   // A thread a task holds says so where people see it, in the channel (ADR doug-0018).
   const replies = thread.task
@@ -290,7 +290,7 @@ export function ThreadStartLine({
           {t("threads.line.moved", { count, title })}
           <small>
             {t("threads.line.by", {
-              name: dir.authorName(message.author),
+              name: dir.authorName(message.author, message.meta),
               time: formatTime(i18n.language, message.createdAt),
             })}
           </small>

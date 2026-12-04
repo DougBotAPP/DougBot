@@ -1001,7 +1001,8 @@ async function askAssistant(deps: PortalTaskDeps, orgId: string, who: Writers, u
   ].join("\n");
   await postPersonMessage({ db: deps.db, pubsub: deps.pubsub }, who.owner, orgId, dm.id, {
     body,
-    meta: { portalUnowned: listed.map((u) => u.number) },
+    origin: "portal",
+    meta: { readOutside: true, portalUnowned: listed.map((u) => u.number) },
   });
 }
 
@@ -1263,7 +1264,8 @@ export async function watchPortalAdjustments(deps: PortalTaskDeps, orgId: string
   ].join("\n");
   await postPersonMessage({ db, pubsub }, who.owner, orgId, dm.id, {
     body,
-    meta: { portalStalled: stalled.map((task) => task.number) },
+    origin: "portal",
+    meta: { readOutside: true, portalStalled: stalled.map((task) => task.number) },
   });
   return stalled.length;
 }

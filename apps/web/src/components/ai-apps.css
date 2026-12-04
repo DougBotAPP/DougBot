@@ -246,3 +246,16 @@ html:not([data-pointer]) .apps-client:focus-visible {
   justify-content: center;
   gap: 4px;
 }
+
+/* Settings › Integrations (ADR 0251): a channel and what the app does there, on one row. */
+.integration-channel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.integration-channel__name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
