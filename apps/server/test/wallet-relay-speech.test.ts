@@ -87,12 +87,14 @@ async function relayPair(
     /** ffmpeg's own decoding, in place of the fake's fixed length. */
     ffmpeg?: boolean;
     prepare?: WalletRelaySpeechDeps["prepare"];
+    decodes?: WalletRelaySpeechDeps["decodes"];
   } = {},
 ) {
   const voiceOut = createFakeVoiceOut();
   const speech: WalletRelaySpeechDeps = {
     engines: () => o.engines ?? [relayEngine("olá")],
     voiceOut: o.voice === false ? null : voiceOut,
+    ...(o.decodes ? { decodes: o.decodes } : {}),
     ...(o.ffmpeg
       ? {}
       : o.prepare
@@ -388,6 +390,108 @@ describe("POST speech/transcribe", () => {
     expect(engine.calls).toBe(0);
     expect(await charges(p)).toHaveLength(0);
     expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("decodes at once are capped for every installation together; past them a short wait, then a 503", async () => {
+    // Decoding is the relay host's own work before anything is paid (third review): bounded before it starts.
+    const gates: (() => void)[] = [];
+    let decoding = 0;
+    const { pair: p } = await relayPair({
+      credits: 1000,
+      decodes: { decodes: 2, waitMs: 300 },
+      prepare: async (audio) => {
+        decoding++;
+        await new Promise<void>((done) => gates.push(done));
+        decoding--;
+        return { ok: true, seconds: 30, audio, contentType: "audio/ogg" };
+      },
+    });
+    const send = async () =>
+      p.installation.client.request("speech/transcribe", { method: "POST", org: ORG, ...(await transcribeBody()) });
+    const first = send();
+    const second = send();
+    while (gates.length < 2) await Bun.sleep(10);
+    // A third waits its 300 ms for a place, gets none and is refused, retryable; nothing was decoded or held for it.
+    const third = await send();
+    expect(third.status).toBe(503);
+    expect(await third.json()).toMatchObject({
+      error: { code: "speech_unavailable", params: { retryable: true } },
+    });
+    expect(decoding).toBe(2);
+    // A fourth waiting while one finishes gets its place.
+    const fourth = send();
+    await Bun.sleep(50);
+    gates.shift()?.();
+    while (gates.length < 2) await Bun.sleep(10);
+    expect(decoding).toBe(2);
+    for (const gate of gates.splice(0)) gate();
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    expect((await fourth).status).toBe(200);
+  });
+
+  test("recordings that end refused are counted per installation; past its budget its uploads are 429", async () => {
+    let decodes = 0;
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({
+      credits: 1000,
+      engines: [engine],
+      decodes: { refused: 3 },
+      prepare: async () => {
+        decodes++;
+        return { ok: false, why: decodes % 2 === 0 ? "late" : "unreadable" };
+      },
+    });
+    const send = async () =>
+      p.installation.client.request("speech/transcribe", { method: "POST", org: ORG, ...(await transcribeBody()) });
+    for (let i = 0; i < 3; i++) expect((await send()).status).toBe(400);
+    const stopped = await send();
+    expect(stopped.status).toBe(429);
+    expect(Number(stopped.headers.get("retry-after"))).toBeGreaterThan(0);
+    // Refused before any decode, any hold or any engine.
+    expect(decodes).toBe(3);
+    expect(engine.calls).toBe(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("two engines are asked one at a time: the next only when one failed or refused the recording", async () => {
+    // Was: the second engine started beside a slow first (`hedgeAfterMs`), so DougBot paid two and charged one.
+    let finish: ((text: string) => void) | null = null;
+    const slow = {
+      ...relayEngine(),
+      id: "groq" as const,
+      async file() {
+        slow.calls++;
+        return { text: await new Promise<string>((done) => (finish = done)) };
+      },
+    };
+    const second = relayEngine("dois");
+    const { pair: p } = await relayPair({ credits: 1000, engines: [slow, second] });
+    const pending = p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    while (!finish) await Bun.sleep(10);
+    // The relay asks with no hedge at all (an infinite one, which a plain timer would fire at once): still alone.
+    await Bun.sleep(200);
+    expect(second.calls).toBe(0);
+    (finish as (text: string) => void)("um");
+    expect(await (await pending).json()).toMatchObject({ text: "um" });
+    expect(second.calls).toBe(0);
+    // A first engine that fails hands the recording to the next.
+    await p.close();
+    pair = null;
+    const { pair: q } = await relayPair({
+      credits: 1000,
+      engines: [relayEngine(new SpeechError("busy", "down")), relayEngine("dois")],
+    });
+    const res = await q.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(await res.json()).toMatchObject({ text: "dois" });
   });
 
   test("refuses an oversized body, too many or too long terms, a non-recording and a bad language", async () => {

@@ -80,6 +80,12 @@ export function createFfmpegSpeechAudio(
           "file",
           "-format_whitelist",
           DEMUXERS,
+          // One thread for the decoder, the filters and each output: a decode never takes more than one core of the
+          // relay's host (docs/adr/doug-0135-doug-wallet.md §8.6).
+          "-threads",
+          "1",
+          "-filter_complex_threads",
+          "1",
           "-i",
           input,
           // One stream, chosen here: the first audio stream, never ffmpeg's own pick by disposition. Timestamps
@@ -88,11 +94,15 @@ export function createFfmpegSpeechAudio(
           `[0:a:0]asetpts=N/SR/TB,aresample=${SPEECH_SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=mono,asplit=2[count][heard]`,
           "-map",
           "[count]",
+          "-threads",
+          "1",
           "-f",
           "s16le",
           "pipe:1",
           "-map",
           "[heard]",
+          "-threads",
+          "1",
           "-c:a",
           "libopus",
           "-b:a",

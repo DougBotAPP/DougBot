@@ -13,7 +13,7 @@ import {
   type VoiceOut,
   type VoiceOutModel,
 } from "@dougbot/adapters";
-import { hedgeAfterMs, VOICE_MAX_BYTES, WALLET_SPEECH_MAX_TERMS } from "@dougbot/engine";
+import { VOICE_MAX_BYTES, WALLET_SPEECH_MAX_TERMS } from "@dougbot/engine";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -43,6 +43,8 @@ export interface WalletRelaySpeechDeps {
   voiceOut: VoiceOut | null;
   /** A recording measured and made into what the engine hears (tests fake it); default: ffmpeg's decode. */
   prepare?: SpeechAudio;
+  /** The decode bounds (tests shorten them); default `WALLET_SPEECH_DECODES`. */
+  decodes?: Partial<typeof WALLET_SPEECH_DECODES>;
 }
 
 /** A recording at most: what a voice clip takes, and its form around it. */
@@ -62,6 +64,22 @@ const TERM_MAX_CHARS = 49;
 export const WALLET_SPEECH_LIMITS = {
   transcribe: { limit: 60, windowMs: 60_000 },
   speak: { limit: 30, windowMs: 60_000 },
+} as const;
+/**
+ * Decoding a recording is the relay host's own work, done before anything is held or charged, so it is bounded here
+ * (docs/adr/doug-0135-doug-wallet.md §8.6). At most `decodes` at once for every installation together (per relay
+ * process): one decode is one ffmpeg on one thread (`-threads 1`) for at most its one-minute deadline, while an honest
+ * clip of a few minutes takes about a second, so four keep at most four cores of DougBot's site busy for the
+ * installations and still serve several recordings a second. A recording past them waits at most `waitMs` for one to
+ * finish, then is refused 503 `speech_unavailable` (retryable). Recordings that end refused (unreadable, or too slow to
+ * read) are what costs the host without being paid: each installation has `refused` of them per `refusedWindowMs`,
+ * past which its uploads are refused 429 until the oldest is out of the window.
+ */
+export const WALLET_SPEECH_DECODES = {
+  decodes: 4,
+  waitMs: 15_000,
+  refused: 6,
+  refusedWindowMs: 10 * 60_000,
 } as const;
 /** What a recording is taken as: sound, or a video whose sound is heard. */
 const RECORDING_TYPE = /^(audio\/[a-z0-9.+-]+|video\/(mp4|webm|quicktime|ogg)|application\/ogg)$/;
@@ -89,6 +107,21 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   const slot = deps.services?.speech;
   const prepare = slot?.prepare ?? createFfmpegSpeechAudio();
+  const bounds = { ...WALLET_SPEECH_DECODES, ...slot?.decodes };
+  const decoding = decodeSlots(bounds.decodes);
+  // Each installation's refused recordings, by when they were refused (this process's memory).
+  const refusedAt = new Map<string, number[]>();
+  const refusedLately = (installation: string, now: number) => {
+    const kept = (refusedAt.get(installation) ?? []).filter((t) => t > now - bounds.refusedWindowMs);
+    if (kept.length > 0) refusedAt.set(installation, kept);
+    else refusedAt.delete(installation);
+    return kept;
+  };
+  const noteRefused = (installation: string) => {
+    const now = Date.now();
+    refusedAt.set(installation, [...refusedLately(installation, now), now]);
+    if (refusedAt.size > 10_000) for (const id of [...refusedAt.keys()]) refusedLately(id, now);
+  };
   app.use("/speech/*", requireOrg);
   app.use(
     "/speech/transcribe",
@@ -142,11 +175,31 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     }
     const tooMany = await limited(c, "transcribe");
     if (tooMany) return tooMany;
+    const installation = c.get("installation").id;
+    const lately = refusedLately(installation, Date.now());
+    if (lately.length >= bounds.refused) {
+      const until = (lately[0] ?? Date.now()) + bounds.refusedWindowMs;
+      c.header("retry-after", String(Math.max(1, Math.ceil((until - Date.now()) / 1000))));
+      return relayError(c, 429, "rate_limited", "Too many recordings that couldn't be read. Try again later", {
+        retryable: true,
+      });
+    }
     const unpaid = await payable(c);
     if (unpaid) return unpaid;
+    // One of the decodes at once, waited for a short while: the host's work is bounded before it starts.
+    const release = await decoding.take(bounds.waitMs);
+    if (!release) {
+      return relayError(c, 503, "speech_unavailable", "This relay is reading many recordings now", { retryable: true });
+    }
     // The length the wallet pays by is measured here, never what the installation says, and the engine hears exactly
     // the samples measured (§8.6): nothing unmeasured is ever sent.
-    const prepared = await prepare(new Uint8Array(await audio.arrayBuffer()));
+    let prepared: Awaited<ReturnType<SpeechAudio>>;
+    try {
+      prepared = await prepare(new Uint8Array(await audio.arrayBuffer()));
+    } finally {
+      release();
+    }
+    if (!prepared.ok && prepared.why !== "unavailable") noteRefused(installation);
     if (!prepared.ok) {
       if (prepared.why === "unavailable") {
         return relayError(c, 503, "speech_unavailable", "This relay can't read recordings now", { retryable: true });
@@ -189,7 +242,9 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
             terms,
             durationMs: Math.round(seconds * 1000),
           },
-          hedgeAfterMs(seconds * 1000),
+          // One engine at a time: the next only when one failed or refused the recording. Never two at once, which
+          // DougBot would pay both of while the wallet pays the one that answered.
+          Number.POSITIVE_INFINITY,
         );
       } catch {
         return relayError(c, 503, "speech_unavailable", "No speech engine could answer now", { retryable: true });
@@ -291,4 +346,46 @@ async function voiceKnown(voiceOut: VoiceOut, voice: string): Promise<boolean> {
   if (voice === DEFAULT_VOICE_OUT) return true;
   const voices = await voiceOut.voices().catch(() => []);
   return voices.some((v) => v.id === voice);
+}
+
+/**
+ * At most `size` holders at once; `take(waitMs)` waits that long for a place and answers how to give it back, or null
+ * when none came free in time.
+ */
+function decodeSlots(size: number) {
+  let busy = 0;
+  const waiting: (() => void)[] = [];
+  const giveBack = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else busy--;
+  };
+  const once = () => {
+    let given = false;
+    return () => {
+      if (given) return;
+      given = true;
+      giveBack();
+    };
+  };
+  return {
+    take(waitMs: number): Promise<(() => void) | null> {
+      if (busy < size) {
+        busy++;
+        return Promise.resolve(once());
+      }
+      return new Promise((resolve) => {
+        const turn = () => {
+          clearTimeout(timer);
+          resolve(once());
+        };
+        const timer = setTimeout(() => {
+          const at = waiting.indexOf(turn);
+          if (at >= 0) waiting.splice(at, 1);
+          resolve(null);
+        }, waitMs);
+        waiting.push(turn);
+      });
+    },
+  };
 }

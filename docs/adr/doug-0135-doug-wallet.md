@@ -532,11 +532,21 @@ engines and charges the hour's price by the recording's length. The agent's What
   nothing held, heard or charged); a server without ffmpeg serves none (503 `speech_unavailable`). ffmpeg reads only
   the file it is given (`-protocol_whitelist file`) and only recording containers (`-format_whitelist`: never a
   playlist or a list of files), through files on disk removed whatever happens, never the decoded sound in memory.
+  **Decoding is never free work for the relay's host.** It is done before anything is held or charged, so it is
+  bounded (`WALLET_SPEECH_DECODES`): ffmpeg runs on one thread (`-threads 1` for the decoder and each output,
+  `-filter_complex_threads 1`), at most four decodes run at once for every installation together (per relay process:
+  four cores at worst for a minute each, where an honest clip of a few minutes decodes in about a second), and a
+  recording past them waits at most 15 seconds for one to finish, then is refused 503 `speech_unavailable`
+  (retryable). A recording that ends refused (unreadable, or too slow to read) costs the host and is never paid, so
+  each installation has six of them in ten minutes (the relay process's memory); past that its uploads are refused 429
+  until the oldest is out of the window, before any decode.
   Before any engine hears the recording, the
   relay holds the most it can cost (§6): `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the dearest engine
   that may answer, in credits; a wallet that can't cover it gets the 402 with nothing transcribed, and the hold is let
   go once the charge is written (or after fifteen minutes when nothing lets it go). It charges that same figure of the
-  engine that answered. It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
+  engine that answered. Engines are asked one at a time, the next only when one failed or refused the recording: never
+  two at once, which DougBot would pay both of while the wallet pays the one that answered (`firstWords` with no
+  hedge; the installation's own chain keeps its hedge). It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
   engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
   first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
 - **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the default voice or one of

@@ -57,7 +57,7 @@ export class SpeechError extends Error {
 
 /**
  * The words of audio from the first of `engines` that answers (`alone`: ms an engine works by itself before the next
- * starts beside it); null when every engine refused it, a throw when none could try.
+ * starts beside it; infinite, one engine at a time); null when every engine refused it, a throw when none could try.
  */
 export function firstWords(
   engines: SpeechEngine[],
@@ -99,7 +99,8 @@ export function firstWords(
           start();
         },
       );
-      if (next < engines.length) timer = setTimeout(start, alone);
+      // A finite `alone` only: an infinite one asks the next engine only after this one failed or refused.
+      if (next < engines.length && Number.isFinite(alone)) timer = setTimeout(start, alone);
     };
     start();
   });

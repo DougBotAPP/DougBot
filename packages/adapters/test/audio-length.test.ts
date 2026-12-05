@@ -45,6 +45,26 @@ describe("createFfmpegSpeechAudio", () => {
     expect(await createFfmpegSpeechAudio(null)(new Uint8Array(4000))).toEqual({ ok: false, why: "unavailable" });
   });
 
+  test("ffmpeg runs on one thread: the decoder, the filters and each output", async () => {
+    // A decode is the relay host's own work before anything is paid (third review): it never takes more than a core.
+    const dir = await mkdtemp(join(tmpdir(), "speech-args-test-"));
+    try {
+      const said = join(dir, "args");
+      const fake = join(dir, "ffmpeg");
+      await Bun.write(fake, `#!/bin/sh\nprintf '%s\\n' "$@" > '${said}'\nexit 1\n`);
+      Bun.spawnSync(["chmod", "+x", fake]);
+      expect(await createFfmpegSpeechAudio(fake)(new Uint8Array(4000))).toEqual({ ok: false, why: "unreadable" });
+      const args = (await readFile(said, "utf8")).trim().split("\n");
+      const pairs = args.flatMap((a, i) => (a === "-threads" || a === "-filter_complex_threads" ? [`${a} ${args[i + 1]}`] : []));
+      expect(pairs).toEqual(["-threads 1", "-filter_complex_threads 1", "-threads 1", "-threads 1"]);
+      // Before the input, and before each of the two outputs.
+      expect(args.indexOf("-threads")).toBeLessThan(args.indexOf("-i"));
+      expect(args.lastIndexOf("-threads")).toBeLessThan(args.lastIndexOf("-f"));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("samples counted at 16 kHz mono 16-bit", () => {
     expect(secondsOfSamples(32_000 * 7.5)).toBe(7.5);
   });
