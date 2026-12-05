@@ -77,6 +77,8 @@ export interface TermOptions {
   every?: (ms: number, tick: () => void) => () => void;
   /** Ctrl-C at a question or during a spinner, once the terminal is restored. */
   canceled?: () => never;
+  /** What a stopped run takes back, run under "Canceled"; the lines to say there (`items`' "$ " is a command). */
+  stopping?: () => string[];
 }
 
 /** The fonts of the Linux console and of Windows' old console have no ◆ ◇ ◒ (the `is-unicode-supported` rule). */
@@ -471,11 +473,16 @@ export function createTerm(o: TermOptions = {}) {
    * Ctrl-C while keys are raw (a question, a spinner): the terminal back as it was, then the interrupt a terminal
    * would have sent, to the whole process group, so an installer that started this one stops with it.
    */
-  const cancel = (): never => {
+  const sayCanceled = () => {
     stopActive();
     showCursor();
     setRaw(false);
-    say([lineOf(red(S.fail), words.canceled), ...(tty ? [dim(S.end)] : [])]);
+    say([lineOf(red(S.fail), words.canceled)]);
+    say(items(o.stopping?.() ?? [], "plain"));
+    say(tty ? [dim(S.end)] : []);
+  };
+  const cancel = (): never => {
+    sayCanceled();
     if (o.canceled) return o.canceled();
     if (process.platform !== "win32") process.kill(0, "SIGINT");
     process.exit(130);
@@ -672,6 +679,9 @@ export function createTerm(o: TermOptions = {}) {
         },
       };
     },
+
+    /** What Ctrl-C leaves on the screen, for a run a signal stopped where keys weren't raw. */
+    canceled: sayCanceled,
 
     /** Stops a spinner that is still turning and gives the terminal back (the end of a program). */
     close() {

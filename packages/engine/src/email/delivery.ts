@@ -3,9 +3,9 @@
  * it is read from the job, and the person who sent an invitation or let someone in is told when it didn't (a mail
  * server that refuses the sign-in or can't be reached), instead of "sent". The agent that did it reads the same.
  */
-import { and, type Database, eq, inArray, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 
-const { outbox } = schema;
+const { organizationInvitations, outbox } = schema;
 
 /**
  * `sending`: no answer yet. `sent`: the mail server took it. `retrying`: an attempt failed and another comes.
@@ -96,6 +96,33 @@ export const settledInvitationDeliveries = (
   invitations: readonly Sent[],
   options: SettleOptions = {},
 ) => byInvitation(invitations, (keys) => settledEmailDeliveries(db, orgId, keys, options));
+
+/**
+ * Of these addresses' pending invitations, the ones whose last email the mail server didn't take (refused for good, or
+ * waiting for another attempt): nothing has reached them.
+ */
+export async function lostInvitationEmails(db: Database, orgId: string, emails: readonly string[]) {
+  if (emails.length === 0) return [];
+  const rows = await db
+    .select({
+      id: organizationInvitations.id,
+      email: organizationInvitations.email,
+      expiresAt: organizationInvitations.expiresAt,
+    })
+    .from(organizationInvitations)
+    .where(
+      and(
+        eq(organizationInvitations.orgId, orgId),
+        inArray(
+          sql`lower(${organizationInvitations.email})`,
+          emails.map((e) => e.toLowerCase()),
+        ),
+        isNull(organizationInvitations.acceptedAt),
+      ),
+    );
+  const states = await invitationDeliveries(db, orgId, rows);
+  return rows.filter((r) => ["failed", "retrying"].includes(states.get(r.id) ?? "")).map((r) => r.email);
+}
 
 /** How a server's emails go, for whoever must say what became of one: whether any goes out, and how to hurry it. */
 export interface MailOut {

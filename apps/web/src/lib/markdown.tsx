@@ -5,7 +5,7 @@ import { linkPill } from "@dougbot/client/lib/link-pills";
 import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
@@ -20,7 +20,7 @@ import { besideClick } from "@/lib/extension";
  * A small, safe Markdown renderer for chat messages and artifact documents
  * (the parser is shared: `@dougbot/client/lib/markdown`). It builds React
  * elements only: raw HTML in the source is shown as text, never interpreted.
- * Links allow http(s) and mailto. In messages, line breaks are kept and
+ * Links allow http(s), mailto and a message's path in this app. In messages, line breaks are kept and
  * @mentions become our mention chips.
  */
 export * from "@dougbot/client/lib/markdown";
@@ -100,6 +100,24 @@ function withRuns(text: string, key: string): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/** A path of this app inside words: a link that opens in place, never a new tab (a modified click still does). */
+function AppPathLink({ href, children }: { href: string; children: ReactNode }) {
+  const router = useRouter({ warn: false });
+  return (
+    <a
+      href={href}
+      className="ac-link"
+      onClick={(e) => {
+        if (!router || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        router.history.push(href);
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -189,7 +207,18 @@ export function renderInline(
       const href = parts?.[2] ?? "";
       const label = parts?.[1] ?? "";
       const own = renderInline(label, k, mention, wiki, undefined, undefined, false);
-      out.push(SAFE_URL.test(href) ? link(href, k, own, pills && label === href) : tok);
+      out.push(
+        SAFE_URL.test(href) ? (
+          link(href, k, own, pills && label === href)
+        ) : // A message's link written as a path of this app (a notice's "Abrir a conversa"): its name, opening it here.
+        parseMessageLink(href) ? (
+          <AppPathLink key={k} href={href}>
+            {own}
+          </AppPathLink>
+        ) : (
+          tok
+        ),
+      );
     } else if (m[6]) {
       const { title, label } = parseWikiToken(tok);
       out.push(

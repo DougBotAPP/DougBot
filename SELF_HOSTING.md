@@ -5,8 +5,8 @@ hosted option. Changing it without publishing your changes, or reselling it unde
 takes a [commercial license](COMMERCIAL.md).
 
 DougBot runs as two containers: Postgres 18 with the pgvector extension, and the app, one Bun
-process that serves the web app, the API and the WebSockets and runs the background workers. A
-third, Tailscale, puts it on your private network with HTTPS. Migrations run when the app starts.
+process that serves the web app, the API and the WebSockets and runs the background workers. On
+Tailscale, a third puts it on your private network with HTTPS. Migrations run when the app starts.
 Everything it keeps is in Postgres, except uploaded files, which the compose file stores in a volume.
 
 `PUBLIC_URL` must be the exact address people open, scheme, host and port included
@@ -34,9 +34,10 @@ never sent to browsers.
 - Sizing has not been measured yet. As a starting point for a small team: 2 vCPUs, 4 GB of RAM and
   20 GB of disk. The image is large (about 2 GB of dependencies), and the database and the files
   volume grow with use.
-- A Tailscale account (signing up is free), for the default: private HTTPS, no domain and no open
-  port. For a public instance instead, a domain whose DNS points at the server, and ports 80 and 443
-  open.
+- To reach it from your phone and your team, a Tailscale account (signing up is free): private HTTPS,
+  no domain and no open port. Or, for a public instance, a domain whose DNS points at the server, and
+  ports 80 and 443 open. With neither, the setup's default keeps DougBot on this machine only, opened
+  from your computer through an SSH tunnel (This machine only, and by hand).
 - Outbound HTTPS to the model providers your organizations use, and to any service you turn on below.
 
 <details open>
@@ -45,6 +46,11 @@ never sent to browsers.
 You end up with DougBot on your Tailscale network (your tailnet), at
 `https://dougbot.<your-tailnet>.ts.net` with a real certificate. Only devices signed in to your
 tailnet can open it: no domain, no open port, nothing on the public internet.
+
+Only trying it, with no account anywhere? Run the command of step 2 and press Enter at every
+question: DougBot comes up on this machine only, at http://localhost:3000, and the setup prints the
+SSH tunnel that opens it from your computer. Running it again and choosing Tailscale or a domain
+later lets your phone and your team in.
 
 1. **Tailscale.** No tailnet yet? Sign up at https://login.tailscale.com/start. Install Tailscale on
    the computer you'll use (https://tailscale.com/download) and sign in. Done when that computer is
@@ -60,7 +66,8 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    `curl -fsSL https://dougbot.app/install | sh -s -- --lang en` (or `pt`), or `DOUGBOT_LANG`.
 
    It installs what's missing, then runs the setup in `/opt/dougbot` (`~/dougbot` for a user who
-   can already use Docker). Press Enter for **Tailscale**, then Enter again at the auth key
+   can already use Docker). At the first question, how people will reach it, choose **Tailscale**
+   (press 1, then Enter; Enter alone takes **This machine only**), then press Enter at the auth key
    question: it shows a link and a QR code to sign in to Tailscale and add this server. Enter also
    takes the defaults that follow: no email for now (Email, under Configuration), this server as your
    agents' computer (This server as the agents' computer, under Agent computers), installing what
@@ -80,6 +87,12 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    https://console.tailscale.com/admin/settings/keys click **Generate auth key** (leave Reusable and
    Ephemeral off, turn Pre-approved on if you see it), and paste the key (`tskey-auth-…`) or pass it
    as `--tailscale-key`. It's shown once and works once.
+
+   If Tailscale doesn't come up (nobody signs in with the link within 15 minutes, the key is refused,
+   the approval or the certificate never comes), the setup takes its containers away, brings DougBot
+   up on this machine only with the agents' computer (or by the way in from before), and ends saying
+   what failed and how to try again. `.env` says Tailscale only once the server is on your tailnet,
+   and a server that was already on it is left as it is.
 
    Done when it prints:
 
@@ -143,7 +156,8 @@ it at its first question (Ctrl-C), then run the setup command the installer prin
 `--dry-run` (with `sudo` if the installer ran itself again with `sudo`).
 
 Without a terminal (cloud-init, a CI job) nothing is asked: the setup takes its defaults and the
-options given, and Docker is installed only with `--yes`.
+options given, and Docker is installed only with `--yes`. Without `--network` (or `--tailscale-key`,
+which means Tailscale), a new install is on this machine only.
 
 Without the installer, the same setup runs with `curl -fsSL https://dougbot.app/install | sh` in an empty directory
 (Node.js 18 or newer), or from the app's image, on the current directory:
@@ -152,8 +166,9 @@ Without the installer, the same setup runs with `curl -fsSL https://dougbot.app/
 docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup
 ```
 
-Inside a container it can't start the others, so it ends with the three commands to run; the second
-reads the address from Tailscale and writes `PUBLIC_URL`.
+Inside a container it can't start the others, so it ends with the commands to run. With
+`--network tailscale` there are three, and the second reads the address from Tailscale and writes
+`PUBLIC_URL`.
 
 **People you invite** need your tailnet too: invite them at https://console.tailscale.com/admin/users
 (**Invite users**), or share only this server with their tailnet (its **⋯** menu on the Machines
@@ -426,6 +441,10 @@ curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-clie
   and the keys don't change. Pass `--lang en` to read them in English.
 - `--dry-run --json` returns the plan and changes nothing.
 - After a failure, do what `fix` says and run the same command again: it keeps what's done.
+- Tailscale that doesn't come up on a server that wasn't on it yet isn't a dead end: the exit code
+  is 1 and `check` is the `tailscale.*` one, but DougBot is up without it, on this machine only or by
+  the way in from before, with the agents' computer; `network` and `url` say which, and `fix` how to
+  try again. A missing key stops the run before anything starts.
 - An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:dougbot`).
 - Without `--json` and without a terminal, answers are read from stdin, one per line; an empty line
   or the end of the input takes the default.
@@ -493,7 +512,8 @@ A failure names the check, what happened and the fix:
 | --- | --- | --- |
 | `docker`, `docker.compose` | Docker, or Compose v2 2.23.1 or newer, is missing | Linux: the installer installs both (`curl -fsSL https://dougbot.app/install \| sh -s -- --yes`). Mac and Windows: Docker Desktop. |
 | `docker.daemon`, `docker.permission` | Docker isn't running, or this user can't use it | `sudo systemctl start docker`; `sudo usermod -aG docker $USER`, then log in again. |
-| `tailscale.key` | No key, or Tailscale refused it: expired, revoked, or a one-off key already used | A new auth key, or the OAuth client secret. |
+| `tailscale.key` | No key, or Tailscale refused it: expired, revoked, or a one-off key already used | A new auth key, or the OAuth client secret, with `--network tailscale`. Or `--network local`, without Tailscale. |
+| `tailscale.login` | Tailscale gave no sign-in link, or nobody signed in with it within 15 minutes (or `--timeout`, if longer) | The setup again, choosing Tailscale, or a key. DougBot is up without it meanwhile. |
 | `tailscale.approval` | The server waits for device approval | Machines page: the server marked **Needs approval**, its **⋯** menu, **Approve**. A pre-approved key or an OAuth client secret skips this. |
 | `tailscale.magicdns`, `tailscale.https` | MagicDNS or HTTPS certificates are off in the tailnet | Quick start, step 3. |
 | `tailscale.tag` | Tailscale refused the OAuth client secret's tag | The tag under `tagOwners`, the one the OAuth client has, passed with `--tailscale-tag`. |
@@ -955,7 +975,7 @@ ones a self-hosted instance usually touches:
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
-| `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
+| `COMPOSE_PROFILES` | | How people reach it: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
 | `TS_HOSTNAME` | `dougbot` | The server's name in your tailnet: `https://<TS_HOSTNAME>.<tailnet>.ts.net`. After changing it, run the setup again to update `PUBLIC_URL`. |
@@ -2208,7 +2228,7 @@ Restoring needs `age` on the machine that restores (`apk add age`, `apt install 
 both names, and the dumps already in the bucket stay as they are.
 
 Add `backup` to `COMPOSE_PROFILES` too, comma-separated: `COMPOSE_PROFILES=tailscale,backup` on
-Tailscale (the setup's default), `https,backup` with Caddy, or `backup` alone. Running the setup
+Tailscale, `https,backup` with Caddy, or `backup` alone (this machine only). Running the setup
 again keeps it. Run `docker compose up -d`: the first dump runs right away, unless the bucket has one
 from the last 26 hours (the interval plus 2), and `docker compose logs backup` shows each one. These
 `S3_*` values also serve file storage when `S3_BUCKET` is set, so the key then needs both buckets.

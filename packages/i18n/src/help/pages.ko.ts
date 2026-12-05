@@ -729,7 +729,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "64비트 Linux(x64 또는 arm64) 서버나 VPS. 작은 팀이라면 CPU 2개, 메모리 4 GB, 디스크 20 GB로 시작하면 좋습니다. Mac이나 PC에서는 [앱으로 agentes.chat을 실행](/help/run-on-your-computer)할 수 있고, Docker가 필요 없습니다.",
               "Compose가 포함된 Docker. Linux에서는 없으면 설치 프로그램이 먼저 물어본 뒤 설치합니다.",
-              "접속 방법. 무료 Tailscale 계정(기본값, 비공개, 도메인과 열린 포트 불필요)이나, 서버를 가리키는 도메인과 열린 80, 443 포트 중 하나가 필요합니다.",
+              "접속 방법. 무료 Tailscale 계정(비공개, 도메인과 열린 포트 불필요)이나, 서버를 가리키는 도메인과 열린 80, 443 포트 중 하나가 필요합니다.",
             ],
           },
         ],
@@ -756,9 +756,9 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**(기본값): `https://dougbot.<내-tailnet>.ts.net`의 비공개 HTTPS로, Tailscale 네트워크에 있는 기기만 열 수 있습니다. 설치 전에 https://console.tailscale.com/admin/dns 에서 MagicDNS와 HTTPS를 켜 두세요. 그러면 설정이 Tailscale에 로그인해 서버를 추가할 링크와 QR 코드를 보여 줍니다.",
+              "**Tailscale**: `https://dougbot.<내-tailnet>.ts.net`의 비공개 HTTPS로, Tailscale 네트워크에 있는 기기만 열 수 있습니다. 설치 전에 https://console.tailscale.com/admin/dns 에서 MagicDNS와 HTTPS를 켜 두세요. 그러면 설정이 Tailscale에 로그인해 서버를 추가할 링크와 QR 코드를 보여 줍니다.",
               "**공개 도메인**: 인터넷의 누구나 열 수 있습니다(예: `https://chat.example.com`). 도메인이 서버를 가리키게 하고 80, 443 포트를 여세요. 설정이 인증서를 받고 갱신하며, 도메인을 공개하기 전에 계정을 만들도록 안내합니다.",
-              "**이 기기만**: `http://localhost:3000`. 내 컴퓨터에서 시험해 보는 용도입니다.",
+              "**이 기기만**(기본값): `http://localhost:3000`. 내 컴퓨터에서 시험해 보는 용도이며, 서버에서는 SSH 터널로 엽니다.",
             ],
           },
           "Tailscale에서는 키가 만료되면(180일 후) 서버가 네트워크에서 빠집니다. 계속 두려면 https://console.tailscale.com/admin/machines 에서 서버의 **⋯** 메뉴를 열고 **Disable Key Expiry**를 고르세요.",

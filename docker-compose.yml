@@ -4,9 +4,9 @@
 #
 # How people reach it, by COMPOSE_PROFILES in .env:
 #   tailscale  private HTTPS on your tailnet at https://<TS_HOSTNAME>.<tailnet>.ts.net, no domain and no
-#              open port (the setup's default; TS_AUTHKEY joins it to the tailnet on the first start)
+#              open port (TS_AUTHKEY joins it to the tailnet on the first start)
 #   https      a public DOMAIN with a Let's Encrypt certificate (Caddy), on ports 80 and 443
-#   neither    http://localhost:3000 on this machine only
+#   neither    http://localhost:3000 on this machine only (the setup's default)
 #
 # Upgrades come on their own: the updater service below brings each new version a few minutes after
 # dougbot.app runs it (AUTO_UPDATE=off in .env turns that off). By hand, as follows.

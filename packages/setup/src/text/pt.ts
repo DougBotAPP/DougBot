@@ -44,11 +44,13 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
 
   --lang <pt|en>                      O idioma da instalação. Sem a opção: DOUGBOT_LANG, senão o
                                       idioma deste computador, e português quando ele não diz nenhum.
-  --network <tailscale|domain|local>  Como as pessoas acessam. tailscale (o padrão): endereço privado
-                                      e seguro na sua rede do Tailscale, sem domínio nem porta aberta.
-                                      domain: um domínio público, com o Caddy nas portas 80 e 443.
-                                      local: http://localhost, só nesta máquina. Sem a opção, um
-                                      PUBLIC_URL seu no .env (nginx, um túnel) fica como está.
+  --network <tailscale|domain|local>  Como as pessoas acessam. local (o padrão): http://localhost, só
+                                      nesta máquina (num servidor, por um túnel SSH). tailscale:
+                                      endereço privado e seguro na sua rede do Tailscale, sem domínio
+                                      nem porta aberta. domain: um domínio público, com o Caddy nas
+                                      portas 80 e 443. Sem a opção, fica o que o .env já diz (um
+                                      PUBLIC_URL seu, de nginx ou túnel, também); com só a
+                                      --tailscale-key, tailscale.
   --tailscale-key <chave>             Chave de acesso (tskey-auth-…) ou segredo de cliente OAuth
                                       (tskey-client-…)
   --tailscale-tag <tag:nome>          A tag de um segredo de cliente OAuth (padrão ${tag})
@@ -129,7 +131,8 @@ Guia: ${guide}`,
     httpsError: "Os certificados HTTPS estão desligados na sua rede do Tailscale.",
     httpsFix: (dns) => `Abra ${dns}, em "HTTPS Certificates" clique em "Enable HTTPS" e confirme.`,
     keyError: "O Tailscale recusou a chave: ela venceu, foi cancelada ou era de uso único e já foi usada.",
-    keyFix: (keys) => `Crie uma nova em ${keys} (botão "Generate auth key") e rode a instalação de novo com ela.`,
+    keyFix: (keys) =>
+      `Crie uma nova em ${keys} (botão "Generate auth key") e rode a instalação de novo com ela: --network tailscale --tailscale-key tskey-auth-….`,
     keyMissingError: "O Tailscale precisa de uma chave para colocar este servidor na sua rede.",
     keyMissingFix: (keys) =>
       `Crie uma em ${keys} (botão "Generate auth key") e passe para a instalação: --tailscale-key tskey-auth-… (ou DOUGBOT_SETUP_TAILSCALE_KEY). Num terminal, a instalação também entra por um link.`,
@@ -152,6 +155,9 @@ Guia: ${guide}`,
       `Página DNS, ${dns}: se aparecer "Enable MagicDNS", clique. Em "HTTPS Certificates", clique em "Enable HTTPS" e confirme.`,
     consoleKeys: (keys) =>
       `Página Keys, ${keys}: clique em "Generate auth key", copie a chave (tskey-auth-…) e cole abaixo.`,
+    consoleKeysFlag: (keys) =>
+      `Página Keys, ${keys}: clique em "Generate auth key", copie a chave (tskey-auth-…) e passe para a instalação com --tailscale-key.`,
+    orLocal: (command) => `Ou instale sem o Tailscale, em "Só nesta máquina" (--network local):\n$ ${command}`,
     askKeyOrLink: "Cole uma chave do Tailscale, ou aperte Enter para entrar por um link",
     askNewKeyOrLink: "Cole uma chave nova, ou aperte Enter para entrar por um link",
     askKey: "Cole a chave do Tailscale",
@@ -163,15 +169,26 @@ Guia: ${guide}`,
     certificateReady: "Certificado HTTPS pronto",
     linkError: (why) => `O Tailscale não deu um link de entrada: ${why}`,
     linkFix: (keys) =>
-      `Rode a instalação de novo, ou crie uma chave em ${keys} e passe assim: --tailscale-key tskey-auth-….`,
+      `Rode a instalação de novo e escolha Tailscale, ou crie uma chave em ${keys} e passe assim: --network tailscale --tailscale-key tskey-auth-….`,
     gettingLink: "Buscando o seu link de entrada do Tailscale",
     linkReady: "Link de entrada pronto",
     linkHeading: "Entre no Tailscale (grátis) para ligar este servidor: abra este link, ou leia o QR code",
     linkNote: "Crie a conta ou entre por lá e aperte Connect. Aqui continua sozinho.",
     waitingSignIn: (minutes) => `Esperando você entrar (até ${minutes} minutos)`,
     nobodySignedIn: (minutes) => `Ninguém entrou no Tailscale em ${minutes} minutos.`,
-    newLinkFix: "Rode a instalação de novo: aparece um link novo.",
+    newLinkFix: "Rode a instalação de novo e escolha Tailscale: aparece um link novo.",
     signedIn: "Você entrou no Tailscale",
+    goingOn: (why) => `${why} O DougBot vai ligar sem o Tailscale.`,
+    laterTitle: "O Tailscale ficou para depois",
+    upHere: (url, tunnel) =>
+      `O DougBot está no ar só nesta máquina, em ${url}. Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${tunnel}`,
+    upBefore: (url) => `O DougBot está no ar pelo acesso de antes, em ${url}.`,
+    again: (command) => `Para tentar o Tailscale de novo, rode a instalação e escolha Tailscale:\n$ ${command}`,
+    endsWithout: "O DougBot está no ar, sem o Tailscale",
+    canceledWithout: (command) =>
+      `Para instalar sem o Tailscale, rode a instalação de novo e escolha "Só nesta máquina" (--network local):\n$ ${command}`,
+    canceledBefore: (command) =>
+      `O acesso de antes continua no .env. Para voltar a ele, rode a instalação de novo:\n$ ${command}`,
     settingGoesOn: "A instalação continua assim que isso for ligado.",
     waitingSetting: "Esperando você ligar essa opção",
     waitingApproval: "Esperando a aprovação",
@@ -468,6 +485,7 @@ Guia: ${guide}`,
     phone: (phoneApp, scan) =>
       `Celular: ${phoneApp}. Depois aponte a câmera para o QR code acima, ou, na tela de entrada do app, ${scan}.`,
     localTunnel: (command) => `Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${command}`,
+    localPhone: "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
   },
 
   plan: {
@@ -567,7 +585,7 @@ Guia: ${guide}`,
     envWritten: (keys) => `.env gravado: ${keys} (só você consegue ler)`,
     envKept: ".env mantido como estava (só você consegue ler)",
     reach: "Como as pessoas vão acessar o seu DougBot?",
-    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio (recomendado)",
+    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio",
     reachDomain: "Um domínio público (um endereço seu na internet), com HTTPS nas portas 80 e 443",
     reachLocal: "Só nesta máquina (http://localhost)",
     reachProxy: (url) => `Manter ${url}: o seu próprio proxy ou túnel`,

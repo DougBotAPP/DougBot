@@ -2,8 +2,9 @@
 
 The self-host setup for [DougBot](https://github.com/DougBotAPP/dougbot), the open-source
 workspace for people and AI agents. One command in an empty directory takes you to a running
-instance: by default on your Tailscale network, at `https://dougbot.<your-tailnet>.ts.net` with a
-real certificate, no domain and no open port.
+instance: by default on this machine only, at `http://localhost:3000`; on your Tailscale network,
+at `https://dougbot.<your-tailnet>.ts.net` with a real certificate and no domain or open port; or
+on a public domain.
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh              # asks for what it needs
@@ -35,11 +36,13 @@ safe. A `PUBLIC_URL` of your own (nginx, a tunnel) stays as it is, and choosing 
 removes the old one's container.
 
 1. **Docker:** checks Docker and Compose, and says how to install what's missing.
-2. **How people reach it:** Tailscale (private HTTPS on your tailnet, recommended), a public domain
-   (Caddy with a Let's Encrypt certificate, on ports 80 and 443), or this machine only.
+2. **How people reach it:** Tailscale (private HTTPS on your tailnet), a public domain (Caddy with a
+   Let's Encrypt certificate, on ports 80 and 443), or this machine only (the default).
 3. **Tailscale:** on a terminal, Enter shows a sign-in link and its QR code; an auth key or an OAuth
    client secret works too, and is what installs with nobody at the console need. When MagicDNS or
-   HTTPS certificates are off in the tailnet, it says so with the link and waits.
+   HTTPS certificates are off in the tailnet, it says so with the link and waits. A Tailscale that
+   doesn't come up (nobody signs in, a refused key, no certificate) leaves DougBot up on this machine
+   only, or by the way in from before, and says how to try again.
 4. **`.env`:** writes it readable by you only, with every secret generated, and keeps what's
    already there.
 5. **Email** for invitations and password resets, optional: an SMTP server or a Resend-compatible

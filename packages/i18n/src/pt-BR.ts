@@ -21339,6 +21339,7 @@ export const ptBR = {
     /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
     held: {
       cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
+      cardDecided: "O cartão acima mostra como ficou.",
       emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
       emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
