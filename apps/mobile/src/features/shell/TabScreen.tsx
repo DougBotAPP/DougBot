@@ -29,7 +29,7 @@ import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
-import { Glass } from "@/ui/Glass";
+import { Glass, liquidHere } from "@/ui/Glass";
 import { barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
@@ -53,7 +53,7 @@ import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 import { HeaderStatusPill } from "./HeaderStatusPill";
 import { HeaderUsageRing } from "./HeaderUsageRing";
-import { NOTICES_ROUTE, tabRootEnd } from "./places";
+import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
 import { useNoticesButton } from "./useTabPlaces";
 
 export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
@@ -618,7 +618,8 @@ export function TabScreen({
   const underSearch = large && search && !noSearch ? search : null;
   const headerH = tabHeaderHeight(safe.top);
   const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
-  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
+  const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
+  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
     <View style={styles.screen}>
@@ -678,7 +679,7 @@ export function TabScreen({
           paused={!focused}
           style={[
             styles.underBarGlow,
-            { left: underBarGlow.sideInset, right: underBarGlow.sideInset, bottom: underBarGlow.bottom },
+            { bottom: underBarGlow.bottom, left: underBarGlow.leftInset, right: underBarGlow.rightInset },
           ]}
         />
       ) : null}
