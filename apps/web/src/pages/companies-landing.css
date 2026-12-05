@@ -1805,10 +1805,11 @@ html:not([data-pointer]) .cl-tab:focus-visible {
   border-radius: 18px;
   color: var(--ink);
   text-decoration: none;
-  transition: translate 0.3s var(--cl-ease);
+  transition: background-color 0.3s var(--cl-ease);
 }
+/* The link lights up in place: a card that rises on its own hover flickers under a pointer on its edge (no-blink). */
 .cl-repo:hover {
-  translate: 0 -2px;
+  background-color: var(--raised);
 }
 html:not([data-pointer]) .cl-repo:focus-visible {
   outline: 2px solid var(--focus-color);
