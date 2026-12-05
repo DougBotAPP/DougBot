@@ -8,13 +8,17 @@
 
 export const CURTAIN = {
   /** Minimum display duration before the curtain may start retracting (ms). */
-  minMs: 700,
+  minMs: 900,
   /** Brief settle beat after `ready` so `(app)` finishes mounting behind the opaque curtain (ms). */
-  settleMs: 90,
+  settleMs: 160,
   /** Curtain retraction duration on standard motion (ms). */
-  exitMs: 520,
+  exitMs: 640,
   /** Cross-fade duration when Reduce Motion is enabled (ms). */
   reducedExitMs: 220,
+  /** Soft handover fade from solid native #B8FA32 into the gradient curtain surface (ms). */
+  handoverMs: 360,
+  /** Delay after JS mounts before Doug blinks once cleanly on stage (ms). */
+  greetingBlinkDelayMs: 240,
   /** Static bottom corner radius baked into the curtain surface (clipped below viewport while idle). */
   heroRadius: 34,
   /** Final subtle scale applied to Doug's head as the curtain slides up (`1 -> 0.84`). */
@@ -38,7 +42,7 @@ export interface CurtainFrame {
   statusOpacity: number;
   /** Subtle scale of Doug's head during exit (`1 -> 0.84`, `1` on reduced motion). */
   dougScale: number;
-  /** Counter-translation inside the curtain keeping Doug centered in the visible surface instead of clipping into the status bar. */
+  /** Doug's translation inside the curtain (his raise included): centered in the visible surface, never in the status bar. */
   dougTranslateY: number;
   /** True once `progress >= 1`. */
   done: boolean;
@@ -69,13 +73,18 @@ export function curtainFrame(
   hasHero: boolean,
   reduced: boolean,
   minDougCenterY = 0,
+  dougRaisedBy = 0,
 ): CurtainFrame {
   "worklet";
   const p = clamp01(progress);
   const fullH = Math.max(1, finiteNum(screenHeight, 844));
   const totalH = fullH + CURTAIN.heroRadius;
   const targetH = Math.min(fullH, Math.max(0, finiteNum(targetHeight, 0)));
-  const minCenterY = Math.min(fullH / 2, Math.max(0, finiteNum(minDougCenterY, 0)));
+  // How far above the middle Doug rests: raised over the server-down panel, and still so when the server comes back.
+  const raised = Math.min(fullH / 2, Math.max(0, finiteNum(dougRaisedBy, 0)));
+  const restCenterY = fullH / 2 - raised;
+  const restTranslateY = raised > 0 ? -raised : 0;
+  const minCenterY = Math.min(restCenterY, Math.max(0, finiteNum(minDougCenterY, 0)));
 
   if (p <= 0) {
     return {
@@ -86,7 +95,7 @@ export function curtainFrame(
       contentOpacity: 1,
       statusOpacity: 1,
       dougScale: 1,
-      dougTranslateY: 0,
+      dougTranslateY: restTranslateY,
       done: false,
     };
   }
@@ -101,7 +110,7 @@ export function curtainFrame(
       contentOpacity: opacity,
       statusOpacity: opacity,
       dougScale: 1,
-      dougTranslateY: 0,
+      dougTranslateY: restTranslateY,
       done: p >= 1,
     };
   }
@@ -112,14 +121,13 @@ export function curtainFrame(
 
   // Keep Doug centered inside the visible portion of the rising curtain (half the curtain's upward shift),
   // clamped below `minCenterY` so Doug never translates into the top status bar.
-  const restCenterY = fullH / 2;
   const desiredScreenY = Math.max(minCenterY, restCenterY + 0.5 * curtainTranslateY);
-  const dougTranslateY = desiredScreenY - (restCenterY + curtainTranslateY);
+  const dougTranslateY = desiredScreenY - (fullH / 2 + curtainTranslateY);
 
   const dougScale = 1 + (CURTAIN.dougScaleEnd - 1) * p;
-  const contentOpacity = 1 - clamp01(p / 0.6);
-  const statusOpacity = 1 - clamp01(p / 0.28);
-  const curtainOpacity = hasHero ? 1 - clamp01((p - 0.72) / 0.28) : 1 - clamp01((p - 0.85) / 0.15);
+  const contentOpacity = 1 - clamp01((p - 0.35) / 0.47);
+  const statusOpacity = 1 - clamp01(p / 0.25);
+  const curtainOpacity = hasHero ? 1 - clamp01((p - 0.72) / 0.28) : 1 - clamp01((p - 0.82) / 0.18);
 
   return {
     curtainTotalHeight: totalH,

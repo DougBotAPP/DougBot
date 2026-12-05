@@ -565,10 +565,10 @@ const styles = StyleSheet.create({
   thumb: { width: 30, height: 30, borderRadius: 8, overflow: "hidden" },
   card: { height: WIDGET_H, paddingTop: 11, paddingHorizontal: 13, paddingBottom: 12 },
   // A small widget: wide enough for its label in capitals, low enough that the list stays in sight.
-  mini: { minWidth: 120, maxWidth: 176, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 12, gap: 2 },
+  mini: { minWidth: 100, maxWidth: 176, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 10, gap: 2 },
   miniLabel: { flexShrink: 1, fontFamily: DB_FONTES.texto500, fontSize: 9.5, letterSpacing: 1.1 },
   miniBig: { fontFamily: DB_FONTES.titulo800, fontSize: 24, lineHeight: 30, letterSpacing: -0.9 },
-  miniSmall: { fontFamily: DB_FONTES.texto600, fontSize: 12.5, letterSpacing: 0 },
+  miniSmall: { fontFamily: DB_FONTES.texto600, fontSize: 12, letterSpacing: 0 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   hot: { width: 5, height: 5, borderRadius: 3 },
   label: { fontFamily: DB_FONTES.texto500, fontSize: 8.5, letterSpacing: 1.2 },

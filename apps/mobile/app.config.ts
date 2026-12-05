@@ -244,6 +244,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Live Activities (docs/adr/doug-0021-lock-screen.md): an agent at work on the lock screen and in the Dynamic
     // Island, updated by the server through APNs; frequent updates, as a run moves every few seconds.
     infoPlist: {
+      // Dark icons stay legible against the bright #B8FA32 launch screen before JS mounts; <StatusBar> adapts afterwards.
+      UIStatusBarStyle: "UIStatusBarStyleDarkContent",
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["audio"],
       ...(appleTargets ? { NSSupportsLiveActivities: true, NSSupportsLiveActivitiesFrequentUpdates: true } : {}),

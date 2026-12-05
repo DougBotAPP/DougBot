@@ -77,7 +77,9 @@ describe("UpdateHero model & release date resolution", () => {
     expect(model?.notes[23]).toBe("Feature 24");
 
     expect(hasUpdateChangelog({ notes: ["Item"], howTo: { guideUrl: null, command: null } })).toBe(true);
-    expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: "https://docs.dougbot.com/update", command: null } })).toBe(true);
+    expect(
+      hasUpdateChangelog({ notes: [], howTo: { guideUrl: "https://docs.dougbot.com/update", command: null } }),
+    ).toBe(true);
     expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: "  ", command: null } })).toBe(false);
     expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: null, command: null } })).toBe(false);
 

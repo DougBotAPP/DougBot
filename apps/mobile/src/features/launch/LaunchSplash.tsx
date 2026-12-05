@@ -2,7 +2,7 @@ import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -11,6 +11,8 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,7 +30,7 @@ import { LAUNCH, waitLine } from "./logic";
 /** The header's logo the curtain glides toward (`TabTop`'s `TAB_LOGO` at the page's side, centered in `TOP_ROW`). */
 const HEADER_LOGO = TAB_LOGO;
 const SPLASH_HEAD = CURTAIN.splashHead;
-const CURTAIN_EASE = Easing.bezier(0.22, 1, 0.36, 1);
+const CURTAIN_EASE = Easing.bezier(0.4, 0, 0.2, 1);
 
 const CURTAIN_FILL = {
   darkLime: ["#D9FF7A", "#B8FA32", "#8CE606"] as const,
@@ -97,9 +99,11 @@ export function LaunchSplash({
   const statusText = lateLine
     ? t(`mobile.splash.${lateLine}`)
     : !leaving && !asking
-      ? phase === "connecting"
-        ? words.connecting
-        : words.servers
+      ? phase === "servers"
+        ? words.servers
+        : phase === "connecting"
+          ? words.connecting
+          : ""
       : "";
 
   // Cache the last active status string so it fades smoothly during exit instead of snapping blank.
@@ -123,7 +127,10 @@ export function LaunchSplash({
   const finishedRef = useRef(false);
   const exitProgress = useSharedValue(0);
   const up = useSharedValue(0);
-  const lineIn = useSharedValue(1);
+  const lineIn = useSharedValue(0);
+  const gradientIn = useSharedValue(0);
+  const greetingBlink = useSharedValue(0);
+  const dougDrive = useMemo(() => ({ blink: greetingBlink }), [greetingBlink]);
 
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -133,11 +140,42 @@ export function LaunchSplash({
     doneRef.current();
   }, []);
 
-  useEffect(() => () => cancelAnimation(exitProgress), [exitProgress]);
+  useEffect(
+    () => () => {
+      cancelAnimation(exitProgress);
+      cancelAnimation(up);
+      cancelAnimation(lineIn);
+    },
+    [exitProgress, up, lineIn],
+  );
+
+  useEffect(() => {
+    if (reduced) {
+      gradientIn.value = 1;
+      return;
+    }
+    gradientIn.value = withTiming(1, { duration: CURTAIN.handoverMs });
+    return () => cancelAnimation(gradientIn);
+  }, [reduced, gradientIn]);
+
+  const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
+
+  useEffect(() => {
+    if (reduced || asking || sleepyFace) return;
+    greetingBlink.value = withDelay(
+      CURTAIN.greetingBlinkDelayMs,
+      withSequence(withTiming(1, { duration: 70 }), withTiming(0, { duration: 85 })),
+    );
+    // Cut short (the server panel, no network), a cancelled blink would hold the eyes where it stopped.
+    return () => {
+      cancelAnimation(greetingBlink);
+      greetingBlink.value = 0;
+    };
+  }, [reduced, asking, sleepyFace, greetingBlink]);
 
   useEffect(() => {
     if (leaving) return;
-    lineIn.value = withTiming(statusText ? 1 : 0, { duration: reduced ? 0 : 220 });
+    lineIn.value = withTiming(statusText ? 1 : 0, { duration: reduced ? 0 : 260 });
   }, [statusText, leaving, lineIn, reduced]);
 
   useEffect(() => {
@@ -160,16 +198,6 @@ export function LaunchSplash({
       if (cancelled || exitStarted.current) return;
       exitStarted.current = true;
       setLeaving(true);
-      exitProgress.value = withTiming(
-        1,
-        {
-          duration: reduced ? CURTAIN.reducedExitMs : CURTAIN.exitMs,
-          easing: reduced ? Easing.linear : CURTAIN_EASE,
-        },
-        (finished) => {
-          if (finished) scheduleOnRN(finish);
-        },
-      );
     };
 
     // Let `(app)` commit two frames behind the opaque curtain before starting the GPU slide.
@@ -191,10 +219,30 @@ export function LaunchSplash({
       if (raf2) cancelAnimationFrame(raf2);
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [ready, reduced, exitProgress, finish]);
+  }, [ready, reduced]);
+
+  // The exit clock starts a frame after React commits `leaving`, so the easing is seen from its first frame. In an
+  // effect of its own: `ready` flipping back in that frame must not cancel it, as nothing would start it again and the
+  // curtain would stay up for good.
+  useEffect(() => {
+    if (!leaving) return;
+    const rafExit = requestAnimationFrame(() => {
+      exitProgress.value = withTiming(
+        1,
+        {
+          duration: reduced ? CURTAIN.reducedExitMs : CURTAIN.exitMs,
+          easing: reduced ? Easing.linear : CURTAIN_EASE,
+        },
+        (finished) => {
+          if (finished) scheduleOnRN(finish);
+        },
+      );
+    });
+    return () => cancelAnimationFrame(rafExit);
+  }, [leaving, reduced, exitProgress, finish]);
 
   const frame = useDerivedValue(() =>
-    curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY),
+    curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY, raise * up.value),
   );
 
   const curtainStyle = useAnimatedStyle(() => ({
@@ -202,9 +250,13 @@ export function LaunchSplash({
     transform: [{ translateY: frame.value.curtainTranslateY }],
   }));
 
+  const gradientStyle = useAnimatedStyle(() => ({
+    opacity: gradientIn.value,
+  }));
+
   const brandStackStyle = useAnimatedStyle(() => ({
     opacity: frame.value.contentOpacity,
-    transform: [{ translateY: frame.value.dougTranslateY - raise * up.value }, { scale: frame.value.dougScale }],
+    transform: [{ translateY: frame.value.dougTranslateY }, { scale: frame.value.dougScale }],
   }));
 
   const statusStyle = useAnimatedStyle(() => ({
@@ -230,7 +282,7 @@ export function LaunchSplash({
       ? CURTAIN_FILL.darkLime
       : CURTAIN_FILL.lightLime;
 
-  const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
+  const baseColor = asking ? (scheme === "dark" ? "#0B0D0B" : "#EEF0EC") : "#B8FA32";
   const statusColor = asking ? c.muted : "rgba(33, 66, 0, 0.78)";
 
   return (
@@ -242,14 +294,19 @@ export function LaunchSplash({
       accessibilityLabel={statusText ? `${product}. ${statusText}` : product}
       accessibilityLiveRegion="polite"
     >
-      <Animated.View style={[styles.curtain, { height: curtainTotalHeight }, curtainStyle]} pointerEvents="none">
-        <LinearGradient
-          colors={gradientColors}
-          locations={[0, 0.52, 1]}
-          start={{ x: 0.15, y: 0 }}
-          end={{ x: 0.85, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+      <Animated.View
+        style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
+        pointerEvents="none"
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={gradientColors}
+            locations={[0, 0.52, 1]}
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
         <View style={[styles.stage, { height }]}>
           <Animated.View style={brandStackStyle}>
             <SectionErrorBoundary component="DougWalkStage" silent>
@@ -258,6 +315,7 @@ export function LaunchSplash({
                 size={SPLASH_HEAD}
                 surface={asking ? "auto" : "light"}
                 alive={!reduced}
+                drive={dougDrive}
                 face={sleepyFace ? "sleeping" : "idle"}
               />
             </SectionErrorBoundary>
