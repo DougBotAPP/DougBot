@@ -141,7 +141,7 @@ describe("phone browser navigation (single Liquid Glass tab bar + account sheet)
     expect(within(bar).getByRole("button", { name: "Sua conta e o workspace" })).toBeTruthy();
   });
 
-  test("labShape PlacesTabBar matches iPhone app tabs, routes, and badges (Conversas, Portal, Notificações, Revisão, Ferramentas)", async () => {
+  test("labShape PlacesTabBar matches iPhone app tabs, routes, and badges (Conversas, Gestão, Revisão, Ferramentas; Notificações the top bar's bell)", async () => {
     onCompact(false);
     const state = withChatPrefs(
       seedState({
@@ -191,32 +191,35 @@ describe("phone browser navigation (single Liquid Glass tab bar + account sheet)
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       `/org/${ORG_ID}/home`,
       `/org/${ORG_ID}/portal`,
-      `/org/${ORG_ID}/notifications`,
       `/org/${ORG_ID}/review`,
       `/org/${ORG_ID}/tools`,
     ]);
     expect(links.map((l) => l.querySelector(".ac-tabbar__label")?.textContent)).toEqual([
       "Conversas",
       "Gestão",
-      "Notificações",
       "Revisão",
       "Ferramentas",
     ]);
-    const notifTab = within(tabs).getByRole("link", { name: /^Notificações/ });
-    expect(notifTab.querySelector(".ac-tabbar__badge")?.textContent).toBe("1");
+    // Notificações is the top bar's bell with its count, as in the app (the owner, 4 December 2026).
+    const top = document.querySelector(".shell__bar") as HTMLElement;
+    const bell = within(top).getByRole("link", { name: /^Notificações/ });
+    expect(bell.getAttribute("href")).toBe(`/org/${ORG_ID}/notifications`);
+    expect(bell.querySelector(".shell__bar-count")?.textContent).toBe("1");
     const reviewTab = within(tabs).getByRole("link", { name: /^Revisão/ });
     expect(reviewTab.querySelector(".ac-tabbar__badge")?.textContent).toBe("1");
   });
 
-  test("non-lab org shows Decisões (/waiting) in PlacesTabBar", async () => {
+  test("non-lab org has Decisões (/waiting) as the top bar's bell, never a tab", async () => {
     onCompact(false);
     await go("home", false);
     const tabs = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
+    const top = document.querySelector(".shell__bar") as HTMLElement;
     expect(
-      within(tabs)
+      within(top)
         .getByRole("link", { name: /^Decisões/ })
         .getAttribute("href"),
     ).toBe(`/org/${ORG_ID}/waiting`);
+    expect(within(tabs).queryByRole("link", { name: /^Decisões/ })).toBeNull();
     expect(within(tabs).queryByRole("link", { name: /^Tarefas/ })).toBeNull();
   });
 

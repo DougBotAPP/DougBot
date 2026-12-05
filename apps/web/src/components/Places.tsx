@@ -1,10 +1,9 @@
-import type { Channel, PortalItem, ThreadInfo } from "@dougbot/client";
+import type { Channel, ThreadInfo } from "@dougbot/client";
 import {
   MISSIONS_WAITING_COUNT,
   useChannels,
   useDms,
   useMissionList,
-  useNotificationCount,
   usePortalOverview,
   usePortalToSchedule,
   useSidebarView,
@@ -27,6 +26,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { inDesktopApp } from "@/lib/desktop";
 import { useNavDrawer } from "./NavDrawer";
 import { useOrg } from "./org-context";
+import { countToSchedule, mobileTabBadge, onNoticesPage } from "./phone-places";
 import { useHiddenTools, usePortalOn } from "./SidebarSetup";
 
 type NavPlace = Place | "issues";
@@ -148,25 +148,26 @@ export function PlacesNav({ waiting }: { waiting: number }) {
 
 // ── Phone browser bottom tab bar (1:1 parity with the iPhone app's tab bar) ──
 
-/** The five places of the mobile tab bar, in the exact order of `apps/mobile/src/features/shell/places.ts`. */
+export { countToSchedule, mobileTabBadge, phoneNotices } from "./phone-places";
+
+/** A place of the phone's tab bar: what waits on the person is the top bar's bell (`PhoneNotices`), never a tab. */
+type MobileTabId = Exclude<Place, "decisions">;
+
+/**
+ * The four places of the mobile tab bar, in the exact order of `apps/mobile/src/features/shell/places.ts`: what waits
+ * on the person left the bar for the bell at the top (the owner, 4 December 2026, docs/adr/doug-0045-simple-mode.md).
+ */
 export const MOBILE_TABS: readonly {
-  id: Place;
-  mobilePlace: "chats" | "portal" | "decisions" | "review" | "tools";
-  to: `/org/$orgId${(typeof PLACE_PATHS)[Place]}`;
+  id: MobileTabId;
+  mobilePlace: "chats" | "portal" | "review" | "tools";
+  to: `/org/$orgId${(typeof PLACE_PATHS)[MobileTabId]}`;
   glyph: MobilePlaceGlyph;
 }[] = [
   { id: "conversations", mobilePlace: "chats", to: "/org/$orgId/home", glyph: "chat" },
   { id: "portal", mobilePlace: "portal", to: "/org/$orgId/portal", glyph: "portal" },
-  { id: "decisions", mobilePlace: "decisions", to: "/org/$orgId/waiting", glyph: "decisions" },
   { id: "review", mobilePlace: "review", to: "/org/$orgId/review", glyph: "review" },
   { id: "tools", mobilePlace: "tools", to: "/org/$orgId/tools", glyph: "tools" },
 ];
-
-/** The text of a tab's badge: nothing at zero, the count up to 99, then "99+" (matches `apps/mobile/src/lib/nav.ts`). */
-export function mobileTabBadge(count: number): string | undefined {
-  if (!Number.isFinite(count) || count <= 0) return undefined;
-  return count > 99 ? "99+" : String(Math.floor(count));
-}
 
 /** Channels and DMs with unread messages, leaving out muted channels and hidden agents (matches `apps/mobile`). */
 export function countUnreadConversations(input: {
@@ -186,39 +187,30 @@ export function countUnreadThreads(threads: readonly Pick<ThreadInfo, "unread">[
   return threads.filter((thread) => (thread.unread ?? 0) > 0).length;
 }
 
-/** Approved portal items ready to schedule (matches `apps/mobile/src/features/portal/schedule.ts`). */
-export function countToSchedule(items: readonly Pick<PortalItem, "status" | "released">[]): number {
-  return items.filter((item) => item.status === "approved" && !item.released).length;
-}
-
-/** Which tab is active for a workspace path in the phone browser. */
+/** Which tab is active for a workspace path in the phone browser; none on the bell's own page. */
 export function mobilePlaceOfPath(pathname: string, lab: boolean): Place | null {
   if (/^\/org\/[^/]+\/settings\/(?:vault|devices)(?:\/|$)/.test(pathname)) return "tools";
-  if (lab && /^\/org\/[^/]+\/notifications(?:\/|$)/.test(pathname)) return "decisions";
+  if (onNoticesPage(pathname, lab)) return null;
   return placeOfPath(pathname);
 }
 
-/** Builds the five mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`. */
+/** Builds the four mobile tab bar items with labels, glyphs, routes, and badges matching `apps/mobile`. */
 export function mobileTabItems(
   t: TFunction,
   orgId: string,
   pathname: string,
-  counts: Record<Place, number>,
+  counts: Record<MobileTabId, number>,
   options: { portalOn: boolean; lab: boolean },
 ): MobileTabItem[] {
   const active = mobilePlaceOfPath(pathname, options.lab);
   return MOBILE_TABS.map((tab) => {
-    const isLabNotif = options.lab && tab.id === "decisions";
-    const to = isLabNotif ? "/org/$orgId/notifications" : tab.to;
-    const href = to.replace("$orgId", orgId);
-    const label = isLabNotif ? t("notifications.title") : t(`places.${tab.id}`);
-    const glyph: MobilePlaceGlyph = isLabNotif ? "bell" : tab.glyph;
+    const href = tab.to.replace("$orgId", orgId);
     const rawCount = tab.id === "portal" && !options.portalOn ? 0 : Math.max(0, Math.floor(counts[tab.id] || 0));
     const badge = mobileTabBadge(rawCount);
     return {
       id: tab.id,
-      label,
-      glyph,
+      label: t(`places.${tab.id}`),
+      glyph: tab.glyph,
       href,
       active: active === tab.id,
       ...(badge ? { badge, badgeLabel: t("notifications.summaryWaiting", { count: rawCount }) } : {}),
@@ -256,9 +248,10 @@ function useKeyboardOpen(enabled: boolean): boolean {
 }
 
 /**
- * The phone browser's floating iOS Liquid Glass tab bar: exact same five places, order, names, glyphs, and
- * `@dougbot/client` badge counts as the iPhone app (`apps/mobile/app/(app)/(tabs)/_layout.tsx`). Only shown in
- * phone browsers (`compact && !inDesktopApp()`); desktop keeps its sidebar unchanged.
+ * The phone browser's floating iOS Liquid Glass tab bar: exact same four places, order, names, glyphs, and
+ * `@dougbot/client` badge counts as the iPhone app (`apps/mobile/app/(app)/(tabs)/_layout.tsx`); what waits on the
+ * person is the top bar's bell (`PhoneNotices`). Only shown in phone browsers (`compact && !inDesktopApp()`); desktop
+ * keeps its sidebar unchanged.
  */
 export function PlacesTabBar() {
   const { t } = useTranslation();
@@ -277,7 +270,6 @@ export function PlacesTabBar() {
   const sidebarView = useSidebarView(org.id);
   const threadMarks = useUnreadThreads(org.id, shown).data;
   const missions = useMissionList(org.id, MISSIONS_WAITING_COUNT, shown).data;
-  const waiting = useNotificationCount(org.id).data?.waiting ?? 0;
   const toScheduleQuery = usePortalToSchedule(org.id, shown && portalOn && can(org, "assign_work"));
   const reviews = useVideoReviews(org.id).data ?? [];
 
@@ -301,7 +293,6 @@ export function PlacesTabBar() {
     {
       conversations: unreadConversations + waitingThreads,
       portal: toSchedule,
-      decisions: waiting + toSchedule,
       review: inReview,
       tools: 0,
     },

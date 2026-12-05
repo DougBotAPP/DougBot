@@ -213,3 +213,27 @@ with only "writing" for as long as the connection lasted.
   and were tried again on the same model, with the job's backoff (5 s, 30 s, 2 min), before the swap and the silent
   stand-in. The third of those calls read "provider error" and swapped nothing: a Gemini failure inside the stream
   carries no HTTP status, so it reads as no cause. That is left as it is.
+
+## Addendum 2026-12-05: a reply that breaks off with no status is the provider unavailable
+
+The 4 minutes 26 seconds of the earlier test had one cause left: a Gemini failure inside the stream carries no HTTP
+status, read as no cause, and the same model was asked again after 5 s, 30 s and 2 min. Every adapter had the same gap.
+This replaces "That is left as it is" in the addendum on the pick's deadline.
+
+- A reply that breaks off after the provider took the call, with no status of its own, is `ProviderError.dropped`: the
+  connection cut or reset, a stream that ends early or garbled, the provider's own server failing inside it (an error
+  event or a failed reply). Retryable, and its cause is the provider down (`providerCause`), in the notes and run
+  reasons too. On Gemini, OpenAI, Anthropic and the Anthropic-compatible plans, OpenRouter and a workspace's endpoint.
+- Not marked: a refusal the stream names (a code, a status, a rate limit), a tool call the model sampled wrong, a call
+  the person or the deadline aborted, and a connection that never reached the provider ("could not reach provider").
+- For "Automático" it counts as a 503: the model is set aside and the same run goes to a sibling at once
+  (`actingCause`). For a model a person chose it reads as its status and words alone did before: one that names nothing
+  is only tried again (no backup, no sibling, nothing held against the model), and one that already read as the provider
+  unavailable (Claude's `overloaded_error`) still does.
+- Two more things the gap hid: a connection reset on OpenRouter or a workspace's endpoint ended the run at once, and an
+  OpenAI stream that just ended was taken as a whole reply. Both are now tried again. So is Claude's `api_error` or
+  `overloaded_error` inside a stream, which ended the run when nothing stood in.
+- What had streamed follows the rule a failure mid-reply already had on an API model: it was only the live draft, never
+  posted nor kept in the transcript. The next call, a sibling's or the retry's, writes its draft in the same place, and
+  only the final reply is posted, once. Tool calls already done stay done. A new reply too short to draft leaves the
+  broken draft on screen until the posted one takes its place.

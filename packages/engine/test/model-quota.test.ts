@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+import { noPlatformCredentials } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { type ModelRequest, ProviderError } from "@dougbot/providers";
+import { createGeminiProvider, type ModelRequest, PROVIDER_IDS, ProviderError } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
 import {
   agentStatuses,
@@ -9,6 +10,7 @@ import {
   clearProviderFailures,
   createCredential,
   createJobHandlers,
+  createModelGateway,
   drainOutbox,
   forgetSpentModels,
   getAgentBrain,
@@ -534,3 +536,97 @@ test('a failure the provider explained nothing about says so, with no "(provider
   expect(note?.meta.bodyCode).toBe("provider_wait_failed");
   expect(note?.meta.bodyParams).toEqual({ provider: "Gemini" });
 });
+
+/** A reply that broke off with no HTTP status after some words, as an adapter reports it (`ProviderError.dropped`). */
+const brokeOff = (words: string): FakeReply => ({
+  chunks: [words],
+  failMidStream: { dropped: true, inputTokens: 100 },
+});
+
+test('"Automático" whose reply breaks off with no status goes to another model at once, and only that reply is posted', async () => {
+  const w = await freeGemini((model) =>
+    model === "gemini-4-hydrogen" ? brokeOff("Metade de uma resposta que ficou pelo caminho") : null,
+  );
+  await w.say(TASK);
+  // The same run, the same attempt: no job retry on the model that broke off.
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+});
+
+test("a model a person chose whose reply breaks off is tried again, as before", async () => {
+  let broke = 0;
+  const w = await world("gemini-3.8-flash", () => (broke++ === 0 ? brokeOff("Metade") : null));
+  await w.fx.db
+    .update(schema.agents)
+    .set({ backupModels: [{ model: "gemini-3.5-flash-lite" }] })
+    .where(eq(schema.agents.id, w.fx.agent.id));
+  await w.say("oi");
+  // The job's retry, on the same model: no backup, no sibling, and nothing held against it.
+  for (let i = 0; i < 4 && (await w.runs())[0]?.status !== "done"; i++) {
+    await w.fx.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.status, "pending"));
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-3.8-flash", "gemini-3.8-flash"]);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+});
+
+/** Google's stream over a simulated connection: the model's first words, then what `end` does to it. */
+const interactions = (model: string, words: string, end: "completes" | "resets" | "errors") => {
+  const event = (data: { event_type: string } & Record<string, unknown>) =>
+    `event: ${data.event_type}\ndata: ${JSON.stringify(data)}\n\n`;
+  const begun =
+    event({ event_type: "interaction.created", interaction: { id: "v", status: "in_progress", model } }) +
+    event({ event_type: "step.start", index: 0, step: { type: "model_output" } }) +
+    event({ event_type: "step.delta", index: 0, delta: { type: "text", text: words } });
+  const tail =
+    end === "completes"
+      ? event({ event_type: "interaction.completed", interaction: { id: "v", status: "completed", model } })
+      : end === "errors"
+        ? event({ event_type: "error", error: { code: "api_error", message: "Internal error" } })
+        : "";
+  let sent = false;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (!sent) {
+          sent = true;
+          c.enqueue(new TextEncoder().encode(begun + tail));
+        } else if (end === "resets") c.error(new TypeError("terminated", { cause: new Error("read ECONNRESET") }));
+        else c.close();
+      },
+    }),
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  );
+};
+
+for (const how of ["resets", "errors"] as const) {
+  test(`through the Gemini adapter, a stream that ${how} mid-reply sends "Automático" to a sibling that answers`, async () => {
+    const asked: string[] = [];
+    const w = await freeGemini(() => null);
+    const transport = (async (_url: unknown, init?: RequestInit) => {
+      const { model } = JSON.parse(String(init?.body)) as { model: string };
+      asked.push(model);
+      return model === "gemini-4-hydrogen"
+        ? interactions(model, "Metade de uma resposta", how)
+        : interactions(model, "Pronto, aqui está.", "completes");
+    }) as unknown as typeof fetch;
+    const gateway = createModelGateway({
+      db: w.fx.db,
+      keyWrappers: [w.fx.keyWrapper],
+      providers: {
+        ...Object.fromEntries(PROVIDER_IDS.map((id) => [id, w.fx.provider])),
+        gemini: createGeminiProvider({ fetch: transport }),
+      },
+      platformCredentials: noPlatformCredentials,
+    });
+    const handlers = createJobHandlers({ ...w.fx.jobDeps, gateway });
+    const dm = await openPersonAgentDm(w.fx.db, w.fx.org.id, w.fx.owner.id, w.fx.agent.id);
+    await postPersonMessage({ db: w.fx.db, pubsub: w.fx.pubsub }, w.fx.owner.id, w.fx.org.id, dm.id, { body: TASK });
+    await drainOutbox(w.fx.db, handlers);
+    expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+    expect(asked).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+    expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["Pronto, aqui está."]);
+  });
+}

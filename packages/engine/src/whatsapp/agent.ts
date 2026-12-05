@@ -43,7 +43,7 @@ import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
 import { fireRoutineEvent } from "../routines";
 import { enabledSkills } from "../skills";
-import { classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
+import { actingCause, classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
 import { untrustedBlock } from "../untrusted";
 import { checkUsageCap } from "../usage-caps";
 import {
@@ -773,7 +773,7 @@ async function thinkOnceTracked(
       return { ok: true, raw, usedKey: key };
     } catch (err) {
       if (isLimit(err)) throw err;
-      const cause = classifyTurnFailure(err);
+      const cause = actingCause(err, isAutoModel(agent.model));
       if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(key, cause);
       if (!isFailoverEligible(cause, false)) throw err;
       return { ok: false, error: err instanceof Error ? err : new Error(String(err)) };

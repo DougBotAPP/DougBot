@@ -492,3 +492,53 @@ test("a refused key, which Google answers as a list, reads as a key that was ref
   expect(error).toBeInstanceOf(ProviderError);
   expect(keyRefusalOf(error)).toBe("invalid");
 });
+
+/** A reply under way whose connection then fails (`reset`), or just ends. */
+const cut = (events: Record<string, unknown>[], how: "reset" | "ends") => {
+  let sent = false;
+  return (async () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (!sent) {
+            sent = true;
+            c.enqueue(new TextEncoder().encode(sse(events, false)));
+          } else if (how === "reset") c.error(new TypeError("terminated"));
+          else c.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    )) as unknown as typeof fetch;
+};
+
+describe("a Gemini reply that breaks off with no HTTP status", () => {
+  const under = [created(), start(0, { type: "model_output" }), delta(0, { type: "text", text: "Half" })];
+  const breaks: [string, typeof fetch][] = [
+    ["the connection reset", cut(under, "reset")],
+    ["the stream ending early", cut(under, "ends")],
+    ["a garbled event", scripted(`${sse(under, false)}data: {not json\n\n`).fetcher],
+    [
+      "an error event of Google's own",
+      scripted(sse([...under, { event_type: "error", error: { code: "api_error" } }])).fetcher,
+    ],
+    [
+      "a failed interaction",
+      scripted(sse([...under, completed("failed", undefined, { errors: [{ code: "service_unavailable" }] })])).fetcher,
+    ],
+  ];
+  for (const [how, fetcher] of breaks) {
+    test(`${how} reads as the provider unavailable, with what it had received`, async () => {
+      const error = await failure(createGeminiProvider({ fetch: fetcher }).stream(request(), quiet));
+      expect(error).toMatchObject({ dropped: true, retryable: true });
+      expect(error && providerCause(error)).toBe("down");
+      expect(error?.partial?.outputChars).toBe(4);
+    });
+  }
+  test("a reply the model sampled wrong, and a request Google refused mid-stream, are not", async () => {
+    for (const code of ["malformed_function_call", "invalid_request"]) {
+      const body = sse([...under, { event_type: "error", error: { code, message: "no" } }]);
+      const error = await failure(gemini(body).provider.stream(request(), quiet));
+      expect(error?.dropped).toBeUndefined();
+    }
+  });
+});

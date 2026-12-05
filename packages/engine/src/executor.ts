@@ -509,8 +509,8 @@ import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from 
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import {
+  actingCause,
   CONTINUE_AFTER_WORK_CAUSES,
-  classifyTurnFailure,
   isFailoverEligible,
   PRE_WORK_FAILOVER_CAUSES,
   PROVIDER_COOLDOWN_CAUSES,
@@ -7131,7 +7131,7 @@ async function executeRunInner(
         }
         // Record temporary provider cooldown for eligible failure causes (ADR doug-0094).
         // Computer `plan_limit` already records its own reset-based cooldown via `notePlanLimit` (`refusalOf`).
-        const turnCause = classifyTurnFailure(error);
+        const turnCause = actingCause(error, isAutoModel(agent.model));
         const isPlanLimit = error instanceof BrainFailure && error.code === "plan_limit";
         if (PROVIDER_COOLDOWN_CAUSES.has(turnCause) && !isPlanLimit) {
           if (turnPlan.kind !== "model") {
