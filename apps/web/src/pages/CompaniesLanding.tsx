@@ -40,7 +40,7 @@ const STEPS = ["join", "talk", "install"] as const;
 const SELF_HOST_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
 const SELF_HOST_COMMAND_EN = `${SELF_HOST_COMMAND} -s -- --lang en`;
 /** The official repository: the code, the issues and the pull requests (docs/adr/doug-0044-dougbot-official-repo.md). */
-const GITHUB_URL = "https://github.com/DougBotAPP/dougbot";
+const GITHUB_URL = "https://github.com/DougBotAPP/DougBot";
 /** Where people who run DougBot on their own server, and developers, write to the team. */
 const SUPPORT_EMAIL = "dev@dougbot.app";
 
@@ -821,7 +821,7 @@ function GetStarted() {
         <a className="cl-repo cl-glass" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
           <ProviderLogo id="github" size="sm" />
           <span className="cl-repo__words">
-            <span className="cl-repo__name">DougBotAPP/dougbot</span>
+            <span className="cl-repo__name">DougBotAPP/DougBot</span>
             <span className="cl-repo__note">{t("companies.landing.start.githubNote")}</span>
           </span>
           <Icon name="external" size={16} />
