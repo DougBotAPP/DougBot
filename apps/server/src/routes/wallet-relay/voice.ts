@@ -1,3 +1,4 @@
+import type { Config } from "@dougbot/config";
 import {
   authenticateWalletRelay,
   isUuid,
@@ -27,6 +28,16 @@ export type WalletRelayVoiceDeps = RelayVoice;
 export const WALLET_RELAY_BASE = "/api/wallet-relay/v1";
 const HOUSE_PATH = `${WALLET_RELAY_BASE}/voice/house`;
 const ATTACH_PATH = new RegExp(`^${WALLET_RELAY_BASE}/voice/gpt-live/sessions/([A-Za-z0-9_-]{1,128})/attach$`);
+
+/**
+ * The house voice's key the relay serves other installations with: only with `WALLET_RELAY_HOUSE_VOICE=on`
+ * (docs/adr/doug-0135-doug-wallet.md §8.2: off until a long call's cost was measured at the provider). Apart from what
+ * this server offers its own workspaces, whose house voice depends on `EMPIRIO_API_KEY` alone. Null: the relay's house
+ * voice isn't served (not in `GET services`, its socket answers `service_off`).
+ */
+export function relayHouseVoiceKey(config: Pick<Config, "WALLET_RELAY_HOUSE_VOICE" | "EMPIRIO_API_KEY">) {
+  return config.WALLET_RELAY_HOUSE_VOICE === "on" ? (config.EMPIRIO_API_KEY ?? null) : null;
+}
 
 /** What `GET services` says of this router's services, by id (their cost per unit, their model). */
 export function walletRelayVoiceHints(deps: WalletRelayDeps): WalletRelayHints {

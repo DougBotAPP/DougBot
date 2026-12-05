@@ -305,6 +305,21 @@ Nothing new on a `direct` server. On a `relay` server they come through the pass
 
 #### 8.2 The house voice
 
+**Off at the relay until a long call was measured.** The relay serves the house voice to other installations only with
+`WALLET_RELAY_HOUSE_VOICE=on` (default `off`; `relayHouseVoiceKey`), a setting of the relay's own apart from what the
+server offers its own workspaces (their house voice depends on `EMPIRIO_API_KEY` alone, as before). Off, it isn't in
+`GET services` and `GET voice/house` answers 404 `service_off`, as for a service this relay has no key for, so an
+installation's workspaces don't see it. The reason: the meter below bills the larger of a call's time and its cost
+plus the margin, and the cost of a long meeting was only ever reckoned from the provider's price list. On the
+reckoning the third review made (a meeting's instructions and the whole conversation read on every answer), an
+ordinary hour-long meeting would reach its hold in cost after about 16 minutes and be ended there, billed several
+times the list price; doug-0036's one measured call (11 minutes, 16 turns, US$ 0.051) costs well under it. Nobody knows
+which holds for long calls until one is measured at the provider, and the price is the owner's to set. **Turning it on
+means, for a customer**: a call on the house voice is billed at least the list price by its time (20 credits a minute),
+more when its cost at the provider plus the margin is more, and it is ended when what it owes reaches what its wallet
+holds for it. The provider reports no cached input apart (doug-0036: each answer bills the conversation again, with no
+cache), so every input token is priced as fresh.
+
 On a `relay` server the session's socket to the model opens at the relay (`LiveVoiceDeps.house.open`), which opens the
 model's with the house key. It passes the model's frames as they are, and the installation's only in the shapes and at
 the pace DougBot's own `houseSession` sends them; anything else ends the session. It bills at least as DougBot's own
@@ -692,6 +707,20 @@ leaves the server.
   (`unpaid`) only by what the wallet service charges on its own (the fixed IP's renewal) and by a crawl the relay was
   restarted in the middle of.
 - The margin and the worth of a credit are the wallet service's settings: changing a price never changes this server.
+- What stays as it is, with its bound:
+  - A reserve AI or navigator call in flight when the relay restarts is charged nothing: its reading lives in the
+    process, and its hold just expires (at most 30 minutes). Only the relay's own restarts (its deploys) cause it, at
+    most one call per running request.
+  - A Jev call the relay gave up on after its deadline (§8.4) is charged nothing, though TypeSafe may have worked on it:
+    at most one request's hold (2 MiB of state and four images) per call that timed out.
+  - Jev's budget for every installation together (`WALLET_RELAY_JEV_LIMITS.relayPerMinute`) and its memory of an
+    installation's refusals are each relay process's own: with several processes, DougBot's share of the key is that
+    budget times their number. So are the crawls followed at once (§8.7) and the decodes at once and refused
+    recordings of speech (§8.6).
+  - The five-second margin by which a charge counts against a balance read just after it (§6) assumes the relay's
+    processes keep their clocks within five seconds of each other; skew past that undercounts a charge until the next
+    balance read (one way) or counts it twice for as long as the skew (the other). Fine on one machine; say so for
+    replicas on several hosts.
 
 ## Not done
 
@@ -702,7 +731,8 @@ leaves the server.
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
 - What a minute of the house voice really costs on a long call was worked out from the provider's price list, never
   measured: by that reckoning the 20 credits a minute cover the first minutes and fall under the cost as the call's
-  context grows. The relay bills the larger of the two (§8.2); DougBot's own site still bills by time alone. The list
+  context grows. The relay would bill the larger of the two (§8.2) and so stays off for other installations
+  (`WALLET_RELAY_HOUSE_VOICE`) until a long call is measured; DougBot's own site still bills by time alone. The list
   price is the wallet service's, and its owner's to set once a long call was measured.
 - The fixed IP's monthly renewal and a generation's refund happen inside the wallet service, through no route of the
   relay: a renewal can take a month from credits the relay holds for a call that is running (the call then ends short

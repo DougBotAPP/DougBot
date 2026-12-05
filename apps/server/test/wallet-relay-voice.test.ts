@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { testConfig } from "@dougbot/config";
 import { eq, schema } from "@dougbot/db";
 import {
   bunDialSocket,
@@ -21,7 +22,11 @@ import {
 } from "@dougbot/providers/live-voice";
 import { type Fixture, setup } from "../../../packages/engine/test/fixtures";
 import type { WalletRelayServiceDeps } from "../src/routes/wallet-relay/kit";
-import { type WalletVoiceSocketData, walletRelayVoiceSockets } from "../src/routes/wallet-relay/voice";
+import {
+  relayHouseVoiceKey,
+  type WalletVoiceSocketData,
+  walletRelayVoiceSockets,
+} from "../src/routes/wallet-relay/voice";
 import { createWalletRelayPair, RELAY_URL, type WalletRelayPair } from "./wallet-relay-harness";
 
 // The voices through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3), end to end: an installation's
@@ -85,7 +90,7 @@ function openai() {
   };
 }
 
-async function world() {
+async function world(o: { houseVoice?: "on" | "off" } = {}) {
   f = await setup();
   const services: WalletRelayServiceDeps = {};
   pair = await createWalletRelayPair({
@@ -100,7 +105,9 @@ async function world() {
     db: relay.db,
     media: relay.media,
     charges: relay.charges,
-    houseKey: "house-empirio",
+    houseKey: relayHouseVoiceKey(
+      testConfig({ WALLET_RELAY_HOUSE_VOICE: o.houseVoice ?? "on", EMPIRIO_API_KEY: "house-empirio" }),
+    ),
     openaiKey: "house-openai",
     openHouse: m.open,
     openSideband: ai.sideband,
@@ -230,6 +237,30 @@ describe("the house voice through the relay", () => {
       headers: { authorization: `Bearer ${id}.${secret}`, "x-dougbot-org": fx.org.id },
     });
     expect(read.status).toBe(404);
+  }, 60_000);
+
+  test("off by default: other installations aren't offered the house voice, and its socket answers service_off", async () => {
+    // The third review's meeting proof: the relay's meter would cut and bill a long call by an unmeasured cost, so the
+    // relay serves the house voice only with `WALLET_RELAY_HOUSE_VOICE=on` (§8.2).
+    expect(relayHouseVoiceKey(testConfig({ EMPIRIO_API_KEY: "house-empirio" }))).toBeNull();
+    expect(relayHouseVoiceKey(testConfig({ WALLET_RELAY_HOUSE_VOICE: "on", EMPIRIO_API_KEY: "k" }))).toBe("k");
+    expect(relayHouseVoiceKey(testConfig({ WALLET_RELAY_HOUSE_VOICE: "on" }))).toBeNull();
+    const w = await world({ houseVoice: "off" });
+    const fx = w.fixture;
+    // This server still offers the house voice to its own workspaces (its key is set): the relay lists it not.
+    expect(await w.relay.wallet.served("house-voice")).toBe(true);
+    const listed = (await w.installation.client.services())?.services.map((x) => x.id);
+    expect(listed).toContain("gpt-live");
+    expect(listed).not.toContain("house-voice");
+    const who = await w.installation.client.socket("voice/house", {
+      org: fx.org.id,
+      query: { key: crypto.randomUUID(), maxSeconds: "60" },
+    });
+    const res = await fetch(who.url.replace(/^wss?:\/\/[^/]+/, w.local), { headers: who.headers });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "service_off" } });
+    expect(w.m.dialled()).toBe(false);
+    expect(await relayRows(w.relay.db)).toHaveLength(0);
   }, 60_000);
 
   test("an empty wallet is refused before the model is dialled", async () => {

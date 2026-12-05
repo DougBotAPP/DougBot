@@ -210,7 +210,10 @@ describe("web_fetch, web_map and web_crawl", () => {
     const pdf = Buffer.from(`%PDF-1.7\n${"stream of binary ".repeat(40)}`).toString("base64");
     const unread = {
       success: true,
-      data: { markdown: pdf, metadata: { url: "https://shell.example/", statusCode: 200, contentType: "application/pdf" } },
+      data: {
+        markdown: pdf,
+        metadata: { url: "https://shell.example/", statusCode: 200, contentType: "application/pdf" },
+      },
     };
     for (const markdown of [pdf, `data:application/pdf;base64,${pdf}`]) {
       const w = fakeWallet({ relay: { "web/scrape": () => json({ ...unread, data: { ...unread.data, markdown } }) } });

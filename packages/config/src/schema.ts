@@ -959,6 +959,15 @@ export const envVars = {
       "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
     section: "Connectors",
   },
+  WALLET_RELAY_HOUSE_VOICE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Whether DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) serves the house voice to other installations (docs/adr/doug-0135-doug-wallet.md §8.2). `on`: their calls on the house voice are billed at least the list price by the minute, more when a call's provider cost plus the margin is more, and ended when what a call owes reaches what its wallet holds. Default `off` until a real long call was measured at the provider: other installations aren't offered the house voice. This server's own workspaces are not affected (their house voice depends on `EMPIRIO_API_KEY` alone).",
+    section: "Connectors",
+  },
   PHONE_SERVICE_URL: {
     schema: z.url({ protocol: /^https?$/ }).optional(),
     description:

@@ -44,7 +44,7 @@ export interface WalletRelaySpeechDeps {
   /** A recording measured and made into what the engine hears (tests fake it); default: ffmpeg's decode. */
   prepare?: SpeechAudio;
   /** The decode bounds (tests shorten them); default `WALLET_SPEECH_DECODES`. */
-  decodes?: Partial<typeof WALLET_SPEECH_DECODES>;
+  decodes?: Partial<Record<keyof typeof WALLET_SPEECH_DECODES, number>>;
 }
 
 /** A recording at most: what a voice clip takes, and its form around it. */

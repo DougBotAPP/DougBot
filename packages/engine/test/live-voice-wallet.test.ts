@@ -297,6 +297,8 @@ function relay(
     sideband?: RelayVoiceDeps["openSideband"];
     openHouse?: RelayVoiceDeps["openHouse"];
     heartbeatMs?: number;
+    /** The relay's house voice key: null where the relay doesn't serve it (`WALLET_RELAY_HOUSE_VOICE` off). */
+    houseKey?: string | null;
   } = {},
 ) {
   const fake: FakeZimMedia = createFakeZimMedia({ credits: options.credits ?? 1000 });
@@ -308,7 +310,7 @@ function relay(
     db: f.db,
     media,
     charges,
-    houseKey: "house-empirio",
+    houseKey: options.houseKey === undefined ? "house-empirio" : options.houseKey,
     openaiKey: "house-openai",
     openHouse: options.openHouse ?? m.open,
     openSideband: options.sideband ?? null,
@@ -900,6 +902,63 @@ describe("the house voice's meter and pace at the relay", () => {
     expect((await rowOf(key))?.seconds).toBe(Math.ceil((credits / 20) * 60));
     expect(houseAnswerCost(JSON.stringify(answerDone({ textIn: 1000 })))).toBe(1000 * 460);
     expect(houseAnswerCost(JSON.stringify({ type: "response.created" }))).toBe(0);
+  });
+
+  test("a meeting's hour where the relay serves the house voice: at least its time, more by its cost, ended at the hold", async () => {
+    // The third review's "R3-house-meeting" turned into what is now true. The relay serves the house voice to other
+    // installations only with `WALLET_RELAY_HOUSE_VOICE=on` (§8.2), off until a long call is measured; on, this is the
+    // documented rule. Its assumptions, unmeasured: a meeting's instructions (~10,000 text tokens) and the conversation
+    // read again on every answer, its audio at 25 tokens a second with people talking half the time, an answer every
+    // 15 seconds.
+    f = await setup();
+    const r = relay({ credits: 100_000 });
+    const { key, installation } = await openSession(r, "3600");
+    let endedAt = 0;
+    let costCredits = 0;
+    for (let s = 1; s <= 3600; s++) {
+      r.clock.at += 1000;
+      if (s % 15 === 0) {
+        const usage = { textIn: 10_000, audioIn: Math.round(12.5 * s), audioOut: 60 };
+        costCredits +=
+          ((usage.textIn * HOUSE_VOICE_NANO_USD_PER_TOKEN.textIn +
+            usage.audioIn * HOUSE_VOICE_NANO_USD_PER_TOKEN.audioIn +
+            usage.audioOut * HOUSE_VOICE_NANO_USD_PER_TOKEN.audioOut) /
+            1e9) *
+          1000 *
+          1.15;
+        r.model.say(answerDone(usage));
+        if (installation.closed()) {
+          endedAt = s;
+          break;
+        }
+      }
+    }
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    const row = await rowOf(key);
+    // Ended when what it owes (its cost plus the margin, in seconds at the minute's price) reached what it holds…
+    expect(endedAt).toBeGreaterThan(0);
+    expect((costCredits / 20) * 60).toBeGreaterThanOrEqual(3600);
+    // …billed what it held, which is more than its time at the list price (at least that, by construction)…
+    expect(row).toMatchObject({ seconds: 3600, credits: 1200 });
+    expect(row?.credits).toBeGreaterThanOrEqual(Math.ceil((endedAt / 60) * 20));
+    // …and never more than its cost plus the margin.
+    expect(row?.credits).toBeLessThanOrEqual(Math.ceil(costCredits));
+  });
+
+  test("a relay that doesn't serve the house voice refuses it before anything is held or dialled", async () => {
+    f = await setup();
+    const r = relay({ credits: 1000, houseKey: null });
+    expect(r.voice.houseServed()).toBe(false);
+    const started = await r.voice.startHouse({
+      installationId: INSTALLATION,
+      wallet: WALLET,
+      key: crypto.randomUUID(),
+      maxSeconds: "600",
+    });
+    expect(started).toMatchObject({ ok: false, status: 404, code: "service_off" });
+    expect(r.model.dialled()).toBe(false);
+    expect(await f.db.select().from(schema.walletRelaySessions)).toHaveLength(0);
+    expect(await f.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
   });
 
   test("a call whose answers cost less than its time is billed its time, as before", async () => {

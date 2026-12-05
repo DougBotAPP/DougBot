@@ -55,7 +55,9 @@ describe("createFfmpegSpeechAudio", () => {
       Bun.spawnSync(["chmod", "+x", fake]);
       expect(await createFfmpegSpeechAudio(fake)(new Uint8Array(4000))).toEqual({ ok: false, why: "unreadable" });
       const args = (await readFile(said, "utf8")).trim().split("\n");
-      const pairs = args.flatMap((a, i) => (a === "-threads" || a === "-filter_complex_threads" ? [`${a} ${args[i + 1]}`] : []));
+      const pairs = args.flatMap((a, i) =>
+        a === "-threads" || a === "-filter_complex_threads" ? [`${a} ${args[i + 1]}`] : [],
+      );
       expect(pairs).toEqual(["-threads 1", "-filter_complex_threads 1", "-threads 1", "-threads 1"]);
       // Before the input, and before each of the two outputs.
       expect(args.indexOf("-threads")).toBeLessThan(args.indexOf("-i"));

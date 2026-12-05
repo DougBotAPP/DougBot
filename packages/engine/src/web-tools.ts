@@ -1203,7 +1203,10 @@ function scrapedPage(
   const markdown = text(data.markdown).trim();
   if (status >= 400) return { ok: false, text: `read in a browser, the site answered ${status}` };
   if (unparsedFile(markdown, text(meta.contentType))) {
-    return { ok: false, text: "a file Firecrawl didn't read into text (a PDF read through Doug Wallet comes back unread)" };
+    return {
+      ok: false,
+      text: "a file Firecrawl didn't read into text (a PDF read through Doug Wallet comes back unread)",
+    };
   }
   if (!markdown || blockedPage(markdown)) {
     return { ok: false, text: "read in a browser, the page showed nothing or a bot check" };

@@ -225,6 +225,7 @@ import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
+import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -1412,7 +1413,9 @@ export function buildEngine(o: EngineOptions) {
       db,
       media: directWallet,
       charges: walletCharges,
-      houseKey: config.EMPIRIO_API_KEY ?? null,
+      // What the relay serves other installations, apart from what this server offers its own workspaces: the house
+      // voice only with `WALLET_RELAY_HOUSE_VOICE=on` (§8.2: off until a long call's cost was measured).
+      houseKey: relayHouseVoiceKey(config),
       openaiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
       openHouse: bunHouseSocket,
       openSideband: bunSideband,

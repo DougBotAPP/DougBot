@@ -72,7 +72,13 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
 
   app.get("/services", async (c) => {
-    const served = await Promise.all(WALLET_SERVICES.map(async (id) => ((await deps.wallet.served(id)) ? id : null)));
+    // What this server offers its own workspaces, less what the relay keeps from other installations: the house voice
+    // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2).
+    const relayServes = (id: (typeof WALLET_SERVICES)[number]) =>
+      id !== "house-voice" || Boolean(deps.services?.voice?.houseServed());
+    const served = await Promise.all(
+      WALLET_SERVICES.map(async (id) => (relayServes(id) && (await deps.wallet.served(id)) ? id : null)),
+    );
     // Each router says its own services' hints (their cost per unit, their model).
     const hints = {
       ...walletRelayJevHints(deps),

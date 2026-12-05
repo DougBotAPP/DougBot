@@ -152,14 +152,17 @@ type Held = { id: string; release: () => Promise<void> };
 function followOnTimer(step: () => Promise<boolean>) {
   const started = Date.now();
   const again = () => {
-    const timer = setTimeout(() => {
-      step().then(
-        (more) => {
-          if (more) again();
-        },
-        () => undefined,
-      );
-    }, crawlFollowDelay(Date.now() - started));
+    const timer = setTimeout(
+      () => {
+        step().then(
+          (more) => {
+            if (more) again();
+          },
+          () => undefined,
+        );
+      },
+      crawlFollowDelay(Date.now() - started),
+    );
     timer.unref?.();
   };
   again();
@@ -358,13 +361,7 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     let followed = false;
     try {
       // Every page the crawl may read is held from before it starts until the relay has charged what it read.
-      const held = await gate(
-        c,
-        "web-scrape",
-        web.firecrawlKey,
-        FIRECRAWL_SCRAPE_NANO_USD * limit,
-        CRAWL_MS + HOLD_MS,
-      );
+      const held = await gate(c, "web-scrape", web.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD * limit, CRAWL_MS + HOLD_MS);
       if (held instanceof Response) return held;
       const includePaths = pathsOf(body.includePaths);
       const excludePaths = pathsOf(body.excludePaths);
