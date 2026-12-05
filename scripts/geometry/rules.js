@@ -1166,9 +1166,39 @@
           const p = getComputedStyle(el, pseudo);
           if (["none", "normal"].includes(p.content) || p.position !== "absolute") continue;
           if (p.display === "none" || p.visibility === "hidden" || p.pointerEvents === "none") continue;
+          // One that keeps inside what holds it (a card's stretched link, `inset: 0`) is meant to.
+          if (![p.top, p.right, p.bottom, p.left].some((side) => parseFloat(side) < 0)) continue;
           out.push({ rule: "loosehit", node: el, el: sig(el), box: placeOf(el), side: pseudo, text: words(el) });
           break;
         }
+      }
+    },
+    /**
+     * A phone's floating tab bar covers no control that can't scroll out from under it: a button at the foot of a
+     * column that never scrolls (a file's versions and their "Salvar versão") ends above the bar.
+     */
+    undertabs(out) {
+      const capsule = document.querySelector(".vd-tabbar .ac-tabbar__capsule");
+      if (!capsule || !seen(capsule)) return;
+      const bar = capsule.getBoundingClientRect();
+      const page = document.scrollingElement;
+      for (const el of document.body.querySelectorAll("button,a[href],input,textarea,select,[role=button]")) {
+        if (!seen(el) || el.closest(".vd-tabbar,[role=dialog],[data-radix-popper-content-wrapper]")) continue;
+        const r = el.getBoundingClientRect();
+        const across = Math.min(r.right, bar.right) - Math.max(r.left, bar.left);
+        // Its middle is behind the bar: a tap there lands on a tab.
+        const middle = r.top + r.height / 2;
+        if (across < r.width / 2 || middle <= bar.top || middle >= bar.bottom) continue;
+        const need = r.bottom - bar.top;
+        const room = (box) => box.scrollHeight - box.clientHeight - box.scrollTop >= need;
+        let scrolls = false;
+        let fixed = false;
+        for (let p = el; p && p !== document.body && !scrolls; p = p.parentElement) {
+          fixed ||= style(p).position === "fixed";
+          scrolls = p !== el && ["auto", "scroll"].includes(style(p).overflowY) && room(p);
+        }
+        scrolls ||= !fixed && room(page);
+        if (!scrolls) out.push({ rule: "undertabs", node: el, el: sig(el), box: placeOf(el), text: words(el) });
       }
     },
     /**

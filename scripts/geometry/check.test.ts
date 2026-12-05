@@ -111,6 +111,8 @@ describe("geometry check", () => {
       expect(SELF_TESTED).toContain(rule);
     // A control's own absolute pseudo-element is held by the control, never stretched over its neighbours.
     expect(SELF_TESTED).toContain("loosehit");
+    // A phone's tab bar covers no control that can't scroll out from under it.
+    expect(SELF_TESTED).toContain("undertabs");
     // A calendar item never covers another: what meets sits beside it.
     expect(SELF_TESTED).toContain("calstack");
     // The working line's stop is at its end before its time comes, not beside its words.
@@ -144,7 +146,7 @@ describe("geometry check", () => {
       "const here = (r: string) => (width >= 640 ? !PHONE_ONLY.includes(r) : !DESKTOP_ONLY.includes(r));",
     );
     expect(DESKTOP_ONLY).toEqual(["floating", "toolorder"]);
-    expect(PHONE_ONLY).toEqual(["loneprimary"]);
+    expect(PHONE_ONLY).toEqual(["loneprimary", "undertabs"]);
     for (const rule of [...DESKTOP_ONLY, ...PHONE_ONLY]) expect(SELF_TESTED).toContain(rule);
     // The rule itself says nothing at a desktop's width, so a screen never fails it there.
     const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");

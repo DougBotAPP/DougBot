@@ -127,6 +127,9 @@ Touch targets (a self-hosted test of 5 December 2026)
     absolute, a negative inset) on a static control stretches over the box around it and takes every neighbour's tap.
     `all: unset` takes the `position` too: write `position: relative` beside it whenever the element has an absolute
     `::before` or `::after`. Geometry rule `loosehit` and `apps/web/test/unset-touch-target.test.ts` hold it.
+62. Nothing sits behind the phone's floating tab bar unless it scrolls out from under it. A page the bar stays on
+    leaves `--vd-tabbar-room` at its foot, a page laid out as a conversation (`shell__main--chat`) too when it isn't
+    one (a live file's page). Geometry rule `undertabs` and `apps/web/test/phone-browser-css.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

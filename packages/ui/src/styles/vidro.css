@@ -2483,7 +2483,9 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .shell:has(.vd-tabbar) {
     --vd-tabbar-room: calc(88px + env(safe-area-inset-bottom, 0px));
   }
-  [data-theme] .shell:has(.vd-tabbar) .shell__main:not(.shell__main--chat) {
+  /* A live file's page is no conversation, though laid out as one: the bar stays, so the page ends above it (its
+     versions' "Salvar versão" sat behind the bar). */
+  [data-theme] .shell:has(.vd-tabbar) .shell__main:is(:not(.shell__main--chat), .lf-main) {
     padding-bottom: var(--vd-tabbar-room);
   }
   [data-theme] .shell:has(.vd-tabbar) :is(.cal, .wa__list, .wiki__body, .lab-home, .lab-page) {
