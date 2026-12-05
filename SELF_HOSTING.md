@@ -1127,7 +1127,11 @@ Doug's `web_task`; images and videos (the Mídia page, `generate_image`, `genera
 (above). With nothing set up, your server reaches all of it through DougBot's wallet relay on dougbot.app: it
 registers there on first use, no account needed, and DougBot's own keys answer. A workspace pays in credits (what the
 provider charged plus 15%; 1,000 credits are US$ 1), which whoever manages its billing buys in **Doug Wallet**
-through Mercado Pago's checkout. A workspace with no credits behaves exactly as before the wallet: DuckDuckGo for a
+through Mercado Pago's checkout. Two things the relay doesn't serve for now: the house voice (DougBot's site keeps it
+off for other installations until the cost of a long call was measured, so calls go out on GPT-Live paid by the
+wallet, or on a key of your own), and PDFs through the wallet's page reader (a page read costs one credit by
+construction; a Firecrawl key or Firecrawl Local of your own reads them, and so does the plain read of a PDF's
+address). A workspace with no credits behaves exactly as before the wallet: DuckDuckGo for a
 search, the plain read of a page, Nominatim for places, a small model for Jev's questions, no microphone without a
 speech engine and no calls without a GPT-Live key.
 
