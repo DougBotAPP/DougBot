@@ -27061,7 +27061,19 @@
     },
     "empty": {
       "lead": "Voeg credits toe om aan te zetten wat bij DougBot hoort.",
-      "text": "Stem in gesprekken, transcriptie, webzoeken, afbeeldingen en video's, zonder een sleutel te plakken."
+      "text": "{{list}}, zonder een sleutel te plakken.",
+      "textNone": "Zonder een sleutel te plakken."
+    },
+    "offers": {
+      "media": "afbeeldingen en video's",
+      "calls": "spraak in gesprekken",
+      "speech": "transcriptie",
+      "voiceNotes": "spraak op WhatsApp",
+      "search": "zoeken op het web",
+      "pages": "pagina's lezen",
+      "places": "plaatsen op de kaart",
+      "reserve": "reserve-AI",
+      "fixedIp": "een vast Braziliaans IP-adres"
     },
     "readOnly": "Wie hier de facturatie beheert, voegt de credits toe.",
     "unavailable": "De portemonnee antwoordde nu niet. Probeer het zo opnieuw.",
@@ -27193,7 +27205,8 @@
     "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
     "brainsLink": "AI-accounts",
     "entry": {
-      "text": "Betaalt de stem, Jev, de transcriptie, het zoeken, de afbeeldingen en alles wat niet het brein van de agenten is.",
+      "text": "Betaalt wat niet het brein van de agents is: {{list}}.",
+      "textNone": "Betaalt diensten die niet het brein van de agents zijn.",
       "open": "Doug Wallet openen"
     },
     "rail": "Doug Wallet · {{credits}} credits",

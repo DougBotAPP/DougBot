@@ -87,6 +87,34 @@ export function walletRows(view: Pick<WalletView, "services" | "month">): Wallet
   return rows.map((r) => ({ ...r, share: total > 0 ? r.credits / total : 0 }));
 }
 
+/**
+ * What the wallet's words may name as paid, in the order they are said, each with the services that make it true: the
+ * navigator is the Doug's own affair and names nothing.
+ */
+export const WALLET_OFFERS = [
+  { id: "media", services: ["media"] },
+  { id: "calls", services: ["house-voice", "gpt-live"] },
+  { id: "speech", services: ["speech"] },
+  { id: "voiceNotes", services: ["tts"] },
+  { id: "search", services: ["web-search"] },
+  { id: "pages", services: ["web-scrape"] },
+  { id: "places", services: ["places"] },
+  { id: "jev", services: ["jev"] },
+  { id: "reserve", services: ["house-ai"] },
+  { id: "fixedIp", services: ["fixed-ip"] },
+] as const satisfies readonly { id: string; services: readonly WalletServiceId[] }[];
+
+export type WalletOfferId = (typeof WALLET_OFFERS)[number]["id"];
+
+/**
+ * What this server may promise the wallet pays: only what a service it says it serves does (`GET …/wallet`, which on a
+ * relayed server is the relay's own list). Empty before it answered.
+ */
+export function walletOffers(view: Pick<WalletView, "services"> | null | undefined): WalletOfferId[] {
+  const served = new Set(view?.services.filter((s) => s.served).map((s) => s.id));
+  return WALLET_OFFERS.filter((o) => o.services.some((s) => served.has(s))).map((o) => o.id);
+}
+
 type Packs = readonly WalletView["packs"][number][];
 
 /** Reais per credit at the packs' base price: the first pack's (the catalog lists the base first). Null without packs. */

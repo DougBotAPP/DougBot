@@ -26805,7 +26805,19 @@
     },
     "empty": {
       "lead": "DougBot ile gelenleri açmak için kredi ekle.",
-      "text": "Aramalarda ses, döküm, web araması, görseller ve videolar, hiçbir anahtar yapıştırmadan."
+      "text": "{{list}}, hiçbir anahtar yapıştırmadan.",
+      "textNone": "Hiçbir anahtar yapıştırmadan."
+    },
+    "offers": {
+      "media": "görseller ve videolar",
+      "calls": "aramalarda ses",
+      "speech": "yazıya dökme",
+      "voiceNotes": "WhatsApp'ta ses",
+      "search": "web araması",
+      "pages": "sayfa okuma",
+      "places": "haritadaki yerler",
+      "reserve": "yedek yapay zekâ",
+      "fixedIp": "sabit Brezilya IP'si"
     },
     "readOnly": "Burada faturalandırmayı yöneten kişi kredileri ekler.",
     "unavailable": "Cüzdan şu an yanıt vermedi. Biraz sonra yeniden dene.",
@@ -26937,7 +26949,8 @@
     "brains": "Ajanların beyinleri (Claude, ChatGPT, Gemini…) ayrıca bağlanır.",
     "brainsLink": "Yapay zekâ hesapları",
     "entry": {
-      "text": "Sesi, Jev'i, dökümü, aramayı, görselleri ve ajanların beyni olmayan her şeyi öder.",
+      "text": "Ajanların beyni olmayanları öder: {{list}}.",
+      "textNone": "Ajanların beyni olmayan hizmetleri öder.",
       "open": "Doug Wallet'ı aç"
     },
     "rail": "Doug Wallet · {{credits}} kredi",

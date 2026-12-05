@@ -27592,7 +27592,21 @@ export const ptBR = {
     },
     empty: {
       lead: "Adicione créditos para ligar o que vem com o DougBot.",
-      text: "Voz nas chamadas, transcrição, busca na web, imagens e vídeos, sem colar nenhuma chave.",
+      /** `{{list}}`: só o que este servidor serve (`wallet.offers`). */
+      text: "{{list}}, sem colar nenhuma chave.",
+      textNone: "Sem colar nenhuma chave.",
+    },
+    /** O que a carteira paga, nas frases que o listam: cada um só onde o serviço existe. */
+    offers: {
+      media: "imagens e vídeos",
+      calls: "voz nas chamadas",
+      speech: "transcrição",
+      voiceNotes: "voz no WhatsApp",
+      search: "busca na web",
+      pages: "leitura de páginas",
+      places: "lugares no mapa",
+      reserve: "IA reserva",
+      fixedIp: "IP fixo brasileiro",
     },
     readOnly: "Quem cuida da cobrança aqui adiciona os créditos.",
     unavailable: "A carteira não respondeu agora. Tente de novo em instantes.",
@@ -27685,7 +27699,8 @@ export const ptBR = {
     brains: "Os cérebros dos agentes (Claude, ChatGPT, Gemini…) se conectam à parte.",
     brainsLink: "Contas de IA",
     entry: {
-      text: "Paga a voz, o Jev, a transcrição, a busca, as imagens e tudo o que não é o cérebro dos agentes.",
+      text: "Paga o que não é o cérebro dos agentes: {{list}}.",
+      textNone: "Paga serviços que não são o cérebro dos agentes.",
       open: "Abrir a Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} créditos",

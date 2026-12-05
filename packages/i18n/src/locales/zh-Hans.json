@@ -26303,7 +26303,19 @@
     },
     "empty": {
       "lead": "添加积分，开启 DougBot 自带的功能。",
-      "text": "通话语音、转写、网页搜索、图片和视频，无需粘贴任何密钥。"
+      "text": "{{list}}，不用粘贴任何密钥。",
+      "textNone": "不用粘贴任何密钥。"
+    },
+    "offers": {
+      "media": "图片和视频",
+      "calls": "通话语音",
+      "speech": "语音转写",
+      "voiceNotes": "WhatsApp 语音",
+      "search": "网页搜索",
+      "pages": "网页读取",
+      "places": "地图地点",
+      "reserve": "备用 AI",
+      "fixedIp": "巴西固定 IP"
     },
     "readOnly": "这里负责账单的人会添加积分。",
     "unavailable": "钱包现在没有响应。请稍后再试。",
@@ -26428,7 +26440,8 @@
     "brains": "智能体的大脑（Claude、ChatGPT、Gemini…）需另外连接。",
     "brainsLink": "AI 账户",
     "entry": {
-      "text": "支付语音、Jev、转写、搜索、图片，以及所有不属于智能体大脑的部分。",
+      "text": "支付智能体大脑以外的服务：{{list}}。",
+      "textNone": "支付智能体大脑以外的服务。",
       "open": "打开 Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} 积分",

@@ -40,3 +40,11 @@ describe("the Doug team away, on the phone's team pickers", () => {
       expect(read(`features/${f}`)).toMatch(/basic: (chosen\.basic|choices\.find)/);
   });
 });
+
+describe("what the phone says the wallet pays", () => {
+  test("the sentence is built from what the server serves, never a fixed list", () => {
+    const screen = read("features/wallet/WalletScreen.tsx");
+    expect(screen).toContain("walletEmptyText(t, view)");
+    expect(screen).not.toContain('"wallet.empty.text"');
+  });
+});

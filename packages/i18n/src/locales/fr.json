@@ -27707,7 +27707,19 @@
     },
     "empty": {
       "lead": "Ajoutez des crédits pour activer ce qui vient avec DougBot.",
-      "text": "La voix des appels, la transcription, la recherche web, les images et les vidéos, sans coller aucune clé."
+      "text": "{{list}}, sans coller aucune clé.",
+      "textNone": "Sans coller aucune clé."
+    },
+    "offers": {
+      "media": "images et vidéos",
+      "calls": "voix dans les appels",
+      "speech": "transcription audio",
+      "voiceNotes": "voix sur WhatsApp",
+      "search": "recherche web",
+      "pages": "lecture de pages",
+      "places": "lieux sur la carte",
+      "reserve": "IA de secours",
+      "fixedIp": "une IP fixe brésilienne"
     },
     "readOnly": "La personne qui gère la facturation ici ajoute les crédits.",
     "unavailable": "Le portefeuille n'a pas répondu pour l'instant. Réessayez dans un moment.",
@@ -27846,7 +27858,8 @@
     "brains": "Les cerveaux des agents (Claude, ChatGPT, Gemini…) se connectent à part.",
     "brainsLink": "Comptes d'IA",
     "entry": {
-      "text": "Paie la voix, Jev, la transcription, la recherche, les images et tout ce qui n'est pas le cerveau des agents.",
+      "text": "Paie ce qui n'est pas le cerveau des agents : {{list}}.",
+      "textNone": "Paie les services qui ne sont pas le cerveau des agents.",
       "open": "Ouvrir Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} crédits",

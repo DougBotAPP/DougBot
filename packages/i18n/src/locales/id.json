@@ -26220,7 +26220,19 @@
     },
     "empty": {
       "lead": "Tambahkan kredit untuk menyalakan apa yang ada di DougBot.",
-      "text": "Suara di panggilan, transkripsi, pencarian web, gambar, dan video, tanpa menempel kunci apa pun."
+      "text": "{{list}}, tanpa menempel kunci apa pun.",
+      "textNone": "Tanpa menempel kunci apa pun."
+    },
+    "offers": {
+      "media": "gambar dan video",
+      "calls": "suara dalam panggilan",
+      "speech": "transkripsi",
+      "voiceNotes": "suara di WhatsApp",
+      "search": "pencarian web",
+      "pages": "pembacaan halaman",
+      "places": "tempat di peta",
+      "reserve": "AI cadangan",
+      "fixedIp": "IP tetap Brasil"
     },
     "readOnly": "Yang mengurus tagihan di sini menambahkan kredit.",
     "unavailable": "Dompet tidak menjawab saat ini. Coba lagi sebentar lagi.",
@@ -26345,7 +26357,8 @@
     "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
     "brainsLink": "Akun AI",
     "entry": {
-      "text": "Membayar suara, Jev, transkripsi, pencarian, gambar, dan semua yang bukan otak agen.",
+      "text": "Membayar yang bukan otak agen: {{list}}.",
+      "textNone": "Membayar layanan yang bukan otak agen.",
       "open": "Buka Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredit",

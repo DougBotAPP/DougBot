@@ -9,6 +9,7 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
+import { walletEmptyText } from "@dougbot/client/lib/wallet-words";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -206,7 +207,7 @@ function BalanceCard({
             {t("wallet.empty.lead")}
           </Text>
           <Text variant="small" tone="muted">
-            {t("wallet.empty.text")}
+            {walletEmptyText(t, view)}
           </Text>
         </View>
       ) : state !== "empty" && sub ? (
