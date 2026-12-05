@@ -36,7 +36,6 @@ import {
   monthName,
   packOptions,
   serviceRowWords,
-  sinceDay,
   WALLET_MARK,
   walletFacts,
   walletShows,
@@ -239,15 +238,8 @@ function MonthSection({ view }: { view: WalletView }) {
   const pending = set.isPending && set.variables ? set.variables : undefined;
   return (
     <View>
-      <GroupedHeader
-        aside={
-          <Text variant="footnote" tone="faint">
-            {t("wallet.month.since", { date: sinceDay(lang, view.month.since) })}
-          </Text>
-        }
-      >
-        {t("wallet.month.title", { month: monthName(lang, view.month.since) })}
-      </GroupedHeader>
+      {/* The title names the month; the web's "desde 1 dez" beside it has no room on a phone's line. */}
+      <GroupedHeader>{t("wallet.month.title", { month: monthName(lang, view.month.since) })}</GroupedHeader>
       <GroupedList>
         <View key="bar" style={styles.bar}>
           {total > 0 ? (

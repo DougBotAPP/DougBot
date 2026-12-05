@@ -117,16 +117,6 @@ export function walletFacts(
 export const monthName = (lang: string, iso: string) =>
   new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" }).format(new Date(iso));
 
-/** "1 dez" of the month's first day, in UTC, without the language's dot or "de". */
-export function sinceDay(lang: string, iso: string) {
-  return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" })
-    .formatToParts(new Date(iso))
-    .map((p) =>
-      p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
-    )
-    .join("");
-}
-
 /** A service's price in words, or null where it has none the apps can say. */
 export function priceWords(t: TFunction, price: WalletServiceView["price"], lang: string): string | null {
   return sayablePrice(price) ? t(`wallet.price.${price.unit}`, { credits: price.credits.toLocaleString(lang) }) : null;

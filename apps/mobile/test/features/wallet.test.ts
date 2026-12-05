@@ -10,7 +10,6 @@ import {
   historyLines,
   packOptions,
   serviceRowWords,
-  sinceDay,
   voiceWallet,
   WALLET_HREF,
   walletFacts,
@@ -111,11 +110,6 @@ describe("Doug Wallet's screen on the phone: its states", () => {
     );
     expect(topped.map((f) => f.label)).toEqual(["Este mês", "Última recarga", "Preço"]);
     expect(topped[1]?.value).toContain("R$");
-  });
-
-  test("the month's first day in UTC, in plain words", () => {
-    expect(sinceDay("pt-BR", "2026-12-01T00:00:00.000Z")).toBe("1 dez");
-    expect(sinceDay("en", "2026-12-01T00:00:00.000Z")).toBe("Dec 1");
   });
 });
 
