@@ -287,7 +287,7 @@ export function TemplateGrid({
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const shown = all ? choices : choices.slice(0, away ? FIRST_TEAMS - 1 : FIRST_TEAMS);
+  const shown = all ? choices : choices.slice(0, FIRST_TEAMS);
   return (
     <>
       <div className="frun__grid">

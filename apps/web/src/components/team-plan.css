@@ -316,3 +316,22 @@ html:not([data-pointer]) .tp-gallery__item:focus-visible {
 .doug-away > .ac-btn {
   margin-top: auto;
 }
+/* On the first run it leads the teams on a row of its own, never one column squeezed between cards to tap: face, words,
+   button from 641, one under the other on a phone. */
+.frun__grid > .doug-away {
+  grid-column: 1 / -1;
+}
+@media (min-width: 641px) {
+  .frun__grid > .doug-away {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .frun__grid > .doug-away > .doug-away__text {
+    flex: 1;
+    min-width: 0;
+  }
+  .frun__grid > .doug-away > .ac-btn {
+    margin-top: 0;
+  }
+}
