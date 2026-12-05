@@ -37,6 +37,7 @@ const LEFT_OUT = [
 const FIRST = [
   /^Your (own )?instructions/i,
   /^The house's material$/i,
+  /^The house's material is unavailable/i,
   /^Your memory \(essential\)/i,
   /^Conduct$/i,
   /^Follow through$/i,

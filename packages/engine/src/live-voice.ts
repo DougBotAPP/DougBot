@@ -28,7 +28,7 @@ import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannel
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { teamMemoryForPrompt } from "./context/tools";
 import { openSecret, sealSecret } from "./crypto";
-import { agentInstructions } from "./doug-team/protected";
+import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
@@ -985,11 +985,16 @@ async function createAtOpenAI(
   return { sessionId: body.session.id, sdp: body.transport.sdp, voice, maxSeconds };
 }
 
+/** Whether an agent is made from a house template whose instructions this server doesn't have now. */
+const houseTextAway = (template: string | null) => Boolean(template) && !houseInstructions(template);
+
 const voiceAgent = (a: Agent): VoiceAgent => ({
   id: a.id,
   name: a.name,
   role: a.role,
-  instructions: agentInstructions(a),
+  instructions: [agentInstructions(a), houseAwayText({ instructions: houseTextAway(a.houseTemplate), skills: [] })]
+    .filter(Boolean)
+    .join("\n\n"),
   house: Boolean(a.houseTemplate),
 });
 
