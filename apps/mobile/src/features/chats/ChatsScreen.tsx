@@ -21,6 +21,7 @@ import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
+import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, SwipeRow, Text, useTheme } from "@/ui";
@@ -69,7 +70,7 @@ import {
 } from "./logic";
 import { usePins } from "./pins";
 import { TodayStrip } from "./TodayStrip";
-import { UpdateHero } from "./UpdateHero";
+import { UpdateHero, UpdateHeroChangelog } from "./UpdateHero";
 import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
 import { useAgentRowStates } from "./useHomeNow";
 import { useHidesQuietGeneral, useLabSource } from "./useLabSource";
@@ -368,6 +369,7 @@ function Home() {
   const me = useMe();
   const serverUpdate = useServerUpdate();
   const [, setHeroRev] = useState(0);
+  const [notesOpen, setNotesOpen] = useState(false);
   const heroModel = resolveUpdateHero({
     notice: me.data?.updateAvailable ?? null,
     serverUpdate: serverUpdate.data ?? null,
@@ -375,7 +377,26 @@ function Home() {
   });
   const showHero = Boolean(heroModel && !query.trim() && !org?.deletion && !failed && !list.loading);
 
-  return (
+  useEffect(() => {
+    if (!showHero) setNotesOpen(false);
+  }, [showHero]);
+
+  const dismissHero = useCallback(() => {
+    if (!heroModel) return;
+    setNotesOpen(false);
+    dismissUpdateHero(heroModel.key);
+    setHeroRev((n) => n + 1);
+  }, [heroModel]);
+
+  const todayStripNode = labReady ? (
+    <SectionErrorBoundary component="TodayStrip" screen="/">
+      <View style={styles.widgets}>
+        <TodayStrip />
+      </View>
+    </SectionErrorBoundary>
+  ) : undefined;
+
+  const tabScreen = (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
       bare
@@ -393,29 +414,22 @@ function Home() {
       large={lab}
       // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
       noSearch={lab && searchTabShown(liquidHere, places.length)}
-      {...(labReady
-        ? {
-            above: (
-              <SectionErrorBoundary component="TodayStrip" screen="/">
-                <View style={styles.widgets}>
-                  <TodayStrip />
-                </View>
-              </SectionErrorBoundary>
-            ),
-          }
-        : {})}
+      {...(todayStripNode && !showHero ? { above: todayStripNode } : {})}
       below={query.trim() ? undefined : labChips}
       aboveWithScroll={
         showHero && heroModel
           ? (scrollY) => (
-              <UpdateHero
-                model={heroModel}
-                scrollY={scrollY}
-                onDismiss={() => {
-                  dismissUpdateHero(heroModel.key);
-                  setHeroRev((n) => n + 1);
-                }}
-              />
+              <>
+                <UpdateHero
+                  model={heroModel}
+                  scrollY={scrollY}
+                  notesOpen={notesOpen}
+                  paused={notesOpen}
+                  onToggleNotes={() => setNotesOpen((prev) => !prev)}
+                  onDismiss={dismissHero}
+                />
+                {todayStripNode}
+              </>
             )
           : undefined
       }
@@ -545,9 +559,26 @@ function Home() {
       )}
     </TabScreen>
   );
+
+  return (
+    <View style={styles.root}>
+      {tabScreen}
+      {showHero && heroModel && notesOpen ? (
+        <LivePause paused={!focused}>
+          <UpdateHeroChangelog
+            model={heroModel}
+            paused={!focused}
+            onClose={() => setNotesOpen(false)}
+            onDismiss={dismissHero}
+          />
+        </LivePause>
+      ) : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
   // The chips sit 4 under the title's row and 8 over the first conversation.
   chips: { paddingTop: 0, paddingBottom: 6 },
