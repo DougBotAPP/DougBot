@@ -21,6 +21,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
+import { HouseAwayAlert, useHouseAwayHere } from "@/components/HouseTexts";
 import { MarketplaceOriginChip } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useMarketplaceWords } from "@/components/marketplace/words";
@@ -91,6 +92,7 @@ export function LabProfile({
   const marketplace = useMarketplaceWords();
   const [picking, setPicking] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const houseAway = useHouseAwayHere(agent.houseInstructions);
   const canPublish =
     !isRightHand(agent) && !agent.houseInstructions && seesDetails(agent) && !org.hiddenTools?.includes("marketplace");
   const exact = exactAi(agent, { t, models, ...(status ? { status } : {}), effort: brain?.effort ?? null });
@@ -124,6 +126,7 @@ export function LabProfile({
         </div>
       </header>
 
+      <HouseAwayAlert house={agent.houseInstructions} />
       <AgentSetupCard agent={agent} place="profile" />
 
       <Group title={t("lab.agent.brain")}>
@@ -139,10 +142,12 @@ export function LabProfile({
           icon="document"
           label={t("lab.agent.instructions")}
           value={
-            agent.instructions
-              ? excerpt(agent.instructions, 60)
-              : // A Doug team agent's own instructions are protected, never none (doug-0063).
-                t(agent.houseInstructions ? "skills.source.house" : "lab.agent.none")
+            houseAway
+              ? t("dougTeam.away.row")
+              : agent.instructions
+                ? excerpt(agent.instructions, 60)
+                : // A Doug team agent's own instructions are protected, never none (doug-0063).
+                  t(agent.houseInstructions ? "skills.source.house" : "lab.agent.none")
           }
           onClick={() => onOpen("instructions")}
         />

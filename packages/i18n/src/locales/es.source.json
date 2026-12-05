@@ -59350,6 +59350,30 @@
       "other": "Add {{count}} files"
     }
   },
+  "dougTeam.away.title": {
+    "value": "Doug Team without the house material"
+  },
+  "dougTeam.away.row": {
+    "value": "From the Doug Team, unavailable right now"
+  },
+  "dougTeam.away.opening": {
+    "value": "The Doug Team is without the house instructions and skills while this server opens the team."
+  },
+  "dougTeam.away.relayUnreachable": {
+    "value": "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying."
+  },
+  "dougTeam.away.relayRefused": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.away.relayRefusedRetrying": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.away.relayOff": {
+    "value": "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server."
+  },
+  "dougTeam.away.unreadable": {
+    "value": "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log."
+  },
   "dougTeam.unavailable.title": {
     "value": "The Doug team is unavailable right now"
   },

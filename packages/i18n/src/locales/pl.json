@@ -25865,6 +25865,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Zespół Douga bez materiałów domu",
+      "row": "Od Zespołu Douga, teraz niedostępne",
+      "opening": "Zespół Douga działa bez instrukcji i umiejętności domu, dopóki ten serwer otwiera zespół.",
+      "relayUnreachable": "Zespół Douga działa bez instrukcji i umiejętności domu, bo ten serwer nie może połączyć się z dougbot.app. Próbuje dalej.",
+      "relayRefused": "Zespół Douga działa bez instrukcji i umiejętności domu, bo dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",
+      "relayRefusedRetrying": "Zespół Douga działa bez instrukcji i umiejętności domu, bo dougbot.app nie udostępnił zespołu temu serwerowi. Serwer próbuje dalej.",
+      "relayOff": "Zespół Douga działa bez instrukcji i umiejętności domu, bo połączenie z dougbot.app jest na tym serwerze wyłączone.",
+      "unreadable": "Zespół Douga działa bez instrukcji i umiejętności domu, bo ten serwer nie mógł odczytać tekstów zespołu. Powód jest w dzienniku serwera."
+    },
     "unavailable": {
       "title": "Zespół Doug jest teraz niedostępny",
       "opening": "Ten serwer jeszcze otwiera zespół. Spróbuj ponownie za chwilę.",

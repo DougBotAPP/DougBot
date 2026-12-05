@@ -11,6 +11,7 @@ import { Icon, useTheme } from "@/ui";
 import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { HouseTextsNotice, useHouseNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { dismissedOutages, noticeText } from "../outages/logic";
 import { OutageNotices } from "../outages/OutageNotice";
@@ -31,6 +32,7 @@ export function useStoppedParts() {
   const orgId = useOrgId();
   const ai = useAiLimits(orgId).data?.alerts;
   const { outages } = useMachineOutages();
+  const house = useHouseNotice();
   const [, seen] = useState(0);
   const closedAi = dismissedOutages(readValueSync(STORED.aiLimitsDismissed));
   const closedOutages = dismissedOutages(readValueSync(STORED.outagesDismissed));
@@ -46,6 +48,7 @@ export function useStoppedParts() {
       }),
     ),
     ...outages.filter((o) => !closedOutages.includes(outageKey(o))).map((o) => noticeText(t, o).title),
+    ...(house ? [t("dougTeam.away.title")] : []),
   ].map((p) => p.replace(END, ""));
   return { parts, again: () => seen((n) => n + 1) };
 }
@@ -88,6 +91,7 @@ function StoppedSheet() {
     <View style={styles.sheet}>
       <AiLimitNotices flush />
       <OutageNotices flush />
+      <HouseTextsNotice flush />
     </View>
   );
 }

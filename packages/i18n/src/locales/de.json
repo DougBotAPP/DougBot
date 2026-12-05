@@ -24455,6 +24455,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug-Team ohne das Material des Hauses",
+      "row": "Vom Doug-Team, gerade nicht verfügbar",
+      "opening": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, während dieser Server das Team öffnet.",
+      "relayUnreachable": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dieser Server dougbot.app nicht erreicht. Er versucht es weiter.",
+      "relayRefused": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dougbot.app das Team für diesen Server nicht freigegeben hat. Der Grund steht im Protokoll des Servers.",
+      "relayRefusedRetrying": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dougbot.app das Team für diesen Server nicht freigegeben hat. Er versucht es weiter.",
+      "relayOff": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil die Verbindung zu dougbot.app auf diesem Server ausgeschaltet ist.",
+      "unreadable": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dieser Server die Texte des Teams nicht lesen konnte. Der Grund steht im Protokoll des Servers."
+    },
     "unavailable": {
       "title": "Das Doug-Team ist gerade nicht verfügbar",
       "opening": "Dieser Server öffnet das Team noch. Versuche es gleich noch einmal.",

@@ -24639,6 +24639,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug-team zonder het materiaal van het huis",
+      "row": "Van het Doug-team, nu niet beschikbaar",
+      "opening": "Het Doug-team mist de instructies en vaardigheden van het huis terwijl deze server het team opent.",
+      "relayUnreachable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server dougbot.app niet bereikt. Hij blijft proberen.",
+      "relayRefused": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. De reden staat in het logboek van de server.",
+      "relayRefusedRetrying": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. Hij blijft proberen.",
+      "relayOff": "Het Doug-team mist de instructies en vaardigheden van het huis omdat de verbinding met dougbot.app op deze server uit staat.",
+      "unreadable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server de teksten van het team niet kon lezen. De reden staat in het logboek van de server."
+    },
     "unavailable": {
       "title": "Het Doug-team is nu niet beschikbaar",
       "opening": "Deze server is het team nog aan het openen. Probeer het zo opnieuw.",

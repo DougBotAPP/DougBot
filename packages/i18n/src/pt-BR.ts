@@ -25139,6 +25139,17 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Time Doug sem o material da casa",
+      row: "Do Time Doug, indisponível agora",
+      opening: "O Time Doug está sem as instruções e habilidades da casa enquanto este servidor abre o time.",
+      relayUnreachable: "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",
+      relayRefused: "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayRefusedRetrying: "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      relayOff: "O Time Doug está sem as instruções e habilidades da casa porque a conexão com o dougbot.app está desligada neste servidor.",
+      unreadable: "O Time Doug está sem as instruções e habilidades da casa porque este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "O Time Doug está indisponível agora",

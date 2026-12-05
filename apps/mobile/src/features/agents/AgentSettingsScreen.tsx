@@ -85,6 +85,7 @@ import { PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
 import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
 import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
+import { useHouseLine } from "./HouseTexts";
 import { openAgentInstructions } from "./InstructionsScreen";
 import { keyModelWords } from "./lite";
 import { byPlaybook, canEditMemories, knownAboutMe } from "./logic";
@@ -118,6 +119,7 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const id = agent.id;
+  const houseLine = useHouseLine(agent.houseInstructions);
   const orgId = useOrgId();
   const meId = useMeId();
   const org = useOrg().org;
@@ -272,10 +274,7 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
                 <GroupedRow
                   icon="pen"
                   label={t("simpleMode.agent.does")}
-                  sub={
-                    instructionsPreview ||
-                    t(agent.houseInstructions ? "agent.houseInstructions" : "mobile.agentInfo.doesEmpty")
-                  }
+                  sub={instructionsPreview || (agent.houseInstructions ? houseLine : t("mobile.agentInfo.doesEmpty"))}
                   subLines={2}
                   chevron
                   onPress={() => openAgentInstructions(agent.id)}

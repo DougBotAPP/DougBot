@@ -23942,6 +23942,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug 团队缺少内置资料",
+      "row": "来自 Doug 团队，暂时不可用",
+      "opening": "这台服务器正在打开团队，Doug 团队暂时没有内置指令和技能。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayOff": "这台服务器关闭了与 dougbot.app 的连接，所以 Doug 团队没有内置指令和技能。",
+      "unreadable": "这台服务器读不出团队的文本，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。"
+    },
     "unavailable": {
       "title": "Doug 团队暂时无法使用",
       "opening": "这台服务器还在打开团队。请稍后再试。",

@@ -92,6 +92,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { HouseLine } from "@/components/HouseTexts";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
 import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
@@ -1617,7 +1618,7 @@ export function SkillSheet({
               )}
               {manages && <SourceUpdate skill={s} />}
               {manages && <AgentImprove skill={s} />}
-              {s.house && <p className="muted">{t("skills.house")}</p>}
+              <HouseLine house={s.house} here={t("skills.house")} />
               {editing ? <EditSkill skill={s} onDone={() => setEditing(false)} /> : <Markdown source={s.body} />}
             </div>
             <nav className="skill-sheet__files" aria-label={t("skills.files")}>

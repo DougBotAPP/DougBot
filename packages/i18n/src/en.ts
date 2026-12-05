@@ -25322,6 +25322,17 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Doug Team without the house material",
+      row: "From the Doug Team, unavailable right now",
+      opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
+      relayUnreachable: "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
+      relayRefused: "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayRefusedRetrying: "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying.",
+      relayOff: "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server.",
+      unreadable: "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log.",
+    },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "The Doug team is unavailable right now",

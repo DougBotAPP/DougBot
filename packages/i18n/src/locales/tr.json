@@ -24384,6 +24384,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug Ekibi kurum malzemesi olmadan",
+      "row": "Doug Ekibi'nden, şu an kullanılamıyor",
+      "opening": "Bu sunucu ekibi açarken Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayRefused": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde.",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayOff": "Bu sunucuda dougbot.app bağlantısı kapalı olduğu için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "unreadable": "Bu sunucu ekibin metinlerini okuyamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde."
+    },
     "unavailable": {
       "title": "Doug ekibi şu anda kullanılamıyor",
       "opening": "Bu sunucu ekibi hâlâ açıyor. Birazdan yeniden deneyin.",

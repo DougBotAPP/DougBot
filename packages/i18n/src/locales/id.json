@@ -23859,6 +23859,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Tim Doug tanpa materi bawaan",
+      "row": "Dari Tim Doug, sedang tidak tersedia",
+      "opening": "Tim Doug belum memiliki instruksi dan keahlian bawaan selagi server ini membuka tim.",
+      "relayUnreachable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
+      "relayRefused": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayRefusedRetrying": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "relayOff": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena koneksi ke dougbot.app dimatikan di server ini.",
+      "unreadable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
     "unavailable": {
       "title": "Tim Doug sedang tidak tersedia",
       "opening": "Server ini masih membuka tim. Coba lagi sebentar lagi.",

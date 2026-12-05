@@ -27,6 +27,7 @@ import { Filters, GroupedRow, PULL_TINT, PullOrbit, SCREEN_X, SkeletonList, Swip
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { HouseTextsNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
@@ -430,6 +431,7 @@ function Home() {
           ) : (
             <>
               <SetupNotice />
+              {lab ? null : <HouseTextsNotice />}
               {/* In the lab's list what stopped work is a row inside "Hoje" (`TodayStrip`), its notices whole in a
                   sheet: nothing pushes the conversations down. */}
               {lab ? null : <OutageNotices />}

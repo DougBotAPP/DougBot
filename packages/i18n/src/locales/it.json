@@ -25238,6 +25238,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Squadra Doug senza il materiale della casa",
+      "row": "Della Squadra Doug, non disponibile ora",
+      "opening": "La Squadra Doug è senza le istruzioni e le abilità della casa mentre questo server apre la squadra.",
+      "relayUnreachable": "La Squadra Doug è senza le istruzioni e le abilità della casa perché questo server non raggiunge dougbot.app. Continua a provare.",
+      "relayRefused": "La Squadra Doug è senza le istruzioni e le abilità della casa perché dougbot.app non ha rilasciato la squadra a questo server. Il motivo è nel registro del server.",
+      "relayRefusedRetrying": "La Squadra Doug è senza le istruzioni e le abilità della casa perché dougbot.app non ha rilasciato la squadra a questo server. Continua a provare.",
+      "relayOff": "La Squadra Doug è senza le istruzioni e le abilità della casa perché la connessione a dougbot.app è spenta su questo server.",
+      "unreadable": "La Squadra Doug è senza le istruzioni e le abilità della casa perché questo server non è riuscito a leggere i testi della squadra. Il motivo è nel registro del server."
+    },
     "unavailable": {
       "title": "Il team Doug non è disponibile in questo momento",
       "opening": "Questo server sta ancora aprendo il team. Riprova tra un momento.",

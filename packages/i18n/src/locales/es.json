@@ -25081,6 +25081,16 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Equipo Doug sin el material de la casa",
+      "row": "Del Equipo Doug, no disponible ahora",
+      "opening": "El Equipo Doug está sin las instrucciones y habilidades de la casa mientras este servidor abre el equipo.",
+      "relayUnreachable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no llega a dougbot.app. Sigue intentándolo.",
+      "relayRefused": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
+      "relayRefusedRetrying": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. Sigue intentándolo.",
+      "relayOff": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque la conexión con dougbot.app está apagada en este servidor.",
+      "unreadable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no pudo leer los textos del equipo. El motivo está en el registro del servidor."
+    },
     "unavailable": {
       "title": "El equipo Doug no está disponible ahora",
       "opening": "Este servidor todavía está abriendo el equipo. Vuelve a intentarlo en un momento.",
