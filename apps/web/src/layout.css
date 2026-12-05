@@ -456,15 +456,8 @@ p {
   }
 }
 @media (max-width: 480px) {
-  .consult-pair {
-    grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(8px, 1fr);
-    padding-inline: 8px;
-  }
-  .consult-pair__row {
-    padding-inline: 10px;
-  }
   .consult-pair__row > .consult-pair__lead {
-    flex-shrink: 8;
+    flex-shrink: 1000;
     min-width: 56px;
   }
 }
