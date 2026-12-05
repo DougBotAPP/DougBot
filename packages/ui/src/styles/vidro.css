@@ -2376,8 +2376,11 @@ html[data-theme] .ac-composer .ac-btn {
     margin: 0;
   }
   /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
-     page. */
-  [data-theme] .channel__header:not(.mh):not(.thread-head) .channel__acts > :not(.vd-convpill, .vd-pop-anchor) {
+     page; `.search-sheet` renders inside `.channel__acts` as a modal overlay so it stays visible when opened. */
+  [data-theme]
+    .channel__header:not(.mh):not(.thread-head)
+    .channel__acts
+    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet) {
     display: none;
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
@@ -5044,10 +5047,8 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 
 /* Inside a glass panel the app's own fills turn see-through, so the page and its cards show the frosted ground
-   instead of the old opaque grays. Scoped to the panels: dialogs and menus drawn outside them stay solid, and so does
-   a DM's side once it floats over the conversation (`.dm-side--float`, in <body>): see-through there, its words and
-   the conversation's read as one. */
-[data-theme="dark"] :is(.sidebar, .shell__pages, .dm-side:where(:not(.dm-side--float))) {
+   instead of the old opaque grays. Scoped to the panels: dialogs and menus drawn outside them stay solid. */
+[data-theme="dark"] :is(.sidebar, .shell__pages, .dm-side) {
   /* Fields are glass too: their fill was resolved once at the root from the opaque grays and inherited as a black
      block into every panel (search boxes, selects, filter toggles). */
   --field-bg: rgba(255, 255, 255, 0.04);
@@ -5065,7 +5066,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --skeleton: rgba(255, 255, 255, 0.09);
   --skeleton-shine: rgba(255, 255, 255, 0.16);
 }
-[data-theme="light"] :is(.sidebar, .shell__pages, .dm-side:where(:not(.dm-side--float))) {
+[data-theme="light"] :is(.sidebar, .shell__pages, .dm-side) {
   --field-bg: rgba(255, 255, 255, 0.6);
   --field-line: rgba(13, 14, 12, 0.12);
   --pane: transparent;
@@ -5075,28 +5076,6 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --surface-raised: rgba(255, 255, 255, 0.55);
   --raised-2: rgba(255, 255, 255, 0.7);
 }
-/* What floats over a panel's words from inside that panel brings the opaque ground back: the Wiki's pages as a drawer,
-   a live file's versions over the file, the band that holds a wide pane's × over its scrolled page, the Wiki page's
-   own head over its scrolled text. */
-@media (max-width: 900px) {
-  [data-theme] .wiki-nav {
-    --pane: var(--vd-base);
-    --bg: var(--vd-base);
-    --surface: var(--vd-base);
-  }
-}
-@media (max-width: 980px) {
-  [data-theme] .lf-versions {
-    --pane: var(--vd-base);
-    --bg: var(--vd-base);
-    --surface: var(--vd-base);
-  }
-}
-[data-theme] .thread-panel--wide[data-scrolled]::before,
-[data-theme] .wiki-top::before {
-  --pane: var(--vd-base);
-  --bg: var(--vd-base);
-}
 /* Below the dock threshold, a docked SidePanel floats over the conversation instead of sharing its glass sheet, so it restores the opaque ground. */
 @media (max-width: 1279px) {
   [data-theme] .thread-panel.thread-panel--docked {
@@ -5105,6 +5084,67 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     --surface: var(--vd-base);
     background: var(--vd-base);
   }
+}
+/* A DM's side floating over the conversation (`.dm-side--float`, in <body>) is a `.dm-side` too, so its fills turned
+   see-through and its words and the conversation's read as one. */
+[data-theme] .thread-panel.dm-side--float {
+  --pane: var(--vd-base);
+  --bg: var(--vd-base);
+  --surface: var(--vd-base);
+  background: var(--vd-base);
+}
+/* A live file's versions lie over the file on a narrow window. */
+@media (max-width: 980px) {
+  [data-theme] .lf-versions {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+/* The bands that hold a wide pane's × over its scrolled page, and the Wiki page's own head over its scrolled words. */
+[data-theme] .thread-panel--wide[data-scrolled]::before,
+[data-theme] .wiki-top::before {
+  --pane: var(--vd-base);
+  --bg: var(--vd-base);
+}
+/* Overlay sheets and drawers inside .shell__pages float over page content at narrow widths, so they restore the opaque ground. */
+@media (max-width: 1120px) {
+  [data-theme] .wa-dossier {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+@media (max-width: 900px) {
+  [data-theme] .wiki-nav {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+@media (max-width: 760px) {
+  [data-theme] .search-sheet {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+[data-theme] .dr-loading {
+  --pane: var(--vd-base);
+  --bg: var(--vd-base);
+  --surface: var(--vd-base);
+  background: var(--vd-base);
+}
+/* Drag-and-drop veils inside .shell__pages mix against --vd-base because --bg/--surface are transparent there. */
+[data-theme] .wa-conv__drop {
+  background: color-mix(in srgb, var(--vd-base) 88%, transparent);
+}
+[data-theme] :is(.drive-dropzone, .wiki-dropzone) {
+  background: color-mix(in srgb, var(--vd-base) 55%, transparent);
 }
 /* Switch thumb stays solid opaque inside glass panels too (never reads the translucent --surface-raised above). */
 [data-theme="dark"] .ac-switch__thumb {

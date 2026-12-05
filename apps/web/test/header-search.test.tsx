@@ -534,9 +534,6 @@ describe("the header search (Discord's)", () => {
       await settle(2);
       const sheet = screen().getByRole("dialog", { name: "Buscar" });
       expect(sheet.getAttribute("aria-modal")).toBe("true");
-      // In <body>: inside the header it was hidden with the row the phone's glass puts away, an unseen sheet that left
-      // everything behind it inert.
-      expect(sheet.parentElement).toBe(document.body);
       const field = within(sheet).getByRole("combobox", { name: "Buscar" });
       expect(document.activeElement === field).toBe(true);
       await act(async () => fireEvent.change(field, { target: { value: "zebra" } }));

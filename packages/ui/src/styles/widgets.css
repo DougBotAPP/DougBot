@@ -752,6 +752,9 @@ html:not([data-pointer]) :is(.wg__size, .wg__grip):focus-visible {
 /* A board's fixed tile (Home's "Waiting on you", "Working now"): rows from edge to edge, and its title on the rows'
    16px inset, over their faces and its empty line. */
 .wg--fixed .wg__head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
   padding-left: var(--space-4);
 }
 .wg--fixed .wg__body {
@@ -761,6 +764,10 @@ html:not([data-pointer]) :is(.wg__size, .wg__grip):focus-visible {
   display: flex;
   align-items: baseline;
   gap: 6px;
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
 }
 .wg__empty {
   margin: 0;

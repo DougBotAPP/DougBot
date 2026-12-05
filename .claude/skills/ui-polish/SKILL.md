@@ -111,9 +111,9 @@ Empty places
 
 What floats (a self-hosted test of 5 December 2026)
 58. A box floating over words (a side panel, a drawer, a sheet, a column over the page, a band that holds a ×) stands on
-    an opaque or frosted ground, at every width it floats. Inside a glass panel `--pane`, `--bg` and `--surface` are
-    see-through: what floats from there restores `--vd-base` (vidro.css) or is drawn in `<body>`, outside the panel.
-    Geometry rule `seethrough`, `apps/web/test/vidro-rules.test.ts` and `apps/web/test/header-search.test.tsx` hold it.
+    an opaque or frosted ground, at every width it floats. Inside a glass panel (and on a `.dm-side` anywhere) `--pane`,
+    `--bg` and `--surface` are see-through: what floats restores them to `--vd-base` (vidro.css). Geometry rule
+    `seethrough` and `apps/web/test/vidro-rules.test.ts` hold it.
 59. Every screen of the phone app is declared in its stack (`apps/mobile/app/(app)/_layout.tsx`) with the system's bar
     and back (`pushed`), a sheet or a modal. The stack's default shows no bar: one left out opens with its title under
     the clock and no way back. A screen that draws its own bar is named with its way back in

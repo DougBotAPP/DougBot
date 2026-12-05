@@ -91,19 +91,54 @@ describe("the glass's rules in every stylesheet", () => {
     );
   });
 
-  test("what floats over a panel's words never keeps its see-through fills: the two texts read as one", () => {
+  test("floating overlay panels and dropzones inside glass panels restore --vd-base", () => {
     const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
-    const rules = rulesOf(vidro);
-    const seeThrough = rules.filter(({ body }) => /--pane:\s*transparent/.test(body));
-    expect(seeThrough.length).toBeGreaterThan(0);
-    // A DM's side floating over the conversation is outside the glass.
-    for (const { selector } of seeThrough)
-      expect(selector).not.toMatch(/\.dm-side(?!:where\(:not\(\.dm-side--float\)\)|[\w-])/);
-    // Floating from inside a panel, these bring the opaque ground back.
-    for (const name of [".wiki-nav", ".lf-versions", ".wiki-top::before", ".thread-panel--wide[data-scrolled]::before"])
+    const vidroRules = rulesOf(vidro);
+    for (const panel of [
+      ".thread-panel.thread-panel--docked",
+      ".wa-dossier",
+      ".wiki-nav",
+      ".search-sheet",
+      ".dr-loading",
+      ".thread-panel.dm-side--float",
+      ".lf-versions",
+    ]) {
+      const matching = vidroRules.filter(
+        ({ selector, body }) => selector.includes(panel) && /(^|[;\s])background\s*:/.test(body),
+      );
+      expect(matching.length).toBeGreaterThan(0);
+      for (const { body } of matching) expect(body).toContain("var(--vd-base)");
+    }
+    for (const dropzone of [".wa-conv__drop", "drive-dropzone", "wiki-dropzone"]) {
+      const matching = vidroRules.filter(
+        ({ selector, body }) => selector.includes(dropzone) && /(^|[;\s])background\s*:/.test(body),
+      );
+      expect(matching.length).toBeGreaterThan(0);
+      for (const { body } of matching) expect(body).toContain("var(--vd-base)");
+    }
+    // The bands over a scrolled page paint from the tokens their own sheet reads.
+    for (const band of [".wiki-top::before", ".thread-panel--wide[data-scrolled]::before"])
       expect(
-        rules.some(({ selector, body }) => selector.includes(name) && /--(pane|bg):\s*var\(--vd-base\)/.test(body)),
+        vidroRules.some(
+          ({ selector, body }) => selector.includes(band) && /--(pane|bg):\s*var\(--vd-base\)/.test(body),
+        ),
       ).toBe(true);
+    expect(vidro).toMatch(/\.channel__acts\s*>\s*:not\([^)]*\.search-sheet/);
+  });
+
+  test("narrow-phone auth header collapses the logo wordmark and fixed widget headers wrap without clipping", () => {
+    const authCss = sheets.find((s) => s.path.endsWith("components/auth.css"))?.css ?? "";
+    expect(authCss).toMatch(
+      /@media\s*\(max-width:\s*384px\)[\s\S]*\.auth__logo\s+\.ac-logo\s*>\s*:not\(\.ac-logo__mark\)\s*\{[^}]*display:\s*none/,
+    );
+
+    const widgetsCss = sheets.find((s) => s.path.endsWith("packages/ui/src/styles/widgets.css"))?.css ?? "";
+    const widgetRules = rulesOf(widgetsCss);
+    const fixedHead = widgetRules.find(({ selector }) => selector.trim() === ".wg--fixed .wg__head");
+    expect(fixedHead?.body).toMatch(/flex-wrap:\s*wrap/);
+    const fixedTitle = widgetRules.find(({ selector }) => selector.trim() === ".wg--fixed .wg__title");
+    expect(fixedTitle?.body).toMatch(/overflow:\s*visible/);
+    expect(fixedTitle?.body).toMatch(/white-space:\s*normal/);
   });
 
   test("a bubble whose name is left to screen readers keeps no empty line over its words", () => {
