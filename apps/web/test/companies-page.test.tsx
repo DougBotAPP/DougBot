@@ -107,7 +107,7 @@ describe("the landing and its waiting list", () => {
       const own = document.querySelector("#instalar") as HTMLElement;
       expect(own.querySelector("pre")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
       expect([...own.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
-        "https://github.com/DougBotAPP/dougbot",
+        "https://github.com/DougBotAPP/DougBot",
         "/docs",
         "/docs/install-on-a-server",
         "mailto:dev@dougbot.app",
@@ -120,7 +120,7 @@ describe("the landing and its waiting list", () => {
           .getAttribute("href"),
       ).toBe("#instalar");
       for (const link of screen().getAllByRole("link", { name: "DougBot no GitHub (abre em outra aba)" })) {
-        expect(link.getAttribute("href")).toBe("https://github.com/DougBotAPP/dougbot");
+        expect(link.getAttribute("href")).toBe("https://github.com/DougBotAPP/DougBot");
         expect(link.getAttribute("target")).toBe("_blank");
       }
       await typeEmail("ana@aurora.com");
