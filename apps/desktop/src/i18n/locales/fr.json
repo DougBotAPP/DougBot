@@ -133,6 +133,12 @@
     "pauseHint": "Ce qui tourne déjà se termine normalement.",
     "pauseHintServer": "Ce qui tourne déjà se termine normalement. Le serveur reste en ligne.",
     "resume": "Relancer les agents",
+    "apps": {
+      "title": "{{agent}} utilise {{app}}",
+      "detail": "Votre souris et votre clavier restent à vous",
+      "stop": "Arrêter",
+      "stopped": "{{agent}} n'utilise plus vos apps"
+    },
     "open": "Ouvrir DougBot",
     "prefs": "Préférences…",
     "quit": "Quitter DougBot",
@@ -184,13 +190,7 @@
     "quitTitle": "Quitter DougBot ?",
     "quitBody": "Les agents ne peuvent pas utiliser ce {{device}} quand l'app est fermée. Ce qui tourne déjà se termine et envoie le résultat quand vous la rouvrez.",
     "quitHereBody": "DougBot s'arrête sur ce {{device}} : personne ne peut l'utiliser, ici, sur votre téléphone ou celui de vos collègues, tant que vous ne rouvrez pas l'app.",
-    "quitConfirm": "Quitter",
-    "apps": {
-      "title": "{{agent}} utilise {{app}}",
-      "detail": "Votre souris et votre clavier restent à vous",
-      "stop": "Arrêter",
-      "stopped": "{{agent}} n'utilise plus vos apps"
-    }
+    "quitConfirm": "Quitter"
   },
   "first": {
     "addTitle": "Ajouter un espace de travail",
@@ -493,6 +493,13 @@
     "keepOn": "Fait",
     "keepOff": "Pas encore"
   },
+  "moveToApps": {
+    "title": "Déplacer DougBot dans Applications ?",
+    "body": "Hors d’Applications, macOS empêche DougBot de se mettre à jour. Déplacez-le et il se rouvrira tout seul.",
+    "allow": "Déplacer dans Applications",
+    "notNow": "Pas maintenant",
+    "failed": "Impossible de le déplacer. Dans le Finder, glissez DougBot dans Applications et ouvrez-le de là."
+  },
   "pair": {
     "title": "Laisser les agents de {{org}} travailler sur ce {{device}} ?",
     "body": "{{host}} a demandé. Les agents auront commandes, navigateur et outils de code. Les dossiers ensuite, en Préférences.",
@@ -530,6 +537,11 @@
     "disk": "Accès complet au disque",
     "diskDesc": "Permet aux agents d'ouvrir vos fichiers sans que macOS demande pour chaque dossier.",
     "diskHow": "Dans les Réglages, activez DougBot dans la liste, ou ajoutez-le avec +.",
+    "accessibility": "Accessibilité",
+    "accessibilityDesc": "Permet aux agents de voir les fenêtres et de contrôler la souris et le clavier après votre accord.",
+    "automation": "Automatisation",
+    "automationDesc": "Permet aux agents d’automatiser les apps autorisées avec AppleScript et Raccourcis.",
+    "automationHint": "macOS demande lors de la première automatisation d’une app. Ouvrez Réglages pour vérifier.",
     "network": "Réseau local (téléphones en Wi-Fi)",
     "networkDesc": "Permet aux agents de trouver et d'utiliser les téléphones Android de votre Wi-Fi.",
     "networkHint": "macOS ne donne jamais la réponse aux apps. Ouvrez les Réglages pour la voir.",
@@ -541,12 +553,7 @@
     "tookEffect": "DougBot s'est rouvert avec vos changements.",
     "skip": "Passer pour l'instant",
     "prefsTitle": "Autorisations",
-    "prefsHint": "macOS peut les désactiver quand l'app se met à jour. Réactivez-les ici.",
-    "accessibility": "Accessibilité",
-    "accessibilityDesc": "Permet aux agents de voir les fenêtres et de contrôler la souris et le clavier après votre accord.",
-    "automation": "Automatisation",
-    "automationDesc": "Permet aux agents d’automatiser les apps autorisées avec AppleScript et Raccourcis.",
-    "automationHint": "macOS demande lors de la première automatisation d’une app. Ouvrez Réglages pour vérifier."
+    "prefsHint": "macOS peut les désactiver quand l'app se met à jour. Réactivez-les ici."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -603,6 +610,7 @@
     "usingComputer": "{{agent}} utilise ce {{device}}",
     "usingBrowser": "{{agent}} utilise le navigateur",
     "computerHint": "L'agent a la souris et le clavier",
+    "stop": "Arrêter",
     "replied": "{{agent}} a répondu",
     "asked": "{{agent}} a posé une question",
     "approval": "{{agent}} demande une approbation",
@@ -637,13 +645,14 @@
     "open": "Ouvrir",
     "openApp": "Ouvrir DougBot",
     "someAgent": "Un agent",
-    "stop": "Arrêter",
     "pin": "Épingler ouvert",
     "unpin": "Désépingler",
     "collapse": "Réduire",
     "tasks": "Tâches",
     "all": "Tous",
     "agents": "Agents",
+    "tasksWord": "tâches",
+    "agentsWord": "agents",
     "workspaces": "Équipes",
     "commands": "Commandes",
     "longest": "Plus longue",
@@ -653,9 +662,7 @@
     "activity": "Activité",
     "activeTime": "Temps actif",
     "inProgress": "En cours",
-    "online": "En ligne",
-    "tasksWord": "tâches",
-    "agentsWord": "agents"
+    "online": "En ligne"
   },
   "prefs": {
     "nav": {
@@ -697,6 +704,10 @@
       "notifyBrowserTitle": "Me prévenir quand un agent a besoin de moi dans son navigateur",
       "notifyBrowserDesc": "La demande arrive déjà sur votre téléphone et sur le site. Ceci vous prévient aussi ici.",
       "menuBarTitle": "Afficher dans la barre des menus",
+      "backgroundTitle": "Garder cet {{device}} disponible en arrière-plan",
+      "backgroundDesc": "Garde les agents connectés même après avoir quitté l’app.",
+      "keepAwakeTitle": "Empêcher la veille sur secteur",
+      "keepAwakeDesc": "Garde cet {{device}} éveillé tant qu’il est branché. Sur batterie, il se met en veille normalement.",
       "notchTitle": "Afficher les agents dans l'encoche",
       "notchDesc": "Sur les MacBook avec encoche : qui travaille s'affiche autour de la caméra, et elle prévient quand un agent utilise l'ordinateur ou le navigateur.",
       "compatTitle": "Mode compatibilité",
@@ -707,11 +718,7 @@
       "compatTryCard": "Réessayer la carte graphique",
       "compatOwn": "C'est WEBKIT_DISABLE_DMABUF_RENDERER qui décide pour l'instant. Pour choisir ici, quittez l'app et rouvrez-la sans cette variable.",
       "reopenTitle": "Rouvrir DougBot ?",
-      "reopenBody": "Les agents ne peuvent pas utiliser cet ordinateur avant que l'app ne se rouvre. Ce qui tourne déjà se termine d'abord.",
-      "backgroundTitle": "Garder cet {{device}} disponible en arrière-plan",
-      "backgroundDesc": "Garde les agents connectés même après avoir quitté l’app.",
-      "keepAwakeTitle": "Empêcher la veille sur secteur",
-      "keepAwakeDesc": "Garde cet {{device}} éveillé tant qu’il est branché. Sur batterie, il se met en veille normalement."
+      "reopenBody": "Les agents ne peuvent pas utiliser cet ordinateur avant que l'app ne se rouvre. Ce qui tourne déjà se termine d'abord."
     },
     "thisMac": {
       "agents": "Agents",

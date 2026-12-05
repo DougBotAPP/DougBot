@@ -129,6 +129,12 @@
     "pauseHint": "Yang sudah berjalan tetap selesai seperti biasa.",
     "pauseHintServer": "Yang sudah berjalan selesai seperti biasa. Server tetap menyala.",
     "resume": "Lanjutkan agen",
+    "apps": {
+      "title": "{{agent}} sedang menggunakan {{app}}",
+      "detail": "Mouse dan keyboard tetap milik Anda",
+      "stop": "Hentikan",
+      "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
+    },
     "open": "Buka DougBot",
     "prefs": "Preferensi…",
     "quit": "Keluar dari DougBot",
@@ -178,13 +184,7 @@
     "quitTitle": "Keluar dari DougBot?",
     "quitBody": "Agen tidak bisa memakai {{device}} ini selama aplikasi tertutup. Yang sudah berjalan akan selesai dan mengirim hasilnya saat kamu membukanya lagi.",
     "quitHereBody": "DougBot berhenti di {{device}} ini: tidak ada yang bisa memakainya, di sini, di ponselmu, atau di ponsel rekan timmu, sampai kamu membuka aplikasinya lagi.",
-    "quitConfirm": "Keluar",
-    "apps": {
-      "title": "{{agent}} sedang menggunakan {{app}}",
-      "detail": "Mouse dan keyboard tetap milik Anda",
-      "stop": "Hentikan",
-      "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
-    }
+    "quitConfirm": "Keluar"
   },
   "first": {
     "addTitle": "Tambah ruang kerja",
@@ -485,6 +485,13 @@
     "keepOn": "Selesai",
     "keepOff": "Belum"
   },
+  "moveToApps": {
+    "title": "Pindahkan DougBot ke Aplikasi?",
+    "body": "Di luar Aplikasi, macOS tidak mengizinkan DougBot memperbarui diri. Pindahkan ke sana, lalu ia terbuka lagi sendiri.",
+    "allow": "Pindahkan ke Aplikasi",
+    "notNow": "Jangan sekarang",
+    "failed": "Gagal memindahkan. Di Finder, seret DougBot ke Aplikasi lalu buka dari sana."
+  },
   "pair": {
     "title": "Izinkan agen {{org}} bekerja di {{device}} ini?",
     "body": "{{host}} memintanya. Agen dapat perintah, browser, dan alat coding di sini. Folder ditambahkan nanti di Preferensi.",
@@ -522,6 +529,11 @@
     "disk": "Akses Disk Penuh",
     "diskDesc": "Membuat agen bisa membuka file-mu tanpa macOS bertanya untuk tiap folder.",
     "diskHow": "Di Pengaturan, aktifkan DougBot di daftar, atau tambahkan dengan +.",
+    "accessibility": "Aksesibilitas",
+    "accessibilityDesc": "Memungkinkan agen melihat jendela serta mengendalikan mouse dan keyboard setelah Anda menyetujui.",
+    "automation": "Automasi",
+    "automationDesc": "Memungkinkan agen mengotomatiskan aplikasi yang Anda izinkan dengan AppleScript dan Pintasan.",
+    "automationHint": "macOS bertanya saat pertama kali aplikasi diotomatiskan. Buka Pengaturan untuk memeriksa.",
     "network": "Jaringan lokal (ponsel lewat Wi-Fi)",
     "networkDesc": "Membuat agen bisa menemukan dan memakai ponsel Android di Wi-Fi-mu.",
     "networkHint": "macOS tidak pernah memberi tahu jawabannya ke app. Buka Pengaturan untuk melihatnya.",
@@ -533,12 +545,7 @@
     "tookEffect": "DougBot sudah terbuka lagi dengan perubahanmu.",
     "skip": "Lewati dulu",
     "prefsTitle": "Izin",
-    "prefsHint": "macOS bisa mematikannya saat app diperbarui. Aktifkan lagi di sini.",
-    "accessibility": "Aksesibilitas",
-    "accessibilityDesc": "Memungkinkan agen melihat jendela serta mengendalikan mouse dan keyboard setelah Anda menyetujui.",
-    "automation": "Automasi",
-    "automationDesc": "Memungkinkan agen mengotomatiskan aplikasi yang Anda izinkan dengan AppleScript dan Pintasan.",
-    "automationHint": "macOS bertanya saat pertama kali aplikasi diotomatiskan. Buka Pengaturan untuk memeriksa."
+    "prefsHint": "macOS bisa mematikannya saat app diperbarui. Aktifkan lagi di sini."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -595,6 +602,7 @@
     "usingComputer": "{{agent}} sedang memakai {{device}} ini",
     "usingBrowser": "{{agent}} sedang memakai browser",
     "computerHint": "Mouse dan keyboard dipakai agen",
+    "stop": "Hentikan",
     "replied": "{{agent}} membalas",
     "asked": "{{agent}} bertanya",
     "approval": "{{agent}} butuh persetujuan",
@@ -627,13 +635,14 @@
     "open": "Buka",
     "openApp": "Buka DougBot",
     "someAgent": "Seorang agen",
-    "stop": "Hentikan",
     "pin": "Sematkan tetap terbuka",
     "unpin": "Lepas sematan",
     "collapse": "Ciutkan",
     "tasks": "Tugas",
     "all": "Semua",
     "agents": "Agen",
+    "tasksWord": "tugas",
+    "agentsWord": "agen",
     "workspaces": "Ruang kerja",
     "commands": "Perintah",
     "longest": "Terlama",
@@ -643,9 +652,7 @@
     "activity": "Aktivitas",
     "activeTime": "Waktu aktif",
     "inProgress": "Sedang berjalan",
-    "online": "Terhubung",
-    "tasksWord": "tugas",
-    "agentsWord": "agen"
+    "online": "Terhubung"
   },
   "prefs": {
     "nav": {
@@ -685,6 +692,10 @@
       "notifyBrowserTitle": "Beri tahu aku saat agen membutuhkanku di browsernya",
       "notifyBrowserDesc": "Permintaannya sudah sampai ke ponselmu dan situs. Ini memberi tahumu di sini juga.",
       "menuBarTitle": "Tampilkan di bar menu",
+      "backgroundTitle": "Pertahankan {{device}} ini tetap tersedia di latar belakang",
+      "backgroundDesc": "Menjaga agen tetap terhubung meski Anda menutup aplikasi.",
+      "keepAwakeTitle": "Cegah tidur saat terhubung daya",
+      "keepAwakeDesc": "Menjaga {{device}} ini tetap terjaga saat terhubung ke listrik. Dengan baterai, perangkat tidur seperti biasa.",
       "notchTitle": "Tampilkan agen di notch",
       "notchDesc": "Di MacBook dengan notch: siapa yang sedang bekerja tampil di sekitar kamera, dan memberi tahu saat agen memakai komputer atau browser.",
       "compatTitle": "Mode kompatibilitas",
@@ -695,11 +706,7 @@
       "compatTryCard": "Coba kartu grafis lagi",
       "compatOwn": "Saat ini WEBKIT_DISABLE_DMABUF_RENDERER yang menentukan. Untuk memilih di sini, keluar dari aplikasi lalu buka lagi tanpa variabel itu.",
       "reopenTitle": "Buka ulang DougBot?",
-      "reopenBody": "Agen tidak bisa memakai komputer ini sampai aplikasi terbuka lagi. Yang sudah berjalan selesai lebih dulu.",
-      "backgroundTitle": "Pertahankan {{device}} ini tetap tersedia di latar belakang",
-      "backgroundDesc": "Menjaga agen tetap terhubung meski Anda menutup aplikasi.",
-      "keepAwakeTitle": "Cegah tidur saat terhubung daya",
-      "keepAwakeDesc": "Menjaga {{device}} ini tetap terjaga saat terhubung ke listrik. Dengan baterai, perangkat tidur seperti biasa."
+      "reopenBody": "Agen tidak bisa memakai komputer ini sampai aplikasi terbuka lagi. Yang sudah berjalan selesai lebih dulu."
     },
     "thisMac": {
       "agents": "Agen",

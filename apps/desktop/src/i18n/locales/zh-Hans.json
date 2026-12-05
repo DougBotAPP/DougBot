@@ -129,6 +129,12 @@
     "pauseHint": "已在运行的工作会正常完成。",
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
+    "apps": {
+      "title": "{{agent}} 正在使用 {{app}}",
+      "detail": "鼠标和键盘仍归你使用",
+      "stop": "停止",
+      "stopped": "{{agent}} 已停止使用你的应用"
+    },
     "open": "打开 DougBot",
     "prefs": "偏好设置…",
     "quit": "退出 DougBot",
@@ -178,13 +184,7 @@
     "quitTitle": "退出 DougBot？",
     "quitBody": "应用关闭期间，智能体无法使用这台 {{device}}。已在运行的工作会完成，并在你再次打开应用时发送结果。",
     "quitHereBody": "DougBot 将在这台 {{device}} 上停止运行：在你再次打开应用之前，任何人都无法使用它，无论是在这里、你的手机上还是队友的手机上。",
-    "quitConfirm": "退出",
-    "apps": {
-      "title": "{{agent}} 正在使用 {{app}}",
-      "detail": "鼠标和键盘仍归你使用",
-      "stop": "停止",
-      "stopped": "{{agent}} 已停止使用你的应用"
-    }
+    "quitConfirm": "退出"
   },
   "first": {
     "addTitle": "添加工作区",
@@ -485,6 +485,13 @@
     "keepOn": "已完成",
     "keepOff": "尚未设置"
   },
+  "moveToApps": {
+    "title": "将 DougBot 移到“应用程序”？",
+    "body": "在“应用程序”之外，macOS 不允许 DougBot 自行更新。移过去后它会自动重新打开。",
+    "allow": "移到“应用程序”",
+    "notNow": "以后再说",
+    "failed": "无法移动。请在访达中把 DougBot 拖到“应用程序”，然后从那里打开。"
+  },
   "pair": {
     "title": "允许 {{org}} 的智能体在这台 {{device}} 上工作？",
     "body": "{{host}} 发起了请求。智能体可以运行命令、使用浏览器和这里的编程工具。文件夹稍后在偏好设置中添加。",
@@ -522,6 +529,11 @@
     "disk": "完全磁盘访问权限",
     "diskDesc": "让智能体打开你的文件，macOS 不会再逐个文件夹询问。",
     "diskHow": "在设置的列表中打开 DougBot，或用 + 添加。",
+    "accessibility": "辅助功能",
+    "accessibilityDesc": "经你批准后，允许智能体查看窗口并控制鼠标和键盘。",
+    "automation": "自动化",
+    "automationDesc": "允许智能体使用 AppleScript 和快捷指令自动化你授权的应用。",
+    "automationHint": "首次自动化某个应用时 macOS 会询问。打开设置可随时查看。",
     "network": "本地网络（通过 Wi-Fi 连接的手机）",
     "networkDesc": "让智能体找到并使用你 Wi-Fi 上的 Android 手机。",
     "networkHint": "macOS 从不告诉应用结果。打开设置即可查看。",
@@ -533,12 +545,7 @@
     "tookEffect": "DougBot 已带着你的更改重新打开。",
     "skip": "暂时跳过",
     "prefsTitle": "权限",
-    "prefsHint": "应用更新时，macOS 可能会关闭这些权限。请在这里重新开启。",
-    "accessibility": "辅助功能",
-    "accessibilityDesc": "经你批准后，允许智能体查看窗口并控制鼠标和键盘。",
-    "automation": "自动化",
-    "automationDesc": "允许智能体使用 AppleScript 和快捷指令自动化你授权的应用。",
-    "automationHint": "首次自动化某个应用时 macOS 会询问。打开设置可随时查看。"
+    "prefsHint": "应用更新时，macOS 可能会关闭这些权限。请在这里重新开启。"
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -595,6 +602,7 @@
     "usingComputer": "{{agent}} 正在使用这台 {{device}}",
     "usingBrowser": "{{agent}} 正在使用浏览器",
     "computerHint": "鼠标和键盘由智能体控制",
+    "stop": "停止",
     "replied": "{{agent}} 回复了",
     "asked": "{{agent}} 提了个问题",
     "approval": "{{agent}} 在等你批准",
@@ -627,13 +635,14 @@
     "open": "打开",
     "openApp": "打开 DougBot",
     "someAgent": "一个智能体",
-    "stop": "停止",
     "pin": "保持展开",
     "unpin": "取消固定",
     "collapse": "收起",
     "tasks": "任务",
     "all": "全部",
     "agents": "智能体",
+    "tasksWord": "任务",
+    "agentsWord": "智能体",
     "workspaces": "工作区",
     "commands": "命令",
     "longest": "最长",
@@ -643,9 +652,7 @@
     "activity": "活动",
     "activeTime": "活跃时长",
     "inProgress": "进行中",
-    "online": "在线",
-    "tasksWord": "任务",
-    "agentsWord": "智能体"
+    "online": "在线"
   },
   "prefs": {
     "nav": {
@@ -685,6 +692,10 @@
       "notifyBrowserTitle": "智能体需要我在它的浏览器中操作时通知我",
       "notifyBrowserDesc": "请求已经会发送到你的手机和网站。开启后这里也会通知你。",
       "menuBarTitle": "在菜单栏中显示",
+      "backgroundTitle": "让这台 {{device}} 在后台保持可用",
+      "backgroundDesc": "即使退出应用，也让智能体保持连接。",
+      "keepAwakeTitle": "插电时防止休眠",
+      "keepAwakeDesc": "连接电源时让这台 {{device}} 保持唤醒。使用电池时按正常情况休眠。",
       "notchTitle": "在刘海中显示智能体",
       "notchDesc": "在带刘海的 MacBook 上：正在工作的智能体会显示在摄像头周围，并在智能体使用电脑或浏览器时提醒你。",
       "compatTitle": "兼容模式",
@@ -695,11 +706,7 @@
       "compatTryCard": "再试一次显卡",
       "compatOwn": "目前由 WEBKIT_DISABLE_DMABUF_RENDERER 决定。要在这里选择，请退出应用，并在没有该变量的情况下重新打开。",
       "reopenTitle": "重新打开 DougBot？",
-      "reopenBody": "在应用重新打开之前，智能体无法使用这台电脑。已在运行的工作会先完成。",
-      "backgroundTitle": "让这台 {{device}} 在后台保持可用",
-      "backgroundDesc": "即使退出应用，也让智能体保持连接。",
-      "keepAwakeTitle": "插电时防止休眠",
-      "keepAwakeDesc": "连接电源时让这台 {{device}} 保持唤醒。使用电池时按正常情况休眠。"
+      "reopenBody": "在应用重新打开之前，智能体无法使用这台电脑。已在运行的工作会先完成。"
     },
     "thisMac": {
       "agents": "智能体",
