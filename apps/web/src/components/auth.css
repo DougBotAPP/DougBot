@@ -360,8 +360,17 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
   .auth__logo {
     left: 16px;
   }
+  .auth__lang {
+    right: 16px;
+  }
   .auth__title {
     font-size: 19px;
+  }
+}
+/* Narrower phones fit the language picker beside the logo's mark alone, as onboarding's top bar does. */
+@media (max-width: 384px) {
+  .auth__logo .ac-logo > :not(.ac-logo__mark) {
+    display: none;
   }
 }
 

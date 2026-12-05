@@ -127,6 +127,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
   margin-right: 8px;
 }
 .home-mural .wg--fixed .wg__head .home-sec__more {
+  margin-left: 0;
   margin-right: 6px;
   font-size: 13px;
 }

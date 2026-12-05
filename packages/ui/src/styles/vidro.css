@@ -2376,8 +2376,11 @@ html[data-theme] .ac-composer .ac-btn {
     margin: 0;
   }
   /* Only the pill on the row, as the mock: the agent's pane opens from the working line's "ver", the queue from the
-     page. */
-  [data-theme] .channel__header:not(.mh):not(.thread-head) .channel__acts > :not(.vd-convpill, .vd-pop-anchor) {
+     page; `.search-sheet` renders inside `.channel__acts` as a modal overlay so it stays visible when opened. */
+  [data-theme]
+    .channel__header:not(.mh):not(.thread-head)
+    .channel__acts
+    > :not(.vd-convpill, .vd-pop-anchor, .search-sheet) {
     display: none;
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) .nav-back {
@@ -5081,6 +5084,44 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     --surface: var(--vd-base);
     background: var(--vd-base);
   }
+}
+/* Overlay sheets and drawers inside .shell__pages float over page content at narrow widths, so they restore the opaque ground. */
+@media (max-width: 1120px) {
+  [data-theme] .wa-dossier {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+@media (max-width: 900px) {
+  [data-theme] .wiki-nav {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+@media (max-width: 760px) {
+  [data-theme] .search-sheet {
+    --pane: var(--vd-base);
+    --bg: var(--vd-base);
+    --surface: var(--vd-base);
+    background: var(--vd-base);
+  }
+}
+[data-theme] .dr-loading {
+  --pane: var(--vd-base);
+  --bg: var(--vd-base);
+  --surface: var(--vd-base);
+  background: var(--vd-base);
+}
+/* Drag-and-drop veils inside .shell__pages mix against --vd-base because --bg/--surface are transparent there. */
+[data-theme] .wa-conv__drop {
+  background: color-mix(in srgb, var(--vd-base) 88%, transparent);
+}
+[data-theme] :is(.drive-dropzone, .wiki-dropzone) {
+  background: color-mix(in srgb, var(--vd-base) 55%, transparent);
 }
 /* Switch thumb stays solid opaque inside glass panels too (never reads the translucent --surface-raised above). */
 [data-theme="dark"] .ac-switch__thumb {
