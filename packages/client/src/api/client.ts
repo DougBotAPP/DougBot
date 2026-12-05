@@ -111,6 +111,7 @@ import type {
   AgentLineChange,
   AgentMailbox,
   AgentMailboxInput,
+  AgentPauseInput,
   AgentPlanUsage,
   AgentProposal,
   AgentQuestion,
@@ -146,6 +147,7 @@ import type {
   ArtifactSharing,
   ArtifactVersion,
   AskToJoinResult,
+  AuditExportQuery,
   AuditPage,
   AuditQuery,
   AuthConfig,
@@ -218,6 +220,8 @@ import type {
   DeviceRequest,
   DevicesList,
   DirectMessage,
+  DlpTestInput,
+  DlpTestResult,
   DmRead,
   DmTarget,
   DougTeamTemplate,
@@ -242,6 +246,8 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GovernanceOverview,
+  GuardrailPoliciesPatch,
   Health,
   HostComputer,
   HouseAi,
@@ -355,6 +361,7 @@ import type {
   NotificationFilter,
   NotificationPage,
   OpenedBugReport,
+  OrgApprovalRuleView,
   Organization,
   OrgChannelLeadMode,
   OrgOverview,
@@ -362,6 +369,7 @@ import type {
   OrgRoles,
   OrgSettings,
   PageTarget,
+  PauseResult,
   PendingReturn,
   PeopleUsage,
   Person,
@@ -527,8 +535,10 @@ import type {
   WorkspaceActionCard,
   WorkspaceActionCardView,
   WorkspaceBoot,
+  WorkspaceGuardrailsConfig,
   WorkspaceLimits,
   WorkspaceMode,
+  WorkspacePauseInput,
   XcodeFixView,
 } from "./types";
 
@@ -1330,6 +1340,21 @@ export interface ApiClient {
     actOnTeamWeek(orgId: string, messageId: string, act: TeamWeekAct): Promise<void>;
     /** The audit log, newest first (admins): agents' tool calls and people's changes. `before`: `next`. */
     audit(orgId: string, query?: AuditQuery & { before?: string; limit?: number }): Promise<AuditPage>;
+    /** Where the audit's export downloads from (administrators): the same filters, as CSV or JSON. */
+    auditExportUrl(orgId: string, query?: AuditExportQuery): string;
+    /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md): guardrails, levels, events. */
+    governance(orgId: string): Promise<GovernanceOverview>;
+    /** Changes the policies (`configure`): only what is sent. Never the pause. */
+    updateGuardrailPolicies(orgId: string, patch: GuardrailPoliciesPatch): Promise<WorkspaceGuardrailsConfig>;
+    /** The workspace's own kill switch (`configure`), apart from the operator's standing. */
+    setWorkspacePause(orgId: string, input: WorkspacePauseInput): Promise<PauseResult>;
+    /** Pauses or resumes one agent (who manages it). */
+    setAgentPause(orgId: string, agentId: string, input: AgentPauseInput): Promise<PauseResult>;
+    /** Every "Aprovar sempre" rule the reader may see, by agent. */
+    orgApprovalRules(orgId: string): Promise<{ rules: OrgApprovalRuleView[] }>;
+    removeOrgApprovalRule(orgId: string, ruleId: string): Promise<{ agentId: string; ruleId: string }>;
+    /** Reads a text with DLP, nothing recorded: the workspace's settings, or `dlp` being edited. */
+    testDlp(orgId: string, input: DlpTestInput): Promise<DlpTestResult>;
   };
   /** A workspace's roles (ADR 0085): every member reads them; who may manage roles changes those below theirs. */
   roles: {

@@ -163,6 +163,7 @@ import type {
   DeviceRequest,
   DevicesList,
   DirectMessage,
+  DlpTestResult,
   DmRead,
   DougTeamTemplate,
   DriveFolder,
@@ -183,6 +184,7 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GovernanceOverview,
   Health,
   HostComputer,
   HouseAi,
@@ -264,12 +266,14 @@ import type {
   NotificationPage,
   OpenConsult,
   OpenedBugReport,
+  OrgApprovalRuleView,
   Organization,
   OrgOverview,
   OrgPlanUsage,
   OrgRoles,
   OrgSettings,
   PageTarget,
+  PauseResult,
   PendingReturn,
   PeopleUsage,
   Person,
@@ -374,6 +378,7 @@ import type {
   WorkspaceActionCard,
   WorkspaceActionCardView,
   WorkspaceBoot,
+  WorkspaceGuardrailsConfig,
   WorkspaceLimits,
   XcodeFixView,
 } from "./types";
@@ -1357,10 +1362,45 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             outcome: query.outcome?.length ? query.outcome.join(",") : undefined,
             waiting: query.waiting ? "true" : undefined,
             kind: query.kind,
+            q: query.q?.trim() || undefined,
+            from: query.from,
+            to: query.to,
+            guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
             before: query.before,
             limit: query.limit,
           },
         }),
+      auditExportUrl: (orgId, query = {}) => {
+        const qs = new URLSearchParams();
+        const put = (k: string, v: string | undefined) => {
+          if (v) qs.set(k, v);
+        };
+        put("format", query.format);
+        put("actorType", query.actorType);
+        put("actorId", query.actorId);
+        put("via", query.via);
+        put("outcome", query.outcome?.length ? query.outcome.join(",") : undefined);
+        put("waiting", query.waiting ? "true" : undefined);
+        put("kind", query.kind);
+        put("q", query.q?.trim() || undefined);
+        put("from", query.from);
+        put("to", query.to);
+        put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
+        return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
+      },
+      governance: (orgId) => request<GovernanceOverview>(`${org(orgId)}/governance`),
+      updateGuardrailPolicies: (orgId, patch) =>
+        request<WorkspaceGuardrailsConfig>(`${org(orgId)}/governance/policies`, { method: "PUT", json: patch }),
+      setWorkspacePause: (orgId, input) =>
+        request<PauseResult>(`${org(orgId)}/governance/pause`, { method: "PUT", json: input }),
+      setAgentPause: (orgId, agentId, input) =>
+        request<PauseResult>(`${org(orgId)}/governance/agents/${enc(agentId)}/pause`, { method: "PUT", json: input }),
+      orgApprovalRules: (orgId) => request<{ rules: OrgApprovalRuleView[] }>(`${org(orgId)}/governance/approval-rules`),
+      removeOrgApprovalRule: (orgId, ruleId) =>
+        request<{ agentId: string; ruleId: string }>(`${org(orgId)}/governance/approval-rules/${enc(ruleId)}`, {
+          method: "DELETE",
+        }),
+      testDlp: (orgId, input) => request<DlpTestResult>(`${org(orgId)}/governance/dlp/test`, { json: input }),
     },
     roles: {
       list: (orgId) => request<OrgRoles>(`${org(orgId)}/roles`),

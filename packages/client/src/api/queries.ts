@@ -108,6 +108,7 @@ import type {
   AgentLineChange,
   AgentMailbox,
   AgentMailboxInput,
+  AgentPauseInput,
   AgentProposalDecision,
   AgentSetup,
   AgentStyle,
@@ -145,6 +146,7 @@ import type {
   DatabaseConnectionInput,
   DeletionProofInput,
   DirectMessage,
+  DlpTestInput,
   DmRead,
   DmTarget,
   EndpointModel,
@@ -154,6 +156,8 @@ import type {
   ForeignMailbox,
   GifCategory,
   GifKey,
+  GovernanceOverview,
+  GuardrailPoliciesPatch,
   HouseAi,
   InstallableCli,
   IntegrationAppInput,
@@ -187,6 +191,7 @@ import type {
   NotificationCount,
   NotificationEvent,
   NotificationFilter,
+  OrgApprovalRuleView,
   OrgChannelLeadMode,
   OrgRoles,
   OrgSettings,
@@ -279,6 +284,7 @@ import type {
   WorkspaceActionCard,
   WorkspaceActionCardView,
   WorkspaceBoot,
+  WorkspacePauseInput,
   WorkView,
 } from "./types";
 import { WORKSPACE_ACTION_IDS } from "./types";
@@ -4459,6 +4465,97 @@ export const useSetUsageCaps = (orgId: string) => {
     },
   });
 };
+
+// ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──
+
+/** The audit's lists, every filter: a guardrail change or a pause adds a row to them. */
+const auditPrefix = (orgId: string) => ["org", orgId, "audit"] as const;
+
+/** Settings › Governance: guardrails, who may change what, agents' levels and pauses, the last events. */
+export const useGovernanceOverview = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.governance(orgId), queryFn: () => api.orgs.governance(orgId), enabled });
+};
+
+/** Saves a change to the policies; the overview takes the config the server answered with. */
+export function useUpdateGuardrailPolicies(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: GuardrailPoliciesPatch) => api.orgs.updateGuardrailPolicies(orgId, patch),
+    onSuccess: (config) => {
+      qc.setQueryData<GovernanceOverview>(keys.governance(orgId), (prev) => (prev ? { ...prev, config } : prev));
+      void qc.invalidateQueries({ queryKey: keys.governance(orgId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
+
+/** The workspace's kill switch: autonomous work or every agent. */
+export function useSetWorkspacePause(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WorkspacePauseInput) => api.orgs.setWorkspacePause(orgId, input),
+    onSuccess: ({ config }) => {
+      qc.setQueryData<GovernanceOverview>(keys.governance(orgId), (prev) => (prev ? { ...prev, config } : prev));
+      void qc.invalidateQueries({ queryKey: keys.governance(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
+
+/** Pauses or resumes one agent. */
+export function useSetAgentPause(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, ...input }: AgentPauseInput & { agentId: string }) =>
+      api.orgs.setAgentPause(orgId, agentId, input),
+    onSuccess: ({ config }, { agentId }) => {
+      qc.setQueryData<GovernanceOverview>(keys.governance(orgId), (prev) => (prev ? { ...prev, config } : prev));
+      void qc.invalidateQueries({ queryKey: keys.governance(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
+
+/** Every "Aprovar sempre" rule the reader may see, by agent. */
+export const useOrgApprovalRules = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.orgApprovalRules(orgId),
+    queryFn: async () => (await api.orgs.orgApprovalRules(orgId)).rules,
+    enabled,
+  });
+};
+
+/** Revokes one rule from the governance screen; its agent's own list follows. */
+export function useRemoveOrgApprovalRule(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ruleId: string) => api.orgs.removeOrgApprovalRule(orgId, ruleId),
+    onSuccess: ({ agentId, ruleId }) => {
+      qc.setQueryData<OrgApprovalRuleView[]>(keys.orgApprovalRules(orgId), (prev) =>
+        prev?.filter((r) => r.id !== ruleId),
+      );
+      void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.governance(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) });
+      void qc.invalidateQueries({ queryKey: auditPrefix(orgId) });
+    },
+  });
+}
+
+/** Reads a text with DLP, nothing recorded. */
+export function useTestDlp(orgId: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (input: DlpTestInput) => api.orgs.testDlp(orgId, input) });
+}
 
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
 export const usePeopleUsage = (orgId: string, period: { since?: string; until?: string } = {}, enabled = true) => {

@@ -19,7 +19,7 @@ import { notifyRunFailed } from "./notification-producers";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
-import type { AgentRun } from "./runs";
+import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
@@ -945,14 +945,16 @@ export async function reportRunFailure(
   cause?: { code?: string; plan?: string },
 ) {
   const capReached = parseUsageCapRunError(reason) !== null;
-  const skipNotify = UNREPORTED.has(reason) || capReached;
+  const guardrailPaused = parseGuardrailPausedRunError(reason) !== null;
+  const skipNotify = UNREPORTED.has(reason) || capReached || guardrailPaused;
   const skipIncident =
     reason === "agent_archived" ||
     reason === "person_limit" ||
     reason === "canceled" ||
     canceledBy(reason) !== null ||
     standingErrorDetail(reason) !== null ||
-    capReached;
+    capReached ||
+    guardrailPaused;
   if (run.background || (skipNotify && skipIncident)) return;
   try {
     const channel = await getChannelCached(deps.db, run.orgId, run.channelId);

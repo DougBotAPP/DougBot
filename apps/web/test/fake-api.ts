@@ -39,6 +39,7 @@ import type {
   ConsultationConversation,
   Credential,
   DeviceAccount,
+  DlpFinding,
   DougTeamTemplate,
   Edition,
   EmailChange,
@@ -50,6 +51,8 @@ import type {
   GifKey,
   GitHubAppInfo,
   GitHubRepositories,
+  GovernanceEvent,
+  GovernanceStats,
   HttpApi,
   IdRef,
   ImportedSource,
@@ -116,6 +119,7 @@ import type {
   TeamTemplate,
   UnreadTask,
   UsageQueue,
+  WorkspaceGuardrailsConfig,
   WorkspaceLimits,
 } from "@dougbot/client";
 import { ApiError } from "@dougbot/client";
@@ -345,6 +349,14 @@ export interface FakeState {
   approvalsWindow?: number;
   /** What each agent runs without asking ("Aprovar sempre"), by agent id; unset = none. */
   approvalRules?: Record<string, ApprovalRule[]>;
+  /** Settings › Governance (docs/adr/doug-0136): the workspace's guardrails; unset: every one off. */
+  guardrails?: WorkspaceGuardrailsConfig;
+  /** The overview's last events; unset: none. */
+  governanceEvents?: GovernanceEvent[];
+  /** The overview's 7-day counts; unset: all zero. */
+  governanceStats?: Partial<GovernanceStats>;
+  /** What `setWorkspacePause`/`setAgentPause` say they stopped when `cancelRunning`; unset: 0. */
+  canceledRuns?: number;
   connections: Connection[];
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
@@ -894,6 +906,45 @@ export function seedDm(
     createdAt: minutesAgo(ago),
   });
   return channelId;
+}
+
+/** A workspace's guardrails as the server starts them: every one off, nothing paused. */
+export function defaultGuardrails(): WorkspaceGuardrailsConfig {
+  return {
+    pause: { autonomy: false, allAgents: false, agentIds: [], reason: null, updatedAt: null, updatedByUserId: null },
+    domains: { mode: "off", list: [] },
+    outbound: { emailDomainsMode: "off", emailDomains: [], whatsappMode: "off", whatsappNumbers: [] },
+    requireApproval: { categories: [], tools: [], overrideNeverAsk: false },
+    dlp: {
+      mode: "off",
+      detectors: { cpf: true, cnpj: true, creditCard: true, email: false, phoneBr: false, pixKey: false },
+      customTerms: [],
+      scope: "outbound",
+    },
+  };
+}
+
+/**
+ * The fake's DLP (the server's is `scanDlpText` in the engine): email addresses, 11-digit CPFs and the custom terms,
+ * each masked to its first two characters.
+ */
+function fakeDlpScan(text: string, dlp: WorkspaceGuardrailsConfig["dlp"]) {
+  const findings: DlpFinding[] = [];
+  let redacted = text;
+  const find = (detector: DlpFinding["detector"], re: RegExp, placeholder: string) => {
+    const hits = text.match(re) ?? [];
+    if (!hits.length) return;
+    findings.push({ detector, count: hits.length, samplesMasked: hits.slice(0, 3).map((h) => `${h.slice(0, 2)}***`) });
+    redacted = redacted.replace(re, placeholder);
+  };
+  if (dlp.detectors.email) find("email", /[\w.+-]+@[\w-]+\.[\w.]+/g, "[EMAIL]");
+  if (dlp.detectors.cpf) find("cpf", /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]");
+  const terms = dlp.customTerms.filter(Boolean);
+  if (terms.length) {
+    const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    find("customTerm", new RegExp(escaped.join("|"), "gi"), "[TERM]");
+  }
+  return { matched: findings.length > 0, findings, redacted };
 }
 
 export function seedState(overrides: Partial<FakeState> = {}): FakeState {
@@ -1544,6 +1595,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   /** Whether my workspace keys include `key`, as `me` resolves them (`withPermissions`). */
   const holds = (key: string) =>
     (state.me ? withPermissions(state.me).organizations[0]?.permissions : undefined)?.includes(key) === true;
+  /** The workspace's guardrails, kept in the state from the first read (docs/adr/doug-0136). */
+  const guardrailsOf = (): WorkspaceGuardrailsConfig => {
+    state.guardrails ??= defaultGuardrails();
+    return state.guardrails;
+  };
   /**
    * What I may do with an agent, as the server's `agentRights` (ADR 0085 addendum of 2026-11-17): my keys over agents
    * reach every agent for owners and administrators, else the ones with no owner and the ones whose audience takes me;
@@ -2773,6 +2829,133 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           budgetUsedPercent: percentOf(a),
         })),
       }),
+      // Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md), with the server's permission rules.
+      auditExportUrl: (orgId, query = {}) =>
+        `/api/app/orgs/${orgId}/audit/export?format=${query.format ?? "csv"}${query.guardrailsOnly ? "&guardrailsOnly=true" : ""}`,
+      governance: async (orgId) => {
+        log("orgs.governance", orgId);
+        const config = guardrailsOf();
+        const canEdit = holds("configure");
+        const canManageAgents = holds("manage_agents");
+        const canViewAudit = holds("view_audit");
+        const canApproveActions = holds("approve_actions");
+        if (!canEdit && !canManageAgents && !canViewAudit && !canApproveActions)
+          throw new ApiError(403, "guardrails.forbidden", "Forbidden");
+        const def = state.approvalsLevel ?? "risky";
+        return {
+          config: structuredClone(config),
+          canEdit,
+          canPause: canEdit,
+          canViewAudit,
+          canManageAgents,
+          canApproveActions,
+          approvalsDefault: def,
+          agentLevels: listed().map((a) => {
+            const own = a.approvalsLevelOwn === true && a.approvalsLevel != null;
+            const level = own ? (a.approvalsLevel ?? def) : def;
+            return {
+              id: a.id,
+              name: a.name,
+              handle: a.handle,
+              approvalsLevel: level,
+              approvalsLevelOwn: own,
+              effectiveLevel: level,
+              paused: config.pause.agentIds.includes(a.id),
+              ownerUserId: a.ownerUserId ?? null,
+            };
+          }),
+          approvalRulesCount: Object.values(state.approvalRules ?? {}).flat().length,
+          isolationSummary: {
+            separateOperation: state.separateOperation?.on ?? false,
+            keptNamesCount: state.separateOperation?.names.length ?? 0,
+            isolatedChannelsCount: 0,
+            restrictedBrowserChannelsCount: 0,
+          },
+          brakesSummary: [],
+          stats7d: {
+            totalGuardrailEvents: 0,
+            dlpDetections: 0,
+            dlpBlocks: 0,
+            dlpRedactions: 0,
+            domainBlocks: 0,
+            outboundBlocks: 0,
+            promptInjections: 0,
+            policyRefusals: 0,
+            usageCaps: 0,
+            approvalsDenied: 0,
+            ...state.governanceStats,
+          },
+          recentEvents: structuredClone(state.governanceEvents ?? []),
+        };
+      },
+      updateGuardrailPolicies: async (orgId, patch) => {
+        log("orgs.updateGuardrailPolicies", orgId, patch);
+        if (!holds("configure")) throw new ApiError(403, "guardrails.forbidden", "Forbidden");
+        const config = guardrailsOf();
+        if (patch.domains) Object.assign(config.domains, patch.domains);
+        if (patch.outbound) Object.assign(config.outbound, patch.outbound);
+        if (patch.requireApproval) Object.assign(config.requireApproval, patch.requireApproval);
+        if (patch.dlp) {
+          const { detectors, ...rest } = patch.dlp;
+          Object.assign(config.dlp, rest);
+          if (detectors) Object.assign(config.dlp.detectors, detectors);
+        }
+        return structuredClone(config);
+      },
+      setWorkspacePause: async (orgId, input) => {
+        log("orgs.setWorkspacePause", orgId, input);
+        if (!holds("configure")) throw new ApiError(403, "guardrails.forbidden", "Forbidden");
+        const config = guardrailsOf();
+        if (input.autonomy !== undefined) config.pause.autonomy = input.autonomy;
+        if (input.allAgents !== undefined) config.pause.allAgents = input.allAgents;
+        const paused = config.pause.autonomy || config.pause.allAgents;
+        config.pause.reason = paused ? (input.reason ?? config.pause.reason ?? null) : null;
+        config.pause.updatedAt = new Date().toISOString();
+        config.pause.updatedByUserId = state.me?.user.id ?? null;
+        return { config: structuredClone(config), canceledRuns: input.cancelRunning ? (state.canceledRuns ?? 0) : 0 };
+      },
+      setAgentPause: async (orgId, agentId, input) => {
+        log("orgs.setAgentPause", orgId, agentId, input);
+        if (!holds("manage_agents")) throw new ApiError(403, "guardrails.agent_pause_forbidden", "Forbidden");
+        const config = guardrailsOf();
+        const rest = config.pause.agentIds.filter((id) => id !== agentId);
+        config.pause.agentIds = input.paused ? [...rest, agentId] : rest;
+        return { config: structuredClone(config), canceledRuns: input.cancelRunning ? (state.canceledRuns ?? 0) : 0 };
+      },
+      orgApprovalRules: async (orgId) => {
+        log("orgs.orgApprovalRules", orgId);
+        const byId = new Map(state.agents.map((a) => [a.id, a]));
+        const rules = Object.entries(state.approvalRules ?? {}).flatMap(([agentId, list]) =>
+          list.map((r) => ({
+            ...r,
+            agentId,
+            agentName: byId.get(agentId)?.name ?? agentId,
+            agentHandle: byId.get(agentId)?.handle ?? agentId,
+            createdByName: state.members.find((m) => m.userId === r.createdByUserId)?.name ?? null,
+          })),
+        );
+        return { rules };
+      },
+      removeOrgApprovalRule: async (orgId, ruleId) => {
+        log("orgs.removeOrgApprovalRule", orgId, ruleId);
+        for (const [agentId, list] of Object.entries(state.approvalRules ?? {})) {
+          if (!list.some((r) => r.id === ruleId)) continue;
+          if (state.approvalRules) state.approvalRules[agentId] = list.filter((r) => r.id !== ruleId);
+          return { agentId, ruleId };
+        }
+        throw new ApiError(404, "not_found", "Rule not found");
+      },
+      testDlp: async (orgId, input) => {
+        log("orgs.testDlp", orgId, input);
+        const saved = guardrailsOf().dlp;
+        const dlp = {
+          ...saved,
+          ...input.dlp,
+          detectors: { ...saved.detectors, ...input.dlp?.detectors },
+          customTerms: input.dlp?.customTerms ?? saved.customTerms,
+        };
+        return fakeDlpScan(input.text, dlp);
+      },
     },
     // Groups of agents (ADR 0083), with the server's order rules; every change answers with all of them.
     agentGroups: {

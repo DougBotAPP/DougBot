@@ -19397,7 +19397,8 @@
       "all": "Tümü",
       "problems": "Reddedilen ve başarısız olanlar",
       "waiting": "Bekleyenler",
-      "people": "Kişilerin yaptığı değişiklikler"
+      "people": "Kişilerin yaptığı değişiklikler",
+      "guardrails": "Korkuluklar ve güvenlik"
     },
     "agent": "Ajan",
     "anyAgent": "Tüm ajanlar",
@@ -19553,6 +19554,12 @@
         "video_review": "bir inceleme",
         "wallet": "bir Doug Wallet hizmeti",
         "other": "çalışma alanı"
+      },
+      "guardrails": {
+        "policies_updated": "Korkuluk kurallarını değiştirdi",
+        "pause_changed": "Çalışma alanının duraklatmasını değiştirdi",
+        "agent_pause_changed": "Bir ajanı duraklattı veya devam ettirdi",
+        "dlp_detected": "Bir çağrıda hassas veri bulundu"
       }
     },
     "panel": {
@@ -19596,6 +19603,34 @@
       "openApproval": "İsteği gör",
       "copyLink": "Kaydı kopyala",
       "copied": "Kayıt kopyalandı"
+    },
+    "search": "Geçmişte ara",
+    "searchPlaceholder": "İşleme, araca veya başlığa göre arayın",
+    "range": {
+      "label": "Dönem",
+      "7d": "Son 7 gün",
+      "30d": "Son 30 gün",
+      "90d": "Son 90 gün",
+      "all": "Tüm zamanlar"
+    },
+    "export": {
+      "label": "Dışa aktar",
+      "csv": "CSV olarak dışa aktar",
+      "json": "JSON olarak dışa aktar",
+      "hint": "Ekrandaki filtrelerle. Bir araca gönderilenler asla dışa aktarılmaz."
+    },
+    "refusal": {
+      "guardrail_paused": "Bir duraklatma ile durduruldu",
+      "guardrail_domain": "Web sitesi kuralı tarafından engellendi",
+      "guardrail_outbound": "Alıcı kuralı tarafından engellendi",
+      "guardrail_approval": "Zorunlu bir onay için bekletildi",
+      "guardrail_dlp": "Hassas veri nedeniyle engellendi"
+    },
+    "dlpAction": {
+      "audit": "Hassas veri kaydedildi",
+      "approve": "Hassas veri onaya gönderildi",
+      "block": "Hassas veri nedeniyle engellendi",
+      "redact": "Hassas veri gönderilmeden önce maskelendi"
     }
   },
   "settings": {
@@ -19637,7 +19672,8 @@
       "about": "DougBot hakkında",
       "generalPersonal": "Hakkınızda",
       "keysPersonal": "Yapay zeka ve uygulamalar",
-      "membersPersonal": "Kişiler"
+      "membersPersonal": "Kişiler",
+      "governance": "Korkuluklar ve yönetişim"
     },
     "advanced": "Gelişmiş",
     "tab": {
@@ -19676,7 +19712,8 @@
       "usagePersonal": "Ajanlarınızın ne kadar yapay zeka kullandığı ve planınız.",
       "connectorsPersonal": "Uygulamalarınız ve MCP sunucularınız, ajanlarınız için bir kez bağlanır.",
       "membersPersonal": "Burada sizinle kimler var.",
-      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir."
+      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
+      "governance": "Ajanların ne yapabileceği, onları durduran bir düğme ve neyi denedikleri."
     },
     "support": {
       "title": "Desteğe ulaş",
@@ -26221,7 +26258,8 @@
         "connectors": "Bağlı uygulamalar",
         "usage": "Yapay zekâ ve plan",
         "account": "Hesabınız",
-        "developer": "Geliştirici"
+        "developer": "Geliştirici",
+        "governance": "Yönetişim"
       },
       "devOnLead": "Geliştirici modu açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
       "company": "Şirket",
@@ -26478,6 +26516,309 @@
       "workspace": "Çalışma alanı kullanım sınırına ulaşıldı",
       "agent": "{{name}} kullanım sınırına ulaştı",
       "resets": "{{when}} sıfırlanır"
+    }
+  },
+  "governance": {
+    "title": "Korkuluklar ve yönetişim",
+    "lead": "Ajanların burada ne yapabileceği, onları durduran bir düğme ve neyi denedikleri.",
+    "tabs": {
+      "overview": "Genel bakış",
+      "policies": "Kurallar",
+      "approvals": "Onaylar",
+      "access": "Erişim ve sınırlar",
+      "activity": "Etkinlik"
+    },
+    "readOnly": "Bu ayarları görebilirsiniz. Çalışma alanını yapılandıranlar değiştirebilir.",
+    "save": "Kaydet",
+    "saved": "Kaydedildi.",
+    "saveError": "Kaydedilemedi. Tekrar deneyin.",
+    "discard": "Değişiklikleri at",
+    "unsaved": "Kaydedilmemiş değişiklikler",
+    "loadError": "Yönetişim yüklenemedi.",
+    "retry": "Tekrar dene",
+    "overview": {
+      "posture": "Genel durum",
+      "activePolicies": "Etkin kurallar",
+      "pausedAgents": "Duraklatılmış ajanlar",
+      "neverAsk": "Hiç sormayan ajanlar",
+      "overrides": "Kendi seviyesi olan ajanlar",
+      "alwaysRules": "“Her zaman onayla” kuralları",
+      "events7d": "7 gündeki korkuluk olayları",
+      "allClear": "Son 7 günde hiçbir korkuluk bir şey durdurmadı.",
+      "noPolicies": "Etkin kural yok. Her ajan yalnızca kendi onay seviyesine uyar."
+    },
+    "stats": {
+      "dlpDetections": "Bulunan hassas veri",
+      "dlpBlocks": "Hassas veri nedeniyle engellenen",
+      "dlpRedactions": "Maskelenen hassas veri",
+      "domainBlocks": "Web sitesi nedeniyle engellenen",
+      "outboundBlocks": "Alıcı nedeniyle engellenen",
+      "promptInjections": "Bulunan gizli talimatlar",
+      "policyRefusals": "Kural tarafından reddedilen",
+      "usageCaps": "Kullanım sınırlarıyla durdurulan",
+      "approvalsDenied": "Reddedilen onaylar"
+    },
+    "alerts": {
+      "title": "Göz atmaya değer",
+      "paused": "Çalışma alanının kendi duraklatması açık.",
+      "reason": "Neden: {{reason}}",
+      "neverAsk": "Bazı ajanlar harekete geçmeden önce hiç sormuyor, merge, deploy ve ödemeler dahil.",
+      "neverAskHeld": "Zorunlu onaylar bu ajanlar için de geçerli.",
+      "dlpAuditOnly": "Hassas veri yalnızca kaydediliyor. Hiçbir şey durdurulmuyor.",
+      "domainsEmpty": "İzin verilen web siteleri listesi boş, bu yüzden ajanlar hiçbir siteyi açamaz.",
+      "emailEmpty": "İzin verilen e-posta listesi boş, bu yüzden ajanlar hiç e-posta gönderemez.",
+      "whatsappEmpty": "İzin verilen WhatsApp listesi boş, bu yüzden ajanlar kimseye mesaj gönderemez.",
+      "injections": "Bu hafta ajanlara yönelik gizli talimatlar içeren sayfalar bulundu."
+    },
+    "incidents": {
+      "title": "Son olaylar",
+      "empty": "Son 30 günde korkuluk veya güvenlik olayı yok.",
+      "seeAll": "Hepsini geçmişte gör",
+      "by": "{{name}} tarafından",
+      "kind": {
+        "dlp": "Hassas veri",
+        "domain": "Web sitesi engellendi",
+        "outbound": "Alıcı engellendi",
+        "prompt_injection": "Gizli talimatlar",
+        "usage_cap": "Kullanım sınırı",
+        "approval_denied": "Onay reddedildi",
+        "config": "Ayarlar değişti",
+        "paused": "Bir duraklatma ile durduruldu",
+        "approval_required": "Onay zorunlu",
+        "policy": "Kural tarafından reddedildi",
+        "other": "Diğer"
+      }
+    },
+    "killSwitch": {
+      "title": "Acil durdurma",
+      "lead": "Bu çalışma alanının ajanlarını hemen durdurur. Çalışma alanının dışından konulan herhangi bir askıdan ayrıdır.",
+      "autonomy": "Bağımsız çalışmayı duraklat",
+      "autonomyText": "Rutinler, webhook'lar ve ajanların kendi başlattığı işler durur. İnsanlarla yapılan konuşmalar devam eder.",
+      "allAgents": "Tüm ajanları duraklat",
+      "allAgentsText": "Devam ettirene kadar hiçbir ajan çalışmaz, konuşmalar dahil.",
+      "resume": "Devam ettir",
+      "resumeAll": "Hepsini devam ettir",
+      "on": "Duraklatıldı",
+      "off": "Çalışıyor",
+      "pausedAt": "Duraklatıldı: {{when}}",
+      "pausedBy": "{{name}} tarafından duraklatıldı",
+      "reason": "Neden",
+      "reasonPlaceholder": "Ekip ve geçmiş için neden (isteğe bağlı)",
+      "cancelRunning": "Şu an çalışanı da durdur",
+      "cancelRunningText": "Süren işler, biri Durdur'a basmış gibi durur.",
+      "canceledRuns": "Şimdi durdurulan işler: {{count}}",
+      "noPermission": "Yalnızca çalışma alanını yapılandıranlar onu duraklatabilir.",
+      "operatorHold": "Çalışma alanı dışarıdan askıya alındı. Yalnızca askıyı koyan kaldırabilir ve bu düğme bunu değiştirmez.",
+      "confirm": {
+        "autonomyTitle": "Bağımsız çalışma duraklatılsın mı?",
+        "autonomyText": "Rutinler ve kimsenin beklemediği işler siz devam ettirene kadar durur.",
+        "allTitle": "Tüm ajanlar duraklatılsın mı?",
+        "allText": "Tüm ajanlar siz devam ettirene kadar durur, konuşmalarda da.",
+        "agentTitle": "{{name}} duraklatılsın mı?",
+        "agentText": "{{name}}, biri devam ettirene kadar durur.",
+        "resumeTitle": "Ajanlar devam ettirilsin mi?",
+        "resumeText": "Ajanlar duraklatmadan önceki gibi yeniden çalışır.",
+        "pause": "Duraklat",
+        "resume": "Devam ettir",
+        "cancel": "İptal"
+      }
+    },
+    "agents": {
+      "title": "Ajanlar",
+      "search": "Ajan ara",
+      "empty": "Burada görebileceğiniz bir ajan yok.",
+      "pause": "Duraklat",
+      "resume": "Devam ettir",
+      "paused": "Duraklatıldı",
+      "active": "Etkin",
+      "noPermission": "Yalnızca bu ajanı yönetenler onu duraklatabilir."
+    },
+    "dlp": {
+      "title": "Hassas veri",
+      "lead": "Ajanların gönderdiklerinde kişisel verileri bulur ve ne olacağına karar verir. Geçmiş verinin türünü tutar, verinin kendisini asla.",
+      "mode": "Bir şey bulunduğunda",
+      "modes": {
+        "off": "Kapalı",
+        "audit": "Yalnızca kaydet",
+        "approve": "Onay iste",
+        "block": "Çağrıyı engelle",
+        "redact": "Maskele ve gönder"
+      },
+      "modeText": {
+        "off": "Hiçbir şey okunmaz.",
+        "audit": "Çağrı devam eder ve geçmiş bunu kaydeder.",
+        "approve": "Çağrı gitmeden önce bir kişi onaylar.",
+        "block": "Çağrı gitmez ve ajana nedeni söylenir.",
+        "redact": "Veriler çağrı gitmeden önce maskelenir."
+      },
+      "scope": "Ne okunur",
+      "scopes": {
+        "outbound": "Çalışma alanından çıkanlar",
+        "all_tools": "Her araç çağrısı"
+      },
+      "scopeText": {
+        "outbound": "E-postalar, mesajlar, gönderiler ve diğer gönderimler.",
+        "all_tools": "Aramalar, okumalar ve ajanların kendi araçları da."
+      },
+      "detectors": "Ne aranır",
+      "detector": {
+        "cpf": "CPF numaraları",
+        "cnpj": "CNPJ numaraları",
+        "creditCard": "Kart numaraları",
+        "email": "E-posta adresleri",
+        "phoneBr": "Brezilya telefon numaraları",
+        "pixKey": "PIX anahtarları",
+        "customTerm": "Özel terimler"
+      },
+      "detectorText": {
+        "cpf": "Brezilya'daki kişilerin vergi numaraları, basamak basamak denetlenir.",
+        "cnpj": "Brezilya'daki şirketlerin vergi numaraları, basamak basamak denetlenir.",
+        "creditCard": "Kart denetiminden geçen kart numaraları.",
+        "email": "Herhangi bir e-posta adresi.",
+        "phoneBr": "Brezilya alan kodlu telefon numaraları.",
+        "pixKey": "Rastgele PIX anahtarları."
+      },
+      "customTerms": "Özel terimler",
+      "customTermsText": "Proje adları, müşteri adları veya kodlar. Her satıra bir tane, en fazla {{max}}.",
+      "customTermsPlaceholder": "Her satıra bir terim",
+      "tester": {
+        "title": "Deneyin",
+        "lead": "Bu ayarların ne bulacağını görmek için bir metin yapıştırın. Hiçbir şey kaydedilmez.",
+        "placeholder": "Metni buraya yapıştırın",
+        "run": "Denetle",
+        "running": "Denetleniyor…",
+        "nothing": "Hiçbir şey bulunamadı.",
+        "found": "Bulunanlar",
+        "count": "{{detector}}: {{count}}",
+        "samples": "Örnekler, maskelenmiş",
+        "redacted": "Maskelenmiş olarak gidecek hali"
+      }
+    },
+    "domains": {
+      "title": "Web siteleri",
+      "lead": "Ajanların gezinip sayfa okuyabileceği yerler.",
+      "modes": {
+        "off": "Herhangi bir web sitesi",
+        "denylist": "Bunlar dışındaki tüm siteler",
+        "allowlist": "Yalnızca bu siteler"
+      },
+      "list": "Site listesi",
+      "listText": "Her satıra bir tane, en fazla {{max}}. acme.com alt alan adlarını da kapsar, *.acme.com yalnızca onları.",
+      "placeholder": "Örneğin acme.com"
+    },
+    "outbound": {
+      "title": "Alıcılar",
+      "lead": "Ajanların kime e-posta ve WhatsApp mesajı gönderebileceği.",
+      "email": "E-posta alan adları",
+      "emailText": "Ajanların e-postalarının gidebileceği yerler. Her satıra bir alan adı, en fazla {{max}}. Yapıştırılan adresin alan adı kalır.",
+      "emailModes": {
+        "off": "Herhangi bir adres",
+        "denylist": "Bunlar dışındaki tüm alan adları",
+        "allowlist": "Yalnızca bu alan adları"
+      },
+      "emailPlaceholder": "Örneğin acme.com",
+      "whatsapp": "WhatsApp numaraları",
+      "whatsappText": "Ülke koduyla numaralar veya önekler, yalnızca rakam. En fazla {{max}}.",
+      "whatsappModes": {
+        "off": "Herhangi bir numara",
+        "denylist": "Bunlar dışındaki tüm numaralar",
+        "allowlist": "Yalnızca bu numaralar"
+      },
+      "whatsappPlaceholder": "Örneğin 5511"
+    },
+    "mandatory": {
+      "title": "Her zaman onay iste",
+      "lead": "Ajanın seviyesi ne olursa olsun bir onay kartı açan işlem türleri.",
+      "categories": {
+        "external_send": "Çalışma alanının dışına gönderme",
+        "delete": "Silme",
+        "deploy": "Deploy ve merge",
+        "code_exec": "Kod çalıştırma",
+        "browser_act": "Tarayıcıda işlem yapma",
+        "financial": "Ödemeler ve satın almalar"
+      },
+      "categoryText": {
+        "external_send": "Dışarıdaki kişilere e-postalar, mesajlar ve gönderiler.",
+        "delete": "Dosya, kayıt veya veri kaldırma.",
+        "deploy": "Kod veya bir sürüm yayınlama.",
+        "code_exec": "Bir bilgisayardaki komutlar ve betikler.",
+        "browser_act": "Web sitelerinde tıklama ve yazma.",
+        "financial": "Para harcayan her şey."
+      },
+      "tools": "Belirli araçlar",
+      "toolsText": "Her zaman soran araçların adları. Her satıra bir tane, en fazla {{max}}.",
+      "toolsPlaceholder": "Her satıra bir araç adı",
+      "overrideNeverAsk": "Hiç sormayan ajanlar için de",
+      "overrideNeverAskText": "Bu olmadan “Hiç sorma” ayarındaki ajanlar kart olmadan işlem yapmaya devam eder."
+    },
+    "approvals": {
+      "title": "Onaylar",
+      "workspaceDefault": "Çalışma alanı varsayılanı",
+      "workspaceDefaultText": "Kendi seviyesi olmayan her ajanın seviyesi.",
+      "agents": "Ajanlar",
+      "own": "Kendi seviyesi",
+      "inherited": "Çalışma alanı varsayılanı",
+      "neverAskBadge": "Hiç sormaz",
+      "rules": {
+        "title": "“Her zaman onayla” kuralları",
+        "lead": "Bir kişinin kalıcı olarak onayladığı işlemler. Ajan bunları kart olmadan yapar.",
+        "empty": "“Her zaman onayla” kuralı yok.",
+        "agent": "Ajan",
+        "tool": "İşlem",
+        "since": "Başlangıç",
+        "by": "{{name}} onayladı",
+        "command": "Kendi bilgisayarındaki komutlar",
+        "revoke": "Geri al",
+        "revokeTitle": "Bu kural geri alınsın mı?",
+        "revokeText": "{{agent}}, {{tool}} öncesinde yeniden sorar.",
+        "revoked": "Kural geri alındı."
+      },
+      "brakes": {
+        "title": "Özerklik frenleri",
+        "lead": "Kendi başlattıkları işler için kendi sınırları olan ajanlar.",
+        "empty": "Tüm ajanlar çalışma alanının frenlerine uyar.",
+        "costly": "Pahalı işlemler",
+        "maxUnrequested": "Günde kendi başlattıkları",
+        "maxPrsPerHour": "Saatte pull request",
+        "callAgents": "Diğer ajanları çağırır",
+        "project": "Proje"
+      }
+    },
+    "access": {
+      "title": "Erişim ve sınırlar",
+      "matrix": "Kim ne yapabilir",
+      "matrixText": "Ajanları kimin yöneteceğini, onaylayacağını, yapılandıracağını ve geçmişi okuyacağını roller belirler.",
+      "openRoles": "Rolleri aç",
+      "openVault": "Şifreler ve erişimler'i aç",
+      "usageCaps": "Kullanım sınırları",
+      "usageCapsText": "Ajanları durduran günlük ve aylık sınırlar.",
+      "openUsageCaps": "Sınırları gör",
+      "isolation": "Yalıtım",
+      "separateOperation": "Ayrı işletim",
+      "on": "Açık",
+      "off": "Kapalı",
+      "keptNames": "Korunan adlar",
+      "isolatedChannels": "Yalıtılmış kanallar",
+      "restrictedBrowser": "Tarayıcısı kısıtlı kanallar"
+    },
+    "activity": {
+      "title": "Etkinlik",
+      "lead": "Son 30 günün korkuluk ve güvenlik olayları.",
+      "openHistory": "Tüm geçmişi aç"
+    },
+    "mobile": {
+      "title": "Yönetişim",
+      "pausedBanner": "Ajanlar duraklatıldı",
+      "pauseAll": "Tüm ajanları duraklat",
+      "resumeAll": "Tüm ajanları devam ettir",
+      "editOnWeb": "Kurallar web'de veya bilgisayar uygulamasında değiştirilir.",
+      "policiesOn": "Etkin kurallar: {{count}}",
+      "rulesCount": "“Her zaman onayla” kuralları: {{count}}"
+    },
+    "errors": {
+      "forbidden": "Yönetişim'i yalnızca çalışma alanını yapılandıran, ajanları yöneten, geçmişi okuyan veya işlemleri onaylayan kişiler açabilir.",
+      "agentPauseForbidden": "Yalnızca bu ajanı yönetenler onu duraklatabilir.",
+      "invalid": "Bazı girişler geçerli değil. Listeleri kontrol edip tekrar deneyin."
     }
   },
   "meetings": {

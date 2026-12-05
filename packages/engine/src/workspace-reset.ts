@@ -486,6 +486,10 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
         dougTeam: null,
         commonInstructions: "",
         usageCaps: sql`${schema.organizationSettings.usageCaps} - 'agents'`,
+        // The policies stay; the agents paused by id went with the agents (docs/adr/doug-0136-guardrails-and-governance.md).
+        guardrails: sql`case when ${schema.organizationSettings.guardrails} ? 'pause'
+          then jsonb_set(${schema.organizationSettings.guardrails}, '{pause,agentIds}', '[]'::jsonb, false)
+          else ${schema.organizationSettings.guardrails} end`,
       })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx

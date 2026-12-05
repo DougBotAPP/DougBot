@@ -30,6 +30,7 @@ import { INBOX_JOB, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
+import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
 import type { Judge } from "./judge";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
@@ -265,6 +266,13 @@ export function createAskAgentToolSource(
       if (cap.blocked) {
         return refuse(
           `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
+      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
+      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (paused) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
         );
       }
 
@@ -539,6 +547,13 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       if (cap.blocked) {
         return refuse(
           `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
+      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
+      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (paused) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
         );
       }
       let waitsForRoom = false;

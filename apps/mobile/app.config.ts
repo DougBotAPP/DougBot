@@ -169,6 +169,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/settings/approvals",
   "/org/*/settings/right_hand",
   "/org/*/settings/roles",
+  "/org/*/settings/governance",
   "/org/*/settings/vault",
   "/org/*/settings/about",
   "/org/*/settings/computers/*",

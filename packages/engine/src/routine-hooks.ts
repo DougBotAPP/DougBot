@@ -20,6 +20,7 @@ import { openSecret, randomToken, routineHookToken, sealSecret, sha256 } from ".
 import { ConflictError, TooManyError } from "./errors";
 import { publishRoutineRuns } from "./events";
 import { cutText } from "./format";
+import { checkGuardrailPause, type GuardrailPauseMatch } from "./guardrails";
 import { oneLine } from "./mail/text";
 import { type EventMerge, queueEventRun, type RoutineEventPayload } from "./routine-events";
 import { assertCanWork, closedOrg } from "./standing";
@@ -176,6 +177,7 @@ export const HOOK_OUTCOMES = [
   "too_large",
   "rate_limited",
   "usage_cap",
+  "guardrail_paused",
 ] as const;
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
@@ -323,6 +325,8 @@ export type HookAnswer =
   | { status: 202; runId: string | null; duplicate: boolean }
   | { status: 401 | 404 | 413 | 429; code: "invalid_signature" | "not_found" | "too_large" | "rate_limited" }
   | { status: 429; code: "usage_cap"; resetsAt: string; retryAfterSeconds: number }
+  /** The workspace's kill switch holds autonomous work, every agent or this routine's agent (ADR doug-0136). */
+  | { status: 423; code: "guardrail_paused"; scope: GuardrailPauseMatch["scope"] }
   /** A method the address doesn't answer: `allow` lists the ones it does. */
   | { status: 405; code: "method_not_allowed"; allow: HookMethod[] };
 
@@ -330,7 +334,8 @@ export type HookAnswer =
  * A call to `/api/hooks/{token}`. Unknown, malformed, a routine turned off or deleted, or a workspace that is closed:
  * 404. A method the routine doesn't answer: 405. Then the routine's limit (429), the body (`read` gives null past `maxBytes`: 413), the signature when it has a
  * secret (401), a repeat of an `Idempotency-Key` or `X-GitHub-Delivery` within 24 hours (202 with the first call's
- * run), else the call joins the routine's next run (202). No model runs here: the run goes through the outbox.
+ * run), a workspace whose kill switch holds the routine's agent (423, ADR doug-0136), else the call joins the
+ * routine's next run (202). No model runs here: the run goes through the outbox.
  */
 export async function receiveRoutineHook(
   deps: RoutineHookDeps,
@@ -383,6 +388,11 @@ export async function receiveRoutineHook(
       resetsAt: cap.blocked.resetsAt,
       retryAfterSeconds: retryAfterSeconds(cap.blocked.resetsAt),
     };
+  }
+  const paused = await checkGuardrailPause(deps.db, hook.orgId, { agentId: hook.agentId, personWaiting: false });
+  if (paused) {
+    await logCall(deps.db, hook, { outcome: "guardrail_paused", status: 423, bytes: body.byteLength });
+    return { status: 423, code: "guardrail_paused", scope: paused.scope };
   }
   const answer = await accept(deps, hook, {
     headers: input.headers,

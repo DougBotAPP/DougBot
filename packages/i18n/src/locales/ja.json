@@ -18847,7 +18847,8 @@
       "all": "すべて",
       "problems": "却下と失敗",
       "waiting": "待機中",
-      "people": "人による変更"
+      "people": "人による変更",
+      "guardrails": "ガードレールとセキュリティ"
     },
     "agent": "エージェント",
     "anyAgent": "すべてのエージェント",
@@ -19003,6 +19004,12 @@
         "video_review": "レビュー",
         "wallet": "Doug Wallet のサービス",
         "other": "ワークスペース"
+      },
+      "guardrails": {
+        "policies_updated": "ガードレールのルールを変更しました",
+        "pause_changed": "ワークスペースの一時停止を変更しました",
+        "agent_pause_changed": "エージェントを一時停止または再開しました",
+        "dlp_detected": "呼び出しの中に機密データが見つかりました"
       }
     },
     "panel": {
@@ -19046,6 +19053,34 @@
       "openApproval": "リクエストを見る",
       "copyLink": "記録をコピー",
       "copied": "記録をコピーしました"
+    },
+    "search": "履歴を検索",
+    "searchPlaceholder": "操作、ツール、タイトルで検索",
+    "range": {
+      "label": "期間",
+      "7d": "過去7日間",
+      "30d": "過去30日間",
+      "90d": "過去90日間",
+      "all": "すべての期間"
+    },
+    "export": {
+      "label": "書き出す",
+      "csv": "CSVで書き出す",
+      "json": "JSONで書き出す",
+      "hint": "画面のフィルターのまま書き出します。ツールに渡された内容は書き出されません。"
+    },
+    "refusal": {
+      "guardrail_paused": "一時停止で止まりました",
+      "guardrail_domain": "サイトのルールでブロックされました",
+      "guardrail_outbound": "宛先のルールでブロックされました",
+      "guardrail_approval": "必須の承認待ちで止めています",
+      "guardrail_dlp": "機密データのためブロックされました"
+    },
+    "dlpAction": {
+      "audit": "機密データを記録しました",
+      "approve": "機密データを承認に回しました",
+      "block": "機密データのためブロックされました",
+      "redact": "送信前に機密データを伏せました"
     }
   },
   "settings": {
@@ -19087,7 +19122,8 @@
       "about": "DougBot について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー"
+      "membersPersonal": "メンバー",
+      "governance": "ガードレールとガバナンス"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -19126,7 +19162,8 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
+      "governance": "エージェントにできること、止めるためのスイッチ、そしてエージェントが試みたこと。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -25556,7 +25593,8 @@
         "connectors": "連携アプリ",
         "usage": "AI とプラン",
         "account": "あなたのアカウント",
-        "developer": "開発者"
+        "developer": "開発者",
+        "governance": "ガバナンス"
       },
       "devOnLead": "開発モードがオンです。技術的な設定は「開発者」に同じ見た目で表示されます。",
       "company": "会社",
@@ -25799,6 +25837,309 @@
       "workspace": "ワークスペースの使用上限に達しました",
       "agent": "{{name}} が使用上限に達しました",
       "resets": "{{when}}にリセット"
+    }
+  },
+  "governance": {
+    "title": "ガードレールとガバナンス",
+    "lead": "ここでエージェントにできること、止めるためのスイッチ、そしてエージェントが試みたこと。",
+    "tabs": {
+      "overview": "概要",
+      "policies": "ルール",
+      "approvals": "承認",
+      "access": "アクセスと上限",
+      "activity": "アクティビティ"
+    },
+    "readOnly": "この設定は閲覧できます。変更できるのはワークスペースを設定する人です。",
+    "save": "保存",
+    "saved": "保存しました。",
+    "saveError": "保存できませんでした。もう一度お試しください。",
+    "discard": "変更を破棄",
+    "unsaved": "保存されていない変更",
+    "loadError": "ガバナンスを読み込めませんでした。",
+    "retry": "もう一度試す",
+    "overview": {
+      "posture": "現状",
+      "activePolicies": "有効なルール",
+      "pausedAgents": "一時停止中のエージェント",
+      "neverAsk": "確認しないエージェント",
+      "overrides": "独自のレベルを持つエージェント",
+      "alwaysRules": "「常に承認」のルール",
+      "events7d": "7日間のガードレールのイベント",
+      "allClear": "過去7日間、ガードレールが止めたものはありません。",
+      "noPolicies": "有効なルールはありません。各エージェントは自分の承認レベルだけに従います。"
+    },
+    "stats": {
+      "dlpDetections": "見つかった機密データ",
+      "dlpBlocks": "機密データでブロック",
+      "dlpRedactions": "伏せた機密データ",
+      "domainBlocks": "サイトでブロック",
+      "outboundBlocks": "宛先でブロック",
+      "promptInjections": "見つかった隠し指示",
+      "policyRefusals": "ルールで拒否",
+      "usageCaps": "使用上限で停止",
+      "approvalsDenied": "却下された承認"
+    },
+    "alerts": {
+      "title": "確認しておきたいこと",
+      "paused": "ワークスペース自身の一時停止が有効です。",
+      "reason": "理由: {{reason}}",
+      "neverAsk": "一部のエージェントは、マージ、デプロイ、支払いも含めて、行動の前に確認しません。",
+      "neverAskHeld": "必須の承認はこれらのエージェントにも適用されます。",
+      "dlpAuditOnly": "機密データは記録されるだけです。何も止まりません。",
+      "domainsEmpty": "許可するサイトの一覧が空なので、エージェントはどのサイトも開けません。",
+      "emailEmpty": "許可するメールの一覧が空なので、エージェントはメールを送れません。",
+      "whatsappEmpty": "許可するWhatsAppの一覧が空なので、エージェントは誰にもメッセージを送れません。",
+      "injections": "今週、エージェント向けの隠し指示があるページが見つかりました。"
+    },
+    "incidents": {
+      "title": "最近のイベント",
+      "empty": "過去30日間、ガードレールやセキュリティのイベントはありません。",
+      "seeAll": "履歴ですべて見る",
+      "by": "{{name}}による",
+      "kind": {
+        "dlp": "機密データ",
+        "domain": "サイトをブロック",
+        "outbound": "宛先をブロック",
+        "prompt_injection": "隠し指示",
+        "usage_cap": "使用上限",
+        "approval_denied": "承認を却下",
+        "config": "設定を変更",
+        "paused": "一時停止で停止",
+        "approval_required": "承認が必須",
+        "policy": "ルールで拒否",
+        "other": "その他"
+      }
+    },
+    "killSwitch": {
+      "title": "緊急停止",
+      "lead": "このワークスペースのエージェントをすぐに止めます。ワークスペースの外からかけられた停止とは別のものです。",
+      "autonomy": "自律的な作業を一時停止",
+      "autonomyText": "ルーティン、Webhook、エージェントが自分で始めた作業が止まります。人との会話は続きます。",
+      "allAgents": "すべてのエージェントを一時停止",
+      "allAgentsText": "再開するまで、会話も含めてどのエージェントも作業しません。",
+      "resume": "再開",
+      "resumeAll": "すべて再開",
+      "on": "一時停止中",
+      "off": "稼働中",
+      "pausedAt": "{{when}}に一時停止",
+      "pausedBy": "{{name}}が一時停止",
+      "reason": "理由",
+      "reasonPlaceholder": "チームと履歴のための理由(任意)",
+      "cancelRunning": "実行中のものも止める",
+      "cancelRunningText": "実行中の作業は、誰かが停止を押したときと同じように止まります。",
+      "canceledRuns": "いま止めた作業: {{count}}",
+      "noPermission": "一時停止できるのはワークスペースを設定する人だけです。",
+      "operatorHold": "ワークスペースは外部から停止されています。解除できるのは停止した人だけで、このスイッチでは変わりません。",
+      "confirm": {
+        "autonomyTitle": "自律的な作業を一時停止しますか?",
+        "autonomyText": "ルーティンと、誰も待っていない作業は再開するまで止まります。",
+        "allTitle": "すべてのエージェントを一時停止しますか?",
+        "allText": "再開するまで、会話の中でもすべてのエージェントが止まります。",
+        "agentTitle": "{{name}}を一時停止しますか?",
+        "agentText": "{{name}}は誰かが再開するまで止まります。",
+        "resumeTitle": "エージェントを再開しますか?",
+        "resumeText": "エージェントは一時停止の前と同じように作業を再開します。",
+        "pause": "一時停止",
+        "resume": "再開",
+        "cancel": "キャンセル"
+      }
+    },
+    "agents": {
+      "title": "エージェント",
+      "search": "エージェントを検索",
+      "empty": "ここで見られるエージェントはありません。",
+      "pause": "一時停止",
+      "resume": "再開",
+      "paused": "一時停止中",
+      "active": "稼働中",
+      "noPermission": "一時停止できるのはこのエージェントを管理する人だけです。"
+    },
+    "dlp": {
+      "title": "機密データ",
+      "lead": "エージェントが送るものの中から個人データを見つけ、どうするかを決めます。履歴に残るのはデータの種類だけで、データそのものは残りません。",
+      "mode": "見つかったとき",
+      "modes": {
+        "off": "オフ",
+        "audit": "記録だけ",
+        "approve": "承認を求める",
+        "block": "呼び出しをブロック",
+        "redact": "伏せて送る"
+      },
+      "modeText": {
+        "off": "何も読みません。",
+        "audit": "呼び出しはそのまま進み、履歴に記録されます。",
+        "approve": "呼び出しの前に人が承認します。",
+        "block": "呼び出しは行われず、エージェントに理由が伝わります。",
+        "redact": "呼び出しの前にデータを伏せます。"
+      },
+      "scope": "読む範囲",
+      "scopes": {
+        "outbound": "ワークスペースの外に出るもの",
+        "all_tools": "すべてのツール呼び出し"
+      },
+      "scopeText": {
+        "outbound": "メール、メッセージ、投稿などの送信。",
+        "all_tools": "検索、読み取り、エージェント独自のツールも含みます。"
+      },
+      "detectors": "探すもの",
+      "detector": {
+        "cpf": "CPF番号",
+        "cnpj": "CNPJ番号",
+        "creditCard": "カード番号",
+        "email": "メールアドレス",
+        "phoneBr": "ブラジルの電話番号",
+        "pixKey": "PIXキー",
+        "customTerm": "独自の語句"
+      },
+      "detectorText": {
+        "cpf": "ブラジルの個人の納税者番号。1桁ずつ確認します。",
+        "cnpj": "ブラジルの企業の納税者番号。1桁ずつ確認します。",
+        "creditCard": "カードのチェックに通るカード番号。",
+        "email": "すべてのメールアドレス。",
+        "phoneBr": "ブラジルの市外局番がある電話番号。",
+        "pixKey": "ランダムなPIXキー。"
+      },
+      "customTerms": "独自の語句",
+      "customTermsText": "プロジェクト名、顧客名、コード。1行に1つ、{{max}}個まで。",
+      "customTermsPlaceholder": "1行に1つの語句",
+      "tester": {
+        "title": "試す",
+        "lead": "テキストを貼り付けると、この設定で何が見つかるかがわかります。保存も記録もされません。",
+        "placeholder": "ここにテキストを貼り付け",
+        "run": "確認",
+        "running": "確認しています…",
+        "nothing": "何も見つかりませんでした。",
+        "found": "見つかったもの",
+        "count": "{{detector}}: {{count}}",
+        "samples": "例(伏せ済み)",
+        "redacted": "伏せた状態で送られる内容"
+      }
+    },
+    "domains": {
+      "title": "Webサイト",
+      "lead": "エージェントが閲覧してページを読める場所。",
+      "modes": {
+        "off": "どのサイトでも",
+        "denylist": "これ以外のすべてのサイト",
+        "allowlist": "これらのサイトだけ"
+      },
+      "list": "サイト",
+      "listText": "1行に1つ、{{max}}個まで。acme.comはサブドメインも含み、*.acme.comはサブドメインだけです。",
+      "placeholder": "例: acme.com"
+    },
+    "outbound": {
+      "title": "宛先",
+      "lead": "エージェントがメールやWhatsAppのメッセージを送れる相手。",
+      "email": "メールのドメイン",
+      "emailText": "エージェントのメールの送り先。1行に1ドメイン、{{max}}個まで。貼り付けたアドレスはドメインだけ残ります。",
+      "emailModes": {
+        "off": "どのアドレスでも",
+        "denylist": "これ以外のすべてのドメイン",
+        "allowlist": "これらのドメインだけ"
+      },
+      "emailPlaceholder": "例: acme.com",
+      "whatsapp": "WhatsAppの番号",
+      "whatsappText": "国番号付きの番号または先頭の数字。数字のみ、{{max}}個まで。",
+      "whatsappModes": {
+        "off": "どの番号でも",
+        "denylist": "これ以外のすべての番号",
+        "allowlist": "これらの番号だけ"
+      },
+      "whatsappPlaceholder": "例: 5511"
+    },
+    "mandatory": {
+      "title": "常に承認を求める",
+      "lead": "エージェントのレベルにかかわらず承認カードを出す操作の種類。",
+      "categories": {
+        "external_send": "ワークスペースの外への送信",
+        "delete": "削除",
+        "deploy": "デプロイとマージ",
+        "code_exec": "コードの実行",
+        "browser_act": "ブラウザでの操作",
+        "financial": "支払いと購入"
+      },
+      "categoryText": {
+        "external_send": "外部の人へのメール、メッセージ、投稿。",
+        "delete": "ファイル、記録、データの削除。",
+        "deploy": "コードやリリースの公開。",
+        "code_exec": "コンピューター上のコマンドやスクリプト。",
+        "browser_act": "Webサイトでのクリックや入力。",
+        "financial": "お金を使うものすべて。"
+      },
+      "tools": "特定のツール",
+      "toolsText": "常に確認するツールの名前。1行に1つ、{{max}}個まで。",
+      "toolsPlaceholder": "1行に1つのツール名",
+      "overrideNeverAsk": "確認しないエージェントにも適用",
+      "overrideNeverAskText": "これがオフだと、「確認しない」のエージェントはカードなしで動き続けます。"
+    },
+    "approvals": {
+      "title": "承認",
+      "workspaceDefault": "ワークスペースの既定",
+      "workspaceDefaultText": "独自のレベルがないエージェントのレベル。",
+      "agents": "エージェント",
+      "own": "独自のレベル",
+      "inherited": "ワークスペースの既定",
+      "neverAskBadge": "確認しない",
+      "rules": {
+        "title": "「常に承認」のルール",
+        "lead": "人がずっと承認した操作。エージェントはカードなしで行います。",
+        "empty": "「常に承認」のルールはありません。",
+        "agent": "エージェント",
+        "tool": "操作",
+        "since": "開始日",
+        "by": "{{name}}が承認",
+        "command": "そのコンピューター上のコマンド",
+        "revoke": "取り消す",
+        "revokeTitle": "このルールを取り消しますか?",
+        "revokeText": "{{agent}}は{{tool}}の前にまた確認します。",
+        "revoked": "ルールを取り消しました。"
+      },
+      "brakes": {
+        "title": "自律性のブレーキ",
+        "lead": "自分で始めることに独自の上限があるエージェント。",
+        "empty": "すべてのエージェントがワークスペースのブレーキに従っています。",
+        "costly": "費用のかかる操作",
+        "maxUnrequested": "1日に自分で始める数",
+        "maxPrsPerHour": "1時間あたりのプルリクエスト",
+        "callAgents": "他のエージェントを呼ぶ",
+        "project": "プロジェクト"
+      }
+    },
+    "access": {
+      "title": "アクセスと上限",
+      "matrix": "誰が何をできるか",
+      "matrixText": "ロールで、エージェントの管理、承認、設定、履歴の閲覧ができる人が決まります。",
+      "openRoles": "ロールを開く",
+      "openVault": "パスワードとアクセスを開く",
+      "usageCaps": "使用上限",
+      "usageCapsText": "エージェントを止める1日と1か月の上限。",
+      "openUsageCaps": "上限を見る",
+      "isolation": "分離",
+      "separateOperation": "別運用",
+      "on": "オン",
+      "off": "オフ",
+      "keptNames": "保護された名前",
+      "isolatedChannels": "分離されたチャンネル",
+      "restrictedBrowser": "ブラウザが制限されたチャンネル"
+    },
+    "activity": {
+      "title": "アクティビティ",
+      "lead": "過去30日間のガードレールとセキュリティのイベント。",
+      "openHistory": "履歴をすべて開く"
+    },
+    "mobile": {
+      "title": "ガバナンス",
+      "pausedBanner": "エージェントは一時停止中です",
+      "pauseAll": "すべてのエージェントを一時停止",
+      "resumeAll": "すべてのエージェントを再開",
+      "editOnWeb": "ルールはWebまたはパソコンのアプリで変更します。",
+      "policiesOn": "有効なルール: {{count}}",
+      "rulesCount": "「常に承認」のルール: {{count}}"
+    },
+    "errors": {
+      "forbidden": "ガバナンスを開けるのは、ワークスペースを設定する人、エージェントを管理する人、履歴を読める人、操作を承認する人だけです。",
+      "agentPauseForbidden": "一時停止できるのはこのエージェントを管理する人だけです。",
+      "invalid": "無効な項目があります。一覧を確認して、もう一度お試しください。"
     }
   },
   "meetings": {

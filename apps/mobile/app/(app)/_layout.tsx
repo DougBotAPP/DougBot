@@ -375,6 +375,7 @@ function AppStack() {
       <Stack.Screen name="settings/computers/agent" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/governance" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-connect" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-token" options={{ ...pushed, ...scrollUnder }} />

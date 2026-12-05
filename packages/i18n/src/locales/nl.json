@@ -19531,7 +19531,8 @@
       "all": "Alle",
       "problems": "Geweigerd en mislukt",
       "waiting": "Wachtend",
-      "people": "Wijzigingen door mensen"
+      "people": "Wijzigingen door mensen",
+      "guardrails": "Vangrails en beveiliging"
     },
     "agent": "Agent",
     "anyAgent": "Alle agents",
@@ -19687,6 +19688,12 @@
         "video_review": "een beoordeling",
         "wallet": "een Doug Wallet-dienst",
         "other": "de werkruimte"
+      },
+      "guardrails": {
+        "policies_updated": "Wijzigde de regels van de vangrails",
+        "pause_changed": "Wijzigde de pauze van de werkruimte",
+        "agent_pause_changed": "Pauzeerde of hervatte een agent",
+        "dlp_detected": "Gevoelige gegevens gevonden in een aanroep"
       }
     },
     "panel": {
@@ -19730,6 +19737,34 @@
       "openApproval": "Verzoek bekijken",
       "copyLink": "Record kopiëren",
       "copied": "Record gekopieerd"
+    },
+    "search": "Zoeken in de geschiedenis",
+    "searchPlaceholder": "Zoeken op actie, tool of titel",
+    "range": {
+      "label": "Periode",
+      "7d": "Afgelopen 7 dagen",
+      "30d": "Afgelopen 30 dagen",
+      "90d": "Afgelopen 90 dagen",
+      "all": "Alles"
+    },
+    "export": {
+      "label": "Exporteren",
+      "csv": "CSV exporteren",
+      "json": "JSON exporteren",
+      "hint": "Met de filters op het scherm. Wat een tool kreeg, wordt nooit geëxporteerd."
+    },
+    "refusal": {
+      "guardrail_paused": "Gestopt door een pauze",
+      "guardrail_domain": "Geblokkeerd door de websiteregel",
+      "guardrail_outbound": "Geblokkeerd door de ontvangersregel",
+      "guardrail_approval": "Vastgehouden voor een verplichte goedkeuring",
+      "guardrail_dlp": "Geblokkeerd om gevoelige gegevens"
+    },
+    "dlpAction": {
+      "audit": "Gevoelige gegevens vastgelegd",
+      "approve": "Gevoelige gegevens ter goedkeuring gestuurd",
+      "block": "Geblokkeerd om gevoelige gegevens",
+      "redact": "Gevoelige gegevens gemaskeerd voor verzending"
     }
   },
   "settings": {
@@ -19771,7 +19806,8 @@
       "about": "Over DougBot",
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
-      "membersPersonal": "Mensen"
+      "membersPersonal": "Mensen",
+      "governance": "Vangrails en governance"
     },
     "advanced": "Geavanceerd",
     "tab": {
@@ -19810,7 +19846,8 @@
       "usagePersonal": "Hoeveel AI je agents gebruiken, en je abonnement.",
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
-      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles."
+      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
+      "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden."
     },
     "support": {
       "title": "Support bereiken",
@@ -26477,7 +26514,8 @@
         "connectors": "Gekoppelde apps",
         "usage": "AI en abonnement",
         "account": "Je account",
-        "developer": "Ontwikkelaar"
+        "developer": "Ontwikkelaar",
+        "governance": "Toezicht"
       },
       "devOnLead": "Dev-modus staat aan: de technische instellingen staan onder Ontwikkelaar, in dezelfde stijl.",
       "company": "Bedrijf",
@@ -26734,6 +26772,309 @@
       "workspace": "Gebruikslimiet van werkruimte bereikt",
       "agent": "{{name}} heeft zijn gebruikslimiet bereikt",
       "resets": "Reset {{when}}"
+    }
+  },
+  "governance": {
+    "title": "Vangrails en governance",
+    "lead": "Wat agents hier mogen doen, één knop om ze te stoppen en wat ze probeerden.",
+    "tabs": {
+      "overview": "Overzicht",
+      "policies": "Regels",
+      "approvals": "Goedkeuringen",
+      "access": "Toegang en limieten",
+      "activity": "Activiteit"
+    },
+    "readOnly": "Je ziet deze instellingen. Wie de werkruimte configureert, kan ze wijzigen.",
+    "save": "Opslaan",
+    "saved": "Opgeslagen.",
+    "saveError": "Opslaan lukte niet. Probeer het opnieuw.",
+    "discard": "Wijzigingen weggooien",
+    "unsaved": "Niet-opgeslagen wijzigingen",
+    "loadError": "Governance kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "overview": {
+      "posture": "Stand van zaken",
+      "activePolicies": "Actieve regels",
+      "pausedAgents": "Gepauzeerde agents",
+      "neverAsk": "Agents die nooit vragen",
+      "overrides": "Agents met een eigen niveau",
+      "alwaysRules": "Regels ‘Altijd goedkeuren’",
+      "events7d": "Vangrailgebeurtenissen in 7 dagen",
+      "allClear": "Geen vangrail heeft de afgelopen 7 dagen iets gestopt.",
+      "noPolicies": "Er staat geen regel aan. Elke agent volgt alleen zijn goedkeuringsniveau."
+    },
+    "stats": {
+      "dlpDetections": "Gevoelige gegevens gevonden",
+      "dlpBlocks": "Geblokkeerd om gevoelige gegevens",
+      "dlpRedactions": "Gevoelige gegevens gemaskeerd",
+      "domainBlocks": "Geblokkeerd op website",
+      "outboundBlocks": "Geblokkeerd op ontvanger",
+      "promptInjections": "Verborgen instructies gevonden",
+      "policyRefusals": "Geweigerd door een regel",
+      "usageCaps": "Gestopt door gebruikslimieten",
+      "approvalsDenied": "Geweigerde goedkeuringen"
+    },
+    "alerts": {
+      "title": "Even kijken",
+      "paused": "De eigen pauze van de werkruimte staat aan.",
+      "reason": "Reden: {{reason}}",
+      "neverAsk": "Sommige agents vragen nooit voordat ze iets doen, ook niet bij merge, deploy en betalingen.",
+      "neverAskHeld": "Verplichte goedkeuringen gelden ook voor deze agents.",
+      "dlpAuditOnly": "Gevoelige gegevens worden alleen vastgelegd. Niets wordt gestopt.",
+      "domainsEmpty": "De lijst met toegestane websites is leeg, dus agents kunnen geen enkele website openen.",
+      "emailEmpty": "De lijst met toegestane e-maildomeinen is leeg, dus agents kunnen geen e-mail sturen.",
+      "whatsappEmpty": "De toegestane WhatsApp-lijst is leeg, dus agents kunnen niemand een bericht sturen.",
+      "injections": "Deze week zijn pagina's met verborgen instructies voor agents gevonden."
+    },
+    "incidents": {
+      "title": "Recente gebeurtenissen",
+      "empty": "Geen vangrail- of beveiligingsgebeurtenis in de afgelopen 30 dagen.",
+      "seeAll": "Alles bekijken in de geschiedenis",
+      "by": "door {{name}}",
+      "kind": {
+        "dlp": "Gevoelige gegevens",
+        "domain": "Website geblokkeerd",
+        "outbound": "Ontvanger geblokkeerd",
+        "prompt_injection": "Verborgen instructies",
+        "usage_cap": "Gebruikslimiet",
+        "approval_denied": "Goedkeuring geweigerd",
+        "config": "Instellingen gewijzigd",
+        "paused": "Gestopt door een pauze",
+        "approval_required": "Goedkeuring verplicht",
+        "policy": "Geweigerd door een regel",
+        "other": "Overig"
+      }
+    },
+    "killSwitch": {
+      "title": "Noodstop",
+      "lead": "Stopt de agents van deze werkruimte meteen. Los van elke blokkade die van buiten de werkruimte is gezet.",
+      "autonomy": "Zelfstandig werk pauzeren",
+      "autonomyText": "Routines, webhooks en werk dat agents zelf beginnen stoppen. Gesprekken met mensen gaan door.",
+      "allAgents": "Alle agents pauzeren",
+      "allAgentsText": "Geen enkele agent werkt tot je hervat, ook niet in gesprekken.",
+      "resume": "Hervatten",
+      "resumeAll": "Alles hervatten",
+      "on": "Gepauzeerd",
+      "off": "Actief",
+      "pausedAt": "Gepauzeerd {{when}}",
+      "pausedBy": "Gepauzeerd door {{name}}",
+      "reason": "Reden",
+      "reasonPlaceholder": "Waarom, voor het team en de geschiedenis (optioneel)",
+      "cancelRunning": "Ook stoppen wat nu loopt",
+      "cancelRunningText": "Lopend werk stopt alsof iemand op Stoppen drukte.",
+      "canceledRuns": "Nu gestopt werk: {{count}}",
+      "noPermission": "Alleen wie de werkruimte configureert, kan haar pauzeren.",
+      "operatorHold": "De werkruimte is van buitenaf geblokkeerd. Alleen wie de blokkade zette, kan haar opheffen, en deze knop verandert dat niet.",
+      "confirm": {
+        "autonomyTitle": "Zelfstandig werk pauzeren?",
+        "autonomyText": "Routines en werk waar niemand op wacht stoppen tot je hervat.",
+        "allTitle": "Alle agents pauzeren?",
+        "allText": "Alle agents stoppen tot je hervat, ook in gesprekken.",
+        "agentTitle": "{{name}} pauzeren?",
+        "agentText": "{{name}} stopt tot iemand hervat.",
+        "resumeTitle": "De agents hervatten?",
+        "resumeText": "De agents werken weer zoals voor de pauze.",
+        "pause": "Pauzeren",
+        "resume": "Hervatten",
+        "cancel": "Annuleren"
+      }
+    },
+    "agents": {
+      "title": "Alle agents",
+      "search": "Agents zoeken",
+      "empty": "Hier is geen agent die je kunt zien.",
+      "pause": "Pauzeren",
+      "resume": "Hervatten",
+      "paused": "Gepauzeerd",
+      "active": "Actief",
+      "noPermission": "Alleen wie deze agent beheert, kan hem pauzeren."
+    },
+    "dlp": {
+      "title": "Gevoelige gegevens",
+      "lead": "Vindt persoonsgegevens in wat agents versturen en beslist wat er gebeurt. De geschiedenis bewaart het soort gegevens, nooit de gegevens zelf.",
+      "mode": "Als er iets wordt gevonden",
+      "modes": {
+        "off": "Uit",
+        "audit": "Alleen vastleggen",
+        "approve": "Om goedkeuring vragen",
+        "block": "Aanroep blokkeren",
+        "redact": "Maskeren en versturen"
+      },
+      "modeText": {
+        "off": "Er wordt niets gelezen.",
+        "audit": "De aanroep gaat door en de geschiedenis legt het vast.",
+        "approve": "Een persoon keurt goed voordat de aanroep doorgaat.",
+        "block": "De aanroep gaat niet door en de agent hoort waarom.",
+        "redact": "De gegevens worden gemaskeerd voordat de aanroep doorgaat."
+      },
+      "scope": "Wat wordt gelezen",
+      "scopes": {
+        "outbound": "Wat de werkruimte verlaat",
+        "all_tools": "Elke tool-aanroep"
+      },
+      "scopeText": {
+        "outbound": "E-mails, berichten, posts en andere verzendingen.",
+        "all_tools": "Ook zoekopdrachten, leesacties en de eigen tools van agents."
+      },
+      "detectors": "Waarnaar zoeken",
+      "detector": {
+        "cpf": "CPF-nummers",
+        "cnpj": "CNPJ-nummers",
+        "creditCard": "Kaartnummers",
+        "email": "E-mailadressen",
+        "phoneBr": "Braziliaanse telefoonnummers",
+        "pixKey": "PIX-sleutels",
+        "customTerm": "Eigen termen"
+      },
+      "detectorText": {
+        "cpf": "Braziliaanse fiscale nummers van personen, cijfer voor cijfer gecontroleerd.",
+        "cnpj": "Braziliaanse fiscale nummers van bedrijven, cijfer voor cijfer gecontroleerd.",
+        "creditCard": "Kaartnummers die de kaartcontrole doorstaan.",
+        "email": "Elk e-mailadres.",
+        "phoneBr": "Telefoonnummers met een Braziliaans netnummer.",
+        "pixKey": "Willekeurige PIX-sleutels."
+      },
+      "customTerms": "Eigen termen",
+      "customTermsText": "Projectnamen, klantnamen of codes. Eén per regel, tot {{max}}.",
+      "customTermsPlaceholder": "Eén term per regel",
+      "tester": {
+        "title": "Uitproberen",
+        "lead": "Plak een tekst om te zien wat deze instellingen zouden vinden. Er wordt niets opgeslagen of vastgelegd.",
+        "placeholder": "Plak hier een tekst",
+        "run": "Controleren",
+        "running": "Bezig met controleren…",
+        "nothing": "Niets gevonden.",
+        "found": "Gevonden",
+        "count": "{{detector}}: {{count}}",
+        "samples": "Voorbeelden, al gemaskeerd",
+        "redacted": "Zo zou het gaan, gemaskeerd"
+      }
+    },
+    "domains": {
+      "title": "Websites voor agents",
+      "lead": "Waar agents mogen surfen en pagina's lezen.",
+      "modes": {
+        "off": "Elke website",
+        "denylist": "Alle websites behalve deze",
+        "allowlist": "Alleen deze websites"
+      },
+      "list": "Lijst met websites",
+      "listText": "Eén per regel, tot {{max}}. acme.com geldt ook voor de subdomeinen, *.acme.com alleen voor die.",
+      "placeholder": "Bijvoorbeeld acme.com"
+    },
+    "outbound": {
+      "title": "Ontvangers",
+      "lead": "Naar wie agents e-mails en WhatsApp-berichten mogen sturen.",
+      "email": "E-maildomeinen",
+      "emailText": "Waar de e-mails van agents heen mogen. Eén domein per regel, tot {{max}}. Van een geplakt adres blijft het domein over.",
+      "emailModes": {
+        "off": "Elk adres",
+        "denylist": "Alle domeinen behalve deze",
+        "allowlist": "Alleen deze domeinen"
+      },
+      "emailPlaceholder": "Bijvoorbeeld acme.com",
+      "whatsapp": "WhatsApp-nummers",
+      "whatsappText": "Nummers of voorvoegsels met landcode, alleen cijfers. Tot {{max}}.",
+      "whatsappModes": {
+        "off": "Elk nummer",
+        "denylist": "Alle nummers behalve deze",
+        "allowlist": "Alleen deze nummers"
+      },
+      "whatsappPlaceholder": "Bijvoorbeeld 5511"
+    },
+    "mandatory": {
+      "title": "Altijd om goedkeuring vragen",
+      "lead": "Soorten acties die een goedkeuringskaart openen, welk niveau de agent ook heeft.",
+      "categories": {
+        "external_send": "Versturen buiten de werkruimte",
+        "delete": "Verwijderen",
+        "deploy": "Deploys en merges",
+        "code_exec": "Code uitvoeren",
+        "browser_act": "Handelen in een browser",
+        "financial": "Betalingen en aankopen"
+      },
+      "categoryText": {
+        "external_send": "E-mails, berichten en posts naar mensen buiten.",
+        "delete": "Bestanden, records of gegevens verwijderen.",
+        "deploy": "Code of een versie publiceren.",
+        "code_exec": "Opdrachten en scripts op een computer.",
+        "browser_act": "Klikken en typen op websites.",
+        "financial": "Alles wat geld uitgeeft."
+      },
+      "tools": "Specifieke tools",
+      "toolsText": "Namen van tools die altijd vragen. Eén per regel, tot {{max}}.",
+      "toolsPlaceholder": "Eén toolnaam per regel",
+      "overrideNeverAsk": "Ook voor agents die nooit vragen",
+      "overrideNeverAskText": "Zonder dit blijven agents op ‘Nooit vragen’ handelen zonder kaart."
+    },
+    "approvals": {
+      "title": "Goedkeuringen",
+      "workspaceDefault": "Standaard van de werkruimte",
+      "workspaceDefaultText": "Het niveau van elke agent zonder eigen niveau.",
+      "agents": "Alle agents",
+      "own": "Eigen niveau",
+      "inherited": "Standaard van de werkruimte",
+      "neverAskBadge": "Vraagt nooit",
+      "rules": {
+        "title": "Regels ‘Altijd goedkeuren’",
+        "lead": "Acties die een persoon voorgoed goedkeurde. De agent doet ze zonder kaart.",
+        "empty": "Geen regel ‘Altijd goedkeuren’.",
+        "agent": "Betrokken agent",
+        "tool": "Actie",
+        "since": "Sinds",
+        "by": "Goedgekeurd door {{name}}",
+        "command": "Opdrachten op zijn computer",
+        "revoke": "Intrekken",
+        "revokeTitle": "Deze regel intrekken?",
+        "revokeText": "{{agent}} vraagt weer voor {{tool}}.",
+        "revoked": "Regel ingetrokken."
+      },
+      "brakes": {
+        "title": "Autonomieremmen",
+        "lead": "Agents met eigen grenzen aan wat ze zelf beginnen.",
+        "empty": "Alle agents volgen de remmen van de werkruimte.",
+        "costly": "Dure acties",
+        "maxUnrequested": "Zelf begonnen per dag",
+        "maxPrsPerHour": "Pull requests per uur",
+        "callAgents": "Roept andere agents",
+        "project": "Projectinstelling"
+      }
+    },
+    "access": {
+      "title": "Toegang en limieten",
+      "matrix": "Wie wat mag",
+      "matrixText": "Rollen bepalen wie agents beheert, goedkeurt, configureert en de geschiedenis leest.",
+      "openRoles": "Rollen openen",
+      "openVault": "Wachtwoorden en toegang openen",
+      "usageCaps": "Gebruikslimieten",
+      "usageCapsText": "Dag- en maandlimieten die de agents stoppen.",
+      "openUsageCaps": "Limieten bekijken",
+      "isolation": "Isolatie",
+      "separateOperation": "Gescheiden werking",
+      "on": "Aan",
+      "off": "Uit",
+      "keptNames": "Beschermde namen",
+      "isolatedChannels": "Geïsoleerde kanalen",
+      "restrictedBrowser": "Kanalen met een beperkte browser"
+    },
+    "activity": {
+      "title": "Activiteit",
+      "lead": "Vangrail- en beveiligingsgebeurtenissen van de afgelopen 30 dagen.",
+      "openHistory": "De hele geschiedenis openen"
+    },
+    "mobile": {
+      "title": "Toezicht",
+      "pausedBanner": "De agents zijn gepauzeerd",
+      "pauseAll": "Alle agents pauzeren",
+      "resumeAll": "Alle agents hervatten",
+      "editOnWeb": "Regels wijzig je op het web of in de computer-app.",
+      "policiesOn": "Actieve regels: {{count}}",
+      "rulesCount": "Regels ‘Altijd goedkeuren’: {{count}}"
+    },
+    "errors": {
+      "forbidden": "Alleen wie de werkruimte configureert, agents beheert, de geschiedenis leest of acties goedkeurt, kan Toezicht openen.",
+      "agentPauseForbidden": "Alleen wie deze agent beheert, kan hem pauzeren.",
+      "invalid": "Sommige items zijn niet geldig. Controleer de lijsten en probeer het opnieuw."
     }
   },
   "meetings": {

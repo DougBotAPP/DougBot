@@ -19961,7 +19961,8 @@
       "all": "Todo",
       "problems": "Rechazadas y fallidas",
       "waiting": "Pendientes",
-      "people": "Cambios de personas"
+      "people": "Cambios de personas",
+      "guardrails": "Límites y seguridad"
     },
     "agent": "Agente",
     "anyAgent": "Todos los agentes",
@@ -20117,6 +20118,12 @@
         "video_review": "una revisión",
         "wallet": "un servicio de Doug Wallet",
         "other": "el espacio de trabajo"
+      },
+      "guardrails": {
+        "policies_updated": "Cambió las reglas de los límites",
+        "pause_changed": "Cambió la pausa del espacio de trabajo",
+        "agent_pause_changed": "Pausó o reanudó un agente",
+        "dlp_detected": "Datos sensibles encontrados en una llamada"
       }
     },
     "panel": {
@@ -20160,6 +20167,34 @@
       "openApproval": "Ver la solicitud",
       "copyLink": "Copiar el registro",
       "copied": "Registro copiado"
+    },
+    "search": "Buscar en el historial",
+    "searchPlaceholder": "Buscar por acción, herramienta o título",
+    "range": {
+      "label": "Período",
+      "7d": "Últimos 7 días",
+      "30d": "Últimos 30 días",
+      "90d": "Últimos 90 días",
+      "all": "Todo el tiempo"
+    },
+    "export": {
+      "label": "Exportar",
+      "csv": "Exportar CSV",
+      "json": "Exportar JSON",
+      "hint": "Con los filtros de la pantalla. Lo que recibió una herramienta nunca se exporta."
+    },
+    "refusal": {
+      "guardrail_paused": "Detenido por una pausa",
+      "guardrail_domain": "Bloqueado por la regla de sitios web",
+      "guardrail_outbound": "Bloqueado por la regla de destinatarios",
+      "guardrail_approval": "Retenido por una aprobación obligatoria",
+      "guardrail_dlp": "Bloqueado por datos sensibles"
+    },
+    "dlpAction": {
+      "audit": "Datos sensibles registrados",
+      "approve": "Datos sensibles enviados a aprobación",
+      "block": "Bloqueado por datos sensibles",
+      "redact": "Datos sensibles enmascarados antes del envío"
     }
   },
   "settings": {
@@ -20201,7 +20236,8 @@
       "about": "Acerca de DougBot",
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
-      "membersPersonal": "Personas"
+      "membersPersonal": "Personas",
+      "governance": "Límites y gobernanza"
     },
     "advanced": "Avanzado",
     "tab": {
@@ -20240,7 +20276,8 @@
       "usagePersonal": "Cuánta IA usan tus agentes, y tu plan.",
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
-      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo."
+      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
+      "governance": "Qué pueden hacer los agentes, un botón para detenerlos y lo que intentaron."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -26951,7 +26988,8 @@
         "connectors": "Apps conectadas",
         "usage": "IA y plan",
         "account": "Tu cuenta",
-        "developer": "Desarrollador"
+        "developer": "Desarrollador",
+        "governance": "Gobernanza"
       },
       "devOnLead": "Modo dev activado: los ajustes técnicos están en Desarrollador, con el mismo aspecto.",
       "company": "Empresa",
@@ -27222,6 +27260,309 @@
       "workspace": "Límite de uso del espacio de trabajo alcanzado",
       "agent": "{{name}} alcanzó su límite de uso",
       "resets": "Se reinicia {{when}}"
+    }
+  },
+  "governance": {
+    "title": "Límites y gobernanza",
+    "lead": "Qué pueden hacer los agentes aquí, un botón para detenerlos y lo que intentaron.",
+    "tabs": {
+      "overview": "Resumen",
+      "policies": "Reglas",
+      "approvals": "Aprobaciones",
+      "access": "Acceso y límites",
+      "activity": "Actividad"
+    },
+    "readOnly": "Puedes ver esta configuración. Quien configura el espacio de trabajo puede cambiarla.",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "saveError": "No se pudo guardar. Inténtalo de nuevo.",
+    "discard": "Descartar cambios",
+    "unsaved": "Cambios sin guardar",
+    "loadError": "No se pudo cargar la gobernanza.",
+    "retry": "Intentar de nuevo",
+    "overview": {
+      "posture": "Postura",
+      "activePolicies": "Reglas activas",
+      "pausedAgents": "Agentes en pausa",
+      "neverAsk": "Agentes que nunca preguntan",
+      "overrides": "Agentes con nivel propio",
+      "alwaysRules": "Reglas de «Aprobar siempre»",
+      "events7d": "Eventos de límites en 7 días",
+      "allClear": "Ningún límite detuvo nada en los últimos 7 días.",
+      "noPolicies": "No hay reglas activas. Cada agente sigue solo su nivel de aprobación."
+    },
+    "stats": {
+      "dlpDetections": "Datos sensibles encontrados",
+      "dlpBlocks": "Bloqueados por datos sensibles",
+      "dlpRedactions": "Datos sensibles enmascarados",
+      "domainBlocks": "Bloqueados por sitio web",
+      "outboundBlocks": "Bloqueados por destinatario",
+      "promptInjections": "Instrucciones ocultas encontradas",
+      "policyRefusals": "Rechazados por regla",
+      "usageCaps": "Detenidos por límites de uso",
+      "approvalsDenied": "Aprobaciones rechazadas"
+    },
+    "alerts": {
+      "title": "Para revisar",
+      "paused": "La pausa propia del espacio de trabajo está activa.",
+      "reason": "Motivo: {{reason}}",
+      "neverAsk": "Algunos agentes nunca preguntan antes de actuar, ni en merge, deploy o pagos.",
+      "neverAskHeld": "Las aprobaciones obligatorias también se aplican a estos agentes.",
+      "dlpAuditOnly": "Los datos sensibles solo se registran. Nada se detiene.",
+      "domainsEmpty": "La lista de sitios permitidos está vacía, así que los agentes no pueden abrir ningún sitio.",
+      "emailEmpty": "La lista de correo permitida está vacía, así que los agentes no pueden enviar ningún correo.",
+      "whatsappEmpty": "La lista de WhatsApp permitida está vacía, así que los agentes no pueden escribir a nadie.",
+      "injections": "Esta semana aparecieron páginas con instrucciones ocultas para agentes."
+    },
+    "incidents": {
+      "title": "Eventos recientes",
+      "empty": "Ningún evento de límites o seguridad en los últimos 30 días.",
+      "seeAll": "Ver todo en el historial",
+      "by": "por {{name}}",
+      "kind": {
+        "dlp": "Datos sensibles",
+        "domain": "Sitio web bloqueado",
+        "outbound": "Destinatario bloqueado",
+        "prompt_injection": "Instrucciones ocultas",
+        "usage_cap": "Límite de uso",
+        "approval_denied": "Aprobación rechazada",
+        "config": "Configuración cambiada",
+        "paused": "Detenido por una pausa",
+        "approval_required": "Aprobación obligatoria",
+        "policy": "Rechazado por regla",
+        "other": "Otro"
+      }
+    },
+    "killSwitch": {
+      "title": "Botón de parada",
+      "lead": "Detiene a los agentes de este espacio de trabajo al instante. Aparte de cualquier bloqueo puesto desde fuera del espacio de trabajo.",
+      "autonomy": "Pausar el trabajo autónomo",
+      "autonomyText": "Se detienen las rutinas, los webhooks y el trabajo que los agentes inician solos. Las conversaciones con personas siguen.",
+      "allAgents": "Pausar todos los agentes",
+      "allAgentsText": "Ningún agente trabaja hasta que reanudes, tampoco en las conversaciones.",
+      "resume": "Reanudar",
+      "resumeAll": "Reanudar todo",
+      "on": "En pausa",
+      "off": "Funcionando",
+      "pausedAt": "En pausa {{when}}",
+      "pausedBy": "Pausado por {{name}}",
+      "reason": "Motivo",
+      "reasonPlaceholder": "Por qué, para el equipo y el historial (opcional)",
+      "cancelRunning": "Detener también lo que está en curso",
+      "cancelRunningText": "El trabajo en curso se detiene como si alguien pulsara Detener.",
+      "canceledRuns": "Trabajos detenidos ahora: {{count}}",
+      "noPermission": "Solo quien configura el espacio de trabajo puede pausarlo.",
+      "operatorHold": "El espacio de trabajo está bloqueado desde fuera. Solo quien puso el bloqueo puede quitarlo, y este botón no lo cambia.",
+      "confirm": {
+        "autonomyTitle": "¿Pausar el trabajo autónomo?",
+        "autonomyText": "Las rutinas y el trabajo que nadie espera se detienen hasta que reanudes.",
+        "allTitle": "¿Pausar todos los agentes?",
+        "allText": "Todos los agentes se detienen hasta que reanudes, también en las conversaciones.",
+        "agentTitle": "¿Pausar a {{name}}?",
+        "agentText": "{{name}} se detiene hasta que alguien lo reanude.",
+        "resumeTitle": "¿Reanudar los agentes?",
+        "resumeText": "Los agentes vuelven a trabajar como antes de la pausa.",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "cancel": "Cancelar"
+      }
+    },
+    "agents": {
+      "title": "Agentes",
+      "search": "Buscar agentes",
+      "empty": "No hay ningún agente que puedas ver aquí.",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "paused": "En pausa",
+      "active": "Activo",
+      "noPermission": "Solo quien gestiona este agente puede pausarlo."
+    },
+    "dlp": {
+      "title": "Datos sensibles",
+      "lead": "Encuentra datos personales en lo que envían los agentes y decide qué pasa. El historial guarda el tipo de dato, nunca el dato.",
+      "mode": "Cuando se encuentra algo",
+      "modes": {
+        "off": "Desactivado",
+        "audit": "Solo registrar",
+        "approve": "Pedir aprobación",
+        "block": "Bloquear la llamada",
+        "redact": "Enmascarar y enviar"
+      },
+      "modeText": {
+        "off": "No se lee nada.",
+        "audit": "La llamada sigue y el historial lo registra.",
+        "approve": "Una persona aprueba antes de que la llamada siga.",
+        "block": "La llamada no sigue y el agente sabe por qué.",
+        "redact": "Los datos se enmascaran antes de que la llamada siga."
+      },
+      "scope": "Qué se lee",
+      "scopes": {
+        "outbound": "Lo que sale del espacio de trabajo",
+        "all_tools": "Toda llamada a una herramienta"
+      },
+      "scopeText": {
+        "outbound": "Correos, mensajes, publicaciones y otros envíos.",
+        "all_tools": "También búsquedas, lecturas y las herramientas propias de los agentes."
+      },
+      "detectors": "Qué buscar",
+      "detector": {
+        "cpf": "Números de CPF",
+        "cnpj": "Números de CNPJ",
+        "creditCard": "Números de tarjeta",
+        "email": "Direcciones de correo",
+        "phoneBr": "Teléfonos de Brasil",
+        "pixKey": "Claves PIX",
+        "customTerm": "Términos propios"
+      },
+      "detectorText": {
+        "cpf": "Números fiscales de personas en Brasil, verificados dígito por dígito.",
+        "cnpj": "Números fiscales de empresas en Brasil, verificados dígito por dígito.",
+        "creditCard": "Números de tarjeta que pasan la verificación de tarjeta.",
+        "email": "Cualquier dirección de correo.",
+        "phoneBr": "Teléfonos con código de área de Brasil.",
+        "pixKey": "Claves PIX aleatorias."
+      },
+      "customTerms": "Términos propios",
+      "customTermsText": "Nombres de proyectos, de clientes o códigos. Uno por línea, hasta {{max}}.",
+      "customTermsPlaceholder": "Un término por línea",
+      "tester": {
+        "title": "Probar",
+        "lead": "Pega un texto para ver qué encontraría esta configuración. No se guarda ni se registra nada.",
+        "placeholder": "Pega un texto aquí",
+        "run": "Verificar",
+        "running": "Verificando…",
+        "nothing": "No se encontró nada.",
+        "found": "Encontrado",
+        "count": "{{detector}}: {{count}}",
+        "samples": "Ejemplos, ya enmascarados",
+        "redacted": "Cómo saldría, enmascarado"
+      }
+    },
+    "domains": {
+      "title": "Sitios web",
+      "lead": "Dónde pueden navegar y leer páginas los agentes.",
+      "modes": {
+        "off": "Cualquier sitio web",
+        "denylist": "Todos los sitios menos estos",
+        "allowlist": "Solo estos sitios"
+      },
+      "list": "Sitios web",
+      "listText": "Uno por línea, hasta {{max}}. acme.com también cubre sus subdominios, *.acme.com solo a ellos.",
+      "placeholder": "Por ejemplo acme.com"
+    },
+    "outbound": {
+      "title": "Destinatarios",
+      "lead": "A quién pueden enviar correos y mensajes de WhatsApp los agentes.",
+      "email": "Dominios de correo",
+      "emailText": "A dónde pueden ir los correos de los agentes. Un dominio por línea, hasta {{max}}. Una dirección pegada se queda con su dominio.",
+      "emailModes": {
+        "off": "Cualquier dirección",
+        "denylist": "Todos los dominios menos estos",
+        "allowlist": "Solo estos dominios"
+      },
+      "emailPlaceholder": "Por ejemplo acme.com",
+      "whatsapp": "Números de WhatsApp",
+      "whatsappText": "Números o prefijos con el código de país, solo dígitos. Hasta {{max}}.",
+      "whatsappModes": {
+        "off": "Cualquier número",
+        "denylist": "Todos los números menos estos",
+        "allowlist": "Solo estos números"
+      },
+      "whatsappPlaceholder": "Por ejemplo 5511"
+    },
+    "mandatory": {
+      "title": "Pedir siempre aprobación",
+      "lead": "Tipos de acción que abren una tarjeta de aprobación sea cual sea el nivel del agente.",
+      "categories": {
+        "external_send": "Enviar fuera del espacio de trabajo",
+        "delete": "Borrar",
+        "deploy": "Deploys y merges",
+        "code_exec": "Ejecutar código",
+        "browser_act": "Actuar en un navegador",
+        "financial": "Pagos y compras"
+      },
+      "categoryText": {
+        "external_send": "Correos, mensajes y publicaciones para personas de fuera.",
+        "delete": "Quitar archivos, registros o datos.",
+        "deploy": "Publicar código o una versión.",
+        "code_exec": "Comandos y scripts en una computadora.",
+        "browser_act": "Clics y escritura en sitios web.",
+        "financial": "Todo lo que gasta dinero."
+      },
+      "tools": "Herramientas concretas",
+      "toolsText": "Nombres de herramientas que siempre preguntan. Uno por línea, hasta {{max}}.",
+      "toolsPlaceholder": "Un nombre de herramienta por línea",
+      "overrideNeverAsk": "También para agentes que nunca preguntan",
+      "overrideNeverAskText": "Sin esto, los agentes en «No preguntar nunca» siguen actuando sin tarjeta."
+    },
+    "approvals": {
+      "title": "Aprobaciones",
+      "workspaceDefault": "Valor del espacio de trabajo",
+      "workspaceDefaultText": "El nivel de todo agente que no tiene uno propio.",
+      "agents": "Agentes",
+      "own": "Nivel propio",
+      "inherited": "Valor del espacio de trabajo",
+      "neverAskBadge": "Nunca pregunta",
+      "rules": {
+        "title": "Reglas de «Aprobar siempre»",
+        "lead": "Acciones que una persona aprobó para siempre. El agente las hace sin tarjeta.",
+        "empty": "Ninguna regla de «Aprobar siempre».",
+        "agent": "Agente",
+        "tool": "Acción",
+        "since": "Desde",
+        "by": "Aprobado por {{name}}",
+        "command": "Comandos en su computadora",
+        "revoke": "Revocar",
+        "revokeTitle": "¿Revocar esta regla?",
+        "revokeText": "{{agent}} vuelve a preguntar antes de {{tool}}.",
+        "revoked": "Regla revocada."
+      },
+      "brakes": {
+        "title": "Frenos de autonomía",
+        "lead": "Agentes con límites propios sobre lo que inician solos.",
+        "empty": "Todos los agentes siguen los frenos del espacio de trabajo.",
+        "costly": "Acciones costosas",
+        "maxUnrequested": "Iniciados solos por día",
+        "maxPrsPerHour": "Pull requests por hora",
+        "callAgents": "Llama a otros agentes",
+        "project": "Proyecto"
+      }
+    },
+    "access": {
+      "title": "Acceso y límites",
+      "matrix": "Quién puede hacer qué",
+      "matrixText": "Los roles deciden quién gestiona agentes, aprueba, configura y lee el historial.",
+      "openRoles": "Abrir roles",
+      "openVault": "Abrir Contraseñas y accesos",
+      "usageCaps": "Límites de uso",
+      "usageCapsText": "Límites diarios y mensuales que detienen a los agentes.",
+      "openUsageCaps": "Ver los límites",
+      "isolation": "Aislamiento",
+      "separateOperation": "Operación separada",
+      "on": "Activada",
+      "off": "Desactivada",
+      "keptNames": "Nombres reservados",
+      "isolatedChannels": "Canales aislados",
+      "restrictedBrowser": "Canales con navegador restringido"
+    },
+    "activity": {
+      "title": "Actividad",
+      "lead": "Eventos de límites y seguridad de los últimos 30 días.",
+      "openHistory": "Abrir el historial completo"
+    },
+    "mobile": {
+      "title": "Gobernanza",
+      "pausedBanner": "Los agentes están en pausa",
+      "pauseAll": "Pausar todos los agentes",
+      "resumeAll": "Reanudar todos los agentes",
+      "editOnWeb": "Las reglas se cambian en la web o en la app de la computadora.",
+      "policiesOn": "Reglas activas: {{count}}",
+      "rulesCount": "Reglas de «Aprobar siempre»: {{count}}"
+    },
+    "errors": {
+      "forbidden": "Solo quien configura el espacio de trabajo, gestiona agentes, lee el historial o aprueba acciones puede abrir Gobernanza.",
+      "agentPauseForbidden": "Solo quien gestiona este agente puede pausarlo.",
+      "invalid": "Algunas entradas no son válidas. Revisa las listas e inténtalo de nuevo."
     }
   },
   "meetings": {
