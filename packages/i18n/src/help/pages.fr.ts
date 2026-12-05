@@ -737,7 +737,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Un serveur ou un VPS sous Linux 64 bits, en x64 ou arm64. Pour une petite équipe, 2 CPU, 4 Go de mémoire et 20 Go de disque sont un bon début. Sur un Mac ou un PC, [l’app fait tourner agentes.chat](/help/run-on-your-computer) sans Docker.",
               "Docker avec Compose. Sous Linux, l'installateur les ajoute s'ils manquent, après vous avoir demandé.",
-              "Un moyen d'y accéder\u00a0: un compte Tailscale gratuit (le choix par défaut, privé, sans domaine ni port ouvert), ou un domaine qui pointe vers le serveur, avec les ports 80 et 443 ouverts.",
+              "Un moyen d'y accéder\u00a0: un compte Tailscale gratuit (privé, sans domaine ni port ouvert), ou un domaine qui pointe vers le serveur, avec les ports 80 et 443 ouverts.",
             ],
           },
         ],
@@ -764,9 +764,9 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, le choix par défaut\u00a0: du HTTPS privé à `https://dougbot.<votre-tailnet>.ts.net`, seulement pour les appareils de votre réseau Tailscale. Avant d'installer, activez MagicDNS et HTTPS sur https://console.tailscale.com/admin/dns. La configuration affiche ensuite un lien et un QR code pour vous connecter à Tailscale et ajouter le serveur.",
+              "**Tailscale**\u00a0: du HTTPS privé à `https://dougbot.<votre-tailnet>.ts.net`, seulement pour les appareils de votre réseau Tailscale. Avant d'installer, activez MagicDNS et HTTPS sur https://console.tailscale.com/admin/dns. La configuration affiche ensuite un lien et un QR code pour vous connecter à Tailscale et ajouter le serveur.",
               "**Un domaine public**\u00a0: tout le monde sur internet peut l'ouvrir, à `https://chat.example.com` par exemple. Faites pointer le domaine vers le serveur et ouvrez les ports 80 et 443. La configuration obtient le certificat et le renouvelle, et vous fait créer votre compte avant que le domaine soit en ligne.",
-              "**Cette machine seulement**\u00a0: `http://localhost:3000`, pour l'essayer sur votre propre ordinateur.",
+              "**Cette machine seulement**, le choix par défaut\u00a0: `http://localhost:3000`, pour l'essayer sur votre propre ordinateur, ou sur un serveur par un tunnel SSH.",
             ],
           },
           "Sur Tailscale, le serveur quitte votre réseau quand sa clé expire, au bout de 180 jours. Pour le garder, ouvrez le menu **⋯** du serveur sur https://console.tailscale.com/admin/machines et choisissez **Disable Key Expiry**.",
