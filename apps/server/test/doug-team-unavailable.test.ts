@@ -224,3 +224,73 @@ test("while the team is away a business team is offered as basic, and made only 
   setDougTeamTexts(texts);
   expect((await gallery()).some((x) => x.basic)).toBe(false);
 });
+
+/** A workspace's gallery, its agents' handles and the use of one of its cards, as its owner. */
+async function galleryWorkspace() {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const made = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
+    organization: { id: string };
+  };
+  const base = `/api/app/organizations/${made.organization.id}`;
+  type Card = { id: string; basic?: boolean; team: { agents: { handle: string }[] } };
+  const gallery = async () =>
+    ((await (await owner(`${base}/team-templates`)).json()) as { templates: Card[] }).templates;
+  const doug = async () =>
+    (await (await owner(`${base}/team-templates?with=doug`)).json()) as { doug?: { id: string }; templates: Card[] };
+  const handles = async () =>
+    ((await (await owner(`${base}/agents`)).json()) as { agents: { handle: string }[] }).agents.map((a) => a.handle);
+  const use = (id: string, json: object) => owner(`${base}/team-templates/${id}/use`, { json });
+  return { gallery, doug, handles, use };
+}
+
+test("the gallery asked beside the Doug team waits for the same try: no basic card next to the team itself", async () => {
+  // A server just installed: the first run asks for both at once, as its first workspace is made.
+  const { gallery, doug } = await galleryWorkspace();
+  const r = relay("down");
+  let slow = 0;
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: {
+      request: async () => {
+        await Bun.sleep(slow);
+        return r.request();
+      },
+    },
+    db: t?.db as never,
+    log: quiet,
+    askNowMs: 0,
+  });
+  await unlock.first;
+  r.at.now = "up";
+  slow = 150;
+  const [cards, team] = await Promise.all([gallery(), doug()]);
+  expect(team.doug?.id).toBe("doug");
+  expect(cards.length).toBeGreaterThan(0);
+  expect(cards.filter((x) => x.basic)).toEqual([]);
+});
+
+test("a basic card tapped after the texts opened makes the team it showed, never the Doug team", async () => {
+  const { gallery, handles, use } = await galleryWorkspace();
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: relay("down"),
+    db: t?.db as never,
+    log: quiet,
+    askNowMs: 60_000,
+  });
+  await unlock.first;
+  const card = (await gallery())[0];
+  expect(card?.basic).toBe(true);
+  const shown = card?.team.agents.map((a) => a.handle) ?? [];
+  const before = await handles();
+
+  // The texts open while the card is still on the screen.
+  unlock.stop();
+  setDougTeamTexts(texts);
+  const res = await use(card?.id as string, { basic: true });
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { state: string }).state).toBe("created");
+  expect((await handles()).filter((h) => !before.includes(h)).sort()).toEqual([...shown].sort());
+});

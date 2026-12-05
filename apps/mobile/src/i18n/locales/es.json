@@ -93,14 +93,8 @@
     "where": {
       "title": "Hola. ¿Dónde está tu DougBot?",
       "lead": "Puedes cambiarlo después.",
-      "cloud": "En el servidor de Doug",
-      "cloudText": "Lo más fácil. Nosotros nos encargamos de todo.",
-      "own": "Tengo mi propio servidor",
+      "own": "Mi servidor",
       "ownText": "El de tu empresa, o uno que instalaste.",
-      "recommended": "Recomendado",
-      "perkReady": "Listo al instante",
-      "perkUpdated": "Siempre actualizado",
-      "perkNoInstall": "Nada que instalar",
       "tagline": "Donde personas y agentes de IA trabajan juntos."
     }
   },

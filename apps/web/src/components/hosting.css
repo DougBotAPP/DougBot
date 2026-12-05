@@ -1,4 +1,4 @@
-/* "Onde fica o seu workspace?" (HostingChoice.tsx): the sky band, the two options, the address. */
+/* "Onde fica o seu workspace?" (HostingChoice.tsx): the sky band and one's own server's address. */
 .ac-dialog.hosting-sheet {
   overflow: hidden;
 }
@@ -28,33 +28,22 @@
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
-/* The pill ends the title's line, the name keeps its words on one line. */
-.hosting-sheet .ac-optrow__title {
-  flex-wrap: wrap;
-}
-.hosting-tag {
-  margin-left: auto;
-}
-.hosting-points {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-.hosting-points .ac-icon {
-  color: var(--muted);
-}
-.hosting-points__foot {
-  color: var(--faint);
-  font-size: 12.5px;
-}
 .hosting-sheet__none {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
 }
+.hosting-sheet .ac-dialog__foot {
+  flex-wrap: wrap;
+}
 .hosting-sheet .ac-dialog__foot .ac-btn {
   width: 100%;
+}
+/* "Já tenho conta no dougbot.app": quiet, on its own line under the button. */
+.hosting-sheet__account {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 13px;
 }
 
 /* "Ter o seu próprio servidor": two ways, each its words and its links. */

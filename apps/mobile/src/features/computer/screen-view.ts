@@ -20,9 +20,9 @@ export const DEFAULT_DESKTOP: Size = { width: 1280, height: 900 };
 export const MAX_SCALE = 2.4;
 
 /** In control, the view never starts smaller than this much over the whole screen: its targets need the room. */
-const CONTROL_ZOOM = 1.25;
-/** Upright the box is narrow: control starts this close, so the field it stopped at reads without a pinch. */
-const CONTROL_ZOOM_UPRIGHT = 2.2;
+export const CONTROL_ZOOM = 1.25;
+/** Upright the box is narrower than the desktop: start fit-to-width so the full desktop and bottom dock stay visible. */
+export const CONTROL_ZOOM_UPRIGHT = 1;
 
 /** How near an edge of the view the cursor goes before the view follows it, as a share of the view's short side. */
 const FOLLOW_MARGIN = 0.2;
@@ -49,12 +49,14 @@ export const fitScale = (box: Size, desk: Size) => {
   return Math.min(box.width / desk.width, box.height / desk.height);
 };
 
-/** The scale control starts at: the box filled, no bands around the picture. */
+/** The scale control starts at: fit-to-width upright so the full desktop and dock stay visible, filled sideways. */
 export const controlScale = (box: Size, desk: Size) => {
   "worklet";
   const fit = fitScale(box, desk);
-  const zoom = box.width / box.height < desk.width / desk.height ? CONTROL_ZOOM_UPRIGHT : CONTROL_ZOOM;
-  return clamp(Math.max(box.width / desk.width, box.height / desk.height, fit * zoom), fit, MAX_SCALE);
+  if (box.width / box.height < desk.width / desk.height) {
+    return clamp(fit * CONTROL_ZOOM_UPRIGHT, fit, MAX_SCALE);
+  }
+  return clamp(Math.max(box.width / desk.width, box.height / desk.height, fit * CONTROL_ZOOM), fit, MAX_SCALE);
 };
 
 /** The camera's corner kept on the desktop, centered on any side the box is larger than it. */

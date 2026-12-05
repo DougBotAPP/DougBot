@@ -2,8 +2,18 @@ import { Pressable, View } from "react-native";
 import { Text } from "../Text";
 import { useTheme } from "../theme";
 
-/** "No account yet? Create account": a quiet line with one link. */
-export function AuthLink({ lead, label, onPress }: { lead?: string; label: string; onPress: () => void }) {
+/** "No account yet? Create account": a quiet line with one link. `quiet`: a way few take, in the muted tone. */
+export function AuthLink({
+  lead,
+  label,
+  quiet = false,
+  onPress,
+}: {
+  lead?: string;
+  label: string;
+  quiet?: boolean;
+  onPress: () => void;
+}) {
   return (
     <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "center" }}>
       {lead ? (
@@ -18,7 +28,11 @@ export function AuthLink({ lead, label, onPress }: { lead?: string; label: strin
         hitSlop={12}
         style={({ pressed }) => (pressed ? { opacity: 0.6 } : null)}
       >
-        <Text variant="subhead" style={{ fontWeight: "600", textAlign: "center" }}>
+        <Text
+          variant="subhead"
+          tone={quiet ? "muted" : undefined}
+          style={{ fontWeight: quiet ? "400" : "600", textAlign: "center" }}
+        >
           {label}
         </Text>
       </Pressable>

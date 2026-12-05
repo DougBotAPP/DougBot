@@ -95,4 +95,17 @@ describe("a light Conversas", () => {
     expect(src("features/chats/CategoryEditScreen.tsx")).toContain("useLabSource()");
     expect(chats).toContain("useLabSource()");
   });
+
+  test("the daily strip and mini widgets let the top-left green glow read subtly without BlurView or boxShadow", () => {
+    const strip = src("features/chats/TodayStrip.tsx");
+    expect(strip).toContain("headerCarbonLook(scheme)");
+    expect(strip).toContain("carbon.dailyCardFill");
+    expect(strip).not.toContain("BlurView");
+    expect(strip).not.toContain("boxShadow");
+
+    const widgets = src("features/home/WidgetBodies.tsx");
+    expect(widgets).toContain("headerCarbonLook(scheme).miniCardFill");
+    expect(widgets).not.toContain("BlurView");
+    expect(widgets).not.toContain("boxShadow");
+  });
 });

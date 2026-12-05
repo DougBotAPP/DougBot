@@ -228,7 +228,7 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
-  test("every sign-in says which server it goes to, and Trocar picks another: the Cloud or one's own", async () => {
+  test("every sign-in says which server it goes to, and Trocar takes one's own server, never offering DougBot's", async () => {
     const asked: string[] = [];
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
       asked.push(String(url));
@@ -249,16 +249,12 @@ describe("Entrar (e-mail primeiro)", () => {
       await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
       await settle(2);
       const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
-      const cloud = within(sheet).getByRole("radio", { name: /^DougBot/ });
-      expect(cloud.getAttribute("aria-checked")).toBe("true");
-      expect(cloud.textContent).toContain("Recomendado");
-      expect(cloud.textContent).toContain("Computador dos agentes sempre ligado");
-      // No radio dot: the chosen card's border says it.
-      expect(sheet.querySelector(".ac-optrow__dot")).toBeNull();
-      await act(async () => fireEvent.click(within(sheet).getByRole("radio", { name: /No seu servidor/ })));
-      expect(sheet.textContent).toContain("Os agentes param quando ele desliga");
-      expect(sheet.textContent).toContain("Grátis · código aberto");
-      // "Ainda não tem um?": a server for a team, or the app on one's own computer.
+      // One way: the address of one's own server. Nothing to choose, nothing recommended, no plan.
+      expect(within(sheet).queryByRole("radio")).toBeNull();
+      for (const words of ["Recomendado", "Cloud", "Plano mensal"]) expect(sheet.textContent).not.toContain(words);
+      // Already on DougBot's own server: no line to it.
+      expect(within(sheet).queryByRole("link", { name: /Já tenho conta/ })).toBeNull();
+      // "Ainda não tem um?": a server for a team, or the app on one's own computer, and no way back to a Cloud.
       await act(async () =>
         fireEvent.click(within(sheet).getByRole("button", { name: "Veja como ter o seu, grátis" })),
       );
@@ -273,14 +269,9 @@ describe("Entrar (e-mail primeiro)", () => {
       expect(within(get).getByRole("link", { name: "Ver o passo a passo" }).getAttribute("href")).toBe(
         "https://dougbot.app/docs/install-on-a-server",
       );
-      await act(async () => fireEvent.click(within(get).getByRole("button", { name: "Use o Cloud" })));
+      expect(get.textContent).not.toContain("Cloud");
+      await act(async () => fireEvent.click(within(get).getByRole("button", { name: "Fechar" })));
       await settle(2);
-      expect(
-        within(sheet)
-          .getByRole("radio", { name: /^DougBot/ })
-          .getAttribute("aria-checked"),
-      ).toBe("true");
-      await act(async () => fireEvent.click(within(sheet).getByRole("radio", { name: /No seu servidor/ })));
       const field = within(sheet).getByLabelText("Endereço do servidor");
       await act(async () => fireEvent.change(field, { target: { value: "not an address" } }));
       await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: "Conectar" })));
@@ -300,7 +291,7 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
-  test("on a server of one's own the sign-in also offers Trocar, and opens on that server's address", async () => {
+  test("on a server of one's own, Trocar opens on its address, with a quiet sign-in on DougBot's", async () => {
     const state = seedState({ me: null, instance: { cloud: false } });
     await renderApp("/login", { api: authApi(ACCOUNT, { state }).api, auth: createFakeAuth().auth });
     await settle(4);
@@ -311,12 +302,30 @@ describe("Entrar (e-mail primeiro)", () => {
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
     await settle(2);
     const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
-    expect(
-      within(sheet)
-        .getByRole("radio", { name: /No seu servidor/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
     expect((within(sheet).getByLabelText("Endereço do servidor") as HTMLInputElement).value).not.toBe("");
+    // A sign-in for who has an account there, never a sign-up.
+    expect(within(sheet).getByRole("link", { name: "Já tenho conta no dougbot.app" }).getAttribute("href")).toBe(
+      "https://dougbot.app/login",
+    );
+  });
+
+  test("on DougBot's own server with sign-up by invitation: only a sign-in, and an unknown e-mail is told why", async () => {
+    const state = seedState({ me: null, instance: { cloud: true, signup: "invite" } });
+    const unknown: SignInOptions = { account: false, password: false, providers: [], canSignUp: false };
+    await renderApp("/login", { api: authApi(unknown, { state }).api, auth: createFakeAuth().auth });
+    await settle(4);
+    const host = window.location.host;
+    expect(lead()).toBe(`Para entrar na sua conta em ${host}.`);
+    await type("E-mail", "ninguem@exemplo.com");
+    await press(/^Continuar(?! com)/);
+    expect(heading()).toBe(`Não achei esse e-mail em ${host}.`);
+    expect(lead()).toBe(`O cadastro no ${host} é só por convite. No seu próprio servidor, o DougBot é grátis.`);
+    expect(screen().getByRole("link", { name: "Instalar o meu, grátis" }).getAttribute("href")).toBe(
+      "/docs/install-on-a-server",
+    );
+    expect(screen().getByRole("button", { name: "Corrigir o e-mail" })).toBeTruthy();
+    await press("Entrar no meu servidor", 2);
+    expect(screen().getByRole("dialog", { name: "Onde fica o seu workspace?" })).toBeTruthy();
   });
 
   test("a misspelled webmail domain gets a one-click fix", async () => {

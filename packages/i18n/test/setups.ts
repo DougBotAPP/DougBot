@@ -336,8 +336,11 @@ export const ANYWHERE: readonly string[] = [
   "desktop.servers.",
   // The desktop app's workspaces by server: the line under a server that isn't agentes.chat, whichever server this is.
   "shell.yourServer",
-  // "Onde fica o seu workspace?": the Cloud and one's own server compared side by side, each named, whichever this is.
+  // "Onde fica o seu workspace?": one's own server and the sign-in on DougBot's own, each named, whichever this is.
   "hosting.",
+  // An e-mail with no account on DougBot's own server: the way on is a server of one's own.
+  "auth.flow.closedInvite",
+  "auth.flow.closedNoSignUp",
   // People connect their own computers and phones in every setup, the Cloud included.
   "devices.",
   "mobile.devices.",

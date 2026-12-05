@@ -1,7 +1,7 @@
 import { invitationQuery, type SignInOptions, type SignInProvider, useApi, useAuthConfig } from "@dougbot/client";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@dougbot/client/lib/human-check";
 import { legalLinkFor } from "@dougbot/client/lib/legal-links";
-import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
+import { CLOUD_SERVER, helpUrl, serverHost } from "@dougbot/client/lib/server";
 import {
   emailTypoFix,
   isEmail,
@@ -20,6 +20,7 @@ import { PixelOrbit } from "@/agent/PixelOrbit";
 import { API_URL } from "@/config";
 import { useLaunched } from "@/features/launch/launched";
 import { authClient } from "@/lib/auth";
+import { openLink } from "@/lib/open-link";
 import { serverUrl, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { signUpHere } from "@/lib/store";
@@ -55,7 +56,8 @@ import { WhereBrand, WhereChoice } from "./WhereChoice";
 import { firstSignInStep } from "./where";
 
 /**
- * Sign in and sign up in one flow (like the web's `AuthPage`). Entrar leads with "Escanear QR code" (the computer's
+ * Sign in and sign up in one flow (like the web's `AuthPage`); on DougBot's own server it only signs in
+ * (`signUpInApp`). Entrar leads with "Escanear QR code" (the computer's
  * code brings the right server and signs in), "Entrar com e-mail" under it. From the e-mail on: the e-mail
  * first, then the one next step the server says it needs (the password, the provider the account signs
  * in with, or the name and a new password). "Esqueci a senha" happens in place. The keyboard stays up from the
@@ -69,7 +71,7 @@ export const LAST_EMAIL = "last-email";
 
 /**
  * Set once the person said where their DougBot is ("Onde fica o seu DougBot?"), kept on signing out: the question is
- * asked once, before anything else, so an account on one's own server is never looked for on the Doug's.
+ * asked once, before anything else, so an account on one's own server is never looked for on DougBot's.
  */
 export const SERVER_CHOSEN = "server-chosen";
 
@@ -181,6 +183,8 @@ export function AuthFlow({
   const allProviders = useSocialProviders();
   const canReset = config.data?.passwordReset === true;
   const requests = earlyAccessRequests(access);
+  // DougBot's own server only signs in (an early-access link aside): the words never offer an account there.
+  const makesAccounts = signUpHere(config.data?.cloud, access !== undefined);
   // Where this sign-in leads, in place of the general line: the invitation opened before it, as the web's sign-in
   // says it.
   const invitation = useQuery({ ...invitationQuery(api, waiting?.token ?? ""), enabled: waiting !== null });
@@ -220,7 +224,7 @@ export function AuthFlow({
       // app): the web's "noPassword" step says where to add one, instead of an empty provider list.
       const on = config.data?.socialProviders as Partial<Record<SignInProvider, boolean>> | undefined;
       const usable = socialProvidersOn(on, Platform.OS, found.providers).length > 0;
-      go(lookUpStep(found, usable, signUpHere(config.data?.cloud)));
+      go(lookUpStep(found, usable, makesAccounts));
     } catch (e) {
       // No connection: the e-mail stays, a quiet line says so, and the lookup tries again by itself (below).
       if (e instanceof TypeError && /network|fetch/i.test(e.message)) setOffline(true);
@@ -257,6 +261,8 @@ export function AuthFlow({
 
   /** A provider refused: its words, and the address an unconfirmed account's refusal was for, in the field. */
   const socialRefused = (text: string, address?: string) => {
+    // No account on DougBot's own server: the screen that says why and where else to go, as the e-mail's lookup.
+    if (config.data?.cloud && text === t("auth.flow.closedRefused")) return go("closed");
     setError(text);
     if (address && text === t("auth.unconfirmed")) setEmail(address);
   };
@@ -422,9 +428,15 @@ export function AuthFlow({
     where: [t("mobile.auth.where.title")],
     qr: [t("mobile.auth.qr.title")],
     email:
-      start === "up"
+      start === "up" && makesAccounts
         ? [t("auth.flow.emailUp")]
-        : [t("mobile.auth.flow.email"), purpose ?? t("mobile.auth.flow.emailLead")],
+        : [
+            t("mobile.auth.flow.email"),
+            purpose ??
+              (makesAccounts
+                ? t("mobile.auth.flow.emailLead")
+                : t("auth.flow.emailLeadSignIn", { server: serverHost(server) })),
+          ],
     password: wrong ? [t("auth.flow.wrong"), who] : [t("auth.flow.password"), purpose ?? who],
     social: [t("auth.flow.social", { providers: providerNames }), t("auth.flow.socialLead")],
     noPassword: [t("auth.flow.noPassword"), t("auth.flow.noPasswordLead")],
@@ -432,7 +444,15 @@ export function AuthFlow({
     name: [t("mobile.auth.flow.signUp"), who],
     newPassword: [first ? t("auth.flow.newPasswordNamed", { name: first }) : t("auth.flow.newPassword"), who],
     // The phone can always change servers: the likely case first, an account on one's own server, not this one.
-    closed: [t("auth.flow.closedOn", { server: serverHost(server) }), t("auth.flow.closedOnLead")],
+    // On DougBot's own: why no account is made there (as the server says its sign-up is), and the way on one's own.
+    closed: [
+      t("auth.flow.closedOn", { server: serverHost(server) }),
+      config.data?.cloud
+        ? t(config.data.signupOpen ? "auth.flow.closedNoSignUp" : "auth.flow.closedInvite", {
+            server: serverHost(server),
+          })
+        : t("auth.flow.closedOnLead"),
+    ],
     expired: [
       t("auth.flow.expired"),
       config.data?.supportEmail
@@ -466,18 +486,19 @@ export function AuthFlow({
     if (step === "where" || step === "closed") go("email");
   }, [server, step]);
 
-  /** The Doug's server: the e-mail next (on it already, as the build's own; moved to it otherwise). */
-  const chooseCloud = () => {
+  /** An account on DougBot's own server: the e-mail next (on it already, as the build's own; moved to it otherwise). */
+  const signInOnDougBot = () => {
     void writeValue(SERVER_CHOSEN, "cloud");
     if (serverUrl() !== CLOUD_SERVER) void setServer(CLOUD_SERVER);
     go("email");
   };
   /**
-   * One's own server: its address (or the QR code its computer shows). Nothing is kept until the server changes
-   * (a server other than the build's counts as chosen): back from the address screen without one, the question is
-   * still there.
+   * One's own server: the QR code its computer shows, or its address. Nothing is kept until the server changes
+   * (a server other than the build's counts as chosen): back from either without one, the question is still there.
    */
-  const chooseOwn = () => router.push("/server");
+  const scanOwn = () => router.push("/scan");
+  const typeOwn = () => router.push("/server");
+  const getOwn = () => openLink(helpUrl("install-on-a-server", i18n.language));
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
@@ -531,7 +552,9 @@ export function AuthFlow({
         )
       }
     >
-      {step === "where" ? <WhereChoice onCloud={chooseCloud} onOwn={chooseOwn} /> : null}
+      {step === "where" ? (
+        <WhereChoice onScan={scanOwn} onAddress={typeOwn} onGet={getOwn} onHaveAccount={signInOnDougBot} />
+      ) : null}
 
       {step === "qr" ? (
         <>
@@ -699,7 +722,15 @@ export function AuthFlow({
 
       {step === "closed" ? (
         <>
-          <Button variant="primary" wide label={t("auth.flow.otherServer")} onPress={() => router.push("/server")} />
+          <Button
+            variant="primary"
+            wide
+            label={t(config.data?.cloud ? "auth.flow.ownServer" : "auth.flow.otherServer")}
+            onPress={typeOwn}
+          />
+          {config.data?.cloud ? (
+            <Button variant="secondary" wide label={t("auth.flow.getServer")} onPress={getOwn} />
+          ) : null}
           <Quiet label={t("auth.flow.fixEmail")} onPress={() => go("email")} />
         </>
       ) : null}

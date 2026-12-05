@@ -1,19 +1,21 @@
 /**
  * What the iPhone app leaves out for the App Store (its guideline 3.1.3(f)): a free app beside a service paid for
- * on the web has no purchase inside, and no call to one outside. So on iOS nobody reads where the plan is paid, a
- * tap never opens the plan's page, and on DougBot's own servers, where a new account starts with a plan to
- * choose, accounts are not made in the app. The same for Doug Wallet's credits: the iPhone app shows the balance
- * alone, with no way to add credits and no call to one. Pure: the platform comes in as `os`.
+ * on the web has no purchase inside, and no call to one outside. So on iOS nobody reads where the plan is paid and a
+ * tap never opens the plan's page. The same for Doug Wallet's credits: the iPhone app shows the balance alone, with no
+ * way to add credits and no call to one. Pure: the platform comes in as `os`.
  */
 
 /** Whether the words say where the plan is paid, to someone who may pay it: never on iOS, where they read as anyone. */
 export const saysWhereToPay = (mayPay: boolean, os: string) => mayPay && os !== "ios";
 
 /**
- * Whether an e-mail with no account may make one here. Not on iOS on one of DougBot's own servers; an
- * invitation still does (its workspace has its plan), and so does any other server, which has none.
+ * Whether an e-mail with no account may make one here. Not on DougBot's own servers (`cloud`, as the server says):
+ * DougBot is launched self-hosted, so the apps only sign in there (docs/adr/doug-0060-animations.md, addendum
+ * 2026-12-05). An invitation still makes its account, on screens of its own, and so does an early-access link
+ * (`byLink`) off iOS. Any other server decides for itself.
  */
-export const signUpInApp = (os: string, cloud: boolean | undefined) => !(os === "ios" && cloud === true);
+export const signUpInApp = (os: string, cloud: boolean | undefined, byLink = false) =>
+  cloud !== true || (byLink && os !== "ios");
 
 /**
  * Whether credits are added from here: Doug Wallet's "Adicionar créditos" and its packs, Mídia's top-up and every "buy

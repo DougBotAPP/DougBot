@@ -8,6 +8,8 @@ import { liveVoiceReady } from "../../src/features/chat/live-voice";
 import {
   BUBBLES_FACE,
   BUBBLES_GAP,
+  BUBBLES_INSET,
+  MSG_TEXT,
   offersOptions,
   openPickOf,
   pickOf,
@@ -145,12 +147,16 @@ describe("Nova sessão (the redesign's pencil)", () => {
   });
 
   test("an agent's card alone in its row stands where its words would, to the column's end (the mockups' card)", () => {
-    // Every agent row takes the bare frame, a card's alone too (an approval with no words): 16 in on each side, then
-    // the face (24) and its gap (8), so the card runs from where the words start (48) to 16 from the edge.
+    // Every agent row takes the bare frame with symmetric 16pt margins (`bareRow`); DMs omit the side-avatar gutter
+    // (`faces: facesShown(style, dm)`), while group rows keep a clean 10pt gap between the 24pt face and the bubble.
     expect(src("features/chat/MessageRow.tsx")).toContain("const agentFrame = bubbled && isAgent && !mentionsMe;");
     expect(src("features/chat/MessageRow.tsx")).toContain("agentFrame && lookRows.bareRow,");
     expect(src("features/chat/look.ts")).toContain("bareRow: { paddingLeft: 16, paddingRight: 16 },");
-    expect(16 + BUBBLES_FACE + BUBBLES_GAP).toBe(48);
+    expect(src("features/chat/look.ts")).toContain("faces: facesShown(style, dm)");
+    expect(BUBBLES_INSET).toBe(16);
+    expect(BUBBLES_GAP).toBe(10);
+    expect(BUBBLES_INSET + BUBBLES_FACE + BUBBLES_GAP).toBe(50);
+    expect(BUBBLES_INSET + BUBBLES_FACE + BUBBLES_GAP).toBe(MSG_TEXT);
   });
 
   test("on a server from before sessions the phone's own boundary still decides", () => {
