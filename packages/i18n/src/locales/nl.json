@@ -20971,6 +20971,11 @@
       "agent": "Met {{name}}",
       "chipLabel": "Gesprek van taak #{{number}} openen, {{title}}"
     },
+    "held": {
+      "cardWaiting": "Nog niet gedaan: de kaart hierboven wacht op bevestiging.",
+      "emailFailed": "De e-mail aan {{email}} is niet verstuurd. Kopieer de uitnodigingslink en stuur hem op een andere manier.",
+      "emailNone": "Deze server verstuurt geen e-mail, dus er is niets naar {{email}} gegaan. Kopieer de uitnodigingslink en stuur hem zelf."
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "Niemand vroeg hier direct om. Mag ik een pull request openen?",

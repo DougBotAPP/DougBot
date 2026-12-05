@@ -21415,6 +21415,11 @@
       "agent": "Con {{name}}",
       "chipLabel": "Abrir la conversación de la tarea #{{number}}, {{title}}"
     },
+    "held": {
+      "cardWaiting": "Todavía no está hecho: la tarjeta de arriba espera que alguien la confirme.",
+      "emailFailed": "El correo a {{email}} no salió. Copia el enlace de invitación y envíalo por otro medio.",
+      "emailNone": "Este servidor no envía correo, así que a {{email}} no le llegó nada. Copia el enlace de invitación y envíalo tú."
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "Nadie lo pidió directamente. ¿Puedo abrir un pull request?",

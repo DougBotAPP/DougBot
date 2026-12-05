@@ -173,6 +173,11 @@ export interface ToolSideEffects {
    * (`meta.hiddenInstructions`): hosts only, at most `HIDDEN_HOSTS_MAX`.
    */
   hiddenInstructions?: string[];
+  /**
+   * It posted a card, or made a change whose email didn't go: what the run posts is held to what really happened
+   * (`holdUnmadeClaims`).
+   */
+  checkClaims?: boolean;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -340,6 +345,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (goal) t.goal = goal;
   const hidden = hiddenHostsOf(data.hiddenInstructions);
   if (hidden.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hidden);
+  if (data.actionCard || data.mailNotOut === true) t.checkClaims = true;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -365,6 +371,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.pick) t.pick = e.pick;
   if (e.goal) t.goal = e.goal;
+  if (e.checkClaims) t.checkClaims = true;
   if (e.hiddenInstructions?.length) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, e.hiddenInstructions);
 }
 
@@ -387,6 +394,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.saidNow?.length ||
       e.pick ||
       e.goal ||
+      e.checkClaims ||
       e.hiddenInstructions?.length,
   );
 

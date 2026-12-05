@@ -20825,6 +20825,11 @@
       "agent": "{{name}} ile",
       "chipLabel": "#{{number}} görevinin sohbetini aç, {{title}}"
     },
+    "held": {
+      "cardWaiting": "Henüz yapılmadı: yukarıdaki kart onay bekliyor.",
+      "emailFailed": "{{email}} adresine e-posta gitmedi. Davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
+      "emailNone": "Bu sunucu e-posta göndermiyor, bu yüzden {{email}} adresine bir şey gitmedi. Davet bağlantısını kopyalayıp kendiniz gönderin."
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "Bunu kimse doğrudan istemedi. Bir pull request açabilir miyim?",

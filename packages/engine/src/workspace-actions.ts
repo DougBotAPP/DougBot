@@ -2459,6 +2459,7 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
           if (!("refused" in done))
             return {
               content: `Done at once${a.revert ? ", with Undo under your reply" : " (it can't be undone)"}: ${a.id} (${describe(done.words)}). ${mailSaid(done.words) ?? "Say it is done."}`,
+              ...(done.words.mail_failed || done.words.mail_none ? { data: { mailNotOut: true } } : {}),
             };
           // Refused by the engine's own rules (a role above theirs, a key they don't hold): someone who may decides.
           refused = done.refused;
@@ -2517,7 +2518,7 @@ export async function offerWorkspaceAction(
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}`,
+    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}`,
     data: { actionCard: { messageId: message } },
   };
 }

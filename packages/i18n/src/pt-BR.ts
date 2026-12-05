@@ -21336,6 +21336,12 @@ export const ptBR = {
       /** Uma tarefa que o braço direito passou adiante, como chip na resposta dele: abre a conversa da tarefa. */
       chipLabel: "Abrir a conversa da tarefa #{{number}}, {{title}}",
     },
+    /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
+    held: {
+      cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
+      emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
+    },
     body: {
       /** Os freios da autonomia (ADR 0131): o agente pede antes de trabalho caro que ninguém pediu, o resumo de ruído, a parada de repetição. */
       autonomy_proposal: {

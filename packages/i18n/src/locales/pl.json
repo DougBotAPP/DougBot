@@ -22115,6 +22115,11 @@
       "agent": "Z {{name}}",
       "chipLabel": "Otwórz rozmowę zadania #{{number}}, {{title}}"
     },
+    "held": {
+      "cardWaiting": "Jeszcze niezrobione: karta powyżej czeka na potwierdzenie.",
+      "emailFailed": "E-mail do {{email}} nie wyszedł. Skopiuj link z zaproszeniem i wyślij go inną drogą.",
+      "emailNone": "Ten serwer nie wysyła e-maili, więc do {{email}} nic nie poszło. Skopiuj link z zaproszeniem i wyślij go samodzielnie."
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "Nikt nie prosił o to bezpośrednio. Czy mogę otworzyć pull request?",

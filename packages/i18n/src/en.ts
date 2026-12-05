@@ -21503,6 +21503,13 @@ export const en = {
       /** A task the right hand handed on, as a chip under its reply: it opens the task's conversation. */
       chipLabel: "Open the conversation of task #{{number}}, {{title}}",
     },
+    /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
+    held: {
+      cardWaiting: "Not done yet: the card above is still waiting for someone to confirm it.",
+      emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
+      emailNone:
+        "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
+    },
     body: {
       /** The autonomy brakes (ADR 0131): an agent asks before costly work nobody asked for, the noise digest, a loop stop. */
       autonomy_proposal: {

@@ -20314,6 +20314,11 @@
       "agent": "Bersama {{name}}",
       "chipLabel": "Buka percakapan tugas #{{number}}, {{title}}"
     },
+    "held": {
+      "cardWaiting": "Belum dilakukan: kartu di atas masih menunggu konfirmasi.",
+      "emailFailed": "Email ke {{email}} tidak terkirim. Salin tautan undangan dan kirim lewat cara lain.",
+      "emailNone": "Server ini tidak mengirim email, jadi tidak ada yang dikirim ke {{email}}. Salin tautan undangan dan kirim sendiri."
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "Tidak ada yang memintanya langsung. Boleh saya buka pull request?",

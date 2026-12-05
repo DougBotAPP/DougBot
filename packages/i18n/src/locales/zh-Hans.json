@@ -20336,6 +20336,11 @@
       "agent": "与 {{name}}",
       "chipLabel": "打开任务 #{{number}} 的对话，{{title}}"
     },
+    "held": {
+      "cardWaiting": "尚未执行：上面的卡片正在等待确认。",
+      "emailFailed": "发给 {{email}} 的邮件没有发出。请复制邀请链接，用其他方式发送。",
+      "emailNone": "此服务器不发送邮件，因此没有任何内容发给 {{email}}。请复制邀请链接自行发送。"
+    },
     "body": {
       "autonomy_proposal": {
         "pr": "没人直接要求这件事。我可以打开一个拉取请求吗？",

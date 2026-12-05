@@ -28,6 +28,7 @@ import {
 import { linesSaid, withoutSaidNow } from "./say-now";
 import { cancelSecretRequests, publishSecret, syncSecretMessage } from "./secrets";
 import { type StepOutcome, stepOutcome } from "./step-outcome";
+import { holdUnmadeClaims } from "./unmade-claims";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { endWork } from "./works";
 
@@ -45,6 +46,8 @@ export const RESUME_MAX_AGE_MS = 6 * 60 * 60_000;
 type StoredTranscript = {
   messages?: { role: string; content: Parameters<typeof textOf>[0] }[];
   postedUpTo?: number;
+  /** The run posted a card or met an email that didn't go (`holdUnmadeClaims`). */
+  checkClaims?: boolean;
   /** A reply held for its wording (`Transcript.heldWording`): its answer, over what its rewrite wrote since. */
   heldWording?: string;
 };
@@ -277,7 +280,7 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
   const t = (run.transcript ?? {}) as StoredTranscript;
   // A reply held for its wording is a finished answer: it wins over the working text its rewrite wrote since. Never
   // the line it said on the way again (`say_now`, ADR 0207).
-  const said =
+  const wrote =
     t.heldWording ||
     withoutSaidNow(
       (t.messages ?? [])
@@ -288,6 +291,8 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
         .join("\n\n"),
       await linesSaid(db, run).catch(() => []),
     );
+  // Kept words are held to what happened, as the reply would have been.
+  const said = wrote && t.checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, wrote) : wrote;
   const note = `_${INTERRUPTED_BY_RESTART}. Ask again to continue._`;
   const result = await db.transaction(async (tx) => {
     if (!(await claimStale(tx, run.id, at))) return null;
