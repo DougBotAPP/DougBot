@@ -60,7 +60,6 @@ import {
   asExchanges,
   consultBlocksNearEnd,
   consultNoticeFolds,
-  consultsForLine,
   relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";

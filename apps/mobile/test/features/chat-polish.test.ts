@@ -55,7 +55,12 @@ describe("the floating date while the conversation scrolls", () => {
     expect(screen).toContain("onMomentumScrollEnd={onScrollSettled}");
     expect(screen).toContain("setTopDay((prev) => dayInView(viewableItems, prev))");
     // The person's locale: the shared day words ("Hoje", "Ontem", a weekday this week, else a date).
-    expect(src("features/chat/DatePill.tsx")).toContain('dayLabel(t, i18n.language || "en", day)');
+    const pill = src("features/chat/DatePill.tsx");
+    expect(pill).toContain('dayLabel(t, i18n.language || "en", day)');
+    // Lazy-mount <Glass liquid> only while visible so idle glass compositing does not run at rest.
+    expect(pill).toContain("useAnimatedReaction");
+    expect(pill).toContain("scheduleOnRN");
+    expect(pill).toContain("if (!day || !mounted) return null;");
   });
 });
 

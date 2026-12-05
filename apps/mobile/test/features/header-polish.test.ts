@@ -456,11 +456,16 @@ describe("stage ambient glows (top-left green & bottom-right silver)", () => {
     }
   });
 
-  test("Stage.tsx is completely static and non-interactive with zero timers, animations, BlurView, or boxShadow", () => {
+  test("Stage.tsx uses lightweight corner LinearGradient layers with zero Skia canvas, timers, animations, BlurView, or boxShadow", () => {
     const stage = mobileFile("src/ui/Stage.tsx");
-    expect(stage).toContain("Skia.RuntimeEffect.Make(STAGE_AMBIENT_SHADER)");
+    expect(stage).toContain("<LinearGradient");
+    expect(stage).toContain("look.topLeftGreen.fallback");
+    expect(stage).toContain("look.bottomRightSilver.fallback");
     expect(stage).toContain('pointerEvents="none"');
     for (const forbidden of [
+      "<Canvas",
+      "Skia.RuntimeEffect",
+      "useWindowDimensions",
       "useSharedValue",
       "useFrameCallback",
       "withRepeat",

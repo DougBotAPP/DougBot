@@ -114,7 +114,7 @@ export function LaunchSplash({
 
   const headerLogoY = insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2;
   const dougMinCenterY = headerLogoY + SPLASH_HEAD / 2;
-  const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 216);
+  const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 238);
   const curtainTotalHeight = height + CURTAIN.heroRadius;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
