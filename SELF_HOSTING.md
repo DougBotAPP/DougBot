@@ -1,7 +1,8 @@
 # Self-hosting DougBot
 
-Self-hosting is free and always will be: AGPL-3.0, no license key. dougbot.app is the paid,
-hosted option. Changing it without publishing your changes, or reselling it under your own brand,
+Self-hosting is free and always will be: AGPL-3.0, no license key. If you'd rather not run it
+yourself, the DougBot team implements it in your company: join the list at
+[dougbot.app](https://dougbot.app/#lista). Changing it without publishing your changes, or reselling it under your own brand,
 takes a [commercial license](COMMERCIAL.md).
 
 DougBot runs as two containers: Postgres 18 with the pgvector extension, and the app, one Bun
