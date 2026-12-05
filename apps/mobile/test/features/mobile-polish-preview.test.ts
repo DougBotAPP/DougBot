@@ -349,7 +349,6 @@ describe("Liquid Glass primitive and fixed/floating chrome audit", () => {
       "src/ui/Sheet.tsx",
       "src/ui/FloatingMenu.tsx",
       "src/ui/IconButton.tsx",
-      "src/features/shell/HeaderStatusPill.tsx",
       "src/features/chat/DatePill.tsx",
       "src/features/files/VideoPlayer.tsx",
       "src/features/computer/Cover.tsx",

@@ -88,80 +88,84 @@ export function TabTop({
   const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
-    <View
-      style={[
-        styles.top,
-        { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
-      ]}
-    >
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        <Glass
-          intensity={65}
-          solid={reducedTransparency}
-          tint={barTint(scheme, true)}
-          opaque={reducedTransparency ? barTint(scheme, false) : androidGlassBarTint(scheme)}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={[styles.hair, { backgroundColor: ink.hair }]} />
-      </Animated.View>
-      <View style={styles.row}>
-        {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
-        <PressScale
-          onPress={() => router.push("/workspaces-sheet")}
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
-          hitSlop={6}
-          style={styles.switcherPress}
-        >
-          <View style={styles.switcher}>
-            {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
-            {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
-                up a little size before it gives up words. */}
-            <RNText
-              accessibilityRole="header"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
-              maxFontSizeMultiplier={CHROME_MAX_SCALE}
-              style={[styles.brand, { color: ink.ink }]}
-            >
-              {orgName || "DougBot"}
-            </RNText>
-            <Icon name="chev" size={14} color={ink.ink2} />
-          </View>
-        </PressScale>
-        <View style={styles.right}>
-          <SectionErrorBoundary component="HeaderStatusPill" silent>
-            <HeaderStatusPill paused={paused} />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary component="HeaderUsageRing" silent>
-            <HeaderUsageRing />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary component="NoticesButton" silent>
-            <NoticesButton />
-          </SectionErrorBoundary>
-          {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+    <>
+      <View
+        style={[
+          styles.top,
+          { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
+        ]}
+      >
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
+          <Glass
+            intensity={65}
+            solid={reducedTransparency}
+            tint={barTint(scheme, true)}
+            opaque={reducedTransparency ? barTint(scheme, false) : androidGlassBarTint(scheme)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.hair, { backgroundColor: ink.hair }]} />
+        </Animated.View>
+        <View style={styles.row}>
+          {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
           <PressScale
-            onPress={() => router.push("/settings-sheet")}
+            onPress={() => router.push("/workspaces-sheet")}
             accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.settings")}
-            hitSlop={4}
-            style={styles.round}
+            accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
+            hitSlop={6}
+            style={styles.switcherPress}
           >
-            {me.photo ? (
-              <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
-            ) : (
-              // The person's initials on the same glass as the search beside it.
-              <Glass liquid intensity={40} style={styles.roundFace}>
-                <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
-                  {initialsOf(me.name)}
-                </RNText>
-              </Glass>
-            )}
+            <View style={styles.switcher}>
+              {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+              {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
+                  up a little size before it gives up words. */}
+              <RNText
+                accessibilityRole="header"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+                maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                style={[styles.brand, { color: ink.ink }]}
+              >
+                {orgName || "DougBot"}
+              </RNText>
+              <Icon name="chev" size={14} color={ink.ink2} />
+            </View>
           </PressScale>
+          <View style={styles.right}>
+            <SectionErrorBoundary component="HeaderUsageRing" silent>
+              <HeaderUsageRing />
+            </SectionErrorBoundary>
+            <SectionErrorBoundary component="NoticesButton" silent>
+              <NoticesButton />
+            </SectionErrorBoundary>
+            {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+            <PressScale
+              onPress={() => router.push("/settings-sheet")}
+              accessibilityRole="button"
+              accessibilityLabel={t("mobile.vidro.settings")}
+              hitSlop={4}
+              style={styles.round}
+            >
+              {me.photo ? (
+                <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
+              ) : (
+                // The person's initials on the same glass as the search beside it.
+                <Glass liquid intensity={40} style={styles.roundFace}>
+                  <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
+                    {initialsOf(me.name)}
+                  </RNText>
+                </Glass>
+              )}
+            </PressScale>
+          </View>
         </View>
       </View>
-    </View>
+      <View pointerEvents="none" style={[styles.statusBannerSlot, { top: tabHeaderHeight(safe.top) }]}>
+        <SectionErrorBoundary component="HeaderStatusPill" silent>
+          <HeaderStatusPill paused={paused} />
+        </SectionErrorBoundary>
+      </View>
+    </>
   );
 }
 
@@ -732,6 +736,7 @@ const styles = StyleSheet.create({
   underBarGlow: { position: "absolute" },
   backdrop: { position: "absolute", left: 0, right: 0, top: 0 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
+  statusBannerSlot: { position: "absolute", left: 0, right: 0, overflow: "hidden" },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },
   brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 22, letterSpacing: -0.36 },
