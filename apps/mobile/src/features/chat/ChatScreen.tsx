@@ -168,6 +168,7 @@ import {
   PressScale,
   type SendHow,
   Text,
+  useClearBarTop,
   useReducedMotion,
   useTapAway,
   useTheme,
@@ -2741,7 +2742,8 @@ function Chat({
   // fades under it.
   // Peeked at from the list (iOS's long press): no bar over it and no composer, so no room for either.
   const barHeight = useHeaderHeight();
-  const headerHeight = peeking ? 0 : barHeight;
+  const iosBarHeight = useClearBarTop();
+  const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;
   // The list draws a screen's height of rows past each edge of what shows (half again more ahead of the scroll): a row
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();

@@ -286,6 +286,10 @@ export const barTint = (scheme: Scheme, blurred: boolean): string =>
       ? "rgba(255, 255, 255, 0.5)"
       : "rgba(250, 251, 249, 0.97)";
 
+/** Translucent bar surface on Android, where native header blur is unavailable over scroll-under content. */
+export const androidGlassBarTint = (scheme: Scheme): string =>
+  scheme === "dark" ? "rgba(18, 20, 20, 0.88)" : "rgba(244, 246, 242, 0.9)";
+
 /** A sheet's fill, top to bottom (`.sheet`): over the blur on iOS, nearly opaque elsewhere. */
 export const sheetFill = (scheme: Scheme): readonly [string, string] =>
   scheme === "dark"

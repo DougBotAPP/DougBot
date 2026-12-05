@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
+import { glassHeaderOptions, IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
 import {
   BarPressable,
   Button,
@@ -335,22 +335,13 @@ export function PushedHeader({
   return <Stack.Screen options={options} />;
 }
 
-/** The redesign's glass top bar (`PushedHeader glass`): transparent, with the glass drawn behind it. */
 /**
- * The bar content scrolls under (docs/adr/doug-0070-native-chrome.md), drawn by the system: on iOS 26 nothing of ours
- * (Liquid Glass buttons and the system's scroll edge), before it the system's own material blur, and on Android the
- * stage's color, solid. The bar stays transparent in layout on every platform, so the screens keep one top padding
- * (`useHeaderHeight`).
+ * Frosted glass top bar (`PushedHeader glass`): delegates to `glassHeaderOptions` so conversations keep native
+ * material blur over scroll-under content on iOS, translucent tint on Android, and backdrop-filter blur on web,
+ * while retaining native bar button items and `useHeaderHeight` layout metrics.
  */
 function glassBarOptions(scheme: "light" | "dark"): NativeStackNavigationOptions {
-  const base: NativeStackNavigationOptions = { headerTransparent: true, headerShadowVisible: false };
-  if (Platform.OS === "android")
-    return { ...base, headerStyle: { backgroundColor: scheme === "dark" ? "#0B0C0B" : "#EEF0EC" } };
-  if (liquidGlass) return base;
-  return {
-    ...base,
-    headerBlurEffect: scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight",
-  };
+  return glassHeaderOptions(scheme, Platform.OS, Platform.Version) as NativeStackNavigationOptions;
 }
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */

@@ -162,10 +162,12 @@ describe("a conversation with a pinned message", () => {
     expect(screen).not.toContain("TopBarGlass");
     expect(screen).not.toContain("topFade");
     const parts = src("features/shared/parts.tsx");
-    // iOS 26: nothing of ours; before it the system's material; Android the stage's color, solid.
-    expect(parts).toContain("if (liquidGlass) return base;");
-    expect(parts).toContain('"systemChromeMaterialDark" : "systemChromeMaterialLight"');
+    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
     expect(parts).not.toContain("headerBackground: () => <TopBarGlass />");
+    const nav = src("lib/nav.ts");
+    expect(nav).toContain("headerTransparent: true");
+    expect(nav).toContain('headerStyle: { backgroundColor: "transparent" }');
+    expect(nav).toContain('"systemChromeMaterialDark" : "systemChromeMaterialLight"');
   });
 });
 

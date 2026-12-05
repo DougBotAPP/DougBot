@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bottomEdgeGlowLook, glassInk, headerCarbonLook } from "../../src/ui/glass-look";
+import { glassHeaderOptions } from "../../src/lib/nav";
+import { androidGlassBarTint, barTint, bottomEdgeGlowLook, glassInk, headerCarbonLook } from "../../src/ui/glass-look";
 import {
   BOTTOM_GLOW_CYCLE_MS,
   BOTTOM_GLOW_HALF_MS,
@@ -12,6 +13,7 @@ import {
   headerBackdropHeight,
   IOS_TAB_PILL_SEARCH_RIGHT_INSET,
   IOS_TAB_PILL_SIDE_INSET,
+  TOP_BOTTOM,
   TOP_GAP,
   TOP_ROW,
   tabBarUnderGlowLayout,
@@ -49,13 +51,14 @@ function contrastOn(fgCss: string, bg: readonly [number, number, number]): numbe
 }
 
 describe("tab header top breathing room & backdrop geometry", () => {
-  test("adds 12 pt between safe area and header row consistently and guards invalid insets", () => {
+  test("adds 12 pt above and below the header row consistently and guards invalid insets", () => {
     expect(TOP_GAP).toBe(12);
     expect(TOP_ROW).toBe(40);
-    expect(tabHeaderHeight(52)).toBe(104);
-    expect(tabHeaderHeight(0)).toBe(52);
-    expect(tabHeaderHeight(-10)).toBe(52);
-    expect(tabHeaderHeight(Number.NaN)).toBe(52);
+    expect(TOP_BOTTOM).toBe(12);
+    expect(tabHeaderHeight(52)).toBe(116);
+    expect(tabHeaderHeight(0)).toBe(64);
+    expect(tabHeaderHeight(-10)).toBe(64);
+    expect(tabHeaderHeight(Number.NaN)).toBe(64);
   });
 
   test("backdrop covers down past the daily card when present, and past the title row otherwise", () => {
@@ -249,6 +252,12 @@ describe("performance, animation lifecycle, and safety guards", () => {
     const tab = mobileFile("src/features/shell/TabScreen.tsx");
     expect(tab).toContain("tabHeaderHeight(safe.top)");
     expect(tab).toContain("safe.top + TOP_GAP");
+    expect(tab).toContain("paddingBottom: TOP_BOTTOM");
+    expect(tab).toContain("useReducedTransparency()");
+    expect(tab).toContain("<Glass");
+    expect(tab).toContain("tint={barTint(scheme, true)}");
+    expect(tab).toContain("androidGlassBarTint(scheme)");
+    expect(tab).not.toContain("{ backgroundColor: barTint(scheme, false) }");
     expect(tab).toContain("<HeaderCarbonBackdrop");
     expect(tab).toContain("<BottomEdgeGlow");
     expect(tab).toContain("tabBarUnderGlowLayout");
@@ -269,6 +278,63 @@ describe("performance, animation lifecycle, and safety guards", () => {
     const tabsLayout = mobileFile("app/(app)/(tabs)/_layout.tsx");
     expect(tabsLayout).toContain("<NativeTabs");
     expect(tabsLayout).not.toContain("BottomEdgeGlow");
+  });
+});
+
+describe("frosted glass header bars (tab and chat)", () => {
+  test("glassHeaderOptions configures frosted material blur on iOS, translucent tint on Android, and backdrop blur on web", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const material = scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight";
+
+      const ios26 = glassHeaderOptions(scheme, "ios", "26.0");
+      expect(ios26).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: "transparent" },
+        headerBlurEffect: material,
+        scrollEdgeEffects: { top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" },
+      });
+
+      const ios18 = glassHeaderOptions(scheme, "ios", "18.4");
+      expect(ios18).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: "transparent" },
+        headerBlurEffect: material,
+      });
+      expect(ios18.scrollEdgeEffects).toBeUndefined();
+
+      const android = glassHeaderOptions(scheme, "android", 35);
+      expect(android).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: androidGlassBarTint(scheme) },
+      });
+      expect(android.headerBlurEffect).toBeUndefined();
+
+      const web = glassHeaderOptions(scheme, "web", "");
+      expect(web).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: barTint(scheme, true), backdropFilter: "blur(16px) saturate(180%)" },
+      });
+    }
+  });
+
+  test("chat route and screen keep frosted glass options and safe top bar inset", () => {
+    const layout = mobileFile("app/(app)/_layout.tsx");
+    expect(layout).toContain("const glassPushed = useGlassPushedOptions();");
+    expect(layout).toContain('<Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />');
+
+    const chat = mobileFile("src/features/chat/ChatScreen.tsx");
+    expect(chat).toContain("const iosBarHeight = useClearBarTop();");
+    expect(chat).toContain('const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;');
+    expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActions} />");
+    expect(chat).not.toContain("BlurView");
+
+    const parts = mobileFile("src/features/shared/parts.tsx");
+    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
+    expect(parts).not.toContain("BlurView");
   });
 });
 

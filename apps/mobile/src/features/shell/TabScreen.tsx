@@ -30,13 +30,14 @@ import { useOrg } from "@/providers/org";
 import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
 import { Glass, liquidHere } from "@/ui/Glass";
-import { barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
+import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
 import {
   backdropShift,
   headerBackdropHeight,
+  TOP_BOTTOM,
   TOP_GAP,
   TOP_ROW,
   tabBarUnderGlowLayout,
@@ -47,6 +48,7 @@ import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
+import { useReducedTransparency } from "@/ui/transparency";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
@@ -56,17 +58,17 @@ import { HeaderUsageRing } from "./HeaderUsageRing";
 import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
 import { useNoticesButton } from "./useTabPlaces";
 
-export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
+export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 
 /**
  * The top of every tab root (rule 5; the owner, 4 December 2026): one line, the workspace's own logo (DougBot's where
  * it has none) and its name in bold with the chevron to the others, then what waits on the person (`NoticesButton`: the
  * bell and its count, out of the tab bar), then their face, which opens the settings sheet (rule 4). The same on every
  * phone: the search is the tab bar's round button on iOS 26, else a field under Conversas' title (`SearchUnderTitle`),
- * so the name keeps its room. Both are the system's own Liquid Glass (`Glass liquid`, iOS 26), cheap on this fixed bar;
- * a blur of ours, never.
- * Fixed: clear at rest over the stage, a solid bar fading in once the list passes under it (UI thread, `y`;
- * docs/adr/doug-0070-native-chrome.md: a blur here was redrawn on every frame the list moved).
+ * so the name keeps its room, with `TOP_BOTTOM` breathing room below the row so circular controls stay clear of the
+ * bottom hairline.
+ * Fixed: clear at rest over the stage, a frosted `<Glass>` surface fading in once the list passes under it (UI thread,
+ * `y`), keeping the backdrop translucent on iOS/web and clean over scroll-under content on Android.
  */
 export function TabTop({
   y,
@@ -79,15 +81,27 @@ export function TabTop({
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
+  const reducedTransparency = useReducedTransparency();
   const ink = glassInk(scheme);
   const me = useMyFace();
   const org = useOrg().org;
   const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
-    <View style={[styles.top, { paddingTop: safe.top + TOP_GAP, height: tabHeaderHeight(safe.top) }]}>
+    <View
+      style={[
+        styles.top,
+        { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
+      ]}
+    >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
+        <Glass
+          intensity={65}
+          solid={reducedTransparency}
+          tint={barTint(scheme, true)}
+          opaque={reducedTransparency ? barTint(scheme, false) : androidGlassBarTint(scheme)}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
       <View style={styles.row}>
