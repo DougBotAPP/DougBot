@@ -48,11 +48,19 @@ export function setDougTeamTexts(texts: DougTeamTexts | null) {
 /**
  * Why a server that should have the team can't offer it, said to people instead of leaving the team out in silence
  * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05). `opening`: the relay is being
- * asked for the key. `relay_unreachable`: it gave no answer. `relay_refused`: it answered without releasing the key.
+ * asked for the key. `no_workspace`: the relay answers, and hands the key once the server has a workspace.
+ * `relay_unreachable`: it gave no answer. `relay_refused`: it answered without releasing the key.
  * `relay_off`: the texts are sealed and neither a key nor the relay is here. `unreadable`:
  * they couldn't be read or opened.
  */
-export const DOUG_TEAM_TROUBLES = ["opening", "relay_unreachable", "relay_refused", "relay_off", "unreadable"] as const;
+export const DOUG_TEAM_TROUBLES = [
+  "opening",
+  "no_workspace",
+  "relay_unreachable",
+  "relay_refused",
+  "relay_off",
+  "unreadable",
+] as const;
 export type DougTeamTrouble = (typeof DOUG_TEAM_TROUBLES)[number];
 
 let trouble: { cause: DougTeamTrouble; retry?: () => Promise<void>; nextTryAt: Date | null } | null = null;

@@ -1656,7 +1656,13 @@ export interface DougTeamUnavailable {
 }
 
 /** Why a server given the house's texts doesn't have them. */
-export type HouseTextsCause = "opening" | "relay_unreachable" | "relay_refused" | "relay_off" | "unreadable";
+export type HouseTextsCause =
+  | "opening"
+  | "no_workspace"
+  | "relay_unreachable"
+  | "relay_refused"
+  | "relay_off"
+  | "unreadable";
 
 /**
  * Where the house's texts (the Doug team's instructions and house skills) stand on a server: here, on their way (it goes

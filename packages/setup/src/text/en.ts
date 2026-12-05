@@ -747,9 +747,12 @@ Guide: ${guide}`,
 
   /** The Doug team on a server that can't offer it for now (docs/adr/doug-0136). */
   dougTeam: {
+    ready: "Doug team: ready",
+    withAccount: "Doug team: ready to open. It comes in as soon as you create the account",
     unreachable:
-      "The Doug team is unavailable right now: this server couldn't reach dougbot.app. It keeps trying by itself, so look for the team in the app in a few minutes. Details: docker compose logs dougbot",
-    refused: "The Doug team is unavailable on this server. The reason is in: docker compose logs dougbot",
+      "Doug team: not open yet. Check the access to https://dougbot.app (port 443). Everything else works. It keeps trying by itself. Details: docker compose logs dougbot",
+    refused:
+      "Doug team: not open yet, because dougbot.app didn't release it to this server. Everything else works. The reason is in: docker compose logs dougbot",
     off: "The Doug team needs dougbot.app, and that connection is off here (WALLET_RELAY_URL in .env). Take that line out, or set DOUG_TEAM_TEXTS_KEY, and run the setup again.",
   },
 

@@ -40,7 +40,12 @@ export const houseNoticeShows = (
   away: HouseAway | null,
   org: Parameters<typeof can>[0],
   agents: readonly Pick<Agent, "houseInstructions">[],
-) => away !== null && away.cause !== "opening" && can(org, "manage_agents") && agents.some((a) => a.houseInstructions);
+) =>
+  away !== null &&
+  away.cause !== "opening" &&
+  away.cause !== "no_workspace" &&
+  can(org, "manage_agents") &&
+  agents.some((a) => a.houseInstructions);
 
 /** Whether "Tentar de novo" can do anything: the server is still asking, and this person may ask it to now. */
 export const mayAskHouseAgain = (away: HouseAway, org: Parameters<typeof can>[0]) =>

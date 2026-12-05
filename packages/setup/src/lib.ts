@@ -1893,12 +1893,19 @@ export function theEnd(p: {
   };
 }
 
-/** What the end says where the server can't offer the Doug team for now, by the cause the server gives. */
-export function dougTeamAway(cause: string): string {
+/**
+ * What the end says of the Doug team, by where the server says its texts stand (`house`) and why they aren't there
+ * (`cause`): here, on their way with the first account, or not opened and what to check. Null: a server never given the
+ * team.
+ */
+export function dougTeamEnd(house: string | undefined, cause: string | undefined) {
   const words = t().dougTeam;
-  if (cause === "relay_off") return words.off;
-  if (cause === "relay_refused" || cause === "unreadable") return words.refused;
-  return words.unreachable;
+  if (!cause) return house === "ready" ? { tone: "ok" as const, text: words.ready } : null;
+  // The relay answers, and hands the key for a workspace: the first account makes one.
+  if (cause === "no_workspace") return { tone: "ok" as const, text: words.withAccount };
+  if (cause === "relay_off") return { tone: "warn" as const, text: words.off };
+  if (cause === "relay_refused" || cause === "unreadable") return { tone: "warn" as const, text: words.refused };
+  return { tone: "warn" as const, text: words.unreachable };
 }
 
 /** A QR code in half blocks, light modules drawn: on a terminal it needs light on dark (cli.ts sets the colors). */

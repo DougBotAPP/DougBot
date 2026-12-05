@@ -534,12 +534,32 @@ test("a new domain whose certificate never comes keeps the sender of before", as
   expect(run.env).toContain("EMAIL_FROM='DougBot <ping@chat.old.invalid>'");
 }, 60_000);
 
-test("the end says the Doug team is away where the server can't offer it", async () => {
+const endWith = async (answer: string) => {
   const run = await runAgain("PUBLIC_URL=http://localhost:3000\n", ["--network", "local"], {
-    app: '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false,"dougTeam":"relay_unreachable"}',
+    app: `{"health":{"status":"ok","version":"1.0.0"},"firstRun":false${answer}}`,
   });
-  expect(run.out.replace(/[│\s]+/g, " ")).toContain("couldn't reach dougbot.app");
   expect(run.code).toBe(0);
+  return run.out.replace(/[│\s]+/g, " ");
+};
+
+test("the end says the Doug team didn't open yet, what to check, and that the rest works", async () => {
+  const out = await endWith(',"dougTeam":"relay_unreachable","house":"waiting"');
+  expect(out).toContain("Doug team: not open yet. Check the access to https://dougbot.app (port 443).");
+  expect(out).toContain("Everything else works.");
+}, 60_000);
+
+test("the end says the Doug team is ready where its texts are here", async () => {
+  expect(await endWith(',"house":"ready"')).toContain("Doug team: ready");
+}, 60_000);
+
+test("on a server with no account yet and dougbot.app answering, the team comes with the account", async () => {
+  const out = await endWith(',"dougTeam":"no_workspace","house":"waiting"');
+  expect(out).toContain("It comes in as soon as you create the account");
+  expect(out).not.toContain("Check the access");
+}, 60_000);
+
+test("a server never given the team ends without a word of it", async () => {
+  expect(await endWith("")).not.toContain("Doug team");
 }, 60_000);
 
 const WITH_SMTP = [

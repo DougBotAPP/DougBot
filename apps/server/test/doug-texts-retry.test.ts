@@ -199,7 +199,8 @@ test("a server with no workspace yet still says when the relay is out of reach",
   await unlock.first;
   expect(dougTeamTrouble()).toBe("relay_unreachable");
   reach = true;
-  await until(() => dougTeamTrouble() === "opening");
+  // Reached: now it is only the workspace it waits for, which the installer says as good news.
+  await until(() => dougTeamTrouble() === "no_workspace");
   // Waiting for the first workspace is nobody's failure: said once, looked at again at the first pace.
   await Bun.sleep(30);
   expect(lines.filter((l) => l.level === "info")).toHaveLength(1);

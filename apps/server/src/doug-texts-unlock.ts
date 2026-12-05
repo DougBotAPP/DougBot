@@ -58,9 +58,12 @@ export async function oldestWorkspace(db: Database): Promise<string | null> {
   return row?.id ?? null;
 }
 
-/** No workspace on this server yet: the relay unlocks only for one of them, so it is asked once one exists. */
+/**
+ * No workspace on this server yet: the relay unlocks only for one of them, so it is asked once one exists. `answered`:
+ * the relay was reached, so the team only waits for the workspace.
+ */
 class NoWorkspaceYet extends Error {
-  constructor() {
+  constructor(readonly answered: boolean) {
     super("no workspace on this server yet: the wallet relay unlocks the house craft for one of them");
   }
 }
@@ -74,7 +77,7 @@ const later = (status: number) => status >= 500 || status === 429 || status === 
  * else (no answer, a 5xx or 429, a page that isn't the relay's, a relay that releases no key today) is asked again.
  */
 function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
-  if (error instanceof NoWorkspaceYet) return { cause: "opening", final: false };
+  if (error instanceof NoWorkspaceYet) return { cause: error.answered ? "no_workspace" : "opening", final: false };
   if (error instanceof DougTextsNoKey) {
     if (turnedAway(error.status, error.code)) return { cause: "relay_refused", final: true };
     const relaySaysNo = error.code !== null && !later(error.status) && error.status >= 400;
@@ -128,9 +131,9 @@ export function unlockDougTextsThroughRelay(o: {
     if (!org) {
       // A server just installed has nothing to ask for yet: a relay out of reach is still said as that, so the
       // installer's end doesn't pass a closed door for a team on its way.
-      if (o.relay.services && (await o.relay.services()) === null)
-        throw new WalletRelayUnreachableError("no answer while the server has no workspace yet");
-      throw new NoWorkspaceYet();
+      const answered = o.relay.services ? await o.relay.services() : undefined;
+      if (answered === null) throw new WalletRelayUnreachableError("no answer while the server has no workspace yet");
+      throw new NoWorkspaceYet(answered !== undefined);
     }
     // Asked even while the wallet remembers the relay as away: these tries are paced here, and a person's must dial.
     const res = await o.relay.request("craft/unlock", { method: "POST", org, timeoutMs: 15_000, evenIfAway: true });

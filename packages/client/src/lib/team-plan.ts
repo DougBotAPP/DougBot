@@ -62,7 +62,8 @@ export const dougUnavailableTitleKey = ({ retrying }: DougTeamUnavailable) =>
  * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), under the card's name.
  */
 export function dougUnavailableKey({ cause, retrying }: DougTeamUnavailable) {
-  if (cause === "opening") return "dougTeam.unavailable.opening" as const;
+  // Waiting only for the first workspace: whoever reads this has one, so it opens at the next ask.
+  if (cause === "opening" || cause === "no_workspace") return "dougTeam.unavailable.opening" as const;
   if (cause === "relay_unreachable") return "dougTeam.unavailable.relayUnreachable" as const;
   if (cause === "relay_refused")
     return retrying
