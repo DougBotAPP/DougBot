@@ -82,11 +82,14 @@ Besides what it has (catalog, quote, balance, references, generations, top-ups, 
 logic is `packages/engine/src/wallet/relay.ts`.
 
 - **Identity**, as the connector relay's. `POST instances { publicUrl, version }` registers an installation on its own
-  (limited per address and in total) and answers `{ id, secret }`; only the secret's SHA-256 is kept
-  (`wallet_relay_installations`). Every other call carries `Authorization: Bearer <id>.<secret>`,
-  `x-dougbot-public-url` (kept when it changes) and, where a workspace pays, `x-dougbot-org: <its uuid>`. 401
-  `unauthorized`, 403 `blocked` (the operator set `blocked_at`). A separate registration from the other relays', so
-  one can be cut off without the others.
+  (limited per address and in total; a refusal carries `retry-after`, which the client honours before it asks again)
+  and answers `{ id, secret, known }`; only the secret's SHA-256 is kept (`wallet_relay_installations`). Every other
+  call carries `Authorization: Bearer <id>.<secret>`, `x-dougbot-public-url` (kept when it changes) and, where a
+  workspace pays, `x-dougbot-org: <its uuid>`. 401 `unauthorized`, 403 `blocked` (the operator set `blocked_at`). A
+  separate registration from the other relays', so one can be cut off without the others. The first authenticated call
+  sets `used_at`; a registration never used is deleted a day after it was made (`forgetUnusedWalletRelayRegistrations`,
+  an hourly tick of the relay's workers), so registrations anyone can make never pile up; a used one stays, since its
+  workspaces' wallets hang on its id.
 - **An identity is never replaced by accident.** Every credit a workspace bought hangs on its installation's id (the
   wallet's key is built from it, below), so a new id would strand them all. The installation registers only while no
   identity is stored: two replicas registering at first boot store one row (`insert … on conflict do nothing`, then
@@ -97,12 +100,28 @@ logic is `packages/engine/src/wallet/relay.ts`.
   `walletRelayUrlForm`: scheme and host in lower case, no default port, no trailing slash, so `…/v1/` and `…/v1` are
   one relay; a truly different relay address is an owner's decision, below) or a secret sealed with a key this server
   doesn't have.
+- **A restore from before the first registration.** A server restored from a backup older than its first
+  registration has no identity stored, so it registers a new one, and its workspaces' earlier credits stay under the
+  old one. That is never refused (servers that share a made-up or local address would all be locked out); instead the
+  relay says so: `known: true` in the registration's answer, and in `GET services` while it holds, when an `https`
+  address already has an installation that was used and registered earlier (`usedEarlierAt`; an identity the operator
+  attached again is the older one, so it is never told about the newer one). The installation logs, at registration and
+  at every boot while it is so, that its workspaces' earlier credits are under another identity and that the operator's
+  re-attach below gets them back. `known` tells whoever registers with an address that it was used at the relay before;
+  an address is public, and nothing else of that installation is said.
 - **Attaching an installation to its identity again.** When an installation lost its stored identity, or the relay
   refuses it, DougBot's operator gives the existing installation row a new secret (`reattachWalletRelay`, run on
-  DougBot's site as `main.ts wallet-relay-reattach <installation id>`, which prints `<id>.<secret>` once and keeps
-  only its hash; the old secret stops working), after making sure who is asking, and the owner stores it on the
-  installation with `main.ts wallet-relay-attach <id>.<secret>` (sealed in place of whatever was stored). The same
-  command is how an owner moves a server to another relay address on purpose. No operator API route does this.
+  DougBot's site as `main.ts wallet-relay-reattach <installation id> <its registered address>`), and the owner stores it
+  on the installation with `main.ts wallet-relay-attach <id>.<secret>` (sealed in place of whatever was stored, with
+  the key wrappers the server builds at start, a module's included: `installationKeyWrappers`). The same command is how
+  an owner moves a server to another relay address on purpose. No operator API route does this. The id alone is never
+  enough: the command refuses unless the registered address is given too and matches (in the same normal form), so a
+  mistyped or guessed id re-attaches nothing; it prints, before the secret, what the operator must have checked and the
+  facts to check against (the registered address, when it registered, was first used and last seen, how many of its
+  wallets were charged), then `<id>.<secret>` once, keeping only its hash; the old secret stops working. An address is
+  public, so it proves nothing of who asks. **What proves ownership** is the Mercado Pago payment id of a top-up of one
+  of that installation's workspaces' wallets: only the payer has it, and the wallet service confirms it belongs to one
+  of those wallets. With no top-up there are no paid credits to get back, and the installation simply registers anew.
 - **What an owner backs up.** For the credits to survive a restore: the `instance_wallet_relay` row and the key that
   seals it (`AGENTES_SECRET`, or the key wrapper a module gives). Without them, only the operator's re-attach above
   reaches the old wallets again.
@@ -547,3 +566,8 @@ leaves the server.
   credits without anyone asking.
 - GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
+- **A proof of ownership the installation gives itself.** The re-attach could ask the installation's registered
+  address for a challenge only the old identity can answer (a `/.well-known/` path, a nonce signed with the old
+  secret), but many installations have an address the relay can't or mustn't call (a private network, a made-up name,
+  `localhost`), and a call from the relay to any address an installation names is a new way in (a request forger's)
+  that deserves its own design. Until then ownership is the payment id above, checked by a person.

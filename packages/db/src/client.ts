@@ -2071,6 +2071,17 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
     "blocked_at" timestamp with time zone
   )`,
+  // When an installation first called the relay (docs/adr/doug-0135-doug-wallet.md §5): a registration never used is
+  // forgotten after a day. Installations there before the column count as used, so none is lost when it comes.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'wallet_relay_installations' AND column_name = 'used_at'
+    ) THEN
+      ALTER TABLE "wallet_relay_installations" ADD COLUMN "used_at" timestamp with time zone;
+      UPDATE "wallet_relay_installations" SET "used_at" = "last_seen_at";
+    END IF;
+  END $$`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,

@@ -24,6 +24,8 @@ export const walletRelayInstallations = pgTable("wallet_relay_installations", {
   lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
   blockedAt: timestamp({ withTimezone: true }),
+  /** Its first authenticated call; null: never used, forgotten a day after it registered (§5). */
+  usedAt: timestamp({ withTimezone: true }),
 });
 
 /** This installation's identity at the wallet relay it uses (`WALLET_RELAY_URL`): one row, made on first use. */

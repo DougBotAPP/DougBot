@@ -135,7 +135,10 @@ describe("the wallet over a transport (§7)", () => {
 });
 
 describe("the wallet relay's client (§7)", () => {
-  function relayed(answer: (path: string, init: RequestInit) => Response | Promise<Response>) {
+  function relayed(
+    answer: (path: string, init: RequestInit) => Response | Promise<Response>,
+    o: { register?: (n: number) => Response } = {},
+  ) {
     let saved: WalletRelayIdentity | null = null;
     let at = 1_000_000;
     let unusable: string | null = null;
@@ -149,6 +152,7 @@ describe("the wallet relay's client (§7)", () => {
       const headers = new Headers(init.headers);
       if (path === "instances") {
         registrations++;
+        if (o.register) return o.register(registrations);
         return Response.json(
           { id: `0b0b0b0b-0b0b-4b0b-8b0b-00000000000${registrations}`, secret: `s${registrations}` },
           { status: 201 },
@@ -231,6 +235,45 @@ describe("the wallet relay's client (§7)", () => {
     expect(r.client.available()).toBe(true);
     expect(r.registrations()).toBe(0);
     expect(r.asked.every((a) => a.auth === `Bearer ${mine.instanceId}.mine`)).toBe(true);
+  });
+
+  test("a registration the relay refuses with retry-after isn't asked again before it", async () => {
+    let refuse = true;
+    const r = relayed(() => Response.json({ services: [] }), {
+      register: (n) =>
+        refuse
+          ? Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "1800" } })
+          : Response.json({ id: `0b0b0b0b-0b0b-4b0b-8b0b-00000000000${n}`, secret: `s${n}` }, { status: 201 }),
+    });
+    await expect(r.client.request("services")).rejects.toThrow();
+    refuse = false;
+    // Past the minute a failed registration is kept, still within the relay's half hour: nothing asked.
+    r.later(WALLET_RELAY_AWAY_MS + 1);
+    await expect(r.client.request("services")).rejects.toThrow("away");
+    expect(r.registrations()).toBe(1);
+    r.later(1800_000);
+    expect((await r.client.request("services")).status).toBe(200);
+    expect(r.registrations()).toBe(2);
+  });
+
+  test("an address with earlier credits under another identity is said at registration and at each boot", async () => {
+    const r = relayed(() => Response.json({ services: [], known: true }), {
+      register: (n) =>
+        Response.json({ id: `0b0b0b0b-0b0b-4b0b-8b0b-00000000000${n}`, secret: `s${n}`, known: true }, { status: 201 }),
+    });
+    await r.client.services();
+    const told = r.logged.filter((l) => l.includes("another installation"));
+    // Once a process: the registration said it, the services' answer doesn't say it again.
+    expect(told).toHaveLength(1);
+    // A later boot (a new client on the same stored identity) says it again while the relay does.
+    const again = relayed(() => Response.json({ services: [], known: true }));
+    again.store({ instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" });
+    await again.client.services();
+    expect(again.logged.filter((l) => l.includes("another installation"))).toHaveLength(1);
+    const quiet = relayed(() => Response.json({ services: [] }));
+    quiet.store({ instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" });
+    await quiet.client.services();
+    expect(quiet.logged.filter((l) => l.includes("another installation"))).toEqual([]);
   });
 
   test("a stored identity that can't be used is an error, never a new registration", async () => {

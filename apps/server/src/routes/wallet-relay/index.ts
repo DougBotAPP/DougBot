@@ -3,6 +3,7 @@ import {
   authenticateWalletRelay,
   registerWalletRelay,
   relayPassthrough,
+  usedEarlierAt,
   WALLET_RELAY_LIMITS,
   WALLET_SERVICES,
   walletRelayRequestAllowed,
@@ -50,7 +51,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     if (!total.allowed) return limited(c, total.resetAt);
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const created = await registerWalletRelay(db, { publicUrl: body.publicUrl, version: body.version });
-    log?.info("wallet relay: installation registered", { instanceId: created.id });
+    log?.info("wallet relay: installation registered", { instanceId: created.id, known: created.known });
     return c.json(created, 201);
   });
 
@@ -80,10 +81,14 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       ...walletRelaySpeechHints(deps),
       ...walletRelayWebHints(deps),
     };
+    // While an older used installation has this one's address, the installation says so at every boot (§5).
+    const installation = c.get("installation");
+    const known = await usedEarlierAt(db, installation.publicUrl, installation.id);
     return c.json(
       {
         pricing: await deps.wallet.pricing(),
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
+        ...(known ? { known } : {}),
       },
       200,
     );

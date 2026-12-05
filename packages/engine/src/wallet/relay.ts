@@ -1,5 +1,5 @@
 import type { RateLimiter } from "@dougbot/adapters";
-import { type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, isNotNull, isNull, lt, ne, schema, sql } from "@dougbot/db";
 import { randomToken, safeEqual, sha256 } from "../crypto";
 
 const { walletRelayInstallations: installations } = schema;
@@ -22,6 +22,9 @@ export const WALLET_RELAY_LIMITS = {
   registerPerIp: { limit: 10, windowMs: 3600_000 },
   registerTotal: { limit: 1000, windowMs: 3600_000 },
 } as const;
+
+/** A registration never used (never authenticated) is forgotten after this long. */
+export const WALLET_RELAY_UNUSED_MS = 24 * 3600_000;
 
 /** `lastSeenAt` (and the public address) move at most this often. */
 const SEEN_EVERY_MS = 60_000;
@@ -52,20 +55,64 @@ export function relayWalletKey(installationId: string, orgId: string): string {
   return `r_${b64url(installationId)}_${b64url(orgId)}`;
 }
 
-/** A new installation: its id and its secret, shown only now (the relay keeps the secret's hash). */
+/**
+ * A new installation: its id and its secret, shown only now (the relay keeps the secret's hash). `known`: its address,
+ * an `https` one, already has an installation that was used (§5, "A restore from before the first registration"):
+ * the installation says so in its log, since its workspaces' earlier credits are under that other identity. Never a
+ * refusal: servers that share a made-up or local address would all be locked out. Only `https` addresses are told, so
+ * `http://localhost` and the like say nothing.
+ */
 export async function registerWalletRelay(
   db: Database,
   input: { publicUrl?: unknown; version?: unknown },
-): Promise<{ id: string; secret: string }> {
+): Promise<{ id: string; secret: string; known: boolean }> {
   const secret = randomToken(32);
   const id = Bun.randomUUIDv7();
+  const publicUrl = installationUrl(input.publicUrl);
+  const known = await usedEarlierAt(db, publicUrl, id);
   await db.insert(installations).values({
     id,
     secretHash: sha256(secret),
-    publicUrl: installationUrl(input.publicUrl),
+    publicUrl,
     version: typeof input.version === "string" ? input.version.slice(0, 40) : null,
   });
-  return { id, secret };
+  return { id, secret, known };
+}
+
+/**
+ * Whether an `https` address has another installation that was used and registered before `id` (uuid v7: ordered by
+ * time): what `known` says, at registration and in `GET services` while it holds. An identity the operator attached
+ * again is the older one, so it is never told about the newer one it replaced.
+ */
+export async function usedEarlierAt(db: Database, publicUrl: string | null, id: string): Promise<boolean> {
+  if (!publicUrl?.startsWith("https://")) return false;
+  const [row] = await db
+    .select({ id: installations.id })
+    .from(installations)
+    .where(
+      and(
+        eq(installations.publicUrl, publicUrl),
+        isNotNull(installations.usedAt),
+        ne(installations.id, id),
+        lt(installations.id, id),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Registrations never used, a day after they were made, are deleted (the workers' tick on the relay): anyone can
+ * register, so unused rows would pile up. A used one stays: its workspaces' wallets hang on its id.
+ */
+export async function forgetUnusedWalletRelayRegistrations(db: Database, now = new Date()): Promise<number> {
+  const gone = await db
+    .delete(installations)
+    .where(
+      and(isNull(installations.usedAt), lt(installations.createdAt, new Date(now.getTime() - WALLET_RELAY_UNUSED_MS))),
+    )
+    .returning({ id: installations.id });
+  return gone.length;
 }
 
 /**
@@ -91,8 +138,9 @@ export async function authenticateWalletRelay(
   if (row.blockedAt) return "blocked";
   const address = installationUrl(publicUrl);
   const moved = address !== null && address !== row.publicUrl;
-  if (moved || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
-    const set = { lastSeenAt: now, ...(moved ? { publicUrl: address } : {}) };
+  const first = row.usedAt === null;
+  if (moved || first || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
+    const set = { lastSeenAt: now, ...(moved ? { publicUrl: address } : {}), ...(first ? { usedAt: now } : {}) };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
     Object.assign(row, set);
   }
@@ -115,23 +163,72 @@ export async function setWalletRelayBlocked(db: Database, id: string, blocked: b
   return rows.length > 0;
 }
 
+/** What the operator checks a re-attach against (§5): the facts the relay has of an installation. */
+export interface WalletRelayInstallationFacts {
+  id: string;
+  publicUrl: string | null;
+  createdAt: Date;
+  /** First authenticated; null: never used. */
+  usedAt: Date | null;
+  lastSeenAt: Date;
+  blockedAt: Date | null;
+  /** How many of its workspaces' wallets were ever charged here. */
+  walletsCharged: number;
+}
+
+export async function walletRelayInstallationFacts(
+  db: Database,
+  id: string,
+): Promise<WalletRelayInstallationFacts | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db.select().from(installations).where(eq(installations.id, id)).limit(1);
+  if (!row) return null;
+  const prefix = `r_${b64url(id)}_`;
+  const [charged] = await db
+    .select({ n: sql<number>`count(distinct ${schema.walletCharges.wallet})::int` })
+    .from(schema.walletCharges)
+    .where(sql`starts_with(${schema.walletCharges.wallet}, ${prefix})`);
+  return {
+    id: row.id,
+    publicUrl: row.publicUrl,
+    createdAt: row.createdAt,
+    usedAt: row.usedAt,
+    lastSeenAt: row.lastSeenAt,
+    blockedAt: row.blockedAt,
+    walletsCharged: charged?.n ?? 0,
+  };
+}
+
 /**
  * Attaches an installation to its identity again (docs/adr/doug-0135-doug-wallet.md §5, "Identity"): a new secret for
  * an existing installation, printed once (only its hash is kept), which the installation's owner stores with
  * `main.ts wallet-relay-attach <id>.<secret>`. For an installation that lost its stored identity (a restore without
  * the `instance_wallet_relay` row or the key that seals it) and so can no longer reach the wallets its workspaces paid
- * for. Only DougBot's operator runs it (`main.ts wallet-relay-reattach <id>`), after making sure the installation is
- * the one asking. Null: no such installation. The old secret stops working.
+ * for. Only DougBot's operator runs it (`main.ts wallet-relay-reattach <id> <address>`). The id alone is never enough:
+ * the installation's registered address must be given too and match (`address`, compared in the same normal form), so
+ * a mistyped or guessed id re-attaches nothing. That proves only what the asker knows; who the asker is, the operator
+ * checks against the facts this returns (§5 says how). The old secret stops working.
  */
-export async function reattachWalletRelay(db: Database, id: string): Promise<{ id: string; secret: string } | null> {
-  if (!isUuid(id)) return null;
+export async function reattachWalletRelay(
+  db: Database,
+  id: string,
+  address: string,
+): Promise<
+  | { ok: true; id: string; secret: string; facts: WalletRelayInstallationFacts }
+  | { ok: false; why: "unknown" }
+  | { ok: false; why: "address"; facts: WalletRelayInstallationFacts }
+> {
+  const facts = await walletRelayInstallationFacts(db, id);
+  if (!facts) return { ok: false, why: "unknown" };
+  const given = installationUrl(address);
+  if (!given || facts.publicUrl === null || given !== facts.publicUrl) return { ok: false, why: "address", facts };
   const secret = randomToken(32);
   const rows = await db
     .update(installations)
     .set({ secretHash: sha256(secret) })
-    .where(eq(installations.id, id))
+    .where(and(eq(installations.id, id), eq(installations.publicUrl, given)))
     .returning({ id: installations.id });
-  return rows[0] ? { id: rows[0].id, secret } : null;
+  return rows[0] ? { ok: true, id: rows[0].id, secret, facts } : { ok: false, why: "unknown" };
 }
 
 /** What the passthrough forwards to the wallet service, or why not. */
