@@ -1383,6 +1383,8 @@ export function checkRequirements(m: {
   arch: string;
   exists: (path: string) => boolean;
   home?: string;
+  /** AppArmor refuses the box's pasta a user namespace (`pastaRefused`, box.ts): its tools alone make no box. */
+  refused?: boolean;
 }): RequirementCheck[] {
   const any = (paths: string[]) => paths.some(m.exists);
   const words = t().requirements;
@@ -1439,6 +1441,7 @@ export function checkRequirements(m: {
             id: "box" as const,
             label: words.box,
             present:
+              !m.refused &&
               any(["/usr/bin/bwrap", "/bin/bwrap"]) &&
               any(["/usr/bin/pasta", "/bin/pasta"]) &&
               any(["/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft"]),
@@ -1466,6 +1469,13 @@ export function requirementsMissingText(missing: RequirementCheck[], apt: boolea
   const text = many ? words.missingNoAptMany(names) : words.missingNoApt(names);
   return missing.some((c) => c.id === "box") ? `${text} ${words.noBox}` : text;
 }
+
+/**
+ * The requirements a line may name as here or as installed: never the box, which only its own check can say anything
+ * of (`settleBox`, box.ts).
+ */
+export const announced = <T extends Requirement | RequirementCheck>(list: T[]): T[] =>
+  list.filter((r) => (typeof r === "string" ? r : r.id) !== "box");
 
 /** The requirements to ask about: missing and not brought by the computer's own installer. */
 export const askableRequirements = (checks: RequirementCheck[]) => checks.filter((c) => !c.present && !c.withComputer);
@@ -1776,6 +1786,8 @@ export function theEnd(p: {
   /** The Android app's APK (`androidApkOf`); null: none to offer. */
   androidApk?: string | null;
   claimed?: boolean;
+  /** What became of the agents' computer's box (`boxSaid`, box.ts): when it is off, why and what to type. */
+  box?: { last: string | null; result: object } | null;
 }) {
   const link = hasAppLink(p.url) ? appLink(p.url) : null;
   const testflight = p.testflight ?? null;
@@ -1791,6 +1803,7 @@ export function theEnd(p: {
       androidApk: p.androidApk ?? null,
       claimed: p.claimed ?? false,
     }),
+    ...(p.box?.last ? [p.box.last] : []),
   ];
   return {
     link,
@@ -1809,6 +1822,7 @@ export function theEnd(p: {
       testflight,
       androidApk: p.androidApk ?? null,
       ...p.choices,
+      ...(p.box ? { box: p.box.result } : {}),
       nextSteps: steps,
     },
   };

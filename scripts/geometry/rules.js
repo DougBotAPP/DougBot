@@ -1146,6 +1146,62 @@
       }
     },
     /**
+     * A control whose `::before` or `::after` is absolute and reaches past its edges (a touch target grown to 44) holds
+     * that box itself. Left static, the box stretches over whatever around it is positioned and takes its neighbours'
+     * taps: an `all: unset` that took the `position` did it to a whole phone header.
+     */
+    loosehit(out) {
+      const controls = "button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=switch]";
+      for (const el of document.body.querySelectorAll(controls)) {
+        if (!seen(el)) continue;
+        const s = style(el);
+        const holds =
+          s.position !== "static" ||
+          [s.transform, s.translate, s.scale, s.rotate, s.filter, s.backdropFilter, s.perspective].some(
+            (v) => v && v !== "none",
+          ) ||
+          /paint|layout|strict|content/.test(s.contain);
+        if (holds) continue;
+        for (const pseudo of ["::before", "::after"]) {
+          const p = getComputedStyle(el, pseudo);
+          if (["none", "normal"].includes(p.content) || p.position !== "absolute") continue;
+          if (p.display === "none" || p.visibility === "hidden" || p.pointerEvents === "none") continue;
+          // One that keeps inside what holds it (a card's stretched link, `inset: 0`) is meant to.
+          if (![p.top, p.right, p.bottom, p.left].some((side) => parseFloat(side) < 0)) continue;
+          out.push({ rule: "loosehit", node: el, el: sig(el), box: placeOf(el), side: pseudo, text: words(el) });
+          break;
+        }
+      }
+    },
+    /**
+     * A phone's floating tab bar covers no control that can't scroll out from under it: a button at the foot of a
+     * column that never scrolls (a file's versions and their "Salvar versão") ends above the bar.
+     */
+    undertabs(out) {
+      const capsule = document.querySelector(".vd-tabbar .ac-tabbar__capsule");
+      if (!capsule || !seen(capsule)) return;
+      const bar = capsule.getBoundingClientRect();
+      const page = document.scrollingElement;
+      for (const el of document.body.querySelectorAll("button,a[href],input,textarea,select,[role=button]")) {
+        if (!seen(el) || el.closest(".vd-tabbar,[role=dialog],[data-radix-popper-content-wrapper]")) continue;
+        const r = el.getBoundingClientRect();
+        const across = Math.min(r.right, bar.right) - Math.max(r.left, bar.left);
+        // Its middle is behind the bar: a tap there lands on a tab.
+        const middle = r.top + r.height / 2;
+        if (across < r.width / 2 || middle <= bar.top || middle >= bar.bottom) continue;
+        const need = r.bottom - bar.top;
+        const room = (box) => box.scrollHeight - box.clientHeight - box.scrollTop >= need;
+        let scrolls = false;
+        let fixed = false;
+        for (let p = el; p && p !== document.body && !scrolls; p = p.parentElement) {
+          fixed ||= style(p).position === "fixed";
+          scrolls = p !== el && ["auto", "scroll"].includes(style(p).overflowY) && room(p);
+        }
+        scrolls ||= !fixed && room(page);
+        if (!scrolls) out.push({ rule: "undertabs", node: el, el: sig(el), box: placeOf(el), text: words(el) });
+      }
+    },
+    /**
      * A quiet line across the conversation sitting on a bubble above or under it, with no gap between them. Within one
      * layer only: a dialog's line lies over the bubbles of the page behind it and touches none of them.
      */

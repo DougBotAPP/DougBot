@@ -196,3 +196,52 @@ Tried on AlmaLinux 9.8 (passt 2026-07-28, bubblewrap 0.6.3), SELinux enforcing a
 through, whose end the runner reads as `stop`. A shell's own pipe does pass through pasta there. Until the launcher speaks
 another way, a runner on a computer with SELinux enforcing (Fedora's and AlmaLinux's default) starts without the box
 and says so (`apps/server/runner/selinux.ts`), and the self-host setup installs nothing for it there.
+
+## Addendum, 2026-12-05: Ubuntu 24.04 refused the box, and the setup said it had it
+
+On a clean Ubuntu 24.04.5 server installed with `curl -fsSL https://dougbot.app/install | bash` ("only this machine",
+the agents' computer and its tools accepted), the setup ended with `Installed for the agents: …, box` and the runner's
+log said `box: not used (it didn't come up (Couldn't configure user mappings | clone: Operation not permitted))`.
+
+**Cause.** `kernel.apparmor_restrict_unprivileged_userns=1`: an unprivileged program that no AppArmor profile lets make
+a user namespace is moved to the `unprivileged_userns` profile, which denies the capabilities it needs to write its
+`uid_map`. Ubuntu 24.04's `passt` package brings a profile for `/usr/bin/passt{,.avx2}` and none for `pasta`, the first
+program of the box's chain. `/etc/subuid` and `/etc/subgid` already had the runner's user, and installing `uidmap`
+changed nothing: neither bubblewrap nor pasta uses it here. Tried above and on this server, the box had passed because
+that computer had profiles written by hand.
+
+**Decisions.**
+
+1. `--requirements box` adds `/etc/apparmor.d/dougbot-pasta` where the kernel holds user namespaces and no profile of
+   the computer's names `pasta` (`packages/setup/src/box.ts`, shared with the setup; `box_apparmor` in
+   `install-script.ts`): `profile dougbot-pasta /usr/bin/pasta{,.avx2} flags=(unconfined) { userns, … }`, loaded with
+   `apparmor_parser -r`; one that doesn't load is removed and said. The sysctl is never changed. What pasta starts keeps
+   the profile, so bubblewrap needs none of its own, and the agents' Chrome keeps its sandbox inside the box.
+2. **What this allows**, said plainly: any user of the computer who runs `pasta -- <command>` gets a user namespace for
+   it, and so does what runs inside the box. That is what the same computer allows without the restriction, for that
+   one entry, and the shape of Ubuntu's own profiles for the programs that need a namespace. A profile tied to a copy of
+   pasta only the runner's user could run was rejected: the copy would miss the system's security updates. Disabling the
+   restriction for the whole system was rejected.
+3. The setup's requirements check counts the box as missing while AppArmor refuses pasta (`pastaRefused`), so running
+   the setup again on an install from before this repairs it. No line of the setup names the box as installed or already
+   there.
+4. **What the setup says comes from the box's own check.** Once the computer is up, a simple computer's setup runs
+   `dougbot-runner box status --json` as its user (`on`, `running`, `reason`, `why`, `names`, `until`) and says the box is
+   on only when the check passes and the runner that is up is in it. A box that works with the runner outside it
+   restarts the runner once (`settleBox`). Otherwise the end says, in the run's language, why it stayed off and the
+   command that turns it on (or the one that shows what is missing; under SELinux, that there is none yet), and the
+   `--json` result has `box`. A runner that can't be asked reads as "couldn't be checked", never as on.
+5. The runner says an AppArmor refusal as one, with the command (`box: not used (…)`, `box status`, and in one line at
+   `service install` and `update`); `box status` also says the SELinux case as the start decides it; `box on` forgets a
+   box put aside for failing.
+
+**Existing installs** that only update keep the runner outside the box: the runner's user can't write AppArmor's
+profiles. Its log and `box status` give the command, and running the setup again does it.
+
+**Tried** on clean Ubuntu 24.04.5 virtual machines: before, the report above; the profile alone made the check pass and
+the runner start with `DOUGBOT_RUNNER_CONTAINED=1`; with the fixed setup, a clean install ends with the box on, it stays
+on after a reboot, Chrome renders a page inside it with its sandbox, the private ranges stay refused and an ordinary
+`unshare -Ur` stays refused; on the broken install, the printed command turned it on, and a second run of the setup did
+too. Not tried: Ubuntu releases other than 24.04, a computer that already has a distribution's `pasta` profile, arm64,
+and system mode (which has no box).
+

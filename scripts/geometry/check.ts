@@ -319,12 +319,14 @@ export const SELF_TESTED = [
   "crushed",
   "seethrough",
   "hollowhead",
+  "loosehit",
+  "undertabs",
 ];
 
 /** Rules about a desktop layout only (panes floating beside the conversation, a toolbar's one row): a phone has none. */
 export const DESKTOP_ONLY = ["floating", "toolorder"];
 /** Rules about a phone's layout only (a lone main button as wide as its card): a desktop keeps its own width. */
-export const PHONE_ONLY = ["loneprimary"];
+export const PHONE_ONLY = ["loneprimary", "undertabs"];
 
 type Tab = Awaited<ReturnType<typeof openTab>>;
 

@@ -9,7 +9,7 @@ import { agentLook, genderOf } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
 import { useActiveWork, useHiddenAgents } from "../shared/queries";
 import { usePresenceOf } from "../status/hooks";
-import { TEAM_ORDER, type TeamNow, teamNowOf } from "./lite";
+import { heldWords, TEAM_ORDER, type TeamNow, teamNowOf } from "./lite";
 import { agoOf } from "./logic";
 import { type TeamNowRow, TeamNowView } from "./TeamNowView";
 import { agoText, workTitle } from "./work";
@@ -36,6 +36,8 @@ export function TeamNowScreen() {
         presence: shown?.presence ?? null,
         work: work.filter((w) => w.agentId === a.id),
         waiting: waiting.filter((w) => w.agentId === a.id),
+        // What the server says it waits on; undefined only where an older server says nothing of it.
+        theirs: shown?.status ? shown.status.work : null,
       });
       const g = genderOf(a.name);
       const base = {
@@ -68,6 +70,10 @@ export function TeamNowScreen() {
             waiting: true,
             progress: null,
           };
+        case "held": {
+          const words = heldWords(t, i18n.language, state.work, shown?.line?.text, now);
+          return { ...base, order, mode: "idle" as const, ...words, waiting: false, progress: null };
+        }
         case "stopped":
           return {
             ...base,

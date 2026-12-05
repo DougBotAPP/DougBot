@@ -5,6 +5,13 @@
  */
 import type { TermWords } from "../term";
 
+/** What a reason the box is off can be said with. */
+export interface BoxWhy {
+  names: string;
+  said: string;
+  until: string;
+}
+
 export const en = {
   /** The marks' own words, for `createTerm`. */
   term: {
@@ -424,6 +431,42 @@ Guide: ${guide}`,
     listed: (names: string) => `install ${names}`,
     title: "For the agents",
     ask: "Install what's missing?",
+  },
+
+  /** The runner's box once the agents' computer is up: what its own check says, never what was asked for. */
+  agentsBox: {
+    checking: "Checking the box of the agents' computer",
+    restarting: "Restarting the agents' computer to turn its box on",
+    on: "Agents' computer's box: on (checked now)",
+    offNow: "Agents' computer's box: off. Why, and what to type, at the end.",
+    off: (why: string) =>
+      `The box stayed off because ${why}. DougBot works; the agents' coding CLIs keep their own sandboxes.`,
+    turnOn: (command: string) => `To turn it on:\n$ ${command}`,
+    look: (command: string) => `To see what is missing:\n$ ${command}`,
+    noWay: "There is no way to turn it on on this computer yet.",
+    why: {
+      apparmor: () =>
+        "AppArmor doesn't let the box's network program (pasta) make its isolated space (a user namespace): the default of Ubuntu 23.10 and newer",
+      tools: (p: BoxWhy) => `this computer lacks ${p.names || "programs the box is made of"}`,
+      userns: () => "this system doesn't let an ordinary user make an isolated space (a user namespace)",
+      off: () => "it was turned off on this computer",
+      selinux: () => "SELinux is enforcing here, and under it the runner doesn't stay up inside the box",
+      paused: (p: BoxWhy) =>
+        `it ended several times in a row and was put aside${p.until ? ` until ${p.until}` : " for an hour"}`,
+      ineligible: (p: BoxWhy) => `this runner isn't one to box (${p.said})`,
+      mount: () =>
+        "this system doesn't let the box mount its folders (a container without the rights, or a hardened kernel)",
+      "pasta-old": () => "this computer's passt is too old (2023 or newer is needed)",
+      "bwrap-old": () => "this computer's bubblewrap is too old (0.4.1 or newer is needed)",
+      firewall: () => "the box's firewall (nftables) couldn't be loaded",
+      proxy: () => "this computer reaches the internet through a proxy, which the box doesn't use",
+      reach: (p: BoxWhy) => `the box can't reach ${p.names || "the internet"}, which this computer does`,
+      programs: (p: BoxWhy) => `${p.names || "a program"} didn't run inside the box`,
+      server: () => "DougBot doesn't answer from inside the box",
+      "not-running": () => "the box works, but the agents' computer is running outside it",
+      failed: (p: BoxWhy) => `its check failed${p.said ? ` (${p.said})` : ""}`,
+      unchecked: () => "it couldn't be checked",
+    },
   },
 
   ssh: {

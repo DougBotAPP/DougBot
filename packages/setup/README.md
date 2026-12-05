@@ -53,7 +53,9 @@ removes the old one's container.
    sudo; a Mac, agents working as you with a browser, Claude Code and Codex, commands on unless you say no).
    Then **what the agents need there**: it checks for their browser (Google Chrome, or Chromium on ARM), the
    packages for their screens, Claude Code and Codex, says what's there, and asks once whether to install
-   what's missing (yes by default; `--requirements all|none|<list>` answers for all).
+   what's missing (yes by default; `--requirements all|none|<list>` answers for all). In simple mode, once the
+   computer answers, it says whether the agents' box is really on (`dougbot-runner box status`), and otherwise why
+   and what to type.
 7. **Usage statistics:** whether to send anonymous usage statistics to DougBot (yes by
    default), written to `.env` as `TELEMETRY=on|off`.
 8. **Start:** downloads `docker-compose.yml` when the directory has none, runs `docker compose up -d`,
