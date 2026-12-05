@@ -124,6 +124,53 @@ describe("receipts under the agent's reply", () => {
     expect(group.querySelector(".ag-rcg__hd")).toBeNull();
   });
 
+  test("an invitation sent again whose email didn't go: the receipt never says sent, and its link is copied from there", async () => {
+    const url = "http://localhost:3000/invite/tok-ana";
+    const resent = (params: Record<string, string>) =>
+      action({
+        kind: "workspace.changed",
+        target: { type: "channel", id: ENG_ID, title: "eng" },
+        params: { action: "resend_invitation", email: "ana@example.com", ...params },
+      });
+    const state = withActions([resent({ mail: "failed" })], (s) => {
+      s.invitations = [
+        {
+          id: "inv-ana",
+          email: "ana@example.com",
+          role: "member",
+          status: "pending",
+          expiresAt: inMs(5 * 86_400_000),
+          createdAt: inMs(-1_000),
+          invitedBy: "Walter",
+          url,
+          delivery: "failed",
+        },
+      ];
+    });
+    await open(state);
+    expect(receipts().textContent).toContain("Renovei o convite para ana@example.com, mas o e-mail não saiu");
+    expect(receipts().textContent).not.toContain("Reenviei");
+    const writes: string[] = [];
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void writes.push(text) },
+    });
+    try {
+      await click(within(receipts()).getByRole("button", { name: "Copiar link" }));
+    } finally {
+      if (before) Object.defineProperty(navigator, "clipboard", before);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+    expect(writes).toEqual([url]);
+    cleanup();
+
+    // One whose email went offers nothing.
+    await open(withActions([resent({})]));
+    expect(receipts().textContent).toContain("Reenviei o convite para ana@example.com");
+    expect(within(receipts()).queryByRole("button", { name: "Copiar link" })).toBeNull();
+  });
+
   test("tasks made together are one line: 'Criei as tarefas #58, #59 e #60', each number its own task, each whole in the tip", async () => {
     const made = (n: number) => {
       const title = `Página de preços: o botão Assinar não responde no tablet ${n}`;

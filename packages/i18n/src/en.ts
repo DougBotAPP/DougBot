@@ -787,6 +787,9 @@ export const en = {
       lead: "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour.",
       /** Over the command that makes a link on the server, for its owner, who has nobody to ask. */
       server: "Do you own this server? On it, in the installation folder, run:",
+      /** Under the two commands, where the server doesn't say its service's name: which one to run. */
+      which:
+        "Use the command with the name your docker-compose.yml has: {{current}} on today's installs, {{old}} on ones from before the DougBot name.",
       back: "Back to the password",
     },
     reset: {
@@ -3773,6 +3776,10 @@ export const en = {
       sentToAny: "Sent to whoever decides · {{when}}",
       appliedBy: "Applied by {{name}}",
       appliedByYou: "Applied by you",
+      /** Under an applied card, for each address whose email didn't go, with Copy link for who may invite. */
+      mailFailed: "The email to {{email}} didn’t go.",
+      mailNone: "This server sends no email: the link for {{email}} has to be handed over.",
+      mailSending: "The email to {{email}} is still going out.",
       declinedBy: "Declined by {{name}}",
       declinedByYou: "Declined by you",
       undo: "Undo",
@@ -3938,6 +3945,9 @@ export const en = {
       /** The same card once applied: who got an invitation ("ana@example.com and caio@example.com"). */
       invite_people_sent_one: "Invitation sent to <b>{{emails}}</b>.",
       invite_people_sent_other: "Invitations sent to <b>{{emails}}</b>.",
+      /** Applied, but not every email went (or the server sends none): the invitations exist, nothing says "sent". */
+      invite_people_made_one: "Invitation created for <b>{{emails}}</b>.",
+      invite_people_made_other: "Invitations created for <b>{{emails}}</b>.",
       remove_ai_key: 'Delete the API key "{{name}}".',
     },
   },
@@ -5074,7 +5084,15 @@ export const en = {
       changed_delete_channel: "Deleted the group <b>#{{channel}}</b>",
       changed_revoke_invitation: "Canceled the invitation of <b>{{email}}</b>",
       changed_resend_invitation: "Sent the invitation to <b>{{email}}</b> again",
+      changed_resend_invitation_mail_failed: "Renewed the invitation to <b>{{email}}</b>, but the email didn’t go",
+      changed_resend_invitation_mail_none: "Renewed the invitation to <b>{{email}}</b>: this server sends no email",
+      changed_resend_invitation_mail_sending:
+        "Renewed the invitation to <b>{{email}}</b>. The email is still going out",
       changed_decide_join_request_approve: "Let <b>{{email}}</b> into the workspace",
+      changed_decide_join_request_approve_mail_failed: "Let <b>{{email}}</b> in, but the email telling them didn’t go",
+      changed_decide_join_request_approve_mail_none: "Let <b>{{email}}</b> in: this server sends no email",
+      changed_decide_join_request_approve_mail_sending:
+        "Let <b>{{email}}</b> in. The email telling them is still going out",
       changed_decide_join_request_deny: "Turned down the request of <b>{{email}}</b> to join",
       changed_stop_work: "Stopped what <b>{{agent}}</b> was doing",
       changed_continue_work: "Let <b>{{agent}}</b> go on",
@@ -5090,6 +5108,9 @@ export const en = {
       changed_set_agent_app_off: "Took <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `invited`: the addresses that got an invitation, in a list. */
       changed_invite_people: "Invited <b>{{invited}}</b> to the workspace",
+      changed_invite_people_mail_failed: "Invited <b>{{invited}}</b>, but the email didn’t go",
+      changed_invite_people_mail_none: "Invited <b>{{invited}}</b>: this server sends no email",
+      changed_invite_people_mail_sending: "Invited <b>{{invited}}</b>. The email is still going out",
       changed_remove_ai_key: "Deleted the API key <b>{{name}}</b>",
     },
     other: "Made a change",
@@ -9336,6 +9357,9 @@ export const en = {
       invited: "Invitation sent to {{email}}.",
       copyTitle: "Send {{name}} this link",
       copyText: "This server doesn't send email. The link works for 7 days.",
+      copyFailed: "The invitation email didn’t go. The link works for 7 days.",
+      copyJoined: "{{name}} is in. This server sends no email: tell them with this link.",
+      copyJoinedFailed: "{{name}} is in, but the email telling them didn’t go. Tell them with this link.",
       denied: "Request denied.",
       gone: "Someone already answered this request, or it expired.",
       empty: "Nobody is waiting.",

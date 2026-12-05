@@ -8,6 +8,7 @@ import {
   type CardDelegate,
   type CostKind,
   type CostlyDecision,
+  type InvitationWithStatus,
   type Member,
   type PersonLimitCard,
   type ProposedRoutine,
@@ -25,6 +26,7 @@ import { type AppPage, isAppPage } from "./app-pages";
 import type { ConnectedItem } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
 import { formatUsd, joinNames } from "./format";
+import { emailNotOut } from "./join-requests";
 import { aiStateOf, PLAN_BRAIN } from "./no-ai";
 import type { Permission } from "./permissions";
 import { COMPUTER_KEYS, COMPUTERS_ROW } from "./roles";
@@ -794,6 +796,62 @@ export function workspaceActionCardOf(raw: unknown): WorkspaceActionCard | null 
   };
 }
 
+/** What a card's email didn't do for one address, and the link to hand over, for whoever may invite. */
+export type CardMailState = "failed" | "none" | "sending";
+export interface CardMailRow {
+  email: string;
+  state: CardMailState;
+  /** The invitation's link (the workspace's for someone already in); null for who may not see it. */
+  url: string | null;
+}
+
+/** Whom an applied card's emails were for: an invitation sent, sent again, or a request let in. */
+const mailedBy = (card: WorkspaceActionCard): string[] => {
+  if (card.state !== "applied") return [];
+  const { action, words } = card.params;
+  if (action === "invite_people") return listed(words.invited);
+  if (action === "resend_invitation" || (action === "decide_join_request" && words.variant === "approve"))
+    return listed(words.email);
+  return [];
+};
+
+/** Whether a card sent email at all: whoever may invite then reads how its invitations stand. */
+export const cardSendsMail = (card: WorkspaceActionCard) => mailedBy(card).length > 0;
+
+/**
+ * The addresses whose email didn't go (or hasn't yet, or never will on a server that sends none), so the card never
+ * reads as sent what wasn't. As the card recorded it; with `live` (the invitations as the app lists them now, for who
+ * may invite), as they stand today, each with its link to copy: one accepted, canceled or expired has nothing to say.
+ */
+export function cardMailRows(
+  card: WorkspaceActionCard,
+  live?: { invitations: readonly InvitationWithStatus[]; emails: boolean; workspaceUrl: string },
+): CardMailRow[] {
+  const words = card.params.words;
+  const recorded = (email: string) =>
+    (["failed", "none", "sending"] as const).find((state) => listed(words[`mail_${state}`]).includes(email)) ?? null;
+  return mailedBy(card).flatMap((email): CardMailRow[] => {
+    const stored = recorded(email);
+    if (!live) return stored ? [{ email, state: stored, url: null }] : [];
+    const invitation = live.invitations.find((i) => i.email.toLowerCase() === email.toLowerCase());
+    // Someone a request let in has no invitation: what went wrong with the email telling them stays.
+    if (!invitation) return stored && words.joined ? [{ email, state: stored, url: live.workspaceUrl }] : [];
+    if (invitation.status === "expired") return [];
+    const state: CardMailState | null = !live.emails
+      ? "none"
+      : emailNotOut(invitation.delivery)
+        ? "failed"
+        : invitation.delivery === "sending"
+          ? "sending"
+          : null;
+    return state ? [{ email, state, url: invitation.url ?? null }] : [];
+  });
+}
+
+/** The i18n key of a row's words (`rightHand.card.mailFailed`…). */
+export const cardMailKey = (state: CardMailState) =>
+  `rightHand.card.${({ failed: "mailFailed", none: "mailNone", sending: "mailSending" } as const)[state]}` as const;
+
 /** The addresses an applied invite card sent an invitation to: its sentence then says what happened. */
 const invitedBy = (card: WorkspaceActionCard) =>
   card.params.action === "invite_people" && card.state === "applied" ? listed(card.params.words.invited) : [];
@@ -810,7 +868,10 @@ export const actionCardSaysDone = (card: WorkspaceActionCard) => invitedBy(card)
  */
 export const actionCardKey = (card: WorkspaceActionCard) =>
   actionCardSaysDone(card)
-    ? "rightHand.action.invite_people_sent"
+    ? // "Sent" only what the mail server took: else the invitations were made, and the rows say what their emails did.
+      card.params.words.mail
+      ? "rightHand.action.invite_people_made"
+      : "rightHand.action.invite_people_sent"
     : (WORKSPACE_ACTION_IDS as readonly string[]).includes(card.params.action)
       ? `rightHand.action.${workspaceActionContext(card.params.action, card.params.words)}`
       : "rightHand.action.other";

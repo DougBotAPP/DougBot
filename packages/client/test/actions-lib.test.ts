@@ -8,6 +8,7 @@ import {
   actionTextValues,
   formatTimeLeft,
   hookToCopy,
+  invitationToCopy,
   type ReceiptRow,
   receiptPieces,
   receiptRows,
@@ -525,5 +526,29 @@ describe("receipts in rows, one line each", () => {
       pt,
     );
     expect(rowFiles(row as ReceiptRow)).toEqual(["print.png", "log.txt"]);
+  });
+});
+
+describe("a receipt of an invitation whose email didn't go", () => {
+  const resent = (params: Record<string, string>) =>
+    action({ kind: "workspace.changed", params: { action: "resend_invitation", email: "ana@x.com", ...params } });
+
+  test("never says sent, in both languages, and offers the link to who may invite", () => {
+    for (const lng of ["pt-BR", "en"] as const) {
+      const i18n = i18next.createInstance();
+      void i18n.init({ lng, fallbackLng: "en", resources, initAsync: false, interpolation: { escapeValue: false } });
+      const say = (a: AgentAction) => i18n.t(actionTextKey(a), actionTextValues(a, i18n.t));
+      const sent = say(resent({}));
+      for (const mail of ["failed", "none", "sending"]) {
+        const text = say(resent({ mail }));
+        expect(text).not.toBe(sent);
+        expect(text).toContain("ana@x.com");
+        expect(text).not.toMatch(/^(Reenviei|I sent|Resent)/);
+      }
+    }
+    expect(invitationToCopy(resent({ mail: "failed" }), true)).toBe("ana@x.com");
+    expect(invitationToCopy(resent({ mail: "failed" }), false)).toBeNull();
+    expect(invitationToCopy(resent({}), true)).toBeNull();
+    expect(invitationToCopy({ ...resent({ mail: "none" }), undoneAt: "2026-10-18T11:59:30Z" }, true)).toBeNull();
   });
 });

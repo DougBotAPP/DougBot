@@ -36,6 +36,17 @@ export function hookToCopy(
   return a.requestedByUserId === viewer.userId || viewer.managesRoutines ? a.target.id : null;
 }
 
+/**
+ * The address whose invitation a receipt offers to copy: one sent again at once whose email didn't go, or on a server
+ * that sends none, for who may invite. Null for any other receipt.
+ */
+export function invitationToCopy(a: Pick<AgentAction, "kind" | "params" | "undoneAt">, mayInvite: boolean) {
+  if (!mayInvite || a.undoneAt || a.kind !== "workspace.changed" || a.params.action !== "resend_invitation")
+    return null;
+  return typeof a.params.mail === "string" && typeof a.params.email === "string" ? a.params.email : null;
+}
+
+const MAIL_ACTIONS = new Set(["invite_people", "resend_invitation", "decide_join_request"]);
 const KNOWN_KINDS = new Set<string>(AGENT_ACTION_KINDS);
 const KNOWN_ACTIONS = new Set<string>(WORKSPACE_ACTION_IDS);
 
@@ -173,9 +184,11 @@ export function actionTextValues(
         Object.entries(p).flatMap(([k, v]) => (k !== "action" && typeof v === "string" ? [[k, v]] : [])),
       );
       const action = str(p.action);
+      // One whose email didn't go says so, never "sent" (`changed_resend_invitation_mail_failed`).
+      const mail = MAIL_ACTIONS.has(action) && words.mail ? `_mail_${words.mail}` : "";
       return {
         ...workspaceActionWords(action, words, t),
-        context: KNOWN_ACTIONS.has(action) ? workspaceActionContext(action, words) : "",
+        context: KNOWN_ACTIONS.has(action) ? `${workspaceActionContext(action, words)}${mail}` : "",
       };
     }
     default:

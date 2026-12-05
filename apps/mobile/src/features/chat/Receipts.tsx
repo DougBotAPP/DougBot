@@ -2,6 +2,7 @@ import { type AgentAction, type Message, useApi } from "@dougbot/client";
 import { actionCardOf } from "@dougbot/client/lib/action-cards";
 import {
   hookToCopy,
+  invitationToCopy,
   type ReceiptRow,
   receiptLines,
   receiptPieces,
@@ -10,10 +11,12 @@ import {
 } from "@dougbot/client/lib/actions";
 import { managesRoutinesOf } from "@dougbot/client/lib/audience";
 import { handedTasksOf } from "@dougbot/client/lib/issues";
+import { can } from "@dougbot/client/lib/permissions";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type GestureResponderEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
+import { useOrg } from "@/providers/org";
 import { CARD_PAD, Card, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { agoOf } from "../agents/logic";
@@ -90,6 +93,7 @@ export function Receipts({
         {lines.files ? <UnderLine text={lines.files} /> : null}
         {lines.own ? <UnderLine text={lines.own} /> : null}
         {lines.undone ? <UndoneLine text={lines.undone} /> : r.refs ? null : <CopyHook action={a} />}
+        {r.refs ? null : <CopyInvitation action={a} />}
       </View>
     );
   };
@@ -276,6 +280,48 @@ function ChangesSheet({
         </Text>
       ))}
     </>
+  );
+}
+
+/**
+ * An invitation sent again at once whose email didn't go (or on a server that sends none): its link, kept out of the
+ * message text, copied from here by who may invite, as on the web.
+ */
+function CopyInvitation({ action: a }: { action: AgentAction }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const { orgId, org } = useOrg();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const email = invitationToCopy(a, can(org, "invite_people"));
+  if (!email) return null;
+  const copy = async () => {
+    tapHaptic();
+    setBusy(true);
+    try {
+      const url = (await api.orgs.allInvitations(orgId)).find((i) => i.email === email)?.url;
+      // Accepted or canceled since: there is no link left to hand over.
+      if (!url) return toast({ title: t("common.gone"), icon: "x" });
+      const ok = await copyText(url);
+      toast({ title: t(ok ? "common.copied" : "agentActions.errors.generic"), icon: ok ? "check" : "x" });
+    } catch {
+      toast({ title: t("agentActions.errors.generic"), icon: "x" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Pressable
+      onPress={() => void copy()}
+      disabled={busy}
+      accessibilityRole="button"
+      hitSlop={12}
+      style={({ pressed }) => [styles.copyHook, pressed && styles.pressed]}
+    >
+      <Text variant="footnote" tone="ink" style={styles.bold}>
+        {t("members.copyLink")}
+      </Text>
+    </Pressable>
   );
 }
 
