@@ -85,7 +85,8 @@ export const mobilePtBR = {
       title: "Conectar a este servidor?",
       titleSignIn: "Entrar com a conta do computador?",
       on: "Servidor: {{host}}",
-      leave: "Você sai da conta atual neste celular.",
+      // Only for a code of a server someone is signed in to: it replaces that one account, never another server's.
+      leave: "O código entra neste servidor de novo: se for de outra conta, ela fica no lugar da que está aqui.",
       confirm: "Conectar",
       notNow: "Agora não",
       checking: "Conferindo o servidor…",
