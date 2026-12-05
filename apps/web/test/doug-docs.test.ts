@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HELP_PAGES, helpInline } from "@dougbot/i18n/help";
+import { HELP_PAGES, helpDocument, helpInline } from "@dougbot/i18n/help";
 import { readyLocales } from "@dougbot/i18n/locale";
 import {
   ABOUT_SLUG,
@@ -58,7 +58,7 @@ test("the other project's package and image are in no page", () => {
     const blocks = docPage("install-on-a-server", code).sections.flatMap((s) => s.blocks);
     // The package (`@dougbot/…`), not the team's address (`dev@dougbot.app`).
     expect(JSON.stringify(blocks)).not.toMatch(/@dougbot\/|agentes-chat/);
-    expect(blocks.some((b) => typeof b !== "string" && "code" in b && b.code.includes("/install | bash"))).toBe(true);
+    expect(blocks.some((b) => typeof b !== "string" && "code" in b && b.code.includes("/install | sh"))).toBe(true);
   }
 });
 
@@ -70,7 +70,7 @@ test("the install guide opens on a server of one's own and the team's help, in e
     expect({ code, id: first?.id, command }).toEqual({
       code,
       id: "install",
-      command: { code: "curl -fsSL https://dougbot.app/install | bash" },
+      command: { code: "curl -fsSL https://dougbot.app/install | sh" },
     });
     const links = (second?.blocks ?? []).flatMap((b) =>
       typeof b === "string" ? helpInline(b).flatMap((p) => (p.kind === "link" ? [p.href] : [])) : [],
@@ -78,6 +78,24 @@ test("the install guide opens on a server of one's own and the team's help, in e
     expect({ code, id: second?.id, links }).toEqual({ code, id: "team", links: ["mailto:dev@dougbot.app"] });
     // "Cloudflare" is the backups' store, not the product.
     expect(JSON.stringify(docPage("install-on-a-server", code))).not.toMatch(/Cloud(?!flare)/);
+  }
+});
+
+/* A paragraph naming something DougBot doesn't publish is left out whole, so one that also introduced a command left
+   that command on the page with no explanation. */
+test("the install guide shows every block it holds, in every language: no command loses the words before it", () => {
+  for (const { code } of readyLocales()) {
+    const shown = docPage("install-on-a-server", code).sections.flatMap((s) => s.blocks);
+    const written = helpDocument("install-on-a-server", code).sections.flatMap((s) => s.blocks);
+    expect({ code, hidden: written.filter((b) => !shown.includes(b)) }).toEqual({ code, hidden: [] });
+    const at = shown.findIndex((b) => typeof b !== "string" && "code" in b && b.code.startsWith("docker run "));
+    const before = shown[at - 1];
+    expect({
+      code,
+      introduced:
+        typeof before === "string" &&
+        /image|imagem|imagen|Image|immagine|イメージ|이미지|镜像|imaj|obraz|образ/.test(before),
+    }).toEqual({ code, introduced: true });
   }
 });
 

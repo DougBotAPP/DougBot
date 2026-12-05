@@ -380,13 +380,15 @@
   background: var(--surface);
   overflow: hidden;
 }
+/* The kit's scrollbar (components.css), its thumb clear until the pointer is on the tracks, then in the strong line.
+   Through the kit's token: setting `scrollbar-color` here would hand Chrome's own scrollbar back. */
 .vr-tl-scroll {
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-color: transparent transparent;
+  --scroll-thumb: transparent;
 }
 .vr-tl-scroll:hover {
-  scrollbar-color: var(--line-strong) transparent;
+  --scroll-thumb: var(--line-strong);
 }
 .vr-tl-canvas {
   position: relative;

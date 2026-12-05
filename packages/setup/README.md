@@ -1,10 +1,13 @@
 # @dougbot/setup
 
 The self-host setup for [DougBot](https://github.com/DougBotAPP/dougbot), the open-source
-workspace for people and AI agents. One command in an empty directory takes you to a running
-instance: by default on this machine only, at `http://localhost:3000`; on your Tailscale network,
-at `https://dougbot.<your-tailnet>.ts.net` with a real certificate and no domain or open port; or
-on a public domain.
+workspace for people and AI agents. One command takes you to a running instance: by default on this
+machine only, at `http://localhost:3000`; on your Tailscale network, at
+`https://dougbot.<your-tailnet>.ts.net` with a real certificate and no domain or open port; or on a
+public domain.
+
+This package isn't published to npm. The way to run it is the installer, which downloads this setup
+from the server it came from:
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh              # asks for what it needs
@@ -15,9 +18,8 @@ It and the installer speak Brazilian Portuguese or English: `--lang pt|en`, else
 else the computer's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), and Portuguese when the locale names no
 language. Its words are in `src/text/` (the same keys in both; a test holds them together).
 
-It needs Node.js 18 or newer, and Docker with Compose 2.23.1 or newer. Neither on the server?
-`curl -fsSL https://dougbot.app/install | sh` installs what's missing and runs this setup with
-Bun, no Node.js needed (a Bun of its own in the setup's folder, when the computer has none). The
+It needs Docker with Compose 2.23.1 or newer. The installer adds what's missing and runs this setup
+with Bun, no Node.js needed (a Bun of its own in the setup's folder, when the computer has none). The
 installer's `--plan` (`--dry-run` too) is its own plan and doesn't run the setup. The setup writes
 and starts nothing until its last question is answered: for its plan, stop it at its first question
 (Ctrl-C), then run the setup command the installer printed again with `--dry-run` (with `sudo` if
@@ -78,8 +80,10 @@ input takes the default.
 it. Without it, the app asks the owner after setup.
 
 ```sh
-DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
+curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
 ```
+
+`--yes` lets the installer add what's missing without asking; its own lines go to stderr.
 
 Exit code 0: done; 1: a check failed; 2: a wrong option.
 
