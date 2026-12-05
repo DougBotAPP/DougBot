@@ -24,6 +24,8 @@ export interface Placement {
   inApplications: boolean;
   /** `process.execPath`. */
   execPath: string;
+  /** `DOUGBOT_MOVE_OFFER=off`: the release workflow's builds, opened from their output folder by its checks. */
+  offerOff?: boolean;
 }
 
 /** A copy macOS runs from a read-only place of its own: it can never update itself, wherever it was put. */
@@ -31,7 +33,7 @@ export const translocated = (execPath: string): boolean => execPath.includes("/A
 
 /** Whether to offer the move: a packaged Mac app outside Applications, or translocated. Never in development. */
 export function needsMove(p: Placement): boolean {
-  if (p.platform !== "darwin" || !p.packaged) return false;
+  if (p.platform !== "darwin" || !p.packaged || p.offerOff) return false;
   return !p.inApplications || translocated(p.execPath);
 }
 
@@ -80,6 +82,7 @@ export async function offerMove(
     packaged: app.isPackaged,
     inApplications: app.isInApplicationsFolder(),
     execPath: process.execPath,
+    offerOff: process.env.DOUGBOT_MOVE_OFFER === "off",
   };
   if (!needsMove(placement)) {
     asked = true;

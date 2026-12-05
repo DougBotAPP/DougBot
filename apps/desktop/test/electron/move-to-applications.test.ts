@@ -45,6 +45,10 @@ describe("needsMove", () => {
     expect(needsMove({ ...base, execPath: TRANSLOCATED })).toBe(true);
     expect(translocated(TRANSLOCATED)).toBe(true);
   });
+  test("never with DOUGBOT_MOVE_OFFER=off (the release workflow's checks)", () => {
+    expect(needsMove({ ...base, inApplications: false, offerOff: true })).toBe(false);
+    expect(needsMove({ ...base, execPath: TRANSLOCATED, offerOff: true })).toBe(false);
+  });
   test("never in development, on Windows or on Linux", () => {
     expect(needsMove({ ...base, inApplications: false, packaged: false })).toBe(false);
     expect(needsMove({ ...base, inApplications: false, platform: "win32" })).toBe(false);
