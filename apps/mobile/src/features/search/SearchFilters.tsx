@@ -1,5 +1,5 @@
 import { type SearchHit, useSearch } from "@dougbot/client";
-import { hitText } from "@dougbot/client/lib/media";
+import { searchHitText } from "@dougbot/client/lib/message-body";
 import {
   groupHitsByPlace,
   SEARCH_HAS,
@@ -344,7 +344,7 @@ export function FilteredResults({
                   ) : (
                     <Tile icon="chat" size={RESULT_LEAD} />
                   ),
-                  label: previewOf(hitText(t, h)),
+                  label: previewOf(searchHitText(t, h)),
                   marks: terms,
                   hint: [h.author?.name, when.short(h.createdAt)].filter(Boolean).join(" · "),
                   onPress: () => {
