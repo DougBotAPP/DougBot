@@ -785,18 +785,24 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     if (tailscale === "missing" && !opts.dryRun) throw new SetupError(PROBLEMS.keyMissing);
   } else if (network === "domain") {
     const missing = { check: "domain", error: t().ui.domainMissing, fix: t().ui.domainMissingFix };
-    domain = opts.domain ?? (envValue(content, "DOMAIN") || null);
+    // Asked again even with one in .env, which Enter keeps: a domain typed wrong, whose certificate never came, is
+    // changed by running the setup again.
+    const kept = envValue(content, "DOMAIN") || null;
+    domain = opts.domain ?? null;
+    if (!domain && listQuestions) questions.push(t().plan.domain);
     if (!domain && ask) {
+      const record = t().ui.domainRecord(t().certificate.thisAddress(await publicAddress()));
       const answer = await ui.ask(t().ui.domainAsk, {
         label: t().ui.domainLabel,
         placeholder: "chat.example.com",
-        description: [t().ui.domainRecord(t().certificate.thisAddress(await publicAddress())), t().ui.domainPorts],
+        ...(kept ? { initial: kept } : {}),
+        description: [...(kept ? [t().ui.domainKept(kept)] : []), record, t().ui.domainPorts],
         missing,
         validate: (v) => domainProblem(normalizeDomain(v)),
       });
       domain = normalizeDomain(answer);
     }
-    if (!domain && listQuestions) questions.push(t().plan.domain);
+    domain ??= kept;
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
   // What people reach it by now, put back if a domain's certificate doesn't come.

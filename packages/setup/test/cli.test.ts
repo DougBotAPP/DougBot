@@ -63,7 +63,11 @@ esac
  * `docker` that reads the way in as Compose does: a variable of its environment wins over the line of .env. Nothing
  * answers outside: `fetch` stands in for the domain's certificate, and Caddy counts as already holding 80 and 443.
  */
-async function runAgain(env: string, args: string[], o: { fetch?: string; docker?: string; lang?: string } = {}) {
+async function runAgain(
+  env: string,
+  args: string[],
+  o: { fetch?: string; docker?: string; lang?: string; answers?: string[] } = {},
+) {
   const box = sandbox();
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
@@ -92,7 +96,7 @@ process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: box.dir,
       env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" },
-      stdin: new Blob([""]),
+      stdin: new Blob([(o.answers ?? []).map((a) => `${a}\n`).join("")]),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -116,10 +120,11 @@ process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--
  * Every question, answered on a pseudo-terminal as a person would, on a Mac whatever machine runs this (it is asked
  * about the agents' computer and about commands there): a public domain with SMTP email, and nothing started.
  */
-async function everyQuestion(LANG: string, script: [string, string][]) {
+async function everyQuestion(LANG: string, script: [string, string][], env: string | null = null) {
   const box = sandbox();
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
+    if (env !== null) writeFileSync(join(box.dir, ".env"), env);
     const code = `Object.defineProperty(process, "platform", { value: "darwin" });
 // The server's public address, which the domain question shows: never asked over the network here.
 globalThis.fetch = async () => new Response("203.0.113.9");
@@ -295,6 +300,54 @@ test("running the installer again from this machine only to a domain starts Cadd
   expect(run.code).toBe(0);
   expect(run.docker.at(-1)).toEndWith("| profiles=https domain=chat.example.invalid url=https://chat.example.invalid");
 }, 60_000);
+
+/** A run after a domain that never went live: it stayed in .env, the way in is this machine's. */
+const WRONG_DOMAIN = "PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\nDOMAIN=chat.wrong.invalid\n";
+
+test("choosing a domain again asks which, so one typed wrong can be changed", async () => {
+  // 2: a public domain. Then the right one.
+  const run = await runAgain(WRONG_DOMAIN, [], { answers: ["2", "chat.right.invalid"] });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("DOMAIN=chat.right.invalid");
+  expect(run.env).toContain("PUBLIC_URL=https://chat.right.invalid");
+}, 60_000);
+
+test("on a terminal the domain from before is offered as the answer, saying how to change it", async () => {
+  const { out, code } = await everyQuestion(
+    "en_US.UTF-8",
+    [
+      ["How will people reach this instance?", `2${ENTER}`],
+      ["Enter keeps chat.wrong.invalid", `chat.right.example.com${ENTER}`],
+      ["Email for invitations and password resets (optional)", ENTER],
+      ["Use this Mac as your agents' computer?", `n${ENTER}`],
+      ["Send them?", `n${ENTER}`],
+    ],
+    `DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${WRONG_DOMAIN}`,
+  );
+  expect(code).toBe(0);
+  expect(out).toContain("chat.right.example.com");
+}, 90_000);
+
+test("choosing a domain again with Enter keeps the one before", async () => {
+  const run = await runAgain(WRONG_DOMAIN, [], { answers: ["2", ""] });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.wrong.invalid");
+}, 60_000);
+
+test("a domain that fails says how to change it, in both languages", async () => {
+  for (const [lang, said] of [
+    ["pt_BR.UTF-8", "Para usar outro domínio, rode de novo"],
+    ["en_US.UTF-8", "To use another domain, run it again"],
+  ] as const) {
+    const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+      fetch: NO_CERTIFICATE.fetch,
+      docker: NO_CERTIFICATE.docker("rateLimited"),
+      lang,
+    });
+    expect(run.code).toBe(1);
+    expect(run.out.replace(/[│\s]+/g, " ")).toContain(said);
+  }
+}, 90_000);
 
 test("running the installer again from a domain to this machine only removes Caddy and keeps it off", async () => {
   const run = await runAgain(

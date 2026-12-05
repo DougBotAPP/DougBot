@@ -555,6 +555,7 @@ Guide: ${guide}`,
     domainMissingFix: "Pass --domain chat.example.com.",
     domainAsk: "A public domain",
     domainLabel: "Domain",
+    domainKept: (domain: string) => `Enter keeps ${domain}. To change it, type the new one.`,
     domainRecord: (address: string) => `Point a DNS A record for it (and AAAA if this server has IPv6) at ${address}.`,
     domainPorts: "Open ports 80 and 443 in the server's firewall: Caddy gets a Let's Encrypt certificate on them.",
     removing: (command: string) => `Removing the way in .env no longer uses (docker ${command})`,
@@ -607,9 +608,9 @@ Guide: ${guide}`,
   domain: {
     dnsError: (domain: string) => `${domain} doesn't resolve to an address yet.`,
     dnsFix: (domain: string) =>
-      `At your domain's provider, add a DNS A record for ${domain} pointing at this server's public IP (your hosting provider shows it; AAAA for IPv6), wait a few minutes, then run the setup again.`,
+      `At your domain's provider, add a DNS A record for ${domain} pointing at this server's public IP (your hosting provider shows it; AAAA for IPv6), wait a few minutes, then run the setup again. Typed the wrong domain? Run it again and type the right one when it asks.`,
     dnsFixAt: (domain: string, record: string, address: string) =>
-      `At your domain's provider, add a DNS record: type ${record}, name ${domain}, value ${address} (this server's public IP). Wait a few minutes, then run the setup again.`,
+      `At your domain's provider, add a DNS record: type ${record}, name ${domain}, value ${address} (this server's public IP). Wait a few minutes, then run the setup again. Typed the wrong domain? Run it again and type the right one when it asks.`,
     points: (domain: string, addresses: string) =>
       `${domain} points at ${addresses}: it has to be this server's public IP`,
     againComputer: (domain: string) =>
@@ -684,7 +685,7 @@ Guide: ${guide}`,
       address ? `this server's public IP (${address})` : "this server's public IP",
     error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,
     fix: (fix: string, localChoice: string) =>
-      `${fix} Then run the setup again. Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,
+      `${fix} Then run the setup again. To use another domain, run it again, choose the public domain and type the new one when it asks (or pass --domain). Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,
     dns: {
       reason: "its DNS record doesn't point at this server yet.",
       fix: (address: string) => `Create a DNS A record for it (AAAA for IPv6) with ${address}, and wait a few minutes.`,

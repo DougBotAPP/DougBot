@@ -540,6 +540,7 @@ Guia: ${guide}`,
     domainMissingFix: "Passe --domain chat.exemplo.com.",
     domainAsk: "Qual é o domínio público?",
     domainLabel: "Domínio",
+    domainKept: (domain) => `Enter mantém ${domain}. Para trocar, digite o novo.`,
     domainRecord: (address) =>
       `Aponte um registro DNS do tipo A dele (e AAAA, se este servidor tem IPv6) para ${address}.`,
     domainPorts:
@@ -593,9 +594,9 @@ Guia: ${guide}`,
   domain: {
     dnsError: (domain) => `O domínio ${domain} ainda não aponta para nenhum endereço.`,
     dnsFix: (domain) =>
-      `No provedor do seu domínio, crie um registro DNS do tipo A para ${domain} apontando para o IP público deste servidor (a sua hospedagem mostra qual é; AAAA para IPv6), espere alguns minutos e rode a instalação de novo.`,
+      `No provedor do seu domínio, crie um registro DNS do tipo A para ${domain} apontando para o IP público deste servidor (a sua hospedagem mostra qual é; AAAA para IPv6), espere alguns minutos e rode a instalação de novo. Digitou o domínio errado? Rode de novo e digite o certo quando ela perguntar.`,
     dnsFixAt: (domain, record, address) =>
-      `No provedor do seu domínio, crie um registro DNS: tipo ${record}, nome ${domain}, valor ${address} (o IP público deste servidor). Espere alguns minutos e rode a instalação de novo.`,
+      `No provedor do seu domínio, crie um registro DNS: tipo ${record}, nome ${domain}, valor ${address} (o IP público deste servidor). Espere alguns minutos e rode a instalação de novo. Digitou o domínio errado? Rode de novo e digite o certo quando ela perguntar.`,
     points: (domain, addresses) => `${domain} aponta para ${addresses}: precisa ser o IP público deste servidor`,
     againComputer: (domain) =>
       `Rode a instalação de novo: ela liga o HTTPS de ${domain} e transforma esta máquina no computador dos agentes.`,
@@ -665,7 +666,7 @@ Guia: ${guide}`,
     thisAddress: (address) => (address ? `o IP público deste servidor (${address})` : "o IP público deste servidor"),
     error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
     fix: (fix, localChoice) =>
-      `${fix} Depois rode a instalação de novo. Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,
+      `${fix} Depois rode a instalação de novo. Para usar outro domínio, rode de novo, escolha o domínio público e digite o novo quando ela perguntar (ou passe --domain). Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,
     dns: {
       reason: "o registro DNS dele ainda não aponta para este servidor.",
       fix: (address) => `Crie um registro DNS do tipo A (AAAA para IPv6) com ${address}, e espere alguns minutos.`,
