@@ -78,6 +78,9 @@ from an `https://` address or a file the same way, and opens it in memory with:
    (`unlockDougTextsThroughRelay` in `apps/server/src/start.ts`), once a minute while the relay is away, at most ten
    times, and never again after a refusal. Once the texts are in memory, the rows made before the material was kept by
    reference are turned into references (`protectHouseMaterial`), as the boot does for readable texts.
+   It asks for one of its workspaces (the oldest, `x-dougbot-org`), and waits while it has none: the relay unlocks
+   only for an installation with a workspace, a limited number of times an hour, and counts each unlock for its
+   operator (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-05).
 3. Else the team is not offered, and the log says the bundle needs `DOUG_TEAM_TEXTS_KEY` or a relay unlock key.
 
 Nothing opened is written to disk, and the key is never logged.

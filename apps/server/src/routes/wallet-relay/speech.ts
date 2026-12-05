@@ -5,6 +5,7 @@ import {
   firstWords,
   isVoiceOutId,
   isVoiceOutModel,
+  maxSecondsOfBytes,
   type SpeechAudio,
   type SpeechEngine,
   VOICE_OUT_MAX_CHARS,
@@ -66,17 +67,20 @@ export const WALLET_SPEECH_LIMITS = {
   speak: { limit: 30, windowMs: 60_000 },
 } as const;
 /**
- * Decoding a recording is the relay host's own work, done before anything is held or charged, so it is bounded here
- * (docs/adr/doug-0135-doug-wallet.md §8.6). At most `decodes` at once for every installation together (per relay
- * process): one decode is one ffmpeg on one thread (`-threads 1`) for at most its one-minute deadline, while an honest
- * clip of a few minutes takes about a second, so four keep at most four cores of DougBot's site busy for the
- * installations and still serve several recordings a second. A recording past them waits at most `waitMs` for one to
- * finish, then is refused 503 `speech_unavailable` (retryable). Recordings that end refused (unreadable, or too slow to
- * read) are what costs the host without being paid: each installation has `refused` of them per `refusedWindowMs`,
- * past which its uploads are refused 429 until the oldest is out of the window.
+ * Decoding a recording is the relay host's own work, so it is bounded here (docs/adr/doug-0135-doug-wallet.md §8.6,
+ * addendum 2026-12-05). Before any decode the price of the longest the file can be (`maxSecondsOfBytes`) is held
+ * against the wallet: a wallet that can't cover it is refused 402 and ffmpeg never runs, and the decode stops a second
+ * past that length. At most `decodes` at once for every installation together (per relay process), and at most
+ * `perInstallation` of them for one installation, so none ever holds them all: one decode is one ffmpeg on one thread
+ * (`-threads 1`) for at most its one-minute deadline, while an honest clip of a few minutes takes about a second. A
+ * recording past them waits at most `waitMs` for one to finish, then is refused 503 `speech_unavailable` (retryable);
+ * one past its installation's own share is refused 429 at once. Recordings that end refused (unreadable, too slow,
+ * longer than their size allows, or a 402) are what cost the host without being paid: each installation has `refused`
+ * of them per `refusedWindowMs`, past which its uploads are refused 429 until the oldest is out of the window.
  */
 export const WALLET_SPEECH_DECODES = {
   decodes: 4,
+  perInstallation: 2,
   waitMs: 15_000,
   refused: 6,
   refusedWindowMs: 10 * 60_000,
@@ -109,6 +113,8 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   const prepare = slot?.prepare ?? createFfmpegSpeechAudio();
   const bounds = { ...WALLET_SPEECH_DECODES, ...slot?.decodes };
   const decoding = decodeSlots(bounds.decodes);
+  // Each installation's decodes running or waiting now (this process's memory).
+  const decodingFor = new Map<string, number>();
   // Each installation's refused recordings, by when they were refused (this process's memory).
   const refusedAt = new Map<string, number[]>();
   const refusedLately = (installation: string, now: number) => {
@@ -185,52 +191,80 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
       });
     }
     const unpaid = await payable(c);
-    if (unpaid) return unpaid;
-    // One of the decodes at once, waited for a short while: the host's work is bounded before it starts.
-    const release = await decoding.take(bounds.waitMs);
-    if (!release) {
-      return relayError(c, 503, "speech_unavailable", "This relay is reading many recordings now", { retryable: true });
+    if (unpaid) {
+      if (unpaid.status === 402) noteRefused(installation);
+      return unpaid;
     }
-    // The length the wallet pays by is measured here, never what the installation says, and the engine hears exactly
-    // the samples measured (§8.6): nothing unmeasured is ever sent.
-    let prepared: Awaited<ReturnType<SpeechAudio>>;
-    try {
-      prepared = await prepare(new Uint8Array(await audio.arrayBuffer()));
-    } finally {
-      release();
-    }
-    if (!prepared.ok && prepared.why !== "unavailable") noteRefused(installation);
-    if (!prepared.ok) {
-      if (prepared.why === "unavailable") {
-        return relayError(c, 503, "speech_unavailable", "This relay can't read recordings now", { retryable: true });
-      }
-      return relayError(
-        c,
-        400,
-        "unreadable_recording",
-        prepared.why === "late" ? "The recording took too long to read" : "The recording couldn't be read",
-      );
-    }
-    const { seconds } = prepared;
-    // The most this recording can cost, on whichever engine answers, is held before any engine hears it: a recording of
-    // hours is refused on a wallet that can't cover it, and recordings at once never spend the same credits (§6).
+    // The most this recording can cost, on whichever engine answers, is held before it is decoded: by the longest its
+    // size allows (`maxSecondsOfBytes`), never what the installation says. A wallet that can't cover it is refused
+    // before ffmpeg runs, and recordings at once never spend the same credits (§6).
+    const maxSeconds = maxSecondsOfBytes(audio.size);
     const wallet = c.get("wallet");
-    const most = Math.max(...engines.map((e) => (e.nanoUsdPerHour * Math.max(seconds, e.minBilledSeconds)) / 3600));
+    const most = Math.max(...engines.map((e) => (e.nanoUsdPerHour * Math.max(maxSeconds, e.minBilledSeconds)) / 3600));
     const holdId = crypto.randomUUID();
     const held = await deps.charges.hold({
       id: holdId,
       wallet,
-      credits: Math.ceil(await deps.charges.creditsFor(Math.ceil(most))),
+      credits: Math.max(1, Math.ceil(await deps.charges.creditsFor(Math.ceil(most)))),
       ttlMs: SPEECH_HOLD_MS,
     });
     if (held === "unknown") return walletUnknown(c);
     if (held === "short") {
+      noteRefused(installation);
       const left = await deps.charges.available(wallet);
       return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this recording", {
         balance: Math.max(0, Math.floor(left ?? 0)),
       });
     }
     try {
+      // One installation never takes more than its share of the decodes.
+      const mine = decodingFor.get(installation) ?? 0;
+      if (mine >= bounds.perInstallation) {
+        c.header("retry-after", "5");
+        return relayError(c, 429, "rate_limited", "This installation is reading recordings already. Try again later", {
+          retryable: true,
+        });
+      }
+      decodingFor.set(installation, mine + 1);
+      // The length the wallet pays by is measured here, never what the installation says, and the engine hears exactly
+      // the samples measured (§8.6): nothing unmeasured is ever sent.
+      let prepared: Awaited<ReturnType<SpeechAudio>>;
+      try {
+        // One of the decodes at once, waited for a short while: the host's work is bounded before it starts.
+        const release = await decoding.take(bounds.waitMs);
+        if (!release) {
+          return relayError(c, 503, "speech_unavailable", "This relay is reading many recordings now", {
+            retryable: true,
+          });
+        }
+        try {
+          prepared = await prepare(new Uint8Array(await audio.arrayBuffer()), { maxSeconds });
+        } finally {
+          release();
+        }
+      } finally {
+        const left = (decodingFor.get(installation) ?? 1) - 1;
+        if (left > 0) decodingFor.set(installation, left);
+        else decodingFor.delete(installation);
+      }
+      if (!prepared.ok) {
+        if (prepared.why === "unavailable") {
+          return relayError(c, 503, "speech_unavailable", "This relay can't read recordings now", { retryable: true });
+        }
+        noteRefused(installation);
+        return relayError(
+          c,
+          400,
+          "unreadable_recording",
+          prepared.why === "late" ? "The recording took too long to read" : "The recording couldn't be read",
+        );
+      }
+      const { seconds } = prepared;
+      // Longer than its size can hold: a file made to unpack, never what a recorder writes. Refused, and counted.
+      if (seconds > maxSeconds) {
+        noteRefused(installation);
+        return relayError(c, 400, "unreadable_recording", "The recording couldn't be read");
+      }
       let words: Awaited<ReturnType<typeof firstWords>>;
       try {
         words = await firstWords(

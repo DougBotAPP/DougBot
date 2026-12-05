@@ -21,6 +21,8 @@ import type { Logger } from "../src/logger";
 // addendum 2026-12-05): it asks for as long as it runs, and only two answers end that.
 
 const KEY = "k".repeat(64);
+/** The workspace the relay is asked for (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-05). */
+const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
 let database: { db: Database; close: () => Promise<void> };
 let texts: DougTeamTexts;
 let dir: string;
@@ -80,7 +82,16 @@ const until = async (done: () => boolean) => {
 };
 
 const ask = (r: Pick<Parameters<typeof unlockDougTextsThroughRelay>[0], "relay">["relay"], log = logged().log) =>
-  unlockDougTextsThroughRelay({ source, relay: r, db: database.db, log, retryMs: 1, maxRetryMs: 4, askNowMs: 60_000 });
+  unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    org: async () => ORG,
+    db: database.db,
+    log,
+    retryMs: 1,
+    maxRetryMs: 4,
+    askNowMs: 60_000,
+  });
 
 test("the wait doubles up to five minutes and stays there", () => {
   expect([1, 2, 3, 4, 5, 6, 7, 400].map((n) => dougTextsRetryDelay(n) / 1000)).toEqual([
@@ -154,7 +165,14 @@ test("trying again dials the relay even while its client still remembers it as a
       return keyAnswer();
     }) as unknown as typeof fetch,
   });
-  unlock = unlockDougTextsThroughRelay({ source, relay: client, db: database.db, log: logged().log, askNowMs: 0 });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: client,
+    org: async () => ORG,
+    db: database.db,
+    log: logged().log,
+    askNowMs: 0,
+  });
   await unlock.first;
   expect(unlocks).toBe(1);
   up = true;
@@ -162,4 +180,28 @@ test("trying again dials the relay even while its client still remembers it as a
   await unlock.retryNow();
   expect(unlocks).toBe(2);
   expect(dougTeamTrouble()).toBeNull();
+});
+
+test("a server with no workspace yet still says when the relay is out of reach", async () => {
+  const { lines, log } = logged();
+  let reach = false;
+  const r = relay();
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: { ...r, services: async () => (reach ? { pricing: null, services: [] } : null) },
+    org: async () => null,
+    db: database.db,
+    log,
+    retryMs: 1,
+    maxRetryMs: 4,
+    askNowMs: 60_000,
+  });
+  await unlock.first;
+  expect(dougTeamTrouble()).toBe("relay_unreachable");
+  reach = true;
+  await until(() => dougTeamTrouble() === "opening");
+  // Waiting for the first workspace is nobody's failure: said once, looked at again at the first pace.
+  await Bun.sleep(30);
+  expect(lines.filter((l) => l.level === "info")).toHaveLength(1);
+  expect(r.at.calls).toBe(0);
 });

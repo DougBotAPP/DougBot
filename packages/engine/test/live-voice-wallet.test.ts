@@ -50,11 +50,20 @@ const until = async (check: () => Promise<boolean> | boolean, ms = 3000) => {
   while (!(await check()) && Date.now() < end) await tick(25);
 };
 
-/** A fake OpenAI: the session endpoint, and what each session was asked for (body and headers). */
+/**
+ * A fake OpenAI: the session endpoint, what each session was asked for (body and headers), and the sessions hung up on
+ * the REST route (`POST /live/sessions/{id}/hangup`, 200 with nothing).
+ */
 function openai() {
   const asked: { body: Record<string, unknown>; headers: Headers }[] = [];
+  const hungUp: string[] = [];
   const fetch = (async (url: string | URL, init?: RequestInit) => {
     if (String(url).endsWith("/models/gpt-live-1")) return Response.json({ id: "gpt-live-1" });
+    const hangup = /\/live\/sessions\/([^/]+)\/hangup$/.exec(String(url));
+    if (hangup && init?.method === "POST") {
+      hungUp.push(decodeURIComponent(hangup[1] ?? ""));
+      return new Response(null, { status: 200 });
+    }
     if (!String(url).endsWith("/live/sessions")) return new Response("?", { status: 404 });
     asked.push({ body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
     return Response.json(
@@ -62,7 +71,7 @@ function openai() {
       { status: 201 },
     );
   }) as typeof globalThis.fetch;
-  return { fetch, asked };
+  return { fetch, asked, hungUp };
 }
 
 /** A fake sideband: the last one opened, what was sent on it, and a way to play OpenAI's events. */
@@ -738,9 +747,9 @@ describe("GPT-Live at the relay", () => {
   test("the relay's line to OpenAI lost and OpenAI can't be asked: its whole limit, only once that limit has passed", async () => {
     f = await setup();
     const ai = openai();
-    // OpenAI's API doesn't answer (its model's page is what the relay asks): nothing is known of this session.
+    // OpenAI's hang-up doesn't answer: nothing is confirmed of this session.
     const unreachable = (async (url: string | URL, init?: RequestInit) =>
-      /\/models\//.test(String(url)) ? Promise.reject(new Error("down")) : ai.fetch(url, init)) as typeof fetch;
+      /\/hangup$/.test(String(url)) ? Promise.reject(new Error("down")) : ai.fetch(url, init)) as typeof fetch;
     const opened: string[] = [];
     const sent: string[] = [];
     let lose: (() => void) | null = null;
@@ -766,9 +775,12 @@ describe("GPT-Live at the relay", () => {
     const after = relay({ credits: 1000, fetch: unreachable, sideband: refuse, clock: r.clock }).voice;
     expect(await after.sweep()).toBe(0);
     expect((await rowOf(body.key))?.endedAt).toBeNull();
-    // Its limit passed with OpenAI still out of reach: closed there by its id and charged the whole limit.
+    // Its limit passed with OpenAI still out of reach: closed there by its id (the hang-up unconfirmed, then a sideband
+    // of its own) and charged the whole limit.
     r.clock.at += 10 * 60_000;
+    const openedBefore = opened.length;
     expect(await after.sweep()).toBe(1);
+    await until(() => opened.length > openedBefore + 1, 3000);
     expect(opened.at(-1)).toContain("/live/sessions/sess_1/attach");
     expect(await rowOf(body.key)).toMatchObject({ seconds: 120 });
     const [charge] = await f.db.select().from(schema.walletCharges);
@@ -1031,7 +1043,7 @@ describe("a GPT-Live session the relay lost", () => {
     expect(charge?.costNanoUsd).toBe(liveVoiceCost(120));
   });
 
-  test("gone at OpenAI when the relay came back: billed until it learned so, never its limit", async () => {
+  test("hung up at OpenAI when the relay came back: billed until OpenAI confirmed, never its limit", async () => {
     f = await setup();
     const ai = openai();
     const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open });
@@ -1039,15 +1051,41 @@ describe("a GPT-Live session the relay lost", () => {
     const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
     if (!made.ok) throw new Error(made.code);
     r.clock.at += 200_000;
-    // OpenAI refuses the sideband while its API answers this key: the session ended while nobody watched.
-    const before = refusingSideband.opened.length;
+    // The sideband won't open; the hang-up on OpenAI's REST route, never that sideband, confirms it is over.
     const after = relay({ credits: 1000, fetch: ai.fetch, sideband: refusingSideband.open, clock: r.clock });
     expect(await after.voice.sweep()).toBe(1);
+    expect(ai.hungUp).toEqual(["sess_1"]);
     expect(await rowOf(body.key)).toMatchObject({ seconds: 200 });
     expect((await rowOf(body.key))?.maxSeconds).toBeGreaterThan(200);
-    // It is asked to close at OpenAI all the same (a line of its own, after the one that wouldn't open): were it
-    // somehow still running, it must not run on unbilled.
-    expect(refusingSideband.opened.length - before).toBeGreaterThanOrEqual(2);
+  });
+
+  test("R4: a sideband that fails after a deploy while OpenAI answers never ends the session unconfirmed", async () => {
+    f = await setup();
+    // Was: the API answering the key plus one failed attach read as "gone", the close sent on that same attach, and
+    // a call still running went on uncharged. Now only OpenAI's hang-up settles it; until it answers, the clock runs.
+    const ai = openai();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    r.clock.at += 100_000;
+    let hangupWorks = false;
+    const hiccup = (async (url: string | URL, init?: RequestInit) =>
+      /\/hangup$/.test(String(url)) && !hangupWorks
+        ? new Response("busy", { status: 503 })
+        : ai.fetch(url, init)) as typeof fetch;
+    const after = relay({ credits: 1000, fetch: hiccup, sideband: refusingSideband.open, clock: r.clock });
+    expect(await after.voice.sweep()).toBe(0);
+    expect((await rowOf(body.key))?.endedAt).toBeNull();
+    expect(await f.db.select().from(schema.walletCharges)).toHaveLength(0);
+    // The next tick, three minutes on, hangs it up for real: billed until then.
+    r.clock.at += 180_000;
+    hangupWorks = true;
+    expect(await after.voice.sweep()).toBe(1);
+    expect(ai.hungUp).toEqual(["sess_1"]);
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 280 });
+    const [charge] = await f.db.select().from(schema.walletCharges);
+    expect(charge?.costNanoUsd).toBe(liveVoiceCost(280));
   });
 
   test("a key OpenAI refuses says nothing of a session: it waits for its limit, never billed as gone", async () => {
@@ -1058,9 +1096,9 @@ describe("a GPT-Live session the relay lost", () => {
     const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
     if (!made.ok) throw new Error(made.code);
     r.clock.at += 200_000;
-    // The sideband won't open and the API answers 401 to the house key: the relay can't tell whether the call goes on.
+    // The sideband won't open and the hang-up answers 401 to the house key: the relay can't tell whether the call goes on.
     const refused = (async (url: string | URL, init?: RequestInit) =>
-      /\/models\//.test(String(url)) ? new Response("no", { status: 401 }) : ai.fetch(url, init)) as typeof fetch;
+      /\/hangup$/.test(String(url)) ? new Response("no", { status: 401 }) : ai.fetch(url, init)) as typeof fetch;
     const after = relay({ credits: 1000, fetch: refused, sideband: refusingSideband.open, clock: r.clock });
     expect(await after.voice.sweep()).toBe(0);
     expect((await rowOf(body.key))?.endedAt).toBeNull();
