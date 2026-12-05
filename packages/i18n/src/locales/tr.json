@@ -20889,7 +20889,7 @@
       "cardWaiting": "Henüz yapılmadı: yukarıdaki kart onay bekliyor.",
       "cardDecided": "Sonucu yukarıdaki kart gösteriyor.",
       "emailFailed": "{{email}} adresine e-posta gitmedi. Davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
-      "emailRetrying": "{{email}} adresine e-posta henüz gitmedi. Sunucu kendiliğinden yeniden deniyor; hızlandırmak için davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
+      "emailRetrying": "{{email}} adresine e-posta henüz gitmedi. Sunucu kendiliğinden yeniden deniyor. Hızlandırmak için davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
       "emailNone": "Bu sunucu e-posta göndermiyor, bu yüzden {{email}} adresine bir şey gitmedi. Davet bağlantısını kopyalayıp kendiniz gönderin."
     },
     "body": {

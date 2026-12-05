@@ -21567,7 +21567,7 @@ export const en = {
       emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
       /** An email the mail server didn't take on a try, with more tries to come. */
       emailRetrying:
-        "The email to {{email}} hasn't gone out yet. The server tries again by itself; to hurry it, copy the invitation link and send it another way.",
+        "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way.",
       emailNone:
         "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
     },

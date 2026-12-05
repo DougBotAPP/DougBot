@@ -838,7 +838,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
-          "Se un comando risponde “permission denied” (un'installazione fatta con sudo riserva `.env` all'amministratore), metti `sudo` davanti a `curl` e a ogni `docker compose`, qui e nel resto di questa pagina.",
+          "Se un comando risponde “permission denied” (un'installazione fatta da amministratore riserva `.env` a lui), metti `sudo` davanti a `curl` e a ogni `docker compose`, qui e nel resto di questa pagina.",
           "Il database si aggiorna da solo quando parte la nuova versione. Tieni le tue impostazioni in `.env` e non modificare mai `docker-compose.yml`, che ogni aggiornamento sostituisce. Fai un backup prima di un grande salto: un database aggiornato da una versione più recente non si apre in una più vecchia.",
         ],
       },

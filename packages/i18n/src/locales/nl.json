@@ -21035,7 +21035,7 @@
       "cardWaiting": "Nog niet gedaan: de kaart hierboven wacht op bevestiging.",
       "cardDecided": "De kaart hierboven laat zien hoe het is afgelopen.",
       "emailFailed": "De e-mail aan {{email}} is niet verstuurd. Kopieer de uitnodigingslink en stuur hem op een andere manier.",
-      "emailRetrying": "De e-mail naar {{email}} is nog niet verstuurd. De server probeert het vanzelf opnieuw; wil je sneller, kopieer dan de uitnodigingslink en stuur die op een andere manier.",
+      "emailRetrying": "De e-mail naar {{email}} is nog niet verstuurd. De server probeert het vanzelf opnieuw. Wil je sneller, kopieer dan de uitnodigingslink en stuur die op een andere manier.",
       "emailNone": "Deze server verstuurt geen e-mail, dus er is niets naar {{email}} gegaan. Kopieer de uitnodigingslink en stuur hem zelf."
     },
     "body": {

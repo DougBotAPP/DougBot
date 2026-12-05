@@ -836,7 +836,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
-          "コマンドが「permission denied」と返す場合（sudo でインストールすると `.env` は管理者専用になります）は、このページのどのコマンドでも `curl` と各 `docker compose` の前に `sudo` を付けてください。",
+          "コマンドが「permission denied」と返す場合（管理者としてインストールすると `.env` は管理者専用になります）は、このページのどのコマンドでも `curl` と各 `docker compose` の前に `sudo` を付けてください。",
           "新しいバージョンが起動すると、データベースは自動で更新されます。設定は `.env` に置き、`docker-compose.yml` は編集しないでください。アップデートのたびに置き換わります。大きく上げる前にはバックアップを取ってください。新しいバージョンが更新したデータベースは、古いバージョンでは開けません。",
         ],
       },

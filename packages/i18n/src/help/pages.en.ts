@@ -829,7 +829,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
-          "If a command answers “permission denied” (an install made with sudo keeps `.env` to the administrator), put `sudo` before `curl` and before each `docker compose`, here and elsewhere on this page.",
+          "If a command answers “permission denied” (an install made as the administrator keeps `.env` to them), put `sudo` before `curl` and before each `docker compose`, here and elsewhere on this page.",
           "The database updates itself when the new version starts. Keep your settings in `.env` and never edit `docker-compose.yml`, since each upgrade replaces it. Back up before a big jump: a database a newer version updated doesn't open in an older one.",
         ],
       },

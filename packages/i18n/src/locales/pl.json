@@ -22179,7 +22179,7 @@
       "cardWaiting": "Jeszcze niezrobione: karta powyżej czeka na potwierdzenie.",
       "cardDecided": "Karta powyżej pokazuje, jak to się skończyło.",
       "emailFailed": "E-mail do {{email}} nie wyszedł. Skopiuj link z zaproszeniem i wyślij go inną drogą.",
-      "emailRetrying": "E-mail do {{email}} jeszcze nie wyszedł. Serwer sam spróbuje ponownie; żeby przyspieszyć, skopiuj link z zaproszeniem i wyślij go inną drogą.",
+      "emailRetrying": "E-mail do {{email}} jeszcze nie wyszedł. Serwer sam spróbuje ponownie. Żeby przyspieszyć, skopiuj link z zaproszeniem i wyślij go inną drogą.",
       "emailNone": "Ten serwer nie wysyła e-maili, więc do {{email}} nic nie poszło. Skopiuj link z zaproszeniem i wyślij go samodzielnie."
     },
     "body": {

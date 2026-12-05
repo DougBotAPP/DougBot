@@ -21479,7 +21479,7 @@
       "cardWaiting": "Todavía no está hecho: la tarjeta de arriba espera que alguien la confirme.",
       "cardDecided": "La tarjeta de arriba muestra cómo quedó.",
       "emailFailed": "El correo a {{email}} no salió. Copia el enlace de invitación y envíalo por otro medio.",
-      "emailRetrying": "El correo para {{email}} todavía no ha salido. El servidor lo vuelve a intentar solo; para adelantar, copia el enlace de la invitación y envíalo por otro medio.",
+      "emailRetrying": "El correo para {{email}} todavía no ha salido. El servidor lo vuelve a intentar solo. Para adelantar, copia el enlace de la invitación y envíalo por otro medio.",
       "emailNone": "Este servidor no envía correo, así que a {{email}} no le llegó nada. Copia el enlace de invitación y envíalo tú."
     },
     "body": {

@@ -20960,7 +20960,7 @@
       "cardWaiting": "Noch nicht erledigt: Die Karte oben wartet auf eine Bestätigung.",
       "cardDecided": "Die Karte oben zeigt, wie es ausgegangen ist.",
       "emailFailed": "Die E-Mail an {{email}} ist nicht rausgegangen. Kopiere den Einladungslink und schicke ihn auf anderem Weg.",
-      "emailRetrying": "Die E-Mail an {{email}} ist noch nicht raus. Der Server versucht es von selbst erneut; wenn es eilt, kopiere den Einladungslink und schicke ihn auf anderem Weg.",
+      "emailRetrying": "Die E-Mail an {{email}} ist noch nicht raus. Der Server versucht es von selbst erneut. Wenn es eilt, kopiere den Einladungslink und schicke ihn auf anderem Weg.",
       "emailNone": "Dieser Server verschickt keine E-Mails, an {{email}} ging also nichts. Kopiere den Einladungslink und schicke ihn selbst."
     },
     "body": {
