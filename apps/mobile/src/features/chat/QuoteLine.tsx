@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
-import { rowBodyInset } from "./logic";
+import { BUBBLES_FACE, BUBBLES_GAP, BUBBLES_INSET, MSG_AVATAR, MSG_INSET, MSG_TEXT, rowBodyInset } from "./logic";
 import type { RowLook } from "./look";
 
 /** What a reply answers, in one line (the web's `QuotedMessage`): face, name and words; a tap goes to the original. */
@@ -50,8 +50,18 @@ export function QuoteLine({
 }
 
 /** Where each style's face and words stand in a row (`styles.msg`, `lookRows`): the curve runs from one to the other. */
-const FACE_MIDDLE = { comfortable: 31, left: 31, bubbles: 25, compact: 59 };
-const WORDS_START = { comfortable: 59, left: 59, bubbles: 48, compact: 74 };
+const FACE_MIDDLE = {
+  comfortable: MSG_INSET + MSG_AVATAR / 2,
+  left: MSG_INSET + MSG_AVATAR / 2,
+  bubbles: BUBBLES_INSET + BUBBLES_FACE / 2,
+  compact: 59,
+};
+const WORDS_START = {
+  comfortable: MSG_TEXT,
+  left: MSG_TEXT,
+  bubbles: BUBBLES_INSET + BUBBLES_FACE + BUBBLES_GAP,
+  compact: 74,
+};
 
 /** Where a line above a row starts: at the row's words. */
 export const aboveInset = (look: RowLook) => (look.faces ? WORDS_START[look.style] : rowBodyInset(look).left);
