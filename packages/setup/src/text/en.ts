@@ -186,6 +186,10 @@ Guide: ${guide}`,
     upBefore: (url: string) => `DougBot is up the way in from before, at ${url}.`,
     again: (command: string) => `To try Tailscale again, run the setup and choose Tailscale:\n$ ${command}`,
     endsWithout: "DougBot is up, without Tailscale",
+    canceledWithout: (command: string) =>
+      `To install without Tailscale, run the setup again and choose "This machine only" (--network local):\n$ ${command}`,
+    canceledBefore: (command: string) =>
+      `The way in from before is still in .env. To go back to it, run the setup again:\n$ ${command}`,
     settingGoesOn: "The setup goes on once it's on.",
     waitingSetting: "Waiting for that setting",
     waitingApproval: "Waiting for approval",

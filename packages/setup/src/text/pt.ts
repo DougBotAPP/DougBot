@@ -181,6 +181,10 @@ Guia: ${guide}`,
     upBefore: (url) => `O DougBot está no ar pelo acesso de antes, em ${url}.`,
     again: (command) => `Para tentar o Tailscale de novo, rode a instalação e escolha Tailscale:\n$ ${command}`,
     endsWithout: "O DougBot está no ar, sem o Tailscale",
+    canceledWithout: (command) =>
+      `Para instalar sem o Tailscale, rode a instalação de novo e escolha "Só nesta máquina" (--network local):\n$ ${command}`,
+    canceledBefore: (command) =>
+      `O acesso de antes continua no .env. Para voltar a ele, rode a instalação de novo:\n$ ${command}`,
     settingGoesOn: "A instalação continua assim que isso for ligado.",
     waitingSetting: "Esperando você ligar essa opção",
     waitingApproval: "Esperando a aprovação",

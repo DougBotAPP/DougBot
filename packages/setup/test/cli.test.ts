@@ -148,7 +148,9 @@ process.exitCode = await main(${JSON.stringify([...args, ...computer, "--email",
           if (Date.now() > deadline) throw new Error(`never said "${said}":\n${screen()}`);
           await Bun.sleep(20);
         }
-        onTerminal.terminal?.write(typed);
+        // A signal, as a closed session or a provisioner sends it; else typed.
+        if (typed.startsWith("SIG")) onTerminal.kill(typed as NodeJS.Signals);
+        else onTerminal.terminal?.write(typed);
       }
       const code = await onTerminal.exited;
       await Bun.sleep(50);
@@ -738,4 +740,84 @@ test("a server already on its tailnet is never taken off it by a run that fails"
   expect(run.env).toContain(before);
   expect(run.calls).not.toContain("compose --profile tailscale rm -sf tailscale");
   expect(flat(run.out)).not.toContain("without Tailscale");
+}, 60_000);
+
+test("every run clears the sign-in container a run before left behind, before it starts anything", async () => {
+  const run = await runAgain("", ["--network", "local"]);
+  expect(run.code).toBe(0);
+  const gone = run.calls.indexOf("rm -f dougbot-tailscale-login");
+  expect(gone).toBeGreaterThan(-1);
+  expect(gone).toBeLessThan(run.calls.findIndex((call) => call.startsWith("compose up")));
+  // A plan changes nothing.
+  const plan = await runAgain("", ["--network", "local", "--dry-run"]);
+  expect(plan.calls).not.toContain("rm -f dougbot-tailscale-login");
+}, 60_000);
+
+/** Ctrl-C's signal to the whole process group would reach this test too: the setup's own exit is what's seen. */
+const OWN_GROUP =
+  "const kill = process.kill.bind(process); process.kill = (pid, signal) => pid === 0 || kill(pid, signal);\n";
+const WAITING_SIGN_IN = {
+  terminal: true,
+  first: OWN_GROUP,
+  docker: `  "exec dougbot-tailscale-login"*) echo '{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/abc"}' ;;`,
+};
+
+test("Ctrl-C while waiting for the sign-in takes the sign-in away and says how to install without Tailscale", async () => {
+  for (const [lang, asked, waiting, said] of [
+    [
+      "pt_BR.UTF-8",
+      "ou aperte Enter para entrar por um link",
+      "Esperando você entrar",
+      'Para instalar sem o Tailscale, rode a instalação de novo e escolha "Só nesta máquina" (--network local):',
+    ],
+    [
+      "en_US.UTF-8",
+      "or press Enter to sign in with a link",
+      "Waiting for you to sign in",
+      'To install without Tailscale, run the setup again and choose "This machine only" (--network local):',
+    ],
+  ] as const) {
+    const run = await runAgain("", ["--network", "tailscale"], {
+      ...WAITING_SIGN_IN,
+      lang,
+      type: [
+        [asked, "\r"],
+        [waiting, "\x03"],
+      ],
+    });
+    expect(run.code).toBe(130);
+    expect(flat(run.out)).toContain(said);
+    expect(run.out).toMatch(/\$?curl -fsSL https:\/\/dougbot\.app\/install \| sh -s -- --dir \S+ --network local/);
+    // Gone after the sign-in started, not only before.
+    const started = run.calls.findIndex((call) => call.startsWith("compose run -d"));
+    expect(run.calls.slice(started)).toContain("rm -f dougbot-tailscale-login");
+    expect(run.calls.slice(started)).toContain("compose --profile tailscale rm -sf tailscale");
+    expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
+    expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  }
+}, 120_000);
+
+test("a session closed while waiting for the sign-in takes the sign-in away too", async () => {
+  const run = await runAgain("", ["--network", "tailscale"], {
+    ...WAITING_SIGN_IN,
+    type: [
+      ["or press Enter to sign in with a link", "\r"],
+      ["Waiting for you to sign in", "SIGTERM"],
+    ],
+  });
+  expect(run.code).toBe(143);
+  const started = run.calls.findIndex((call) => call.startsWith("compose run -d"));
+  expect(run.calls.slice(started)).toContain("rm -f dougbot-tailscale-login");
+  expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
+}, 60_000);
+
+test("Ctrl-C at the Tailscale key says how to install without it, and changes nothing", async () => {
+  const run = await runAgain("", ["--network", "tailscale"], {
+    ...WAITING_SIGN_IN,
+    type: [["or press Enter to sign in with a link", "\x03"]],
+  });
+  expect(run.code).toBe(130);
+  expect(flat(run.out)).toContain("To install without Tailscale");
+  expect(run.calls).not.toContain("compose --profile tailscale rm -sf tailscale");
+  expect(run.env).toBe("DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n");
 }, 60_000);
