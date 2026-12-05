@@ -1,14 +1,15 @@
 import { outageKey } from "@dougbot/client/lib/outages";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { readValueSync, STORED, writeValue } from "@/lib/storage";
+import { STORED } from "@/lib/storage";
 import { Button, IconButton, LineIcon, Text, textLineOf } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFontScale } from "@/ui/text-scale";
+import { closedNotices, forgetClosedNotices, keepClosedNotices, useNoticeClosings } from "../shared/closed-notices";
 import { useColors, useEdition } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
-import { computerIcon, dismissedOutages, type MachineOutage, noticeText } from "./logic";
+import { computerIcon, type MachineOutage, noticeText } from "./logic";
 import { useMachineOutages } from "./queries";
 
 /** Opens "Trocar o computador" for an offline computer (a native form sheet). */
@@ -38,26 +39,14 @@ export function OutageNotices({ flush = false }: { flush?: boolean } = {}) {
 
 /** The notices the person closed (kept on the phone), forgetting those whose computer came back. */
 function useDismissedOutages(outages: readonly MachineOutage[], loaded: boolean) {
-  const [dismissed, setDismissed] = useState<string[]>(() => dismissedOutages(readValueSync(STORED.outagesDismissed)));
+  useNoticeClosings();
   const live = outages.map(outageKey).join(",");
   useEffect(() => {
-    if (!loaded) return;
-    const keys = new Set(live ? live.split(",") : []);
-    setDismissed((d) => {
-      const kept = d.filter((k) => keys.has(k));
-      if (kept.length === d.length) return d;
-      void writeValue(STORED.outagesDismissed, JSON.stringify(kept));
-      return kept;
-    });
+    if (loaded) forgetClosedNotices(STORED.outagesDismissed, new Set(live ? live.split(",") : []));
   }, [loaded, live]);
-  const dismiss = useCallback((o: MachineOutage) => {
-    setDismissed((d) => {
-      const next = [...d, outageKey(o)];
-      void writeValue(STORED.outagesDismissed, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-  return { dismissed, dismiss };
+  const dismiss = (o: MachineOutage) =>
+    keepClosedNotices(STORED.outagesDismissed, [...closedNotices(STORED.outagesDismissed), outageKey(o)]);
+  return { dismissed: closedNotices(STORED.outagesDismissed), dismiss };
 }
 
 function OutageNotice({ outage: o, onDismiss }: { outage: MachineOutage; onDismiss: () => void }) {

@@ -2,20 +2,21 @@ import { useAiLimits } from "@dougbot/client";
 import { shownAiLimits } from "@dougbot/client/lib/ai-limits";
 import { namesText } from "@dougbot/client/lib/format";
 import { outageKey } from "@dougbot/client/lib/outages";
-import { useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_DARK, DB_FONTES } from "@/brand/tokens";
-import { readValueSync, STORED } from "@/lib/storage";
+import { STORED } from "@/lib/storage";
 import { Icon, useTheme } from "@/ui";
 import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { HouseTextsNotice, useHouseNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
-import { dismissedOutages, noticeText } from "../outages/logic";
+import { noticeText } from "../outages/logic";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
+import { closedNotices, useNoticeClosings } from "../shared/closed-notices";
 import { useOrgId } from "../shared/hooks";
 import { useSheet } from "../shared/SheetHost";
 
@@ -25,7 +26,7 @@ const END = /[.。．]\s*$/u;
 /**
  * What stopped someone's work, in a few words each: "Rosa parou" for an AI account at its limit with agents stopped
  * on it, "O MacBook Air desconectou" for a computer offline with agents waiting, from the notices' own words. Closed
- * ones stay closed, as in the notices. `again` reads them again once the sheet that may close one is gone.
+ * ones stay closed, as in the notices, and leave these words the moment they are closed.
  */
 export function useStoppedParts() {
   const { t } = useTranslation();
@@ -33,9 +34,9 @@ export function useStoppedParts() {
   const ai = useAiLimits(orgId).data?.alerts;
   const { outages } = useMachineOutages();
   const house = useHouseNotice();
-  const [, seen] = useState(0);
-  const closedAi = dismissedOutages(readValueSync(STORED.aiLimitsDismissed));
-  const closedOutages = dismissedOutages(readValueSync(STORED.outagesDismissed));
+  useNoticeClosings();
+  const closedAi = closedNotices(STORED.aiLimitsDismissed);
+  const closedOutages = closedNotices(STORED.outagesDismissed);
   const parts = [
     ...shownAiLimits(ai, closedAi).map((a) =>
       t("aiLimit.stopped", {
@@ -50,7 +51,7 @@ export function useStoppedParts() {
     ...outages.filter((o) => !closedOutages.includes(outageKey(o))).map((o) => noticeText(t, o).title),
     ...(house ? [t("dougTeam.away.title")] : []),
   ].map((p) => p.replace(END, ""));
-  return { parts, again: () => seen((n) => n + 1) };
+  return { parts };
 }
 
 /**
@@ -58,7 +59,7 @@ export function useStoppedParts() {
  * its words, a chevron. A tap opens the notices whole in a sheet, with their ways out (a backup account, another AI,
  * another computer) and their ×.
  */
-export function StoppedRow({ parts, onClosed }: { parts: readonly string[]; onClosed: () => void }) {
+export function StoppedRow({ parts }: { parts: readonly string[] }) {
   const sheet = useSheet();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -66,7 +67,7 @@ export function StoppedRow({ parts, onClosed }: { parts: readonly string[]; onCl
   const line = parts.join(" · ");
   return (
     <PressScale
-      onPress={() => sheet.open(<StoppedSheet />, { onClose: onClosed })}
+      onPress={() => sheet.open(<StoppedSheet />)}
       accessibilityRole="button"
       accessibilityLabel={line}
       to={0.98}
@@ -85,8 +86,13 @@ export function StoppedRow({ parts, onClosed }: { parts: readonly string[]; onCl
   );
 }
 
-/** The notices whole, in the sheet the row opens. */
+/** The notices whole, in the sheet the row opens. With its last notice closed or over, it closes: never empty. */
 function StoppedSheet() {
+  const sheet = useSheet();
+  const nothing = useStoppedParts().parts.length === 0;
+  useEffect(() => {
+    if (nothing) sheet.close();
+  }, [nothing, sheet]);
   return (
     <View style={styles.sheet}>
       <AiLimitNotices flush />

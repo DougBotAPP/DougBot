@@ -124,7 +124,7 @@ export function TodayStrip() {
               exiting={reducedMotion ? undefined : FadeOut.duration(120)}
               style={styles.inside}
             >
-              {stopped.parts.length > 0 ? <StoppedRow parts={stopped.parts} onClosed={stopped.again} /> : null}
+              {stopped.parts.length > 0 ? <StoppedRow parts={stopped.parts} /> : null}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}

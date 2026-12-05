@@ -1,14 +1,14 @@
 import { type AiLimit, useAiLimits, useChooseBackup } from "@dougbot/client";
 import { aiLimitAccount, aiLimitWords, backupWay, changeAiAgent, shownAiLimits } from "@dougbot/client/lib/ai-limits";
 import { errorText } from "@dougbot/client/lib/errors";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { readValueSync, STORED, writeValue } from "@/lib/storage";
+import { STORED } from "@/lib/storage";
 import { Button, IconButton, ProviderLogo, Text, textLineOf, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFontScale } from "@/ui/text-scale";
-import { dismissedOutages } from "../outages/logic";
+import { closedNotices, forgetClosedNotices, keepClosedNotices, useNoticeClosings } from "../shared/closed-notices";
 import { useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { openAgentAi } from "./AgentAiScreen";
@@ -24,26 +24,14 @@ export function AiLimitNotices({ flush = false }: { flush?: boolean } = {}) {
   const orgId = useOrgId();
   const limits = useAiLimits(orgId);
   const alerts = limits.data?.alerts;
-  const [dismissed, setDismissed] = useState<string[]>(() => dismissedOutages(readValueSync(STORED.aiLimitsDismissed)));
+  useNoticeClosings();
   const live = (alerts ?? []).map((a) => a.id).join(",");
   useEffect(() => {
-    if (!alerts) return;
-    const ids = new Set(live ? live.split(",") : []);
-    setDismissed((d) => {
-      const kept = d.filter((id) => ids.has(id));
-      if (kept.length === d.length) return d;
-      void writeValue(STORED.aiLimitsDismissed, JSON.stringify(kept));
-      return kept;
-    });
+    if (alerts) forgetClosedNotices(STORED.aiLimitsDismissed, new Set(live ? live.split(",") : []));
   }, [alerts, live]);
-  const dismiss = useCallback((a: AiLimit) => {
-    setDismissed((d) => {
-      const next = [...d, a.id];
-      void writeValue(STORED.aiLimitsDismissed, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-  const shown = shownAiLimits(alerts, dismissed);
+  const dismiss = (a: AiLimit) =>
+    keepClosedNotices(STORED.aiLimitsDismissed, [...closedNotices(STORED.aiLimitsDismissed), a.id]);
+  const shown = shownAiLimits(alerts, closedNotices(STORED.aiLimitsDismissed));
   if (shown.length === 0) return null;
   return (
     <View style={[styles.list, flush ? styles.flush : null]}>

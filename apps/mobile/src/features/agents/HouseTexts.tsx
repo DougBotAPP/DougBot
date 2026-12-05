@@ -1,11 +1,11 @@
 import { useHouseAway } from "@dougbot/client";
 import { type HouseAway, houseAwayKey, houseNoticeShows, mayAskHouseAgain } from "@dougbot/client/lib/house-texts";
 import { can } from "@dougbot/client/lib/permissions";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, IconButton, Text } from "@/ui";
+import { noticeClosed, useNoticeClosings } from "../shared/closed-notices";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 
@@ -53,7 +53,7 @@ export function useHouseNotice() {
   const dir = useDirectory();
   const asks = can(org, "manage_agents") && dir.agents.some((a) => a.houseInstructions);
   const { away, retry, asking } = useHouseAway(orgId, i18n.language, asks);
-  const [, seen] = useState(0);
+  useNoticeClosings();
   if (!away || closed || !houseNoticeShows(away, org, dir.agents)) return null;
   return {
     away,
@@ -61,7 +61,7 @@ export function useHouseNotice() {
     asking,
     close: () => {
       closed = true;
-      seen((n) => n + 1);
+      noticeClosed();
     },
   };
 }
