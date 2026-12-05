@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { passwordLinkByEmail } from "@dougbot/engine";
+import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /** ADR 0158: a new-password link made by a workspace owner on a server that sends no email. */
@@ -101,4 +101,16 @@ test("the command line's link, by email", async () => {
     (await browser(t)("/api/auth/reset-password", { json: { token, newPassword: "a brand new password" } })).status,
   ).toBe(200);
   expect(await passwordLinkByEmail(t.db, "https://agentes.example.com", "nobody@example.com")).toBeNull();
+});
+
+test("the command line says what it printed in the account's language, with the time's zone", async () => {
+  const owner = browser(t);
+  await signUp(owner, "ana@example.com");
+  await t.db.update(schema.users).set({ locale: "pt-BR" }).where(eq(schema.users.email, "ana@example.com"));
+  const link = await passwordLinkByEmail(t.db, "https://agentes.example.com", "ana@example.com");
+  expect(link?.locale).toBe("pt-BR");
+  const expiresAt = new Date("2026-12-05T02:04:35Z");
+  expect(passwordLinkNote({ expiresAt }, "pt-BR")).toBe("Funciona uma vez, até 05/12/2026, 02:04 (UTC).");
+  expect(passwordLinkNote({ expiresAt }, null)).toBe("Works once, until 12/5/26, 2:04 AM (UTC).");
+  expect(passwordLinkNobody("x@y.com")).toContain("Nenhuma conta aqui usa x@y.com.");
 });

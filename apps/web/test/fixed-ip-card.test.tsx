@@ -23,7 +23,8 @@ const off: FixedIp = {
 };
 
 function apiWith(view: FixedIp, next: (on: boolean) => FixedIp) {
-  const api = createFakeApi(seedState());
+  // The fixed IP is rented from the wallet: a server that offers it has one.
+  const api = createFakeApi(seedState({ authConfig: { wallet: "direct", zimMedia: true } }));
   const asked: boolean[] = [];
   let current = view;
   api.fixedIp = {

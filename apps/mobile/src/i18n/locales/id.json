@@ -65,7 +65,7 @@
       "title": "Hubungkan ke server ini?",
       "titleSignIn": "Masuk dengan akun komputer?",
       "on": "Server: {{host}}",
-      "leave": "Kamu akan keluar dari akun saat ini di ponsel ini.",
+      "leave": "Kode ini masuk lagi ke server ini: kalau milik akun lain, akun itu menggantikan yang ada di sini.",
       "confirm": "Hubungkan",
       "notNow": "Nanti saja",
       "checking": "Memeriksa server…",

@@ -66,7 +66,7 @@
       "title": "Verbinden met deze server?",
       "titleSignIn": "Inloggen met het account van de computer?",
       "on": "Server: {{host}}",
-      "leave": "Je wordt op deze telefoon uitgelogd uit het huidige account.",
+      "leave": "De code meldt opnieuw aan bij deze server: is hij van een ander account, dan komt dat in de plaats van het account hier.",
       "confirm": "Verbinden",
       "notNow": "Niet nu",
       "checking": "Server controleren…",

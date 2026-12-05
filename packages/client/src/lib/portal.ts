@@ -94,6 +94,21 @@ export const portalClientSlugName = (client: string) =>
 /** A client's name: the one the team gave it, else its id as it reads. */
 export const portalClientName = (client: string) => teamNames.get(client) ?? portalClientSlugName(client);
 
+/** Whether a board was made as a project in Gestão de projetos, not as a client (docs/adr/doug-0111). */
+export const isPortalProject = (c: Pick<PortalClientSummary, "madeAs">) => c.madeAs === "project";
+
+/** How many of each Gestão holds, in words: "2 clientes · 1 projeto", a kind with none left out. */
+export function portalCountWords(t: TFunction, boards: readonly Pick<PortalClientSummary, "madeAs">[]) {
+  const projects = boards.filter(isPortalProject).length;
+  const clients = boards.length - projects;
+  return [
+    clients > 0 ? t("portal.clients", { count: clients }) : "",
+    projects > 0 ? t("portal.projects", { count: projects }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Every client's counts added up, for the overview's line on top. */
 export function portalTotals(clients: readonly PortalClientSummary[]) {
   const counts: Record<PortalColumn, number> = {

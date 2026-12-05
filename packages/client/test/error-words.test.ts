@@ -10,6 +10,7 @@ import {
   hasWordsFor,
   noAnswer,
   oauthReturnText,
+  runFailureLine,
   sendFailureOf,
   sendFailureText,
   sendNeedsEdit,
@@ -806,5 +807,22 @@ describe("every refusal has words", () => {
 
   test("the plain-line list holds nothing gone or worded since", () => {
     expect([...PLAIN_LINE].filter((code) => !codes.includes(code) || hasWordsFor(code))).toEqual([]);
+  });
+});
+
+describe("a failed run's line", () => {
+  test("a provider's name keeps its capital after the agent's, any other reason goes on in lower case", async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: "pt-BR", resources: { "pt-BR": { translation: ptBR } }, initAsync: false });
+    const line = runFailureLine(
+      i18n.t,
+      "Junin",
+      { code: "run.provider_failed", params: { provider: "Gemini" } },
+      "pt-BR",
+    );
+    expect(line).toContain("Gemini respondeu com um erro");
+    expect(line).not.toContain("gemini");
+    const stuck = runFailureLine(i18n.t, "Junin", { code: "run.stuck" }, "pt-BR") ?? "";
+    expect(stuck.split(": ").at(-1)?.charAt(0)).toBe(stuck.split(": ").at(-1)?.charAt(0).toLowerCase());
   });
 });

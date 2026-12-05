@@ -31,12 +31,20 @@ export function createFakeThreads(
     const replies = all.filter((m) => m.threadId === rootId);
     const last = replies.at(-1);
     const people = [root, ...replies].map((m) => m.author);
+    // A DM (`seedDm`'s ids), a task's conversation (ADR 0145) and a live file's (ADR 0199) are their own channels,
+    // never listed, whose names are internal.
+    const kind = root.channelId.startsWith("dm-")
+      ? "dm"
+      : root.meta?.taskConversation
+        ? "task"
+        : root.meta?.fileConversation
+          ? "file"
+          : "channel";
     return {
       id: root.id,
       channelId: root.channelId,
-      channelName: channel?.name ?? "",
-      // A task's conversation (ADR 0145), and a live file's (ADR 0199): its own channel, never listed.
-      channelKind: root.meta?.taskConversation ? "task" : root.meta?.fileConversation ? "file" : "channel",
+      channelName: channel?.name ?? (kind === "channel" ? "" : root.channelId),
+      channelKind: kind,
       title: null,
       rootText: root.body,
       rootAuthor: root.author,

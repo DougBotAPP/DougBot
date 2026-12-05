@@ -593,11 +593,12 @@ export function createTerm(o: TermOptions = {}) {
       say(wrap(text, width - 3).map((l, i) => lineOf(i === 0 ? dim(S.end) : " ", l)));
     },
     /**
-     * └ Stopped, after a failure. A log ends on the failure itself, so whatever reads its last line for the
-     * reason (the setup reading the runner's installer, a provisioner) finds it there.
+     * └ Stopped, after a failure (`as`: other words, where "Stopped" would deny what was just said). A log ends on
+     * the failure itself, so whatever reads its last line for the reason (the setup reading the runner's installer, a
+     * provisioner) finds it there.
      */
-    stop() {
-      if (tty) term.end(words.stopped);
+    stop(as = words.stopped) {
+      if (tty) term.end(as);
     },
     /** A QR code's lines (light modules drawn): forced light on dark, so phones read it on any theme. */
     qr: (lines: string[]) => say(lines.map((l) => `${bar()}  ${depth > 1 ? `\x1b[97;40m${l}\x1b[0m` : l}`)),

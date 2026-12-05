@@ -19,6 +19,8 @@ export function OwnerPasswordCommand({ email }: { email: string }) {
         <CommandBlock key={command} command={command} labelled />
       ))}
       {commands.length > 1 && <p className="auth__fine">{t("auth.forgotHere.which", { current, old })}</p>}
+      {/* An install made as the administrator keeps its .env to root: without sudo, Compose can't read it. */}
+      <p className="auth__fine">{t("auth.forgotHere.sudo")}</p>
     </>
   );
 }

@@ -34,7 +34,7 @@ import {
   pgliteUrl,
   restorePglite,
 } from "@dougbot/db";
-import { passwordLinkByEmail } from "@dougbot/engine";
+import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
 import { INSTALL_DOCS_URL } from "@dougbot/i18n/help";
 import { envEntries, upsertEnv } from "@dougbot/setup/src/lib";
 import { expandHome } from "../runner/config";
@@ -383,9 +383,9 @@ async function passwordLink(dir: string, email: string): Promise<number> {
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   try {
     const link = await passwordLinkByEmail(database.db, config.PUBLIC_URL, email);
-    if (!link) return fail(EXIT.error, `No account here uses ${email}.`);
+    if (!link) return fail(EXIT.error, passwordLinkNobody(email));
     console.log(link.url);
-    console.error(`Works once, until ${link.expiresAt.toLocaleString()}.`);
+    console.error(passwordLinkNote(link, link.locale));
   } finally {
     await database.close();
   }

@@ -67,6 +67,7 @@ test("a server held on a version says so over a command that takes the pin out",
   await click(within(banner() as HTMLElement).getByRole("button", { name: "Como atualizar" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar este servidor" });
   expect(dialog.textContent).toContain("Este servidor está preso numa versão (DOUGBOT_IMAGE no .env).");
+  expect(dialog.querySelector(".ac-dialog__desc code")?.textContent).toBe("DOUGBOT_IMAGE");
   expect(dialog.textContent).toContain(command);
 });
 

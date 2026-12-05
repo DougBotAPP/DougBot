@@ -1039,6 +1039,9 @@ sign-in page then emails a link to the web app's reset page (`/reset-password`).
   docker compose run --rm dougbot password-link you@example.com
   ```
 
+  On a Linux server set up as the administrator (the one-line installer), `.env` belongs to root: start it with `sudo`
+  (without it Compose answers `open /opt/dougbot/.env: permission denied`).
+
   It prints the link, which works once, for an hour. It works for any account on the server. The app shows this
   command under "Forgot my password", with the service name the compose file gives it (`DOUG_COMPOSE_SERVICE`, set by
   `docker-compose.yml`; an install from before the DougBot name calls the service `agentes`). With a compose file that

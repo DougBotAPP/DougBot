@@ -3831,13 +3831,13 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
    words), the words at 22px. */
 .md--message ol > li:not(.md__task) {
   position: relative;
-  padding-left: 22px;
+  padding-left: calc(22px + var(--ol-wide, 0px));
   counter-increment: md-ol;
 }
 .md--message ol > li:not(.md__task)::before {
   content: counter(md-ol) ".";
   position: absolute;
-  right: calc(100% - 15px);
+  right: calc(100% - 15px - var(--ol-wide, 0px));
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

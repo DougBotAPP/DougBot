@@ -363,6 +363,8 @@ describe("Entrar (e-mail primeiro)", () => {
     expect(document.body.textContent).toContain(
       "Use o comando com o nome que está no seu docker-compose.yml: dougbot nas instalações atuais, agentes nas de antes do nome DougBot.",
     );
+    // An install made as the administrator keeps its .env to root: said where the command is.
+    expect(document.body.textContent).toContain("Se ele responder “permission denied”, comece o comando com sudo.");
     await press("Voltar para a senha", 2);
     expect(heading()).toBe("Bom te ver de novo.");
   });

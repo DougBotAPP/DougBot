@@ -54,6 +54,29 @@ test("an email still being tried reads as not out, and one with no answer yet as
   expect(all.invitations[0]?.delivery).toBe("retrying");
 });
 
+test("sent again while the first is still being tried, one email arrives when the mail server is back, not two", async () => {
+  const api = await owner({});
+  const send = t.email.send;
+  t.email.send = async () => {
+    throw new EmailError("SMTP send failed: connect ECONNREFUSED", true);
+  };
+  const batch = (await (await api("/invitations/batch", { json: { emails: ["bia@example.com"] } })).json()) as Batch;
+  await t.drain();
+  const sent: string[][] = [];
+  t.email.send = async (message) => {
+    sent.push([message.to].flat());
+    return send.call(t.email, message);
+  };
+  await api(`/invitations/${batch.results[0]?.invitationId}/resend`, { json: {} });
+  // Every retry falls due, the first sending's included.
+  await t.db
+    .update(schema.outbox)
+    .set({ nextAttemptAt: new Date(0) })
+    .where(eq(schema.outbox.status, "pending"));
+  await t.drain();
+  expect(sent.filter((to) => to.includes("bia@example.com"))).toHaveLength(1);
+});
+
 test("a server that sends no email says nothing about delivery", async () => {
   const api = await owner({ emailDelivers: false, workers: true });
   const batch = (await (await api("/invitations/batch", { json: { emails: ["bia@example.com"] } })).json()) as Batch;

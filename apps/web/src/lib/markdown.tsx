@@ -6,7 +6,7 @@ import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } f
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
@@ -312,9 +312,16 @@ export function Markdown({
       }
       case "list": {
         const L = b.ordered ? "ol" : "ul";
-        // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does.
+        // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does, and
+        // numbers of three digits and more take their room from the words, never from outside the bubble.
+        const wide = String((b.start ?? 1) + b.items.length - 1).length - 2;
         const from =
-          message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
+          message && b.ordered && (b.start !== undefined || wide > 0)
+            ? ({
+                ...(b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : {}),
+                ...(wide > 0 ? { "--ol-wide": `${wide}ch` } : {}),
+              } as CSSProperties)
+            : undefined;
         return (
           <L key={k} start={b.ordered ? b.start : undefined} style={from}>
             {b.items.map((item, j) => {

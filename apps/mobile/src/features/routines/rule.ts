@@ -1,4 +1,5 @@
 import type { ApiRule, ProposedRoutine } from "@dougbot/client";
+import { cronSaid } from "@dougbot/client/lib/cron-words";
 import { clockHour, joinNames, toYmd } from "@dougbot/client/lib/format";
 import { timezoneName } from "@dougbot/client/lib/routines";
 import {
@@ -209,9 +210,12 @@ export function onceRule(at: string, timezone: string): RecurrenceRule {
 export const onceAt = (rule: RecurrenceRule) =>
   zonedInstant(rule.start, rule.times[0] ?? "09:00", rule.timezone).toISOString();
 
-/** When a proposed agent's routine runs, as the web says it; a schedule no rule holds, as the agent wrote it. */
+/**
+ * When a proposed agent's routine runs, as the web says it: its rule, else its cron where a sentence says it
+ * (`cronSaid`), else the schedule as the agent wrote it.
+ */
 export const proposedRoutineWhen = (t: TFunction, locale: string, r: ProposedRoutine, now = new Date()) =>
-  r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : r.schedule;
+  r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : (cronSaid(t, r.cron) ?? r.schedule);
 
 /**
  * The common "when"s the form offers as rows (Repetição, Dia, Horário), each picked from the system's list: the rule

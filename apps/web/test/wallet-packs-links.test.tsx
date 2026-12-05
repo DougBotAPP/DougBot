@@ -87,8 +87,8 @@ describe("every buy credits leads to the wallet", () => {
     country: null,
     editable: true,
   };
-  const usage = async (wallet: "direct" | null) => {
-    const api = createFakeApi(seedState({ authConfig: { wallet } }));
+  const usage = async (authConfig: { wallet?: "direct" | null; zimMedia?: boolean }) => {
+    const api = createFakeApi(seedState({ authConfig }));
     withWallet(api);
     api.fixedIp = { get: async () => fixedIp, set: async () => fixedIp };
     await renderApp(`/org/${ORG_ID}/settings/usage`, { api });
@@ -96,17 +96,23 @@ describe("every buy credits leads to the wallet", () => {
   };
 
   test("with a wallet: the fixed IP's link opens it, and IA e plano starts with its card", async () => {
-    await usage("direct");
+    await usage({ wallet: "direct", zimMedia: true });
     expect(screen().getByRole("link", { name: "Comprar créditos" }).getAttribute("href")).toBe(`/org/${ORG_ID}/wallet`);
     const entry = screen().getByRole("region", { name: /^Doug Wallet/ });
     expect(plain(entry.textContent)).toContain("24.380 créditos");
     expect(within(entry).getByRole("button", { name: "Abrir a Doug Wallet" })).toBeTruthy();
   });
 
-  test("with none: the link stays the Mídia page's and there is no wallet card", async () => {
-    await usage(null);
-    expect(screen().getByRole("link", { name: "Comprar créditos" }).getAttribute("href")).toBe(`/org/${ORG_ID}/media`);
+  test("with none: nothing offers to buy credits and there is no wallet card", async () => {
+    await usage({ wallet: null, zimMedia: false });
+    expect(screen().getByText("IP fixo brasileiro")).toBeTruthy();
+    expect(screen().queryByRole("link", { name: "Comprar créditos" })).toBeNull();
     expect(screen().queryByRole("region", { name: /^Doug Wallet/ })).toBeNull();
+  });
+
+  test("a server from before the wallet: the link stays the Mídia page's", async () => {
+    await usage({ zimMedia: true });
+    expect(screen().getByRole("link", { name: "Comprar créditos" }).getAttribute("href")).toBe(`/org/${ORG_ID}/media`);
   });
 });
 

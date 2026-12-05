@@ -1,7 +1,7 @@
 import type { MeetingFollowUpDraft } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogFooter, Field, Input, Segmented, Textarea } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Segmented, Textarea } from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,7 +58,7 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
       closeLabel={t("common.close")}
       width={560}
     >
-      <div className="mh-form">
+      <DialogBody>
         <div className="mh-form__row">
           <Field label={t("meetings.hub.followUp.channel")} group>
             <Segmented
@@ -99,7 +99,7 @@ export function FollowUpDialog({ sessionId, onClose }: { sessionId: string; onCl
             {error}
           </p>
         )}
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.close")}</Button>
         {draft ? (

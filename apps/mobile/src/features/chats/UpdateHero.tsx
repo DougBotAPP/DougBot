@@ -1,4 +1,5 @@
 import { useRequestServerUpdate } from "@dougbot/client";
+import { plainRunWords } from "@dougbot/client/lib/server-outdated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,7 +67,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
     if (model.command) {
       Alert.alert(
         t("serverOutdated.dialogTitle"),
-        `${t(model.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}\n\n${model.command}`,
+        `${plainRunWords(t(model.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"))}\n\n${model.command}`,
         [
           ...(model.guideUrl
             ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(model.guideUrl as string) }]

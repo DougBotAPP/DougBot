@@ -66,7 +66,7 @@
       "title": "Se connecter à ce serveur ?",
       "titleSignIn": "Se connecter avec le compte de l'ordinateur ?",
       "on": "Serveur : {{host}}",
-      "leave": "Vous serez déconnecté du compte actuel sur ce téléphone.",
+      "leave": "Le code reconnecte à ce serveur : s’il est d’un autre compte, celui-ci prend la place de celui qui est ici.",
       "confirm": "Se connecter",
       "notNow": "Plus tard",
       "checking": "Vérification du serveur…",

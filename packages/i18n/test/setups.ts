@@ -126,6 +126,13 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "machines.download.title",
     "machines.host.",
     "members.requests.copyText",
+    // What became of an email on a server that sends none (`delivery.none`, `mail_none`, `emailed: false`; ADR 0090),
+    // which the Cloud always sends: the Doug's card and receipts, and whoever let someone in being handed the link.
+    "members.requests.copyJoined",
+    "rightHand.card.mailNone",
+    "agentActions.workspace.changed_resend_invitation_mail_none",
+    "agentActions.workspace.changed_decide_join_request_approve_mail_none",
+    "agentActions.workspace.changed_invite_people_mail_none",
     "missions.new.connect",
     "missions.new.connectComputer",
     "missions.new.noEligibleText",
@@ -231,6 +238,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
   // or the receipt of a message a rule sent to its one candidate.
   routing: ["channelMembers.replyAloneHelp", "routing.by.jev", "routing.by.model", "receipts.by.only_agent"],
   system: [
+    // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
+    // where that server's shell answers "permission denied", said as that condition.
+    "auth.forgotHere.sudo",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",

@@ -271,7 +271,10 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
                 <GroupedRow
                   icon="pen"
                   label={t("simpleMode.agent.does")}
-                  sub={instructionsPreview || t("mobile.agentInfo.doesEmpty")}
+                  sub={
+                    instructionsPreview ||
+                    t(agent.houseInstructions ? "agent.houseInstructions" : "mobile.agentInfo.doesEmpty")
+                  }
                   subLines={2}
                   chevron
                   onPress={() => openAgentInstructions(agent.id)}

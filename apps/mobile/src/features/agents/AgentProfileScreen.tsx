@@ -354,7 +354,10 @@ function Profile({ id }: { id: string }) {
       ? {
           does: {
             text: agent.instructions ?? "",
-            empty: t("agent.noInstructions", agentGrammar(name)),
+            // A Doug team agent's own instructions are protected, never unwritten (doug-0063).
+            empty: agent.houseInstructions
+              ? t("agent.houseInstructions")
+              : t("agent.noInstructions", agentGrammar(name)),
             // The right hand's instructions are the product's.
             ...(manages && !rightHand ? { onEdit: () => openAgentInstructions(id) } : {}),
           },

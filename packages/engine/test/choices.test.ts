@@ -75,6 +75,53 @@ test("an agent asks with a card: in its reply, out of the Drive, with the option
   expect(await getChoices(f.artifactDeps, f.owner.id, f.org.id, row.id)).toEqual({ id: row.id, answer: null });
 });
 
+/** An agent that only shows its card and writes nothing after it. */
+const silentWith = (name: string, input: Record<string, unknown>) => (req: ModelRequest) =>
+  JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")
+    ? { chunks: [] }
+    : { chunks: [], toolUses: [{ name, input }] };
+
+for (const [name, tool, input, body, code] of [
+  [
+    "a question",
+    "ask_choices",
+    { title: "Deploy", questions: QUESTIONS },
+    "A question for you: Deploy",
+    "card_question",
+  ],
+  ["a vote", "start_poll", { question: "Qual data?", options: ["Terça", "Sexta"] }, "A vote: Qual data?", "card_poll"],
+  [
+    "a live block",
+    "show_block",
+    { title: "Preço", spec: { parts: [{ type: "stat", label: "X", value: "10" }] } },
+    "Preço",
+    undefined,
+  ],
+] as const) {
+  test(`${name} with no words after it is never "File saved.": nothing was saved`, async () => {
+    f = await setup({ blockTools: true, reply: silentWith(tool, input) });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev vai" });
+    await drainOutbox(f.db, f.handlers);
+    const reply = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1);
+    expect(reply?.meta.artifacts).toHaveLength(1);
+    expect(reply?.body).toBe(body);
+    expect(reply?.meta.bodyCode).toBe(code);
+  });
+}
+
+test("a file with no words after it still says it was saved", async () => {
+  f = await setup({
+    blockTools: true,
+    reply: silentWith("create_artifact", { kind: "document", title: "Relatório", markdown: "# Oi" }),
+    artifactTools: true,
+  });
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev vai" });
+  await drainOutbox(f.db, f.handlers);
+  const reply = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1);
+  expect(reply?.body).toBe("File saved.");
+  expect(reply?.meta.bodyCode).toBe("file_saved");
+});
+
 test("a pick goes to the agent as the person's own message, once; the card then shows it", async () => {
   f = await setup({ blockTools: true, reply: agent });
   const row = await asked();

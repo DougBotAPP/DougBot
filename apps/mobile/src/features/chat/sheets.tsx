@@ -11,6 +11,7 @@ import {
   useChannels,
   useCloseMission,
   useCreateMission,
+  useDms,
   useEligibleAgents,
   useFollowThread,
   useMe,
@@ -41,6 +42,7 @@ import { router } from "@/ui/navigation";
 import { useCallAction } from "../call/CallButton";
 import { useMovesChannel } from "../categories/CategoryScreens";
 import { categoryHrefs } from "../categories/logic";
+import { threadHome } from "../chats/logic";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
 import { missionComputerText } from "../missions/logic";
@@ -379,6 +381,7 @@ export function ThreadOptions({
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
+  const home = threadHome(thread, useDms(orgId).data);
   const toast = useToast();
   const sheet = useSheet();
   const qc = useQueryClient();
@@ -450,9 +453,9 @@ export function ThreadOptions({
         leading={<Tile icon={mission ? "target" : "reply"} />}
         title={title}
         subtitle={
-          mission
-            ? t("mobile.thread.missionIn", { channel: thread.channelName })
-            : t("mobile.thread.threadIn", { channel: thread.channelName })
+          home.kind === "channel"
+            ? t(mission ? "mobile.thread.missionIn" : "mobile.thread.threadIn", { channel: home.channel })
+            : t(mission ? "mobile.chat.missionWith" : "mobile.chat.threadWith", { name: home.name })
         }
       />
       <ActionList

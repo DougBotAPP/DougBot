@@ -43,6 +43,9 @@ export function OwnerPasswordCommand({ email }: { email: string }) {
           {t("auth.forgotHere.which", { current, old })}
         </Text>
       ) : null}
+      <Text variant="footnote" tone="muted" style={{ textAlign: "center" }}>
+        {t("auth.forgotHere.sudo")}
+      </Text>
     </>
   );
 }

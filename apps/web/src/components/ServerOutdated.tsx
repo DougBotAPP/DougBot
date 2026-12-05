@@ -1,6 +1,6 @@
 import type { ServerUpdateNotice } from "@dougbot/client";
 import { hiddenKey, latestLabel, versionLabel } from "@dougbot/client/lib/server-outdated";
-import { Button, Dialog, DialogBody, DialogFooter, GroupHeading, Icon } from "@dougbot/ui";
+import { Button, codeAndBold, Dialog, DialogBody, DialogFooter, GroupHeading, Icon } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -75,7 +75,7 @@ function HowToUpdate({ notice, onClose }: { notice: ServerUpdateNotice; onClose:
           ? t("serverOutdated.fromTo", { from: current, to: latestLabel(notice, i18n.language) })
           : latestLabel(notice, i18n.language)
       }
-      description={t(notice.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}
+      description={codeAndBold(t(notice.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"))}
       closeLabel={t("common.close")}
       width={480}
     >

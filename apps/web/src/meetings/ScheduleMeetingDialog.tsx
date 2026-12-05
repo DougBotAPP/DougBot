@@ -1,7 +1,7 @@
 import type { MeetingCalendarConnectionItem, UpcomingMeetingItem } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, Dialog, DialogFooter, Field, Input, Segmented, Select, Textarea } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Segmented, Select, Textarea } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,7 +90,7 @@ export function ScheduleMeetingDialog({
       closeLabel={t("common.close")}
       width={520}
     >
-      <div className="mh-form">
+      <DialogBody>
         <Field label={t("meetings.hub.schedule.name")}>
           <Input
             value={title}
@@ -156,7 +156,7 @@ export function ScheduleMeetingDialog({
             {error}
           </p>
         )}
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!ready} loading={save.isPending} onClick={() => save.mutate()}>

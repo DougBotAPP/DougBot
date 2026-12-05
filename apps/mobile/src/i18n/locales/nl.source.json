@@ -159,7 +159,7 @@
     "value": "Server: {{host}}"
   },
   "auth.connect.leave": {
-    "value": "You'll be signed out of the current account on this phone."
+    "value": "The code signs in to this server again: if it's another account's, it takes the place of the one here."
   },
   "auth.connect.confirm": {
     "value": "Connect"
