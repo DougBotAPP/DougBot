@@ -105,4 +105,14 @@ describe("the glass's rules in every stylesheet", () => {
         rules.some(({ selector, body }) => selector.includes(name) && /--(pane|bg):\s*var\(--vd-base\)/.test(body)),
       ).toBe(true);
   });
+
+  test("a bubble whose name is left to screen readers keeps no empty line over its words", () => {
+    const looks = sheets.find((s) => s.path.endsWith("chat/looks.css"))?.css ?? "";
+    const head = rulesOf(looks).find(
+      ({ selector }) =>
+        selector === '.ac-msg[data-names="false"] .ac-msg__bubble-head:not(:has(.ac-msg__note, .ac-msg__status))',
+    );
+    expect(head?.body).toContain("position: absolute");
+    expect(head?.body).toContain("clip-path: inset(50%)");
+  });
 });

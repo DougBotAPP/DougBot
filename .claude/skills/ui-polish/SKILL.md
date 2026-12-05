@@ -119,6 +119,9 @@ What floats (a self-hosted test of 5 December 2026)
     the clock and no way back. A screen that draws its own bar is named with its way back in
     `apps/mobile/test/app-routes.test.ts`, which holds it.
 
+60. A bubble whose name is left to screen readers keeps no empty line over its words, in a DM's column and in its
+    threads alike. Geometry rule `hollowhead` and `apps/web/test/vidro-rules.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

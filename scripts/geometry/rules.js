@@ -1064,6 +1064,13 @@
       }
       for (const el of inert) el.setAttribute("inert", "");
     },
+    /** A bubble's head that shows nothing yet keeps its line: the words start under an empty row. */
+    hollowhead(out) {
+      for (const head of document.querySelectorAll(".ac-msg__bubble-head")) {
+        if (!seen(head) || head.getBoundingClientRect().height <= 4 || contentRect(head)) continue;
+        out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
+      }
+    },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
     nameless(out) {
       for (const head of document.querySelectorAll(".ac-msg__head")) {
