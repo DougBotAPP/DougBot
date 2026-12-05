@@ -29,8 +29,9 @@ import {
 
 /**
  * Speech at the wallet relay (docs/adr/doug-0135-doug-wallet.md §8.6): `POST speech/transcribe` and the WhatsApp agent's voice notes, `POST speech/speak`.
- * Each route declares `requireOrg` on its own paths, checks `payable` before the provider is called, calls it with the
- * house key, charges what it cost with `deps.charges.charge` and answers what the provider answered. A recording is
+ * Each route declares `requireOrg` on its own paths, holds what the call can cost against the wallet before the provider
+ * is called (§6), calls it with the house key, charges what it cost with `deps.charges.charge`, lets the hold go and
+ * answers what the provider answered. A recording is
  * decoded here once (`createFfmpegSpeechAudio`): its samples are what the wallet pays by and, encoded, what the engine
  * hears; the original never reaches an engine.
  */
@@ -51,6 +52,8 @@ export const WALLET_SPEECH_BODY_BYTES = VOICE_MAX_BYTES + 64 * 1024;
  * own deadline for the longest recording.
  */
 const SPEECH_HOLD_MS = 15 * 60_000;
+/** How long a voice note's hold lasts when nothing releases it: past the voice's own deadline. */
+const SPEAK_HOLD_MS = 2 * 60_000;
 /** A voice note's request: its text and two short fields. */
 const SPEAK_BODY_BYTES = 16 * 1024;
 /** A term the engines take: under 50 characters. */
@@ -230,26 +233,39 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     }
     const tooMany = await limited(c, "speak");
     if (tooMany) return tooMany;
-    // A voice note's price is known before it is made: its characters at the model's price.
+    // A voice note's price is known before it is made (its characters at the model's price): it is held from before
+    // the voice is asked until its charge is written, so notes at once never spend the same credits (§6).
+    const wallet = c.get("wallet");
     const price = text.length * VOICE_OUT_NANO_USD_PER_CHAR[model];
-    const unpaid = await payable(c, Math.max(1, Math.ceil(await deps.charges.creditsFor(price))));
-    if (unpaid) return unpaid;
-    let audio: { bytes: Uint8Array; mimeType: string };
-    try {
-      audio = await voiceOut.speak({ voice, text, model });
-    } catch {
-      return relayError(c, 503, "tts_unavailable", "The voice isn't answering now", { retryable: true });
+    const holdId = crypto.randomUUID();
+    const held = await deps.charges.hold({
+      id: holdId,
+      wallet,
+      credits: Math.max(1, Math.ceil(await deps.charges.creditsFor(price))),
+      ttlMs: SPEAK_HOLD_MS,
+    });
+    if (held === "unknown") return walletUnknown(c);
+    if (held === "short") {
+      const left = await deps.charges.available(wallet);
+      return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this voice note", {
+        balance: Math.max(0, Math.floor(left ?? 0)),
+      });
     }
-    await deps.charges.charge({
-      wallet: c.get("wallet"),
-      service: "tts",
-      costNanoUsd: text.length * VOICE_OUT_NANO_USD_PER_CHAR[model],
-      key: `tts:${crypto.randomUUID()}`,
-    });
-    return new Response(audio.bytes as Uint8Array<ArrayBuffer>, {
-      status: 200,
-      headers: { "content-type": audio.mimeType, "content-length": String(audio.bytes.byteLength) },
-    });
+    try {
+      let audio: { bytes: Uint8Array; mimeType: string };
+      try {
+        audio = await voiceOut.speak({ voice, text, model });
+      } catch {
+        return relayError(c, 503, "tts_unavailable", "The voice isn't answering now", { retryable: true });
+      }
+      await deps.charges.charge({ wallet, service: "tts", costNanoUsd: price, key: `tts:${crypto.randomUUID()}` });
+      return new Response(audio.bytes as Uint8Array<ArrayBuffer>, {
+        status: 200,
+        headers: { "content-type": audio.mimeType, "content-length": String(audio.bytes.byteLength) },
+      });
+    } finally {
+      await deps.charges.release(holdId).catch(() => {});
+    }
   });
 
   return app;

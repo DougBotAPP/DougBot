@@ -470,6 +470,57 @@ describe("POST speech/speak", () => {
     expect(voiceOut.spoken).toHaveLength(0);
     expect(await charges(p)).toHaveLength(0);
   });
+
+  test("voice notes at once never spend the same credits: each holds its price before the voice is asked", async () => {
+    // Enough for two notes of 200 characters, not for a third.
+    const { pair: p, voiceOut, installationId } = await relayPair();
+    const one = Math.max(
+      1,
+      Math.ceil(await p.relay.charges.creditsFor(200 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_MODEL])),
+    );
+    p.relay.media.credit(relayWalletKey(installationId, ORG), 2 * one);
+    let open: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const speak = voiceOut.speak.bind(voiceOut);
+    voiceOut.speak = async (input) => {
+      await waiting;
+      return speak(input);
+    };
+    const asked = Array.from({ length: 5 }, () =>
+      p.installation.client.request("speech/speak", {
+        method: "POST",
+        org: ORG,
+        body: JSON.stringify({ text: "a".repeat(200) }),
+      }),
+    );
+    const holds = () => p.relay.db.select().from(schema.walletRelayHolds);
+    // The three the wallet can't cover are refused while the two it can are still being spoken.
+    for (let i = 0; i < 400 && (await holds()).length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await holds()).toHaveLength(2);
+    open();
+    const statuses = (await Promise.all(asked)).map((res) => res.status).sort();
+    expect(statuses).toEqual([200, 200, 402, 402, 402]);
+    expect(voiceOut.spoken).toHaveLength(2);
+    expect(await charges(p)).toHaveLength(2);
+    expect(await holds()).toHaveLength(0);
+  });
+
+  test("a voice that doesn't answer lets the note's hold go", async () => {
+    const { pair: p, voiceOut } = await relayPair({ credits: 100 });
+    voiceOut.speak = async () => {
+      throw new Error("the voice is down");
+    };
+    const res = await p.installation.client.request("speech/speak", {
+      method: "POST",
+      org: ORG,
+      body: JSON.stringify({ text: "Bom dia!" }),
+    });
+    expect(res.status).toBe(503);
+    expect(await charges(p)).toHaveLength(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
 });
 
 describe("the wallet's speech engine", () => {

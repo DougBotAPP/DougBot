@@ -480,7 +480,8 @@ engines and charges the hour's price by the recording's length. The agent's What
 - **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the default voice or one of
   the relay's account's, only the two models the adapter uses; the MP3 back, charged by the character at
   `VOICE_OUT_NANO_USD_PER_CHAR` (ElevenLabs' list price, the higher of the figures it publishes). A note's price is
-  known before it is made, so the wallet is checked against that price, never against one credit. On a relay server
+  known before it is made, so that price is held against the wallet from before the voice is asked until the note's
+  charge is written (§6): notes at once never spend the same credits. On a relay server
   the number's voice list is the default voice alone.
 - Both have a limit per installation besides the relay's (`WALLET_SPEECH_LIMITS`), and 404 `service_off` without the
   engines or the key.
