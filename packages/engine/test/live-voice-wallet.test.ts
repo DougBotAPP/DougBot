@@ -981,10 +981,14 @@ describe("a GPT-Live session the relay lost", () => {
     if (!made.ok) throw new Error(made.code);
     r.clock.at += 200_000;
     // OpenAI refuses the sideband while its API answers this key: the session ended while nobody watched.
+    const before = refusingSideband.opened.length;
     const after = relay({ credits: 1000, fetch: ai.fetch, sideband: refusingSideband.open, clock: r.clock });
     expect(await after.voice.sweep()).toBe(1);
     expect(await rowOf(body.key)).toMatchObject({ seconds: 200 });
     expect((await rowOf(body.key))?.maxSeconds).toBeGreaterThan(200);
+    // It is asked to close at OpenAI all the same (a line of its own, after the one that wouldn't open): were it
+    // somehow still running, it must not run on unbilled.
+    expect(refusingSideband.opened.length - before).toBeGreaterThanOrEqual(2);
   });
 
   test("a key OpenAI refuses says nothing of a session: it waits for its limit, never billed as gone", async () => {

@@ -1056,6 +1056,9 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     orphan(watch);
     const clock = Math.round((now() - startedAt) / 1000);
     if (await goneAtProvider()) {
+      // Told from a sideband that wouldn't open, never from OpenAI's own word: asked to close all the same, which a
+      // session that is over ignores and one that somehow still runs obeys, so nothing runs on unbilled.
+      closeAtProvider(providerSessionId);
       await endRow(row.id, Math.min(row.maxSeconds, Math.max(row.seconds, clock)), perMinute);
     } else if (clock >= row.maxSeconds) {
       closeAtProvider(providerSessionId);
