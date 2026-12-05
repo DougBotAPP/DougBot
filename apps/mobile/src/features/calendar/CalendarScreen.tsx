@@ -8,11 +8,11 @@ import { type IconName, LIST_AVATAR, ListRow, SectionHeader, SkeletonList } from
 import { router } from "@/ui/navigation";
 import { routineHref } from "../links/logic";
 import { Face } from "../shared/Face";
-import { useDirectory, usePullRefresh } from "../shared/hooks";
+import { useDirectory, useMeId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { Tile } from "../shared/parts";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
-import { agendaGroups, dayName } from "./agenda";
+import { agendaGroups, dayName, routineMaker } from "./agenda";
 import { useAgenda } from "./hooks";
 
 const KIND_ICON: Record<CalItem["kind"], IconName> = {
@@ -69,12 +69,14 @@ export function CalendarScreen() {
 const AgendaRow = memo(function AgendaRow({ entry, divider }: { entry: DayEntry; divider: boolean }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
+  const maker = routineMaker(entry.item, useMeId());
   const it = entry.item;
   const owner = it.owners?.[0] ?? it.owner;
   const who = owner ? dir.nameOf(owner) : "";
   const kind = t(`mobile.vidro.agenda.kind.${it.kind}`);
   const about = it.kind === "event" ? (it.location ?? it.description?.split("\n")[0] ?? "").trim() : "";
-  const sub = [kind, who, about].filter(Boolean).join(" · ");
+  const by = maker ? t("mobile.vidro.agenda.by", { name: dir.nameOf({ type: "person", id: maker }) }) : "";
+  const sub = [kind, who, by, about].filter(Boolean).join(" · ");
   const title = it.kind === "deadline" ? t("calendar.deadline", { number: it.issueNumber, title: it.title }) : it.title;
   const time = it.allDay ? t("calendar.allDay") : formatTime(i18n.language, entry.at.toISOString());
   const open =

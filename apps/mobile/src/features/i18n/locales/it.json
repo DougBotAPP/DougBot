@@ -4160,7 +4160,8 @@
       "events_one": "impegno",
       "events_many": "impegni",
       "events_other": "impegni",
-      "nothingToday": "Niente in agenda oggi"
+      "nothingToday": "Niente in agenda oggi",
+      "by": "di {{name}}"
     },
     "home": {
       "w": {

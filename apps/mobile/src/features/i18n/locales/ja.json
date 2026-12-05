@@ -3853,7 +3853,8 @@
         "deadline": "期限"
       },
       "events_other": "件",
-      "nothingToday": "今日の予定はありません"
+      "nothingToday": "今日の予定はありません",
+      "by": "{{name}} が設定"
     },
     "home": {
       "w": {

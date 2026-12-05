@@ -4336,7 +4336,8 @@
       "events_few": "встречи",
       "events_many": "встреч",
       "events_other": "встречи",
-      "nothingToday": "Сегодня ничего нет"
+      "nothingToday": "Сегодня ничего нет",
+      "by": "настроил(а) {{name}}"
     },
     "home": {
       "w": {

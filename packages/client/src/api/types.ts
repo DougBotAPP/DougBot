@@ -5546,7 +5546,15 @@ export interface CalendarReminder {
 export interface CalendarRange {
   events: CalendarEvent[];
   /** Scheduled routine runs in the range. */
-  routines: { routineId: string; name: string; agentId: string; at: string; target: RoutineTarget }[];
+  /** `createdBy`: who set it up (absent on an older server). */
+  routines: {
+    routineId: string;
+    name: string;
+    agentId: string;
+    at: string;
+    target: RoutineTarget;
+    createdBy?: string | null;
+  }[];
   /** Pending reminders the viewer may see (absent on an older server). */
   reminders?: CalendarReminder[];
   /** Issues due in the range (all-day), with who has each (absent on an older server). */

@@ -4336,7 +4336,8 @@
       "events_few": "wydarzenia",
       "events_many": "wydarzeń",
       "events_other": "wydarzenia",
-      "nothingToday": "Nic w planie na dziś"
+      "nothingToday": "Nic w planie na dziś",
+      "by": "ustawione przez: {{name}}"
     },
     "home": {
       "w": {

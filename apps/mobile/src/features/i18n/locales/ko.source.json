@@ -9854,6 +9854,9 @@
   "vidro.agenda.nothingToday": {
     "value": "Nothing on the agenda today"
   },
+  "vidro.agenda.by": {
+    "value": "set up by {{name}}"
+  },
   "vidro.home.w.decisions": {
     "value": "Decisions"
   },

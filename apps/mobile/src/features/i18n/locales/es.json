@@ -4160,7 +4160,8 @@
       "events_one": "cita",
       "events_many": "citas",
       "events_other": "citas",
-      "nothingToday": "Nada en la agenda hoy"
+      "nothingToday": "Nada en la agenda hoy",
+      "by": "de {{name}}"
     },
     "home": {
       "w": {

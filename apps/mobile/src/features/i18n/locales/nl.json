@@ -4014,7 +4014,8 @@
       },
       "events_one": "afspraak",
       "events_other": "afspraken",
-      "nothingToday": "Niets op de agenda vandaag"
+      "nothingToday": "Niets op de agenda vandaag",
+      "by": "ingesteld door {{name}}"
     },
     "home": {
       "w": {

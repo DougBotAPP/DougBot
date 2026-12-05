@@ -4014,7 +4014,8 @@
       },
       "events_one": "etkinlik",
       "events_other": "etkinlik",
-      "nothingToday": "Bugün ajandada bir şey yok"
+      "nothingToday": "Bugün ajandada bir şey yok",
+      "by": "{{name}} kurdu"
     },
     "home": {
       "w": {

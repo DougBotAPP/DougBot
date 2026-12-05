@@ -4014,7 +4014,8 @@
       },
       "events_one": "Termin",
       "events_other": "Termine",
-      "nothingToday": "Heute steht nichts an"
+      "nothingToday": "Heute steht nichts an",
+      "by": "von {{name}} eingerichtet"
     },
     "home": {
       "w": {

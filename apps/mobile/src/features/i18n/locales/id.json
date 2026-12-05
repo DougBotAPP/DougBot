@@ -3853,7 +3853,8 @@
         "deadline": "Tenggat"
       },
       "events_other": "acara",
-      "nothingToday": "Tidak ada agenda hari ini"
+      "nothingToday": "Tidak ada agenda hari ini",
+      "by": "dibuat oleh {{name}}"
     },
     "home": {
       "w": {

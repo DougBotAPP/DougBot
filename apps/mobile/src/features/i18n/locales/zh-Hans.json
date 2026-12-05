@@ -3853,7 +3853,8 @@
         "deadline": "截止"
       },
       "events_other": "项日程",
-      "nothingToday": "今天没有安排"
+      "nothingToday": "今天没有安排",
+      "by": "由 {{name}} 设置"
     },
     "home": {
       "w": {

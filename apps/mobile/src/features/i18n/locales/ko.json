@@ -3853,7 +3853,8 @@
         "deadline": "마감"
       },
       "events_other": "개 일정",
-      "nothingToday": "오늘은 일정이 없어요"
+      "nothingToday": "오늘은 일정이 없어요",
+      "by": "{{name}} 설정"
     },
     "home": {
       "w": {

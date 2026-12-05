@@ -4160,7 +4160,8 @@
       "events_one": "rendez-vous",
       "events_many": "rendez-vous",
       "events_other": "rendez-vous",
-      "nothingToday": "Rien à l'agenda aujourd'hui"
+      "nothingToday": "Rien à l'agenda aujourd'hui",
+      "by": "de {{name}}"
     },
     "home": {
       "w": {
