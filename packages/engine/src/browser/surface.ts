@@ -43,23 +43,65 @@ export const OPEN_SECONDS = 60;
  * navigate it returns at once. A navigation cuts the first wait short (its
  * document goes away), and the second one starts fresh on the new document.
  * `lateMs`: after a click nothing may change at first (a submit the server
- * answers later): the wait gives the page that long for its first change.
+ * answers later): the wait gives the page that long for its first change. A
+ * document the wait meets for the first time is that change (the action took
+ * the browser to a new page), so it isn't waited for there.
+ *
+ * The page's own requests count too: the same object wraps `fetch` and
+ * `XMLHttpRequest`, so a request the page started in the last second (a
+ * click's "Load prices") holds the wait until its answer is drawn, up to
+ * `PENDING_MS`; the look never reads "No prices yet" while the prices are on
+ * their way. Images and other loads don't count: a slow banner never holds a
+ * step. A request older than that second (a long poll, a stream) is left out,
+ * so a page that keeps one open isn't waited on at every step.
  */
-const settleScript = (fromStart: boolean, lateMs = 0) =>
-  `(() => { const key = Symbol.for("agentes.settle"); let s = window[key]; const fresh = !s; if (!s) { s = { last: performance.now() }; new MutationObserver(() => { s.last = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); window[key] = s; } const start = performance.now(); const from = ${fromStart} || fresh; return new Promise((resolve) => { const tick = () => { const now = performance.now(); const quiet = now - (from ? Math.max(s.last, start) : s.last); const changed = s.last > start; const ready = quiet >= 120 && (changed || now - start >= ${lateMs}); if (ready || now - start >= 2000) resolve(true); else setTimeout(tick, Math.max(16, 120 - quiet)); }; tick(); }); })()`;
+const PENDING_MS = 5000;
+/** Exported for its test, which runs it on a stand-in page. */
+export const settleScript = (fromStart: boolean, lateMs = 0) =>
+  `(() => {
+  const key = Symbol.for("agentes.settle");
+  let s = window[key];
+  const fresh = !s;
+  if (!s) {
+    s = { last: performance.now(), reqs: new Set() };
+    new MutationObserver(() => { s.last = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    const begin = () => { const r = { at: performance.now() }; s.reqs.add(r); s.last = r.at; return r; };
+    const end = (r) => { s.reqs.delete(r); s.last = performance.now(); };
+    const f = window.fetch;
+    if (typeof f === "function") window.fetch = function (...a) { const r = begin(); try { const p = f.apply(this, a); p.then(() => end(r), () => end(r)); return p; } catch (e) { end(r); throw e; } };
+    const X = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+    if (X && X.send) { const send = X.send; X.send = function (...a) { const r = begin(); this.addEventListener("loadend", () => end(r), { once: true }); try { return send.apply(this, a); } catch (e) { end(r); throw e; } }; }
+    window[key] = s;
+  }
+  const start = performance.now();
+  const from = ${fromStart} || fresh;
+  const pending = () => { let n = 0; for (const r of s.reqs) if (r.at >= start - 1000) n++; return n; };
+  return new Promise((resolve) => {
+    const tick = () => {
+      const now = performance.now();
+      const quiet = now - (from ? Math.max(s.last, start) : s.last);
+      const changed = s.last > start;
+      const waiting = pending();
+      const ready = quiet >= 120 && waiting === 0 && (changed || fresh || now - start >= ${lateMs});
+      if (ready || now - start >= (waiting > 0 ? ${PENDING_MS} : 2000)) resolve(true);
+      else setTimeout(tick, Math.max(16, 120 - quiet));
+    };
+    tick();
+  });
+})()`;
 const b64 = (js: string) => Buffer.from(js, "utf8").toString("base64");
 
 const settle: BrowserBatchCommand = {
   command: "eval",
   args: ["-b", b64(settleScript(true))],
-  timeoutSeconds: 5,
+  timeoutSeconds: 8,
   tolerate: true,
 };
 /** After a click, a key or a choice: up to 400 ms for the page's first change. */
 const settleLate: BrowserBatchCommand = {
   command: "eval",
   args: ["-b", b64(settleScript(true, 400))],
-  timeoutSeconds: 5,
+  timeoutSeconds: 8,
   tolerate: true,
 };
 /**
@@ -76,7 +118,7 @@ const loaded: BrowserBatchCommand = {
 const settledAgain: BrowserBatchCommand = {
   command: "eval",
   args: ["-b", b64(settleScript(false))],
-  timeoutSeconds: 5,
+  timeoutSeconds: 8,
   tolerate: true,
 };
 /**
