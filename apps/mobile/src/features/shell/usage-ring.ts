@@ -6,6 +6,27 @@ import { tightestAccount } from "../usage/sheet-logic";
 
 /** Pure selection and concentric-ring arc geometry for `HeaderUsageRing`. */
 
+/**
+ * Concentric ring geometry for `HeaderUsageRing`: matches `ICON_BUTTON_SIZE` (40 pt) so the usage button aligns with
+ * `NoticesButton` and the account avatar in `TabTop`, with clean radial clearance between the two rings and the 14 pt
+ * centered provider mark.
+ */
+export const USAGE_RING_GEOMETRY = {
+  box: 40,
+  center: 20,
+  outerR: 16.5,
+  innerR: 12.8,
+  outerStroke: 2.3,
+  innerStroke: 1.8,
+} as const;
+
+/**
+ * Touch slop for `HeaderUsageRing`: keeps the 40 pt circle at or above Apple's 44 pt touch target (`40 + 2 + 2 = 44`
+ * horizontally, `40 + 4 + 4 = 48` vertically) while leaving a 2 pt dead zone before the adjacent `NoticesButton`
+ * (`hitSlop = 4`, `gap = 8` in `TabScreen`: `2 + 4 = 6 < 8`).
+ */
+export const USAGE_RING_HIT_SLOP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
+
 export interface HeaderUsageSummary {
   markId: string;
   brand: string;
