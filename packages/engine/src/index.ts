@@ -90,6 +90,7 @@ export * from "./channel-policies";
 export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
+export * from "./chess-studio";
 export * from "./claude-auth-policy";
 export * from "./cli-prewarm";
 export * from "./cli-session/bindings";
