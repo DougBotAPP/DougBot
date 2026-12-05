@@ -154,7 +154,10 @@ skill and call it the missing one.
 
 - The key that opened the texts is kept in `instance_house_key` (one row), sealed with the installation's key like its
   other secrets (ADR 0007's envelope). It travels with backups and opens only with the same `AGENTES_SECRET`.
-- A try that brings no key opens the texts with the kept one, and the relay goes on being asked until it answers.
+- A boot with a kept key opens the texts with it before the relay is asked, and the relay is asked behind: a relay out
+  of reach no longer leaves the team away until its time limit (a self-hosted test measured about 16 s after a
+  restart). A try that brings no key leaves the team on the kept one, and the relay goes on being asked until it
+  answers.
 - The relay turning the installation away drops the kept key and takes the texts out of memory at once.
 
 ### What people and agents are told
