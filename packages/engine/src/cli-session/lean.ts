@@ -53,6 +53,7 @@ const FIRST = [
   /^(Chat format|How to reply)/i,
   /^Instinct mode$/i,
   /^What you can do/i,
+  /^Engineering & T3 Code orchestration$/i,
 ];
 
 const rank = (heading: string) => {

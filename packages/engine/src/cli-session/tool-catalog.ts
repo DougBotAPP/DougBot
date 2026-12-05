@@ -52,6 +52,16 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "browser_read",
   "browser_screenshot",
   "web_task",
+  // T3 Code engineering orchestration tools (ADR doug-0137): directly visible to eligible coding agents.
+  "t3_status",
+  "t3_capabilities",
+  "t3_ensure_project",
+  "t3_launch_thread",
+  "t3_send_thread",
+  "t3_wait_thread",
+  "t3_read_thread",
+  "t3_interrupt_thread",
+  "t3_call",
 ]);
 
 export const CATALOG_SEARCH = "tool_search";

@@ -545,6 +545,7 @@ export * from "./stretch";
 export * from "./stuck";
 export * from "./support";
 export * from "./support-tools";
+export * from "./t3-code";
 export * from "./task-access";
 export * from "./task-conversation";
 export * from "./task-manager";

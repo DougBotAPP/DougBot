@@ -125,6 +125,7 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createT3CodeToolSource,
   createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
@@ -1083,6 +1084,11 @@ export function buildEngine(o: EngineOptions) {
       createMacToolSource({
         db,
         machines: { hub: machineHub },
+        pubsub: adapters.pubsub,
+      }),
+      // Headless T3 Code orchestration for coding agents (docs/adr/doug-0137-junin-t3-code-orchestrator.md).
+      createT3CodeToolSource({
+        machines: machineHub,
         pubsub: adapters.pubsub,
       }),
       browserTools,
