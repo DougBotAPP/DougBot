@@ -59,13 +59,25 @@ export const typedCode = (typed: string) => typed.replace(/\D/g, "").slice(0, CO
 export const ANSWER_POLL_MS = 15_000;
 
 /**
- * What approving a request tells the admin (ADR 0068): they're in, or the invitation went to their address; on a
- * server that sends no email, the invitation's link to hand them, which the server returns only this once.
+ * What approving a request tells the admin (ADR 0068): they're in, or the invitation went to their address (`sending`:
+ * the mail server hasn't answered yet). Where the email didn't go (`failed`) or the server sends none, the link to hand
+ * them (`joined`: they're in already, and it is the workspace), which the server returns only this once.
  */
-export function approvalNews(result: JoinApproval): { said: "joined" | "invited" } | { send: string } {
-  if (result.outcome === "joined") return { said: "joined" };
-  return result.emailed ? { said: "invited" } : { send: result.url };
+export type ApprovalNews = { said: "joined" | "invited" | "sending" } | { send: string; failed?: true; joined?: true };
+
+export function approvalNews(result: JoinApproval): ApprovalNews {
+  const failed = emailNotOut(result.delivery) ? { failed: true as const } : {};
+  if (result.outcome === "joined") {
+    if (result.url && (result.emailed === false || failed.failed)) return { send: result.url, joined: true, ...failed };
+    return { said: result.delivery === "sending" ? "sending" : "joined" };
+  }
+  if (!result.emailed || failed.failed) return { send: result.url, ...failed };
+  return { said: result.delivery === "sending" ? "sending" : "invited" };
 }
+
+/** The words over a link to hand over (`members.requests.*`): why it is the approver who sends it. */
+export const handOffKey = (news: { failed?: true; joined?: true }) =>
+  `members.requests.${news.joined ? (news.failed ? "copyJoinedFailed" : "copyJoined") : news.failed ? "copyFailed" : "copyText"}` as const;
 
 /** When a request came in: "Asked just now", "Asked 2 h ago", "Asked yesterday", "Asked on Oct 22". */
 export function askedLabel(t: TFunction, locale: string, iso: string, now = new Date()) {

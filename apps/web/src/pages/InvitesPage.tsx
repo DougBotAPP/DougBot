@@ -17,7 +17,14 @@ import {
 import { errorCode } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames, relativeTime, timeLeft } from "@dougbot/client/lib/format";
 import { approvalCargos, linkNeedsAttention } from "@dougbot/client/lib/invite-start";
-import { approvalNews, emailNotOut, JOIN_REASON_MAX, sendingNews, sendsEmail } from "@dougbot/client/lib/join-requests";
+import {
+  approvalNews,
+  emailNotOut,
+  handOffKey,
+  JOIN_REASON_MAX,
+  sendingNews,
+  sendsEmail,
+} from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { sortRoles } from "@dougbot/client/lib/roles";
 import {
@@ -300,7 +307,9 @@ function WaitingRequests({
   const [denying, setDenying] = useState<JoinRequest | null>(null);
   const [reason, setReason] = useState("");
   const reasonLimit = useTextLimit(JOIN_REASON_MAX);
-  const [handOff, setHandOff] = useState<{ name: string; url: string } | null>(null);
+  const [handOff, setHandOff] = useState<{ name: string; url: string; text: ReturnType<typeof handOffKey> } | null>(
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const [gone, setGone] = useState(false);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -331,8 +340,9 @@ function WaitingRequests({
           const news = approvalNews(result);
           if ("send" in news) {
             setCopied(false);
-            setHandOff({ name: r.name, url: news.send });
+            setHandOff({ name: r.name, url: news.send, text: handOffKey(news) });
           } else if (news.said === "joined") toast.show(t("members.requests.joined", { name: r.name }));
+          else if (news.said === "sending") toast.show(t("members.invitations.sending", { email: r.email }));
           else toast.show(t("members.requests.invited", { email: r.email }));
         },
       },
@@ -491,7 +501,7 @@ function WaitingRequests({
         open={handOff !== null}
         onOpenChange={(open) => !open && setHandOff(null)}
         title={t("members.requests.copyTitle", { name: handOff?.name ?? "" })}
-        description={t("members.requests.copyText")}
+        description={t(handOff?.text ?? "members.requests.copyText", { name: handOff?.name ?? "" })}
         closeLabel={t("common.close")}
         width={440}
       >

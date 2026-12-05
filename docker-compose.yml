@@ -70,6 +70,8 @@ services:
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
       FILES_DIR: /data/files
+      # This service's name, for the commands the apps show to be run here (a new-password link, ADR 0158).
+      DOUG_COMPOSE_SERVICE: dougbot
     volumes:
       - files:/data/files
     ports:

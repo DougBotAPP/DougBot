@@ -1,5 +1,12 @@
 /** What became of invitation emails, as the app's invitation routes answer it (packages/engine email/delivery.ts). */
-import { type EmailDelivery, invitationDeliveries, settledInvitationDeliveries } from "@dougbot/engine";
+import {
+  type EmailDelivery,
+  emailDeliveries,
+  invitationDeliveries,
+  type QueuedEmail,
+  settledEmailDeliveries,
+  settledInvitationDeliveries,
+} from "@dougbot/engine";
 import { z } from "@hono/zod-openapi";
 import type { AppDeps } from "./context";
 
@@ -27,4 +34,15 @@ export async function emailStatesAfterSending(deps: AppDeps, orgId: string, sent
   if (deps.adapters.email.delivers !== true) return new Map<string, EmailDelivery>();
   const read = deps.wakeWorkers ? settledInvitationDeliveries : invitationDeliveries;
   return read(deps.db, orgId, sent);
+}
+
+/**
+ * What became of the email an approval queued, waited for as above: nothing when the mail server took it (or, with no
+ * workers here, hasn't been asked yet), else its `delivery`.
+ */
+export async function approvalEmailGap(deps: AppDeps, orgId: string, queued: QueuedEmail) {
+  deps.wakeWorkers?.();
+  const read = deps.wakeWorkers ? settledEmailDeliveries : emailDeliveries;
+  const delivery = (await read(deps.db, orgId, [queued.key])).get(queued.key);
+  return delivery === "sent" || (delivery === "sending" && !deps.wakeWorkers) ? undefined : delivery;
 }

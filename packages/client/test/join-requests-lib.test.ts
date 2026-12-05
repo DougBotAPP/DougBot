@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { AppNotification, JoinStatus } from "../src/api/types";
-import { approvalNews, askedLabel, askView, sendsEmail, typedCode } from "../src/lib/join-requests";
+import { approvalNews, askedLabel, askView, handOffKey, sendsEmail, typedCode } from "../src/lib/join-requests";
 import { openTarget, sortWaiting } from "../src/lib/notifications";
 
 const you = (patch: Partial<JoinStatus> = {}): JoinStatus => ({
@@ -61,6 +61,32 @@ describe("approving a request to join", () => {
     expect(approvalNews({ outcome: "invited", url: "https://x/invite/t", emailed: false })).toEqual({
       send: "https://x/invite/t",
     });
+  });
+});
+
+describe("approving a request whose email didn't go", () => {
+  const url = "https://x/invite/t";
+
+  test("never reads as sent: the link to hand over, and why", () => {
+    const refused = approvalNews({ outcome: "invited", url, emailed: true, delivery: "failed" });
+    expect(refused).toEqual({ send: url, failed: true });
+    expect(handOffKey(refused as { failed?: true })).toBe("members.requests.copyFailed");
+    // Still being tried after an attempt that failed: the same.
+    expect(approvalNews({ outcome: "invited", url, emailed: true, delivery: "retrying" })).toEqual(refused);
+  });
+
+  test("no answer yet reads as on its way", () => {
+    expect(approvalNews({ outcome: "invited", url, emailed: true, delivery: "sending" })).toEqual({ said: "sending" });
+    expect(approvalNews({ outcome: "joined", delivery: "sending" })).toEqual({ said: "sending" });
+  });
+
+  test("let in: the workspace's address to tell them, with the email gone wrong or no email at all", () => {
+    const failed = approvalNews({ outcome: "joined", url, delivery: "failed" });
+    expect(failed).toEqual({ send: url, joined: true, failed: true });
+    expect(handOffKey(failed as { failed?: true; joined?: true })).toBe("members.requests.copyJoinedFailed");
+    const none = approvalNews({ outcome: "joined", url, emailed: false });
+    expect(none).toEqual({ send: url, joined: true });
+    expect(handOffKey(none as { joined?: true })).toBe("members.requests.copyJoined");
   });
 });
 

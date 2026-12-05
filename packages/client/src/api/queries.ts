@@ -16,6 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { cardMailRows, cardSendsMail } from "../lib/action-cards";
 import { moveInGroups } from "../lib/agent-groups";
 import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
@@ -37,6 +38,7 @@ import {
 } from "../lib/devices";
 import { answerWithin, isGone, noAnswer, sendFailureOf, sendWaits, sessionEnded } from "../lib/errors";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
+import { sendsEmail } from "../lib/join-requests";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
@@ -1367,6 +1369,26 @@ export function useAgentProposal(orgId: string, messageId: string | null) {
   });
 }
 
+/**
+ * What an applied card's emails didn't do (`cardMailRows`): for who may invite, as the invitations stand now, each with
+ * its link; for everyone else, as the card recorded it. `workspaceUrl`: for someone a request let in.
+ */
+export function useCardMail(
+  orgId: string,
+  card: WorkspaceActionCard,
+  viewer: { mayInvite: boolean; workspaceUrl: string },
+) {
+  const on = viewer.mayInvite && cardSendsMail(card);
+  const invitations = useAllInvitations(orgId, on);
+  const emails = sendsEmail(useAuthConfig().data);
+  // While it is read again, an invitation just made may be missing from it: the card's own record says meanwhile.
+  const live =
+    on && invitations.data && !invitations.isFetching
+      ? { invitations: invitations.data, emails, workspaceUrl: viewer.workspaceUrl }
+      : undefined;
+  return cardMailRows(card, live);
+}
+
 /** The right hand's card of a workspace change, whole (its event or a click): in the conversation and its own query. */
 export function cacheActionCard(
   qc: ReturnType<typeof useQueryClient>,
@@ -1374,6 +1396,8 @@ export function cacheActionCard(
   where: { channelId: string; messageId: string },
   card: WorkspaceActionCard,
 ) {
+  // Invitations a card sent are read again as it turns, so its rows speak of them as they are.
+  if (cardSendsMail(card)) void qc.invalidateQueries({ queryKey: keys.allInvitations(orgId) });
   cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ actionCard: card }));
   qc.setQueryData<WorkspaceActionCardView>(keys.actionCard(orgId, where.messageId), (old) =>
     old ? { ...old, card } : old,

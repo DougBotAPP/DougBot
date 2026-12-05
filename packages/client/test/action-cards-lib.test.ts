@@ -14,6 +14,8 @@ import {
   agentProposalOf,
   cardInstallAgent,
   cardInstallOf,
+  cardMailRows,
+  cardSendsMail,
   connectAppDone,
   connectAppState,
   draftLevels,
@@ -667,4 +669,80 @@ test("an agent's Connect card (request_connection) reads its request: open, conn
   const offer = { ...card, request: undefined };
   expect(connectAppState(offer, false)).toBe("open");
   expect(connectAppState(offer, true)).toBe("connected");
+});
+
+const invited = (
+  words: Record<string, string>,
+  state: WorkspaceActionCard["state"] = "applied",
+): WorkspaceActionCard => ({
+  kind: "workspace_action",
+  forUserId: "u1",
+  params: {
+    action: "invite_people",
+    input: { emails: ["ana@x.com", "bia@x.com"] },
+    words: { emails: "ana@x.com, bia@x.com", ...words },
+    needs: "invite_people",
+    why: "Vendas.",
+  },
+  state,
+  decidedByUserId: null,
+  decidedAt: null,
+});
+const open = (email: string, patch: Record<string, unknown> = {}) => ({
+  id: email,
+  email,
+  role: "member" as const,
+  status: "pending" as const,
+  expiresAt: "2026-11-06T12:00:00Z",
+  createdAt: "2026-10-30T12:00:00Z",
+  invitedBy: "Walter",
+  url: `https://x/invite/${email}`,
+  ...patch,
+});
+
+test("a card whose emails didn't go says it as the app does, and never as sent", () => {
+  const card = invited({ invited: "ana@x.com, bia@x.com", mail: "failed", mail_failed: "ana@x.com" });
+  expect(cardSendsMail(card)).toBe(true);
+  expect(actionCardKey(card)).toBe("rightHand.action.invite_people_made");
+  // For who may not read the invitations: what the card recorded, and no link.
+  expect(cardMailRows(card)).toEqual([{ email: "ana@x.com", state: "failed", url: null }]);
+  const live = { emails: true, workspaceUrl: "https://x/org/o" };
+  // For who may: as the invitations stand now, each with its link.
+  expect(
+    cardMailRows(card, {
+      ...live,
+      invitations: [open("ana@x.com", { delivery: "sent" }), open("bia@x.com", { delivery: "retrying" })],
+    }),
+  ).toEqual([{ email: "bia@x.com", state: "failed", url: "https://x/invite/bia@x.com" }]);
+  // Accepted (gone from the list) or expired: nothing left to hand over.
+  expect(cardMailRows(card, { ...live, invitations: [open("bia@x.com", { status: "expired" })] })).toEqual([]);
+  // A server that sends none: every open invitation is one to hand over.
+  expect(cardMailRows(card, { ...live, emails: false, invitations: [open("ana@x.com")] })).toEqual([
+    { email: "ana@x.com", state: "none", url: "https://x/invite/ana@x.com" },
+  ]);
+});
+
+test("an invite card whose emails went reads as sent, with no rows", () => {
+  const card = invited({ invited: "ana@x.com" });
+  expect(actionCardKey(card)).toBe("rightHand.action.invite_people_sent");
+  expect(cardMailRows(card)).toEqual([]);
+  // Nothing is said of email before the card is applied.
+  expect(cardSendsMail(invited({}, "pending"))).toBe(false);
+});
+
+test("someone a request let in: the email telling them that didn't go leaves the workspace's address", () => {
+  const card: WorkspaceActionCard = {
+    ...invited({}),
+    params: {
+      action: "decide_join_request",
+      input: { requestId: "r1", decision: "approve" },
+      words: { email: "ana@x.com", variant: "approve", joined: "true", mail: "none", mail_none: "ana@x.com" },
+      needs: "invite_people",
+      why: "Pediu pelo link.",
+    },
+  };
+  expect(cardMailRows(card)).toEqual([{ email: "ana@x.com", state: "none", url: null }]);
+  expect(cardMailRows(card, { invitations: [], emails: false, workspaceUrl: "https://x/org/o" })).toEqual([
+    { email: "ana@x.com", state: "none", url: "https://x/org/o" },
+  ]);
 });

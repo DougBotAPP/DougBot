@@ -153,3 +153,9 @@ describe("an invitation to a personal workspace (ADR 0159): never its name, who 
     expect(src("AskWaiting.tsx")).toContain('t(modeKey(words, "invite.ask.waitTitle"), { org })');
   });
 });
+
+test("the owner's new-password command on the phone names the service the server says, or both it has had", () => {
+  const source = readFileSync(join(import.meta.dir, "../../src/features/auth/OwnerPasswordCommand.tsx"), "utf8");
+  expect(source).toContain("passwordLinkCommands(email, useAuthConfig().data?.composeService)");
+  expect(source).toContain('t("auth.forgotHere.which", { current, old })');
+});
