@@ -166,13 +166,16 @@ escolher, acrescente `-s -- --lang pt` (ou `en`).
 - **Nada mais instalado.** O instalador prepara o Docker e o plugin Compose quando faltam (pergunta antes) e baixa o
   Bun com que roda o assistente. Sem conta nem token do GitHub: a imagem, `ghcr.io/dougbotapp/dougbot` (amd64 e
   arm64), é pública.
-- **Um jeito de entrar.** Uma conta grátis no [Tailscale](https://tailscale.com) para o padrão (HTTPS privado, sem
-  domínio e sem porta aberta), ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.
+- **Um jeito de entrar, para o celular e o time.** Uma conta grátis no [Tailscale](https://tailscale.com) (HTTPS
+  privado, sem domínio e sem porta aberta), ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.
+  Sem nenhum dos dois, o DougBot fica só no servidor, o que basta para experimentar.
 
 **O que ele pergunta** (Enter aceita o padrão)
 
-1. Como as pessoas chegam ao DougBot: pelo Tailscale (o padrão: aperte Enter na pergunta da chave e entre pelo link ou
-   QR code que aparece), por um domínio público com HTTPS, ou só nesta máquina.
+1. Como as pessoas chegam ao DougBot: pelo Tailscale (aperte 1 e depois Enter na pergunta da chave, e entre pelo link
+   ou QR code que aparece), por um domínio público com HTTPS, ou só nesta máquina. Enter sozinho fica com só nesta
+   máquina: o assistente mostra o túnel SSH que abre o DougBot do seu computador, e rodar de novo depois deixa escolher
+   o Tailscale ou um domínio.
 2. E-mail para convites e redefinição de senha: deixar para depois, ou usar SMTP ou uma API compatível com a Resend.
 3. Se este servidor também vai ser o computador dos seus agentes, e se instala o que as telas e os navegadores deles
    precisam.

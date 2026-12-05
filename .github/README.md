@@ -170,13 +170,16 @@ curl -fsSL https://dougbot.app/install | sh -s -- --lang en
 - **Nothing else installed.** The installer sets up Docker and its Compose plugin when they are missing (it asks
   first) and fetches the Bun it runs the setup with. No GitHub account or token: the image,
   `ghcr.io/dougbotapp/dougbot` (amd64 and arm64), is public.
-- **A way in.** A free [Tailscale](https://tailscale.com) account for the default (private HTTPS, no domain, no open
-  port), or a domain that points at the server, with ports 80 and 443 open.
+- **A way in, for your phone and your team.** A free [Tailscale](https://tailscale.com) account (private HTTPS, no
+  domain, no open port), or a domain that points at the server, with ports 80 and 443 open. With neither, DougBot
+  stays on the server only, which is enough to try it.
 
 **What it asks** (Enter takes the default)
 
-1. How people reach DougBot: through Tailscale (the default: press Enter at the key question and sign in with the link
-   or QR code it shows), a public domain with HTTPS, or this machine only.
+1. How people reach DougBot: through Tailscale (press 1, then Enter at the key question, and sign in with the link or
+   QR code it shows), a public domain with HTTPS, or this machine only. Enter alone takes this machine only: the setup
+   prints the SSH tunnel that opens it from your computer, and running it again later lets you choose Tailscale or a
+   domain.
 2. Email for invitations and password resets: skip it for now, or use SMTP or a Resend-compatible API.
 3. Whether this server is also your agents' computer, and whether to install what their screens and browsers need.
 4. Whether to send anonymous usage statistics: counts only, never messages, files, names or sites.
