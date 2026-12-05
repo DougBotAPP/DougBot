@@ -168,7 +168,11 @@ describe("the relay's identity (§5)", () => {
     expect(row?.secret).not.toContain("the-secret");
     expect(await creds.get()).toEqual({ instanceId: INSTALLATION, secret: "the-secret" });
     // The same relay spelled differently keeps the identity.
-    for (const spelled of ["https://relay.example/v1/", "https://RELAY.example:443/v1", " https://relay.example/v1// "]) {
+    for (const spelled of [
+      "https://relay.example/v1/",
+      "https://RELAY.example:443/v1",
+      " https://relay.example/v1// ",
+    ]) {
       expect(await walletRelayCredentials(f.db, () => [key], spelled).get()).toEqual({
         instanceId: INSTALLATION,
         secret: "the-secret",
@@ -204,7 +208,10 @@ describe("the relay's identity (§5)", () => {
         if (path.endsWith("/instances")) {
           n++;
           await Bun.sleep(5);
-          return Response.json({ id: `0190a0a0-0000-7000-8000-00000000010${n}`, secret: `secret-${n}` }, { status: 201 });
+          return Response.json(
+            { id: `0190a0a0-0000-7000-8000-00000000010${n}`, secret: `secret-${n}` },
+            { status: 201 },
+          );
         }
         seen.push(new Headers(init.headers).get("authorization") ?? "");
         return Response.json({ pricing: null, services: [] });

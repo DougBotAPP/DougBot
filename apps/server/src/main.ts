@@ -142,7 +142,9 @@ if (process.argv[2] === "wallet-relay-attach") {
   const dot = given.indexOf(".");
   const config = loadConfig();
   if (dot <= 0 || config.WALLET_RELAY_URL === "off") {
-    process.stderr.write("Give <id>.<secret> as DougBot's operator printed it, on a server with the wallet relay on.\n");
+    process.stderr.write(
+      "Give <id>.<secret> as DougBot's operator printed it, on a server with the wallet relay on.\n",
+    );
     process.exit(1);
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });

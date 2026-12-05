@@ -212,7 +212,9 @@ describe("the wallet relay's client (§7)", () => {
 
   test("a 401 never registers over the stored identity: it is reported and the wallet reads unavailable", async () => {
     let refuse = true;
-    const r = relayed(() => (refuse ? Response.json({ error: { code: "unauthorized" } }, { status: 401 }) : Response.json({})));
+    const r = relayed(() =>
+      refuse ? Response.json({ error: { code: "unauthorized" } }, { status: 401 }) : Response.json({}),
+    );
     const mine = { instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-0000000000aa", secret: "mine" };
     r.store(mine);
     const res = await r.client.request("services");

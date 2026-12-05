@@ -318,10 +318,9 @@ test("a reserve AI call the relay served that the wallet service refuses for goo
     outputTokens: 100,
     createdAt: old,
   });
-  await f.db.insert(schema.walletRelayAiCharges).values([
-    row("0193aaaa-0000-7000-8000-000000000001"),
-    row("0193aaaa-0000-7000-8000-000000000002"),
-  ]);
+  await f.db
+    .insert(schema.walletRelayAiCharges)
+    .values([row("0193aaaa-0000-7000-8000-000000000001"), row("0193aaaa-0000-7000-8000-000000000002")]);
   const warned: string[] = [];
   const log = { warn: (m: string) => warned.push(m) };
   // The first one is refused for good (400): parked, and the one behind it still goes.

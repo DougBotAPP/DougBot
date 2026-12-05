@@ -216,7 +216,11 @@ describe("one installation never turns Jev off for the others", () => {
   ] as const) {
     test(`after ${what}, the server's own judge still answers and another installation still goes through`, async () => {
       let refuse = true;
-      const { ts, pair: p, key } = await pairWith({
+      const {
+        ts,
+        pair: p,
+        key,
+      } = await pairWith({
         credits: 100,
         answer: () => (refuse ? refusal : { status: 200 }),
       });
