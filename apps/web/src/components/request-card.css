@@ -1296,7 +1296,7 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 }
 .connect-card__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
 }
@@ -1317,9 +1317,15 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   min-width: 0;
 }
 .connect-card__name {
+  margin-block-start: calc(var(--cap-top) - 11px);
   font-weight: 650;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+@supports (top: 1lh) {
+  .connect-card__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .connect-card__kind,
 .connect-card__note {
@@ -1332,6 +1338,20 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 }
 .connect-card__btn {
   width: 100%;
+}
+@media (max-width: 360px) {
+  .connect-card__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-1) var(--space-3);
+  }
+  .connect-card__words {
+    display: contents;
+  }
+  .connect-card__kind {
+    grid-column: 1 / -1;
+  }
 }
 html[data-shape="lab"] .connect-card,
 html[data-shape="lab"] .q-card {
