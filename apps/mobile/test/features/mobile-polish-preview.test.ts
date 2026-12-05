@@ -320,3 +320,44 @@ describe("copy hygiene across all new helpers", () => {
     }
   });
 });
+
+describe("Liquid Glass primitive and fixed/floating chrome audit", () => {
+  const src = (rel: string) => readFileSync(join(import.meta.dir, "../../", rel), "utf8");
+
+  test("Glass exposes native GlassView, availability guard, liquidStyle and liquidTint", () => {
+    const glass = src("src/ui/Glass.tsx");
+    expect(glass).toContain("GlassView");
+    expect(glass).toContain("isLiquidGlassAvailable");
+    expect(glass).toContain("liquidStyle");
+    expect(glass).toContain("liquidTint");
+  });
+
+  test("eligible fixed/floating chrome surfaces outside scrolling rows use <Glass liquid", () => {
+    for (const rel of [
+      "src/ui/Toast.tsx",
+      "src/ui/Sheet.tsx",
+      "src/ui/FloatingMenu.tsx",
+      "src/ui/IconButton.tsx",
+      "src/features/shell/HeaderStatusPill.tsx",
+      "src/features/chat/DatePill.tsx",
+      "src/features/files/VideoPlayer.tsx",
+      "src/features/computer/Cover.tsx",
+      "src/features/review/DesignEditor.tsx",
+      "app/(auth)/scan.tsx",
+    ]) {
+      expect(src(rel)).toMatch(/<Glass\b[^>]*\bliquid\b/s);
+    }
+  });
+
+  test("upgraded header, date pill and daily strip surfaces never add BlurView or boxShadow", () => {
+    for (const rel of [
+      "src/features/chat/DatePill.tsx",
+      "src/features/shell/HeaderStatusPill.tsx",
+      "src/features/chats/TodayStrip.tsx",
+    ]) {
+      const code = src(rel);
+      expect(code).not.toContain("BlurView");
+      expect(code).not.toContain("boxShadow");
+    }
+  });
+});

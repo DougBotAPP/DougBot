@@ -58,7 +58,7 @@ export function Cover({
     return (
       <View style={[styles.cover, StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.bg, 0.3) }]}>
         <View style={[styles.lift, { boxShadow: shadows.e2 }]}>
-          <Glass style={styles.card}>
+          <Glass liquid interactive={false} style={styles.card}>
             {art}
             <View style={styles.row}>
               {lead}

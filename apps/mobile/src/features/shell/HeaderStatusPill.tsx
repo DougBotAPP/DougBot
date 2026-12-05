@@ -14,7 +14,8 @@ import { DB_FONTES } from "@/brand/tokens";
 import { useAppActive } from "@/lib/useAppActive";
 import { useRealtime } from "@/providers/realtime";
 import { useTheme } from "@/ui";
-import { glassInk, specularGlassBox } from "@/ui/glass-look";
+import { Glass } from "@/ui/Glass";
+import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { useStillMotion } from "@/ui/motion/still";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { formatReconnectElapsed, headerStatusWords, shouldShowReconnectPill } from "./header-status";
@@ -30,6 +31,7 @@ export function HeaderStatusPill({ paused = false }: { paused?: boolean }) {
   const appActive = useAppActive();
   const still = useStillMotion(paused || !appActive);
   const ink = glassInk(scheme);
+  const clear = glassLook(scheme, "clear");
   const w = headerStatusWords(i18n.language);
 
   const everOpened = useRef(false);
@@ -70,35 +72,31 @@ export function HeaderStatusPill({ paused = false }: { paused?: boolean }) {
   const tone = c.amber;
 
   return (
-    <View
-      style={[styles.pill, specularGlassBox(scheme, "clear", 999)]}
-      accessible
-      accessibilityRole="text"
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={text}
-    >
-      {still ? (
-        <View style={[styles.dot, { backgroundColor: tone }]} />
-      ) : (
-        <Animated.View style={[styles.spinner, spinStyle]}>
-          <Svg width={12} height={12} viewBox="0 0 12 12">
-            <Circle cx={6} cy={6} r={4.5} stroke={ink.hair} strokeWidth={1.6} fill="none" />
-            <Circle
-              cx={6}
-              cy={6}
-              r={4.5}
-              stroke={tone}
-              strokeWidth={1.6}
-              strokeDasharray="16 28.3"
-              strokeLinecap="round"
-              fill="none"
-            />
-          </Svg>
-        </Animated.View>
-      )}
-      <RNText numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.label, { color: ink.ink2 }]}>
-        {text}
-      </RNText>
+    <View accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text}>
+      <Glass liquid interactive={false} intensity={40} opaque={clear.solid} style={[styles.pill, glassBox(clear, 999)]}>
+        {still ? (
+          <View style={[styles.dot, { backgroundColor: tone }]} />
+        ) : (
+          <Animated.View style={[styles.spinner, spinStyle]}>
+            <Svg width={12} height={12} viewBox="0 0 12 12">
+              <Circle cx={6} cy={6} r={4.5} stroke={ink.hair} strokeWidth={1.6} fill="none" />
+              <Circle
+                cx={6}
+                cy={6}
+                r={4.5}
+                stroke={tone}
+                strokeWidth={1.6}
+                strokeDasharray="16 28.3"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </Svg>
+          </Animated.View>
+        )}
+        <RNText numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.label, { color: ink.ink2 }]}>
+          {text}
+        </RNText>
+      </Glass>
     </View>
   );
 }

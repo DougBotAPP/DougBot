@@ -185,6 +185,8 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
           ]}
         >
           <Glass
+            liquid
+            interactive={false}
             solid={solid}
             intensity={70}
             style={[

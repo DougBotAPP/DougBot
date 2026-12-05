@@ -1,8 +1,8 @@
 import { dayLabel } from "@dougbot/client/lib/format";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
-import { Text, useTheme } from "@/ui";
+import { Glass, Text, useTheme } from "@/ui";
 
 /** How long the floating date stays once the list stops (as the web's `DATE_PILL_IDLE_MS`). */
 export const DATE_PILL_IDLE_MS = 1200;
@@ -14,7 +14,7 @@ export const DATE_PILL_IDLE_MS = 1200;
  */
 export function DatePill({ day, shown, top }: { day: string | null; shown: SharedValue<number>; top: number }) {
   const { t, i18n } = useTranslation();
-  const { colors, shadows } = useTheme();
+  const { colors } = useTheme();
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
   if (!day) return null;
   return (
@@ -24,11 +24,17 @@ export function DatePill({ day, shown, top }: { day: string | null; shown: Share
       importantForAccessibility="no-hide-descendants"
       style={[styles.dock, { top }, style]}
     >
-      <View style={[styles.pill, { backgroundColor: colors.raised, borderColor: colors.line2, boxShadow: shadows.e1 }]}>
+      <Glass
+        liquid
+        interactive={false}
+        intensity={55}
+        opaque={colors.raised}
+        style={[styles.pill, { borderColor: colors.line2 }]}
+      >
         <Text variant="footnote" tone="muted" style={styles.text}>
           {dayLabel(t, i18n.language || "en", day)}
         </Text>
-      </View>
+      </Glass>
     </Animated.View>
   );
 }

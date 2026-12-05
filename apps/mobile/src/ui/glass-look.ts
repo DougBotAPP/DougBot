@@ -206,29 +206,115 @@ export const litCorner = (scheme: Scheme): readonly [string, string] =>
     : ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0)"];
 
 /**
- * The stage behind every screen (rule 9): near black with a faint silver light from the top in dark, ice and silver
- * in light, with only a faint touch of green. One static gradient, never blurred shapes.
+ * The stage behind every screen (rule 9): near black with an ambient lime-green focal glow at the top-left and a
+ * subtle cool silver glow at the bottom-right in dark, ice with restrained green and crisp silver in light.
+ * Drawn in one static GPU pass, never animated or blurred per frame.
  */
+export interface StageGlowRegion {
+  /** RGBA tuple (0..1) at the glow's origin corner. */
+  rgba: readonly [number, number, number, number];
+  /** Normalized elliptical radii as fractions of viewport `[width, height]`, strictly in `(0, 1]`. */
+  radii: readonly [number, number];
+  /** Fallback LinearGradient stops when Skia RuntimeEffect is unavailable (ends at alpha 0). */
+  fallback: readonly [string, string, string];
+}
+
 export interface StageLook {
   base: string;
+  /** RGB tuple (0..1) for the static Skia stage shader's base fill. */
+  baseRgb: readonly [number, number, number];
   /** From the top left down: the silver light. */
   light: readonly [string, string, string];
   /** From the top right: the faint green touch. */
   touch: readonly [string, string];
+  /** Subtle ambient lime-green focal glow behind the top-left header and decisions glass. */
+  topLeftGreen: StageGlowRegion;
+  /** Subtle, non-invasive cool silver/white ambient glow behind the bottom-right tab bar and search glass. */
+  bottomRightSilver: StageGlowRegion;
 }
 
 export const stageLook = (scheme: Scheme): StageLook =>
   scheme === "dark"
     ? {
         base: "#070807",
+        baseRgb: [7 / 255, 8 / 255, 7 / 255],
         light: ["rgba(205, 212, 220, 0.11)", "rgba(205, 212, 220, 0.03)", "rgba(205, 212, 220, 0)"],
         touch: ["rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"],
+        topLeftGreen: {
+          rgba: [156 / 255, 250 / 255, 5 / 255, 0.17],
+          radii: [0.78, 0.34],
+          fallback: ["rgba(156, 250, 5, 0.16)", "rgba(156, 250, 5, 0.05)", "rgba(156, 250, 5, 0)"],
+        },
+        bottomRightSilver: {
+          rgba: [220 / 255, 226 / 255, 232 / 255, 0.12],
+          radii: [0.58, 0.4],
+          fallback: ["rgba(220, 226, 232, 0.11)", "rgba(220, 226, 232, 0.035)", "rgba(220, 226, 232, 0)"],
+        },
       }
     : {
         base: "#EEF0EC",
+        baseRgb: [238 / 255, 240 / 255, 236 / 255],
         light: ["rgba(255, 255, 255, 0.9)", "rgba(226, 230, 234, 0.45)", "rgba(226, 230, 234, 0)"],
         touch: ["rgba(156, 250, 5, 0.07)", "rgba(156, 250, 5, 0)"],
+        topLeftGreen: {
+          rgba: [127 / 255, 216 / 255, 0, 0.13],
+          radii: [0.78, 0.34],
+          fallback: ["rgba(127, 216, 0, 0.12)", "rgba(127, 216, 0, 0.04)", "rgba(127, 216, 0, 0)"],
+        },
+        bottomRightSilver: {
+          rgba: [252 / 255, 254 / 255, 255 / 255, 0.68],
+          radii: [0.58, 0.4],
+          fallback: ["rgba(255, 255, 255, 0.65)", "rgba(255, 255, 255, 0.22)", "rgba(255, 255, 255, 0)"],
+        },
       };
+
+/**
+ * Static SkSL shader drawing the stage's base plus the subtle top-left lime-green focal glow and subtle
+ * non-invasive bottom-right silver glow in one single GPU pass (zero animations, zero per-frame redraws).
+ */
+export const STAGE_AMBIENT_SHADER = `
+uniform float2 uSize;
+uniform float3 uBase;
+uniform float4 uTopLeftGlow;
+uniform float2 uTopLeftRadii;
+uniform float4 uBottomRightGlow;
+uniform float2 uBottomRightRadii;
+
+half4 main(float2 p) {
+  float3 col = uBase;
+
+  // Subtle ambient lime-green focal glow behind the top-left header and decisions glass.
+  float gx = p.x / max(uSize.x * uTopLeftRadii.x, 1.0);
+  float gy = p.y / max(uSize.y * uTopLeftRadii.y, 1.0);
+  float gT = clamp(1.0 - length(float2(gx, gy)), 0.0, 1.0);
+  float gSoft = gT * gT * (3.0 - 2.0 * gT);
+  col = mix(col, uTopLeftGlow.rgb, uTopLeftGlow.a * gSoft);
+
+  // Subtle, non-invasive cool silver/white glow behind the bottom-right tab bar and search glass.
+  float sx = max(uSize.x - p.x, 0.0) / max(uSize.x * uBottomRightRadii.x, 1.0);
+  float sy = max(uSize.y - p.y, 0.0) / max(uSize.y * uBottomRightRadii.y, 1.0);
+  float sT = clamp(1.0 - length(float2(sx, sy)), 0.0, 1.0);
+  float sSoft = sT * sT * (3.0 - 2.0 * sT);
+  col = mix(col, uBottomRightGlow.rgb, uBottomRightGlow.a * sSoft);
+
+  return half4(half3(col), 1.0);
+}
+`;
+
+/** Finite, non-NaN uniform bundle for `STAGE_AMBIENT_SHADER`. */
+export function stageAmbientUniforms(scheme: Scheme, width: number, height: number) {
+  const look = stageLook(scheme);
+  const w = Number.isFinite(width) && width > 0 ? width : 390;
+  const h = Number.isFinite(height) && height > 0 ? height : 844;
+  return {
+    uSize: [w, h],
+    uBase: [...look.baseRgb],
+    uTopLeftGlow: [...look.topLeftGreen.rgba],
+    uTopLeftRadii: [...look.topLeftGreen.radii],
+    uBottomRightGlow: [...look.bottomRightSilver.rgba],
+    uBottomRightRadii: [...look.bottomRightSilver.radii],
+  };
+}
 
 /** One of the stage's soft lights: an ellipse of a color fading out from its heart. */
 export interface StageBlob {
@@ -323,8 +409,8 @@ export const glassInk = (scheme: Scheme) =>
 
 /**
  * Tokens for the static carbon-fiber + top-left green glow header backdrop on tab screens, in both themes.
- * Dark uses a deep neutral carbon (#141614) with a soft brand lime glow from the Doug logo corner; light uses a
- * very soft cool-neutral carbon (#E5E8E2) with a restrained darker brand green glow so all header text keeps AA.
+ * Dark uses a deep neutral carbon (#0E100E) with a brand lime focal glow from the Doug logo corner; light uses a
+ * very soft cool-neutral carbon (#E5E8E2) with a fresh restrained brand green glow so all header text keeps AA.
  */
 export interface HeaderCarbonLook {
   /** Base carbon tone behind the weave (`#rrggbb`). */
@@ -342,32 +428,36 @@ export interface HeaderCarbonLook {
   /** Stage color the backdrop fades into before the list (`#rrggbb` + RGB 0..1). */
   stage: string;
   stageRgb: readonly [number, number, number];
-  /** Translucent fill for the daily card so the carbon weave reads subtly behind it while keeping AA text contrast. */
+  /** Translucent fill for the daily card so the carbon weave & green glow read subtly behind it while keeping AA. */
   dailyCardFill: string;
+  /** Translucent fill for compact mini tiles inside the daily strip so ambient glow reads subtly behind them. */
+  miniCardFill: string;
 }
 
 const HEADER_CARBON: Record<Scheme, HeaderCarbonLook> = {
   dark: {
-    base: "#141614",
-    baseRgb: [20 / 255, 22 / 255, 20 / 255],
+    base: "#0E100E",
+    baseRgb: [14 / 255, 16 / 255, 14 / 255],
     weaveLight: [1, 1, 1, 0.038],
     weaveDark: [0, 0, 0, 0.55],
-    glow: [182 / 255, 242 / 255, 62 / 255, 0.26],
-    fallbackGlow: ["rgba(182, 242, 62, 0.22)", "rgba(20, 22, 20, 0.9)", "#070807"],
+    glow: [156 / 255, 250 / 255, 5 / 255, 0.24],
+    fallbackGlow: ["rgba(156, 250, 5, 0.22)", "rgba(14, 16, 14, 0.78)", "rgba(7, 8, 7, 0)"],
     stage: "#070807",
     stageRgb: [7 / 255, 8 / 255, 7 / 255],
     dailyCardFill: "rgba(255, 255, 255, 0.055)",
+    miniCardFill: "rgba(255, 255, 255, 0.045)",
   },
   light: {
     base: "#E5E8E2",
     baseRgb: [229 / 255, 232 / 255, 226 / 255],
     weaveLight: [1, 1, 1, 0.48],
     weaveDark: [13 / 255, 14 / 255, 12 / 255, 0.048],
-    glow: [62 / 255, 107 / 255, 0, 0.11],
-    fallbackGlow: ["rgba(62, 107, 0, 0.10)", "rgba(229, 232, 226, 0.85)", "#EEF0EC"],
+    glow: [94 / 255, 166 / 255, 0, 0.14],
+    fallbackGlow: ["rgba(94, 166, 0, 0.13)", "rgba(229, 232, 226, 0.78)", "rgba(238, 240, 236, 0)"],
     stage: "#EEF0EC",
     stageRgb: [238 / 255, 240 / 255, 236 / 255],
     dailyCardFill: "rgba(255, 255, 255, 0.84)",
+    miniCardFill: "rgba(243, 245, 242, 0.78)",
   },
 };
 
