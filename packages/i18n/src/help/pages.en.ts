@@ -704,17 +704,26 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
     summary: "Run agentes.chat on a server of your own, free, for your whole team. One command sets it up.",
     sections: [
       {
-        id: "choose",
-        heading: "Which setup to pick",
+        id: "install",
+        heading: "Install it",
         blocks: [
+          "On the server, run:",
           {
-            list: [
-              "**agentes.chat Cloud**: for any team, reachable from anywhere. We run it, update it and back it up. Each workspace gets its own computer, where each agent is a user of its own.",
-              "**Your computer, with the app**: for you or a small team, reachable while that computer is on. A Mac mini that stays on works well. You update it with one click and back it up by hand. Agents run as you on that computer.",
-              "**A server**: for a bigger team, up all the time. You update it with three commands, and it can back up every day by itself. On Debian 13, each agent is a user of its own.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | bash",
           },
-          "From your computer to a server: [Moving to a server](/help/run-on-your-computer#moving). Any of them can bring agents from another with [Bring your agents](/help/import).",
+          "It installs what's missing, then asks a few questions: how people reach it, email, whether this server is also your agents' computer, and whether to send anonymous usage statistics. Press Enter for the suggested answer. It installs into `/opt/dougbot` (`~/dougbot` for a user who can already use Docker), and the first time it downloads about 2 GB.",
+          "It ends with your server's address and a QR code for your phone. Running it again is safe: it keeps your settings and fills in only what's missing.",
+          "With Node.js 18 or newer, `npx @dougbot/setup` in an empty folder is the same setup. Without Node, it runs from the app's image, in the current folder, and ends with the commands that start the rest:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Implementation by the team",
+        blocks: [
+          "Want it done for you? The DougBot team implements it at your company. Write to [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -731,19 +740,16 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         ],
       },
       {
-        id: "install",
-        heading: "Install it",
+        id: "choose",
+        heading: "Which setup to pick",
         blocks: [
-          "On the server, run:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**A server**: for a bigger team, up all the time. You update it with three commands, and it can back up every day by itself. On Debian 13, each agent is a user of its own.",
+              "**Your computer, with the app**: for you or a small team, reachable while that computer is on. A Mac mini that stays on works well. You update it with one click and back it up by hand. Agents run as you on that computer.",
+            ],
           },
-          "It installs what's missing, then asks a few questions: how people reach it, email, whether this server is also your agents' computer, and whether to send anonymous usage statistics. Press Enter for the suggested answer. It installs into `/opt/dougbot` (`~/dougbot` for a user who can already use Docker), and the first time it downloads about 2 GB.",
-          "It ends with your server's address and a QR code for your phone. Running it again is safe: it keeps your settings and fills in only what's missing.",
-          "With Node.js 18 or newer, `npx @dougbot/setup` in an empty folder is the same setup. Without Node, it runs from the app's image, in the current folder, and ends with the commands that start the rest:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "From your computer to a server: [Moving to a server](/help/run-on-your-computer#moving). Any of them can bring agents from another with [Bring your agents](/help/import).",
         ],
       },
       {
@@ -799,7 +805,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           "The setup can make this server your agents' computer too, where they run commands, use a browser and keep their files. It asks, and suggests yes where the server can do it well. On Debian 13 each agent gets a user of its own, with a screen. On Ubuntu, agents share one user, `dougbot`. If you said no, run the install again with `--computer yes`:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | bash -s -- --computer yes",
           },
           "More computers, such as a Mac with the agentes.chat app or another server, connect from **Settings\u00a0›\u00a0Devices**, as in [Your computers and phones](/help/computers). On Tailscale, they join your tailnet first.",
         ],
