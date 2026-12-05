@@ -1826,8 +1826,9 @@ export async function queueInvitationEmail(
   const key = invitation
     ? invitationEmailKey(input.invitationId, invitation.expiresAt)
     : `invite:${input.invitationId}:${input.url.slice(-16)}`;
-  // This sending takes the place of any of the same invitation still waiting to be tried again: once the mail server
-  // is back, the person gets one invitation, not the old one and the new.
+  // This sending takes the place of an earlier one of the same invitation that failed and waits to be tried again
+  // (the one the sender was told didn't go): once the mail server is back, the person gets one invitation, not the old
+  // one and the new. A sending not tried yet is its own email (ADR 0090).
   await db
     .delete(schema.outbox)
     .where(
@@ -1835,6 +1836,7 @@ export async function queueInvitationEmail(
         eq(schema.outbox.orgId, input.orgId),
         eq(schema.outbox.kind, "email.send"),
         eq(schema.outbox.status, "pending"),
+        isNotNull(schema.outbox.lastError),
         like(schema.outbox.dedupeKey, `email:invite:${input.invitationId}:%`),
         ne(schema.outbox.dedupeKey, `email:${key}`),
       ),
