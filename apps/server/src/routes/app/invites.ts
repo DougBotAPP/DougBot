@@ -22,6 +22,7 @@ import {
   listMySuggestions,
   listWaitingJoinRequests,
   neverExpires,
+  type QueuedEmail,
   randomToken,
   renewInviteLink,
   requestLocale,
@@ -47,6 +48,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { approvalEmailGap, InvitationEmail } from "./email-delivery";
 
 const tags = ["Organizations"];
 /** Asks from one place (ADR 0068). A link's own count is the engine's (`askToJoin`). */
@@ -460,11 +462,26 @@ export function inviteRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.discriminatedUnion("outcome", [
-            z.object({ outcome: z.literal("joined") }),
+            z.object({
+              outcome: z.literal("joined"),
+              url: z
+                .string()
+                .optional()
+                .openapi({
+                  description:
+                    "The workspace's address, to tell them by hand: only when the email telling them didn't go " +
+                    "(`delivery`) or this server sends none (`emailed` false).",
+                }),
+              emailed: z.literal(false).optional(),
+              delivery: InvitationEmail.optional(),
+            }),
             z.object({
               outcome: z.literal("invited"),
               url: z.string().openapi({ description: "The invitation, for that address only (7 days)." }),
               emailed: z.boolean(),
+              delivery: InvitationEmail.optional().openapi({
+                description: "Only when the mail server didn't take the email: hand them the link.",
+              }),
             }),
           ]),
         ),
@@ -474,8 +491,15 @@ export function inviteRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const { roleIds, channelIds, agentIds } = c.req.valid("json");
+      let queued: QueuedEmail | undefined;
       const result = await approveJoinRequest(
-        { ...events, secret: config.AGENTES_SECRET },
+        {
+          ...events,
+          secret: config.AGENTES_SECRET,
+          queued: (email) => {
+            queued = email;
+          },
+        },
         config.PUBLIC_URL,
         c.get("user").id,
         orgId,
@@ -485,10 +509,14 @@ export function inviteRoutes(deps: AppDeps) {
         { channelIds, agentIds },
       );
       deps.wakeWorkers?.();
-      return c.json(
-        result.outcome === "invited" ? { ...result, emailed: adapters.email.delivers === true } : result,
-        200,
-      );
+      const delivers = adapters.email.delivers === true;
+      // Nothing reads as told that the mail server refused: the approver gets the link to hand over instead.
+      const delivery = delivers && queued ? await approvalEmailGap(deps, orgId, queued) : undefined;
+      const gap = delivery ? { delivery } : {};
+      if (result.outcome === "invited") return c.json({ ...result, emailed: delivers, ...gap }, 200);
+      const url = `${config.PUBLIC_URL.replace(/\/$/, "")}/org/${orgId}`;
+      if (!queued || (delivers && !delivery)) return c.json(result, 200);
+      return c.json({ ...result, url, ...(delivers ? gap : { emailed: false as const }) }, 200);
     },
   );
 

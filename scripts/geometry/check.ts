@@ -307,6 +307,7 @@ export const SELF_TESTED = [
   "factwrap",
   "undoinline",
   "barend",
+  "paneclose",
   "countfill",
   "calstack",
   "segpill",

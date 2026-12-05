@@ -29,6 +29,7 @@ import {
   queueEmail,
   queueInvitationEmail,
 } from "./email";
+import type { QueuedEmail } from "./email/delivery";
 import {
   CODE_EMAILS,
   CODE_LIMITS,
@@ -871,8 +872,11 @@ export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: st
  * them at that moment. A link that took all its people takes no more approvals (`join.link_full_approval`).
  */
 export async function approveJoinRequest(
-  /** `secret`: `AGENTES_SECRET`, so an invitation an approval sends has a link that can be copied again. */
-  deps: Deps & { secret?: string },
+  /**
+   * `secret`: `AGENTES_SECRET`, so an invitation an approval sends has a link that can be copied again. `queued`: told
+   * the email the approval queued (the answer, or a suggestion's invitation), so what became of it can be said.
+   */
+  deps: Deps & { secret?: string; queued?: (email: QueuedEmail) => void },
   publicUrl: string,
   actorId: string,
   orgId: string,
@@ -892,6 +896,7 @@ export async function approveJoinRequest(
   };
   let made: string | null = null;
   let opened: string[] = [];
+  let mail: QueuedEmail | null = null;
   const result = await deps.db.transaction(async (tx): Promise<JoinApproval> => {
     // Two approvals through one link take turns, so its uses never pass its maximum.
     await lockRequests(tx, orgId);
@@ -973,7 +978,7 @@ export async function approveJoinRequest(
     if (!already && row.suggestedByUserId) {
       // Nobody at the address asked (ADR 0090): no answer, only the invitation, as anyone invited gets it.
       if (approval.outcome === "invited" && invitationId) {
-        await queueInvitationEmail(tx, {
+        mail = await queueInvitationEmail(tx, {
           orgId,
           invitationId,
           email: row.email,
@@ -984,9 +989,10 @@ export async function approveJoinRequest(
         });
       }
     } else if (!already) {
+      mail = { to: row.email, key: `join-answer:${row.id}` };
       await queueEmail(tx, {
         orgId,
-        key: `join-answer:${row.id}`,
+        key: mail.key,
         to: [row.email],
         template: {
           kind: "join_answer",
@@ -1009,6 +1015,7 @@ export async function approveJoinRequest(
     }
     return approval;
   });
+  if (mail) deps.queued?.(mail);
   if (made) await welcomeAccount(deps.db, made);
   forgetStarted(orgId, opened);
   if (result.outcome === "joined") await announceMembers(deps.pubsub, orgId, opened);

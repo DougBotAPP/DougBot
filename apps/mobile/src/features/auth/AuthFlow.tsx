@@ -50,6 +50,7 @@ import {
 } from "./human-check";
 import { pendingInvite } from "./invite";
 import { signInPurpose } from "./links";
+import { OwnerPasswordCommand } from "./OwnerPasswordCommand";
 import { WhereBrand, WhereChoice } from "./WhereChoice";
 import { firstSignInStep } from "./where";
 
@@ -91,6 +92,7 @@ type Step =
   | "closed"
   | "expired"
   | "forgot"
+  | "forgotHere"
   | "sent";
 
 /** Where the back button goes from each step (`null`: leave the screen, if there is somewhere to go). */
@@ -106,6 +108,7 @@ const BACK: Record<Step, Step | null> = {
   closed: "email",
   expired: "email",
   forgot: "password",
+  forgotHere: "password",
   sent: "password",
 };
 
@@ -437,6 +440,7 @@ export function AuthFlow({
         : t("auth.flow.expiredLeadAsk"),
     ],
     forgot: [t("auth.flow.forgot"), t("auth.flow.forgotLead")],
+    forgotHere: [t("auth.forgotHere.title"), t("auth.forgotHere.lead")],
     sent: [t("auth.flow.sent", { email: email.trim() }), t("auth.flow.sentLead")],
   };
   const [title, lead] = bubble[step];
@@ -444,7 +448,7 @@ export function AuthFlow({
   const strongLead = lead === who && who !== "";
 
   const backTo =
-    step === "forgot" && !options?.password
+    (step === "forgot" || step === "forgotHere") && !options?.password
       ? "email"
       : opening === "where" && (step === "qr" || step === "email")
         ? "where"
@@ -493,9 +497,10 @@ export function AuthFlow({
       <Terms termsUrl={termsUrl} privacyUrl={privacyUrl} />
     ) : null;
 
-  // The e-mail step has none: the keyboard's blue key ("continuar") is its action, and Apple, Google and GitHub take
-  // the place where the thumb is.
+  // Every step that takes an answer has its button, besides the keyboard's blue key: with the keyboard down (or one
+  // whose key says nothing) the e-mail step had no way on that a person could see.
   const submitLabel: Partial<Record<Step, string>> = {
+    email: t("auth.flow.continue"),
     password: t("auth.signIn"),
     name: t("auth.createAccount"),
     newPassword: t("auth.createAccount"),
@@ -679,16 +684,16 @@ export function AuthFlow({
         </Locked>
       ) : null}
 
-      {step === "password" && canReset ? (
+      {step === "password" ? (
         <Locked when={pending} keepKeyboard>
-          <Quiet label={t("auth.forgotPassword")} onPress={() => go("forgot")} />
+          <Quiet label={t("auth.forgotPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />
         </Locked>
       ) : null}
 
       {step === "social" ? (
         <>
           <SocialButtons providers={linkedProviders} divider={false} onError={setError} />
-          {canReset ? <Quiet label={t("auth.flow.createPassword")} onPress={() => go("forgot")} /> : null}
+          <Quiet label={t("auth.flow.createPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />
         </>
       ) : null}
 
@@ -703,12 +708,24 @@ export function AuthFlow({
         <Button variant="secondary" wide label={t("auth.flow.otherEmail")} onPress={() => go("email")} />
       ) : null}
 
-      {step === "noPassword" && canReset ? (
-        <Quiet label={t("auth.flow.createPassword")} onPress={() => go("forgot")} />
+      {step === "noPassword" ? (
+        <Quiet label={t("auth.flow.createPassword")} onPress={() => go(canReset ? "forgot" : "forgotHere")} />
       ) : null}
 
       {step === "forgot" ? (
         <Quiet label={t("auth.flow.back")} onPress={() => go(options?.password ? "password" : "email")} />
+      ) : null}
+
+      {step === "forgotHere" ? (
+        <>
+          <OwnerPasswordCommand email={email} />
+          <Button
+            variant="secondary"
+            wide
+            label={t("auth.forgotHere.back")}
+            onPress={() => go(options?.password ? "password" : "email")}
+          />
+        </>
       ) : null}
 
       {step === "sent" ? (

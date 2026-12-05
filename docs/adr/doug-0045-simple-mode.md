@@ -349,7 +349,10 @@ a widget over the list that is useful and each person's own. This replaces point
    bar). A phone's bar takes five items with it, so it shows only with four places or fewer (`searchTabShown`); with
    five, iOS put the fifth into "More". Where there is no search tab (Android, an iPhone before iOS 26, the web),
    Conversas has a field of its own under its title (`SearchUnderTitle`), so the top bar is the same on every phone: a
-   round search up there beside the bell cut the workspace's name to "Estúdio …" on a 375 wide phone. The system's glass
+   round search up there beside the bell cut the workspace's name to "Estúdio …" on a 375 wide phone. The site at a
+   phone's width follows (the phone browser's `PlacesTabBar`): four tabs, the bell in its top bar (`PhoneNotices`,
+   `phone-places.ts`), held by `apps/web/test/mobile-tab-bar.test.tsx`'s parity with the app's places; the
+   workspace's name there gives way before its chevron, a step smaller and only then "…". The system's glass
    only on this fixed bar: in the list it would be drawn again as it scrolls (docs/adr/doug-0070-native-chrome.md), so
    the list keeps the kit's flat glass. The launch's walk lands on the same logo (`TAB_LOGO`).
 2. **"Hoje", closed until opened, over the title** (`TodayStrip`; the owner found the old widget row, always open,

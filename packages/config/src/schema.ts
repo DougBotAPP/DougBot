@@ -94,6 +94,15 @@ export const envVars = {
     section: "Server",
     example: "https://chat.example.com",
   },
+  DOUG_COMPOSE_SERVICE: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, "must be a compose service name, such as dougbot")
+      .optional(),
+    description:
+      "The app's service name in the compose file that runs it, which the apps name in the command that makes a new-password link on a server with no email (`docker compose run --rm <service> password-link <email>`, ADR 0158). `docker-compose.yml` sets it. Unset (a compose file from before this, or no compose): the apps show the command under both names it has had, `dougbot` and `agentes`.",
+    section: "Server",
+  },
   EXTRA_TRUSTED_ORIGINS: {
     schema: z
       .string()
@@ -148,7 +157,7 @@ export const envVars = {
       .regex(/^[\w.+-]{1,64}$/, "must be a version such as 2026.10.31.4")
       .optional(),
     description:
-      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the server's own version.",
+      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the image's name from `DOUG_BUILT_AT` and `DOUG_COMMIT` (`2026.12.04-132086b`), else the server's own version.",
     section: "Server",
     example: "2026.10.31.4",
   },
@@ -168,6 +177,13 @@ export const envVars = {
       "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
     section: "Server",
     example: "2026-11-27T12:00:00Z",
+  },
+  DOUGBOT_IMAGE: {
+    schema: z.string().optional(),
+    description:
+      "The image the compose file runs (`ghcr.io/dougbotapp/dougbot:latest` unset), which it also passes to the app with the rest of `.env`. A version tag, a digest or an image of this machine holds that version: the updater leaves it, and the notice of a newer server takes this line out in its command.",
+    section: "Server",
+    example: "ghcr.io/dougbotapp/dougbot:1.2.3",
   },
   SERVER_UPDATE_CHECK: {
     schema: z

@@ -2,9 +2,10 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { cx } from "../cx";
 
 /**
- * Glyphs for the mobile bottom tab bar, matching the iPhone app's five places
+ * Glyphs for the mobile bottom tab bar, matching the iPhone app's places
  * (`apps/mobile/src/ui/tabGlyphs.ts` and iOS SF Symbols: bubble.left.and.bubble.right,
- * house, checkmark.circle, bell, play.rectangle, square.grid.2x2).
+ * house, checkmark.circle, bell, play.rectangle, square.grid.2x2). The bar holds four since
+ * 4 December 2026: what waits on the person (`decisions`, `bell`) is the top bar's bell.
  */
 export type MobilePlaceGlyph = "chat" | "portal" | "decisions" | "bell" | "review" | "tools";
 

@@ -75,7 +75,7 @@ function HowToUpdate({ notice, onClose }: { notice: ServerUpdateNotice; onClose:
           ? t("serverOutdated.fromTo", { from: current, to: latestLabel(notice, i18n.language) })
           : latestLabel(notice, i18n.language)
       }
-      description={t("serverOutdated.run")}
+      description={t(notice.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}
       closeLabel={t("common.close")}
       width={480}
     >

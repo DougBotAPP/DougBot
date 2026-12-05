@@ -9,6 +9,7 @@ import {
   useAgentActions,
   useAgentProposal,
   useAskProposal,
+  useCardMail,
   useCardProposals,
   useChannels,
   useDecideActionCard,
@@ -44,6 +45,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
+import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { Button, Icon, LineIcon, Text } from "@/ui";
 import { AgentProposalView } from "../agents/ProposalCard";
@@ -52,6 +54,7 @@ import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
+import { CardMail } from "./CardMail";
 
 /**
  * The right hand's card of a teammate's settings (ADR 0137), as on the web: a request per row (one agent, one
@@ -377,6 +380,11 @@ function WorkspaceActionView({
   // The answer to their own tap says more than the card everyone reads (an address that already held an invitation).
   const own = decide.data?.card;
   const detail = actionCardDetail(own?.state === "applied" ? own : card, t, i18n.language);
+  // An applied invite, resend or approval says what its emails didn't do, with the links for who may invite.
+  const mail = useCardMail(orgId, own?.state === "applied" ? own : card, {
+    mayInvite: can(org, "invite_people"),
+    workspaceUrl: `${serverUrl()}/org/${orgId}`,
+  });
   const may = mayApplyCard(card, { userId: meId ?? "", may: (key) => can(org, key) });
   const mine = card.forUserId === meId;
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
@@ -466,6 +474,7 @@ function WorkspaceActionView({
         title: plain,
         ...(detail ? { detail } : {}),
       }}
+      body={mail.length > 0 ? <CardMail rows={mail} /> : undefined}
       foot={decision ? <AskFoot>{decision}</AskFoot> : undefined}
     />
   );

@@ -179,6 +179,14 @@ describe("error reports (ADR 0104)", () => {
     });
   });
 
+  test("without APP_VERSION a built image's version is named by its commit and date, as releases are", async () => {
+    t = await createTestServer({
+      env: { DOUG_COMMIT: "132086be67f2a1b3c4d5e6f708192a3b4c5d6e7f", DOUG_BUILT_AT: "2026-12-04T19:30:00-03:00" },
+    });
+    expect(await (await t.app.request("/api/instance")).json()).toMatchObject({ version: "2026.12.04-132086b" });
+    expect(await (await t.app.request("/api/health")).json()).toMatchObject({ version: "2026.12.04-132086b" });
+  });
+
   test("the phone app reports to its own project when SENTRY_MOBILE_DSN is set", async () => {
     t = await createTestServer({
       env: {

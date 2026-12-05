@@ -40,3 +40,20 @@ Bringing someone into a workspace took too many steps and had dead ends:
 - Making the account when the person asks: the link would open sign-up again (ADR 0068 rejected it), and every leaked link would leave accounts behind.
 - Keeping the password for after approval, without asking the name again: one more email and one more visit for every person, which is what this replaces.
 - Signing an existing account in from the page that asked: the code would then sign in to accounts it never made.
+
+## Addendum (2026-12-04): an invitation says what its email did
+
+The email is an outbox job, so a request that queues one doesn't know whether it went. Sending and sending again wait
+up to 8 s for the first answer, and every invitation listed carries `delivery` (`sending`, `sent`, `retrying`,
+`failed`), read from that job: the apps say "sent" only for what the mail server took, and offer the link otherwise. A
+server that sends no email carries no `delivery`, offers no "send again" and keeps the link to copy.
+
+## Addendum (2026-12-05): the right hand and an approval say the same
+
+An invitation sent or sent again from the right hand's card or at once, and a request let in (by its card or on the
+requests screen), wait for that first answer too. What didn't go, or never will on a server that sends no email, is
+recorded on the card and on its receipt as addresses and a state, never a link: whoever may invite reads each link from
+the invitations as they stand and copies it there. The tool's answer says the email did not go, so the agent doesn't
+say it sent it. Approving a request answers with `delivery`, and with the workspace's address when someone let in has to
+be told by hand.
+

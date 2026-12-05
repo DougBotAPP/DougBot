@@ -62,6 +62,7 @@ describe("an email invitation asks only what's missing", () => {
     expect(emailBack("password", "password")).toBeNull();
     expect(emailBack("newPassword", "name")).toBe("name");
     expect(emailBack("forgot", "password")).toBe("password");
+    expect(emailBack("forgotHere", "password")).toBe("password");
     expect(emailBack("sent", "social")).toBe("social");
   });
 
@@ -151,4 +152,10 @@ describe("an invitation to a personal workspace (ADR 0159): never its name, who 
     expect(src("LinkSteps.tsx")).toContain("email: isPersonal(preview)");
     expect(src("AskWaiting.tsx")).toContain('t(modeKey(words, "invite.ask.waitTitle"), { org })');
   });
+});
+
+test("the owner's new-password command on the phone names the service the server says, or both it has had", () => {
+  const source = readFileSync(join(import.meta.dir, "../../src/features/auth/OwnerPasswordCommand.tsx"), "utf8");
+  expect(source).toContain("passwordLinkCommands(email, useAuthConfig().data?.composeService)");
+  expect(source).toContain('t("auth.forgotHere.which", { current, old })');
 });

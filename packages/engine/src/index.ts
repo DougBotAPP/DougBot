@@ -255,6 +255,7 @@ export * from "./editor-delivery";
 export * from "./egress-fetch";
 export * from "./egress-share";
 export * from "./email";
+export * from "./email/delivery";
 export * from "./email-change";
 export * from "./email-codes";
 export * from "./endpoints";

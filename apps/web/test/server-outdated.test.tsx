@@ -27,9 +27,9 @@ const notice: ServerUpdateNotice = {
   },
 };
 
-const go = async (withNotice: boolean) => {
+const go = async (withNotice: boolean, shown = notice) => {
   const state = seedState();
-  if (withNotice && state.me) state.me = { ...state.me, updateAvailable: notice };
+  if (withNotice && state.me) state.me = { ...state.me, updateAvailable: shown };
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);
 };
@@ -55,6 +55,19 @@ test("the line names the version; Como atualizar shows the command, what's new a
   expect(dialog.textContent).toContain("docker compose pull && docker compose up -d");
   expect([...dialog.querySelectorAll(".server-update__changes li")].map((li) => li.textContent)).toEqual(notice.notes);
   expect(within(dialog).getByRole("link", { name: "Guia completo" }).getAttribute("href")).toBe(notice.howTo.guideUrl);
+});
+
+test("a server held on a version says so over a command that takes the pin out", async () => {
+  const command = "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d";
+  await go(true, {
+    ...notice,
+    latest: { ...notice.latest, commit: "3".repeat(40) },
+    howTo: { guideUrl: "", command, pinned: true },
+  });
+  await click(within(banner() as HTMLElement).getByRole("button", { name: "Como atualizar" }));
+  const dialog = screen().getByRole("dialog", { name: "Atualizar este servidor" });
+  expect(dialog.textContent).toContain("Este servidor está preso numa versão (DOUGBOT_IMAGE no .env).");
+  expect(dialog.textContent).toContain(command);
 });
 
 test("hidden only while the page lasts, and nothing is stored that keeps it hidden", async () => {

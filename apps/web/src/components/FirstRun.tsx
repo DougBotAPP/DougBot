@@ -16,6 +16,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { emailName, joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { emailNotOut, sendingNews } from "@dougbot/client/lib/join-requests";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -126,6 +127,7 @@ export function useFirstRun(agent: Agent | undefined) {
     members: members.data?.length ?? 1,
     context: detail.data?.context ?? "",
     invited: waiting.map((i) => emailName(i.email)),
+    unsent: waiting.filter((i) => emailNotOut(i.delivery)).map((i) => emailName(i.email)),
     state: steps.length === 0 ? ("none" as const) : left.length > 0 ? ("open" as const) : ("complete" as const),
   };
 }
@@ -164,7 +166,10 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     burstRef,
     (beat) =>
       beat === "invited"
-        ? t("agentSetup.firstRun.say.invited")
+        ? // "Invitation sent" only where one did go.
+          run.unsent.length < run.invited.length
+          ? t("agentSetup.firstRun.say.invited")
+          : ""
         : firstRunFact(facts, beat)
           ? t(firstRunSayKey(beat, personal), agentGrammar(agent.name))
           : "",
@@ -207,6 +212,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
         apps: appNames.length ? joinNames(appNames, t) : null,
         members: run.members,
         invited: run.invited.length ? joinNames(run.invited, t) : null,
+        unsent: run.unsent.length ? joinNames(run.unsent, t) : null,
         personal,
       },
       // Nothing about the plan is stored: it is never skipped, it leaves when the hold lifts.
@@ -306,7 +312,8 @@ function InviteLine({
       {
         onSuccess: ([out]) => {
           if (out?.status === "invalid_email") return setRefused(t("members.batch.invalid_email", { email: address }));
-          setRefused(null);
+          // The invitation exists either way: only its email may not have gone, said under the field.
+          setRefused(out ? sendingNews(t, [out]).notSent : null);
           setEmail("");
         },
         onError: (e) => setRefused(errorText(t, e)),

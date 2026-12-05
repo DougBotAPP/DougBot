@@ -6,6 +6,9 @@ import {
   agentsOnlyIn,
   anchorsSql,
   outageIn,
+  outageQuotaIn,
+  type QuotaWait,
+  quotaWaitOf,
   waitSinceIn,
   waitsOnViewerIn,
   workStateOf,
@@ -190,6 +193,8 @@ export interface ManagedTask {
     since: string;
     /** The card it waits on, when it waits on a person (the oldest): its message, where its row opens. */
     card: string | null;
+    /** With `outage`: it waits on a spent AI quota, with when it renews if known (`AgentWork.quota`). */
+    quota?: QuotaWait;
   } | null;
 }
 
@@ -301,6 +306,7 @@ type Row = {
   /** Still on only: it waits on the caller, on its AI provider's outage, and since when it waits. */
   you: boolean | string;
   outage: boolean | string;
+  outage_quota: unknown;
   wait_since: string | Date | null;
   card_id: string | null;
   /** Still on only: when another agent handed it this work (`HANDED_AT`). */
@@ -405,6 +411,7 @@ async function visibleRuns(
         rt.created_by_user_id as routine_creator, ${managesSql(userId)} as manages,
         ${which.active ? waitsOnViewerIn("r", userId) : sql`false`} as you,
         ${which.active ? outageIn("r") : sql`false`} as outage,
+        ${which.active ? outageQuotaIn("r") : sql`null`} as outage_quota,
         ${which.active ? waitSinceIn("r") : sql`null`} as wait_since,
         ${which.active ? CARD_OF_RUN : sql`null`} as card_id,
         ${which.active ? HANDED_AT : sql`null`} as handed_at
@@ -624,7 +631,8 @@ function workOf(r: Row): ManagedTask["work"] {
   });
   if (!state) return null;
   const since = state === "working" ? (r.handed_at ?? r.started_at ?? r.created_at) : (r.wait_since ?? r.created_at);
-  return { state, since: iso(since) as string, card: r.card_id };
+  const quota = state === "outage" ? quotaWaitOf(r.outage_quota) : null;
+  return { state, since: iso(since) as string, card: r.card_id, ...(quota ? { quota } : {}) };
 }
 
 /** The model of a wait on a model's own limit, by the name its plan gives it; `AUTOMATIC_PICK` where it picked it. */

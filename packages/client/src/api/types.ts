@@ -359,6 +359,8 @@ export interface AuthConfig {
   ownerClaim?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
+  /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
+  composeService?: string | null;
   /** Linked on the sign-in screen; the line shows only when both are set. */
   termsUrl?: string | null;
   privacyUrl?: string | null;
@@ -758,8 +760,11 @@ export interface ServerUpdateNotice {
   latest: { version: string | null; commit: string; date: string | null };
   /** What it brings, newest first. */
   notes: string[];
-  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
-  howTo: { guideUrl: string; command: string };
+  /**
+   * The guide, and the one command that updates a docker-compose install, run in its folder. `pinned`: `DOUGBOT_IMAGE`
+   * holds it on a version, and the command takes that out first.
+   */
+  howTo: { guideUrl: string; command: string; pinned?: boolean };
 }
 
 /**
@@ -815,6 +820,7 @@ export interface Invitation {
   /** Roles they get on accepting. */
   roleIds?: string[];
   expiresAt: string;
+  delivery?: InvitationEmailState;
 }
 
 /** One of a workspace's roles (ADR 0085, `GET …/roles`). */
@@ -1079,7 +1085,13 @@ export interface JoinRequest {
 }
 
 /** An approval: in at once, or an invitation to the address (`emailed: false`: hand them `url` yourself). */
-export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: string; emailed: boolean };
+/**
+ * What approving a request did. `delivery`: only when the mail server didn't take the email that tells them. Joined
+ * comes with `url` (the workspace) only when they have to be told by hand: that, or a server that sends no email.
+ */
+export type JoinApproval =
+  | { outcome: "joined"; url?: string; emailed?: false; delivery?: InvitationEmailState }
+  | { outcome: "invited"; url: string; emailed: boolean; delivery?: InvitationEmailState };
 
 export interface Credential {
   id: string;
@@ -1429,8 +1441,6 @@ export interface AgentBrainLine {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from, whose logo shows beside it. */
   maker?: string;
-  /** Nobody chose its model (Automático, a CLI's own default): the one that last answered for it; absent before that. */
-  answered?: string;
 }
 
 /** `appearance` as stored: the UI only draws known values. */
@@ -3502,6 +3512,8 @@ export interface AgentStatusLine {
   emoji: string | null;
   /** ISO; null = until the run ends. */
   until: string | null;
+  /** With `provider_down`: it waits on a spent AI quota instead, with when it renews if known (docs/adr/doug-0122). */
+  quota?: { until?: string };
   /** Background work: since when. */
   since?: string;
   /** Background work: how many at once. */
@@ -3593,6 +3605,8 @@ export interface AgentWork {
   count: number;
   /** With `later`: when it comes back to that conversation (ISO). */
   at?: string;
+  /** With `outage`: it waits on a spent AI quota, with when it renews if known (docs/adr/doug-0122). */
+  quota?: { until?: string };
 }
 
 /**
@@ -3651,7 +3665,12 @@ export interface InvitationWithStatus {
   invitedBy?: string | null;
   /** Its link, the same as the email's, to copy at any time (ADR 0090); null for one sent before that. */
   url?: string | null;
+  /** What became of its last email; absent where the server sends none. */
+  delivery?: InvitationEmailState;
 }
+
+/** What became of an invitation's email: on its way, taken by the mail server, trying again, or not going. */
+export type InvitationEmailState = "sending" | "sent" | "retrying" | "failed";
 
 /** What the invite dialog sends (ADR 0090, 0184): the addresses, and the cargos, channels, agents and note for all. */
 export interface InviteBatch {
@@ -3668,6 +3687,7 @@ export interface BatchInviteResult {
   status: "invited" | "already_member" | "invalid_email" | "already_invited";
   invitationId?: string;
   url?: string;
+  delivery?: InvitationEmailState;
 }
 
 export interface AgentChannel {
@@ -7240,6 +7260,8 @@ export interface AgentBrain {
   ownUsage: Partial<Record<MachineAccountKind, PlanUsage>>;
   /** Its Autonomia (its new missions' autonomy), copied with its setup (ADR 0094); absent on older servers. */
   autonomy?: CommandApproval;
+  /** API models the workspace's keys can't answer with at all: offered nowhere (absent: none known, an older server). */
+  lackedModels?: string[];
   /** The workspace's live API keys, id and provider only: what its owner may move it onto (absent: an older server). */
   keys?: { id: string; provider: string }[];
 }
@@ -8648,6 +8670,8 @@ export interface ManagedTask {
     since: string;
     /** The card it waits on, when it waits on a person: its message, where its row opens. */
     card: string | null;
+    /** With `outage`: it waits on a spent AI quota, with when it renews if known. */
+    quota?: { until?: string };
   } | null;
 }
 

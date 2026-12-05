@@ -159,7 +159,14 @@ export function actionRoutes(deps: AppDeps) {
   const cardDeps = {
     db,
     pubsub: deps.adapters.pubsub,
-    server: { publicUrl: deps.config.PUBLIC_URL, secret: deps.config.AGENTES_SECRET },
+    server: {
+      publicUrl: deps.config.PUBLIC_URL,
+      secret: deps.config.AGENTES_SECRET,
+      email: {
+        delivers: deps.adapters.email.delivers === true,
+        ...(deps.wakeWorkers ? { wake: deps.wakeWorkers } : { waitMs: 0 }),
+      },
+    },
     hub: deps.extras?.sandbox?.machines?.hub ?? null,
     mail: deps.adapters.mail,
   };

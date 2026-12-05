@@ -497,6 +497,8 @@ A failure names the check, what happened and the fix:
 | `tailscale.magicdns`, `tailscale.https` | MagicDNS or HTTPS certificates are off in the tailnet | Quick start, step 3. |
 | `tailscale.tag` | Tailscale refused the OAuth client secret's tag | The tag under `tagOwners`, the one the OAuth client has, passed with `--tailscale-tag`. |
 | `tailscale.serve`, `tailscale.cert` | The HTTPS proxy or its certificate didn't come up | `docker compose logs tailscale`. After many tries, Let's Encrypt makes one name wait. |
+| `domain.dns`, `domain.ports`, `domain.elsewhere`, `domain.ratelimit`, `domain.refused`, `domain.caa`, `domain.https` | A public domain's certificate didn't come: its DNS record, ports 80 and 443, another server answering for it, Let's Encrypt's rate limit, a name it won't certify, a CAA record, or no answer in time. DougBot goes back to the way in from before (this machine alone, over the SSH tunnel, where there was none) | What `fix` says, then the same command again; or `--network local` until the domain is ready. |
+| `email.smtp.host`, `.connect`, `.useTls`, `.useStarttls`, `.noStarttls`, `.certificate`, `.auth`, `.refused` | The SMTP server given didn't answer or didn't take the sign-in (the setup connects and signs in before writing `SMTP_URL`; nothing is sent) | The SMTP URL as `fix` says, or `--email skip` and `SMTP_URL` in `.env` later. |
 | `port` | Another program uses the app's port, or 80 and 443 for a public domain | `HOST_PORT=3001` in `.env`, or stop that program. |
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
 | `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |
@@ -1021,12 +1023,25 @@ same for the desktop app that runs the server on its own computer.
 
 **Email.** Without `SMTP_URL` or `MILLIONSEND_API_KEY`, the app writes each email to its log instead
 of sending it (`docker compose logs dougbot | grep 'email (not sent'`), so an invitation link can
-still be copied from there; email verification and password reset stay off. With either set, it
+still be copied from there; email verification and password reset by email stay off (see below). With either set, it
 sends invitations, codes for asking to join through a link, email verification, password reset
 links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are set.
 
-**Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
-my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
+**Password reset** by email needs `SMTP_URL` or `MILLIONSEND_API_KEY`: "Forgot my password" on the
+sign-in page then emails a link to the web app's reset page (`/reset-password`). Without email:
+
+- a member asks an owner of the workspace, who makes a new-password link in Members;
+- the owner of the server, who has nobody above to ask, makes it on the server, in the installation's folder:
+
+  ```sh
+  docker compose run --rm dougbot password-link you@example.com
+  ```
+
+  It prints the link, which works once, for an hour. It works for any account on the server. The app shows this
+  command under "Forgot my password", with the service name the compose file gives it (`DOUG_COMPOSE_SERVICE`, set by
+  `docker-compose.yml`; an install from before the DougBot name calls the service `agentes`). With a compose file that
+  doesn't say it, the app shows both: run the one whose name your compose file has. If you renamed the service, set
+  `DOUG_COMPOSE_SERVICE` to your name under its `environment`.
 
 **WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. There is no image to pull: build one from its source, `git clone --recurse-submodules -b develop https://github.com/fmedeiros95/evolution-go && docker build -t evolution-go:local evolution-go` (`WHATSAPP_GATEWAY_IMAGE` names another). Then add `whatsapp` to `COMPOSE_PROFILES`, set `WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000` and a long random `WHATSAPP_GATEWAY_KEY`, and `docker compose up -d`. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
 
@@ -1327,6 +1342,7 @@ party only when you turn that service on:
 | Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key, and a Live Activity's updates carry what it shows: the agent's name, role and line, the steps of its plan, its question and answers, and what it delivered (never through the relay). |
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else DougBot's site. |
 | A Sentry-compatible server you choose | `SENTRY_DSN`, `SENTRY_WEB_DSN`, `SENTRY_MOBILE_DSN` | Error reports, below. |
+| This server's public address | The setup, when a public domain is chosen | One request to `https://dougbot.app/install/ip`, which answers the address it came from, to show what to point the domain at. Out of reach, the setup reads the machine's own addresses. |
 | Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Reach it from your phone and teammates** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
 
 **Error reports (optional).** With `SENTRY_DSN` (a project's DSN on a Sentry-compatible server), the
@@ -1913,7 +1929,9 @@ Migrations run when the new version starts, so that is the whole upgrade for a s
 compose file runs `ghcr.io/dougbotapp/dougbot:latest`, the latest release, for amd64 and arm64;
 `:1.2.3` and `:1.2` tags exist alongside it, and `:edge` is built from every push to `main` that
 passes CI. To hold a version, set `DOUGBOT_IMAGE` in `.env` to a version tag or a digest
-(`ghcr.io/dougbotapp/dougbot@sha256:…`), and keep that version's compose file. This prints the digest you have:
+(`ghcr.io/dougbotapp/dougbot@sha256:…`), and keep that version's compose file. To get new versions again,
+remove the `DOUGBOT_IMAGE` line and run `docker compose pull && docker compose up -d` (the app's notice of a
+newer server gives that command). This prints the digest you have:
 
 ```sh
 docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/dougbotapp/dougbot:latest

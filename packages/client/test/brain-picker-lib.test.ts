@@ -24,7 +24,7 @@ import {
   planAccountOptionOf,
 } from "../src/lib/brain-picker";
 import { brainModelChoices, CODING_PLANS, planFreeHint } from "../src/lib/plans";
-import { AUTO, modelChoices } from "../src/lib/providers";
+import { AUTO, modelChoices, offeredChoices } from "../src/lib/providers";
 
 const t = ((key: string, o?: Record<string, unknown>) => (o ? `${key}${JSON.stringify(o)}` : key)) as TFunction;
 
@@ -448,6 +448,40 @@ describe("the model picker: the agent's AI changed in place", () => {
         MODELS,
       ).map((x) => x.key),
     ).toEqual(["api:anthropic"]);
+  });
+
+  test("on Automático with several keys, the AI the server says it runs on is the current one", () => {
+    const two = modelChoices(
+      MODELS,
+      [{ id: "k0", provider: "anthropic" } as never, { id: "k1", provider: "openai" } as never],
+      false,
+    );
+    const onKey = { ...view, brain: "model" as const, account: null };
+    const current = (maker?: string) =>
+      modelPickerTiles(t, onKey, "u1", two, "auto", MODELS, maker)
+        .filter((x) => x.current)
+        .map((x) => x.key);
+    expect(current()).toEqual([]);
+    expect(current("openai")).toEqual(["api:openai"]);
+  });
+
+  test("a model the workspace's key can't answer with is offered nowhere; the one it runs says it is refused", () => {
+    const models = [...MODELS, model("claude-opus-5-5", "anthropic")];
+    const choices = modelChoices(models, [{ id: "k0", provider: "anthropic" } as never], false);
+    const onKey = { ...view, brain: "model" as const, account: null, lackedModels: ["claude-opus-5-5"] };
+    const rows = (apiModel: string) => {
+      const tile = modelPickerTiles(t, onKey, "u1", choices, apiModel, models).find((x) => x.key === "api:anthropic");
+      if (!tile) throw new Error("no key tile");
+      return modelPickerModels(t, "pt-BR", onKey, tile, undefined, choices, apiModel).map((r) => [r.value, r.refused]);
+    };
+    expect(rows("claude-sonnet-5-5")).toEqual([
+      ["auto", false],
+      ["claude-sonnet-5-5", false],
+    ]);
+    expect(rows("claude-opus-5-5")).toContainEqual(["claude-opus-5-5", true]);
+    expect(offeredChoices(choices, onKey.lackedModels).flatMap(([, l]) => l.map((c) => c.model.id))).not.toContain(
+      "claude-opus-5-5",
+    );
   });
 
   test("the computer's own sign-in it never proved: not offered where a connected account stands for the plan", () => {

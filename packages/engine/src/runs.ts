@@ -303,14 +303,22 @@ export function keyRefused(error: ProviderError) {
 }
 
 /**
+ * What our adapters write when the provider explained nothing ("provider error", a bare status, a reply we couldn't
+ * read): for the run's record, never read to a person.
+ */
+const UNEXPLAINED = /^(?:provider error|provider rejected the request \([^)]*\)|could not read the model's reply.*)$/;
+
+/**
  * A provider failure in the terms the apps word it: a known cause, `ours` (it came on the server's own key, so nothing
- * of the person's is wrong), or `said` (only the provider's own words, masked and cut, tell).
+ * of the person's is wrong), or `said` (only the provider's own words, masked and cut, tell). `words`: there is
+ * something to repeat; without it the apps say only that it answered with an error.
  */
 export function providerFailureOf(error: ProviderError) {
   const found = providerCause(error);
   const ours = error.platformKey && found !== null && OUR_KEY_CAUSES.has(found);
   return {
     cause: ours ? "ours" : (found ?? "said"),
+    words: Boolean(error.said) || !UNEXPLAINED.test(error.message),
     provider: error.provider ?? "",
     // What people read of the provider's words names no model (docs/adr/doug-0122).
     detail: cutText(withoutModelNames(redactCredentials(error.said ?? error.message)), 200),
@@ -380,9 +388,9 @@ export function runErrorDetail(error: string | null | undefined): {
   const coded = PROVIDER_FAILURE.exec(error.replace(/^(?:provider_error|gave_up):\s*/, ""));
   if (coded) {
     const [, cause, provider = "", detail = ""] = coded;
-    return cause === "ours"
-      ? { errorCode: "run.our_error", errorParams: { provider } }
-      : { errorCode: `run.provider_${cause}`, errorParams: { provider, detail } };
+    if (cause === "ours") return { errorCode: "run.our_error", errorParams: { provider } };
+    const code = cause === "said" && UNEXPLAINED.test(detail) ? "failed" : cause;
+    return { errorCode: `run.provider_${code}`, errorParams: { provider, detail } };
   }
   if (error.startsWith("provider_error:")) {
     const detail = error.slice(15).trim();

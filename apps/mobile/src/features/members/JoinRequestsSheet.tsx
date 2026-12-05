@@ -16,7 +16,7 @@ import {
   inviteRefusalText,
   type RefusedPick,
 } from "@dougbot/client/lib/invite-start";
-import { approvalNews, JOIN_REASON_MAX } from "@dougbot/client/lib/join-requests";
+import { approvalNews, handOffKey, JOIN_REASON_MAX } from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { can } from "@dougbot/client/lib/permissions";
 import { Fragment, type ReactNode, useState } from "react";
@@ -64,7 +64,7 @@ export function JoinRequestsSheet({ focus, onClose }: { focus?: string | undefin
   const roles = useRoles(orgId);
   const full = membersFull(useWorkspaceLimits(orgId).data) !== null;
   // Every link handed over stays until the sheet closes: each is returned once, and the Share sheet can be dismissed.
-  const [handOffs, setHandOffs] = useState<{ name: string; url: string }[]>([]);
+  const [handOffs, setHandOffs] = useState<{ name: string; url: string; text: HandOffKey }[]>([]);
   const orgName = org?.name ?? "";
   const share = (url: string) =>
     void Share.share({ message: t("mobile.onb.shareMessage", { org: orgName, url }) }).catch(() => undefined);
@@ -93,8 +93,8 @@ export function JoinRequestsSheet({ focus, onClose }: { focus?: string | undefin
         request={r}
         roles={roles.data?.roles ?? []}
         full={full}
-        onSend={(url) => {
-          setHandOffs((all) => [...all, { name: r.name, url }]);
+        onSend={(url, text) => {
+          setHandOffs((all) => [...all, { name: r.name, url, text }]);
           share(url);
         }}
       />
@@ -107,7 +107,7 @@ export function JoinRequestsSheet({ focus, onClose }: { focus?: string | undefin
           slides into place. Those there as it opens simply are. */}
       <LayoutAnimationConfig skipEntering>
         {handOffs.map((h) => (
-          <HandOff key={h.url} name={h.name} onShare={() => share(h.url)} />
+          <HandOff key={`${h.name} ${h.url}`} name={h.name} text={h.text} onShare={() => share(h.url)} />
         ))}
         <MembersFullNote />
         {body}
@@ -151,7 +151,7 @@ function RequestCard({
   roles: readonly OrgRole[];
   /** No one more fits: only denying is left. */
   full: boolean;
-  onSend: (url: string) => void;
+  onSend: (url: string, text: HandOffKey) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
@@ -207,13 +207,15 @@ function RequestCard({
       );
       const news = approvalNews(await approve.mutateAsync({ id: r.id, roleIds: offered, ...changed }));
       successHaptic();
-      if ("send" in news) onSend(news.send);
+      if ("send" in news) onSend(news.send, handOffKey(news));
       else
         toast({
           title:
             news.said === "joined"
               ? t("members.requests.joined", { name: r.name })
-              : t("members.requests.invited", { email: r.email }),
+              : news.said === "sending"
+                ? t("members.invitations.sending", { email: r.email })
+                : t("members.requests.invited", { email: r.email }),
         });
     } catch (e) {
       failed(e);
@@ -344,14 +346,16 @@ function RequestCard({
 }
 
 /** A server that sends no email: an approved person's invitation link, to share with them. */
-function HandOff({ name, onShare }: { name: string; onShare: () => void }) {
+type HandOffKey = ReturnType<typeof handOffKey>;
+
+function HandOff({ name, text, onShare }: { name: string; text: HandOffKey; onShare: () => void }) {
   const { t } = useTranslation();
   const surface = useSurface();
   return (
     <Moving style={[styles.card, surface]}>
       <Text variant="title">{t("members.requests.copyTitle", { name })}</Text>
       <Text variant="small" tone="muted">
-        {t("members.requests.copyText", { name })}
+        {t(text, { name })}
       </Text>
       <Button variant="primary" wide icon="share" label={t("mobile.joinRequests.share")} onPress={onShare} />
     </Moving>

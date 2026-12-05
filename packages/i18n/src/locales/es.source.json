@@ -1796,6 +1796,12 @@
   "auth.forgotHere.lead": {
     "value": "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour."
   },
+  "auth.forgotHere.server": {
+    "value": "Do you own this server? On it, in the installation folder, run:"
+  },
+  "auth.forgotHere.which": {
+    "value": "Use the command with the name your docker-compose.yml has: {{current}} on today's installs, {{old}} on ones from before the DougBot name."
+  },
   "auth.forgotHere.back": {
     "value": "Back to the password"
   },
@@ -6083,6 +6089,9 @@
   "serverOutdated.run": {
     "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
   },
+  "serverOutdated.runPinned": {
+    "value": "This server is held on a version (DOUGBOT_IMAGE in .env). In DougBot's folder, this takes that line out and updates:"
+  },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
   },
@@ -8672,6 +8681,15 @@
   "rightHand.card.appliedByYou": {
     "value": "Applied by you"
   },
+  "rightHand.card.mailFailed": {
+    "value": "The email to {{email}} didn’t go."
+  },
+  "rightHand.card.mailNone": {
+    "value": "This server sends no email: the link for {{email}} has to be handed over."
+  },
+  "rightHand.card.mailSending": {
+    "value": "The email to {{email}} is still going out."
+  },
   "rightHand.card.declinedBy": {
     "value": "Declined by {{name}}"
   },
@@ -9066,6 +9084,12 @@
     "value": {
       "one": "Invitation sent to <b>{{emails}}</b>.",
       "other": "Invitations sent to <b>{{emails}}</b>."
+    }
+  },
+  "rightHand.action.invite_people_made": {
+    "value": {
+      "one": "Invitation created for <b>{{emails}}</b>.",
+      "other": "Invitations created for <b>{{emails}}</b>."
     }
   },
   "rightHand.action.remove_ai_key": {
@@ -11308,8 +11332,26 @@
   "agentActions.workspace.changed_resend_invitation": {
     "value": "Sent the invitation to <b>{{email}}</b> again"
   },
+  "agentActions.workspace.changed_resend_invitation_mail_failed": {
+    "value": "Renewed the invitation to <b>{{email}}</b>, but the email didn’t go"
+  },
+  "agentActions.workspace.changed_resend_invitation_mail_none": {
+    "value": "Renewed the invitation to <b>{{email}}</b>: this server sends no email"
+  },
+  "agentActions.workspace.changed_resend_invitation_mail_sending": {
+    "value": "Renewed the invitation to <b>{{email}}</b>. The email is still going out"
+  },
   "agentActions.workspace.changed_decide_join_request_approve": {
     "value": "Let <b>{{email}}</b> into the workspace"
+  },
+  "agentActions.workspace.changed_decide_join_request_approve_mail_failed": {
+    "value": "Let <b>{{email}}</b> in, but the email telling them didn’t go"
+  },
+  "agentActions.workspace.changed_decide_join_request_approve_mail_none": {
+    "value": "Let <b>{{email}}</b> in: this server sends no email"
+  },
+  "agentActions.workspace.changed_decide_join_request_approve_mail_sending": {
+    "value": "Let <b>{{email}}</b> in. The email telling them is still going out"
   },
   "agentActions.workspace.changed_decide_join_request_deny": {
     "value": "Turned down the request of <b>{{email}}</b> to join"
@@ -11346,6 +11388,15 @@
   },
   "agentActions.workspace.changed_invite_people": {
     "value": "Invited <b>{{invited}}</b> to the workspace"
+  },
+  "agentActions.workspace.changed_invite_people_mail_failed": {
+    "value": "Invited <b>{{invited}}</b>, but the email didn’t go"
+  },
+  "agentActions.workspace.changed_invite_people_mail_none": {
+    "value": "Invited <b>{{invited}}</b>: this server sends no email"
+  },
+  "agentActions.workspace.changed_invite_people_mail_sending": {
+    "value": "Invited <b>{{invited}}</b>. The email is still going out"
   },
   "agentActions.workspace.changed_remove_ai_key": {
     "value": "Deleted the API key <b>{{name}}</b>"
@@ -18173,6 +18224,9 @@
   "agentPage.activity.errors.provider_unreachable": {
     "value": "The connection from our server to {{provider}} failed. Ask again in a little while."
   },
+  "agentPage.activity.errors.provider_failed": {
+    "value": "{{provider}} answered with an error. Ask again in a little while."
+  },
   "agentPage.activity.errors.provider_said": {
     "value": "The answer from {{provider}}: {{detail}}"
   },
@@ -19327,6 +19381,9 @@
   },
   "agentSetup.firstRun.people.invited": {
     "value": "Invited {{names}} · waiting"
+  },
+  "agentSetup.firstRun.people.notSent": {
+    "value": "The email to {{names}} didn’t go · copy the link under Invitations"
   },
   "agentSetup.firstRun.people.email": {
     "value": "name@company.com"
@@ -20904,6 +20961,18 @@
   "members.dialog.sentMany": {
     "value": "{{count}} invitations sent."
   },
+  "members.dialog.sendingMany": {
+    "value": {
+      "one": "{{count}} invitation email is still going out.",
+      "other": "{{count}} invitation emails are still going out."
+    }
+  },
+  "members.dialog.notSentMany": {
+    "value": {
+      "one": "{{count}} invitation email didn’t go. Copy the links under Invitations.",
+      "other": "{{count}} invitation emails didn’t go. Copy the links under Invitations."
+    }
+  },
   "members.dialog.alsoIn": {
     "value": "They also join {{channels}}."
   },
@@ -21002,6 +21071,18 @@
   },
   "members.invitations.expired": {
     "value": "Expired {{when}}"
+  },
+  "members.invitations.renewedState": {
+    "value": "Renewed · works until {{date}}"
+  },
+  "members.invitations.mailFailed": {
+    "value": "The email didn’t go"
+  },
+  "members.invitations.notSent": {
+    "value": "The email to {{email}} didn’t go. Copy the link."
+  },
+  "members.invitations.sending": {
+    "value": "The email to {{email}} is still going out."
   },
   "members.invitations.resentState": {
     "value": "Sent again · works until {{date}}"
@@ -21242,6 +21323,15 @@
   },
   "members.requests.copyText": {
     "value": "This server doesn't send email. The link works for 7 days."
+  },
+  "members.requests.copyFailed": {
+    "value": "The invitation email didn’t go. The link works for 7 days."
+  },
+  "members.requests.copyJoined": {
+    "value": "{{name}} is in. This server sends no email: tell them with this link."
+  },
+  "members.requests.copyJoinedFailed": {
+    "value": "{{name}} is in, but the email telling them didn’t go. Tell them with this link."
   },
   "members.requests.denied": {
     "value": "Request denied."
@@ -29018,6 +29108,9 @@
   },
   "skills.source.manual": {
     "value": "Made here"
+  },
+  "skills.source.house": {
+    "value": "From the Doug team"
   },
   "skills.defaultChip": {
     "value": "On for new agents"
@@ -51114,6 +51207,9 @@
   },
   "chat.body.provider_wait_said": {
     "value": "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works."
+  },
+  "chat.body.provider_wait_failed": {
+    "value": "{{provider}} answered with an error. I'll try again and answer as soon as it works."
   },
   "chat.body.provider_wait_ours": {
     "value": "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed."

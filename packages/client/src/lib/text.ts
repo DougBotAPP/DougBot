@@ -92,6 +92,29 @@ export function jwtEmail(token: string): string | undefined {
   return typeof email === "string" && isEmail(email) ? email : undefined;
 }
 
+/**
+ * The names the app's service has had in a compose file: today's, and the one of an install made before the DougBot
+ * name (`LEGACY_APP_SERVICE` in the setup).
+ */
+export const APP_SERVICE_NAMES = ["dougbot", "agentes"] as const;
+
+/**
+ * The command that makes a new-password link on the server itself (ADR 0158), run in the installation's folder: for
+ * the owner of a server that sends no email.
+ */
+export function passwordLinkCommand(email: string, service: string = APP_SERVICE_NAMES[0]) {
+  const to = email.trim();
+  const word = !to ? "<email>" : /^[\w@%+=:,./-]+$/.test(to) ? to : `'${to.replaceAll("'", `'\\''`)}'`;
+  return `docker compose run --rm ${service} password-link ${word}`;
+}
+
+/**
+ * The command as this server takes it: under the service name it says (`AuthConfig.composeService`), or, where it
+ * doesn't say, under each name it has had, for the owner to pick by their compose file.
+ */
+export const passwordLinkCommands = (email: string, service: string | null | undefined) =>
+  (service ? [service] : APP_SERVICE_NAMES).map((name) => passwordLinkCommand(email, name));
+
 /** Password rules from Better Auth (8–128 characters, nothing else). */
 export function passwordState(password: string): "empty" | "short" | "long" | "ok" {
   if (password.length === 0) return "empty";

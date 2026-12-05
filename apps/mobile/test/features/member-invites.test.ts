@@ -228,6 +228,24 @@ describe("Convidar pessoas (ADR 0090 §5)", () => {
     expect(batchNews(pt, [], [])).toBeNull();
   });
 
+  test("an email that didn't go never reads as sent: on the toast, in the row, or renewed without email", async () => {
+    const pt = await translator("pt-BR");
+    const stuck: BatchInviteResult = { email: "ana@acme.com", status: "invited", delivery: "failed" };
+    const news = batchNews(pt, [stuck], ["#produto"]);
+    expect(news?.title).toBe("O e-mail para ana@acme.com não saiu. Copie o link.");
+    expect(news?.failed).toBe(true);
+    const mixed = batchNews(pt, [{ email: "rui@acme.com", status: "invited", delivery: "sent" }, stuck], []);
+    expect(mixed?.title).toBe("Convite enviado para rui@acme.com.");
+    expect(mixed?.subtitle).toContain("ana@acme.com não saiu");
+    const waiting = batchNews(pt, [{ ...stuck, delivery: "sending" }], []);
+    expect(waiting?.title).toContain("ainda está saindo");
+
+    const inv = invitation({ id: "i", delivery: "retrying" });
+    expect(invitationLine(pt, "pt-BR", inv, ROLES, {}, NOW)).toBe("Membro · o e-mail não saiu");
+    const renewed = invitationLine(pt, "pt-BR", inv, ROLES, { resentUntil: later(7), emails: false }, NOW);
+    expect(renewed).toStartWith("Membro · renovado · vale até ");
+  });
+
   test("channels: the public ones and the private ones I'm in; #general goes without choosing", () => {
     const channel = (id: string, name: string, visibility: "public" | "private", isMember: boolean) => ({
       id,
