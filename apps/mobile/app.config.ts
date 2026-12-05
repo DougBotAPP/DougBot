@@ -332,14 +332,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        // The first frame of the animated splash (src/features/launch): same image, size and background as
-        // the app (white in light), so the hand-over doesn't show. Keep LOGO in launch/logic.ts in step.
+        // The first frame of the animated splash (src/features/launch/LaunchSplash.tsx): glossy black Doug head
+        // at `SPLASH_HEAD` (88 pt) on the Vidro Lima curtain (`#B8FA32`) in both themes, so the hand-over has zero cut.
         image: "./assets/images/splash-icon.png",
-        imageWidth: 120,
+        imageWidth: 88,
         resizeMode: "contain",
-        // Matches the app's stage background (`GLASS_INKS` / `LaunchSplash` `c.bg`), so the hand-over has no flash.
-        backgroundColor: "#EEF0EC",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#070807" },
+        backgroundColor: "#B8FA32",
+        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#B8FA32" },
       },
     ],
     [
