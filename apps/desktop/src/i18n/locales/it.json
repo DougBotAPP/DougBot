@@ -133,6 +133,12 @@
     "pauseHint": "Quello che è già in corso finisce normalmente.",
     "pauseHintServer": "Quello che è già in corso finisce normalmente. Il server resta attivo.",
     "resume": "Riprendi gli agenti",
+    "apps": {
+      "title": "{{agent}} sta usando {{app}}",
+      "detail": "Mouse e tastiera restano tuoi",
+      "stop": "Ferma",
+      "stopped": "{{agent}} ha smesso di usare le tue app"
+    },
     "open": "Apri DougBot",
     "prefs": "Preferenze…",
     "quit": "Esci da DougBot",
@@ -184,13 +190,7 @@
     "quitTitle": "Uscire da DougBot?",
     "quitBody": "Gli agenti non possono usare questo {{device}} mentre l'app è chiusa. Quello che è già in corso finisce e invia il risultato quando la riapri.",
     "quitHereBody": "DougBot si ferma su questo {{device}}: nessuno può usarlo, qui, sul tuo telefono o su quelli dei colleghi, finché non riapri l'app.",
-    "quitConfirm": "Esci",
-    "apps": {
-      "title": "{{agent}} sta usando {{app}}",
-      "detail": "Mouse e tastiera restano tuoi",
-      "stop": "Ferma",
-      "stopped": "{{agent}} ha smesso di usare le tue app"
-    }
+    "quitConfirm": "Esci"
   },
   "first": {
     "addTitle": "Aggiungi uno spazio di lavoro",
@@ -493,6 +493,13 @@
     "keepOn": "Fatto",
     "keepOff": "Non ancora"
   },
+  "moveToApps": {
+    "title": "Spostare DougBot in Applicazioni?",
+    "body": "Fuori da Applicazioni, macOS non lascia che DougBot si aggiorni. Spostalo lì e si riaprirà da solo.",
+    "allow": "Sposta in Applicazioni",
+    "notNow": "Non ora",
+    "failed": "Non è stato possibile spostarlo. Nel Finder, trascina DougBot in Applicazioni e aprilo da lì."
+  },
   "pair": {
     "title": "Permettere agli agenti di {{org}} di lavorare su questo {{device}}?",
     "body": "{{host}} l'ha chiesto. Gli agenti avranno comandi, browser e strumenti di codice di qui. Le cartelle dopo, in Preferenze.",
@@ -530,6 +537,11 @@
     "disk": "Accesso completo al disco",
     "diskDesc": "Permette agli agenti di aprire i tuoi file senza che macOS chieda per ogni cartella.",
     "diskHow": "In Impostazioni, attiva DougBot nell'elenco, oppure aggiungilo con +.",
+    "accessibility": "Accessibilità",
+    "accessibilityDesc": "Consente agli agenti di vedere le finestre e controllare mouse e tastiera quando approvi.",
+    "automation": "Automazione",
+    "automationDesc": "Consente agli agenti di automatizzare le app autorizzate con AppleScript e Comandi Rapidi.",
+    "automationHint": "macOS chiede la prima volta che un’app viene automatizzata. Apri Impostazioni per controllare.",
     "network": "Rete locale (telefoni via Wi-Fi)",
     "networkDesc": "Permette agli agenti di trovare e usare i telefoni Android sulla tua rete Wi-Fi.",
     "networkHint": "macOS non comunica mai la risposta alle app. Apri Impostazioni per vederla.",
@@ -541,12 +553,7 @@
     "tookEffect": "DougBot si è riaperto con le tue modifiche.",
     "skip": "Salta per ora",
     "prefsTitle": "Permessi",
-    "prefsHint": "macOS può disattivarli quando l'app si aggiorna. Riattivali qui.",
-    "accessibility": "Accessibilità",
-    "accessibilityDesc": "Consente agli agenti di vedere le finestre e controllare mouse e tastiera quando approvi.",
-    "automation": "Automazione",
-    "automationDesc": "Consente agli agenti di automatizzare le app autorizzate con AppleScript e Comandi Rapidi.",
-    "automationHint": "macOS chiede la prima volta che un’app viene automatizzata. Apri Impostazioni per controllare."
+    "prefsHint": "macOS può disattivarli quando l'app si aggiorna. Riattivali qui."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -603,6 +610,7 @@
     "usingComputer": "{{agent}} sta usando questo {{device}}",
     "usingBrowser": "{{agent}} sta usando il browser",
     "computerHint": "Mouse e tastiera all'agente",
+    "stop": "Ferma",
     "replied": "{{agent}} ha risposto",
     "asked": "{{agent}} ha fatto una domanda",
     "approval": "{{agent}} chiede un'approvazione",
@@ -637,13 +645,14 @@
     "open": "Apri",
     "openApp": "Apri DougBot",
     "someAgent": "Un agente",
-    "stop": "Ferma",
     "pin": "Fissa aperto",
     "unpin": "Sblocca",
     "collapse": "Comprimi",
     "tasks": "Attività",
     "all": "Tutti",
     "agents": "Agenti",
+    "tasksWord": "attività",
+    "agentsWord": "agenti",
     "workspaces": "Spazi",
     "commands": "Comandi",
     "longest": "Più lunga",
@@ -653,9 +662,7 @@
     "activity": "Attività",
     "activeTime": "Tempo attivo",
     "inProgress": "In corso",
-    "online": "Connessi",
-    "tasksWord": "attività",
-    "agentsWord": "agenti"
+    "online": "Connessi"
   },
   "prefs": {
     "nav": {
@@ -697,6 +704,10 @@
       "notifyBrowserTitle": "Avvisami quando un agente ha bisogno di me nel suo browser",
       "notifyBrowserDesc": "La richiesta arriva già sul telefono e sul sito. Così te lo dice anche qui.",
       "menuBarTitle": "Mostra nella barra dei menu",
+      "backgroundTitle": "Mantieni questo {{device}} disponibile in background",
+      "backgroundDesc": "Mantiene gli agenti connessi anche dopo la chiusura dell’app.",
+      "keepAwakeTitle": "Evita lo stop mentre è collegato alla corrente",
+      "keepAwakeDesc": "Mantiene sveglio questo {{device}} mentre è collegato all’alimentazione. A batteria va in stop normalmente.",
       "notchTitle": "Mostra gli agenti nel notch",
       "notchDesc": "Sui MacBook con il notch: chi sta lavorando compare intorno alla fotocamera, e avvisa quando un agente usa il computer o il browser.",
       "compatTitle": "Modalità compatibilità",
@@ -707,11 +718,7 @@
       "compatTryCard": "Riprova con la scheda grafica",
       "compatOwn": "Ora decide WEBKIT_DISABLE_DMABUF_RENDERER. Per scegliere qui, esci dall'app e riaprila senza quella variabile.",
       "reopenTitle": "Riaprire DougBot?",
-      "reopenBody": "Gli agenti non possono usare questo computer finché l'app non si riapre. Quello che è già in corso finisce prima.",
-      "backgroundTitle": "Mantieni questo {{device}} disponibile in background",
-      "backgroundDesc": "Mantiene gli agenti connessi anche dopo la chiusura dell’app.",
-      "keepAwakeTitle": "Evita lo stop mentre è collegato alla corrente",
-      "keepAwakeDesc": "Mantiene sveglio questo {{device}} mentre è collegato all’alimentazione. A batteria va in stop normalmente."
+      "reopenBody": "Gli agenti non possono usare questo computer finché l'app non si riapre. Quello che è già in corso finisce prima."
     },
     "thisMac": {
       "agents": "Agenti",

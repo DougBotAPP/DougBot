@@ -529,6 +529,14 @@ export const desktopPtBR = {
     keepOn: "Feito",
     keepOff: "Ainda não",
   },
+  /** The system's own dialog when the Mac app runs outside Applications (move-to-applications.ts draws it). */
+  moveToApps: {
+    title: "Mover o DougBot para Aplicativos?",
+    body: "Fora de Aplicativos, o macOS não deixa o DougBot se atualizar. Mova para lá e ele abre de novo sozinho.",
+    allow: "Mover para Aplicativos",
+    notNow: "Agora não",
+    failed: "Não deu para mover. No Finder, arraste o DougBot para Aplicativos e abra por lá.",
+  },
   /** The system's own dialog before a page pairs this computer (main-window.ts draws it). */
   pair: {
     title: "Deixar os agentes de {{org}} trabalharem neste {{device}}?",

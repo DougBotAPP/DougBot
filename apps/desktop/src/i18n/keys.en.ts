@@ -539,6 +539,17 @@ export const desktopEn = {
     keepOn: "Done",
     keepOff: "Not yet",
   },
+  /**
+   * The system's own dialog when the Mac app runs outside Applications (move-to-applications.ts): there it can't update
+   * itself. Each line at most 120 characters in every language: the app's labels are refused past that.
+   */
+  moveToApps: {
+    title: "Move DougBot to Applications?",
+    body: "Outside Applications, macOS won't let DougBot update itself. Move it there and it opens again by itself.",
+    allow: "Move to Applications",
+    notNow: "Not now",
+    failed: "Couldn't move it. In Finder, drag DougBot into Applications and open it from there.",
+  },
   pair: {
     title: "Let agents of {{org}} work on this {{device}}?",
     /**

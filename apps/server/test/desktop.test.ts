@@ -576,6 +576,77 @@ test("an address of DESKTOP_BRIDGE_TEST_IPS gets the bridge on every system with
   }
 });
 
+test("a Tauri app's own 'new version' check names what its updater installs, not a build it can't reach", async () => {
+  // The Tauri app reads `/desktop/latest` from its web view (its origin) for the notice and the notes, and installs from
+  // `/desktop/update`: until its system's bridge is on, both say the newest Tauri release (0.8.19 here).
+  const github = bridgeReleases();
+  const read = async (query: string, headers: Record<string, string>) => {
+    const res = await server().app.request(`/api/desktop/latest?${query}`, { headers });
+    const body = (await res.json()) as { version: string; url: string; legacy?: unknown };
+    return { version: body.version, url: body.url, legacy: body.legacy, cache: res.headers.get("cache-control") };
+  };
+  const ORIGINS = { mac: "tauri://localhost", windows: "http://tauri.localhost", linux: "tauri://localhost" };
+  const QUERIES = {
+    mac: "target=darwin&arch=aarch64",
+    windows: "target=windows&arch=x86_64",
+    linux: "target=linux&arch=x86_64",
+  };
+  const versions = async (headers: Record<string, string> = {}) => {
+    const all: Record<string, string> = {};
+    for (const [name, query] of Object.entries(QUERIES)) {
+      all[name] = (await read(query, { origin: ORIGINS[name as keyof typeof ORIGINS], ...headers })).version;
+    }
+    return all;
+  };
+
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_BRIDGE_TEST_IPS: "203.0.113.7" },
+    desktopFetch: github.fetch,
+  });
+  // Switches off: every Tauri app is told 0.8.19, with its download, and no answer is kept by a cache.
+  expect(await versions()).toEqual({ mac: "0.8.19", windows: "0.8.19", linux: "0.8.19" });
+  const mac = await read(QUERIES.mac, { origin: ORIGINS.mac });
+  expect(mac.url).toContain("/api/desktop/download/0.8.19/DougBot_0.8.19_universal.dmg");
+  expect(mac.legacy).toBeUndefined();
+  expect(mac.cache).toBe("no-store");
+  // The same updater says the same: nothing past 0.8.19 to install.
+  expect(await offered(SYSTEMS.mac)).toBe(204);
+  // A listed address gets the bridge, so it is told about the Electron build too.
+  expect(await versions({ "x-forwarded-for": "203.0.113.7" })).toEqual({
+    mac: "0.8.20",
+    windows: "0.8.20",
+    linux: "0.8.20",
+  });
+  // The download page, the Electron app and any other origin keep the newest build and the Mac's last Tauri one beside it.
+  for (const headers of [{}, { origin: "https://dougbot.app" }, { origin: "file://" }] as Record<string, string>[]) {
+    const page = await read(QUERIES.mac, headers);
+    expect(page.version).toBe("0.8.20");
+    expect((page.legacy as { version: string } | undefined)?.version).toBe("0.8.19");
+  }
+  await (t as TestServer | null)?.close();
+  t = null;
+
+  // A system's switch on: its Tauri apps are told 0.8.20, the others keep 0.8.19.
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", DESKTOP_BRIDGE_LINUX: "true" },
+    desktopFetch: github.fetch,
+  });
+  expect(await versions()).toEqual({ mac: "0.8.19", windows: "0.8.19", linux: "0.8.20" });
+  await (t as TestServer | null)?.close();
+  t = null;
+
+  // No Tauri release at all (a server that only ever published Electron builds): the newest build, not a 404.
+  t = await createTestServer({
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test" },
+    desktopFetch: fakeGithub([
+      release("0.8.20", {
+        assets: ["DougBot_0.8.20_universal.dmg", "DougBot_0.8.20_universal.dmg.sha256", "latest-mac.yml"].map(asset),
+      }),
+    ]).fetch,
+  });
+  expect((await read(QUERIES.mac, { origin: ORIGINS.mac })).version).toBe("0.8.20");
+});
+
 test("DESKTOP_BRIDGE_TEST_IPS: valid entries parse, and one that is not an address or a range stops the boot", async () => {
   const { loadConfig } = await import("@dougbot/config");
   const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", AGENTES_SECRET: "x".repeat(48) };
