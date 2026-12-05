@@ -189,27 +189,22 @@
   "first": {
     "addTitle": "워크스페이스 추가",
     "addLead": "이미 있는 워크스페이스는 각자의 로그인으로 그대로 남습니다.",
-    "addCloud": "DougBot에 워크스페이스 만들기",
-    "addNew": "새 워크스페이스가 필요하신가요?",
-    "addNewLink": "만들기"
+    "addCloud": "DougBot에 워크스페이스 만들기"
   },
   "place": {
     "title": "DougBot은 어디에 있나요?",
     "lead": "에이전트는 워크스페이스가 있는 곳에서 일해요. 나중에 바꿀 수 있어요.",
-    "recommended": "추천",
-    "cloud": "Doug의 서버",
-    "cloudText": "항상 켜져 있어요. 관리는 저희가 다 해요. 쓰기만 하세요.",
-    "own": "제 서버가 있어요",
+    "own": "내 서버",
     "ownText": "회사 서버나 이미 설치한 서버.",
-    "here": "이 {{device}}",
-    "hereText": "앱이 열려 있는 동안 에이전트가 일해요.",
-    "box": "항상 켜져 있는 컴퓨터",
-    "boxText": "Mac mini나 사무실 컴퓨터에 한 번만 설치해요.",
-    "goCloud": "계속",
+    "install": "내 서버 무료로 설치하기",
+    "installHereText": "이 {{device}} 또는 항상 켜져 있는 컴퓨터에.",
+    "installText": "항상 켜져 있는 컴퓨터에 명령 하나로.",
     "goHere": "이 {{device}} 준비하기",
     "goBox": "설치 방법 보기",
+    "boxAsk": "항상 켜져 있는 컴퓨터에 설치할까요?",
     "haveOne": "이미 있나요?",
-    "haveOneLink": "주소로 로그인"
+    "haveOneLink": "주소로 로그인",
+    "haveAccount": "dougbot.app 계정이 이미 있어요"
   },
   "install": {
     "title": "항상 켜져 있는 컴퓨터에 설치",

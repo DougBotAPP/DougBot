@@ -189,27 +189,22 @@
   "first": {
     "addTitle": "Tambah ruang kerja",
     "addLead": "Yang sudah kamu punya tetap di sini, masing-masing dengan login sendiri.",
-    "addCloud": "Buat ruang kerja di DougBot",
-    "addNew": "Mau workspace baru?",
-    "addNewLink": "Buat satu"
+    "addCloud": "Buat ruang kerja di DougBot"
   },
   "place": {
     "title": "Di mana DougBot-mu?",
     "lead": "Agenmu bekerja di mana pun ia berada. Bisa diubah nanti.",
-    "recommended": "Disarankan",
-    "cloud": "Di server Doug",
-    "cloudText": "Selalu menyala. Kami urus semuanya, kamu tinggal pakai.",
-    "own": "Saya punya server sendiri",
+    "own": "Server saya",
     "ownText": "Server perusahaanmu, atau yang sudah kamu pasang.",
-    "here": "Di {{device}} ini",
-    "hereText": "Agenmu bekerja selama aplikasi terbuka.",
-    "box": "Di komputer yang selalu menyala",
-    "boxText": "Mac mini atau komputer kantor, dipasang sekali.",
-    "goCloud": "Lanjutkan",
+    "install": "Pasang milik saya, gratis",
+    "installHereText": "Di {{device}} ini, atau di komputer yang selalu menyala.",
+    "installText": "Di komputer yang selalu menyala, dengan satu perintah.",
     "goHere": "Siapkan {{device}} ini",
     "goBox": "Lihat cara memasang",
+    "boxAsk": "Di komputer yang selalu menyala?",
     "haveOne": "Sudah punya?",
-    "haveOneLink": "Masuk lewat alamatnya"
+    "haveOneLink": "Masuk lewat alamatnya",
+    "haveAccount": "Saya sudah punya akun di dougbot.app"
   },
   "install": {
     "title": "Pasang di komputer yang selalu menyala",

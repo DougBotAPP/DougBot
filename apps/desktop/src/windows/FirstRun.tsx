@@ -1,6 +1,7 @@
 /**
- * DougBot's welcome window: the cloud, this computer, or an always-on computer. Existing servers and connect/pair
- * links stay available; choosing one opens the main window there and closes this window.
+ * DougBot's welcome window: one's own server, or installing one (this computer or an always-on one); DougBot's own
+ * server only as a quiet sign-in (docs/adr/doug-0060-animations.md, addendum 2026-12-05). Existing servers and
+ * connect/pair links stay available; choosing one opens the main window there and closes this window.
  */
 import {
   CLOUD_SERVER,
@@ -11,7 +12,7 @@ import {
   type ServerCheck,
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
-import { Avatar, Button, Chip, Field, Icon, Input, OptionList, type Place, Switch, useNow } from "@dougbot/ui";
+import { Avatar, Button, Chip, Field, Icon, Input, OptionList, Switch, useNow } from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -299,13 +300,13 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
 }
 
 /**
- * "Onde seu workspace vai ficar?" (ADR 0066 §1, amended 2026-11-14): the drawing on the left follows the place picked on
- * the right: the Cloud (recommended, the DougBot agent on a cloud), this computer (where the build carries the
- * server: the agents work while the app is open) or a computer that's always on (the one-command install). Each says
- * what happens to the agents, never "server". One button goes on with the pick, and a line under it signs in to one
- * that exists already. `adding` (the site's "Add a workspace", ADR 0154): its own title, the Cloud's button signs in to
- * the workspaces an account has (a new workspace the line under it); with DougBot already signed in here, making
- * one is the button.
+ * "Onde fica o seu DougBot?" (ADR 0066 §1, docs/adr/doug-0060-animations.md addendum 2026-12-05): DougBot is launched
+ * self-hosted, so the two ways are one's own server (by its address) and installing one, free: on this computer where
+ * the build carries the server (the agents work while the app is open), with the always-on computer's one-command
+ * install as the line under the button, or that install alone. DougBot's own server takes invited people only: it is
+ * neither recommended nor a place to make an account, and a quiet line at the foot signs in who has one there. `adding`
+ * (the site's "Add a workspace", ADR 0154): its own title, and with DougBot already signed in here that line makes a new
+ * workspace there instead.
  */
 function Choose({
   adding,
@@ -318,7 +319,7 @@ function Choose({
 }: {
   adding: boolean;
   cloudSignedIn: boolean;
-  /** This build carries the server: "On this computer" is offered. */
+  /** This build carries the server: installing offers this computer first. */
   canRunHere: boolean;
   onCloud: (page: string) => void;
   onHere: () => void;
@@ -327,17 +328,15 @@ function Choose({
 }) {
   const { t } = useTranslation();
   const host = useHost();
-  const [pick, setPick] = useState<Choice>("cloud");
-  const makeFirst = adding && cloudSignedIn;
-  // One's own server second, as a choice of its own: someone whose DougBot runs elsewhere picks it before typing an
-  // e-mail into the Cloud's sign-in, where it has no account.
-  const places: Choice[] = canRunHere ? ["cloud", "own", "here", "box"] : ["cloud", "own", "box"];
+  const [pick, setPick] = useState<Choice>("own");
+  const makeOnCloud = adding && cloudSignedIn;
   const go = () => {
     if (pick === "own") return onConnect();
-    if (pick === "here") return onHere();
-    if (pick === "box") return onBox();
-    onCloud(makeFirst ? "/onboarding" : "/login");
+    if (canRunHere) return onHere();
+    onBox();
   };
+  // The drawing under the logo: this computer by its system when installing here, else the always-on one.
+  const kind = pick === "own" ? undefined : canRunHere ? host.platform : "linux";
   return (
     <div className="dk-choose">
       {/* The official logo large on its lime light, the place chosen as a glass chip under it (docs/adr/
@@ -349,14 +348,8 @@ function Choose({
           <span className="dk-choose__brand">DougBot</span>
           {/* The chosen place as its drawing alone: the selected row beside it already says its name, so the badge
               under the logo doesn't say it twice (docs/adr/doug-0055-redesign-vidro.md). */}
-          <span
-            className="dk-choose__where"
-            key={pick}
-            data-place={pick}
-            data-kind={pick === "cloud" || pick === "own" ? undefined : pick === "box" ? "linux" : host.platform}
-            aria-hidden="true"
-          >
-            <Icon name={placeIcon(pick, host.platform)} size={18} />
+          <span className="dk-choose__where" key={pick} data-place={pick} data-kind={kind} aria-hidden="true">
+            <Icon name={placeIcon(pick, canRunHere, host.platform)} size={18} />
           </span>
         </span>
       </div>
@@ -368,62 +361,60 @@ function Choose({
           aria-label={t("desktop.place.title")}
           value={pick}
           onValueChange={setPick}
-          options={places.map((p) => ({
+          options={CHOICES.map((p) => ({
             value: p,
             leading: (
               <span className="dk-choose__icon">
-                <Icon name={placeIcon(p, host.platform)} size={20} />
+                <Icon name={placeIcon(p, canRunHere, host.platform)} size={20} />
               </span>
             ),
-            title:
-              p === "cloud" ? (
-                <>
-                  {t("desktop.place.cloud")}
-                  <span className="dk-choose__rec">{t("desktop.place.recommended")}</span>
-                </>
-              ) : (
-                t(`desktop.place.${p}`)
-              ),
-            description: t(`desktop.place.${p}Text`),
+            title: t(`desktop.place.${p}`),
+            description:
+              p === "own"
+                ? t("desktop.place.ownText")
+                : t(canRunHere ? "desktop.place.installHereText" : "desktop.place.installText"),
           }))}
         />
         <Button variant="primary" className="dk-btn-lg dk-choose__go" autoFocus onClick={go}>
           {pick === "own"
             ? t("desktop.place.haveOneLink")
-            : pick === "here"
+            : canRunHere
               ? t("desktop.place.goHere")
-              : pick === "box"
-                ? t("desktop.place.goBox")
-                : t(makeFirst ? "desktop.first.addCloud" : "desktop.place.goCloud")}
+              : t("desktop.place.goBox")}
           <Icon name="arrowRight" size={16} />
         </Button>
-        {/* Adding, not signed in to DougBot here: a new workspace there is the line under it. */}
-        {adding && !makeFirst && (
+        {/* Installing here is the button: the always-on computer's install is the line under it. */}
+        {pick === "install" && canRunHere && (
           <span className="dk-help dk-choose__more">
-            {t("desktop.first.addNew")}{" "}
-            <button type="button" className="ac-link dk-link" onClick={() => onCloud("/onboarding")}>
-              {t("desktop.first.addNewLink")}
+            {t("desktop.place.boxAsk")}{" "}
+            <button type="button" className="ac-link dk-link" onClick={onBox}>
+              {t("desktop.place.goBox")}
             </button>
           </span>
         )}
+        {/* DougBot's own server, quietly at the foot: sign in there (never sign up), or a new workspace there for who
+            is signed in already. */}
+        <button
+          type="button"
+          className="ac-link dk-link dk-choose__account"
+          onClick={() => onCloud(makeOnCloud ? "/onboarding" : "/login")}
+        >
+          {t(makeOnCloud ? "desktop.first.addCloud" : "desktop.place.haveAccount")}
+        </button>
       </div>
     </div>
   );
 }
 
-/** Where the workspace is: a place to make it, or one's own server that has it already (`own`). */
-type Choice = Place | "own";
+/** One's own server, which has the workspace already, or installing one. */
+type Choice = "own" | "install";
+const CHOICES: readonly Choice[] = ["own", "install"];
 
-/** A place's icon: the cloud, this computer by its system, or the always-on computer (a Linux box or a Mac mini). */
-function placeIcon(place: Choice, computer: "mac" | "windows" | "linux") {
-  if (place === "cloud") return "cloud" as const;
+/** A choice's icon: one's own server, this computer by its system, or the always-on computer (a Linux box). */
+function placeIcon(place: Choice, canRunHere: boolean, computer: "mac" | "windows" | "linux") {
   if (place === "own") return "globe" as const;
-  if (place === "box") return "computerLinux" as const;
-  return computer === "mac"
-    ? ("computerMac" as const)
-    : computer === "windows"
-      ? ("computerWindows" as const)
-      : ("computerLinux" as const);
+  if (!canRunHere || computer === "linux") return "computerLinux" as const;
+  return computer === "mac" ? ("computerMac" as const) : ("computerWindows" as const);
 }
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
