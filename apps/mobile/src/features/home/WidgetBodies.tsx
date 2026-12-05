@@ -8,7 +8,7 @@ import {
   useWorkingRuns,
 } from "@dougbot/client";
 import { formatTime } from "@dougbot/client/lib/format";
-import { portalClientName } from "@dougbot/client/lib/portal";
+import { portalClientName, portalCountWords } from "@dougbot/client/lib/portal";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -312,7 +312,7 @@ function Portal({ lit }: { lit: boolean }) {
           line={t("mobile.vidro.home.withClient")}
         />
       ) : (
-        <FootRow title={t("mobile.vidro.home.clientsCount", { count: clients.length })} />
+        <FootRow title={portalCountWords(t, clients)} />
       )}
     </WidgetFrame>
   );

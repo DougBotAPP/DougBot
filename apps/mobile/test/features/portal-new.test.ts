@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gestaoBoards } from "../../src/features/portal/model";
 import { translator } from "./fixtures";
 
 const path = (file: string) => join(import.meta.dir, "../../src/features/portal", file);
@@ -39,5 +40,25 @@ describe("Gestão on the phone makes a client or a project", () => {
       expect(t("portal.empty.clientsText")).toBe(text);
       expect(t("portal.empty.clientsViewer")).not.toBe("portal.empty.clientsViewer");
     }
+  });
+});
+
+describe("a project is no client on the phone", () => {
+  const made: Record<string, "client" | "project"> = { cafe: "client", site: "project" };
+  const rows = [{ client: "cafe" }, { client: "site" }];
+  const boardOf = (client: string) => (made[client] ? { madeAs: made[client] } : undefined);
+
+  test("the Clientes chip counts the clients alone, the projects listed apart", () => {
+    const boards = gestaoBoards(rows, boardOf);
+    expect(boards.chip).toEqual({ label: "mobile.vidro.board.portal.clients", count: 1 });
+    expect(boards.clients).toEqual([{ client: "cafe" }]);
+    expect(boards.projects).toEqual([{ client: "site" }]);
+    expect(gestaoBoards([{ client: "site" }], boardOf).chip).toEqual({ label: "lab.portal.projects", count: 1 });
+    expect(src("PortalScreen.tsx")).toContain("count: boards.chip.count");
+  });
+
+  test("Início's Portal widget says both, as the web does", () => {
+    const widgets = readFileSync(join(import.meta.dir, "../../src/features/home/WidgetBodies.tsx"), "utf8");
+    expect(widgets).toContain("title={portalCountWords(t, clients)}");
   });
 });
