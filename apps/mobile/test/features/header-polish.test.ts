@@ -10,6 +10,8 @@ import {
   carbonHeaderUniforms,
   HEADER_OVERSCROLL,
   headerBackdropHeight,
+  IOS_TAB_PILL_SEARCH_RIGHT_INSET,
+  IOS_TAB_PILL_SIDE_INSET,
   TOP_GAP,
   TOP_ROW,
   tabBarUnderGlowLayout,
@@ -158,12 +160,58 @@ describe("bottom edge beam geometry & platform tab bar layout", () => {
     }
   });
 
-  test("draws the subtle under-bar glow only behind floating native tabs (iOS 26+ and web), skipping docked bars", () => {
-    expect(tabBarUnderGlowLayout("ios", "26.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
-    expect(tabBarUnderGlowLayout("ios", "27.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
+  test("draws the subtle under-bar glow only behind floating native tabs (iOS 26+ and web), reserving room for iOS 26 detached Search", () => {
+    const withSearch = {
+      bottom: 12,
+      leftInset: IOS_TAB_PILL_SIDE_INSET,
+      rightInset: IOS_TAB_PILL_SEARCH_RIGHT_INSET,
+      insetFraction: 0.12,
+    };
+    const withoutSearch = {
+      bottom: 12,
+      leftInset: IOS_TAB_PILL_SIDE_INSET,
+      rightInset: IOS_TAB_PILL_SIDE_INSET,
+      insetFraction: 0.12,
+    };
+
+    expect(withSearch.rightInset).toBeGreaterThan(withSearch.leftInset);
+    expect(withoutSearch.rightInset).toBe(withoutSearch.leftInset);
+
+    expect(tabBarUnderGlowLayout("ios", "26.0")).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "26.0", true)).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "27.0", true)).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "26.0", false)).toEqual(withoutSearch);
+    expect(tabBarUnderGlowLayout("ios", "27.0", false)).toEqual(withoutSearch);
+
     expect(tabBarUnderGlowLayout("ios", "18.4")).toBeNull();
+    expect(tabBarUnderGlowLayout("ios", "18.4", false)).toBeNull();
     expect(tabBarUnderGlowLayout("android", 35)).toBeNull();
-    expect(tabBarUnderGlowLayout("web", "")).toEqual({ bottom: 14, sideInset: 12, insetFraction: 0.12 });
+    expect(tabBarUnderGlowLayout("android", 35, false)).toBeNull();
+
+    const web = { bottom: 14, leftInset: 12, rightInset: 12, insetFraction: 0.12 };
+    expect(tabBarUnderGlowLayout("web", "")).toEqual(web);
+    expect(tabBarUnderGlowLayout("web", "", true)).toEqual(web);
+    expect(tabBarUnderGlowLayout("web", "", false)).toEqual(web);
+  });
+
+  test("keeps finite beam travel strictly within the shortened iOS 26 pill width without bleeding under the Search circle", () => {
+    const layout = tabBarUnderGlowLayout("ios", "26.0", true);
+    expect(layout).not.toBeNull();
+    if (!layout) return;
+
+    for (const screenWidth of [320, 375, 390, 428]) {
+      const pillWidth = screenWidth - layout.leftInset - layout.rightInset;
+      const g = bottomEdgeBeamGeometry(pillWidth, layout.insetFraction);
+      expect(Object.values(g).every((n) => Number.isFinite(n))).toBe(true);
+      expect(g.trackWidth).toBeGreaterThan(0);
+      expect(g.beamWidth).toBeGreaterThan(0);
+      expect(g.travel).toBeGreaterThan(0);
+
+      const minScreenX = layout.leftInset + g.insetX + g.startX;
+      const maxScreenX = layout.leftInset + g.insetX + g.startX + g.travel + g.beamWidth;
+      expect(minScreenX).toBeGreaterThanOrEqual(layout.leftInset);
+      expect(maxScreenX).toBeLessThanOrEqual(screenWidth - layout.rightInset + 1e-6);
+    }
   });
 });
 
@@ -204,6 +252,9 @@ describe("performance, animation lifecycle, and safety guards", () => {
     expect(tab).toContain("<HeaderCarbonBackdrop");
     expect(tab).toContain("<BottomEdgeGlow");
     expect(tab).toContain("tabBarUnderGlowLayout");
+    expect(tab).toContain("searchTabShown");
+    expect(tab).toContain("underBarGlow.leftInset");
+    expect(tab).toContain("underBarGlow.rightInset");
     expect(tab).not.toContain("BlurView");
 
     const splash = mobileFile("src/features/launch/LaunchSplash.tsx");
