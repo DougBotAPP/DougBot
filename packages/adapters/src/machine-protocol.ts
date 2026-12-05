@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 78;
+export const MACHINE_PROTOCOL_VERSION = 79;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -960,6 +960,12 @@ export type AppsRunReply =
  * keys work seamlessly without desktop app changes or re-authentication.
  */
 export const T3_CODE_PROTOCOL = 78;
+/**
+ * From this protocol on: `brain.prewarm` starts an agent's Claude Code process for a session while a person types in
+ * its conversation, as the session's last turn launched it, so the next turn finds it warm (no cold start). Never
+ * sent to an older runner.
+ */
+export const BRAIN_PREWARM_PROTOCOL = 79;
 /** Bounds on T3 Code status sync and MCP tool invocations across the runner wire. */
 export const T3_CODE_LIMITS = {
   accounts: 64,
@@ -3168,6 +3174,8 @@ export type MachineRequest = (
   | ({ op: "brain.steer" } & BrainSteerRequest)
   /** Protocol 24: a plan picks who answers a message (ADR 0074); the request's agent is the one it is lent to. */
   | ({ op: "brain.route" } & BrainRouteRequest)
+  /** `BRAIN_PREWARM_PROTOCOL`: the request's agent's Claude Code process for `session`, started ahead of its turn. */
+  | { op: "brain.prewarm"; session: string }
   /** Protocol 11: clone or update the agent's checkouts through our git proxy. */
   | ({ op: "git.sync" } & GitSyncRequest)
   /** Protocol 14: the mission's worktree (ADR 0044). */
@@ -3423,6 +3431,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "brain.turn",
   "brain.steer",
   "brain.route",
+  "brain.prewarm",
   "git.sync",
   "mission.worktree",
   "access.request",
@@ -3572,6 +3581,11 @@ export interface MachineReplies {
   "brain.turn": { runId: string; final: WireBrainEvent };
   "brain.steer": BrainSteerReply;
   "brain.route": BrainRouteReply;
+  /**
+   * `started`: its process starts now; `warm`: one is open already; `busy`: a turn holds it, or every process the
+   * agent may keep is at work; `unknown`: no launch of that session kept here (a new one, or long ago).
+   */
+  "brain.prewarm": { status: "started" | "warm" | "busy" | "unknown" };
   "git.sync": { repos: GitSyncRepo[] };
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };

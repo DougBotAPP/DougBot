@@ -39,8 +39,10 @@ import {
 import {
   COMPOSIO_ANY_ACTION,
   COMPOSIO_EXECUTOR,
+  type ConnectionToolRows,
   classifiedTools,
   composioActions,
+  connectionToolRows,
   customScope,
   isCustom,
   knownToolNames,
@@ -888,12 +890,20 @@ export function createConnectorToolSource(
   /** One pass at a time per connection; a listing that gave nothing new isn't asked again for a while. */
   const taking = new Map<string, Promise<boolean>>();
   const tookNothing = new Map<string, number>();
-  async function takeNewActions(connection: ConnectorConnection, listed: McpTool[]): Promise<boolean> {
-    const known = await knownToolNames(deps.db, connection.id);
+  async function takeNewActions(
+    connection: ConnectorConnection,
+    listed: McpTool[],
+    rows?: ConnectionToolRows,
+  ): Promise<boolean> {
+    const known = rows ? rows.known(connection.id) : await knownToolNames(deps.db, connection.id);
     const fresh = listed.filter((t) => !known.has(t.name)).map((t) => t.name);
     const thirdParty = !composioServiceOf(connection.serverUrl);
     // A listed service's tool left undecided by an earlier sync counts too: nobody was ever asked about it.
-    const undecided = thirdParty ? await undecidedTools(deps.db, connection.id) : [];
+    const undecided = !thirdParty
+      ? []
+      : rows
+        ? rows.undecided(connection.id)
+        : await undecidedTools(deps.db, connection.id);
     const names = [...new Set([...fresh, ...undecided.filter((n) => listed.some((t) => t.name === n))])];
     if (names.length === 0 || Date.now() - (tookNothing.get(connection.id) ?? 0) < 10 * 60_000) return false;
     let pass = taking.get(connection.id);
@@ -930,14 +940,18 @@ export function createConnectorToolSource(
   async function customToolsOf(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
+    rows: ConnectionToolRows,
   ): Promise<ToolDefinition[]> {
     // A sign-in that stopped working (a Composio account too) has no tools until it is reconnected.
     if (connection.status === "needs_reconnect") return [];
-    let classified = await classifiedTools(deps.db, connection.id);
+    let classified = rows.classified(connection.id);
+    /** Whether `rows` still says what the connection's tools are: not once something here wrote them. */
+    let rowsHold = true;
     if (classified.length === 0) {
       // Brought from another workspace before its tools were reviewed there: the levels chosen since come along.
       if (!(await levelsFromSource(deps.db, connection))) return [];
       classified = await classifiedTools(deps.db, connection.id);
+      rowsHold = false;
     }
     const before = reclassified;
     let listed: McpTool[];
@@ -951,7 +965,9 @@ export function createConnectorToolSource(
     // An action this server's catalog gained since the connection was made: its level is worked out, and it is in.
     // A listed service's new tool comes in too, a reading one free and any other asking first (doug-0123).
     const offered = composioServiceOf(connection.serverUrl) ?? presetForServer(connection.serverUrl);
-    if (offered && (await takeNewActions(connection, listed))) {
+    // What was read before the listing holds unless the tools changed since (`reclassified`).
+    const known = rowsHold && reclassified === before ? rows : undefined;
+    if (offered && (await takeNewActions(connection, listed, known))) {
       classified = await classifiedTools(deps.db, connection.id);
     }
     const byName = new Map(listed.map((t) => [t.name, t]));
@@ -1128,8 +1144,13 @@ export function createConnectorToolSource(
     async tools(ctx) {
       // Only the connections this run may use: the team's, and its person's own (ADR 0099 addendum).
       const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
+      // The tool rows of every custom connection in one read, not one or three per connection.
+      const rows = await connectionToolRows(
+        deps.db,
+        run.connections.filter(isCustom).map((c) => c.id),
+      );
       // Every connection lists at once; the result keeps the connections' order.
-      const lists = await Promise.all(run.connections.map((connection) => toolsOf(connection, run)));
+      const lists = await Promise.all(run.connections.map((connection) => toolsOf(connection, run, rows)));
       return lists.flat();
     },
     reload,
@@ -1193,8 +1214,9 @@ export function createConnectorToolSource(
   async function toolsOf(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
+    rows: ConnectionToolRows,
   ): Promise<ToolDefinition[]> {
-    if (isCustom(connection)) return customToolsOf(connection, run);
+    if (isCustom(connection)) return customToolsOf(connection, run, rows);
     const out: ToolDefinition[] = [];
     const def = CONNECTOR_CATALOG[connection.connector];
     // A sign-in that stopped working has no tools until Reconectar. A connector of our own has no MCP server.

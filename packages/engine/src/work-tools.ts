@@ -1,8 +1,9 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
-import { runAuthority } from "./authority";
+import { runAuthority, transcriptKeys } from "./authority";
 import { cancelRun } from "./cancel";
 import { andList } from "./format";
+import type { AgentRun } from "./runs";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
@@ -60,11 +61,36 @@ async function runOf(ctx: ToolContext) {
   return run && !run.background ? run : null;
 }
 
+/**
+ * `runOf` for deciding which tools a run lists: only what `workEligible` and `liveWorksHere` read, its transcript's
+ * keys that say who wrote into it (a whole transcript is large, and every turn lists its tools).
+ */
+async function listingRunOf(ctx: ToolContext) {
+  if (!ctx.runId || ctx.background || ctx.bridge?.taskId) return null;
+  const [run] = await ctx.db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      background: agentRuns.background,
+      workId: agentRuns.workId,
+      status: agentRuns.status,
+      transcript: transcriptKeys("steeredBy", "steeredRelayed"),
+    })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId)));
+  return run && !run.background ? { ...run, transcript: run.transcript as AgentRun["transcript"] } : null;
+}
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Whether the run may move to the background now (`work_in_background` would take it). */
 export async function workMayStart(ctx: ToolContext) {
-  const run = await runOf(ctx);
+  const run = await listingRunOf(ctx);
   return run !== null && !run.workId && (await workEligible(ctx.db, run));
 }
 
@@ -226,7 +252,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
     async tools(ctx) {
       // A run that lists every tool has both whatever the run is: each says why when it doesn't apply.
       const every = listsEveryTool(ctx);
-      const run = await runOf(ctx);
+      const run = await listingRunOf(ctx);
       if (!run) return every ? [move, update] : [];
       const out: ToolDefinition[] = [];
       if (every) out.push(move, update);

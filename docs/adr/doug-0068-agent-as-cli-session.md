@@ -395,6 +395,38 @@ five long tasks in two rounds, each in a new session, and two blind judges: the 
 script task production's agent wrote and tested the script in its own terminal, then pasted the code and named a path
 in its folder (6.5 against the lab's 8.8), with `upload_file` behind `tool_call` and no rule asking for it.
 
+## Addendum 2026-12-05: a routine's firing starts its own session
+
+Asked by the owner: a faster DougBot, with nothing broken. The addendum of 2026-11-26 gave a routine one session for all
+its firings. Measured on production (sizes and times only): one agent's routine every 15 minutes resumed the same
+session, read about 600k tokens a turn (213k a call on average, 466k at its peak, growing ~1.6k a firing), ~68 million
+tokens a day, 30% of all the input, and each call took ~5 s against ~3.4 s under 60k.
+
+**Decision.** A routine's firing (its brief, `meta.routineBrief`, or a routine calling the agent in a conversation,
+`meta.routine`) binds a **new** session every time (`routineFiringSession` in `brains/select.ts`). It stays bound to the
+routine, so its turns keep the lean system text, the skills and the event log (`cliSessionTurn` needs a binding), and
+the binding follows the latest firing. The brief already carries what a firing needs (the routine's prompt, its state
+and its delivery, `routine-brief.ts`, `routine-room.ts`, ADR 0053), and the new session's first turn gets the routine's
+short handoff (`renderRoutineHandoff`). A pause of the same run (an approval, an answer) still resumes its own session:
+`run.brainSessionId` is read first. Tasks, files and conversations keep their sessions as before.
+
+**Measured** (`cli-session-pieces.test.ts`, "ten routine firings"): ten firings through a fake CLI that keeps what each
+session read, four calls a turn and the production's growth of 1.6k tokens a firing. Before: 692,140 input tokens, the
+tenth firing reading 129,136. After: 93,136, every firing ~9,300 (−87%). In production the first turn of a session is
+the system text and the brief (tens of thousands of tokens, not the 213k a resumed call read).
+
+**What isn't done, and why.**
+
+- No routine declares that it continues the previous firing's work, so none keeps its session and the ~60k cap for one
+  that would is not needed. A routine that needs it later gets a field of its own and that cap, never the old default.
+- Conversations keep their session as they were. A restart above ~150k tokens has no safe mechanism for Claude Code
+  today: its compaction is the CLI's own (`compactionModeOf` is `native`, which the pre-turn plan leaves alone, ADR
+  doug-0093) and the 150k cut was removed by doug-0093 on purpose. Codex (`events`) and Antigravity (`handoff`) already
+  compact or rotate at 80% of the window, or of `agents.context_tokens` when it is set. Recorded here for a later
+  decision.
+- Review of a routine's work (§6) counts turns per session; one firing rarely reaches the review's threshold, as before
+  2026-11-26 when a routine's runs were never bound.
+
 ## Addendum 2026-12-05: less weight on every call
 
 Every CLI turn makes 3 to 8 model calls, and each one carries the session's system text and the bridge's `tools/list`. Production sent 34–54 KB of tools and, in the system text, the same catalog's names twice. This addendum cuts what repeats, and measures what is left.

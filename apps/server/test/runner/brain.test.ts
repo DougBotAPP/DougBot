@@ -967,6 +967,57 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "someone typing starts the session's process again as its last turn launched it; the next turn finds it warm",
+  async () => {
+    const { m, home, spawns, turn } = setup({ idleMs: 50 });
+    const timings = (f: WireBrainEvent) => (f.type === "done" ? f.timings : undefined);
+    // A session never seen here: nothing to start.
+    expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "unknown" });
+    const first = await turn(1, "hi", { system: "S1" });
+    expect(timings(first.final)?.warm).toBe(false);
+    const proc = m.process(AGENT.id, SESSION(1));
+    await waitFor(() => m.size === 0 && proc?.exited === true, 4000);
+    // Back in the conversation: the person types, its process starts before their message.
+    expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "started" });
+    expect(m.size).toBe(1);
+    expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "warm" });
+    await waitFor(() => spawns().length === 2);
+    const [a, b] = spawns();
+    expect(b?.system).toBe(a?.system ?? "");
+    expect(b?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+    expect(resumedArgs(home, b?.args ?? [])).toEqual(resumedArgs(home, a?.args ?? []));
+    // Their message's turn: no new process, no cold start.
+    const second = await turn(2, "again", { system: "S1" });
+    expect(second.final).toMatchObject({ type: "done", text: "echo 1: again" });
+    expect(timings(second.final)).toMatchObject({ warm: true });
+    expect(spawns()).toHaveLength(2);
+  },
+);
+
+test.if(posix)(
+  "a prewarm never closes a process at work, and a turn arriving meanwhile waits for it instead of starting another",
+  async () => {
+    const { m, spawns, turn } = setup({ maxProcesses: 1 });
+    const s = (n: number) => ({ session: { id: SESSION(n), resume: false } });
+    await turn(1, "a1", s(1));
+    await turn(2, "b1", s(2));
+    // Session 1's process gave way to session 2's (cap of one). Session 2 is at work now.
+    const busy = turn(3, "SLOW TOOL", s(2));
+    await waitFor(() => m.hosts(RUN(3)));
+    expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "busy" });
+    await busy;
+    // Idle now: session 1's process starts, and its turn arriving at once joins it.
+    const warming = m.prewarm(AGENT.id, SESSION(1));
+    const next = turn(4, "a2", s(1));
+    expect(await warming).toEqual({ status: "started" });
+    expect((await next).final).toMatchObject({ type: "done", timings: { warm: true } });
+    // a1, b1 and the prewarm: turn 4 started none.
+    await Bun.sleep(100);
+    expect(spawns()).toHaveLength(3);
+  },
+);
+
+test.if(posix)(
   "two sessions taking turns under a cap of one: each resumes with its own first system text",
   async () => {
     const { home, spawns, turn } = setup({ maxProcesses: 1 });

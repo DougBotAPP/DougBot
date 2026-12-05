@@ -1193,9 +1193,37 @@ export async function levelsFromSource(db: Database, c: ConnectorConnection): Pr
 }
 
 export async function classifiedTools(db: Database, connectionId: string) {
-  const rows = await toolRows(db, [connectionId]);
-  return rows.filter((t) => ACCESS.includes(t.access as ToolAccess));
+  return classifiedOf(await toolRows(db, [connectionId]));
 }
+
+/** Of a connection's rows (`connectionToolRows`), the tools in use with a level: `classifiedTools`. */
+const classifiedOf = (rows: readonly ToolRow[]) =>
+  rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));
+
+/**
+ * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
+ * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
+ */
+export async function connectionToolRows(db: Database, connectionIds: string[]) {
+  const byConnection = new Map<string, ToolRow[]>(connectionIds.map((id) => [id, []]));
+  const rows =
+    connectionIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(customTools)
+          .where(inArray(customTools.connectionId, connectionIds))
+          .orderBy(asc(customTools.name));
+  for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+  return {
+    classified: (id: string) => classifiedOf(byConnection.get(id) ?? []),
+    known: (id: string) => new Set((byConnection.get(id) ?? []).map((r) => r.name)),
+    undecided: (id: string) =>
+      (byConnection.get(id) ?? []).filter((r) => r.access === null && r.removedAt === null).map((r) => r.name),
+  };
+}
+
+export type ConnectionToolRows = Awaited<ReturnType<typeof connectionToolRows>>;
 
 /**
  * Applies our suggestion to every tool not classified yet (admins), in one
