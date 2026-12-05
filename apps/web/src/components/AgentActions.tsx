@@ -4,6 +4,7 @@ import { actionCardOf } from "@dougbot/client/lib/action-cards";
 import {
   actionErrorKey,
   hookToCopy,
+  invitationToCopy,
   type ReceiptRow,
   receiptLines,
   receiptPieces,
@@ -246,8 +247,44 @@ function Receipt({
           </span>
         ))}
         {!row.refs && <CopyHookButton action={a} />}
+        {!row.refs && <CopyInvitationButton action={a} />}
       </span>
     </div>
+  );
+}
+
+/**
+ * An invitation sent again at once whose email didn't go (or on a server that sends none): its link, kept out of the
+ * message text, copied from here by who may invite.
+ */
+function CopyInvitationButton({ action: a }: { action: AgentAction }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const email = invitationToCopy(a, can(org, "invite_people"));
+  if (!email) return null;
+  const copy = async () => {
+    setBusy(true);
+    try {
+      const url = (await api.orgs.allInvitations(org.id)).find((i) => i.email === email)?.url;
+      // Accepted or canceled since: there is no link left to hand over.
+      if (!url) return toast.show(t("common.gone"), "error");
+      await copyText(url, () => toast.show(t("common.copied")));
+    } catch (error) {
+      toast.show(errorMessage(t, error), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="ag-rc__extra">
+      <button type="button" className="ag-rc__btn" disabled={busy} onClick={() => void copy()}>
+        <Icon name="copy" size={14} />
+        {t("members.copyLink")}
+      </button>
+    </span>
   );
 }
 

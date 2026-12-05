@@ -361,6 +361,8 @@ export interface AuthConfig {
   ownerClaim?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
+  /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
+  composeService?: string | null;
   /** Linked on the sign-in screen; the line shows only when both are set. */
   termsUrl?: string | null;
   privacyUrl?: string | null;
@@ -1086,7 +1088,13 @@ export interface JoinRequest {
 }
 
 /** An approval: in at once, or an invitation to the address (`emailed: false`: hand them `url` yourself). */
-export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: string; emailed: boolean };
+/**
+ * What approving a request did. `delivery`: only when the mail server didn't take the email that tells them. Joined
+ * comes with `url` (the workspace) only when they have to be told by hand: that, or a server that sends no email.
+ */
+export type JoinApproval =
+  | { outcome: "joined"; url?: string; emailed?: false; delivery?: InvitationEmailState }
+  | { outcome: "invited"; url: string; emailed: boolean; delivery?: InvitationEmailState };
 
 export interface Credential {
   id: string;

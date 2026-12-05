@@ -307,6 +307,25 @@
   flex: none;
   display: inline-flex;
 }
+/* What an applied card's emails didn't do, under its object: the words, then Copy link after them or under them. */
+.rq-unsent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rq-unsent__words {
+  padding-block: calc((var(--control-h-sm) - 20px) / 2);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink2);
+}
+.rq-unsent__words[data-tone="bad"],
+.rq-unsent__words[data-tone="bad"] > .ac-icon {
+  color: var(--danger);
+}
 /* A connector's mark and our own icons, loose at the line's size. */
 .rq__logo .ap-conn-mark :is(.connector-icon, .ap-conn__own),
 .rq__tile {

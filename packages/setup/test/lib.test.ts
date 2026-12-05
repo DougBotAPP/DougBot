@@ -725,6 +725,23 @@ describe("Tailscale", () => {
     expect(DEFAULT_TAG).toBe("tag:dougbot");
   });
 
+  test("each compose file tells the app its own service's name, for the commands the app shows (ADR 0158)", () => {
+    for (const [file, service] of [
+      ["docker-compose.yml", "dougbot"],
+      ["deploy/coolify/docker-compose.yaml", "agentes"],
+      ["deploy/swas/compose.cliente.yml", "agentes"],
+    ] as const) {
+      const { services } = Bun.YAML.parse(readFileSync(join(root, file), "utf8")) as {
+        services: Record<string, { environment?: Record<string, string> | string[] }>;
+      };
+      const environment = services[service]?.environment ?? {};
+      const said = Array.isArray(environment)
+        ? environment.find((line) => line.startsWith("DOUG_COMPOSE_SERVICE="))?.split("=")[1]
+        : environment.DOUG_COMPOSE_SERVICE;
+      expect([file, said]).toEqual([file, service]);
+    }
+  });
+
   test("an install an older compose file made keeps its database, address and settings on the current one", () => {
     const old = "services:\n  postgres:\n    image: x\n  agentes:\n    image: y\n";
     expect(appServiceOf(old)).toBe("agentes");
