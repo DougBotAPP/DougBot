@@ -94,6 +94,15 @@ export const envVars = {
     section: "Server",
     example: "https://chat.example.com",
   },
+  DOUG_COMPOSE_SERVICE: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, "must be a compose service name, such as dougbot")
+      .optional(),
+    description:
+      "The app's service name in the compose file that runs it, which the apps name in the command that makes a new-password link on a server with no email (`docker compose run --rm <service> password-link <email>`, ADR 0158). `docker-compose.yml` sets it. Unset (a compose file from before this, or no compose): the apps show the command under both names it has had, `dougbot` and `agentes`.",
+    section: "Server",
+  },
   EXTRA_TRUSTED_ORIGINS: {
     schema: z
       .string()

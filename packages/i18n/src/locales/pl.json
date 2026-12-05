@@ -771,6 +771,7 @@
       "title": "Ten serwer nie wysyła e-maili.",
       "lead": "Poproś właściciela swojego workspace o link do nowego hasła. Tworzy go w Członkach, a link działa 1 godzinę.",
       "server": "To Twój serwer? Uruchom na nim, w folderze instalacji:",
+      "which": "Użyj polecenia z nazwą, która jest w Twoim docker-compose.yml: {{current}} w obecnych instalacjach, {{old}} w tych sprzed nazwy DougBot.",
       "back": "Wróć do hasła"
     },
     "reset": {

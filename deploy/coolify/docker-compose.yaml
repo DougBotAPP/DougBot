@@ -57,6 +57,7 @@ services:
       - DATABASE_URL=postgres://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/agentes
       - AGENTES_SECRET=${SERVICE_HEX_64_AGENTESSECRET}
       - FILES_DIR=/data/files
+      - DOUG_COMPOSE_SERVICE=agentes
     volumes:
       - files:/data/files
     # No ports: the Coolify proxy reaches this container on the resource's network. Publishing

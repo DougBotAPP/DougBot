@@ -755,6 +755,7 @@
       "title": "Questo server non invia email.",
       "lead": "Chiedi a un proprietario del tuo workspace un link per una nuova password. Lo crea in Membri, e il link vale 1 ora.",
       "server": "Sei il proprietario del server? Sul server, nella cartella di installazione, esegui:",
+      "which": "Usa il comando con il nome che c'è nel tuo docker-compose.yml: {{current}} nelle installazioni di oggi, {{old}} in quelle di prima del nome DougBot.",
       "back": "Torna alla password"
     },
     "reset": {

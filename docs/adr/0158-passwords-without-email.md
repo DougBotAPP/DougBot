@@ -43,3 +43,11 @@ only be added to an account that had none.
   workspaces bound it.
 - The desktop app's owner needs no password to delete a workspace or the account either: a fresh Continue on this Mac
   is the proof there (ADR 0088 §2, amended 2026-11-14).
+
+## Addendum (2026-12-05): the command under the service's own name
+
+The app shows the command of point 3 with the compose service the server runs as: the compose files say it in
+`DOUG_COMPOSE_SERVICE`, and sign-in's configuration carries it (`composeService`). A server that isn't told (a compose
+file from before this, or one of someone's own) shows both names the service has had, `dougbot` and `agentes`, and says
+to pick by the compose file, rather than guess one and have the command fail.
+

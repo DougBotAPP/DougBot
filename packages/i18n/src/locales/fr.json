@@ -755,6 +755,7 @@
       "title": "Ce serveur n’envoie pas d’e-mails.",
       "lead": "Demandez à un propriétaire de votre workspace un lien de nouveau mot de passe. Il le crée dans Membres, et le lien est valable 1 heure.",
       "server": "Ce serveur est à toi ? Dessus, dans le dossier d'installation, lance :",
+      "which": "Utilisez la commande avec le nom qui figure dans votre docker-compose.yml : {{current}} sur les installations actuelles, {{old}} sur celles d'avant le nom DougBot.",
       "back": "Retour au mot de passe"
     },
     "reset": {

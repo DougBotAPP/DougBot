@@ -739,6 +739,7 @@
       "title": "Bu sunucu e-posta göndermiyor.",
       "lead": "Çalışma alanının bir sahibinden yeni şifre bağlantısı iste. Üyeler bölümünde oluşturur ve bağlantı 1 saat geçerlidir.",
       "server": "Bu sunucunun sahibi sen misin? Sunucuda, kurulum klasöründe şunu çalıştır:",
+      "which": "docker-compose.yml dosyanızdaki adı taşıyan komutu kullanın: bugünkü kurulumlarda {{current}}, DougBot adından önceki kurulumlarda {{old}}.",
       "back": "Şifreye dön"
     },
     "reset": {
