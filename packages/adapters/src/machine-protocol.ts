@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 77;
+export const MACHINE_PROTOCOL_VERSION = 78;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -952,6 +952,105 @@ export const APPS_LIMITS = {
 export type AppsRunReply =
   | { ok: true; data: unknown }
   | { ok: false; error: { code: string; message: string; retry?: "safe" | "unsafe" | "unknown" } };
+
+/**
+ * From this protocol on (ADR doug-0137): coding agents (`junin` and `isCoderRole`) can orchestrate engineering work
+ * through a headless T3 Code server (`t3 serve`) managed per-agent by the runner, over T3 Code's MCP server. Logged-in
+ * DougBot machine accounts are mirrored into T3 Code `providerInstances` so the person's existing subscriptions and
+ * keys work seamlessly without desktop app changes or re-authentication.
+ */
+export const T3_CODE_PROTOCOL = 78;
+/** Bounds on T3 Code status sync and MCP tool invocations across the runner wire. */
+export const T3_CODE_LIMITS = {
+  accounts: 64,
+  maxArgsChars: 256 * 1024,
+  maxTextChars: 120 * 1024,
+  label: 120,
+  id: 120,
+} as const;
+/**
+ * Allowlisted T3 Code MCP tools exposed to DougBot coding agents (destructive/host-wide admin tools such as
+ * `t3_project_delete`, `t3_environment_preferences_update`, `t3_theme_set`, `request_secret`, `pull_request_merge` are
+ * omitted intentionally).
+ */
+export const T3_CODE_ALLOWED_TOOLS = [
+  "orchestrator_capabilities",
+  "t3_environment_read",
+  "t3_project_list",
+  "t3_project_read",
+  "t3_project_create",
+  "t3_project_clone",
+  "t3_thread_launch",
+  "t3_thread_list",
+  "t3_thread_read",
+  "t3_thread_send",
+  "t3_thread_wait",
+  "t3_thread_interrupt",
+  "t3_thread_search",
+  "t3_thread_configure",
+  "t3_thread_transfer",
+  "t3_thread_organize",
+  "t3_pending_request",
+  "t3_worktree_list",
+  "pull_request_read",
+  "pull_request_list",
+  "pull_request_create",
+  "ci_logs",
+  "ci_rerun",
+] as const;
+export type T3CodeToolName = (typeof T3_CODE_ALLOWED_TOOLS)[number];
+export const isT3CodeToolName = (v: unknown): v is T3CodeToolName =>
+  typeof v === "string" && (T3_CODE_ALLOWED_TOOLS as readonly string[]).includes(v);
+
+/** Metadata for one authorized DougBot AI account requested for mirroring into T3 Code. */
+export interface T3CodeAccountRef {
+  kind: AccountKind;
+  id: string;
+  label?: string;
+  provider?: string;
+  mode?: string;
+}
+
+/** Result of attempting to mirror one DougBot AI account into a T3 Code `providerInstance`. */
+export interface T3CodeSyncedProvider {
+  instanceId: string;
+  accountId: string;
+  kind: AccountKind;
+  driver: string;
+  displayName: string;
+  mode: "synced" | "skipped";
+  reason?: string;
+}
+
+/** `t3.status` answer: runner install/runtime state, synced provider instances, and optional capabilities. */
+export interface T3CodeStatusReply {
+  installed: boolean;
+  running: boolean;
+  version?: string;
+  binaryPath?: string;
+  baseDir?: string;
+  endpoint?: string;
+  syncedProviders: T3CodeSyncedProvider[];
+  capabilities?: unknown;
+  error?: string;
+}
+
+/** `t3.call` answer: parsed MCP tool payload or concise redacted text from T3 Code. */
+export interface T3CodeCallReply {
+  ok: boolean;
+  tool: T3CodeToolName;
+  data?: unknown;
+  text?: string;
+  isError?: boolean;
+  truncated?: boolean;
+  error?: string;
+  syncedProviders: T3CodeSyncedProvider[];
+}
+
+/** `t3.stop` answer: whether a running per-agent T3 Code instance was stopped. */
+export interface T3CodeStopReply {
+  stopped: boolean;
+}
 
 export type PhonePlatform = "android" | "ios";
 export type PhoneKind = "device" | "emulator" | "simulator";
@@ -3281,6 +3380,16 @@ export type MachineRequest = (
   | { op: "mac.applescript"; app: string; script: string; timeoutSeconds?: number }
   | { op: "mac.clipboard_read" }
   | { op: "mac.clipboard_write"; text: string }
+  /** `T3_CODE_PROTOCOL` (ADR doug-0137): headless per-agent T3 Code runtime, account sync, and MCP orchestration. */
+  | { op: "t3.status"; accounts?: T3CodeAccountRef[]; ensureRunning?: boolean; includeCapabilities?: boolean }
+  | {
+      op: "t3.call";
+      tool: T3CodeToolName;
+      arguments?: Record<string, unknown>;
+      accounts?: T3CodeAccountRef[];
+      timeoutMs?: number;
+    }
+  | { op: "t3.stop" }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3372,6 +3481,9 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "mac.applescript",
   "mac.clipboard_read",
   "mac.clipboard_write",
+  "t3.status",
+  "t3.call",
+  "t3.stop",
 ];
 
 /** One element inspected in the agent's browser at `(x, y)` (docs/adr/doug-0087-browser-annotation-mode.md). */
@@ -3589,6 +3701,9 @@ export interface MachineReplies {
   "mac.applescript": { output: string; stderr?: string };
   "mac.clipboard_read": { text: string; truncated?: boolean };
   "mac.clipboard_write": { bytes: number };
+  "t3.status": T3CodeStatusReply;
+  "t3.call": T3CodeCallReply;
+  "t3.stop": T3CodeStopReply;
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -4632,6 +4747,13 @@ export function parseServerFrame(raw: string): ServerFrame | null {
     if (!isString(f.id) || !isString(f.op)) return null;
     if (!MACHINE_OPS.includes(f.op as MachineOp)) return null;
     if (f.op === "brain.turn" && f.idleTier !== undefined && !isBrainIdleTier(f.idleTier)) delete f.idleTier;
+    if (
+      f.op === "t3.call" &&
+      (!isString(f.tool) || (f.arguments !== undefined && (!isObject(f.arguments) || Array.isArray(f.arguments))))
+    ) {
+      return null;
+    }
+    if (f.op === "t3.status" && f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;
   if (f.type === "task.ack" && !isString(f.taskId)) return null;

@@ -103,6 +103,7 @@ import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
 import { stretchCardOf } from "./stretch";
+import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReaderSql, channelReadersSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
@@ -1311,6 +1312,7 @@ export async function buildRunContext(
               ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
               : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
+            !isRightHand(agent) && options.toolsAvailable && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",

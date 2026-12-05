@@ -345,6 +345,10 @@ const READS = new Set([
   "whatsapp_search",
   "history_search",
   "history_read",
+  "t3_status",
+  "t3_capabilities",
+  "t3_read_thread",
+  "t3_wait_thread",
 ]);
 
 /**
@@ -405,6 +409,10 @@ const LOOKS_ONLY = new Set([
   // Their card is the question: what the person may change applies from it, anything else waits on it.
   "propose_member_changes",
   "propose_instruction_change",
+  "t3_status",
+  "t3_capabilities",
+  "t3_read_thread",
+  "t3_wait_thread",
 ]);
 
 /** Internal changes outside their scope's own area, by name. */
