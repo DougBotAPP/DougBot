@@ -281,3 +281,22 @@ The owner's ask: an agent on GPT-6.1 Sol at extra high doesn't mean its backup O
    accounts. With an older server, which sends no `standInEffort`, the choice doesn't show.
 
 Not done: a model per backup account. What each AI runs when it stands in for another stays `STAND_IN_MODELS`.
+
+## Addendum 2026-12-05: Gemini thinks for the right hand again
+
+The right hand on a Gemini plan never answered: on Windows its turn died before the CLI started (`ENAMETOOLONG`,
+`uv_spawn`), and everywhere else the runner stopped it at `init` (`tools_not_locked`). Every other agent on the same
+plan answered, because their turns go over ACP and the right hand's over `agy -p`.
+
+- The prompt left the command line. A new chat's prompt carries the whole context (the right hand's is about 80,000
+  characters, past Windows' 32,767 for one command line). `agy -p` now reads it on stdin as one stream-json message
+  (`-p= --input-format stream-json`, `agyStdinPrompt`, CLI 1.1.15).
+- The lock reads the agent, not the catalog. From 1.5.9 `init` lists the CLI's whole catalog (60 tools on 1.5.21) and
+  names the agent the turn runs as (`init.agent`). Checked on 1.5.21: run as Lodi's agent (`tools: []`), the model had
+  none of them and refused to read a file, run a command, list a folder or search the web; run without it, the same
+  request read the file and ran the command. So `antigravityChatBreach` asks that `init.agent` be Lodi's and no
+  longer reads its `tools`; an `init` that names no agent (an older CLI) is still held to our server's tools alone,
+  and any step with a tool that isn't ours still kills the turn.
+- `RIGHT_HAND_UNLOCKED` is empty: Gemini stands in for the right hand in its owner's order again. A computer whose
+  runner predates this still stops such a turn; `noteUnlocked` keeps Gemini out there for `UNLOCKED_MS` and the run
+  goes on with the next account, as the addendum of 2026-11-17 set.
