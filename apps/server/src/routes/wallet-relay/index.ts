@@ -98,9 +98,16 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     const installation = c.get("installation");
     const pass = relayPassthrough(c.req.method, asked, installation.id);
     if (!pass.ok) return relayError(c, pass.status, pass.code, pass.message);
-    if (pass.needsCredit && pass.wallet && !(await deps.charges.canPay(pass.wallet, 1))) {
-      const balance = (await deps.wallet.balance(pass.wallet)) ?? 0;
-      return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits", { balance });
+    if (pass.needsCredit && pass.wallet) {
+      const left = await deps.charges.available(pass.wallet);
+      if (left === null)
+        return relayError(c, 503, "media_unavailable", "The wallet didn't answer. Try again later", {
+          retryable: true,
+        });
+      if (left < 1)
+        return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits", {
+          balance: Math.max(0, Math.floor(left)),
+        });
     }
     const hasBody = c.req.method !== "GET" && c.req.method !== "HEAD";
     const body = hasBody ? new Uint8Array(await c.req.arrayBuffer()) : undefined;
@@ -117,6 +124,9 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
         c.req.header("content-type") ?? undefined,
         slow ? SLOW_MS : 60_000,
       );
+      // A write may have spent credits at the wallet service (a generation's reserve): the relay's next check reads
+      // the balance again rather than the one it held (§6).
+      if (pass.wallet && pass.method !== "GET") deps.charges.forgetBalance(pass.wallet);
       const headers = new Headers();
       const type = res.headers.get("content-type");
       if (type) headers.set("content-type", type);

@@ -100,7 +100,6 @@ async function world() {
     db: relay.db,
     media: relay.media,
     charges: relay.charges,
-    balance: (w) => relay.wallet.balance(w),
     houseKey: "house-empirio",
     openaiKey: "house-openai",
     openHouse: m.open,

@@ -1405,7 +1405,6 @@ export function buildEngine(o: EngineOptions) {
       db,
       media: directWallet,
       charges: walletCharges,
-      balance: (wallet) => dougWallet.balance(wallet),
       houseKey: config.EMPIRIO_API_KEY ?? null,
       openaiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
       openHouse: bunHouseSocket,

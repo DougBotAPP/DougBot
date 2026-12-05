@@ -103,13 +103,43 @@ export const requireOrg: MiddlewareHandler<WalletRelayEnv> = async (c, next) => 
 };
 
 /**
- * Null when the workspace's wallet can pay `credits` (default one) beyond what its unsent calls take; else the 402
- * `no_credit` answer, with its balance, to return as it is.
+ * The service a relay path serves, as its outage code says it (`<service>_unavailable`): a wallet whose balance can't
+ * be read refuses as that service's outage (§5), the same answer the provider's own trouble gets.
+ */
+export function serviceOfPath(path: string): string {
+  const rules: [RegExp, string][] = [
+    [/\/jev\//, "jev"],
+    [/\/speech\/speak/, "tts"],
+    [/\/speech\//, "speech"],
+    [/\/web\/search/, "web_search"],
+    [/\/web\//, "web_scrape"],
+    [/\/places\//, "places"],
+    [/\/ai\/house\//, "house_ai"],
+    [/\/ai\/navigator\//, "navigator"],
+    [/\/voice\/gpt-live/, "gpt_live"],
+    [/\/voice\//, "house_voice"],
+  ];
+  return rules.find(([at]) => at.test(path))?.[1] ?? "wallet";
+}
+
+/** A wallet whose balance can't be read now: an outage of the service asked for, never credit (§5). */
+export function walletUnknown(c: Context<WalletRelayEnv>) {
+  return relayError(c, 503, `${serviceOfPath(c.req.path)}_unavailable`, "The wallet didn't answer. Try again later", {
+    retryable: true,
+  });
+}
+
+/**
+ * Null when the workspace's wallet can pay `credits` (default one) beyond what is owed and held against it; else the
+ * 402 `no_credit` answer, with its balance, or 503 `<service>_unavailable` when its balance can't be read (no recent
+ * balance stands in), to return as it is.
  */
 export async function payable(c: Context<WalletRelayEnv>, credits = 1): Promise<Response | null> {
-  const { charges, wallet } = c.get("deps");
-  const key = c.get("wallet");
-  if (await charges.canPay(key, credits)) return null;
-  const balance = (await wallet.balance(key)) ?? 0;
-  return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this", { balance });
+  const { charges } = c.get("deps");
+  const left = await charges.available(c.get("wallet"));
+  if (left === null) return walletUnknown(c);
+  if (left >= credits) return null;
+  return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this", {
+    balance: Math.max(0, Math.floor(left)),
+  });
 }

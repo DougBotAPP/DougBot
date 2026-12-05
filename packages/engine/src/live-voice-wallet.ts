@@ -1,7 +1,8 @@
 import type { WalletRelayClient, ZimMedia } from "@dougbot/adapters";
-import { and, type Database, eq, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
 import {
   HOUSE_VOICE_ENGINE,
+  HOUSE_VOICE_SAMPLE_RATE,
   HOUSE_VOICE_URL,
   LIVE_VOICE_API,
   LIVE_VOICE_MODEL,
@@ -9,6 +10,7 @@ import {
   liveVoiceCost,
 } from "@dougbot/providers/live-voice";
 import type { OpenHouseSocket, OpenSideband, SidebandSocket } from "./live-voice";
+import { WORK_TOOL } from "./live-voice-house";
 import type { WalletCharges } from "./wallet/charges";
 import { isUuid } from "./wallet/relay";
 
@@ -16,10 +18,12 @@ import { isUuid } from "./wallet/relay";
  * The voices through Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3).
  *
  * The relay's side (`createRelayVoice`, on DougBot's own server with `WALLET_RELAY_SERVE=on`): the house voice's socket,
- * whose frames it passes both ways untouched while counting the seconds in which audio crossed it, and GPT-Live
- * sessions on the house's OpenAI key, which it creates and watches on its own sideband. It never takes a count from
- * the installation, closes each session at what the wallet pays for, and charges once when it ends, by a key of its own
- * (`wallet_relay_sessions`).
+ * which passes to the model only the frames DougBot's own `houseSession` sends, in its shapes, and bills the time the
+ * session ran (less the spans the installation said it was muted, while the voice wasn't answering) as DougBot's own
+ * site does; and GPT-Live sessions on the house's OpenAI key, which it creates and watches on its own sideband, billed
+ * at least the wall-clock time they ran. It never takes a count from the installation, holds each session's limit
+ * against the wallet while it runs (so sessions at once never share the same credits), closes it at what the wallet
+ * pays for, and charges once when it ends, by a key of its own (`wallet_relay_sessions`).
  *
  * The installation's side (`createRelayVoiceClient`): the same sessions opened through the relay, and what the relay
  * charged for one, read back when the installation settles it.
@@ -60,8 +64,16 @@ const SIDEBAND_COMMANDS = new Set([
   "session.input_audio.mute",
   "session.input_audio.unmute",
 ]);
-/** Frames that carry audio, either way: the person's microphone and the voice's answer. */
-const AUDIO_EVENTS = new Set(["input_audio_buffer.append", "response.output_audio.delta", "response.audio.delta"]);
+/** The voice's audio from the model: what it says, counted by its length. */
+const OUTPUT_AUDIO_EVENTS = new Set(["response.output_audio.delta", "response.audio.delta"]);
+/** Bytes of a second of the house voice's PCM16 mono, either way. */
+const PCM_BYTES_PER_SECOND = HOUSE_VOICE_SAMPLE_RATE * 2;
+/**
+ * The installation's word that its microphone is muted or not (a call, ADR doug-0006): never sent to the model. While
+ * muted and the voice isn't answering, the time isn't billed, as on DougBot's own site, and its audio isn't passed.
+ */
+export const RELAY_MUTE = "relay.input_audio.mute";
+export const RELAY_UNMUTE = "relay.input_audio.unmute";
 
 type Log = {
   info?(message: string, data?: Record<string, unknown>): void;
@@ -101,10 +113,11 @@ export interface RelayVoiceDeps {
   db: Database;
   /** The wallet service, signed straight: the house voice's list price and its charge. */
   media: Pick<ZimMedia, "catalog" | "chargeCall">;
-  /** The relay's metered charges (GPT-Live). */
+  /**
+   * The relay's charges: GPT-Live's metered calls, and what every session reserves against its wallet beside the
+   * relay's other calls (`reserve`).
+   */
   charges: WalletCharges;
-  /** A relayed wallet's credits; null when the wallet service didn't answer. */
-  balance(wallet: string): Promise<number | null>;
   /** `EMPIRIO_API_KEY`: the house voice. */
   houseKey: string | null;
   /** `LIVE_VOICE_OPENAI_KEY`: GPT-Live. */
@@ -122,9 +135,10 @@ export interface RelayVoiceDeps {
 interface HouseLive {
   id: string;
   wallet: string;
-  /** Seconds the wallet pays for; and the wall clock's limit. */
-  paidSeconds: number;
+  /** Seconds the wallet pays for (held for it), under the kind's own limit. */
   maxSeconds: number;
+  /** Its price in credits a minute, when it started. */
+  perMinute: number;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -135,6 +149,7 @@ interface GptLiveWatch {
   wallet: string;
   startedAt: number;
   maxSeconds: number;
+  perMinute: number;
   seconds: number | null;
   upstream: SidebandSocket | null;
   clients: Set<RelayPeer>;
@@ -154,14 +169,123 @@ const refusal = (
   params?: Record<string, unknown>,
 ): RelayVoiceRefusal => ({ ok: false, status, code, message, ...(params ? { params } : {}) });
 
-/** The type of a JSON frame, read only where it may carry audio (a frame without the word can't). */
-function audioFrame(data: string): boolean {
-  if (data.length < 32 || !data.includes("audio")) return false;
-  try {
-    const type = (JSON.parse(data) as { type?: unknown }).type;
-    return typeof type === "string" && AUDIO_EVENTS.has(type);
-  } catch {
+/** Bytes of PCM in a base64 string. */
+const base64Bytes = (b64: string) =>
+  Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const only = (o: Record<string, unknown>, keys: readonly string[]) => Object.keys(o).every((k) => keys.includes(k));
+const shortText = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+/** The house voice's PCM format, as `houseSessionUpdate` pins it both ways. */
+const pcmFormat = (v: unknown) =>
+  isObject(v) && only(v, ["type", "rate"]) && v.type === "audio/pcm" && v.rate === HOUSE_VOICE_SAMPLE_RATE;
+
+/** A `session.update` in the shapes `houseSessionUpdate` and `houseSession` send: never another output or model. */
+function houseSessionUpdateAllowed(session: unknown): boolean {
+  if (!isObject(session) || session.type !== "realtime") return false;
+  if (!only(session, ["type", "instructions", "audio", "input_language", "output_language", "tools", "tool_choice"]))
     return false;
+  if (
+    session.instructions !== undefined &&
+    !shortText(session.instructions, RELAY_VOICE_LIMITS.instructionsChars + 8000)
+  )
+    return false;
+  for (const lang of [session.input_language, session.output_language])
+    if (lang !== undefined && !(typeof lang === "string" && /^(auto|[a-z]{2})$/.test(lang))) return false;
+  if (session.tool_choice !== undefined && session.tool_choice !== "auto") return false;
+  if (session.tools !== undefined) {
+    const tools = session.tools;
+    if (!Array.isArray(tools) || tools.length !== 1) return false;
+    const tool = tools[0] as unknown;
+    if (!isObject(tool) || !only(tool, ["type", "name", "description", "parameters"])) return false;
+    if (tool.type !== "function" || tool.name !== WORK_TOOL || !shortText(tool.description, 2000)) return false;
+    if (!isObject(tool.parameters) || JSON.stringify(tool.parameters).length > 4000) return false;
+  }
+  if (session.audio !== undefined) {
+    const audio = session.audio;
+    if (!isObject(audio) || !only(audio, ["input", "output"])) return false;
+    const input = audio.input;
+    if (input !== undefined) {
+      if (!isObject(input) || !only(input, ["format", "transcription", "turn_detection"])) return false;
+      if (input.format !== undefined && !pcmFormat(input.format)) return false;
+      for (const part of [input.transcription, input.turn_detection])
+        if (part !== undefined && (!isObject(part) || JSON.stringify(part).length > 400)) return false;
+    }
+    const output = audio.output;
+    if (output !== undefined) {
+      if (!isObject(output) || !only(output, ["format", "voice"])) return false;
+      if (output.format !== undefined && !pcmFormat(output.format)) return false;
+      if (
+        output.voice !== undefined &&
+        !(typeof output.voice === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(output.voice))
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
+/** A conversation item `houseSession` adds: a system or user line of text, or a delegated work's answer. */
+function houseItemAllowed(item: unknown): boolean {
+  if (!isObject(item)) return false;
+  if (item.type === "function_call_output")
+    return only(item, ["type", "call_id", "output"]) && shortText(item.call_id, 128) && shortText(item.output, 4000);
+  if (item.type !== "message" || !only(item, ["type", "role", "content"])) return false;
+  if (item.role !== "system" && item.role !== "user") return false;
+  const content = item.content;
+  if (!Array.isArray(content) || content.length !== 1) return false;
+  const part = content[0] as unknown;
+  return isObject(part) && only(part, ["type", "text"]) && part.type === "input_text" && shortText(part.text, 4000);
+}
+
+/** One frame from the installation to the house voice's model, read: what it is, or null when it isn't allowed. */
+export type HouseFrame = { kind: "audio"; bytes: number } | { kind: "mute" } | { kind: "unmute" } | { kind: "command" };
+
+/**
+ * Only what DougBot's own `houseSession` sends the model (docs/adr/doug-0135-doug-wallet.md §8.2): the microphone
+ * (`input_audio_buffer.append`), the session's settings (`session.update`, its own fields only: no text output, no
+ * other model), a line of text or a delegated work's answer (`conversation.item.create`), an answer asked for
+ * (`response.create`, nothing in it), and the installation's mute and unmute. Anything else is refused: no honest
+ * installation sends it.
+ */
+export function houseFrame(data: string): HouseFrame | null {
+  let frame: unknown;
+  try {
+    frame = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isObject(frame) || typeof frame.type !== "string") return null;
+  switch (frame.type) {
+    case "input_audio_buffer.append":
+      if (!only(frame, ["type", "audio"]) || typeof frame.audio !== "string" || !BASE64.test(frame.audio)) return null;
+      return { kind: "audio", bytes: base64Bytes(frame.audio) };
+    case RELAY_MUTE:
+      return only(frame, ["type"]) ? { kind: "mute" } : null;
+    case RELAY_UNMUTE:
+      return only(frame, ["type"]) ? { kind: "unmute" } : null;
+    case "response.create":
+      return only(frame, ["type"]) ? { kind: "command" } : null;
+    case "session.update":
+      return only(frame, ["type", "session"]) && houseSessionUpdateAllowed(frame.session) ? { kind: "command" } : null;
+    case "conversation.item.create":
+      return only(frame, ["type", "item"]) && houseItemAllowed(frame.item) ? { kind: "command" } : null;
+    default:
+      return null;
+  }
+}
+
+/** The voice's audio in a frame from the model, in bytes of PCM (0 for any other frame). */
+function outputAudioBytes(data: string): number {
+  if (data.length < 32 || !data.includes("audio")) return 0;
+  try {
+    const event = JSON.parse(data) as { type?: unknown; delta?: unknown };
+    return typeof event.type === "string" && OUTPUT_AUDIO_EVENTS.has(event.type) && typeof event.delta === "string"
+      ? base64Bytes(event.delta)
+      : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -258,35 +382,68 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   const perMinuteOfGptLive = async () =>
     Math.max(1, Math.ceil(await deps.charges.creditsFor(60 * LIVE_VOICE_NANO_USD_PER_SECOND)));
 
-  async function openFor(wallet: string): Promise<number> {
-    const [row] = await db
+  /** Credits `seconds` of a service hold. */
+  const heldFor = (seconds: number, perMinute: number) => Math.ceil((Math.max(0, seconds) * perMinute) / 60);
+
+  async function openFor(ex: Executor, wallet: string): Promise<number> {
+    const [row] = await ex
       .select({ open: sql<number>`count(*)::int` })
       .from(sessions)
       .where(and(eq(sessions.wallet, wallet), isNull(sessions.endedAt)));
     return Number(row?.open ?? 0);
   }
 
-  /** A new row by the installation's key, or null when that key was used already. */
-  async function newRow(input: {
+  /**
+   * A new session, decided against what the wallet can spend with every other reservation counted, one at a time per
+   * wallet (`charges.reserve`): at most `openPerWallet` open, a minute's credits to start, and the time it may run is
+   * what is left beyond the other open sessions' limits, held on its row until it is charged. 503 when the wallet's
+   * balance can't be read.
+   */
+  async function reserveSession(input: {
     installationId: string;
     wallet: string;
     key: string;
     service: "house-voice" | "gpt-live";
-    maxSeconds: number;
-  }) {
-    const [row] = await db
-      .insert(sessions)
-      .values({ ...input, startedAt: new Date(now()) })
-      .onConflictDoNothing({ target: [sessions.installationId, sessions.key] })
-      .returning();
-    return row ?? null;
+    cap: number;
+    perMinute: number;
+  }): Promise<RelayVoiceRefusal | { ok: true; id: string; maxSeconds: number }> {
+    const decided = await deps.charges.reserve(input.wallet, async (available, tx) => {
+      if ((await openFor(tx, input.wallet)) >= RELAY_VOICE_LIMITS.openPerWallet)
+        return refusal(429, "too_many", "Too many voice sessions open for this workspace");
+      if (available < input.perMinute)
+        return refusal(402, "no_credit", "The workspace's Doug Wallet has no credits for a minute", {
+          balance: Math.max(0, Math.floor(available)),
+        });
+      const maxSeconds = Math.max(1, Math.min(input.cap, Math.floor((available / input.perMinute) * 60)));
+      const [row] = await tx
+        .insert(sessions)
+        .values({
+          installationId: input.installationId,
+          wallet: input.wallet,
+          key: input.key,
+          service: input.service,
+          maxSeconds,
+          heldCredits: heldFor(maxSeconds, input.perMinute),
+          startedAt: new Date(now()),
+        })
+        .onConflictDoNothing({ target: [sessions.installationId, sessions.key] })
+        .returning();
+      if (!row) return refusal(409, "key_used", "That session's key was used already");
+      return { ok: true as const, id: row.id, maxSeconds };
+    });
+    if (decided === null) {
+      const code = input.service === "house-voice" ? "house_voice_unavailable" : "gpt_live_unavailable";
+      return refusal(503, code, "The wallet didn't answer");
+    }
+    return decided;
   }
 
-  /** Ends a row once, with its seconds; null when it had ended already. */
-  async function endRow(id: string, seconds: number, costNanoUsd = 0) {
+  /** Ends a row once, with its seconds, holding what they cost until the charge; null when it had ended already. */
+  async function endRow(id: string, seconds: number, perMinute: number) {
+    const billed = Math.max(0, Math.round(seconds));
     const [row] = await db
       .update(sessions)
-      .set({ endedAt: new Date(now()), seconds: Math.max(0, Math.round(seconds)), costNanoUsd })
+      .set({ endedAt: new Date(now()), seconds: billed, heldCredits: heldFor(billed, perMinute) })
       .where(and(eq(sessions.id, id), isNull(sessions.endedAt)))
       .returning();
     return row ?? null;
@@ -294,8 +451,9 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
 
   /**
    * Charges an ended row once: the house voice at its list price (`chargeCall`, by the row's own id, so the same
-   * session is never charged twice whatever the installation sends), GPT-Live as a metered call (`charges.charge`).
-   * Tried three times; one the wallet service didn't take waits for the sweep.
+   * session is never charged twice whatever the installation sends), GPT-Live as a metered call (`charges.charge`,
+   * whose unsent row then counts against the wallet in place of the session's hold). Tried three times; one the wallet
+   * service didn't take keeps its hold and waits for the sweep.
    */
   async function charge(id: string) {
     if (charging.has(id)) return;
@@ -334,11 +492,12 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
             engine: HOUSE_VOICE_ENGINE,
             seconds: row.seconds,
           });
+          // The balance the wallet just gave first, then the hold goes: never a moment counted neither way.
+          deps.charges.noteBalance(row.wallet, charged.balance);
           await db
             .update(sessions)
             .set({ credits: charged.credits, unpaid: charged.unpaid, chargedAt: new Date(now()) })
             .where(eq(sessions.id, id));
-          deps.charges.noteBalance(row.wallet, charged.balance);
           return;
         } catch (error) {
           deps.log?.warn("wallet relay: the wallet didn't take a house voice session", {
@@ -362,8 +521,9 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   // ─── The house voice ───────────────────────────────────────────────────────
 
   /**
-   * `GET voice/house`, before the socket opens: the wallet must pay a minute at the `qwen-live` price. The session is
-   * written now (its key used), and waits for its socket a little while.
+   * `GET voice/house`, before the socket opens: the wallet must pay a minute at the `qwen-live` price beyond what the
+   * workspace's other sessions hold. The session is written now (its key used, its limit held), and waits for its
+   * socket a little while.
    */
   async function startHouse(input: {
     installationId: string;
@@ -376,32 +536,27 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     const asked = Number(input.maxSeconds);
     const cap = Number.isInteger(asked) && asked > 0 ? Math.min(asked, RELAY_VOICE_LIMITS.maxSeconds) : 0;
     if (!cap) return refusal(400, "invalid_request", "maxSeconds is a whole number of seconds");
-    if ((await openFor(input.wallet)) >= RELAY_VOICE_LIMITS.openPerWallet)
-      return refusal(429, "too_many", "Too many voice sessions open for this workspace");
-    const [perMinute, balance] = await Promise.all([perMinuteOfHouse(), deps.balance(input.wallet)]);
-    if (balance === null) return refusal(503, "house_voice_unavailable", "The wallet didn't answer");
-    if (balance < perMinute)
-      return refusal(402, "no_credit", "The workspace's Doug Wallet has no credits for a minute", { balance });
-    const paidSeconds = Math.floor((balance / perMinute) * 60);
-    const maxSeconds = Math.min(cap, paidSeconds);
-    const row = await newRow({
+    const perMinute = await perMinuteOfHouse();
+    const made = await reserveSession({
       installationId: input.installationId,
       wallet: input.wallet,
       key: input.key,
       service: "house-voice",
-      maxSeconds,
+      cap,
+      perMinute,
     });
-    if (!row) return refusal(409, "key_used", "That session's key was used already");
+    if (!made.ok) return made;
+    const id = made.id;
     const timer = unref(
       setTimeout(() => {
-        if (!pendingHouse.delete(row.id)) return;
-        void endRow(row.id, 0)
-          .then(() => charge(row.id))
+        if (!pendingHouse.delete(id)) return;
+        void endRow(id, 0, perMinute)
+          .then(() => charge(id))
           .catch(() => {});
       }, RELAY_VOICE_LIMITS.pendingMs),
     );
-    pendingHouse.set(row.id, { id: row.id, wallet: input.wallet, paidSeconds, maxSeconds, timer });
-    return { ok: true, id: row.id };
+    pendingHouse.set(id, { id, wallet: input.wallet, maxSeconds: made.maxSeconds, perMinute, timer });
+    return { ok: true, id };
   }
 
   /** A house voice session's socket couldn't open: nothing to pay. */
@@ -410,47 +565,71 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     if (!pending) return;
     clearTimeout(pending.timer);
     pendingHouse.delete(id);
-    void endRow(id, 0)
+    void endRow(id, 0, pending.perMinute)
       .then(() => charge(id))
       .catch(() => {});
   }
 
   /**
-   * The installation's socket opened: the model's opens with the house key, frames pass both ways untouched, and the
-   * seconds in which audio crossed are counted. It ends at what the wallet pays for, at its limit, or when a side
-   * closes, and is charged once. Null: no such session waiting.
+   * The installation's socket opened: the model's opens with the house key, the installation's frames pass only in the
+   * shapes `houseSession` sends (anything else ends the session), the model's pass as they are. It is billed as
+   * DougBot's own site bills it (`openHouseRelay`): every second from the model's socket opening to the end, less the
+   * spans the installation said it was muted while the voice wasn't answering, and never less than the audio that
+   * crossed either way (sent faster than real time, it still costs its length). It ends at what the wallet pays for, at
+   * its limit, or when a side closes, and is charged once. Null: no such session waiting.
    */
   function openHouse(id: string, installation: RelayPeer): RelayPipe | null {
     const pending = pendingHouse.get(id);
     pendingHouse.delete(id);
     if (!pending || !deps.houseKey) return null;
     clearTimeout(pending.timer);
+    const { maxSeconds, perMinute } = pending;
     liveIds.add(id);
     let model: SidebandSocket | null = null;
     let modelOpen = false;
     let ended = false;
-    let seconds = 0;
-    let lastSecond = -1;
+    let muted = false;
+    let answering = false;
+    let activeMs = 0;
+    let lastTick = now();
+    let inBytes = 0;
+    let outBytes = 0;
     let persistedAt = now();
     const queue: string[] = [];
 
-    const count = (data: string) => {
-      if (!audioFrame(data)) return;
-      const second = Math.floor(now() / 1000);
-      if (second !== lastSecond) {
-        lastSecond = second;
-        seconds++;
-        if (now() - persistedAt >= PERSIST_EVERY_MS) {
-          persistedAt = now();
-          void persist(id, seconds);
-        }
+    /** The seconds billed so far: the time it ran unmuted, or the audio that crossed, whichever is more. */
+    const billed = () =>
+      Math.min(
+        maxSeconds,
+        Math.max(
+          Math.ceil(activeMs / 1000),
+          Math.ceil(inBytes / PCM_BYTES_PER_SECOND),
+          Math.ceil(outBytes / PCM_BYTES_PER_SECOND),
+        ),
+      );
+
+    /** The time since the last look, billed unless muted while the voice wasn't answering. */
+    const accrue = () => {
+      const at = now();
+      if (modelOpen && (!muted || answering)) activeMs += Math.max(0, at - lastTick);
+      lastTick = at;
+      return at;
+    };
+    const tick = () => {
+      const at = accrue();
+      if (ended) return;
+      if (at - persistedAt >= PERSIST_EVERY_MS) {
+        persistedAt = at;
+        void persist(id, billed());
       }
-      if (seconds >= pending.paidSeconds) end("wallet_limit");
+      if (billed() >= maxSeconds) end("wallet_limit");
     };
 
     function end(_reason: string) {
       if (ended) return;
+      accrue();
       ended = true;
+      clearInterval(ticker);
       clearTimeout(limit);
       liveIds.delete(id);
       try {
@@ -459,7 +638,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       try {
         installation.close();
       } catch {}
-      void endRow(id, seconds)
+      void endRow(id, billed(), perMinute)
         .then(() => charge(id))
         .catch((error) =>
           deps.log?.warn("wallet relay: a house voice session didn't settle", {
@@ -468,17 +647,30 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         );
     }
 
-    const limit = unref(setTimeout(() => end("limit"), pending.maxSeconds * 1000));
+    const ticker = unref(setInterval(tick, 1000));
+    const limit = unref(setTimeout(() => end("limit"), maxSeconds * 1000));
     try {
       model = deps.openHouse(HOUSE_VOICE_URL, deps.houseKey, {
         open: () => {
+          lastTick = now();
           modelOpen = true;
           for (const frame of queue.splice(0)) model?.send(frame);
         },
         message: (data) => {
           if (ended) return;
-          count(data);
+          // What the voice is doing, as the model says it: an answer being made is billed even while muted.
+          const created = data.includes('"response.created"');
+          if (created || data.includes('"response.done"')) {
+            accrue();
+            answering = created;
+          }
+          const audio = outputAudioBytes(data);
+          if (audio) {
+            tick();
+            outBytes += audio;
+          }
           installation.send(data);
+          if (audio) tick();
         },
         close: () => end("model_closed"),
       });
@@ -488,9 +680,21 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     }
     return {
       message(data) {
-        if (ended || data.length > RELAY_VOICE_LIMITS.frameBytes) return;
-        count(data);
         if (ended) return;
+        const frame = data.length > RELAY_VOICE_LIMITS.frameBytes ? null : houseFrame(data);
+        if (!frame) return end("refused");
+        tick();
+        if (frame.kind === "mute" || frame.kind === "unmute") {
+          muted = frame.kind === "mute";
+          return;
+        }
+        if (frame.kind === "audio") {
+          // A muted microphone sends nothing: what comes anyway doesn't reach the model.
+          if (muted) return;
+          inBytes += frame.bytes;
+          tick();
+          if (ended) return;
+        }
         if (modelOpen) model?.send(data);
         else if (queue.length < RELAY_VOICE_LIMITS.queuedFrames) queue.push(data);
       },
@@ -501,6 +705,45 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   // ─── GPT-Live ──────────────────────────────────────────────────────────────
+
+  /**
+   * Asks OpenAI to close a session by its id, on a sideband of its own (the installation talks to it straight over
+   * WebRTC, so only OpenAI can end it): the session's close sent until the socket opens, then the socket closed.
+   */
+  function closeAtProvider(providerSessionId: string) {
+    const open = deps.openSideband;
+    const key = deps.openaiKey;
+    if (!open || !key) return;
+    let socket: SidebandSocket | null = null;
+    let tries = 0;
+    const close = JSON.stringify({ type: "session.close" });
+    const done = () => {
+      clearInterval(again);
+      clearTimeout(stop);
+      try {
+        socket?.close();
+      } catch {}
+    };
+    const again = unref(
+      setInterval(() => {
+        if (++tries > 10) return done();
+        socket?.send(close);
+      }, 1000),
+    );
+    const stop = unref(setTimeout(done, 12_000));
+    try {
+      socket = open(`${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${providerSessionId}/attach`, key, {
+        message(data) {
+          if (data.includes('"session.closed"')) done();
+          else socket?.send(close);
+        },
+        close: done,
+      });
+      socket.send(close);
+    } catch {
+      done();
+    }
+  }
 
   async function settleGptLive(watch: GptLiveWatch) {
     if (gptLive.get(watch.providerSessionId) !== watch) return;
@@ -515,17 +758,18 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         client.close();
       } catch {}
     }
+    // At least the time it ran (OpenAI's count may stop when the relay's line does), never past what was paid for.
     const clock = Math.max(0, Math.round((now() - watch.startedAt) / 1000));
-    const seconds = Math.min(watch.maxSeconds + 60, watch.seconds ?? clock);
-    await endRow(watch.id, seconds);
+    const seconds = Math.min(watch.maxSeconds, Math.max(watch.seconds ?? 0, clock));
+    await endRow(watch.id, seconds, watch.perMinute);
     await charge(watch.id);
   }
 
   /**
-   * `POST voice/gpt-live/sessions`: checked and pinned, refused without a minute's credits, created at OpenAI with the
-   * house key, then watched here on its own sideband (whether or not the installation attaches), closed at what the
-   * wallet pays for and charged when it ends. Answers what OpenAI answered, and the seconds it may run in
-   * `maxSeconds` beside it.
+   * `POST voice/gpt-live/sessions`: checked and pinned, refused without a minute's credits beyond what the wallet's
+   * other sessions and calls hold, created at OpenAI with the house key, then watched here on its own sideband (whether
+   * or not the installation attaches), closed at what the wallet pays for and charged when it ends: at least the
+   * wall-clock time it ran. Answers what OpenAI answered, and the seconds it may run in `maxSeconds` beside it.
    */
   async function createGptLive(input: {
     installationId: string;
@@ -535,24 +779,18 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     if (!deps.openaiKey) return refusal(404, "service_off", "This relay has no GPT-Live");
     const asked = parseGptLiveRequest(input.body);
     if (!asked) return refusal(400, "invalid_request", "That isn't a GPT-Live session DougBot's apps open");
-    if ((await openFor(input.wallet)) >= RELAY_VOICE_LIMITS.openPerWallet)
-      return refusal(429, "too_many", "Too many voice sessions open for this workspace");
     const perMinute = await perMinuteOfGptLive();
-    if (!(await deps.charges.canPay(input.wallet, perMinute))) {
-      const balance = (await deps.balance(input.wallet)) ?? 0;
-      return refusal(402, "no_credit", "The workspace's Doug Wallet has no credits for a minute", { balance });
-    }
-    const balance = await deps.balance(input.wallet);
-    const paidSeconds = balance === null ? asked.maxSeconds : Math.floor((balance / perMinute) * 60);
-    const maxSeconds = Math.max(1, Math.min(asked.maxSeconds, paidSeconds));
-    const row = await newRow({
+    const made = await reserveSession({
       installationId: input.installationId,
       wallet: input.wallet,
       key: asked.key,
       service: "gpt-live",
-      maxSeconds,
+      cap: asked.maxSeconds,
+      perMinute,
     });
-    if (!row) return refusal(409, "key_used", "That session's key was used already");
+    if (!made.ok) return made;
+    const { maxSeconds } = made;
+    const row = { id: made.id };
     const res = await (deps.fetch ?? fetch)(`${LIVE_VOICE_API}/live/sessions`, {
       method: "POST",
       headers: {
@@ -591,6 +829,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       wallet: input.wallet,
       startedAt: now(),
       maxSeconds,
+      perMinute,
       seconds: null,
       upstream: null,
       clients: new Set(),
@@ -600,12 +839,20 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     gptLive.set(sessionId, watch);
     liveIds.add(row.id);
     const settle = () => void settleGptLive(watch).catch(() => {});
-    // At its limit OpenAI is asked to close it; if nothing answers, the clock settles it.
+    // At its limit OpenAI is asked to close it (on a sideband of its own if the relay's was lost); if nothing answers,
+    // the clock settles it.
     watch.timers.push(
-      unref(setTimeout(() => watch.upstream?.send(JSON.stringify({ type: "session.close" })), maxSeconds * 1000)),
+      unref(
+        setTimeout(() => {
+          if (watch.upstream) watch.upstream.send(JSON.stringify({ type: "session.close" }));
+          else closeAtProvider(sessionId);
+        }, maxSeconds * 1000),
+      ),
     );
     watch.timers.push(unref(setTimeout(settle, (maxSeconds + 30) * 1000)));
-    if (deps.openSideband) {
+    let reattached = 0;
+    const attach = () => {
+      if (!deps.openSideband || !deps.openaiKey || gptLive.get(sessionId) !== watch) return;
       try {
         watch.upstream = deps.openSideband(
           `${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${sessionId}/attach`,
@@ -617,7 +864,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
                 event = JSON.parse(data);
               } catch {}
               if (typeof event.usage?.seconds === "number") {
-                watch.seconds = event.usage.seconds;
+                watch.seconds = Math.max(watch.seconds ?? 0, event.usage.seconds);
                 if (now() - watch.persistedAt >= PERSIST_EVERY_MS) {
                   watch.persistedAt = now();
                   void persist(watch.id, watch.seconds);
@@ -628,13 +875,17 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
             },
             close() {
               watch.upstream = null;
+              // The line to OpenAI dropped while the session runs: watched again, a few times.
+              if (gptLive.get(sessionId) === watch && reattached++ < 3)
+                watch.timers.push(unref(setTimeout(attach, 1000 * reattached)));
             },
           },
         );
       } catch {
         watch.upstream = null;
       }
-    }
+    };
+    attach();
     return { ok: true, status: res.status, body: text, maxSeconds };
   }
 
@@ -680,8 +931,10 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   /**
-   * The workers' tick: sessions a restart lost (no socket here, past their limit) ended with the seconds last written,
-   * and ended ones the wallet service didn't take charged again by the same key. Never throws.
+   * The workers' tick: sessions a restart lost (no socket here, past their limit) ended, and ended ones the wallet
+   * service didn't take charged again by the same key. Never throws. A lost house voice session is charged the seconds
+   * last written (its sockets ended with the process); a lost GPT-Live session ran on at OpenAI with nobody to close
+   * it, so it is closed there by its id and charged its whole limit.
    */
   async function sweep(): Promise<number> {
     let settled = 0;
@@ -704,7 +957,10 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         if (liveIds.has(id) || pendingHouse.has(id)) continue;
         const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
         if (!row) continue;
-        await endRow(id, Math.min(row.seconds, row.maxSeconds + 60));
+        if (row.service === "gpt-live") {
+          if (row.providerSessionId) closeAtProvider(row.providerSessionId);
+          await endRow(id, row.providerSessionId ? row.maxSeconds : 0, await perMinuteOfGptLive());
+        } else await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfHouse());
         await charge(id);
         settled++;
       }
