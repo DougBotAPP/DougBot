@@ -18,6 +18,7 @@ import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLocalizedPage } from "./http/page-lang";
+import type { RouteTimings } from "./http/route-timings";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
@@ -157,6 +158,8 @@ export interface AppOptions {
   /** Directory with the built web app (Vite SPA). Skipped when absent. */
   webDir?: string;
   log?: Logger;
+  /** Each `/api/*` route's time to answer, kept in memory and logged by the server (`http/route-timings.ts`). */
+  routeTimings?: RouteTimings;
 }
 
 /**
@@ -520,6 +523,8 @@ export function createApp(options: AppOptions) {
     if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
     return apiError(c, 500, "internal_error", "Something went wrong on our side");
   });
+  // First, so it times everything the request goes through.
+  if (options.routeTimings) app.use("/api/*", options.routeTimings.middleware);
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   app.use("/api/*", apiBodyLimit);

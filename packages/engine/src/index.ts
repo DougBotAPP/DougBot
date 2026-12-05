@@ -91,6 +91,7 @@ export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
 export * from "./claude-auth-policy";
+export * from "./cli-prewarm";
 export * from "./cli-session/bindings";
 export * from "./cli-session/cleanup";
 export * from "./cli-session/default";
