@@ -231,7 +231,6 @@ html:not([data-pointer]) .frun__me:focus-visible {
   transition:
     border-color var(--dur-fast) var(--out),
     box-shadow var(--dur-base) var(--out),
-    translate var(--dur-base) var(--spring),
     scale var(--dur-fast) var(--out);
 }
 
@@ -239,17 +238,16 @@ html:not([data-pointer]) .frun__me:focus-visible {
   position: relative;
 }
 
-/* A card to tap lifts under the pointer and gives under the press; its bots hop to say hello. */
+/* A card to tap lights its edge under the pointer, never moving (a pointer on its edge would lose and regain it), and
+   gives under the press; its bots hop to say hello. */
 .frun__card:hover:not(:disabled),
 .frun__tpl:hover:not(:disabled) {
   border-color: var(--line-strong);
-  translate: 0 calc(-1 * var(--space-1));
 }
 
 .frun__card:active:not(:disabled),
 .frun__tpl:active:not(:disabled) {
   scale: 0.98;
-  translate: none;
 }
 
 .frun__card:hover:not(:disabled) .frun__card-art > *,
@@ -639,11 +637,6 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   .frun__crew,
   .frun__team {
     transition: none;
-  }
-
-  .frun__card:hover:not(:disabled),
-  .frun__tpl:hover:not(:disabled) {
-    translate: none;
   }
 
   .frun-launch__fill {

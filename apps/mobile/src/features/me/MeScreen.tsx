@@ -1,6 +1,6 @@
 import { useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
-import { latestLabel } from "@dougbot/client/lib/server-outdated";
+import { latestLabel, plainRunWords } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
@@ -375,7 +375,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                 onPress={() =>
                   Alert.alert(
                     t("serverOutdated.dialogTitle"),
-                    `${t(outdated.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}\n\n${outdated.howTo.command}`,
+                    `${plainRunWords(t(outdated.howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"))}\n\n${outdated.howTo.command}`,
                     [
                       ...(outdated.howTo.guideUrl
                         ? [
