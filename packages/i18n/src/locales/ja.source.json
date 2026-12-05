@@ -30927,6 +30927,18 @@
   "voice.settings.noEngine": {
     "value": "Voice messages aren't available here yet."
   },
+  "voice.settings.noCredits": {
+    "value": "Doug Wallet has no credits left to turn audio into text."
+  },
+  "voice.settings.noCreditsTitle": {
+    "value": "No credits in Doug Wallet"
+  },
+  "voice.settings.noCreditsBody": {
+    "value": "Audio needs credits to become text."
+  },
+  "voice.settings.balance": {
+    "value": "Balance: {{credits}}."
+  },
   "voice.settings.engineTitle": {
     "value": "What turns voice into text"
   },
@@ -59350,6 +59362,9 @@
   "dougTeam.away.row": {
     "value": "From the Doug Team, unavailable right now"
   },
+  "dougTeam.away.reply": {
+    "value": "Answered without the house material, which this server can't open right now."
+  },
   "dougTeam.away.opening": {
     "value": "The Doug Team is without the house instructions and skills while this server opens the team."
   },
@@ -65382,6 +65397,12 @@
   },
   "wallet.title": {
     "value": "Doug Wallet"
+  },
+  "wallet.unreached.title": {
+    "value": "The wallet isn't available yet"
+  },
+  "wallet.unreached.text": {
+    "value": "This server hasn't reached dougbot.app. It keeps trying."
   },
   "wallet.available": {
     "value": "Available balance"

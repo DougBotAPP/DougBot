@@ -141,6 +141,7 @@ import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
+import { HouseAwayLine } from "./HouseAwayLine";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -1179,6 +1180,7 @@ function RowBody({
             {isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
+            {isAgent ? <HouseAwayLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}

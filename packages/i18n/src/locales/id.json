@@ -12420,6 +12420,10 @@
       "on": "Pesan suara",
       "onHelp": "Orang di ruang kerja ini bisa mengirim audio di percakapan.",
       "noEngine": "Pesan suara belum tersedia di sini.",
+      "noCredits": "Doug Wallet kehabisan kredit untuk mengubah audio menjadi teks.",
+      "noCreditsTitle": "Tidak ada kredit di Doug Wallet",
+      "noCreditsBody": "Audio butuh kredit untuk menjadi teks.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Yang mengubah suara menjadi teks",
       "own": "Server milikmu sendiri",
       "ownHelp": "Whisper atau Parakeet di mesinmu. Audionya tetap di sana.",
@@ -23852,6 +23856,7 @@
     "away": {
       "title": "Tim Doug tanpa materi bawaan",
       "row": "Dari Tim Doug, sedang tidak tersedia",
+      "reply": "Dijawab tanpa materi bawaan, yang saat ini tidak bisa dibuka server ini.",
       "opening": "Tim Doug belum memiliki instruksi dan keahlian bawaan selagi server ini membuka tim.",
       "relayUnreachable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
       "relayRefused": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
@@ -26185,6 +26190,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Dompet belum tersedia",
+      "text": "Server ini belum menjangkau dougbot.app. Ia terus mencoba."
+    },
     "available": "Saldo tersedia",
     "credits_other": "kredit",
     "creditsCount_other": "{{formatted}} kredit",

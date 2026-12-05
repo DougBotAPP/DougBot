@@ -13716,6 +13716,10 @@
       "on": "Wiadomości głosowe",
       "onHelp": "Osoby w tej przestrzeni roboczej mogą wysyłać nagrania w rozmowach.",
       "noEngine": "Wiadomości głosowe nie są tu jeszcze dostępne.",
+      "noCredits": "W Doug Wallet brakuje kredytów, by zamienić dźwięk na tekst.",
+      "noCreditsTitle": "Brak kredytów w Doug Wallet",
+      "noCreditsBody": "Zamiana dźwięku na tekst wymaga kredytów.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Co zamienia głos na tekst",
       "own": "Twój własny serwer",
       "ownHelp": "Whisper lub Parakeet na twoim komputerze. Dźwięk tam zostaje.",
@@ -25858,6 +25862,7 @@
     "away": {
       "title": "Zespół Douga bez materiałów domu",
       "row": "Od Zespołu Douga, teraz niedostępne",
+      "reply": "Odpowiedź bez materiałów domu, których ten serwer nie może teraz otworzyć.",
       "opening": "Zespół Douga działa bez instrukcji i umiejętności domu, dopóki ten serwer otwiera zespół.",
       "relayUnreachable": "Zespół Douga działa bez instrukcji i umiejętności domu, bo ten serwer nie może połączyć się z dougbot.app. Próbuje dalej.",
       "relayRefused": "Zespół Douga działa bez instrukcji i umiejętności domu, bo dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",
@@ -28359,6 +28364,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Portfel nie jest jeszcze dostępny",
+      "text": "Ten serwer nie połączył się z dougbot.app. Nadal próbuje."
+    },
     "available": "Dostępne saldo",
     "credits_one": "kredyt",
     "credits_few": "kredyty",

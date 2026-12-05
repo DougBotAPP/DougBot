@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, isNull, schema } from "@dougbot/db";
+import { and, asc, eq, isNull, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   createSkillToolSource,
@@ -112,6 +112,36 @@ describe("an agent without the house's texts", () => {
     const res = await gateway.invoke(ctx, { toolUseId: "tu_away", name: "load_skill", input: { name: SKILL } });
     if (res.type !== "result") throw new Error(`not a result: ${res.type}`);
     expect(res.output.content).toContain("is a house skill whose text is unavailable on this server right now");
+  });
+
+  test("its first reply in the conversation is marked by the server, whatever the model writes", async () => {
+    const { sony, dm, ask } = await team();
+    const marks = async () =>
+      (
+        await f.db
+          .select({ meta: schema.messages.meta })
+          .from(schema.messages)
+          .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorAgentId, sony.id)))
+          .orderBy(asc(schema.messages.id))
+      ).map((m) => m.meta.houseAway === true);
+    await ask("edita o vídeo");
+    const before = await marks();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before).not.toContain(true);
+    // Away: the model says nothing of it, and the server marks the first reply made without the material, only that one.
+    setDougTeamTexts(null);
+    expect(await ask("carregue a habilidade de direção de vídeo e me dê a direção")).toContain(
+      "your first sentence says that the material is unavailable right now",
+    );
+    await ask("mais curto");
+    expect((await marks()).slice(before.length)).toEqual([true, false]);
+    // Back, then away again: a new absence, said again.
+    setDougTeamTexts(TEST_DOUG_TEAM_TEXTS);
+    await ask("e agora");
+    await Bun.sleep(5);
+    setDougTeamTexts(null);
+    await ask("de novo");
+    expect((await marks()).slice(before.length)).toEqual([true, false, false, true]);
   });
 
   test("a CLI session keeps the notice however long the rest is", () => {

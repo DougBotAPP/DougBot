@@ -105,6 +105,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "dougTeam.away.",
     // Only a server whose Mídia goes through dougbot.app and couldn't reach it (`media.off` with `unreached`).
     "mediaGen.unreached.",
+    // Only a server whose wallet goes through dougbot.app and never reached it (`walletUnreached`, doug-0135).
+    "wallet.unreached.",
     // A connector of ours whose developer app this server lacks: the listing marks it off the Cloud only (`needsApp`).
     "connectors.needsApp",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).

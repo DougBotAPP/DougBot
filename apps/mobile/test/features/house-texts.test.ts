@@ -20,8 +20,10 @@ describe("an agent from the house's material, on the phone", () => {
   });
 
   test("its screens, its profile and Conversas carry the away words", () => {
-    for (const f of ["InstructionsScreen", "AgentInfoSheet", "AgentSettingsScreen", "AgentProfileScreen"])
+    for (const f of ["InstructionsScreen", "AgentInfoSheet", "AgentSettingsScreen"])
       expect(read(`features/agents/${f}.tsx`)).toContain("useHouseLine(");
+    // The profile says it in a menu row of a few words, beside its note of why it is away.
+    expect(read("features/agents/AgentProfileScreen.tsx")).toContain("useHouseRow(");
     expect(read("features/agents/AgentProfileScreen.tsx")).toContain("<HouseAwayNote");
     expect(read("features/chats/ChatsScreen.tsx")).toContain("<HouseTextsNotice");
     // The lab's list keeps what is wrong inside "Hoje".
@@ -38,6 +40,15 @@ describe("the Doug team away, on the phone's team pickers", () => {
   test("every place that makes a template's team says it asked for the basic one", () => {
     for (const f of ["onboarding/OnboardingFlow.tsx", "right-hand/TeamCard.tsx", "onboarding/steps.tsx"])
       expect(read(`features/${f}`)).toMatch(/basic: (chosen\.basic|choices\.find)/);
+  });
+});
+
+describe("the wallet's screen while the server hasn't reached the wallet", () => {
+  test("says so before anything about a server with no wallet, and asks again", () => {
+    const screen = read("features/wallet/WalletScreen.tsx");
+    expect(screen).toContain("const unreached = walletUnreached(reach.data);");
+    expect(screen.indexOf('t("wallet.unreached.title")')).toBeGreaterThan(0);
+    expect(screen.indexOf('t("wallet.unreached.title")')).toBeLessThan(screen.indexOf('t("errors.wallet.off")'));
   });
 });
 

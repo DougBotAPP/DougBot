@@ -12441,6 +12441,10 @@
       "on": "语音消息",
       "onHelp": "这个工作区的成员可以在对话中发送语音。",
       "noEngine": "这里还不能使用语音消息。",
+      "noCredits": "Doug Wallet 的积分不足，无法把语音转成文字。",
+      "noCreditsTitle": "Doug Wallet 积分不足",
+      "noCreditsBody": "把语音转成文字需要积分。",
+      "balance": "余额：{{credits}}。",
       "engineTitle": "把语音转成文字的服务",
       "own": "你自己的服务器",
       "ownHelp": "你机器上的 Whisper 或 Parakeet。语音留在那里。",
@@ -23935,6 +23939,7 @@
     "away": {
       "title": "Doug 团队缺少内置资料",
       "row": "来自 Doug 团队，暂时不可用",
+      "reply": "此回复没有用到内置资料，这台服务器目前无法打开它。",
       "opening": "这台服务器正在打开团队，Doug 团队暂时没有内置指令和技能。",
       "relayUnreachable": "这台服务器连不上 dougbot.app，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
       "relayRefused": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。",
@@ -26268,6 +26273,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "钱包暂时无法使用",
+      "text": "这台服务器还没有连上 dougbot.app，正在继续尝试。"
+    },
     "available": "可用余额",
     "credits_other": "积分",
     "creditsCount_other": "{{formatted}} 积分",

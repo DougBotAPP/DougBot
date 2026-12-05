@@ -13314,6 +13314,10 @@ export const en = {
       on: "Voice messages",
       onHelp: "People in this workspace can send audio in conversations.",
       noEngine: "Voice messages aren't available here yet.",
+      noCredits: "Doug Wallet has no credits left to turn audio into text.",
+      noCreditsTitle: "No credits in Doug Wallet",
+      noCreditsBody: "Audio needs credits to become text.",
+      balance: "Balance: {{credits}}.",
       engineTitle: "What turns voice into text",
       own: "Your own server",
       ownHelp: "Whisper or Parakeet on your machine. The audio stays there.",
@@ -25321,6 +25325,7 @@ export const en = {
     away: {
       title: "Doug Team without the house material",
       row: "From the Doug Team, unavailable right now",
+      reply: "Answered without the house material, which this server can't open right now.",
       opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
       relayUnreachable:
         "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
@@ -27824,6 +27829,10 @@ export const en = {
   },
   wallet: {
     title: "Doug Wallet",
+    unreached: {
+      title: "The wallet isn't available yet",
+      text: "This server hasn't reached dougbot.app. It keeps trying.",
+    },
     available: "Available balance",
     credits_one: "credit",
     credits_other: "credits",

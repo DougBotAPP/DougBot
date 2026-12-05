@@ -196,6 +196,17 @@ export const sayablePrice = (price: WalletServiceView["price"]): price is { unit
 export const hasWallet = (config: { wallet?: "direct" | "relay" | null } | null | undefined) =>
   config?.wallet === "direct" || config?.wallet === "relay";
 
+/**
+ * This server has a wallet to come and hasn't reached it yet (`AuthConfig.walletUnreached`): its page says that, and
+ * nothing else changes (nothing offers credits there).
+ */
+export const walletUnreached = (
+  config: { wallet?: "direct" | "relay" | null; walletUnreached?: boolean } | null | undefined,
+) => !hasWallet(config) && config?.walletUnreached === true;
+
+/** How often the wallet's page asks again while the server hasn't reached the wallet. */
+export const WALLET_UNREACHED_ASK_MS = 30_000;
+
 /** Where a "buy credits" leads: Doug Wallet's page, or Mídia (with its own top-up) on a server from before the wallet. */
 export type CreditsPlace = "wallet" | "media";
 

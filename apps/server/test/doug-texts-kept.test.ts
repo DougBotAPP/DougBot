@@ -150,6 +150,31 @@ test("once the relay answers again the asking ends", async () => {
   expect(dougTextsState()).toEqual({ state: "ready" });
 });
 
+test("a boot has the team from the kept key before the relay answers, and a refusal then takes it away", async () => {
+  await boot(relay("up"));
+  unlock?.stop();
+  setDougTeamTexts(null);
+  const answer = Promise.withResolvers<Response>();
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    // A relay out of reach: nothing comes back until its time limit.
+    relay: { request: () => answer.promise },
+    org: async () => ORG,
+    db: database.db,
+    kept: store(),
+    log: quiet,
+    retryMs: 60_000,
+    askNowMs: 60_000,
+  });
+  await until(() => dougTextsState()?.state === "ready");
+  expect(dougTeamTexts()?.agents.doug).toBe(texts.agents.doug as string);
+  answer.resolve(new Response(JSON.stringify({ error: { code: "blocked" } }), { status: 403 }));
+  await unlock.first;
+  expect(dougTextsState()).toEqual({ state: "refused", cause: "relay_refused" });
+  expect(dougTeamTexts()).toBeNull();
+  expect(await store().get()).toBeNull();
+});
+
 test("a relay key that doesn't open this image leaves the team on the kept one", async () => {
   await boot(relay("up"));
   await boot(relay("rotated"));

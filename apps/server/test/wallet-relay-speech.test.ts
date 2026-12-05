@@ -667,13 +667,18 @@ describe("the wallet's speech engine", () => {
     const db = p.installation.db;
     expect(await voiceOn({ db, engines: walletOnly.chain }, ORG)).toBe(true);
     expect(await voiceOn({ db, engines: walletOnly.chain }, OTHER_ORG)).toBe(false);
+    // The one without is without for want of credits, which the apps say.
+    expect(await walletOnly.needsCredits(ORG)).toBe(false);
+    expect(await walletOnly.needsCredits(OTHER_ORG)).toBe(true);
 
     // DougBot's own servers: the environment's engines, no wallet engine, the same answer for everyone.
     const own = await speechSettings(p, [relayEngine("x")], null);
     expect(own.chain().map((e) => e.id)).toEqual(["groq"]);
     expect(await own.availableFor(OTHER_ORG)).toBe(true);
+    expect(await own.needsCredits(OTHER_ORG)).toBe(false);
     const none = await speechSettings(p, [], null);
     expect(await none.availableFor(ORG)).toBe(false);
+    expect(await none.needsCredits(ORG)).toBe(false);
   });
 });
 

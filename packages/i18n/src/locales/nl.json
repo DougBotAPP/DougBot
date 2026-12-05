@@ -12907,6 +12907,10 @@
       "on": "Spraakberichten",
       "onHelp": "Mensen in deze werkruimte kunnen audio sturen in gesprekken.",
       "noEngine": "Spraakberichten zijn hier nog niet beschikbaar.",
+      "noCredits": "Doug Wallet heeft geen tegoed meer om audio in tekst om te zetten.",
+      "noCreditsTitle": "Geen tegoed in Doug Wallet",
+      "noCreditsBody": "Audio heeft tegoed nodig om tekst te worden.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Wat spraak omzet in tekst",
       "own": "Je eigen server",
       "ownHelp": "Whisper of Parakeet op je eigen machine. De audio blijft daar.",
@@ -24632,6 +24636,7 @@
     "away": {
       "title": "Doug-team zonder het materiaal van het huis",
       "row": "Van het Doug-team, nu niet beschikbaar",
+      "reply": "Beantwoord zonder het materiaal van het huis, dat deze server nu niet kan openen.",
       "opening": "Het Doug-team mist de instructies en vaardigheden van het huis terwijl deze server het team opent.",
       "relayUnreachable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server dougbot.app niet bereikt. Hij blijft proberen.",
       "relayRefused": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. De reden staat in het logboek van de server.",
@@ -27021,6 +27026,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "De portemonnee is nog niet beschikbaar",
+      "text": "Deze server heeft dougbot.app niet bereikt. Hij blijft het proberen."
+    },
     "available": "Beschikbaar saldo",
     "credits_one": "credit",
     "credits_other": "credits",

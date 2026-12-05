@@ -38,8 +38,15 @@ export const dougAgentHere = (handle: string) => Boolean(current?.agents[handle]
 /** Whether a house skill's text is among the texts. */
 export const dougSkillHere = (slug: string) => Boolean(current?.skills[slug]?.trim());
 
+/** When the texts were last taken away, or when this process started while it never had them. */
+let awaySince = new Date();
+
+/** Where the present absence starts: what was said of the texts being away before it was of an earlier one. */
+export const dougTeamAwaySince = () => awaySince;
+
 /** Sets the texts (at boot, or a test's preload); null takes them away. */
 export function setDougTeamTexts(texts: DougTeamTexts | null) {
+  if (current && !texts) awaySince = new Date();
   current = texts;
   if (texts) trouble = null;
   for (const l of listeners) l();

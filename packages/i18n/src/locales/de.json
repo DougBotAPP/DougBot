@@ -12836,6 +12836,10 @@
       "on": "Sprachnachrichten",
       "onHelp": "Personen in diesem Workspace können in Unterhaltungen Audio senden.",
       "noEngine": "Sprachnachrichten sind hier noch nicht verfügbar.",
+      "noCredits": "Dem Doug Wallet fehlt Guthaben, um Audio in Text zu verwandeln.",
+      "noCreditsTitle": "Doug Wallet hat kein Guthaben",
+      "noCreditsBody": "Für die Umwandlung von Audio in Text braucht es Guthaben.",
+      "balance": "Guthaben: {{credits}}.",
       "engineTitle": "Was Sprache in Text umwandelt",
       "own": "Dein eigener Server",
       "ownHelp": "Whisper oder Parakeet auf deinem Rechner. Das Audio bleibt dort.",
@@ -24448,6 +24452,7 @@
     "away": {
       "title": "Doug-Team ohne das Material des Hauses",
       "row": "Vom Doug-Team, gerade nicht verfügbar",
+      "reply": "Ohne das Material des Hauses beantwortet, das dieser Server gerade nicht öffnen kann.",
       "opening": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, während dieser Server das Team öffnet.",
       "relayUnreachable": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dieser Server dougbot.app nicht erreicht. Er versucht es weiter.",
       "relayRefused": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dougbot.app das Team für diesen Server nicht freigegeben hat. Der Grund steht im Protokoll des Servers.",
@@ -26837,6 +26842,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Die Wallet ist noch nicht verfügbar",
+      "text": "Dieser Server hat dougbot.app nicht erreicht. Er versucht es weiter."
+    },
     "available": "Verfügbares Guthaben",
     "credits_one": "Credit",
     "credits_other": "Credits",

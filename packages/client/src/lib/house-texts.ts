@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { Agent, HouseTexts, HouseTextsCause } from "../api/types";
 import { can } from "./permissions";
 
@@ -31,6 +32,13 @@ export function houseAwayKey({ cause, retrying }: HouseAway) {
   if (cause === "unreadable") return "dougTeam.away.unreadable" as const;
   return "dougTeam.away.opening" as const;
 }
+
+/**
+ * The line under a reply the server marked as made without the house's material (`meta.houseAway`), or null. The
+ * agent is told too, and may say nothing: this is the server's own word.
+ */
+export const houseAwayReplyLine = (t: TFunction, meta: unknown): string | null =>
+  (meta as { houseAway?: unknown } | null | undefined)?.houseAway === true ? t("dougTeam.away.reply") : null;
 
 /**
  * Whether the owner's notice shows: to whoever manages the agents, in a workspace with agents made from the house's

@@ -263,6 +263,10 @@ const Settings = z
     voiceAvailable: z.boolean().openapi({
       description: "Read only: this server has a speech engine now, from its environment or from its owner's Settings.",
     }),
+    voiceNeedsCredits: z.boolean().openapi({
+      description:
+        "Read only: voice messages are off here only because the workspace's Doug Wallet has no credits left for speech (docs/adr/doug-0135-doug-wallet.md §8.6).",
+    }),
     gifsAvailable: z.boolean().openapi({
       description:
         "Read only: this server has a GIF provider with a key now (`GIPHY_API_KEY`, or the one the installation's owner added in Settings). Without it there are no GIFs at all.",
@@ -646,6 +650,7 @@ export function managementRoutes(deps: AppDeps) {
     gifsAvailable: adapters.gifs?.available() ?? false,
     // An engine of the installation's own, or the workspace's Doug Wallet while it pays (doug-0135 §8.6).
     voiceAvailable: (await deps.extras?.speech?.availableFor(orgId)) ?? false,
+    voiceNeedsCredits: (await deps.extras?.speech?.needsCredits(orgId)) ?? false,
     // Jev judges an agent's media: the installation's key or week, else the workspace's Doug Wallet paying it
     // (docs/adr/doug-0135-doug-wallet.md §8.4).
     agentMediaAvailable: deps.extras?.jevKey

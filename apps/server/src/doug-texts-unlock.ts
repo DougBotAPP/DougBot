@@ -101,9 +101,10 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
  * docs/adr/doug-0135-doug-wallet.md addendum 2026-12-05): while there is none, the server only checks that the relay
  * answers and looks again shortly.
  *
- * The key that opened them is kept sealed (`kept`, doug-0136 addendum 2026-12-05): a try that brings no key opens the
- * texts with it, and the relay goes on being asked, so that its turning the installation away is still heard. That
- * answer drops the kept key and takes the team away. The key is never logged nor written readable.
+ * The key that opened them is kept sealed (`kept`, doug-0136 addendum 2026-12-05): a boot opens the texts with it
+ * before the relay is asked, so a restart serves the team without waiting on dougbot.app, and the relay is asked
+ * behind, so that its turning the installation away is still heard. That answer drops the kept key and takes the team
+ * away. The key is never logged nor written readable.
  */
 export function unlockDougTextsThroughRelay(o: {
   source: string;
@@ -128,7 +129,7 @@ export function unlockDougTextsThroughRelay(o: {
   let running: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let nextTryAt: Date | null = null;
-  /** The team is open with the key kept from before, while the relay is yet to answer. */
+  /** The team is open with the key kept from before, and the relay is yet to confirm it. */
   let onKept = false;
   /** The key the relay handed in the try under way. */
   let handed: string | null = null;
@@ -202,6 +203,9 @@ export function unlockDougTextsThroughRelay(o: {
   const once = async (scheduled: boolean) => {
     askedAt = Date.now();
     handed = null;
+    // Before the relay is waited on, which can take its whole time limit. Tried again on each try until it opens.
+    if (!onKept) await openWithKept();
+    if (over) return;
     try {
       const texts = await loadDougTeamTexts(o.source, { token: o.token, relayUnlock });
       if (over) return;
@@ -217,7 +221,6 @@ export function unlockDougTextsThroughRelay(o: {
       if (over) return;
       const turned = error instanceof DougTextsNoKey && turnedAway(error.status, error.code);
       if (turned) await revoke();
-      else if (!onKept) await openWithKept();
       if (over) return;
       const { cause, final } = failureOf(error);
       const detail = { cause, error: error instanceof DougTextsNoKey ? error.message : String(error) };

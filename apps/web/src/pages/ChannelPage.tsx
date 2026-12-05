@@ -379,6 +379,7 @@ import { WaitToolOffAction } from "@/components/devices/ToolOneClick";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
+import { HouseAwayLine } from "@/components/HouseAwayLine";
 import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
@@ -6308,6 +6309,7 @@ const TimelineRow = memo(function TimelineRow({
               {m.author.type === "agent" && !m.local && (calm || look !== "card") && <ProofLine message={m} />}
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
+              {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
               {keptShown && keptSteps && seenLive ? (

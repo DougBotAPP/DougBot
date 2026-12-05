@@ -131,6 +131,13 @@ Touch targets (a self-hosted test of 5 December 2026)
     leaves `--vd-tabbar-room` at its foot, a page laid out as a conversation (`shell__main--chat`) too when it isn't
     one (a live file's page). Geometry rule `undertabs` and `apps/web/test/phone-browser-css.test.ts` hold it.
 
+Said once (a self-hosted test of 5 December 2026)
+63. One sentence is on a screen once. A standing notice steps aside while the page says the same thing itself, whose
+    line then carries the notice's fix, and a card opened into a row doesn't repeat the row on its own line.
+    `apps/web/test/house-texts.test.tsx` and `apps/mobile/test/features/today.test.ts` hold it.
+64. A sheet never stands empty: closing its last content, or that content being over, closes it.
+    `apps/mobile/test/features/stopped-sheet.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

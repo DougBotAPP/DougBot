@@ -13218,6 +13218,10 @@
       "on": "Mensajes de voz",
       "onHelp": "Las personas de este espacio de trabajo pueden enviar audios en las conversaciones.",
       "noEngine": "Los mensajes de voz todavía no están disponibles aquí.",
+      "noCredits": "A Doug Wallet le faltan créditos para convertir el audio en texto.",
+      "noCreditsTitle": "Doug Wallet no tiene créditos",
+      "noCreditsBody": "El audio necesita créditos para convertirse en texto.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Qué convierte la voz en texto",
       "own": "Tu propio servidor",
       "ownHelp": "Whisper o Parakeet en tu máquina. El audio se queda ahí.",
@@ -25074,6 +25078,7 @@
     "away": {
       "title": "Equipo Doug sin el material de la casa",
       "row": "Del Equipo Doug, no disponible ahora",
+      "reply": "Respuesta sin el material de la casa, que este servidor no puede abrir ahora.",
       "opening": "El Equipo Doug está sin las instrucciones y habilidades de la casa mientras este servidor abre el equipo.",
       "relayUnreachable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no llega a dougbot.app. Sigue intentándolo.",
       "relayRefused": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
@@ -27513,6 +27518,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "La cartera todavía no está disponible",
+      "text": "Este servidor no ha llegado a dougbot.app. Sigue intentándolo."
+    },
     "available": "Saldo disponible",
     "credits_one": "crédito",
     "credits_many": "créditos",

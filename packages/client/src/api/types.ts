@@ -414,6 +414,11 @@ export interface AuthConfig {
    * wallet relay) or null (no wallet). Absent from an older server.
    */
   wallet?: "direct" | "relay" | null;
+  /**
+   * Its wallet goes through DougBot's wallet relay and it never reached one, so `wallet` is null and nothing offers
+   * credits: only the wallet's own page says why. Absent or false otherwise, and from an older server.
+   */
+  walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**
@@ -3438,6 +3443,8 @@ export interface OrgSettings {
   hiddenTools?: string[];
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
+  /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */
+  voiceNeedsCredits?: boolean;
   /** Read only: this server can search GIFs (it has a GIF provider). */
   gifsAvailable: boolean;
   /** Read only: this server can decide when agents send one (agents send none on their own without it). */
@@ -3455,6 +3462,7 @@ export type ReadOnlyOrgSettings =
   | "gifsAvailable"
   | "agentMediaAvailable"
   | "voiceAvailable"
+  | "voiceNeedsCredits"
   | "approvalsLevel"
   | "busyMessageMode";
 

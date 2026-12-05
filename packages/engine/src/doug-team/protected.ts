@@ -1,6 +1,19 @@
-import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { DOUG_RIGHT_HAND, dougAgent, dougAgents, dougSkills } from "./index";
-import { dougSkillHere, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
+import { dougSkillHere, dougTeamAwaySince, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material kept out of people's reach (docs/adr/doug-0063-protected-house-material.md): an agent made
@@ -73,12 +86,13 @@ export function houseAwayText(without: { instructions: boolean; skills: readonly
   if (missing.length === 0) return "";
   return `# The house's material is unavailable right now
 This server doesn't have the house's texts at the moment, so you are without ${missing.join(" and without ")}.
+- A task that names one of these skills, or that your role does the house's way: your first sentence says that the material is unavailable right now, before any other content. Never deliver it as if you had it.
 - Never load or follow another skill in the place of one of the house's as if it were the same, and never say or suggest that another skill is that one, or that you are working the house's way.
 - When a task needs what is missing, say plainly that it is unavailable for now. Offer to wait, or to do it another way that you say is not the house's.`;
 }
 
 /** The house skills an agent has on whose text this server doesn't have, by slug. */
-export async function houseSkillsAway(db: Database, orgId: string, agentId: string) {
+export async function houseSkillsAway(db: Executor, orgId: string, agentId: string) {
   const rows = await db
     .select({ slug: schema.skills.slug, houseSkill: schema.skills.houseSkill })
     .from(schema.agentSkills)
@@ -102,7 +116,7 @@ export async function houseSkillsAway(db: Database, orgId: string, agentId: stri
  * skills. "" while the server has the texts, which is checked before the database is asked anything.
  */
 export async function houseAwayBlock(
-  db: Database,
+  db: Executor,
   agent: { id: string; orgId: string; houseTemplate?: string | null },
 ) {
   if (dougTeamTextsLoaded()) return "";
@@ -200,6 +214,38 @@ export function assertNoHouseMaterialLeak(
 ): { leaked: boolean; message?: string } {
   if (!hasHouseAccess || !copiesHouseMaterial(text)) return { leaked: false };
   return { leaked: true, message: withheldFor(text) };
+}
+
+/**
+ * The mark of a reply made without the house's material (`meta.houseAway`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05): the notice in the prompt is words
+ * a model may pass over, so the server marks the reply and the apps say it in one line under it. Once in each
+ * conversation for each absence, on the first reply made without it. Nothing while the agent is without nothing.
+ */
+export async function houseAwayMark(
+  db: Executor,
+  agent: { id: string; orgId: string; houseTemplate?: string | null },
+  channelId: string,
+  threadId: string | null,
+): Promise<{ houseAway?: true }> {
+  if (!(await houseAwayBlock(db, agent))) return {};
+  const { messages } = schema;
+  const [said] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, agent.orgId),
+        eq(messages.channelId, channelId),
+        // A thread counts its root: what a turn posts after its first message goes under it.
+        threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
+        eq(messages.authorAgentId, agent.id),
+        sql`${messages.meta}->>'houseAway' = 'true'`,
+        gte(messages.createdAt, dougTeamAwaySince()),
+      ),
+    )
+    .limit(1);
+  return said ? {} : { houseAway: true };
 }
 
 /**

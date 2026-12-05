@@ -67,6 +67,7 @@ export function TodayStrip() {
     decisions: decisions.state === "ready" ? decisions.count : 0,
     changes: changes.state === "ready" ? changes.total : 0,
     working: new Set(work.map((w) => w.agentId)).size,
+    open,
   });
   // A number and its word never part at a line's end: the summary wraps at a " · ".
   const words = summary.parts.length
@@ -77,7 +78,10 @@ export function TodayStrip() {
             : t(`mobile.chats.today.${p.kind}`, { count: p.count }).replace(/(\d) /u, "$1 "),
         )
         .join(" · ")
-    : t("mobile.vidro.home.nothingWaits");
+    : // Open, with only what stopped to say: its row below says it, and the line is the card's name.
+      open && stopped.parts.length > 0
+      ? t("mobile.time.today")
+      : t("mobile.vidro.home.nothingWaits");
   const toggle = () => {
     haptics.selection();
     setOpen((was) => {
@@ -125,7 +129,7 @@ export function TodayStrip() {
               exiting={reducedMotion ? undefined : FadeOut.duration(120)}
               style={styles.inside}
             >
-              {stopped.parts.length > 0 ? <StoppedRow parts={stopped.parts} onClosed={stopped.again} /> : null}
+              {stopped.parts.length > 0 ? <StoppedRow parts={stopped.parts} /> : null}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
