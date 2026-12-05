@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { EmailError, type EmailSender } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
@@ -15,9 +16,9 @@ import {
 } from "../src";
 import { insertMessage } from "../src/messages";
 import { writeCard } from "../src/team-proposals";
-import { heldToTruth, holdUnmadeClaims, type Unmade, unmadeOf } from "../src/unmade-claims";
+import { askedAfter, heldToTruth, holdUnmadeClaims, type Unmade, unmadeOf } from "../src/unmade-claims";
 import { offerWorkspaceAction, workspaceAction } from "../src/workspace-actions";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -381,6 +382,143 @@ describe("only a pending action card holds a reply", () => {
   });
 });
 
+// The test of 5 December 2026: a question about an invitation, with no card in its run, was answered without saying
+// the email had failed, and another said the system wouldn't send it again while the queue went on to deliver it.
+describe("a later question about an invitation whose email didn't go", () => {
+  const EMAIL = "helena@prova.test";
+  const FAILED = serverText("pt-BR", "chat.held.emailFailed", { email: EMAIL });
+  const RETRYING = serverText("pt-BR", "chat.held.emailRetrying", { email: EMAIL });
+
+  /** A mail server that refuses every send, as the server's own workers meet it: for good, or for now. */
+  const refusing = (forGood: boolean): EmailSender => ({
+    id: "fake",
+    delivers: true,
+    send: async () => {
+      throw new EmailError(forGood ? "SMTP send failed: 535" : "SMTP send failed: ECONNREFUSED", !forGood);
+    },
+    saveContact: async () => {},
+  });
+
+  /** Helena invited by card with the mail server refusing, then the owner (or `by`) asks the Doug `question`. */
+  async function asks(question: string, answer: string, mail: "retrying" | "failed", by?: "member") {
+    const prompts: string[] = [];
+    f = await setup({
+      rightHand: true,
+      toolSources: [createSetupToolSource({ server: server("sent") })],
+      reply: (req, n) => {
+        prompts.push(JSON.stringify(req));
+        return n === 1
+          ? {
+              chunks: [],
+              toolUses: [
+                { name: WORKSPACE_ACTION_TOOL, input: { action: "invite_people", input: { emails: [EMAIL] } } },
+              ],
+            }
+          : { chunks: [n === 2 ? "Deixei o cartão acima." : answer] };
+      },
+    });
+    await f.db.update(schema.users).set({ locale: "pt-BR" }).where(eq(schema.users.id, f.owner.id));
+    const [lodi] = await f.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    if (!lodi) throw new Error("no right hand");
+    const say = async (userId: string, body: string) => {
+      const dm = await openPersonAgentDm(f.db, f.org.id, userId, lodi.id);
+      const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, dm.id, { body });
+      await drainOutbox(f.db, createJobHandlers(f.jobDeps));
+      const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+      if (!run) throw new Error("no run");
+      const said = await f.db
+        .select()
+        .from(schema.messages)
+        .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.agentRunId, run.id)))
+        .orderBy(schema.messages.createdAt);
+      return { run, said };
+    };
+    const first = await say(f.owner.id, `Convide ${EMAIL}`);
+    const card = first.said.find((m) => m.meta.actionCard);
+    if (!card) throw new Error("no card");
+    const down = refusing(mail === "failed");
+    await decideWorkspaceAction(
+      {
+        db: f.db,
+        pubsub: f.pubsub,
+        server: {
+          publicUrl: "https://agentes.test",
+          email: {
+            delivers: true,
+            waitMs: 5000,
+            wake: () => void drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, email: down })),
+          },
+        },
+      },
+      f.owner.id,
+      f.org.id,
+      card.id,
+      "apply",
+      "invite_people",
+    );
+    // The next try stays ahead while the question is answered.
+    await f.db
+      .update(schema.outbox)
+      .set({ nextAttemptAt: new Date(Date.now() + 10 * 60_000) })
+      .where(and(eq(schema.outbox.kind, "email.send"), eq(schema.outbox.status, "pending")));
+    const asker = by ? (await addMember(f.db, f.org.id, "member", "Bia Teste")).id : f.owner.id;
+    const before = prompts.length;
+    const asked = await say(asker, question);
+    return {
+      reply: asked.said.map((m) => m.body).join("\n"),
+      cards: asked.said.filter((m) => m.meta.actionCard).length,
+      prompt: prompts.slice(before).join("\n"),
+    };
+  }
+  const QUESTION = "E a Helena, já recebeu o e-mail do convite? Não crie cartão, só me diga.";
+
+  test("still being tried: the model is told so, and 'não reenvia sozinho' never goes out", async () => {
+    const a = await asks(QUESTION, "Não recebeu, e o sistema não reenvia sozinho.", "retrying");
+    expect(a.cards).toBe(0);
+    expect(a.prompt).toContain(`${EMAIL}: has NOT gone yet`);
+    expect(a.prompt).toContain("trying again by itself (up to 5 more tries over about");
+    expect(a.reply).toBe(RETRYING);
+  });
+
+  test("still being tried: saying it goes by itself is true and stays", async () => {
+    const truth = "O e-mail ainda não chegou, mas o sistema entrega sozinho quando o servidor de e-mail voltar.";
+    expect((await asks(QUESTION, truth, "retrying")).reply).toBe(truth);
+  });
+
+  test("given up: an answer that doesn't say it failed gets it said", async () => {
+    const vague = "Dá para conferir o status na tela de Membros do workspace.";
+    const a = await asks("O e-mail do convite chegou pra Helena?", vague, "failed");
+    expect(a.prompt).toContain(`${EMAIL}: did NOT go`);
+    expect(a.reply).toBe(`${vague}\n\n${FAILED}`);
+  });
+
+  test("given up: 'the system delivers it by itself later' never goes out", async () => {
+    const a = await asks(QUESTION, "O e-mail ainda não chegou, mas o sistema entrega sozinho depois.", "failed");
+    expect(a.reply).toBe(FAILED);
+  });
+
+  test("someone who may not invite learns nothing of who was invited", async () => {
+    const a = await asks(QUESTION, "Não sei dizer.", "failed", "member");
+    expect(a.prompt).not.toContain("Invitation emails that haven't arrived");
+    expect(a.reply).toBe("Não sei dizer.");
+  });
+
+  test("which invitations a question asks after", () => {
+    const lost = [{ email: "helena@prova.test" }, { email: "julia.souza@prova.test" }, { email: "info@prova.test" }];
+    const asked = (q: string) => askedAfter(q, lost).map((l) => l.email);
+    expect(asked("A Júlia já recebeu?")).toEqual(["julia.souza@prova.test"]);
+    expect(asked("Reenvie o convite da helena@prova.test")).toEqual(["helena@prova.test"]);
+    expect(asked("Os convites chegaram?")).toHaveLength(3);
+    expect(asked("A Helena entrou na reunião de ontem?")).toEqual([]);
+    expect(asked("Me dá info sobre o e-mail do fornecedor")).toEqual([]);
+    expect(asked("O convite para ana@fora.com chegou?")).toEqual([]);
+    expect(asked("Bom dia!")).toEqual([]);
+  });
+});
+
 describe("the words", () => {
   const card: Unmade = { waiting: new Set(["send", "invite", "add"]), applies: true, failed: [], unsent: [] };
   const mail: Unmade = { waiting: new Set(), applies: false, failed: ["helena@x.com"], unsent: [] };
@@ -441,6 +579,30 @@ describe("the words", () => {
     expect(heldToTruth(other, mail, "pt-BR")).toBe(other);
   });
 
+  test("while the server still tries, 'it won't be sent again' is held; where it gave up, it's true", () => {
+    const trying: Unmade = { ...mail, retrying: ["helena@x.com"] };
+    const line = serverText("pt-BR", "chat.held.emailRetrying", { email: "helena@x.com" });
+    for (const wrong of [
+      "O sistema não reenvia sozinho.",
+      "O e-mail não será enviado novamente.",
+      "O servidor não vai tentar de novo.",
+      "The system won't retry by itself.",
+      "That email will not be resent.",
+      "El servidor no lo reintentará.",
+    ]) {
+      expect(heldToTruth(wrong, trying, "pt-BR")).toBe(line);
+      expect(heldToTruth(wrong, mail, "pt-BR")).toBe(wrong);
+    }
+    for (const truth of [
+      "O servidor tenta de novo sozinho.",
+      "Não precisa reenviar: o servidor tenta de novo sozinho.",
+      "Não reenviei o convite agora.",
+      "O sistema não reenvia sozinho?",
+    ])
+      expect(heldToTruth(truth, trying, "pt-BR")).toBe(truth);
+    expect(heldToTruth("Convite enviado para helena@x.com.", trying, "pt-BR")).toBe(line);
+  });
+
   test("code is left as written", () => {
     const body = "```\nsent: true\n```\nO cartão acima espera você aplicar.";
     expect(heldToTruth(body, card, "pt-BR")).toBe(body);
@@ -450,14 +612,25 @@ describe("the words", () => {
     const all: Unmade = {
       waiting: new Set(["send", "invite", "add", "remove", "change", "create"]),
       applies: true,
-      failed: ["helena@x.com"],
+      failed: ["helena@x.com", "bia@x.com"],
+      retrying: ["bia@x.com"],
       unsent: ["ana@x.com"],
     };
     for (const locale of LOCALE_CODES) {
-      const once = heldToTruth("Convite enviado para helena@x.com. Convite enviado para ana@x.com.", all, locale);
+      const once = heldToTruth(
+        "Convite enviado para helena@x.com. Convite enviado para bia@x.com. Convite enviado para ana@x.com.",
+        all,
+        locale,
+      );
       expect(heldToTruth(once, all, locale)).toBe(once);
-      for (const key of ["cardWaiting", "emailFailed", "emailNone"]) {
-        const line = serverText(locale, `chat.held.${key}`, { email: "helena@x.com, ana@x.com" });
+      for (const [key, email] of [
+        ["cardWaiting", ""],
+        ["emailFailed", "helena@x.com"],
+        ["emailRetrying", "bia@x.com"],
+        ["emailNone", "ana@x.com"],
+      ] as const) {
+        const line = serverText(locale, `chat.held.${key}`, { email });
+        expect(once).toContain(line);
         expect(heldToTruth(line, all, locale)).toContain(line);
       }
     }

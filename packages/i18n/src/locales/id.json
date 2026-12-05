@@ -20378,6 +20378,7 @@
       "cardWaiting": "Belum dilakukan: kartu di atas masih menunggu konfirmasi.",
       "cardDecided": "Kartu di atas menunjukkan hasilnya.",
       "emailFailed": "Email ke {{email}} tidak terkirim. Salin tautan undangan dan kirim lewat cara lain.",
+      "emailRetrying": "Email ke {{email}} belum terkirim. Server akan mencoba lagi sendiri; agar lebih cepat, salin tautan undangan dan kirim lewat jalur lain.",
       "emailNone": "Server ini tidak mengirim email, jadi tidak ada yang dikirim ke {{email}}. Salin tautan undangan dan kirim sendiri."
     },
     "body": {

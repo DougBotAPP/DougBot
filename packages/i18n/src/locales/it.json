@@ -21575,6 +21575,7 @@
       "cardWaiting": "Non è ancora fatto: la scheda qui sopra aspetta una conferma.",
       "cardDecided": "La scheda qui sopra mostra com'è andata.",
       "emailFailed": "L’email a {{email}} non è partita. Copia il link di invito e mandalo in un altro modo.",
+      "emailRetrying": "L'e-mail per {{email}} non è ancora partita. Il server riprova da solo; per fare prima, copia il link dell'invito e mandalo in un altro modo.",
       "emailNone": "Questo server non manda email, quindi a {{email}} non è arrivato nulla. Copia il link di invito e mandalo tu."
     },
     "body": {

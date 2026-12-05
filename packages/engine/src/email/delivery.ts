@@ -3,7 +3,8 @@
  * it is read from the job, and the person who sent an invitation or let someone in is told when it didn't (a mail
  * server that refuses the sign-in or can't be reached), instead of "sent". The agent that did it reads the same.
  */
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
+import { retryDelayMs } from "../outbox";
 
 const { organizationInvitations, outbox } = schema;
 
@@ -23,15 +24,18 @@ export interface QueuedEmail {
   key: string;
 }
 
-/** The delivery of each queued email, by its key; one with no job is left out. */
-export async function emailDeliveries(
-  db: Database,
-  orgId: string,
-  keys: readonly string[],
-): Promise<Map<string, EmailDelivery>> {
-  if (keys.length === 0) return new Map();
+/** The send jobs of these emails, by key. */
+async function emailJobs(db: Database, orgId: string, keys: readonly string[]) {
+  if (keys.length === 0) return new Map<string, EmailJob>();
   const jobs = await db
-    .select({ key: outbox.dedupeKey, status: outbox.status, lastError: outbox.lastError })
+    .select({
+      key: outbox.dedupeKey,
+      status: outbox.status,
+      lastError: outbox.lastError,
+      attempts: outbox.attempts,
+      maxAttempts: outbox.maxAttempts,
+      nextAttemptAt: outbox.nextAttemptAt,
+    })
     .from(outbox)
     .where(
       and(
@@ -42,13 +46,55 @@ export async function emailDeliveries(
         ),
       ),
     );
-  return new Map(
-    jobs.map((job) => {
-      const delivery: EmailDelivery =
-        job.status === "done" ? "sent" : job.status === "failed" ? "failed" : job.lastError ? "retrying" : "sending";
-      return [(job.key ?? "").slice("email:".length), delivery] as const;
-    }),
-  );
+  return new Map(jobs.map((job) => [(job.key ?? "").slice("email:".length), job] as const));
+}
+
+type EmailJob = {
+  key: string | null;
+  status: string;
+  lastError: string | null;
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: Date;
+};
+
+const deliveryOf = (job: EmailJob): EmailDelivery =>
+  job.status === "done" ? "sent" : job.status === "failed" ? "failed" : job.lastError ? "retrying" : "sending";
+
+/** What the server still does by itself for an email being tried again: how many tries, over about how long. */
+export interface Retries {
+  triesLeft: number;
+  minutesLeft: number;
+}
+
+function retriesOf(job: EmailJob, now: Date): Retries {
+  const running = job.status !== "pending";
+  let ms = running ? 0 : Math.max(0, job.nextAttemptAt.getTime() - now.getTime());
+  for (let attempt = job.attempts + 1; attempt < job.maxAttempts; attempt++) ms += retryDelayMs(attempt);
+  return {
+    triesLeft: Math.max(1, job.maxAttempts - job.attempts + (running ? 1 : 0)),
+    minutesLeft: Math.max(1, Math.ceil(ms / 60_000)),
+  };
+}
+
+/** What the server still does about an email it is trying again, as an agent is told. */
+export const stillTrying = (r: Retries) =>
+  `the server is trying again by itself (up to ${r.triesLeft} more ${r.triesLeft === 1 ? "try" : "tries"} over about ${r.minutesLeft} min), so it may still arrive with nobody doing anything`;
+
+/** The most tries and the longest wait among several emails being tried again. */
+export const longestRetry = (all: readonly Retries[]): Retries => ({
+  triesLeft: Math.max(1, ...all.map((r) => r.triesLeft)),
+  minutesLeft: Math.max(1, ...all.map((r) => r.minutesLeft)),
+});
+
+/** The delivery of each queued email, by its key; one with no job is left out. */
+export async function emailDeliveries(
+  db: Database,
+  orgId: string,
+  keys: readonly string[],
+): Promise<Map<string, EmailDelivery>> {
+  const jobs = await emailJobs(db, orgId, keys);
+  return new Map([...jobs].map(([key, job]) => [key, deliveryOf(job)] as const));
 }
 
 /** How long a request waits for its emails' first answer before it says they are still on their way. */
@@ -98,11 +144,19 @@ export const settledInvitationDeliveries = (
 ) => byInvitation(invitations, (keys) => settledEmailDeliveries(db, orgId, keys, options));
 
 /**
- * Of these addresses' pending invitations, the ones whose last email the mail server didn't take (refused for good, or
- * waiting for another attempt): nothing has reached them.
+ * A pending invitation whose latest email the mail server didn't take, so nothing has reached its address. `retrying`:
+ * the server tries again by itself; `failed`: it won't.
  */
-export async function lostInvitationEmails(db: Database, orgId: string, emails: readonly string[]) {
-  if (emails.length === 0) return [];
+export type LostInvitation = { email: string } & (({ state: "retrying" } & Retries) | { state: "failed" });
+
+/** These addresses' lost invitations; without addresses, every one of the workspace's still open. */
+export async function lostInvitations(
+  db: Database,
+  orgId: string,
+  emails?: readonly string[],
+  now = new Date(),
+): Promise<LostInvitation[]> {
+  if (emails && emails.length === 0) return [];
   const rows = await db
     .select({
       id: organizationInvitations.id,
@@ -113,15 +167,24 @@ export async function lostInvitationEmails(db: Database, orgId: string, emails: 
     .where(
       and(
         eq(organizationInvitations.orgId, orgId),
-        inArray(
-          sql`lower(${organizationInvitations.email})`,
-          emails.map((e) => e.toLowerCase()),
-        ),
+        emails
+          ? inArray(
+              sql`lower(${organizationInvitations.email})`,
+              emails.map((e) => e.toLowerCase()),
+            )
+          : gt(organizationInvitations.expiresAt, now),
         isNull(organizationInvitations.acceptedAt),
       ),
     );
-  const states = await invitationDeliveries(db, orgId, rows);
-  return rows.filter((r) => ["failed", "retrying"].includes(states.get(r.id) ?? "")).map((r) => r.email);
+  const keys = rows.map((r) => invitationEmailKey(r.id, r.expiresAt));
+  const jobs = await emailJobs(db, orgId, keys);
+  return rows.flatMap((r): LostInvitation[] => {
+    const job = jobs.get(invitationEmailKey(r.id, r.expiresAt));
+    if (!job) return [];
+    const state = deliveryOf(job);
+    if (state === "failed") return [{ email: r.email, state }];
+    return state === "retrying" ? [{ email: r.email, state, ...retriesOf(job, now) }] : [];
+  });
 }
 
 /** How a server's emails go, for whoever must say what became of one: whether any goes out, and how to hurry it. */
@@ -136,7 +199,8 @@ export interface MailOut {
 /**
  * What a change's emails did not do, as the words of its card and receipt: `mail` says the worst of it (`failed`,
  * `none` on a server that sends no email, `sending` with no answer yet), and `mail_failed`, `mail_none` or
- * `mail_sending` whom it is for. Empty when the mail server took them all.
+ * `mail_sending` whom it is for. Of `mail_failed`, `mail_retrying` the ones the server tries again by itself, with
+ * the `mail_tries` left over about `mail_minutes`. Empty when the mail server took them all.
  */
 export async function mailWords(
   db: Database,
@@ -164,5 +228,23 @@ export async function mailWords(
   }
   const said = (["failed", "none", "sending"] as const).filter((gap) => gaps[gap].length > 0);
   if (said.length === 0) return {};
-  return { mail: said[0] as string, ...Object.fromEntries(said.map((gap) => [`mail_${gap}`, gaps[gap].join(", ")])) };
+  const retrying = emails.filter((e) => states.get(e.key) === "retrying");
+  const jobs = await emailJobs(
+    db,
+    orgId,
+    retrying.map((e) => e.key),
+  );
+  const now = new Date();
+  const retry = longestRetry([...jobs.values()].map((job) => retriesOf(job, now)));
+  return {
+    mail: said[0] as string,
+    ...Object.fromEntries(said.map((gap) => [`mail_${gap}`, gaps[gap].join(", ")])),
+    ...(retrying.length > 0
+      ? {
+          mail_retrying: retrying.map((e) => e.to).join(", "),
+          mail_tries: String(retry.triesLeft),
+          mail_minutes: String(retry.minutesLeft),
+        }
+      : {}),
+  };
 }

@@ -21397,6 +21397,9 @@ export const ptBR = {
       cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
       cardDecided: "O cartão acima mostra como ficou.",
       emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "O e-mail para {{email}} ainda não saiu. O servidor tenta de novo sozinho; para adiantar, copie o link do convite e mande por outro caminho.",
       emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
     body: {
