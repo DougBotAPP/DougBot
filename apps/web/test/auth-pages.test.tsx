@@ -355,8 +355,13 @@ describe("Entrar (e-mail primeiro)", () => {
     expect(calls.some((c) => c.method === "requestPasswordReset")).toBe(false);
     // The server's only owner has no owner to ask: the command that makes the link there, for this address.
     expect(document.body.textContent).toContain("É o dono do servidor? Nele, na pasta da instalação, rode:");
-    expect(document.querySelector(".machine-command__code")?.textContent).toBe(
+    // This server doesn't say its service's name: both it has had, and which to pick.
+    expect([...document.querySelectorAll(".machine-command__code")].map((c) => c.textContent)).toEqual([
       "docker compose run --rm dougbot password-link marina@acme.com.br",
+      "docker compose run --rm agentes password-link marina@acme.com.br",
+    ]);
+    expect(document.body.textContent).toContain(
+      "Use o comando com o nome que está no seu docker-compose.yml: dougbot nas instalações atuais, agentes nas de antes do nome DougBot.",
     );
     await press("Voltar para a senha", 2);
     expect(heading()).toBe("Bom te ver de novo.");
@@ -1097,13 +1102,15 @@ describe("Aceitar convite", () => {
   test("an invited account on a server without e-mail: Esqueci a senha says the way back in", async () => {
     await openInvite(
       { account: { exists: true, password: true, providers: [] } },
-      { seed: { authConfig: { passwordReset: false } } },
+      { seed: { authConfig: { passwordReset: false, composeService: "agentes" } } },
     );
     await press("Esqueci a senha", 2);
     expect(heading()).toBe("Este servidor não manda e-mail.");
-    expect(document.querySelector(".machine-command__code")?.textContent).toBe(
-      "docker compose run --rm dougbot password-link rafael@acme.com.br",
-    );
+    // The server says its service's name: that command alone, with nothing to pick.
+    expect([...document.querySelectorAll(".machine-command__code")].map((c) => c.textContent)).toEqual([
+      "docker compose run --rm agentes password-link rafael@acme.com.br",
+    ]);
+    expect(document.body.textContent).not.toContain("Use o comando com o nome");
     await press("Voltar para a senha", 2);
     expect(screen().getByLabelText("Senha")).toBeTruthy();
   });

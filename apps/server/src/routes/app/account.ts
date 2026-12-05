@@ -464,6 +464,10 @@ export function accountRoutes(deps: AppDeps) {
               description: "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
             }),
             passwordReset: z.boolean().openapi({ description: 'Offer "forgot password" (e-mail is configured).' }),
+            composeService: z.string().nullable().openapi({
+              description:
+                "The app's service name in this server's compose file (`DOUG_COMPOSE_SERVICE`), for the new-password link's command (ADR 0158). Null: not known.",
+            }),
             termsUrl: z
               .string()
               .nullable()
@@ -583,6 +587,7 @@ export function accountRoutes(deps: AppDeps) {
           firstRun: users === 0 && !ownerWaits,
           ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
           passwordReset: deps.adapters.email.delivers === true,
+          composeService: config.DOUG_COMPOSE_SERVICE ?? null,
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),

@@ -52,6 +52,7 @@ services:
     environment:
       DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
       FILES_DIR: /data/files
+      DOUG_COMPOSE_SERVICE: agentes
       # Um uid sem entrada em /etc/passwd não tem HOME.
       HOME: /tmp
     volumes:

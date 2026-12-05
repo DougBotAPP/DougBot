@@ -47,3 +47,20 @@ test("a workspace change's card says who asked, and its tap says which action th
   expect(asks).toContain("{headless && !who && !asked ? null : (");
   expect(asks).toContain("{headless ? null : (");
 });
+
+test("an invitation's email on the phone is what the web says: the card's rows, the receipt's link, the approval", () => {
+  const card = src("right-hand/SettingsCard.tsx");
+  // The applied card reads how its emails stand, as who may invite, and draws them under its words.
+  expect(card).toContain('const mail = useCardMail(orgId, own?.state === "applied" ? own : card, {');
+  expect(card).toContain('mayInvite: can(org, "invite_people")');
+  expect(card).toContain("body={mail.length > 0 ? <CardMail rows={mail} /> : undefined}");
+  const rows = src("right-hand/CardMail.tsx");
+  expect(rows).toContain("t(cardMailKey(row.state), { email: row.email })");
+  expect(rows).toContain('label={t("members.copyLink")}');
+  const receipts = src("chat/Receipts.tsx");
+  expect(receipts).toContain('const email = invitationToCopy(a, can(org, "invite_people"));');
+  expect(receipts).toContain("<CopyInvitation action={a} />");
+  const requests = src("members/JoinRequestsSheet.tsx");
+  expect(requests).toContain('if ("send" in news) onSend(news.send, handOffKey(news));');
+  expect(requests).toContain('news.said === "sending"');
+});

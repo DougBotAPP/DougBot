@@ -1055,7 +1055,7 @@ const RIGHT_HAND_INVITES_PERSONAL =
  * The right hand's `offer_invites`: the catalog's invite card (`INVITE_ACTION`), with every address and role on it,
  * sent in one tap by whoever may invite, as themselves. Every other agent's card opens the invite dialog.
  */
-function rightHandInvites(deps: { pubsub?: PubSub }): ToolDefinition {
+function rightHandInvites(deps: { pubsub?: PubSub; server?: ServerLinks }): ToolDefinition {
   return {
     name: OFFER_INVITES_TOOL,
     description:

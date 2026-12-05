@@ -1660,3 +1660,99 @@ describe("cards that must be read: inviting people and removing an API key", () 
     expect(await keys(f)).toHaveLength(2);
   });
 });
+
+describe("what the Doug says of an invitation's email: the truth, on the card, the receipt and to itself", () => {
+  /** A server whose workers answer each email at once with `answer`; "none": it sends no email. */
+  const mailing = (fx: Fixture, answer: "sent" | "failed" | "none") => ({
+    ...SERVER,
+    email: {
+      delivers: answer !== "none",
+      waitMs: 2000,
+      wake: () =>
+        void fx.db
+          .update(schema.outbox)
+          .set(answer === "sent" ? { status: "done" } : { status: "failed", lastError: "SMTP send failed: 535" })
+          .where(eq(schema.outbox.kind, "email.send"))
+          .then(() => {}),
+    },
+  });
+  const actWith = async (
+    fx: Fixture,
+    ctx: ToolContext,
+    server: ReturnType<typeof mailing>,
+    input: Record<string, unknown>,
+  ) => {
+    const gateway = createToolGateway({ sources: [createSetupToolSource({ pubsub: fx.pubsub, server })] });
+    const res = await gateway.invoke(ctx, {
+      toolUseId: `tu_${crypto.randomUUID()}`,
+      name: WORKSPACE_ACTION_TOOL,
+      input,
+    });
+    if (res.type !== "result") throw new Error(res.type);
+    return res.output;
+  };
+  const receipts = async (fx: Fixture) =>
+    (await fx.db.select().from(schema.agentActions).where(eq(schema.agentActions.orgId, fx.org.id))).map(
+      (a) => a.params,
+    );
+
+  for (const [answer, read, never] of [
+    ["failed", "The email to convidada@example.com did NOT go", "Say it is done."],
+    ["none", "This server sends no email: nothing was emailed to convidada@example.com", "Say it is done."],
+    ["sent", "Say it is done.", "did NOT go"],
+  ] as const) {
+    test(`sent again at once, the mail server's answer ${answer}`, async () => {
+      f = await setup({ rightHand: true });
+      await createInvitation(f.db, f.owner.id, f.org.id, { email: "convidada@example.com" });
+      const ctx = await lodiRun(f, f.owner.id, "reenvia o convite");
+      const out = await actWith(f, ctx, mailing(f, answer), {
+        action: "resend_invitation",
+        input: { email: "convidada@example.com" },
+      });
+      expect(out.content).toContain(read);
+      expect(out.content).not.toContain(never);
+      const [receipt] = await receipts(f);
+      if (answer === "sent") expect(receipt).not.toHaveProperty("mail");
+      else expect(receipt).toMatchObject({ mail: answer, [`mail_${answer}`]: "convidada@example.com" });
+    });
+  }
+
+  test("an invite card applied, and a request let in, whose emails don't go say so on the card and its receipt", async () => {
+    f = await setup({ rightHand: true });
+    const server = mailing(f, "failed");
+    const deps = { db: f.db, pubsub: f.pubsub, server };
+    const ctx = await lodiRun(f, f.owner.id, "convida a ana");
+    await actWith(f, ctx, server, { action: "invite_people", input: { emails: ["ana@example.com"] } });
+    const posted = await lastCard(f);
+    if (!posted) throw new Error("no card");
+    const applied = await decideWorkspaceAction(deps, f.owner.id, f.org.id, posted.id, "apply", "invite_people");
+    const gap = { mail: "failed", mail_failed: "ana@example.com" };
+    expect(applied.params.words).toMatchObject({ invited: "ana@example.com", ...gap });
+    expect((await getWorkspaceActionCard(f.db, f.owner.id, f.org.id, posted.id)).card.params.words).toMatchObject(gap);
+    expect((await receipts(f)).at(-1)).toMatchObject({ action: "invite_people", ...gap });
+    await finish(f, ctx);
+
+    // A request through a suggestion: letting in sends the invitation, and its failure is said the same way.
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Teste");
+    await suggestPerson(deps, bia.id, f.org.id, { email: "nova@example.com" });
+    const mine = await lodiRun(f, f.owner.id, "deixa a nova entrar");
+    await actWith(f, mine, server, {
+      action: "decide_join_request",
+      input: { email: "nova@example.com", approve: true },
+    });
+    const asked = await lastCard(f);
+    if (!asked) throw new Error("no card");
+    const let_in = await decideWorkspaceAction(deps, f.owner.id, f.org.id, asked.id, "apply");
+    expect(let_in.params.words).toMatchObject({ mail: "failed", mail_failed: "nova@example.com" });
+  });
+
+  test("on a server with no email, the card offered says so before anyone promises one", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "convida a ana");
+    const out = await actWith(f, ctx, mailing(f, "none"), {
+      action: "invite_people",
+      input: { emails: ["ana@example.com"] },
+    });
+    expect(out.content).toContain("This server sends no email");
+  });
+});
