@@ -41,7 +41,7 @@ function stubFetch(): void {
 async function typeEmail(email: string): Promise<void> {
   await act(async () => fireEvent.change(screen().getByLabelText("Seu e-mail"), { target: { value: email } }));
 }
-const join = () => screen().getByRole("button", { name: "Entrar na lista" }) as HTMLButtonElement;
+const join = () => screen().getByRole("button", { name: "Quero a implementação" }) as HTMLButtonElement;
 
 describe("the landing and its waiting list", () => {
   test("a comma or a query in the address never counts as one, as on the server", () => {
@@ -89,7 +89,7 @@ describe("the landing and its waiting list", () => {
     }
   });
 
-  test("the landing compares with Grok Bot, shows the team, and the waiting list answers in its own place", async () => {
+  test("the landing compares with Grok Bot, shows the team, and the implementation list answers in its own place", async () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");
@@ -103,15 +103,26 @@ describe("the landing and its waiting list", () => {
       expect(screen().getAllByText("Num servidor só seu").length).toBeGreaterThan(0);
       for (const name of ["Doug", "Rosa", "Sony", "Mark", "Chess", "Kiara", "Junin"])
         expect(screen().getAllByText(name).length).toBeGreaterThan(0);
-      // Whoever runs a server of their own finds the one-line install, its guide and the apps.
-      const own = document.querySelector("#servidor") as HTMLElement;
+      // Whoever runs a server of their own finds the one-line install, the code on GitHub, the docs and the team.
+      const own = document.querySelector("#instalar") as HTMLElement;
       expect(own.querySelector("pre")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
       expect([...own.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+        "https://github.com/DougBotAPP/dougbot",
+        "/docs",
         "/docs/install-on-a-server",
-        "/download",
+        "mailto:dev@dougbot.app",
       ]);
-      // The hero's button leads to the waiting list.
-      expect(screen().getByRole("link", { name: "Entrar na lista de espera" }).getAttribute("href")).toBe("#lista");
+      // The hero leads to the implementation list, to the install and to the code.
+      expect(screen().getByRole("link", { name: "Implementar na minha empresa" }).getAttribute("href")).toBe("#lista");
+      expect(
+        screen()
+          .getByRole("link", { name: /Instalar grátis/ })
+          .getAttribute("href"),
+      ).toBe("#instalar");
+      for (const link of screen().getAllByRole("link", { name: "DougBot no GitHub (abre em outra aba)" })) {
+        expect(link.getAttribute("href")).toBe("https://github.com/DougBotAPP/dougbot");
+        expect(link.getAttribute("target")).toBe("_blank");
+      }
       await typeEmail("ana@aurora.com");
       await act(async () => fireEvent.click(join()));
       await settle(4);
@@ -120,6 +131,34 @@ describe("the landing and its waiting list", () => {
       expect(screen().getByRole("heading", { level: 2, name: "Você está na lista." })).toBeDefined();
       expect(screen().queryByLabelText("Seu e-mail")).toBeNull();
       expect(screen().getByRole("heading", { level: 1, name: /Seu braço direito/ })).toBeDefined();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("the real screens change by tab, and each system's tab offers its app", async () => {
+    stubFetch();
+    try {
+      window.history.replaceState(null, "", "/empresas");
+      await renderApp("/empresas", {
+        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+      });
+      const shot = () => document.querySelector("#cl-screen-panel img") as HTMLImageElement;
+      expect(shot().getAttribute("src")).toBe("/landing/pt-channel.webp");
+      await act(async () => fireEvent.click(screen().getByRole("tab", { name: "Seu time" })));
+      expect(shot().getAttribute("src")).toBe("/landing/pt-team.webp");
+      expect(screen().getByRole("tab", { name: "Seu time" }).getAttribute("aria-selected")).toBe("true");
+      // The connections name the services and any MCP server.
+      for (const name of ["WhatsApp", "Gmail", "Notion", "Qualquer servidor MCP"])
+        expect(screen().getAllByText(name).length).toBeGreaterThan(0);
+      // The install block starts on the server, and each desktop tab offers that system's app.
+      expect(screen().getByRole("tab", { name: "Servidor" }).getAttribute("aria-selected")).toBe("true");
+      await act(async () => fireEvent.click(screen().getByRole("tab", { name: "macOS" })));
+      await settle(2);
+      expect(screen().getByRole("link", { name: "Baixar para macOS" })).toBeDefined();
+      expect(screen().getByRole("link", { name: "Passo a passo completo" }).getAttribute("href")).toBe(
+        "/download?system=mac",
+      );
     } finally {
       globalThis.fetch = realFetch;
     }

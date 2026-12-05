@@ -283,6 +283,12 @@ html:has(.cl) {
     display: none;
   }
 }
+/* GitHub: the mark and the name, the mark alone once the bar is short of room. */
+@media (max-width: 1080px) {
+  .cl-bar__gh-name {
+    display: none;
+  }
+}
 
 /* ---------- Sections ---------- */
 .cl main {
@@ -1569,53 +1575,280 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   }
 }
 
-/* ---------- A server of one's own ---------- */
-.cl-hero__self {
-  margin-top: calc(var(--space-3) * -1);
+/* ---------- Tabs: the screens and the install block ---------- */
+/* A row of glass pills in a quiet tray; the chosen one lit. Wraps on a narrow screen rather than scrolling. */
+.cl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px var(--cl-rim);
+}
+.cl-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
   font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
 }
-.cl-self {
-  max-width: 640px;
+.cl-tab:hover {
+  background: var(--db-chapa-leve);
+  color: var(--ink);
 }
-.cl-self__card {
+.cl-tab[aria-selected="true"] {
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+  color: var(--ink);
+}
+html:not([data-pointer]) .cl-tab:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+/* ---------- The real screens ---------- */
+.cl-screens {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+.cl-screens__frame {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: 26px;
+}
+.cl-screens__frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  background: #0b0b0d;
+}
+.cl-screens__frame figcaption {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+@media (max-width: 480px) {
+  .cl-screens__frame {
+    padding: var(--space-1);
+    border-radius: 18px;
+  }
+  .cl-screens__frame img {
+    border-radius: 14px;
+  }
+}
+
+/* ---------- Connections ---------- */
+.cl-conn {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-conn__item {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: var(--space-4);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--cl-rim);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+}
+/* The service's own mark in one color, drawn as a mask in the ink (`/connectors`, its README). */
+.cl-conn__logo {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--ink);
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+}
+.cl-conn__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-conn__item--more {
+  box-shadow: inset 0 0 0 1px rgb(156 250 5 / 0.32);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cl-conn__item--more .ac-icon {
+  flex: none;
+  color: var(--action);
+}
+/* Its words are a sentence, not a name: they wrap to a second line rather than being cut. */
+.cl-conn__item--more .cl-conn__name {
+  overflow: visible;
+  line-height: 1.25;
+  white-space: normal;
+}
+.cl-models {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+}
+.cl-models__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-models__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .cl-conn {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cl-conn__item {
+    padding-inline: var(--space-3);
+  }
+}
+
+/* ---------- Install it yourself ---------- */
+.cl-start__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
   min-width: 0;
   padding: var(--space-6);
   border-radius: 28px;
 }
-.cl-self__title {
+.cl-start__panel {
+  min-width: 0;
+}
+.cl-way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.cl-way__title {
   margin: 0;
   font-size: var(--text-lg);
 }
-.cl-self__lead {
+.cl-way__lead {
+  max-width: 680px;
   margin: 0;
   color: var(--ink2);
 }
-.cl-self__links {
+.cl-way__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cl-way__get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-1);
+}
+.cl-way__version {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cl-way__links,
+.cl-start__links {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-6);
   margin: 0;
   font-size: var(--text-sm);
 }
+.cl-start__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.cl-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: translate 0.3s var(--cl-ease);
+}
+.cl-repo:hover {
+  translate: 0 -2px;
+}
+html:not([data-pointer]) .cl-repo:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.cl-repo > .ac-icon {
+  flex: none;
+  color: var(--muted);
+}
+.cl-repo__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cl-repo__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.cl-repo__note {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
 @media (max-width: 480px) {
-  .cl-self__card {
+  .cl-start__card {
+    gap: var(--space-4);
     padding: var(--space-4);
     border-radius: 22px;
   }
   /* Copy goes under the line: beside it, a phone breaks the address in the middle of a word. */
-  .cl-self .dv-cmd {
+  .cl-start .dv-cmd {
     flex-direction: column;
     align-items: stretch;
   }
-  .cl-self .dv-cmd > .machine-command__code {
+  .cl-start .dv-cmd > .machine-command__code {
     padding-inline-end: var(--space-3);
     font-size: 12px;
     word-break: normal;
   }
-  .cl-self .dv-cmd > .machine-command__copy {
+  .cl-start .dv-cmd > .machine-command__copy {
     align-self: flex-end;
     margin: 0 var(--space-1) var(--space-1) 0;
   }
@@ -1641,6 +1874,10 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   align-items: center;
   gap: var(--space-4);
 }
+.cl-foot__links {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
 .cl-foot__credits {
   flex-basis: 100%;
   margin: 0;
@@ -1650,9 +1887,6 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: none;
 }
 @media (max-width: 600px) {
-  .cl-foot__links {
-    flex-wrap: wrap;
-  }
   .cl-foot__lang {
     display: inline-flex;
   }
