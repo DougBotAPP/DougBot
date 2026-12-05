@@ -93,14 +93,8 @@
     "where": {
       "title": "Merhaba. DougBot’un nerede?",
       "lead": "Sonra değiştirebilirsin.",
-      "cloud": "Doug’un sunucusunda",
-      "cloudText": "En kolay yol. Her şeyle biz ilgileniriz.",
-      "own": "Kendi sunucum var",
+      "own": "Sunucum",
       "ownText": "Şirketinin sunucusu ya da senin kurduğun bir sunucu.",
-      "recommended": "Önerilen",
-      "perkReady": "Hemen hazır",
-      "perkUpdated": "Hep güncel",
-      "perkNoInstall": "Kurulum yok",
       "tagline": "İnsanlar ve yapay zekâ ajanları birlikte çalışır."
     }
   },

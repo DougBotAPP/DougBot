@@ -558,27 +558,9 @@
   },
   "hosting": {
     "title": "Où vit votre espace de travail ?",
-    "lead": "L'application est la même. Ce qui change, c'est qui s'occupe du serveur.",
     "recommended": "Recommandé",
-    "free": "Gratuit · open source",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Toujours allumé, rien à installer.",
-      "on": "L'ordinateur des agents toujours allumé",
-      "care": "Mises à jour et sauvegardes à notre charge",
-      "ready": "Prêt en quelques minutes, sans rien installer",
-      "price": "Forfait mensuel par espace de travail",
-      "continue": "Continuer sur Cloud",
-      "enter": "Se connecter à Cloud"
-    },
+    "haveAccount": "J’ai déjà un compte sur {{host}}",
     "own": {
-      "name": "Sur votre propre serveur",
-      "short": "Vous l'installez, le mettez à jour et faites les sauvegardes.",
-      "server": "Vous gérez le serveur et Postgres",
-      "care": "Les mises à jour et sauvegardes sont pour vous",
-      "off": "Les agents s'arrêtent quand il s'éteint",
-      "license": "Gratuit pour toujours, licence AGPL",
-      "continue": "Continuer sur mon serveur",
       "address": "Adresse du serveur",
       "connect": "Se connecter",
       "invalid": "Ce n'est pas une adresse. Écrivez-la comme dans le navigateur, par exemple agentes.example.com.",
@@ -594,9 +576,7 @@
       "here": "L'exécuter sur votre ordinateur",
       "hereText": "Pour vous ou une petite équipe, sans Docker",
       "download": "Télécharger l'application",
-      "how": "Comment ça marche",
-      "foot": "Vous préférez ne rien gérer ?",
-      "footLink": "Utilisez Cloud"
+      "how": "Comment ça marche"
     },
     "badge": {
       "cloud": "Cloud",
@@ -684,6 +664,11 @@
       "closedOnLead": "Si votre DougBot est à une autre adresse, connectez-vous là-bas. Sinon, demandez une invitation à quelqu’un qui l’utilise déjà avec vous.",
       "otherServer": "Mon DougBot est à une autre adresse",
       "fixEmail": "Corriger l’e-mail",
+      "emailLeadSignIn": "Pour vous connecter à votre compte sur {{server}}.",
+      "closedInvite": "L’inscription sur {{server}} se fait uniquement sur invitation. Sur votre propre serveur, DougBot est gratuit.",
+      "closedNoSignUp": "Cette app ne crée pas de compte sur {{server}}. Sur votre propre serveur, DougBot est gratuit.",
+      "ownServer": "Me connecter à mon serveur",
+      "getServer": "Installer le mien, gratuitement",
       "closedRefused": "Cet e-mail n’a pas encore de compte ici. Demandez une invitation à quelqu’un qui utilise déjà DougBot avec vous.",
       "expired": "Cette invitation a expiré.",
       "expiredLead": "Demandez-en une nouvelle à {{email}}.",

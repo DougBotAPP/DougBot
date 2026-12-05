@@ -93,14 +93,8 @@
     "where": {
       "title": "Hoi. Waar staat je DougBot?",
       "lead": "Je kunt dit later wijzigen.",
-      "cloud": "Op de server van Doug",
-      "cloudText": "De makkelijkste manier. Wij regelen alles.",
-      "own": "Ik heb mijn eigen server",
+      "own": "Mijn server",
       "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd.",
-      "recommended": "Aanbevolen",
-      "perkReady": "Direct klaar",
-      "perkUpdated": "Altijd up-to-date",
-      "perkNoInstall": "Niets te installeren",
       "tagline": "Waar mensen en AI-agents samenwerken."
     }
   },

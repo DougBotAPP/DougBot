@@ -215,3 +215,19 @@ Approved from prototypes after the first: the run that failed was left out.
   logo big (a header room may ask for `big`: up to `LOGO_BIG`, drawn at that side and scaled, lower in its room), the
   name as the signature writes it and what DougBot is in one line, then the question; the Doug's server as one featured
   card in the identity's black glass with the lime's light and its three reasons, one's own server as a quiet row.
+
+## Addendum 2026-12-05: the phone offers one's own server, and only signs in on DougBot's
+
+The launch is self-hosted: DougBot is installed on a server of one's own, free, or set up for a company by the DougBot
+team, and sign-up on DougBot's own server is by invitation. A self-hosted test showed the phone's first question
+recommending that server ("ready now, nothing to install") and leading to "to sign in or create your account", where a
+person with no invitation could do neither. This replaces the 2026-11-30 bullet on the first question.
+
+- **The first question** offers one way: one's own server, by the QR code its computer shows or by its address, with a
+  line on how to install one. A quiet "I already have an account on dougbot.app" signs in there.
+- **On DougBot's own server** (`cloud`, as the server says) the apps only sign in. The e-mail's line says so, and an
+  address with no account reads why (by invitation, as the server's sign-up says) with the way to one's own server and
+  how to install it. Invitations keep their screens, and an early-access link still opens a sign-up (not on iOS).
+- **The sign-in's Change** goes to one's own server on the phone. On the web it opens a sheet with the server's address
+  alone, with the same quiet line to DougBot's sign-in elsewhere. Neither recommends DougBot's server nor shows a plan.
+- **Add workspace** on the phone offers a new one on DougBot only to who is signed in there.

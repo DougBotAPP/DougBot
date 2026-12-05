@@ -483,6 +483,9 @@ export function AuthPage({
 
   const here = window.location.origin;
   const cloudHere = instance.data?.cloud;
+  // DougBot's own server with sign-up by invitation: this page signs in, and its words offer no account (an
+  // invitation's or an early-access link's own words aside, docs/adr/doug-0060-animations.md, addendum 2026-12-05).
+  const invitedOnly = cloudHere === true && instance.data?.signup === "invite" && !access;
   // An e-mail with no account here, in the desktop app: the account is most likely on another server, which the app's
   // window of servers opens. The web has no such door: the page is its server.
   const otherServer = desktop && desktopPicksServer();
@@ -497,7 +500,13 @@ export function AuthPage({
   const providerNames = linkedProviders.map((p) => t(`auth.provider.${p}`)).join(" · ");
   // A step with nothing to add under its question has no lead: the field and its help line say the rest.
   const bubble: Record<Step, [string, string?]> = {
-    email: start === "up" ? [t("auth.flow.emailUp")] : [t("auth.flow.email"), purpose ?? t("auth.flow.emailLead")],
+    email:
+      start === "up" && !invitedOnly
+        ? [t("auth.flow.emailUp")]
+        : [
+            t("auth.flow.email"),
+            purpose ?? (invitedOnly ? t("auth.flow.emailLeadSignIn", { server: placeName }) : t("auth.flow.emailLead")),
+          ],
     password: wrong ? [t("auth.flow.wrong")] : [t("auth.flow.password"), purpose ?? t("auth.flow.passwordLead")],
     social: [t("auth.flow.social", { providers: providerNames }), t("auth.flow.socialLead")],
     noPassword: [t("auth.flow.noPassword"), local ? t("auth.desktopOwner.text") : t("auth.flow.noPasswordLead")],
@@ -509,7 +518,9 @@ export function AuthPage({
           local ? t("auth.flow.closedOnDevice") : t("auth.flow.closedOn", { server: placeName }),
           t("auth.flow.closedOnLead"),
         ]
-      : [t("auth.flow.closed"), t("auth.flow.closedLead")],
+      : invitedOnly
+        ? [t("auth.flow.closedOn", { server: placeName }), t("auth.flow.closedInvite", { server: placeName })]
+        : [t("auth.flow.closed"), t("auth.flow.closedLead")],
     expired: [
       t("auth.flow.expired"),
       config.data?.supportEmail
@@ -819,7 +830,20 @@ export function AuthPage({
                       {t("auth.flow.otherServer")}
                     </Button>
                   )}
-                  {otherServer ? (
+                  {/* No account on DougBot's own server: the way to one's own, and how to have one. */}
+                  {!desktop && invitedOnly && (
+                    <>
+                      <Button type="button" variant="primary" size="lg" block onClick={() => setHosting(true)}>
+                        {t("auth.flow.ownServer")}
+                      </Button>
+                      <Button asChild size="lg" block>
+                        <Link to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
+                          {t("auth.flow.getServer")}
+                        </Link>
+                      </Button>
+                    </>
+                  )}
+                  {otherServer || (!desktop && invitedOnly) ? (
                     <button type="button" className="auth__quiet" onClick={() => go("email")}>
                       {t("auth.flow.fixEmail")}
                     </button>

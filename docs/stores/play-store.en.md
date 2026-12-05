@@ -80,5 +80,5 @@ Not collected: location, contacts, calendar, health and fitness, financial info,
 ## App access (review notes)
 
 - All or some functionality is restricted: **Yes**. Demo account: `{{demo email}}` / `{{demo password}}`, a member of the workspace `{{workspace name}}`, which has an AI agent set up.
-- On first launch choose **"On Doug's server"**.
+- On first launch tap **"I already have an account on dougbot.app"**, at the foot of the screen.
 - Account deletion in the app: Me › Account › Delete account. Web page for deletion requests: `{{URL}}`.

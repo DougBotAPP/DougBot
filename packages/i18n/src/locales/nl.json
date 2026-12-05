@@ -543,27 +543,9 @@
   },
   "hosting": {
     "title": "Waar staat je werkruimte?",
-    "lead": "De app is dezelfde. Alleen wie de server beheert verandert.",
     "recommended": "Aanbevolen",
-    "free": "Gratis · open source",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Altijd aan, niets te installeren.",
-      "on": "De computer van de agents staat altijd aan",
-      "care": "Updates en back-ups regelen wij",
-      "ready": "Binnen minuten klaar, zonder iets te installeren",
-      "price": "Maandelijks abonnement per werkruimte",
-      "continue": "Verder met Cloud",
-      "enter": "Inloggen bij Cloud"
-    },
+    "haveAccount": "Ik heb al een account op {{host}}",
     "own": {
-      "name": "Op je eigen server",
-      "short": "Jij installeert, werkt bij en maakt de back-ups.",
-      "server": "Jij beheert de server en Postgres",
-      "care": "Updates en back-ups liggen bij jou",
-      "off": "De agents stoppen als hij uit staat",
-      "license": "Voor altijd gratis, AGPL-licentie",
-      "continue": "Verder met mijn server",
       "address": "Serveradres",
       "connect": "Verbinden",
       "invalid": "Dat is geen adres. Schrijf het zoals in de browser, bijvoorbeeld agentes.example.com.",
@@ -579,9 +561,7 @@
       "here": "Op je eigen computer draaien",
       "hereText": "Voor jou of een klein team, zonder Docker",
       "download": "App downloaden",
-      "how": "Hoe het werkt",
-      "foot": "Liever niets beheren?",
-      "footLink": "Gebruik Cloud"
+      "how": "Hoe het werkt"
     },
     "badge": {
       "cloud": "Cloud",
@@ -668,6 +648,11 @@
       "closedOnLead": "Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan een uitnodiging aan iemand die hem al met je gebruikt.",
       "otherServer": "Mijn DougBot staat op een ander adres",
       "fixEmail": "E-mailadres verbeteren",
+      "emailLeadSignIn": "Om in te loggen op je account op {{server}}.",
+      "closedInvite": "Registreren op {{server}} kan alleen op uitnodiging. Op je eigen server is DougBot gratis.",
+      "closedNoSignUp": "Deze app maakt geen accounts aan op {{server}}. Op je eigen server is DougBot gratis.",
+      "ownServer": "Inloggen op mijn server",
+      "getServer": "De mijne gratis installeren",
       "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",

@@ -92,14 +92,8 @@
     "where": {
       "title": "안녕하세요. DougBot은 어디에 있나요?",
       "lead": "나중에 바꿀 수 있어요.",
-      "cloud": "Doug의 서버",
-      "cloudText": "가장 쉬운 방법이에요. 모든 걸 저희가 챙겨요.",
-      "own": "제 서버가 있어요",
+      "own": "내 서버",
       "ownText": "회사 서버나 직접 설치한 서버.",
-      "recommended": "추천",
-      "perkReady": "바로 사용",
-      "perkUpdated": "항상 최신",
-      "perkNoInstall": "설치 필요 없음",
       "tagline": "사람과 AI 에이전트가 함께 일하는 곳."
     }
   },

@@ -565,30 +565,13 @@ export const ptBR = {
       say: "cuida da cobrança",
     },
   },
-  /** Where a workspace lives: the Cloud or one's own server (sign-in's Trocar, the desktop app's first screen). */
+  /** Where a workspace lives: one's own server (the sign-in's Trocar), and each place's name in the lists. */
   hosting: {
     title: "Onde fica o seu workspace?",
-    lead: "O app é o mesmo. Muda quem cuida do servidor.",
     recommended: "Recomendado",
-    free: "Grátis · código aberto",
-    cloud: {
-      name: "DougBot",
-      short: "Sempre ligado, sem nada para instalar.",
-      on: "Computador dos agentes sempre ligado",
-      care: "Atualizações e backups por nossa conta",
-      ready: "Pronto em minutos, sem instalar nada",
-      price: "Plano mensal por workspace",
-      continue: "Continuar no Cloud",
-      enter: "Entrar no Cloud",
-    },
+    /** The quiet way to sign in on DougBot's own server, for who has an account there: never a sign-up. */
+    haveAccount: "Já tenho conta no {{host}}",
     own: {
-      name: "No seu servidor",
-      short: "Você instala, atualiza e faz os backups.",
-      server: "Você cuida do servidor e do Postgres",
-      care: "Atualizações e backups ficam com você",
-      off: "Os agentes param quando ele desliga",
-      license: "Grátis para sempre, licença AGPL",
-      continue: "Continuar no meu servidor",
       address: "Endereço do servidor",
       connect: "Conectar",
       invalid: "Isso não é um endereço. Escreva como no navegador, por exemplo agentes.example.com.",
@@ -605,8 +588,6 @@ export const ptBR = {
       hereText: "Para você ou um time pequeno, sem Docker",
       download: "Baixar o app",
       how: "Como funciona",
-      foot: "Prefere não manter nada?",
-      footLink: "Use o Cloud",
     },
     /** Where the workspace is, before its agents' count (sidebar) or in the workspace list. */
     badge: {
@@ -698,6 +679,14 @@ export const ptBR = {
       /** Opens the app's choice of servers. */
       otherServer: "Meu DougBot fica em outro endereço",
       fixEmail: "Corrigir o e-mail",
+      /** Under the e-mail's question where the app only signs in: DougBot's own server. */
+      emailLeadSignIn: "Para entrar na sua conta em {{server}}.",
+      /** An e-mail with no account on DougBot's own server, as its sign-up is (by invitation, or open). */
+      closedInvite: "O cadastro no {{server}} é só por convite. No seu próprio servidor, o DougBot é grátis.",
+      closedNoSignUp: "Este app não cria contas no {{server}}. No seu próprio servidor, o DougBot é grátis.",
+      /** The ways on from there: sign in on one's own server, or learn to install one. */
+      ownServer: "Entrar no meu servidor",
+      getServer: "Instalar o meu, grátis",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused: "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
       expired: "Este convite expirou.",

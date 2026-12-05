@@ -574,27 +574,10 @@ export const en = {
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Change, the desktop app's first screen). */
   hosting: {
     title: "Where does your workspace live?",
-    lead: "The app is the same. What changes is who looks after the server.",
     recommended: "Recommended",
-    free: "Free · open source",
-    cloud: {
-      name: "DougBot",
-      short: "Always on, nothing to install.",
-      on: "The agents' computer always on",
-      care: "Updates and backups are on us",
-      ready: "Ready in minutes, nothing to install",
-      price: "Monthly plan per workspace",
-      continue: "Continue on Cloud",
-      enter: "Sign in to Cloud",
-    },
+    /** The quiet way to sign in on DougBot's own server, for who has an account there: never a sign-up. */
+    haveAccount: "I already have an account on {{host}}",
     own: {
-      name: "On your own server",
-      short: "You install it, update it and back it up.",
-      server: "You look after the server and Postgres",
-      care: "Updates and backups are yours",
-      off: "The agents stop when it's off",
-      license: "Free forever, AGPL license",
-      continue: "Continue on my server",
       address: "Server address",
       connect: "Connect",
       invalid: "That isn't an address. Write it as in the browser, for example agentes.example.com.",
@@ -611,8 +594,6 @@ export const en = {
       hereText: "For you or a small team, no Docker",
       download: "Download the app",
       how: "How it works",
-      foot: "Rather not look after anything?",
-      footLink: "Use Cloud",
     },
     /** Where the workspace is, before its agents' count (sidebar) or in the workspace list. */
     badge: {
@@ -705,6 +686,14 @@ export const en = {
       /** Opens the app's choice of servers. */
       otherServer: "My DougBot is at another address",
       fixEmail: "Fix the email",
+      /** Under the e-mail's question where the app only signs in: DougBot's own server. */
+      emailLeadSignIn: "To sign in to your account on {{server}}.",
+      /** An e-mail with no account on DougBot's own server, as its sign-up is (by invitation, or open). */
+      closedInvite: "Sign-up on {{server}} is by invitation only. On your own server, DougBot is free.",
+      closedNoSignUp: "This app doesn't make accounts on {{server}}. On your own server, DougBot is free.",
+      /** The ways on from there: sign in on one's own server, or learn to install one. */
+      ownServer: "Sign in to my server",
+      getServer: "Set up my own, free",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused:
         "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
