@@ -1201,6 +1201,8 @@ describe("cards that must be read: inviting people and removing an API key", () 
       why: "As duas novas vendedoras",
     });
     expect(out.content).toContain("Posted a card to invite_people");
+    // The card is posted before the reply: the agent is told where it is, so it never says "below".
+    expect(out.content).toContain("above the reply you are writing");
     expect(out.content).toContain("They apply it there. Nothing has changed yet.");
     // Nothing went anywhere before the tap: no invitation, no email, no inbox row.
     expect(await invitations(f)).toEqual([]);
