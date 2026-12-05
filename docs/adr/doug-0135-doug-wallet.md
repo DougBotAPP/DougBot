@@ -826,3 +826,12 @@ such a server tells the apps of no wallet and nothing offers credits. Its `auth-
 and the wallet's own page, on the web and the phone, says that the wallet isn't available yet because the server hasn't
 reached dougbot.app, asks again every 30 s (each ask has the server try, at most once a minute) and offers to try
 again.
+
+## Addendum 2026-12-05 (second): voice messages without credits ask for them
+
+A workspace whose wallet had no credits read "voice messages aren't available here yet" beside "Doug Wallet pays
+this". Where speech is missing only because the wallet is `empty` (§7), the settings say so (`voiceNeedsCredits` in
+`GET …/settings`): the web's card says credits are missing and offers "Adicionar créditos" to who may, once; the
+phone's microphone and the talk button's dictation say it with the balance and offer the same, except the iPhone app,
+which adds no credits (§9) and shows the reason and the balance alone.
+

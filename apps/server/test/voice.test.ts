@@ -138,7 +138,7 @@ test("a server of one's own that asked for it hears when someone is about to rec
 test("with no engine there is no voice", async () => {
   const { owner, orgId } = await start({});
   const settings = await (await owner(`/api/app/organizations/${orgId}/settings`)).json();
-  expect(settings).toMatchObject({ voiceAvailable: false });
+  expect(settings).toMatchObject({ voiceAvailable: false, voiceNeedsCredits: false });
 });
 
 test("the provider is only for the installation's owner", async () => {

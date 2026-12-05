@@ -30966,6 +30966,18 @@
   "voice.settings.noEngine": {
     "value": "Voice messages aren't available here yet."
   },
+  "voice.settings.noCredits": {
+    "value": "Doug Wallet has no credits left to turn audio into text."
+  },
+  "voice.settings.noCreditsTitle": {
+    "value": "No credits in Doug Wallet"
+  },
+  "voice.settings.noCreditsBody": {
+    "value": "Audio needs credits to become text."
+  },
+  "voice.settings.balance": {
+    "value": "Balance: {{credits}}."
+  },
   "voice.settings.engineTitle": {
     "value": "What turns voice into text"
   },

@@ -33,6 +33,8 @@ export interface SpeechEngine {
    * only while that workspace's Doug Wallet is ready for speech (docs/adr/doug-0135-doug-wallet.md §8.6).
    */
   availableFor?(orgId: string): Promise<boolean>;
+  /** Whether it is missing for `orgId` only because there is nothing left to pay it with: an engine paid by credits. */
+  needsCredits?(orgId: string): Promise<boolean>;
   /**
    * Tells a server of one's own that someone started recording in `orgId`, so its model loads while they speak. Only
    * where asked for (`warm`); never throws.

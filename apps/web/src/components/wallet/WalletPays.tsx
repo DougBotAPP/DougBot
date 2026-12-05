@@ -12,8 +12,19 @@ import "./wallet.css";
  * one's own set, the card says that key is what is used and nothing goes to the wallet.
  */
 
-/** "A Doug Wallet paga isto aqui: 20 créditos por minuto. Abrir a Doug Wallet · Usar minha própria chave" */
-export function WalletPaysLine({ service, onOwnKey }: { service: WalletServiceView; onOwnKey?: () => void }) {
+/**
+ * "A Doug Wallet paga isto aqui: 20 créditos por minuto. Abrir a Doug Wallet · Usar minha própria chave". Without
+ * `open`, no way to the wallet: the card already offers one ("Adicionar créditos").
+ */
+export function WalletPaysLine({
+  service,
+  onOwnKey,
+  open = true,
+}: {
+  service: WalletServiceView;
+  onOwnKey?: () => void;
+  open?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const price = sayablePrice(service.price)
     ? t(`wallet.price.${service.price.unit}`, { credits: service.price.credits.toLocaleString(i18n.language) })
@@ -23,10 +34,10 @@ export function WalletPaysLine({ service, onOwnKey }: { service: WalletServiceVi
       <Icon name="wallet" size={16} />
       <span>
         {price ? t("wallet.card.paysPrice", { price }) : t("wallet.card.pays")}{" "}
-        <CreditsLink className="ac-link">{t("wallet.card.open")}</CreditsLink>
+        {open && <CreditsLink className="ac-link">{t("wallet.card.open")}</CreditsLink>}
         {onOwnKey && (
           <>
-            {" · "}
+            {open && " · "}
             <Button variant="link" aria-expanded={false} onClick={onOwnKey}>
               {t("wallet.card.ownKey")}
             </Button>
@@ -38,11 +49,20 @@ export function WalletPaysLine({ service, onOwnKey }: { service: WalletServiceVi
 }
 
 /** The wallet's line, and the key of one's own behind its "Usar minha própria chave", opened in place. */
-export function WalletPaysFold({ service, children }: { service: WalletServiceView; children?: ReactNode }) {
+export function WalletPaysFold({
+  service,
+  children,
+  link,
+}: {
+  service: WalletServiceView;
+  children?: ReactNode;
+  /** Whether the line carries the way to the wallet (default). */
+  link?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <WalletPaysLine service={service} onOwnKey={children && !open ? () => setOpen(true) : undefined} />
+      <WalletPaysLine service={service} open={link} onOwnKey={children && !open ? () => setOpen(true) : undefined} />
       {open && children}
     </>
   );

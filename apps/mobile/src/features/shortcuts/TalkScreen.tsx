@@ -19,6 +19,7 @@ import { openWorkspace } from "../server";
 import { useDirectory } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { requestDictation } from "../voice/dictation-request";
+import { useVoiceCredits } from "../voice/useVoiceCredits";
 import { type TalkBlock, type TalkMode, talkBlock, talkGoal } from "./logic";
 import { dropTalk, pressTalk, trustTalk, waitingTalk } from "./pending";
 import { useTalkAgents, useTalkSettings } from "./store";
@@ -65,6 +66,7 @@ function Press({ n }: { n: string | undefined }) {
   const known = useTalkAgents();
   const voice = useLiveVoice(orgId);
   const workspace = useSettings(orgId);
+  const credits = useVoiceCredits();
   // Read once for this screen: the press doesn't change under it, only whether it is trusted.
   const [press] = useState(() => waitingTalk());
   const [trusted, setTrusted] = useState(press?.trusted ?? false);
@@ -210,6 +212,9 @@ function Press({ n }: { n: string | undefined }) {
   const toShortcuts = { label: t("mobile.shortcuts.open"), run: () => leave("/me/shortcuts" as Href) };
   const toWrite = { label: t("mobile.shortcuts.write"), run: () => void write() };
   const dictation = Boolean(workspace.data?.voiceAvailable && workspace.data.voiceMessages);
+  // Dictation waiting only for credits says so, with the way to add them where this phone may.
+  const noCredits = shown === "dictate-off" ? credits : null;
+  const addCredits = noCredits?.add;
   const acts: Record<Stop, { label: string; run: () => void }[]> = {
     confirm: [
       {
@@ -236,7 +241,7 @@ function Press({ n }: { n: string | undefined }) {
           ? [toWrite]
           : []),
     ],
-    "dictate-off": [toWrite],
+    "dictate-off": [...(addCredits ? [{ label: t("wallet.add"), run: addCredits }] : []), toWrite],
     "mic-blocked": [{ label: t("voice.openSettings"), run: () => void Linking.openSettings() }, toWrite],
     offline: [
       { label: t("common.retry"), run: again },
@@ -255,10 +260,10 @@ function Press({ n }: { n: string | undefined }) {
       <DougFace face={shown === "confirm" ? "idle" : "surprised"} size={88} />
       <View style={styles.text}>
         <Text variant="title2" style={styles.words} accessibilityRole="header">
-          {t(`${k}.title`, { name })}
+          {noCredits?.title ?? t(`${k}.title`, { name })}
         </Text>
         <Text variant="body" tone="muted" style={styles.words}>
-          {shown === "failed" ? errorText(t, error, i18n.language) : t(`${k}.body`, { name })}
+          {shown === "failed" ? errorText(t, error, i18n.language) : (noCredits?.body ?? t(`${k}.body`, { name }))}
         </Text>
       </View>
       <View style={styles.acts}>

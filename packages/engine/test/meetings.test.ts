@@ -39,6 +39,7 @@ function fakeSpeechSettings(engines: SpeechEngine[]): SpeechSettings {
     chain: () => engines,
     available: () => engines.length > 0,
     availableFor: async () => engines.length > 0,
+    needsCredits: async () => false,
     view: async () => ({
       provider: null,
       hint: null,

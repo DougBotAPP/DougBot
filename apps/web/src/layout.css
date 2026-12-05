@@ -15903,6 +15903,18 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
 }
 
+/* Voice messages waiting only for credits (doug-0135 §8.6): the way to add them, under the row that says so. On a
+   phone the card's one primary button is full width. */
+.voice-credits {
+  display: flex;
+  margin-bottom: var(--space-3);
+}
+@media (max-width: 640px) {
+  .voice-credits > .ac-btn {
+    flex: 1 1 auto;
+  }
+}
+
 /* Configurações › Mensagens de voz: who turns voice into text (ADR 0100). */
 .voice-engine {
   margin: var(--card-pad) calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));

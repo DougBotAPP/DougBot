@@ -3443,6 +3443,8 @@ export interface OrgSettings {
   hiddenTools?: string[];
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
+  /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */
+  voiceNeedsCredits?: boolean;
   /** Read only: this server can search GIFs (it has a GIF provider). */
   gifsAvailable: boolean;
   /** Read only: this server can decide when agents send one (agents send none on their own without it). */
@@ -3460,6 +3462,7 @@ export type ReadOnlyOrgSettings =
   | "gifsAvailable"
   | "agentMediaAvailable"
   | "voiceAvailable"
+  | "voiceNeedsCredits"
   | "approvalsLevel"
   | "busyMessageMode";
 
