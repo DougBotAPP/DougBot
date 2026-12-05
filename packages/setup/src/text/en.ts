@@ -444,6 +444,7 @@ Guide: ${guide}`,
     phone: (phoneApp: string, scan: string) =>
       `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
     localTunnel: (command: string) => `On a server, open it from your computer through an SSH tunnel:\n$ ${command}`,
+    localPhone: "To get in from your phone, run the setup again and choose Tailscale or a domain.",
   },
 
   /** The plan: what `--dry-run` prints. */

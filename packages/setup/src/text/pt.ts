@@ -435,6 +435,7 @@ Guia: ${guide}`,
     phone: (phoneApp, scan) =>
       `Celular: ${phoneApp}. Depois aponte a câmera para o QR code acima, ou, na tela de entrada do app, ${scan}.`,
     localTunnel: (command) => `Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${command}`,
+    localPhone: "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
   },
 
   plan: {

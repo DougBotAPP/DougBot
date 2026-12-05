@@ -1328,6 +1328,7 @@ describe("the end", () => {
     expect(local).toEqual([
       "Open http://localhost:3001 and sign in.",
       "On a server, open it from your computer through an SSH tunnel:\n$ ssh -L 3001:localhost:3001 ana@203.0.113.7",
+      "To get in from your phone, run the setup again and choose Tailscale or a domain.",
     ]);
     const proxy = nextSteps({
       network: "proxy",

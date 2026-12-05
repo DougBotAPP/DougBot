@@ -1961,6 +1961,8 @@ export function nextSteps(p: {
     const port = new URL(p.url).port || "80";
     steps.push(words.open(p.url, account));
     steps.push(words.localTunnel(sshTunnel(port, p.ssh)));
+    // A phone reaches only its own localhost: how to let it in, since this machine only is the default.
+    steps.push(words.localPhone);
   }
   return steps;
 }

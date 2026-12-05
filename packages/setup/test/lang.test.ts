@@ -137,6 +137,7 @@ describe("the words", () => {
     expect(steps).toEqual([
       "Abra http://localhost:3000 e crie a sua conta: a primeira é a dona desta instalação.",
       "Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ssh -L 3000:localhost:3000 ana@<endereço-do-servidor>",
+      "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
     ]);
     const plan: PlanInput = {
       docker: null,

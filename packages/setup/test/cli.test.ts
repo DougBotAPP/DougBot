@@ -562,6 +562,17 @@ test("a first run's default is this machine only: with no terminal and no --netw
   }
 }, 90_000);
 
+test("a this-machine-only install ends saying how to let the phone in, in each language", async () => {
+  for (const [lang, said] of [
+    ["pt_BR.UTF-8", "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio."],
+    ["en_US.UTF-8", "To get in from your phone, run the setup again and choose Tailscale or a domain."],
+  ] as const) {
+    const run = await runAgain("", ["--network", "local"], { lang });
+    expect(run.code).toBe(0);
+    expect(run.out.replace(/[│\s]+/g, " ")).toContain(said);
+  }
+}, 60_000);
+
 test("--tailscale-key without --network still says Tailscale", async () => {
   const run = await setup([...FIRST_RUN, "--tailscale-key", "tskey-auth-EXAMPLE00000000", "--dry-run"], []);
   expect(run.out).toContain("network: Tailscale, COMPOSE_PROFILES=tailscale");
