@@ -6,6 +6,7 @@ import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
 import { createItems, mayCreate } from "../../src/features/new/logic";
 import { type EmptyPlace, firstUseCopy } from "../../src/features/shared/first-use";
+import { translator } from "./fixtures";
 
 const source = (file: string) => readFileSync(join(import.meta.dir, "../../src/features", file), "utf8");
 const places = Object.keys(featureKeysEn.empty) as EmptyPlace[];
@@ -179,5 +180,24 @@ describe("a list that didn't load is not an empty one", () => {
     before("chats/ConversationListScreen.tsx", "list.failed", "<FirstUse {...firstStep}");
     before("activity/ActivityScreen.tsx", "list.isError && !list.data", "<AllClear />");
     before("team/TeamScreen.tsx", "!groups.data ? null", "title={t(noSectors.title)}");
+  });
+});
+
+describe("the AI accounts' empty card", () => {
+  test("invites to a plan, never says the agents have no AI: a workspace key thinks for them without one", async () => {
+    for (const language of ["pt-BR", "en"] as const) {
+      const t = await translator(language);
+      const copy = firstUseCopy("ai", true);
+      expect(t(copy.title)).toBe(t("aiAccounts.page.emptyTitle"));
+      expect(t(copy.text)).toBe(t("usageViews.accounts.empty"));
+    }
+    const json = (file: string) => JSON.parse(readFileSync(join(import.meta.dir, "../..", file), "utf8"));
+    for (const code of ["de", "es", "fr", "id", "it", "ja", "ko", "nl", "pl", "ru", "tr", "zh-Hans"]) {
+      const app = json(`../../packages/i18n/src/locales/${code}.json`);
+      expect(json(`src/features/i18n/locales/${code}.json`).empty.ai).toEqual({
+        title: app.aiAccounts.page.emptyTitle,
+        text: app.usageViews.accounts.empty,
+      });
+    }
   });
 });
