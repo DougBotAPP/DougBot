@@ -149,7 +149,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
       <GroupedHeader>{t("simpleMode.agent.does")}</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          label={instructions || t("mobile.agentInfo.doesEmpty")}
+          label={instructions || t(agent.houseInstructions ? "agent.houseInstructions" : "mobile.agentInfo.doesEmpty")}
           labelLines={3}
           {...(instructions ? {} : { faint: true })}
           {...(manages && !rightHand

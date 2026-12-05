@@ -138,7 +138,12 @@ export function LabProfile({
         <Row
           icon="document"
           label={t("lab.agent.instructions")}
-          value={agent.instructions ? excerpt(agent.instructions, 60) : t("lab.agent.none")}
+          value={
+            agent.instructions
+              ? excerpt(agent.instructions, 60)
+              : // A Doug team agent's own instructions are protected, never none (doug-0063).
+                t(agent.houseInstructions ? "skills.source.house" : "lab.agent.none")
+          }
           onClick={() => onOpen("instructions")}
         />
         <Row
