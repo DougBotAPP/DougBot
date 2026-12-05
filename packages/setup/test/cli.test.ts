@@ -534,3 +534,38 @@ test("--domain with an IP address says in Portuguese what to do instead", async 
   expect(said).toContain("Só nesta máquina (http://localhost)");
   expect(said).toContain("túnel SSH");
 }, 60_000);
+
+/** A new folder's run with a docker that answers as a healthy one, nothing chosen about the network. */
+const FIRST_RUN = ["--computer", "no", "--email", "skip", "--telemetry", "off"];
+
+test("a first run's default is this machine only: with no terminal and no --network it starts there", async () => {
+  // Nothing piped, as under cloud-init or CI.
+  const run = await runAgain("", []);
+  expect(run.out).toContain("DougBot is up");
+  expect(run.out).toContain("-L 3000:localhost:3000");
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
+  // Offered as the answer, last of the three as before, and Tailscale no longer recommended.
+  for (const [LANG, reach, local] of [
+    ["en_US.UTF-8", "How will people reach this instance?", "This machine only (http://localhost)"],
+    ["pt_BR.UTF-8", "Como as pessoas vão acessar o seu DougBot?", "Só nesta máquina (http://localhost)"],
+  ] as const) {
+    const asked = await setup(FIRST_RUN, [], { LANG });
+    expect(asked.code).toBe(0);
+    expect(asked.out).toContain(reach);
+    expect(asked.out).toContain(local);
+    expect(asked.out).not.toMatch(/recommended|recomendado/);
+    const help = await setup(["--help"], [], { LANG });
+    expect(help.out).toMatch(/local \((the default|o padrão)\)/);
+    expect(help.out).not.toMatch(/tailscale \((the default|o padrão)\)/);
+  }
+}, 90_000);
+
+test("--tailscale-key without --network still says Tailscale", async () => {
+  const run = await setup([...FIRST_RUN, "--tailscale-key", "tskey-auth-EXAMPLE00000000", "--dry-run"], []);
+  expect(run.out).toContain("network: Tailscale, COMPOSE_PROFILES=tailscale");
+  const plain = await setup([...FIRST_RUN, "--dry-run"], []);
+  expect(plain.out).toContain("network: this machine only");
+  expect(plain.out).toContain("how people reach it (local unless you choose otherwise)");
+}, 60_000);

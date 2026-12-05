@@ -44,11 +44,13 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
 
   --lang <pt|en>                      O idioma da instalação. Sem a opção: DOUGBOT_LANG, senão o
                                       idioma deste computador, e português quando ele não diz nenhum.
-  --network <tailscale|domain|local>  Como as pessoas acessam. tailscale (o padrão): endereço privado
-                                      e seguro na sua rede do Tailscale, sem domínio nem porta aberta.
-                                      domain: um domínio público, com o Caddy nas portas 80 e 443.
-                                      local: http://localhost, só nesta máquina. Sem a opção, um
-                                      PUBLIC_URL seu no .env (nginx, um túnel) fica como está.
+  --network <tailscale|domain|local>  Como as pessoas acessam. local (o padrão): http://localhost, só
+                                      nesta máquina (num servidor, por um túnel SSH). tailscale:
+                                      endereço privado e seguro na sua rede do Tailscale, sem domínio
+                                      nem porta aberta. domain: um domínio público, com o Caddy nas
+                                      portas 80 e 443. Sem a opção, fica o que o .env já diz (um
+                                      PUBLIC_URL seu, de nginx ou túnel, também); com só a
+                                      --tailscale-key, tailscale.
   --tailscale-key <chave>             Chave de acesso (tskey-auth-…) ou segredo de cliente OAuth
                                       (tskey-client-…)
   --tailscale-tag <tag:nome>          A tag de um segredo de cliente OAuth (padrão ${tag})
@@ -532,7 +534,7 @@ Guia: ${guide}`,
     envWritten: (keys) => `.env gravado: ${keys} (só você consegue ler)`,
     envKept: ".env mantido como estava (só você consegue ler)",
     reach: "Como as pessoas vão acessar o seu DougBot?",
-    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio (recomendado)",
+    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio",
     reachDomain: "Um domínio público (um endereço seu na internet), com HTTPS nas portas 80 e 443",
     reachLocal: "Só nesta máquina (http://localhost)",
     reachProxy: (url) => `Manter ${url}: o seu próprio proxy ou túnel`,

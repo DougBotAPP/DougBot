@@ -53,11 +53,12 @@ It asks only for what it needs and fills in only what's missing, so running it a
 
   --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
                                       computer's locale, Portuguese when the locale names none.
-  --network <tailscale|domain|local>  How people reach it. tailscale (the default): private HTTPS on
-                                      your tailnet, no domain or open port. domain: a public domain with
-                                      Caddy on ports 80 and 443. local: http://localhost on this machine.
-                                      Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
-                                      stays as it is.
+  --network <tailscale|domain|local>  How people reach it. local (the default): http://localhost, on
+                                      this machine only (on a server, through an SSH tunnel). tailscale:
+                                      private HTTPS on your tailnet, no domain or open port. domain: a
+                                      public domain with Caddy on ports 80 and 443. Without it, what .env
+                                      already says stays (a PUBLIC_URL of your own, nginx or a tunnel,
+                                      too); with only --tailscale-key, tailscale.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
   --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${tag})
   --hostname <name>                   The server's name on the tailnet (default ${hostname})
@@ -547,7 +548,7 @@ Guide: ${guide}`,
     envWritten: (keys: string) => `.env: ${keys} (readable by you only)`,
     envKept: ".env kept as it was (readable by you only)",
     reach: "How will people reach this instance?",
-    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port (recommended)",
+    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port",
     reachDomain: "A public domain, with HTTPS on ports 80 and 443",
     reachLocal: "This machine only (http://localhost)",
     reachProxy: (url: string) => `Keep ${url}: your own proxy or tunnel`,

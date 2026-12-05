@@ -1,5 +1,6 @@
 /**
- * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on a tailnet by default.
+ * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on this machine only
+ * unless Tailscale or a public domain is chosen (docs/adr/doug-0044, addendum 2026-12-05).
  * Inside the app image (`docker run … <image> setup`) there is no Docker to drive, so it prepares the
  * directory and prints the commands that finish the job.
  */
@@ -726,8 +727,11 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const listQuestions = opts.dryRun && !opts.json && opts.tailscaleStatus !== "-";
   const questions: string[] = [];
   const current = networkOf(content);
+  // This machine alone needs no account anywhere, so nothing stands between a first run and a server that's up. A
+  // Tailscale key given without --network says Tailscale (docs/adr/doug-0044, addendum 2026-12-05).
+  const byDefault: Network = current ?? (opts.tailscaleKey ? "tailscale" : "local");
   if (listQuestions && !opts.network) {
-    questions.push(t().plan.reach(current ?? "tailscale"));
+    questions.push(t().plan.reach(byDefault));
   }
   const network: Network =
     opts.network ??
@@ -743,9 +747,9 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
               ? [{ value: "proxy" as const, label: t().ui.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]
               : []),
           ],
-          current ?? "tailscale",
+          byDefault,
         )
-      : (current ?? "tailscale"));
+      : byDefault);
 
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
