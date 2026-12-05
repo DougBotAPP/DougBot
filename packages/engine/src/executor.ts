@@ -505,7 +505,7 @@ import {
   toolGroupKey,
   turnMeans,
 } from "./tools/directory";
-import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import {
@@ -3545,6 +3545,7 @@ async function executeRunInner(
           name: call.name,
           isError: result.isError,
           content: cutText(result.content, 4000),
+          ...resultSize(result.content),
           data: { secretRequestId: call.secretRequestId },
         });
       } else if (!result && call.questionId) {
@@ -3562,6 +3563,7 @@ async function executeRunInner(
           name: call.name,
           isError: false,
           content: cutText(result.content, 4000),
+          ...resultSize(result.content),
           data: { questionId: call.questionId },
         });
       } else if (!result && call.approvalId) {
