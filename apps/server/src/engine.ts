@@ -916,9 +916,10 @@ export function buildEngine(o: EngineOptions) {
           ? { search: s3AudioBank.search }
           : audioBankRelay
             ? {
-                search: async (q: AudioBankQuery) => {
+                search: async (q: AudioBankQuery, at: { orgId: string }) => {
                   const res = await audioBankRelay.request("audio-bank/search", {
                     method: "POST",
+                    org: at.orgId,
                     headers: { "content-type": "application/json" },
                     body: JSON.stringify(q),
                     timeoutMs: 15_000,

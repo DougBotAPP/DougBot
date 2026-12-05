@@ -133,6 +133,8 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
       deps.db,
       req.headers.get("authorization"),
       req.headers.get("x-dougbot-public-url"),
+      new Date(),
+      isUuid(req.headers.get("x-dougbot-org")),
     );
     if (found === "unauthorized") return unauthorized();
     if (found === "blocked")

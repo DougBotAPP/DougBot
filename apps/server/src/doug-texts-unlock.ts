@@ -1,5 +1,5 @@
 import { type WalletRelayClient, WalletRelayError, WalletRelayIdentityError } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import { asc, type Database, schema } from "@dougbot/db";
 import {
   type DougTeamTexts,
   type DougTeamTrouble,
@@ -31,6 +31,23 @@ class DougTextsRefused extends Error {
   }
 }
 
+/** This server's oldest workspace, the one the house craft is unlocked for; null while there is none. */
+export async function oldestWorkspace(db: Database): Promise<string | null> {
+  const [row] = await db
+    .select({ id: schema.organizations.id })
+    .from(schema.organizations)
+    .orderBy(asc(schema.organizations.createdAt))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/** No workspace on this server yet: the relay unlocks only for one of them, so it is asked again once one exists. */
+class NoWorkspaceYet extends Error {
+  constructor() {
+    super("no workspace on this server yet: the wallet relay unlocks the house craft for one of them");
+  }
+}
+
 /** A status that says "later" rather than "no": the relay, or what stands in front of it, is away for now. */
 const later = (status: number) => status >= 500 || status === 429 || status === 408;
 
@@ -40,6 +57,7 @@ const later = (status: number) => status >= 500 || status === 429 || status === 
  * so until a restart; anything else is asked again.
  */
 function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
+  if (error instanceof NoWorkspaceYet) return { cause: "opening", final: false };
   if (error instanceof DougTextsRefused)
     return later(error.status) ? { cause: "relay_unreachable", final: false } : { cause: "relay_refused", final: true };
   if (error instanceof SealedTextsNeedKeyError) return { cause: "relay_refused", final: true };
@@ -55,11 +73,15 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
  * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), behind the boot: the server serves meanwhile, saying
  * why the team is away (`dougTeamTrouble`), and the rows made before it was kept by reference are turned into
  * references once the texts are in memory. A relay that is away is asked again every minute, then every ten, and at
- * once when a person tries again. The key is never logged nor written.
+ * once when a person tries again. The relay hands the key only for one of the server's workspaces (`org`, the oldest:
+ * docs/adr/doug-0135-doug-wallet.md addendum 2026-12-05); with none yet, it is asked again the same way. The key is
+ * never logged nor written.
  */
 export function unlockDougTextsThroughRelay(o: {
   source: string;
   relay: Pick<WalletRelayClient, "request">;
+  /** One of this server's workspaces, the one the relay is asked for; null while there is none. Default: the oldest. */
+  org?: () => Promise<string | null>;
   token?: string;
   db: Database;
   log: Logger;
@@ -78,7 +100,9 @@ export function unlockDougTextsThroughRelay(o: {
     timer = null;
   };
   const relayUnlock = async () => {
-    const res = await o.relay.request("craft/unlock", { method: "POST", timeoutMs: 15_000 });
+    const org = await (o.org ?? (() => oldestWorkspace(o.db)))();
+    if (!org) throw new NoWorkspaceYet();
+    const res = await o.relay.request("craft/unlock", { method: "POST", org, timeoutMs: 15_000 });
     if (!res.ok) {
       await res.body?.cancel().catch(() => undefined);
       throw new DougTextsRefused(res.status);

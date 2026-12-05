@@ -18,13 +18,21 @@ export type WalletRelayInstallation = typeof installations.$inferSelect;
 export const WALLET_RELAY_LIMITS = {
   /** Any request per installation per minute. */
   perMinute: { limit: 1200, windowMs: 60_000 },
-  /** Registrations per address per hour, and in total per hour (an installation registers once). */
+  /**
+   * Registrations per source address per hour (an installation registers once). No ceiling for everyone together:
+   * one would let a hundred addresses keep every new installation out for an hour (addendum 2026-12-05).
+   */
   registerPerIp: { limit: 10, windowMs: 3600_000 },
-  registerTotal: { limit: 1000, windowMs: 3600_000 },
 } as const;
 
-/** A registration never used (never authenticated) is forgotten after this long. */
+/**
+ * A registration no workspace ever used (`usedAt` null) is forgotten once it is this old and hasn't called in as long:
+ * registrations cost nothing, so they can't pile up, while a new server that keeps calling before its first workspace
+ * keeps its identity (addendum 2026-12-05).
+ */
 export const WALLET_RELAY_UNUSED_MS = 24 * 3600_000;
+/** How long an unused registration may stay quiet before it is forgotten. */
+export const WALLET_RELAY_UNUSED_QUIET_MS = 30 * 24 * 3600_000;
 
 /** `lastSeenAt` (and the public address) move at most this often. */
 const SEEN_EVERY_MS = 60_000;
@@ -56,16 +64,15 @@ export function relayWalletKey(installationId: string, orgId: string): string {
 }
 
 /**
- * A new installation: its id and its secret, shown only now (the relay keeps the secret's hash). `known`: its address,
- * an `https` one, already has an installation that was used (§5, "A restore from before the first registration"):
- * the installation says so in its log, since its workspaces' earlier credits are under that other identity. Never a
- * refusal: servers that share a made-up or local address would all be locked out. Only `https` addresses are told, so
- * `http://localhost` and the like say nothing.
+ * A new installation: its id and its secret, shown only now (the relay keeps the secret's hash). `known` is always
+ * false (addendum 2026-12-05): an address is anyone's to claim, so telling whether one had an installation answered
+ * that question for anyone who asked. Whether it had one (`usedEarlierAt`) goes to the relay's log, for the operator,
+ * who re-attaches a restored server by hand (§5); the field stays for installations that read it.
  */
 export async function registerWalletRelay(
   db: Database,
   input: { publicUrl?: unknown; version?: unknown },
-): Promise<{ id: string; secret: string; known: boolean }> {
+): Promise<{ id: string; secret: string; known: false; usedBefore?: true }> {
   const secret = randomToken(32);
   const id = Bun.randomUUIDv7();
   const publicUrl = installationUrl(input.publicUrl);
@@ -76,7 +83,7 @@ export async function registerWalletRelay(
     publicUrl,
     version: typeof input.version === "string" ? input.version.slice(0, 40) : null,
   });
-  return { id, secret, known };
+  return { id, secret, known: false, ...(known ? { usedBefore: true } : {}) };
 }
 
 /**
@@ -102,30 +109,50 @@ export async function usedEarlierAt(db: Database, publicUrl: string | null, id: 
 }
 
 /**
- * Registrations never used, a day after they were made, are deleted (the workers' tick on the relay): anyone can
- * register, so unused rows would pile up. A used one stays: its workspaces' wallets hang on its id.
+ * Registrations no workspace ever used are deleted (the workers' tick on the relay) once a day old and quiet for
+ * `WALLET_RELAY_UNUSED_QUIET_MS`: anyone can register, and a call that names no workspace (`GET services`) never makes
+ * one used, so unused rows can't pile up. A used one stays: its workspaces' wallets hang on its id.
  */
 export async function forgetUnusedWalletRelayRegistrations(db: Database, now = new Date()): Promise<number> {
   const gone = await db
     .delete(installations)
     .where(
-      and(isNull(installations.usedAt), lt(installations.createdAt, new Date(now.getTime() - WALLET_RELAY_UNUSED_MS))),
+      and(
+        isNull(installations.usedAt),
+        lt(installations.createdAt, new Date(now.getTime() - WALLET_RELAY_UNUSED_MS)),
+        lt(installations.lastSeenAt, new Date(now.getTime() - WALLET_RELAY_UNUSED_QUIET_MS)),
+      ),
     )
     .returning({ id: installations.id });
   return gone.length;
 }
 
 /**
+ * One unlock of the house craft, kept on the installation's row (docs/adr/doug-0136, addendum 2026-12-05 of
+ * docs/adr/doug-0135-doug-wallet.md): how many it was handed and the last time, which the operator reads with its
+ * facts (`walletRelayInstallationFacts`) and can cut it off by.
+ */
+export async function noteCraftUnlock(db: Database, installationId: string, now = new Date()): Promise<void> {
+  await db
+    .update(installations)
+    .set({ craftUnlocks: sql`${installations.craftUnlocks} + 1`, craftUnlockedAt: now })
+    .where(eq(installations.id, installationId));
+}
+
+/**
  * Who is calling, from `Authorization: Bearer <id>.<secret>`. Unknown id or wrong secret: `unauthorized` (the client
  * reports it and registers nothing over its identity). Cut off by the operator: `blocked`. `publicUrl`: the address
  * it says it has now, kept, so only an authenticated installation ever moves its own address (a top-up's return
- * address is checked against it, §5).
+ * address is checked against it, §5). `workspace`: the call names one of its workspaces (`x-dougbot-org`, a uuid);
+ * only such a call marks the installation used (addendum 2026-12-05), so a registration that only reads `services`
+ * is still forgotten.
  */
 export async function authenticateWalletRelay(
   db: Database,
   bearer: string | null | undefined,
   publicUrl?: string | null,
   now = new Date(),
+  workspace = false,
 ): Promise<WalletRelayInstallation | "unauthorized" | "blocked"> {
   const token = (bearer ?? "").replace(/^Bearer\s+/i, "").trim();
   const dot = token.indexOf(".");
@@ -138,7 +165,7 @@ export async function authenticateWalletRelay(
   if (row.blockedAt) return "blocked";
   const address = installationUrl(publicUrl);
   const moved = address !== null && address !== row.publicUrl;
-  const first = row.usedAt === null;
+  const first = row.usedAt === null && workspace;
   if (moved || first || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
     const set = { lastSeenAt: now, ...(moved ? { publicUrl: address } : {}), ...(first ? { usedAt: now } : {}) };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
@@ -174,6 +201,9 @@ export interface WalletRelayInstallationFacts {
   blockedAt: Date | null;
   /** How many of its workspaces' wallets were ever charged here. */
   walletsCharged: number;
+  /** How many times it was handed the house craft's key, and the last time. */
+  craftUnlocks: number;
+  craftUnlockedAt: Date | null;
 }
 
 export async function walletRelayInstallationFacts(
@@ -196,6 +226,8 @@ export async function walletRelayInstallationFacts(
     lastSeenAt: row.lastSeenAt,
     blockedAt: row.blockedAt,
     walletsCharged: charged?.n ?? 0,
+    craftUnlocks: row.craftUnlocks,
+    craftUnlockedAt: row.craftUnlockedAt,
   };
 }
 
