@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { messagePath, parseMessageLink } from "@dougbot/client/lib/message-links";
 import { messageRefWords, parseInline } from "../../src/features/chat/logic";
-import { messageRefHref } from "../../src/features/links/app-links";
+import { messageRefHref, ownLinkHref } from "../../src/features/links/app-links";
 import { chatHref } from "../../src/features/links/logic";
 import { translator } from "./fixtures";
 
@@ -26,6 +26,15 @@ describe("a message link in the phone's chat", () => {
     expect(parseMessageLink(`https://elsewhere.example${messagePath(ORG, { id: M, channelId: CH })}`, [SERVER])).toBe(
       null,
     );
+  });
+
+  test("a notice's named link is a link by its name: a message's path, and no other path", () => {
+    const path = messagePath(ORG, { id: M, channelId: CH });
+    expect(parseInline(`[Abrir a conversa](${path})`)).toEqual([
+      { kind: "link", text: "Abrir a conversa", href: path },
+    ]);
+    expect(ownLinkHref(`${SERVER}${path}`, SERVER)).toBeTruthy();
+    expect(parseInline("[aqui](/qualquer)")).toEqual([{ kind: "text", text: "aqui" }]);
   });
 
   test("the pill's words and where a tap goes: the conversation, a reply's thread, at the message", async () => {

@@ -132,7 +132,9 @@ No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
     (`ruleSentence`, `cronSentence`), never the server's `trigger.description`, which is for the models.
-    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it.
+    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it. Nor the server's
+    own address: a line the server writes for a person links by name to a path of the app (`namedMessageLink`), since a
+    self-host's `PUBLIC_URL` may be a loopback. `packages/engine/test/team-incidents.test.ts` holds Doug's notice.
 
 ## Routine for every UI change
 
