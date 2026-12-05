@@ -229,6 +229,9 @@ jobs:
     env:
       BIN_DIR: apps/desktop/resources/binaries
       VERSION: ${{ needs.version.outputs.version }}
+      # The builds run from their output folder, outside Applications: the app's offer to move there (a system dialog,
+      # move-to-applications.ts) would stop every step that opens it.
+      DOUGBOT_MOVE_OFFER: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1077,7 +1080,9 @@ jobs:
   publish:
     needs: [version, macos, windows, windows-bridge, linux]
     # A system left out is skipped, and a skipped need would skip this job too.
-    if: ${{ !cancelled() && !failure() && needs.version.outputs.tag != '' }}
+    # A job stopped by its time limit reads as cancelled, not failed: without the last condition the release went out
+    # without that system's build (0.8.21's Mac). A system left out on purpose is skipped, not cancelled.
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.tag != '' && !contains(needs.*.result, 'cancelled') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:

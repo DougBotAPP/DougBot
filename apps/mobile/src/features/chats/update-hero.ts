@@ -1,5 +1,5 @@
-import type { ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
-import { latestLabel } from "@dougbot/client/lib/server-outdated";
+import type { ServerUpdate, ServerUpdateNotice, UpdateHowTo } from "@dougbot/client";
+import { howToUpdate, latestLabel } from "@dougbot/client/lib/server-outdated";
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 
 /**
@@ -10,7 +10,9 @@ import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 export interface UpdateHeroWords {
   badge: string;
   title: (version: string) => string;
+  /** The card shows only while the server is behind: never words that say it already has the new one. */
   subtitleDefault: string;
+  subtitlePinned: string;
   subtitleUpdating: string;
   subtitleFailed: string;
   update: string;
@@ -30,9 +32,10 @@ const WORDS: Record<"pt" | "en", UpdateHeroWords> = {
   pt: {
     badge: "Nova versão",
     title: (version) => (version ? `DougBot ${version} chegou` : "Nova versão do DougBot"),
-    subtitleDefault: "Receba os recursos e as correções mais recentes.",
-    subtitleUpdating: "Atualizando seu servidor agora.",
-    subtitleFailed: "Não foi possível atualizar agora.",
+    subtitleDefault: "Seu servidor ainda não está nela. Atualize para receber as novidades.",
+    subtitlePinned: "Seu servidor está preso numa versão anterior e não muda sozinho.",
+    subtitleUpdating: "Atualizando seu servidor agora",
+    subtitleFailed: "Não foi possível atualizar agora",
     update: "Atualizar",
     updating: "Atualizando…",
     later: "Depois",
@@ -48,9 +51,10 @@ const WORDS: Record<"pt" | "en", UpdateHeroWords> = {
   en: {
     badge: "New release",
     title: (version) => (version ? `DougBot ${version} is here` : "New DougBot release"),
-    subtitleDefault: "Get the latest features and fixes.",
-    subtitleUpdating: "Updating your server now.",
-    subtitleFailed: "Could not update right now.",
+    subtitleDefault: "Your server doesn't run it yet. Update to get what's new.",
+    subtitlePinned: "Your server is held on an earlier version and won't change by itself.",
+    subtitleUpdating: "Updating your server now",
+    subtitleFailed: "Could not update right now",
     update: "Update",
     updating: "Updating…",
     later: "Later",
@@ -90,10 +94,8 @@ export interface UpdateHeroModel {
   notes: readonly string[];
   canOneClick: boolean;
   state: "idle" | "requested" | "updating" | "failed";
-  guideUrl: string | null;
-  command: string | null;
-  /** `DOUGBOT_IMAGE` holds the server on a version: the words over the command say so. */
-  pinned?: boolean;
+  /** What "Atualizar" shows where no updater can do it: the command for this install and the guide. Never empty. */
+  howTo: UpdateHowTo;
 }
 
 const MAX_HERO_NOTES = 24;
@@ -112,8 +114,8 @@ export function formatReleaseDate(iso: string | null | undefined, locale: string
 }
 
 /** Whether the expandable changelog drawer has notes or a release guide link to show. */
-export function hasUpdateChangelog(model: Pick<UpdateHeroModel, "notes" | "guideUrl">): boolean {
-  return model.notes.length > 0 || Boolean(model.guideUrl?.trim());
+export function hasUpdateChangelog(model: Pick<UpdateHeroModel, "notes" | "howTo">): boolean {
+  return model.notes.length > 0 || Boolean(model.howTo.guideUrl?.trim());
 }
 
 /**
@@ -160,10 +162,15 @@ export function resolveUpdateHero(input: {
     notes,
     canOneClick: Boolean(serverUpdate?.updater && (serverUpdate.available || state !== "idle")),
     state,
-    guideUrl: notice?.howTo.guideUrl ?? null,
-    command: notice?.howTo.command ?? null,
-    ...(notice?.howTo.pinned ? { pinned: true } : {}),
+    howTo: howToUpdate(notice, serverUpdate),
   };
+}
+
+/** The line under the title: what the server is doing about the new version, as it stands. */
+export function heroSubtitle(w: UpdateHeroWords, now: { updating: boolean; failed: boolean; pinned?: boolean }) {
+  if (now.updating) return w.subtitleUpdating;
+  if (now.failed) return w.subtitleFailed;
+  return now.pinned ? w.subtitlePinned : w.subtitleDefault;
 }
 
 export interface ChangelogSection {

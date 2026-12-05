@@ -1,5 +1,5 @@
 import { useRequestServerUpdate } from "@dougbot/client";
-import { plainRunWords } from "@dougbot/client/lib/server-outdated";
+import { howToAlert } from "@dougbot/client/lib/server-outdated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,6 +37,7 @@ import {
   hasUpdateChangelog,
   heroEyeFrame,
   heroOverscroll,
+  heroSubtitle,
   heroTopScrim,
   parseChangelogSections,
   type UpdateHeroModel,
@@ -186,7 +187,7 @@ export function UpdateHero({
   const updating = model.state === "requested" || model.state === "updating" || requestUpdate.isPending;
   const failed = model.state === "failed" || requestUpdate.isError;
   const title = w.title(model.version);
-  const subtitle = updating ? w.subtitleUpdating : failed ? w.subtitleFailed : w.subtitleDefault;
+  const subtitle = heroSubtitle(w, { updating, failed, ...(model.howTo.pinned ? { pinned: true } : {}) });
   const hasChangelog = hasUpdateChangelog(model);
   const limeColors = dark ? HERO_LIME.dark : HERO_LIME.light;
 
@@ -196,24 +197,10 @@ export function UpdateHero({
       requestUpdate.mutate();
       return;
     }
-    if (model.command) {
-      Alert.alert(
-        t("serverOutdated.dialogTitle"),
-        `${plainRunWords(t(model.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"))}\n\n${model.command}`,
-        [
-          ...(model.guideUrl
-            ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(model.guideUrl as string) }]
-            : []),
-          { text: t("common.close"), style: "cancel" as const },
-        ],
-      );
-      return;
-    }
-    if (model.guideUrl) {
-      openLink(model.guideUrl);
-      return;
-    }
-    Alert.alert(t("serverOutdated.dialogTitle"), w.subtitleDefault, [
+    const how = howToAlert(t, model.howTo);
+    const guide = how.guideUrl;
+    Alert.alert(how.title, how.message, [
+      ...(guide ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(guide) }] : []),
       { text: t("common.close"), style: "cancel" as const },
     ]);
   };
@@ -427,11 +414,11 @@ export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false 
           </Text>
         )}
 
-        {model.guideUrl ? (
+        {model.howTo.guideUrl ? (
           <Pressable
             onPress={() => {
               haptics.selection();
-              openLink(model.guideUrl as string);
+              openLink(model.howTo.guideUrl as string);
             }}
             accessibilityRole="link"
             accessibilityLabel={w.fullChangelog}

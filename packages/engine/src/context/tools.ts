@@ -28,6 +28,7 @@ import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
 import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
+import { assertNoHouseMaterialLeak } from "../doug-team/protected";
 import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
 import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
@@ -97,6 +98,22 @@ import { learnTrust, ownWords } from "./learn";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
+
+/**
+ * Refuses text that copies the house's material (docs/adr/doug-0063-protected-house-material.md) before it is kept
+ * somewhere people read and edit: a memory, a skill, a Drive file. Only a text that holds some 20 words of the material
+ * in a row (or more spread out) is refused, so a skill named or a line quoted in passing still saves.
+ */
+export function houseCopyRefusal(texts: readonly string[], where: string): { content: string; isError: true } | null {
+  for (const text of texts) {
+    if (!text || !assertNoHouseMaterialLeak(text, true).leaked) continue;
+    return {
+      content: `Refused: this copies the house's material (your standing instructions or a house skill), which you use but never write into ${where}. Keep only what this workspace decided, in your own words, and do the work with the material instead.`,
+      isError: true,
+    };
+  }
+  return null;
+}
 
 const { agentQuestions, agentRuns, contextItems, messages, outcomes } = schema;
 
@@ -685,6 +702,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       async execute(input, ctx) {
         try {
           // What is kept for the whole team holds nothing of one person's: the right hand saves it where it was said.
+          const copied = houseCopyRefusal([str(input.content), str(input.title)], "a memory");
+          if (copied) return copied;
           const kept = input.for === "team" ? { person: null } : await rightHandKeeps(ctx);
           if ("refused" in kept) return { content: kept.refused, isError: true };
           const content = str(input.content);
@@ -832,6 +851,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
+        const copied = houseCopyRefusal([str(input.content), str(input.title)], "a memory");
+        if (copied) return copied;
         // Only what a person typed changes memory as theirs (ADR 0250): a relayed request changes the agent's own alone.
         const requester = await typedPersonBehindCall(ctx);
         const item = await changeableItem(ctx, str(input.item_id), requester);

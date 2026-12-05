@@ -473,6 +473,17 @@ describe("the ready-made teams in a company that has agents", () => {
     expect((within(dialog).getByRole("button", { name: "Criar o time" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  test("the Doug team away: the picker says why, with Tentar de novo", async () => {
+    const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+    state.dougUnavailable = { cause: "relay_refused", retrying: false };
+    const dialog = await open(state);
+    expect(dialog.textContent).toContain("O Time Doug está indisponível agora.");
+    expect(dialog.textContent).toContain("O dougbot.app não liberou o time para este servidor.");
+    const before = calls(state, "agents.dougTemplate").length;
+    await click(within(dialog).getByRole("button", { name: "Tentar de novo" }), 10);
+    expect(calls(state, "agents.dougTemplate").length).toBeGreaterThan(before);
+  });
+
   test("who may not create agents has no way in", async () => {
     const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
     meWithRole(state, []);

@@ -164,7 +164,7 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
 .vr-parts__one[aria-current="page"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 
 /* One video. */

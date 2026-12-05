@@ -24,6 +24,15 @@ const ServerUpdate = z
       .openapi({ description: "The machine's updater (`deploy/update/doug-update.sh`) answered in the last minutes." }),
     state: z.enum(["idle", "requested", "updating", "done", "failed"]),
     since: z.string().nullable().openapi({ description: "When the state last changed." }),
+    howTo: z
+      .object({
+        guideUrl: z.string(),
+        command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+        pinned: z.literal(true).optional().openapi({
+          description: "`DOUGBOT_IMAGE` holds this server on a version: the command takes that line out of .env first.",
+        }),
+      })
+      .openapi({ description: "How to update by hand, where the machine has no updater for the button." }),
   })
   .openapi("ServerUpdate");
 
@@ -48,6 +57,7 @@ export function serverUpdateRoutes(deps: AppDeps, options: { fetch?: typeof fetc
     filesDir: config.FILES_DIR,
     commit: config.DOUG_COMMIT,
     image: config.UPDATE_IMAGE,
+    pinnedImage: config.DOUGBOT_IMAGE,
     sourceUrl: config.SOURCE_URL,
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });

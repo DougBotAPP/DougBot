@@ -351,6 +351,70 @@ export const senderAt = (domain: string) => `${SENDER_NAME} <ping@${domain}>`;
 export const senderFor = (network: Network, domain: string | null) =>
   network === "domain" && domain ? senderAt(domain) : undefined;
 
+/**
+ * Written beside `EMAIL_FROM`: the domain whose default sender the setup put there, "" for one the person chose. A
+ * later run with another domain moves only a default one: the domain may have left .env since (a certificate that
+ * never came, a way in without a domain).
+ */
+export const SENDER_DOMAIN_KEY = "EMAIL_FROM_DOMAIN";
+
+/** Every default sender the setup has written at a domain, under the names it has had. */
+const defaultSenders = (domain: string) => [
+  senderAt(domain),
+  `agentes.chat <ping@${domain}>`,
+  `agentes.chat <ola@${domain}>`,
+];
+
+/** The domain .env's sender is the default of; null where the person chose it, or there is none. */
+export function senderDomain(content: string | null): string | null {
+  const from = envValue(content, "EMAIL_FROM");
+  // An install from before the setup noted it: the domain .env names is the one its default would be of.
+  const domain = envValue(content, SENDER_DOMAIN_KEY) ?? envValue(content, "DOMAIN");
+  return from && domain && defaultSenders(domain).includes(from) ? domain : null;
+}
+
+/** Whether mail from `sender` goes out under `domain`: its address is at it, or at a domain above it. */
+function sendsFrom(sender: string, domain: string) {
+  const host = /@([^\s<>@]+?)>?$/.exec(sender)?.[1]?.toLowerCase();
+  return Boolean(host && (domain === host || domain.endsWith(`.${host}`)));
+}
+
+/**
+ * What a run writes about the sender once the way in is chosen. `--email-from` is the person's choice. A default
+ * sender follows a new public domain (`moved`, the sender before); one the person chose stays, and is said (`kept`)
+ * where it isn't at the domain.
+ */
+export function senderFollows(input: {
+  content: string | null;
+  network: Network;
+  domain: string | null;
+  /** `--email-from`. */
+  given?: string | undefined;
+  /** The sender this run's email questions wrote, where .env had none. */
+  asked?: string | undefined;
+}): { entries: Record<string, string>; moved?: string; kept?: string } {
+  const domain = input.network === "domain" ? input.domain : null;
+  const noted = (from: string, chosen: boolean) => ({
+    EMAIL_FROM: from,
+    [SENDER_DOMAIN_KEY]: !chosen && domain && from === senderAt(domain) ? domain : "",
+  });
+  if (input.given) return { entries: noted(input.given, true) };
+  if (input.asked) return { entries: noted(input.asked, false) };
+  const now = envValue(input.content, "EMAIL_FROM");
+  if (!now) return { entries: {} };
+  const of = senderDomain(input.content);
+  if (of && domain && of !== domain) return { entries: noted(senderAt(domain), false), moved: now };
+  // Noted before a way in without a domain takes DOMAIN out of .env, so the next domain still finds it.
+  if (of) return { entries: envValue(input.content, SENDER_DOMAIN_KEY) === of ? {} : { [SENDER_DOMAIN_KEY]: of } };
+  return { entries: {}, ...(domain && !sendsFrom(now, domain) ? { kept: now } : {}) };
+}
+
+/** The sender .env had before a run, to put back when the new domain doesn't go live; null where it had none. */
+export function senderBefore(content: string | null): Record<string, string> | null {
+  const from = envValue(content, "EMAIL_FROM");
+  return from ? { EMAIL_FROM: from, [SENDER_DOMAIN_KEY]: senderDomain(content) ?? "" } : null;
+}
+
 /** The shapes `EMAIL_FROM` takes: a bare address, or `Name <address>`. */
 export const emailFromProblem = (from: string) =>
   /^(?:[^<>]+<)?[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>?$/.test(from) ? null : t().answers.emailFrom(senderAt("example.com"));
@@ -592,6 +656,22 @@ export function readTailscaleLogin(raw: string): TailnetLogin {
 }
 
 export const isTailnetUrl = (url: string | null) => /^https:\/\/[^/]+\.ts\.net\/?$/i.test(url ?? "");
+
+/** Whether Tailscale is already the way in: its profile on, and an address it gave. Such a server is never taken off. */
+export const onTailnet = (content: string | null) =>
+  networkOf(content) === "tailscale" && isTailnetUrl(envValue(content, "PUBLIC_URL"));
+
+/**
+ * A .env whose Tailscale didn't come up: the way in of before (`wayBefore`, unless it already named Tailscale) or this
+ * machine alone, with no key of Tailscale's and no tag an OAuth secret asked for.
+ */
+export function withoutTailnet(content: string, before: Record<string, string> | null): string {
+  const kept = before && !list(before.COMPOSE_PROFILES ?? null).includes("tailscale") ? before : null;
+  const next = kept
+    ? upsertEnv(content, kept)
+    : upsertEnv(withNetworkProfile(content, null), wayIn(content, "local", null).entries);
+  return upsertEnv(next, linkEntries(next, envValue(next, "TS_EXTRA_ARGS")));
+}
 
 /**
  * The server's name on the tailnet: the .env's `TS_HOSTNAME`; else, for a server an older compose file put on one,
@@ -1367,6 +1447,8 @@ export function checkRequirements(m: {
   arch: string;
   exists: (path: string) => boolean;
   home?: string;
+  /** AppArmor refuses the box's pasta a user namespace (`pastaRefused`, box.ts): its tools alone make no box. */
+  refused?: boolean;
 }): RequirementCheck[] {
   const any = (paths: string[]) => paths.some(m.exists);
   const words = t().requirements;
@@ -1423,6 +1505,7 @@ export function checkRequirements(m: {
             id: "box" as const,
             label: words.box,
             present:
+              !m.refused &&
               any(["/usr/bin/bwrap", "/bin/bwrap"]) &&
               any(["/usr/bin/pasta", "/bin/pasta"]) &&
               any(["/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft"]),
@@ -1450,6 +1533,13 @@ export function requirementsMissingText(missing: RequirementCheck[], apt: boolea
   const text = many ? words.missingNoAptMany(names) : words.missingNoApt(names);
   return missing.some((c) => c.id === "box") ? `${text} ${words.noBox}` : text;
 }
+
+/**
+ * The requirements a line may name as here or as installed: never the box, which only its own check can say anything
+ * of (`settleBox`, box.ts).
+ */
+export const announced = <T extends Requirement | RequirementCheck>(list: T[]): T[] =>
+  list.filter((r) => (typeof r === "string" ? r : r.id) !== "box");
 
 /** The requirements to ask about: missing and not brought by the computer's own installer. */
 export const askableRequirements = (checks: RequirementCheck[]) => checks.filter((c) => !c.present && !c.withComputer);
@@ -1749,7 +1839,7 @@ export const hasAppLink = (url: string) => url.startsWith("https://");
 export function theEnd(p: {
   network: Network;
   url: string;
-  app: { health: Record<string, unknown>; firstRun: boolean } | null;
+  app: { health: Record<string, unknown>; firstRun: boolean; dougTeam?: string | undefined } | null;
   keyExpiry: string | null;
   choices: { computer: ComputerPlan["state"]; telemetry: OnOff; jev: JevChoice } | null;
   first?: string[];
@@ -1760,6 +1850,8 @@ export function theEnd(p: {
   /** The Android app's APK (`androidApkOf`); null: none to offer. */
   androidApk?: string | null;
   claimed?: boolean;
+  /** What became of the agents' computer's box (`boxSaid`, box.ts): when it is off, why and what to type. */
+  box?: { last: string | null; result: object } | null;
 }) {
   const link = hasAppLink(p.url) ? appLink(p.url) : null;
   const testflight = p.testflight ?? null;
@@ -1775,6 +1867,7 @@ export function theEnd(p: {
       androidApk: p.androidApk ?? null,
       claimed: p.claimed ?? false,
     }),
+    ...(p.box?.last ? [p.box.last] : []),
   ];
   return {
     link,
@@ -1786,6 +1879,7 @@ export function theEnd(p: {
       network: p.network,
       url: p.url,
       health: p.app?.health ?? null,
+      ...(p.app?.dougTeam ? { dougTeam: p.app.dougTeam } : {}),
       ownerExists: p.app ? !p.app.firstRun : null,
       appLink: link,
       phoneLink: link,
@@ -1793,9 +1887,18 @@ export function theEnd(p: {
       testflight,
       androidApk: p.androidApk ?? null,
       ...p.choices,
+      ...(p.box ? { box: p.box.result } : {}),
       nextSteps: steps,
     },
   };
+}
+
+/** What the end says where the server can't offer the Doug team for now, by the cause the server gives. */
+export function dougTeamAway(cause: string): string {
+  const words = t().dougTeam;
+  if (cause === "relay_off") return words.off;
+  if (cause === "relay_refused" || cause === "unreadable") return words.refused;
+  return words.unreachable;
 }
 
 /** A QR code in half blocks, light modules drawn: on a terminal it needs light on dark (cli.ts sets the colors). */
@@ -1961,6 +2064,8 @@ export function nextSteps(p: {
     const port = new URL(p.url).port || "80";
     steps.push(words.open(p.url, account));
     steps.push(words.localTunnel(sshTunnel(port, p.ssh)));
+    // A phone reaches only its own localhost: how to let it in, since this machine only is the default.
+    steps.push(words.localPhone);
   }
   return steps;
 }

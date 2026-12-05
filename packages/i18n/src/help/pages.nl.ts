@@ -732,7 +732,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Een server of VPS met 64-bit Linux, op x64 of arm64. Voor een klein team zijn 2 CPU's, 4 GB geheugen en 20 GB schijf een goed begin. Op een Mac of een pc [draait de app agentes.chat](/help/run-on-your-computer) zonder Docker.",
               "Docker met Compose. Op Linux zet het installatieprogramma ze erop als ze ontbreken, nadat het heeft gevraagd.",
-              "Een manier om erbij te komen: een gratis Tailscale-account (de standaard, privé, zonder domein en zonder open poort), of een domein dat naar de server wijst, met poort 80 en 443 open.",
+              "Een manier om erbij te komen: een gratis Tailscale-account (privé, zonder domein en zonder open poort), of een domein dat naar de server wijst, met poort 80 en 443 open.",
             ],
           },
         ],
@@ -759,9 +759,9 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, de standaard: privé HTTPS op `https://dougbot.<jouw-tailnet>.ts.net`, alleen voor apparaten in je Tailscale-netwerk. Zet vóór de installatie MagicDNS en HTTPS aan op https://console.tailscale.com/admin/dns. De installatie toont daarna een link en een QR-code om in te loggen bij Tailscale en de server toe te voegen.",
+              "**Tailscale**: privé HTTPS op `https://dougbot.<jouw-tailnet>.ts.net`, alleen voor apparaten in je Tailscale-netwerk. Zet vóór de installatie MagicDNS en HTTPS aan op https://console.tailscale.com/admin/dns. De installatie toont daarna een link en een QR-code om in te loggen bij Tailscale en de server toe te voegen.",
               "**Een openbaar domein**: iedereen op internet kan het openen, bijvoorbeeld op `https://chat.example.com`. Laat het domein naar de server wijzen en open poort 80 en 443. De installatie haalt het certificaat op en vernieuwt het, en laat je je account maken voordat het domein online gaat.",
-              "**Alleen deze machine**: `http://localhost:3000`, om het op je eigen computer te proberen.",
+              "**Alleen deze machine**, de standaard: `http://localhost:3000`, om het op je eigen computer te proberen, of op een server via een SSH-tunnel.",
             ],
           },
           "Bij Tailscale verlaat de server je netwerk als zijn key verloopt, na 180 dagen. Om hem te houden, open je het menu **⋯** van de server op https://console.tailscale.com/admin/machines en kies je **Disable Key Expiry**.",
@@ -836,6 +836,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Antwoordt een opdracht met “permission denied” (een installatie als beheerder houdt `.env` voor de beheerder), zet dan `sudo` voor `curl` en voor elke `docker compose`, hier en elders op deze pagina.",
           "De database werkt zichzelf bij als de nieuwe versie start. Houd je instellingen in `.env` en bewerk `docker-compose.yml` nooit, want elke update vervangt het. Maak een back-up vóór een grote sprong: een database die een nieuwere versie heeft bijgewerkt, opent niet in een oudere.",
         ],
       },

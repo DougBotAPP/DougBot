@@ -126,7 +126,7 @@ html:not([data-pointer]) .tools-tile:focus-visible {
 }
 
 /* A phone's two columns: a tile alone in the last row takes the row, its icon beside its name and line. */
-@media (max-width: 760px) {
+@media (min-width: 361px) and (max-width: 760px) {
   .tools-grid > li:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
@@ -149,6 +149,32 @@ html:not([data-pointer]) .tools-tile:focus-visible {
     .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
       margin-block-start: calc(var(--cap-top) - 0.5lh);
     }
+  }
+}
+
+/* Narrow phone: one column, the icon and the name share the first line and the hint spans the tile under them. */
+@media (max-width: 360px) {
+  .tools-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tools-grid > li > .tools-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .tools-grid > li > .tools-tile:has(> .tools-tile__count) > .tools-tile__name {
+    padding-right: 44px;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__icon {
+    margin: 0;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__name {
+    margin: 0;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__hint {
+    grid-column: 1 / -1;
   }
 }
 

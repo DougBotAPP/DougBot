@@ -773,3 +773,145 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   font-size: 13px;
   line-height: 18px;
 }
+
+/*
+ * Editing styles to pick from (`video_templates`): two cards a row, one on a phone, each a moving preview over a
+ * blurred copy of itself, so a 9:16 and a 16:9 style share one frame. The badges sit on the picture, which looks the
+ * same in both themes, so their ground is a fixed dark glass.
+ */
+.sb-vt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.sb-vt__prompt {
+  margin: 0;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+.sb-vt__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb-vt__card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.sb-vt__card[data-recommended] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--block-accent) 75%, transparent);
+}
+/* Square beside another card, 4:3 alone on a phone: a 9:16 style and a 16:9 one fit whole in either. */
+.sb-vt__media {
+  position: relative;
+  flex-shrink: 0;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: #0b0b0a;
+}
+.sb-vt__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+  filter: blur(18px) saturate(1.2);
+  transform: scale(1.2);
+}
+.sb-vt__gif {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sb-vt__aspect,
+.sb-vt__pill {
+  position: absolute;
+  top: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.sb-vt__aspect {
+  left: var(--space-2);
+  color: #fafaf7;
+  background: rgba(11, 11, 10, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.sb-vt__pill {
+  right: var(--space-2);
+  color: #0b0b0a;
+  background: var(--block-accent);
+}
+.sb-vt__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+}
+.sb-vt__name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.sb-vt__summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.sb-vt__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.sb-vt__tags span {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 550;
+  color: var(--ink2);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+/* The button keeps to the card's foot, so the buttons of a row line up whatever the words above them. */
+.sb-vt__foot {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+.sb-vt__use {
+  width: 100%;
+}
+.sb-vt__reference {
+  display: flex;
+  justify-content: flex-start;
+}
+@media (max-width: 639px) {
+  .sb-vt__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sb-vt__media {
+    aspect-ratio: 4 / 3;
+  }
+}

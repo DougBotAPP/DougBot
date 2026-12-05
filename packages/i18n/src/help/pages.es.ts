@@ -736,7 +736,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Un servidor o VPS con Linux de 64 bits, en x64 o arm64. Para un equipo pequeño, 2 CPU, 4 GB de memoria y 20 GB de disco son un buen comienzo. En una Mac o una PC, [la app ejecuta agentes.chat](/help/run-on-your-computer) sin Docker.",
               "Docker con Compose. En Linux, el instalador los añade si faltan, después de preguntar.",
-              "Una forma de llegar: una cuenta gratis de Tailscale (la opción por defecto, privada, sin dominio y sin puertos abiertos) o un dominio que apunte al servidor, con los puertos 80 y 443 abiertos.",
+              "Una forma de llegar: una cuenta gratis de Tailscale (privada, sin dominio y sin puertos abiertos) o un dominio que apunte al servidor, con los puertos 80 y 443 abiertos.",
             ],
           },
         ],
@@ -763,9 +763,9 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, la opción por defecto: HTTPS privado en `https://dougbot.<tu-tailnet>.ts.net`, solo para los dispositivos de tu red de Tailscale. Antes de instalar, activa MagicDNS y HTTPS en https://console.tailscale.com/admin/dns. Luego la configuración muestra un enlace y un código QR para iniciar sesión en Tailscale y añadir el servidor.",
+              "**Tailscale**: HTTPS privado en `https://dougbot.<tu-tailnet>.ts.net`, solo para los dispositivos de tu red de Tailscale. Antes de instalar, activa MagicDNS y HTTPS en https://console.tailscale.com/admin/dns. Luego la configuración muestra un enlace y un código QR para iniciar sesión en Tailscale y añadir el servidor.",
               "**Un dominio público**: cualquiera en internet puede abrirlo, por ejemplo en `https://chat.example.com`. Apunta el dominio al servidor y abre los puertos 80 y 443. La configuración obtiene el certificado y lo renueva, y te hace crear tu cuenta antes de que el dominio esté en línea.",
-              "**Solo esta máquina**: `http://localhost:3000`, para probarlo en tu propia computadora.",
+              "**Solo esta máquina**, la opción por defecto: `http://localhost:3000`, para probarlo en tu propia computadora, o en un servidor por un túnel SSH.",
             ],
           },
           "En Tailscale, el servidor sale de tu red cuando vence su clave, a los 180 días. Para mantenerlo, abre el menú **⋯** del servidor en https://console.tailscale.com/admin/machines y elige **Disable Key Expiry**.",
@@ -840,6 +840,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Si un comando responde «permission denied» (una instalación hecha como administrador deja `.env` solo para él), pon `sudo` antes de `curl` y de cada `docker compose`, aquí y en el resto de esta página.",
           "La base se actualiza sola cuando arranca la versión nueva. Deja tus ajustes en `.env` y nunca edites `docker-compose.yml`, porque cada actualización lo reemplaza. Haz una copia antes de un salto grande: una base que actualizó una versión más nueva no abre en una más antigua.",
         ],
       },

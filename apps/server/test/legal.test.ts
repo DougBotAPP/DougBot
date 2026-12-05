@@ -25,7 +25,8 @@ const NO_SERVICES = {
 
 describe("GET /api/app/legal", () => {
   test("public, with nothing signed in: a fresh installation has no company details, and its retention numbers", async () => {
-    const t = await createTestServer();
+    // An installation runs in production, where DougBot's wallet relay is the default (doug-0135, addendum 2026-12-05).
+    const t = await createTestServer({ env: { NODE_ENV: "production" } });
     const res = await browser(t)("/api/app/legal");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -63,6 +64,7 @@ describe("GET /api/app/legal", () => {
   test("the LEGAL_* settings fill it in, and the voice retention follows VOICE_RETENTION_DAYS", async () => {
     const t = await createTestServer({
       env: {
+        NODE_ENV: "production",
         LEGAL_COMPANY_NAME: "Padaria Aurora Serviços Ltda.",
         LEGAL_COMPANY_TAX_ID: "00.000.000/0001-00",
         LEGAL_COMPANY_ADDRESS: "Rua das Flores, 100, São Paulo, SP",
@@ -181,8 +183,11 @@ describe("GET /api/app/legal", () => {
   });
 
   test("Doug Wallet through DougBot's relay: on with no wallet service of its own, off with its own or with the relay off", async () => {
+    // A test server reaches no relay unless it asks (doug-0135, addendum 2026-12-05): the installation's default.
     const servicesOf = async (env: Record<string, string> = {}) => {
-      const t = await createTestServer({ env });
+      const t = await createTestServer({
+        env: { WALLET_RELAY_URL: "https://dougbot.app/api/wallet-relay/v1", ...env },
+      });
       const facts = (await (await browser(t)("/api/app/legal")).json()) as {
         services: { walletRelay: boolean; media: boolean };
       };

@@ -18,6 +18,8 @@ import * as hostSync from "./host-sync";
 import { installIpc } from "./ipc";
 import { beforeQuit, reopen, takeReopened } from "./lifecycle";
 import * as local from "./local-server";
+import { onLabels } from "./menus";
+import { offerMove } from "./move-to-applications";
 import { isLinux } from "./paths";
 import * as prepare from "./prepare";
 import { registerLinkHandler } from "./protocol-client";
@@ -133,6 +135,15 @@ void app
       })
       .then(() => deepLink.markReady(deepLink.urlsIn(process.argv)));
     setImmediate(() => void bootLate());
+    // A Mac app outside Applications can't update itself: once the app speaks the person's language, it offers to
+    // move (move-to-applications.ts); asked at most once per run.
+    onLabels((labels) => {
+      void offerMove(labels)
+        .then((result) => {
+          if (result !== "not-needed" && result !== "waiting") logLine(`move to Applications: ${result}`);
+        })
+        .catch(() => {});
+    });
   })
   .catch((error: unknown) => {
     process.stderr.write(

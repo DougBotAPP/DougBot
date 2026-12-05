@@ -2001,10 +2001,22 @@
     "value": "How it works"
   },
   "companies.landing.nav.join": {
-    "value": "Waiting list"
+    "value": "Implementation"
   },
   "companies.landing.nav.signIn": {
     "value": "Sign in"
+  },
+  "companies.landing.nav.screens": {
+    "value": "Screens"
+  },
+  "companies.landing.nav.connections": {
+    "value": "Connections"
+  },
+  "companies.landing.nav.install": {
+    "value": "Install"
+  },
+  "companies.landing.github": {
+    "value": "DougBot on GitHub (opens in a new tab)"
   },
   "companies.landing.self.title": {
     "value": "Prefer your own server?"
@@ -2022,22 +2034,25 @@
     "value": "Run it on your own server"
   },
   "companies.landing.hero.eyebrow": {
-    "value": "Waiting list open"
+    "value": "Open source · Self-host free"
   },
   "companies.landing.hero.title": {
     "value": "Your right hand, with a whole AI team."
   },
   "companies.landing.hero.lead": {
-    "value": "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. For any company, or several at once."
+    "value": "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company."
   },
   "companies.landing.hero.join": {
-    "value": "Join the waiting list"
+    "value": "Implement it in my company"
   },
   "companies.landing.hero.compare": {
     "value": "See how it works"
   },
+  "companies.landing.hero.install": {
+    "value": "Install free"
+  },
   "companies.landing.hero.note": {
-    "value": "Installed by our team, on a server that is yours alone."
+    "value": "Implemented by our team, on a server that is yours alone."
   },
   "companies.landing.chat.label": {
     "value": "Example conversation: Ana asks for the campaign, Doug splits the work, Rosa delivers the artwork and Mark asks for approval to publish."
@@ -2065,6 +2080,102 @@
   },
   "companies.landing.chat.notNow": {
     "value": "Not now"
+  },
+  "companies.landing.screens.eyebrow": {
+    "value": "Inside DougBot"
+  },
+  "companies.landing.screens.title": {
+    "value": "The real app, not a mockup."
+  },
+  "companies.landing.screens.lead": {
+    "value": "Groups, tasks, reviews and approvals in one place, on the web, on the computer and on the phone."
+  },
+  "companies.landing.screens.label": {
+    "value": "Screens of the app"
+  },
+  "companies.landing.screens.items.channel.tab": {
+    "value": "Groups"
+  },
+  "companies.landing.screens.items.channel.caption": {
+    "value": "A group: you split the work, the agents report back and ask before publishing."
+  },
+  "companies.landing.screens.items.doug.tab": {
+    "value": "Doug"
+  },
+  "companies.landing.screens.items.doug.caption": {
+    "value": "Doug, your right hand: the day's summary and what needs you."
+  },
+  "companies.landing.screens.items.team.tab": {
+    "value": "Your team"
+  },
+  "companies.landing.screens.items.team.caption": {
+    "value": "Your team now: who is working, on what, and who is waiting for you."
+  },
+  "companies.landing.screens.items.video.tab": {
+    "value": "Video review"
+  },
+  "companies.landing.screens.items.video.caption": {
+    "value": "Video review: notes at the exact second, from people and agents."
+  },
+  "companies.landing.screens.items.portal.tab": {
+    "value": "Project management"
+  },
+  "companies.landing.screens.items.portal.caption": {
+    "value": "Project management: each client's pieces by stage, approved by the client through a link."
+  },
+  "companies.landing.screens.items.whatsapp.tab": {
+    "value": "WhatsApp"
+  },
+  "companies.landing.screens.items.whatsapp.caption": {
+    "value": "WhatsApp: your number in the workspace, answered by an agent or by you."
+  },
+  "companies.landing.connections.eyebrow": {
+    "value": "Connections"
+  },
+  "companies.landing.connections.title": {
+    "value": "Connected to the tools you already use."
+  },
+  "companies.landing.connections.lead": {
+    "value": "The workspace connects each app once, and each agent gets only what it needs. Any MCP server works too."
+  },
+  "companies.landing.connections.label": {
+    "value": "Apps DougBot connects to"
+  },
+  "companies.landing.connections.more": {
+    "value": "Any MCP server"
+  },
+  "companies.landing.connections.models": {
+    "value": "With the AI you already pay for, on a plan or an API key:"
+  },
+  "companies.landing.start.eyebrow": {
+    "value": "Open source"
+  },
+  "companies.landing.start.title": {
+    "value": "Install it yourself, free."
+  },
+  "companies.landing.start.lead": {
+    "value": "DougBot is open source (AGPL-3.0). Run it on your own server, with your data, and put the app on every computer."
+  },
+  "companies.landing.start.label": {
+    "value": "Where to install"
+  },
+  "companies.landing.start.server": {
+    "value": "Server"
+  },
+  "companies.landing.start.serverTitle": {
+    "value": "On your server or VPS"
+  },
+  "companies.landing.start.serverNote": {
+    "value": "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out."
+  },
+  "companies.landing.start.desktopTitle": {
+    "value": "The app for {{system}}"
+  },
+  "companies.landing.start.githubNote": {
+    "value": "The code, the issues and the pull requests"
+  },
+  "companies.landing.start.docs": {
+    "value": "Documentation"
   },
   "companies.landing.manifesto": {
     "value": "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters."
@@ -2217,7 +2328,7 @@
     "value": "online"
   },
   "companies.landing.scenes.whatsapp.ask": {
-    "value": "Hi! Do you deliver tomorrow?"
+    "value": "Hi, do you deliver tomorrow?"
   },
   "companies.landing.scenes.whatsapp.answer": {
     "value": "We do, until 6 pm. Want me to book yours now?"
@@ -2406,73 +2517,82 @@
     "value": "12 tests passing"
   },
   "companies.landing.how.eyebrow": {
-    "value": "How it works"
+    "value": "Implementation"
   },
   "companies.landing.how.title": {
-    "value": "From request to a team at work."
+    "value": "From your email to a team at work."
   },
   "companies.landing.how.steps.join.title": {
-    "value": "Join the list"
+    "value": "Leave your email"
   },
   "companies.landing.how.steps.join.text": {
-    "value": "Leave your email."
+    "value": "On the implementation list."
   },
   "companies.landing.how.steps.talk.title": {
-    "value": "Your invitation arrives"
+    "value": "We talk"
   },
   "companies.landing.how.steps.talk.text": {
-    "value": "By email, one company at a time."
+    "value": "About your operation and what the agents will do."
   },
   "companies.landing.how.steps.install.title": {
     "value": "Your team goes live"
   },
   "companies.landing.how.steps.install.text": {
-    "value": "Installed on a server that is yours alone."
+    "value": "Installed by our team, on a server that is yours alone."
   },
   "companies.landing.join.eyebrow": {
-    "value": "Waiting list"
+    "value": "Implementation"
   },
   "companies.landing.join.title": {
-    "value": "Join the waiting list."
+    "value": "Want our team to implement it in your company?"
   },
   "companies.landing.join.lead": {
-    "value": "We open one company at a time. We'll call you."
+    "value": "DougBot isn't a SaaS. Our team installs it on a server that is your company's alone, sets up the agents for your business and stays with you. Leave your email and we'll get in touch."
   },
   "companies.landing.join.points.one": {
-    "value": "No card, no commitment"
+    "value": "On a server that is your company's alone"
   },
   "companies.landing.join.points.two": {
-    "value": "Invitation by email"
+    "value": "Agents set up for your business"
   },
   "companies.landing.join.points.three": {
-    "value": "Your email, only for the invitation"
+    "value": "Support from the DougBot team"
   },
   "companies.landing.join.emailLabel": {
     "value": "Your email"
   },
   "companies.landing.join.submit": {
-    "value": "Join the list"
+    "value": "I want it implemented"
   },
   "companies.landing.join.privacy": {
-    "value": "We use your email only to send the invitation. <link>Privacy</link>"
+    "value": "We use your email only to talk about the implementation. <link>Privacy</link>"
   },
   "companies.landing.join.doneTitle": {
     "value": "You're on the list."
   },
   "companies.landing.join.doneLead": {
-    "value": "Confirm with the link we just emailed you. The invitation arrives there."
+    "value": "Confirm with the link we just emailed you, and our team will get in touch."
   },
   "companies.landing.join.confirmedTitle": {
     "value": "Email confirmed."
   },
   "companies.landing.join.confirmedLead": {
-    "value": "Your spot is saved. The invitation arrives in your email."
+    "value": "You're on the implementation list. Our team will get in touch by email."
   },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
   },
   "companies.landing.foot.credits": {
     "value": "Includes open source code from:"
+  },
+  "companies.landing.foot.docs": {
+    "value": "Docs"
+  },
+  "companies.landing.foot.download": {
+    "value": "Download"
+  },
+  "companies.landing.foot.support": {
+    "value": "Support"
   },
   "companies.interests.design": {
     "value": "Design"
@@ -6090,7 +6210,7 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
   },
   "serverOutdated.runPinned": {
     "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
@@ -43161,6 +43281,9 @@
   "errors.review.fileRemoved": {
     "value": "The file of this version was removed."
   },
+  "errors.review.badTimeline": {
+    "value": "That edit timeline isn't valid."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
@@ -50581,6 +50704,15 @@
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
+  "chat.work.step.showingVideoStyles": {
+    "value": "Showed video styles"
+  },
+  "chat.work.step.findingSounds": {
+    "value": "Looked for sounds"
+  },
+  "chat.work.step.settingTimeline": {
+    "value": "Added the edit's timeline"
+  },
   "chat.work.step.readingBoards": {
     "value": "Looked at the boards"
   },
@@ -50998,6 +51130,15 @@
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
   },
+  "chat.activity.showingVideoStyles": {
+    "value": "showing video styles"
+  },
+  "chat.activity.findingSounds": {
+    "value": "looking for sounds"
+  },
+  "chat.activity.settingTimeline": {
+    "value": "adding the edit's timeline"
+  },
   "chat.activity.readingBoards": {
     "value": "looking at the boards"
   },
@@ -51169,8 +51310,14 @@
   "chat.held.cardWaiting": {
     "value": "Not done yet: the card above is still waiting for someone to confirm it."
   },
+  "chat.held.cardDecided": {
+    "value": "The card above shows how it went."
+  },
   "chat.held.emailFailed": {
     "value": "The email to {{email}} didn't go out. Copy the invitation link and send it another way."
+  },
+  "chat.held.emailRetrying": {
+    "value": "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way."
   },
   "chat.held.emailNone": {
     "value": "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself."
@@ -59202,6 +59349,24 @@
       "one": "Add {{count}} file",
       "other": "Add {{count}} files"
     }
+  },
+  "dougTeam.unavailable.title": {
+    "value": "The Doug team is unavailable right now"
+  },
+  "dougTeam.unavailable.opening": {
+    "value": "This server is still opening the team. Try again in a moment."
+  },
+  "dougTeam.unavailable.relayUnreachable": {
+    "value": "This server couldn't reach dougbot.app. Try again in a few minutes."
+  },
+  "dougTeam.unavailable.relayRefused": {
+    "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.unavailable.relayOff": {
+    "value": "The team needs dougbot.app, and that connection is turned off on this server."
+  },
+  "dougTeam.unavailable.unreadable": {
+    "value": "This server couldn't read the team's texts. The reason is in the server's log."
   },
   "dougTeam.name": {
     "value": "Doug Team"

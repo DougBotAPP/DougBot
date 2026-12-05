@@ -23,7 +23,7 @@ Layout
 2. Dense but comfortable, like Resend. When a screen feels crowded, regroup and space it. Don't just delete.
 3. Content takes all the width it has. Fields in one form fill its width, each control as wide as its stack.
 4. A leading square (face, icon tile, logo) never owns a column while the text beside it is squeezed: face, name and role on one line, text and controls full width below. A square beside 3 or more lines is a bug. This covers cards and the inbox. A DM has no face column at all, its header already says who it is.
-5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width.
+5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width. A face beside a bubble starts on the bubble's top, never lowered to its first line of words (a DM's rows too). Geometry rule `bubbletop` holds it.
 6. A dialog's inner card reads square-ish, never a wide flat strip.
 
 6a. Words the selected tab shows are not repeated as a visible title under it or on the first card: the heading stays for a screen reader (`ac-visually-hidden`).
@@ -122,11 +122,22 @@ What floats (a self-hosted test of 5 December 2026)
 60. A bubble whose name is left to screen readers keeps no empty line over its words, in a DM's column and in its
     threads alike. Geometry rule `hollowhead` and `apps/web/test/vidro-rules.test.ts` hold it.
 
+Touch targets (a self-hosted test of 5 December 2026)
+61. A control holds the box its own pseudo-element is drawn in. A touch target grown past a plate (`::after`,
+    absolute, a negative inset) on a static control stretches over the box around it and takes every neighbour's tap.
+    `all: unset` takes the `position` too: write `position: relative` beside it whenever the element has an absolute
+    `::before` or `::after`. Geometry rule `loosehit` and `apps/web/test/unset-touch-target.test.ts` hold it.
+62. Nothing sits behind the phone's floating tab bar unless it scrolls out from under it. A page the bar stays on
+    leaves `--vd-tabbar-room` at its foot, a page laid out as a conversation (`shell__main--chat`) too when it isn't
+    one (a live file's page). Geometry rule `undertabs` and `apps/web/test/phone-browser-css.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
     (`ruleSentence`, `cronSentence`), never the server's `trigger.description`, which is for the models.
-    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it.
+    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it. Nor the server's
+    own address: a line the server writes for a person links by name to a path of the app (`namedMessageLink`), since a
+    self-host's `PUBLIC_URL` may be a loopback. `packages/engine/test/team-incidents.test.ts` holds Doug's notice.
 
 ## Routine for every UI change
 

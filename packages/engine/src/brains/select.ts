@@ -897,10 +897,11 @@ export function turnLevel(plan: Pick<BrainPlan, "kind" | "model" | "effort" | "a
 
 /**
  * Brains whose CLI doesn't keep the right hand to our server's tools (ADR 0137 §4), so none of them stands in for it
- * (ADR doug-0003, addendum 2026-11-17): the Antigravity CLI from 1.5.9 lists all of its own tools in a `chat` turn's
- * `init` whatever its agent's `tools: []` says, and the runner stops every such turn before the model reads it.
+ * (ADR doug-0003, addendum 2026-11-17). None today: the Antigravity CLI was here while the runner read its `init`
+ * catalog as the agent's tools; it reads the agent the turn runs as since the addendum of 2026-12-05. A runner from
+ * before still stops such a turn, and `noteUnlocked` keeps that brain out on that computer for `UNLOCKED_MS`.
  */
-export const RIGHT_HAND_UNLOCKED: ReadonlySet<BrainKind> = new Set<BrainKind>(["antigravity"]);
+export const RIGHT_HAND_UNLOCKED: ReadonlySet<BrainKind> = new Set<BrainKind>();
 
 /** How long a CLI that broke the right hand's lock on a computer stays out of its stand-in order there. */
 export const UNLOCKED_MS = 6 * 60 * 60_000;

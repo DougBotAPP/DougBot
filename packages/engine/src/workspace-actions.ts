@@ -30,7 +30,14 @@ import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
-import { type MailOut, mailWords, type QueuedEmail } from "./email/delivery";
+import {
+  type LostInvitation,
+  lostInvitations,
+  type MailOut,
+  mailWords,
+  type QueuedEmail,
+  stillTrying,
+} from "./email/delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
@@ -83,6 +90,7 @@ import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
 const {
@@ -2385,13 +2393,18 @@ export async function actNow(
 const withWords = (words: Record<string, string>) => sql`${agentActions.params} || ${JSON.stringify(words)}::jsonb`;
 
 /**
- * What the agent reads of an action's emails that did not go, so it never says it sent one; null when the mail server
- * took them all (or the server says nothing of them).
+ * What the agent reads of an action's emails that did not go, so it never says it sent one, nor says wrong what the
+ * server does next; null when the mail server took them all (or the server says nothing of them).
  */
 function mailSaid(words: Record<string, string>): string | null {
+  const listed = (v: string | undefined) => (v ? v.split(", ") : []);
+  const retrying = listed(words.mail_retrying);
+  const gone = listed(words.mail_failed).filter((a) => !retrying.includes(a));
   const said = [
-    words.mail_failed &&
-      `The email to ${words.mail_failed} did NOT go: the mail server didn't take it. Never say it was sent. Say it didn't go, that they copy the invitation link under your reply or in People › Invitations, and that whoever runs the server checks its email settings.`,
+    gone.length > 0 &&
+      `The email to ${gone.join(", ")} did NOT go: the mail server didn't take it, and the server will NOT try it again by itself. Never say it was sent or that it will arrive. Say it didn't go, that they copy the invitation link under your reply or in People › Invitations (where it can also be resent once the email settings are right), and that whoever runs the server checks its email settings.`,
+    retrying.length > 0 &&
+      `The email to ${retrying.join(", ")} has NOT gone yet: the mail server didn't take it, and ${stillTrying({ triesLeft: Number(words.mail_tries), minutesLeft: Number(words.mail_minutes) })}. Never say it was sent or arrived, and never that it won't be sent again. Say it hasn't gone yet and that the server keeps trying by itself; they can also copy the invitation link under your reply or in People › Invitations, and whoever runs the server checks its email settings.`,
     words.mail_none &&
       `This server sends no email: nothing was emailed to ${words.mail_none}. Never say it was sent. Say they copy the link under your reply or in People › Invitations and hand it over.`,
     words.mail_sending &&
@@ -2399,6 +2412,12 @@ function mailSaid(words: Record<string, string>): string | null {
   ].filter(Boolean);
   return said.length > 0 ? said.join(" ") : null;
 }
+
+/** What the agent reads of a resend card's last email, which didn't go. */
+const lastEmailSaid = (lost: LostInvitation) =>
+  lost.state === "failed"
+    ? ` The last email to ${lost.email} did NOT go: the mail server didn't take it and the server will NOT try it again by itself, so nothing has reached that address. Say so, never that it was sent or that it arrives by itself; its invitation link is in People › Invitations.`
+    : ` The last email to ${lost.email} has NOT gone yet: the mail server didn't take it, and ${stillTrying(lost)}. Nothing has reached that address so far. Say so, never that it was sent, nor that it won't be sent again; its invitation link is in People › Invitations.`;
 
 /** The tool's card tools (`cardsLeft`, `hopOf`), passed in as `teamTools` takes them. */
 export interface CardTools {
@@ -2507,6 +2526,9 @@ export async function offerWorkspaceAction(
     decidedAt: null,
   };
   const message = await postActionCard(deps, ctx, at, card);
+  // Sending again: what became of the last one, so the reply never takes it as on its way.
+  const lost =
+    may && a.id === "resend_invitation" ? await lostInvitations(ctx.db, ctx.orgId, [str(resolved.input.email)]) : [];
   const noEmail =
     deps.server?.email?.delivers === false &&
     (a.id === INVITE_ACTION ||
@@ -2518,7 +2540,7 @@ export async function offerWorkspaceAction(
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}`,
+    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}${lost.map(lastEmailSaid).join("")}`,
     data: { actionCard: { messageId: message } },
   };
 }
@@ -2729,6 +2751,7 @@ export async function decideWorkspaceAction(
   }
   await announceCard(deps, { ...found.message }, next);
   if (decision === "apply") await publishMessageActions(deps, orgId, messageId);
+  await releaseHeldLine(deps, orgId, messageId);
   // Their own tap's answer, and only it, carries the words kept from the conversation.
   return { ...next, params: { ...next.params, words: { ...next.params.words, ...own } } };
 }

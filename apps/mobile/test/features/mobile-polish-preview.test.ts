@@ -10,6 +10,7 @@ import type { ConversationRow } from "../../src/features/chats/logic";
 import {
   dismissUpdateHero,
   heroOverscroll,
+  heroSubtitle,
   isUpdateHeroDismissed,
   resetUpdateHeroDismissed,
   resolveUpdateHero,
@@ -203,6 +204,19 @@ describe("UpdateHero resolution, session dismissal & overscroll reaction", () =>
     expect(resolveUpdateHero({ notice: null, serverUpdate: null, locale: "en" })).toBeNull();
   });
 
+  test("while the server is behind, the card never says the new things are already on it", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const w = updateHeroWords(lang);
+      const idle = heroSubtitle(w, { updating: false, failed: false });
+      const pinned = heroSubtitle(w, { updating: false, failed: false, pinned: true });
+      for (const line of [idle, pinned]) expect(line).not.toMatch(/já disponíve|ready on your server|already/i);
+      expect(idle).toMatch(lang === "en" ? /doesn't run it yet/ : /ainda não está nela/);
+      expect(pinned).toMatch(lang === "en" ? /held on an earlier version/ : /preso numa versão anterior/);
+      expect(heroSubtitle(w, { updating: true, failed: false, pinned: true })).toBe(w.subtitleUpdating);
+      expect(heroSubtitle(w, { updating: false, failed: true })).toBe(w.subtitleFailed);
+    }
+  });
+
   test("heroOverscroll drives Doug happiness past 26pt pull and stays inert with reduced motion or NaN", () => {
     expect(heroOverscroll(0)).toEqual({
       pull: 0,
@@ -309,6 +323,7 @@ describe("copy hygiene across all new helpers", () => {
         uw.badge,
         uw.title("2026.12"),
         uw.subtitleDefault,
+        uw.subtitlePinned,
         uw.subtitleUpdating,
         uw.subtitleFailed,
         uw.update,

@@ -40,6 +40,7 @@ import type {
   Credential,
   DeviceAccount,
   DougTeamTemplate,
+  DougTeamUnavailable,
   Edition,
   EmailChange,
   EndpointCheck,
@@ -271,6 +272,8 @@ export interface FakeState {
   teamTemplates?: TeamTemplate[];
   /** The Doug team's card apart (`agents.dougTemplate`, docs/adr/doug-0030-time-doug.md; default none). */
   dougTemplate?: DougTeamTemplate;
+  /** Why the Doug team is away (`dougUnavailable` of `?with=doug`). */
+  dougUnavailable?: DougTeamUnavailable;
   /** Overrides `system.legal` (default: every field unset, as a fresh installation has them). */
   legal?: Partial<LegalFacts>;
   /** `agents.applyTeamTemplate` refuses the Doug team with 409 `doug_team.made` (made meanwhile, another tab). */
@@ -3070,7 +3073,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       dougTemplate: async (orgId, locale) => {
         log("agents.dougTemplate", orgId, locale);
-        return state.dougTemplate ?? dougInGallery(state.teamTemplates);
+        const doug = state.dougTemplate ?? dougInGallery(state.teamTemplates);
+        return { ...(doug ? { doug } : {}), ...(state.dougUnavailable ? { unavailable: state.dougUnavailable } : {}) };
       },
       // As the server: the template's team is made at once (ADR 0155 §6).
       applyTeamTemplate: async (orgId, templateId, locale, handles) => {

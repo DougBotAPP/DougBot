@@ -44,11 +44,13 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
 
   --lang <pt|en>                      O idioma da instalação. Sem a opção: DOUGBOT_LANG, senão o
                                       idioma deste computador, e português quando ele não diz nenhum.
-  --network <tailscale|domain|local>  Como as pessoas acessam. tailscale (o padrão): endereço privado
-                                      e seguro na sua rede do Tailscale, sem domínio nem porta aberta.
-                                      domain: um domínio público, com o Caddy nas portas 80 e 443.
-                                      local: http://localhost, só nesta máquina. Sem a opção, um
-                                      PUBLIC_URL seu no .env (nginx, um túnel) fica como está.
+  --network <tailscale|domain|local>  Como as pessoas acessam. local (o padrão): http://localhost, só
+                                      nesta máquina (num servidor, por um túnel SSH). tailscale:
+                                      endereço privado e seguro na sua rede do Tailscale, sem domínio
+                                      nem porta aberta. domain: um domínio público, com o Caddy nas
+                                      portas 80 e 443. Sem a opção, fica o que o .env já diz (um
+                                      PUBLIC_URL seu, de nginx ou túnel, também); com só a
+                                      --tailscale-key, tailscale.
   --tailscale-key <chave>             Chave de acesso (tskey-auth-…) ou segredo de cliente OAuth
                                       (tskey-client-…)
   --tailscale-tag <tag:nome>          A tag de um segredo de cliente OAuth (padrão ${tag})
@@ -129,7 +131,8 @@ Guia: ${guide}`,
     httpsError: "Os certificados HTTPS estão desligados na sua rede do Tailscale.",
     httpsFix: (dns) => `Abra ${dns}, em "HTTPS Certificates" clique em "Enable HTTPS" e confirme.`,
     keyError: "O Tailscale recusou a chave: ela venceu, foi cancelada ou era de uso único e já foi usada.",
-    keyFix: (keys) => `Crie uma nova em ${keys} (botão "Generate auth key") e rode a instalação de novo com ela.`,
+    keyFix: (keys) =>
+      `Crie uma nova em ${keys} (botão "Generate auth key") e rode a instalação de novo com ela: --network tailscale --tailscale-key tskey-auth-….`,
     keyMissingError: "O Tailscale precisa de uma chave para colocar este servidor na sua rede.",
     keyMissingFix: (keys) =>
       `Crie uma em ${keys} (botão "Generate auth key") e passe para a instalação: --tailscale-key tskey-auth-… (ou DOUGBOT_SETUP_TAILSCALE_KEY). Num terminal, a instalação também entra por um link.`,
@@ -152,6 +155,9 @@ Guia: ${guide}`,
       `Página DNS, ${dns}: se aparecer "Enable MagicDNS", clique. Em "HTTPS Certificates", clique em "Enable HTTPS" e confirme.`,
     consoleKeys: (keys) =>
       `Página Keys, ${keys}: clique em "Generate auth key", copie a chave (tskey-auth-…) e cole abaixo.`,
+    consoleKeysFlag: (keys) =>
+      `Página Keys, ${keys}: clique em "Generate auth key", copie a chave (tskey-auth-…) e passe para a instalação com --tailscale-key.`,
+    orLocal: (command) => `Ou instale sem o Tailscale, em "Só nesta máquina" (--network local):\n$ ${command}`,
     askKeyOrLink: "Cole uma chave do Tailscale, ou aperte Enter para entrar por um link",
     askNewKeyOrLink: "Cole uma chave nova, ou aperte Enter para entrar por um link",
     askKey: "Cole a chave do Tailscale",
@@ -163,15 +169,26 @@ Guia: ${guide}`,
     certificateReady: "Certificado HTTPS pronto",
     linkError: (why) => `O Tailscale não deu um link de entrada: ${why}`,
     linkFix: (keys) =>
-      `Rode a instalação de novo, ou crie uma chave em ${keys} e passe assim: --tailscale-key tskey-auth-….`,
+      `Rode a instalação de novo e escolha Tailscale, ou crie uma chave em ${keys} e passe assim: --network tailscale --tailscale-key tskey-auth-….`,
     gettingLink: "Buscando o seu link de entrada do Tailscale",
     linkReady: "Link de entrada pronto",
     linkHeading: "Entre no Tailscale (grátis) para ligar este servidor: abra este link, ou leia o QR code",
     linkNote: "Crie a conta ou entre por lá e aperte Connect. Aqui continua sozinho.",
     waitingSignIn: (minutes) => `Esperando você entrar (até ${minutes} minutos)`,
     nobodySignedIn: (minutes) => `Ninguém entrou no Tailscale em ${minutes} minutos.`,
-    newLinkFix: "Rode a instalação de novo: aparece um link novo.",
+    newLinkFix: "Rode a instalação de novo e escolha Tailscale: aparece um link novo.",
     signedIn: "Você entrou no Tailscale",
+    goingOn: (why) => `${why} O DougBot vai ligar sem o Tailscale.`,
+    laterTitle: "O Tailscale ficou para depois",
+    upHere: (url, tunnel) =>
+      `O DougBot está no ar só nesta máquina, em ${url}. Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${tunnel}`,
+    upBefore: (url) => `O DougBot está no ar pelo acesso de antes, em ${url}.`,
+    again: (command) => `Para tentar o Tailscale de novo, rode a instalação e escolha Tailscale:\n$ ${command}`,
+    endsWithout: "O DougBot está no ar, sem o Tailscale",
+    canceledWithout: (command) =>
+      `Para instalar sem o Tailscale, rode a instalação de novo e escolha "Só nesta máquina" (--network local):\n$ ${command}`,
+    canceledBefore: (command) =>
+      `O acesso de antes continua no .env. Para voltar a ele, rode a instalação de novo:\n$ ${command}`,
     settingGoesOn: "A instalação continua assim que isso for ligado.",
     waitingSetting: "Esperando você ligar essa opção",
     waitingApproval: "Esperando a aprovação",
@@ -401,6 +418,41 @@ Guia: ${guide}`,
     ask: "Instalar o que falta?",
   },
 
+  agentsBox: {
+    checking: "Conferindo a caixa de proteção do computador dos agentes",
+    restarting: "Reiniciando o computador dos agentes para ligar a caixa",
+    on: "Caixa de proteção do computador dos agentes: ligada (conferida agora)",
+    offNow: "Caixa de proteção do computador dos agentes: desligada. O motivo e o que digitar estão no fim.",
+    off: (why) =>
+      `A caixa ficou desligada porque ${why}. O DougBot funciona; as ferramentas de programação dos agentes continuam com a proteção própria.`,
+    turnOn: (command) => `Para ligar:\n$ ${command}`,
+    look: (command) => `Para ver o que falta:\n$ ${command}`,
+    noWay: "Neste computador ainda não há como ligar.",
+    why: {
+      apparmor: () =>
+        "o AppArmor não deixa o programa de rede da caixa (pasta) criar o espaço isolado dela (user namespace): é o padrão do Ubuntu 23.10 em diante",
+      tools: (p) => `faltam neste computador ${p.names || "programas de que a caixa é feita"}`,
+      userns: () => "este sistema não deixa um usuário comum criar um espaço isolado (user namespace)",
+      off: () => "ela foi desligada neste computador",
+      selinux: () => "o SELinux está ativo aqui, e com ele o computador dos agentes não fica de pé dentro da caixa",
+      paused: (p) =>
+        `ela caiu várias vezes seguidas e foi posta de lado${p.until ? ` até ${p.until}` : " por uma hora"}`,
+      ineligible: (p) => `este computador dos agentes não é dos que usam a caixa (${p.said})`,
+      mount: () =>
+        "este sistema não deixa a caixa montar as pastas dela (um contêiner sem permissão, ou um kernel reforçado)",
+      "pasta-old": () => "o passt deste computador é antigo demais (precisa ser de 2023 ou mais novo)",
+      "bwrap-old": () => "o bubblewrap deste computador é antigo demais (precisa ser o 0.4.1 ou mais novo)",
+      firewall: () => "o firewall da caixa (nftables) não pôde ser carregado",
+      proxy: () => "este computador sai para a internet por um proxy, que a caixa não usa",
+      reach: (p) => `de dentro da caixa não se chega a ${p.names || "internet"}, e deste computador sim`,
+      programs: (p) => `${p.names || "um programa"} não rodou dentro da caixa`,
+      server: () => "o DougBot não responde de dentro da caixa",
+      "not-running": () => "a caixa funciona, mas o computador dos agentes está rodando fora dela",
+      failed: (p) => `a conferência dela falhou${p.said ? ` (${p.said})` : ""}`,
+      unchecked: () => "não foi possível conferir",
+    },
+  },
+
   ssh: {
     server: "<endereço-do-servidor>",
     user: "<usuário>",
@@ -433,6 +485,7 @@ Guia: ${guide}`,
     phone: (phoneApp, scan) =>
       `Celular: ${phoneApp}. Depois aponte a câmera para o QR code acima, ou, na tela de entrada do app, ${scan}.`,
     localTunnel: (command) => `Se isto é um servidor, abra no seu computador por um túnel SSH:\n$ ${command}`,
+    localPhone: "Para entrar pelo celular, rode a instalação de novo e escolha Tailscale ou um domínio.",
   },
 
   plan: {
@@ -532,7 +585,7 @@ Guia: ${guide}`,
     envWritten: (keys) => `.env gravado: ${keys} (só você consegue ler)`,
     envKept: ".env mantido como estava (só você consegue ler)",
     reach: "Como as pessoas vão acessar o seu DougBot?",
-    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio (recomendado)",
+    reachTailscale: "Tailscale: acesso privado e seguro, só para os seus aparelhos, sem domínio",
     reachDomain: "Um domínio público (um endereço seu na internet), com HTTPS nas portas 80 e 443",
     reachLocal: "Só nesta máquina (http://localhost)",
     reachProxy: (url) => `Manter ${url}: o seu próprio proxy ou túnel`,
@@ -563,6 +616,10 @@ Guia: ${guide}`,
     apiKey: "Chave da API",
     apiAddress: "Endereço da API",
     sender: "Remetente",
+    senderMoved: (from: string, was: string) => `Os e-mails agora saem de ${from} (antes: ${was}), no domínio novo.`,
+    senderKept: (from: string, domain: string) =>
+      `Os e-mails continuam saindo de ${from}, que você escolheu. Para enviar de ${domain}, passe --email-from.`,
+    senderBack: (from: string) => `O remetente voltou a ser ${from}.`,
     outdatedError: (file, service) => `O arquivo ${file} não tem o serviço ${service}: ele é de uma versão antiga.`,
     outdatedFix: (url) =>
       `Baixe o atual (suas configurações ficam no .env): curl -fsSLO ${url} e rode a instalação de novo.`,
@@ -615,6 +672,14 @@ Guia: ${guide}`,
       `O Caddy já tem o certificado, mas este servidor não consegue abrir ${url} sozinho (alguns roteadores não deixam). Abra de outro aparelho.`,
     goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
     endsWithout: "O DougBot está no ar, sem o domínio",
+  },
+
+  /** O Time Doug num servidor que não consegue oferecê-lo agora (docs/adr/doug-0136). */
+  dougTeam: {
+    unreachable:
+      "O Time Doug está indisponível agora: este servidor não alcançou o dougbot.app. Ele segue tentando sozinho, então procure o time no app em alguns minutos. Detalhes: docker compose logs dougbot",
+    refused: "O Time Doug está indisponível neste servidor. O motivo está em: docker compose logs dougbot",
+    off: "O Time Doug precisa do dougbot.app, e essa conexão está desligada aqui (WALLET_RELAY_URL no .env). Tire essa linha, ou preencha DOUG_TEAM_TEXTS_KEY, e rode o instalador de novo.",
   },
 
   smtp: {

@@ -733,7 +733,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Server atau VPS dengan Linux 64-bit, di x64 atau arm64. Untuk tim kecil, 2 CPU, memori 4 GB, dan disk 20 GB sudah cukup untuk mulai. Di Mac atau PC, [aplikasinya menjalankan agentes.chat](/help/run-on-your-computer) tanpa Docker.",
               "Docker dengan Compose. Di Linux, pemasang menambahkannya kalau belum ada, setelah bertanya dulu.",
-              "Cara masuk: akun Tailscale gratis (bawaan, privat, tanpa domain dan tanpa port terbuka), atau domain yang mengarah ke server, dengan port 80 dan 443 terbuka.",
+              "Cara masuk: akun Tailscale gratis (privat, tanpa domain dan tanpa port terbuka), atau domain yang mengarah ke server, dengan port 80 dan 443 terbuka.",
             ],
           },
         ],
@@ -760,9 +760,9 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, bawaan: HTTPS privat di `https://dougbot.<tailnet-mu>.ts.net`, hanya untuk perangkat di jaringan Tailscale-mu. Sebelum memasang, nyalakan MagicDNS dan HTTPS di https://console.tailscale.com/admin/dns. Penyiapan lalu menampilkan tautan dan kode QR untuk masuk ke Tailscale dan menambahkan server.",
+              "**Tailscale**: HTTPS privat di `https://dougbot.<tailnet-mu>.ts.net`, hanya untuk perangkat di jaringan Tailscale-mu. Sebelum memasang, nyalakan MagicDNS dan HTTPS di https://console.tailscale.com/admin/dns. Penyiapan lalu menampilkan tautan dan kode QR untuk masuk ke Tailscale dan menambahkan server.",
               "**Domain publik**: siapa pun di internet bisa membukanya, misalnya di `https://chat.example.com`. Arahkan domain ke server dan buka port 80 dan 443. Penyiapan mengambil sertifikat dan memperbaruinya, dan memintamu membuat akun sebelum domain aktif.",
-              "**Hanya mesin ini**: `http://localhost:3000`, untuk mencoba di komputermu sendiri.",
+              "**Hanya mesin ini**, bawaan: `http://localhost:3000`, untuk mencoba di komputermu sendiri, atau di server lewat terowongan SSH.",
             ],
           },
           "Di Tailscale, server keluar dari jaringanmu saat kuncinya kedaluwarsa, setelah 180 hari. Agar tetap ada, buka menu **⋯** server di https://console.tailscale.com/admin/machines dan pilih **Disable Key Expiry**.",
@@ -837,6 +837,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Jika sebuah perintah menjawab “permission denied” (pemasangan sebagai administrator menyimpan `.env` hanya untuknya), tambahkan `sudo` sebelum `curl` dan setiap `docker compose`, di sini dan di bagian lain halaman ini.",
           "Database memperbarui dirinya sendiri saat versi baru menyala. Simpan pengaturanmu di `.env` dan jangan pernah mengubah `docker-compose.yml`, karena setiap pembaruan menggantinya. Buat cadangan sebelum lompatan besar: database yang diperbarui versi lebih baru tidak bisa dibuka di versi lebih lama.",
         ],
       },

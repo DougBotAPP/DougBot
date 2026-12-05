@@ -849,9 +849,13 @@
         "difference": "Różnica",
         "team": "Zespół",
         "how": "Jak to działa",
-        "join": "Lista oczekujących",
-        "signIn": "Zaloguj się"
+        "join": "Wdrożenie",
+        "signIn": "Zaloguj się",
+        "screens": "Ekrany",
+        "connections": "Połączenia",
+        "install": "Instalacja"
       },
+      "github": "DougBot na GitHubie (otwiera się w nowej karcie)",
       "self": {
         "title": "Wolisz własny serwer?",
         "lead": "To nic nie kosztuje. Na serwerze z Linuksem wklej to w terminalu:",
@@ -860,12 +864,13 @@
         "jump": "Uruchom na własnym serwerze"
       },
       "hero": {
-        "eyebrow": "Lista oczekujących otwarta",
+        "eyebrow": "Open source · Darmowy self-hosting",
         "title": "Twoja prawa ręka z całym zespołem AI.",
-        "lead": "Doug to twój CEO. Prowadzi operacje i kieruje zespołem specjalistów, od zarządzania po agencję. Dla każdej firmy, albo kilku naraz.",
-        "join": "Zapisz się na listę",
+        "lead": "Doug to twój CEO. Prowadzi operacje i kieruje zespołem specjalistów, od zarządzania po agencję. Zainstaluj go za darmo na własnym serwerze albo zleć naszemu zespołowi wdrożenie w twojej firmie.",
+        "join": "Wdrożenie w mojej firmie",
         "compare": "Zobacz, jak to działa",
-        "note": "Instalowany przez nasz zespół, na serwerze tylko dla ciebie."
+        "install": "Zainstaluj za darmo",
+        "note": "Wdrażany przez nasz zespół, na serwerze tylko dla ciebie."
       },
       "chat": {
         "label": "Przykładowa rozmowa: Ana prosi o kampanię, Doug dzieli pracę, Rosa dostarcza grafiki, a Mark prosi o zgodę na publikację.",
@@ -877,6 +882,58 @@
         "approval": "Opublikuj 3 reklamy, 250 zł dziennie",
         "approve": "Zatwierdź",
         "notNow": "Nie teraz"
+      },
+      "screens": {
+        "eyebrow": "Od środka",
+        "title": "Prawdziwa aplikacja, nie makieta.",
+        "lead": "Grupy, zadania, przeglądy i akceptacje w jednym miejscu, w przeglądarce, na komputerze i na telefonie.",
+        "label": "Ekrany aplikacji",
+        "items": {
+          "channel": {
+            "tab": "Grupy",
+            "caption": "Grupa: ty dzielisz pracę, agenci raportują i pytają przed publikacją."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, twoja prawa ręka: podsumowanie dnia i to, co czeka na ciebie."
+          },
+          "team": {
+            "tab": "Twój zespół",
+            "caption": "Twój zespół teraz: kto pracuje, nad czym i kto czeka na ciebie."
+          },
+          "video": {
+            "tab": "Przegląd wideo",
+            "caption": "Przegląd wideo: uwagi co do sekundy, od ludzi i agentów."
+          },
+          "portal": {
+            "tab": "Zarządzanie projektami",
+            "caption": "Zarządzanie projektami: materiały każdego klienta według etapu, akceptowane przez klienta przez link."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: twój numer w przestrzeni roboczej, obsługiwany przez agenta albo przez ciebie."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Połączenia",
+        "title": "Połączony z narzędziami, których już używasz.",
+        "lead": "Przestrzeń robocza łączy każdą aplikację raz, a każdy agent dostaje tylko to, czego potrzebuje. Działa też każdy serwer MCP.",
+        "label": "Aplikacje, z którymi łączy się DougBot",
+        "more": "Każdy serwer MCP",
+        "models": "Z AI, za którą już płacisz, w ramach planu albo przez klucz API:"
+      },
+      "start": {
+        "eyebrow": "Oprogramowanie open source",
+        "title": "Zainstaluj sam, za darmo.",
+        "lead": "DougBot to open source (AGPL-3.0). Uruchom go na własnym serwerze, z własnymi danymi, i zainstaluj aplikację na każdym komputerze.",
+        "label": "Gdzie zainstalować",
+        "server": "Serwer",
+        "serverTitle": "Na twoim serwerze lub VPS",
+        "serverNote": "Instalator zada kilka pytań (Enter wybiera domyślną opcję), a serwer sam się aktualizuje, gdy wychodzi nowa wersja.",
+        "desktopTitle": "Aplikacja na {{system}}",
+        "githubNote": "Kod, zgłoszenia i pull requesty",
+        "docs": "Dokumentacja"
       },
       "manifesto": "Rozmawiasz z Dougiem. On dzieli pracę, pilnuje zespołu i woła cię tylko w ważnych sprawach.",
       "compare": {
@@ -958,7 +1015,7 @@
         "whatsapp": {
           "contact": "Klient",
           "online": "dostępny",
-          "ask": "Cześć! Dostarczacie jutro?",
+          "ask": "Cześć, dostarczacie jutro?",
           "answer": "Tak, do 18:00. Zarezerwować od razu dla ciebie?",
           "via": "odpowiedź od agenta",
           "agent": "Mark obsługuje twój numer"
@@ -1066,43 +1123,46 @@
         }
       },
       "how": {
-        "eyebrow": "Jak to działa",
-        "title": "Od zgłoszenia do zespołu przy pracy.",
+        "eyebrow": "Wdrożenie",
+        "title": "Od twojego e-maila do zespołu przy pracy.",
         "steps": {
           "join": {
-            "title": "Zapisz się",
-            "text": "Zostaw swój e-mail."
+            "title": "Zostaw e-mail",
+            "text": "Na liście wdrożeń."
           },
           "talk": {
-            "title": "Przychodzi zaproszenie",
-            "text": "Mailem, jedna firma naraz."
+            "title": "Rozmawiamy",
+            "text": "O twojej firmie i o tym, co będą robić agenci."
           },
           "install": {
             "title": "Twój zespół rusza",
-            "text": "Instalowany na serwerze tylko dla ciebie."
+            "text": "Instalowany przez nasz zespół, na serwerze tylko dla ciebie."
           }
         }
       },
       "join": {
-        "eyebrow": "Lista oczekujących",
-        "title": "Zapisz się na listę oczekujących.",
-        "lead": "Otwieramy jedną firmę naraz. Zadzwonimy do ciebie.",
+        "eyebrow": "Wdrożenie",
+        "title": "Chcesz, żeby nasz zespół wdrożył go w twojej firmie?",
+        "lead": "DougBot to nie SaaS. Nasz zespół instaluje go na serwerze tylko dla twojej firmy, konfiguruje agentów pod twój biznes i zostaje z tobą. Zostaw e-mail, a odezwiemy się.",
         "points": {
-          "one": "Bez karty, bez zobowiązań",
-          "two": "Zaproszenie mailem",
-          "three": "Twój e-mail tylko do zaproszenia"
+          "one": "Na serwerze tylko dla twojej firmy",
+          "two": "Agenci skonfigurowani pod twój biznes",
+          "three": "Wsparcie zespołu DougBota"
         },
         "emailLabel": "Twój e-mail",
-        "submit": "Zapisz się",
-        "privacy": "Używamy Twojego e-maila tylko do wysłania zaproszenia. <link>Prywatność</link>",
+        "submit": "Chcę wdrożenia",
+        "privacy": "Używamy twojego e-maila tylko do rozmowy o wdrożeniu. <link>Prywatność</link>",
         "doneTitle": "Jesteś na liście.",
-        "doneLead": "Potwierdź linkiem, który właśnie wysłaliśmy. Zaproszenie przyjdzie tam.",
+        "doneLead": "Potwierdź przez link, który właśnie wysłaliśmy ci e-mailem, a nasz zespół się odezwie.",
         "confirmedTitle": "E-mail potwierdzony.",
-        "confirmedLead": "Twoje miejsce jest zapisane. Zaproszenie przyjdzie na e-mail."
+        "confirmedLead": "Jesteś na liście wdrożeń. Nasz zespół odezwie się e-mailem."
       },
       "foot": {
         "line": "Twoja prawa ręka z zespołem AI.",
-        "credits": "Zawiera kod open source z:"
+        "credits": "Zawiera kod open source z:",
+        "docs": "Dokumentacja",
+        "download": "Pobierz",
+        "support": "Pomoc"
       }
     },
     "interests": {
@@ -2634,7 +2694,7 @@
     "hide": "Ukryj na razie",
     "dialogTitle": "Zaktualizuj ten serwer",
     "fromTo": "Z {{from}} do {{to}}",
-    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom:",
+    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom poniższe polecenie. Jeśli pojawi się „permission denied”, dodaj `sudo` przed każdym `docker compose`.",
     "runPinned": "Ten serwer jest przypięty do wersji (`DOUGBOT_IMAGE` w .env). Jeśli pojawi się „permission denied”, dodaj `sudo` przed `sed` i przed każdym `docker compose`. W folderze DougBot to polecenie usuwa tę linię i aktualizuje:",
     "kept": "Ustawienia zostają w .env, nic nie przepada.",
     "news": "Nowości",
@@ -18858,6 +18918,7 @@
     "review": {
       "badWidth": "Ten rozmiar obrazu jest nieprawidłowy.",
       "fileRemoved": "Plik tej wersji został usunięty.",
+      "badTimeline": "Ta oś czasu montażu jest nieprawidłowa.",
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
     "role": {
@@ -21911,6 +21972,9 @@
         "cancelingMeeting": "Odwołano spotkanie",
         "searchingMeetings": "Przeszukano minione spotkania",
         "retryingThread": "Ponowiono rozmowę",
+        "showingVideoStyles": "Pokazano style wideo",
+        "findingSounds": "Wyszukano dźwięki",
+        "settingTimeline": "Dodano oś czasu montażu",
         "readingBoards": "Przejrzano tablice",
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
@@ -22053,6 +22117,9 @@
       "cancelingMeeting": "odwoływanie spotkania",
       "searchingMeetings": "przeszukiwanie minionych spotkań",
       "retryingThread": "ponawianie rozmowy",
+      "showingVideoStyles": "pokazywanie stylów wideo",
+      "findingSounds": "wyszukiwanie dźwięków",
+      "settingTimeline": "dodawanie osi czasu montażu",
       "readingBoards": "przeglądanie tablic",
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
@@ -22117,7 +22184,9 @@
     },
     "held": {
       "cardWaiting": "Jeszcze niezrobione: karta powyżej czeka na potwierdzenie.",
+      "cardDecided": "Karta powyżej pokazuje, jak to się skończyło.",
       "emailFailed": "E-mail do {{email}} nie wyszedł. Skopiuj link z zaproszeniem i wyślij go inną drogą.",
+      "emailRetrying": "E-mail do {{email}} jeszcze nie wyszedł. Serwer sam spróbuje ponownie. Żeby przyspieszyć, skopiuj link z zaproszeniem i wyślij go inną drogą.",
       "emailNone": "Ten serwer nie wysyła e-maili, więc do {{email}} nic nie poszło. Skopiuj link z zaproszeniem i wyślij go samodzielnie."
     },
     "body": {
@@ -25796,6 +25865,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Zespół Doug jest teraz niedostępny",
+      "opening": "Ten serwer jeszcze otwiera zespół. Spróbuj ponownie za chwilę.",
+      "relayUnreachable": "Ten serwer nie mógł połączyć się z dougbot.app. Spróbuj ponownie za kilka minut.",
+      "relayRefused": "dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",
+      "relayOff": "Zespół potrzebuje dougbot.app, a to połączenie jest wyłączone na tym serwerze.",
+      "unreadable": "Ten serwer nie mógł odczytać tekstów zespołu. Powód jest w dzienniku serwera."
+    },
     "name": "Zespół Douga",
     "sub": "Projekty, wideo, reklamy, strategia, media społecznościowe, kod i finanse",
     "desc": "Cały zespół domu, każdy agent ze swoim fachem, rutynami i umiejętnościami, z kanałem dla każdej centrali.",

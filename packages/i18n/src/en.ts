@@ -872,9 +872,14 @@ export const en = {
         difference: "The difference",
         team: "The team",
         how: "How it works",
-        join: "Waiting list",
+        join: "Implementation",
         signIn: "Sign in",
+        screens: "Screens",
+        connections: "Connections",
+        install: "Install",
       },
+      /** The GitHub button's name: the official repository, in a new tab. */
+      github: "DougBot on GitHub (opens in a new tab)",
       self: {
         title: "Prefer your own server?",
         lead: "It's free. On a Linux server, paste this in the terminal:",
@@ -883,12 +888,13 @@ export const en = {
         jump: "Run it on your own server",
       },
       hero: {
-        eyebrow: "Waiting list open",
+        eyebrow: "Open source · Self-host free",
         title: "Your right hand, with a whole AI team.",
-        lead: "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. For any company, or several at once.",
-        join: "Join the waiting list",
+        lead: "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company.",
+        join: "Implement it in my company",
         compare: "See how it works",
-        note: "Installed by our team, on a server that is yours alone.",
+        install: "Install free",
+        note: "Implemented by our team, on a server that is yours alone.",
       },
       chat: {
         label:
@@ -901,6 +907,53 @@ export const en = {
         approval: "Publish 3 ads, $60 a day",
         approve: "Approve",
         notNow: "Not now",
+      },
+      /** The app's real screens, a tab each (the README's set). */
+      screens: {
+        eyebrow: "Inside DougBot",
+        title: "The real app, not a mockup.",
+        lead: "Groups, tasks, reviews and approvals in one place, on the web, on the computer and on the phone.",
+        label: "Screens of the app",
+        items: {
+          channel: {
+            tab: "Groups",
+            caption: "A group: you split the work, the agents report back and ask before publishing.",
+          },
+          doug: { tab: "Doug", caption: "Doug, your right hand: the day's summary and what needs you." },
+          team: { tab: "Your team", caption: "Your team now: who is working, on what, and who is waiting for you." },
+          video: { tab: "Video review", caption: "Video review: notes at the exact second, from people and agents." },
+          portal: {
+            tab: "Project management",
+            caption: "Project management: each client's pieces by stage, approved by the client through a link.",
+          },
+          whatsapp: {
+            tab: "WhatsApp",
+            caption: "WhatsApp: your number in the workspace, answered by an agent or by you.",
+          },
+        },
+      },
+      /** The apps the catalog connects to, and the AI a workspace brings. */
+      connections: {
+        eyebrow: "Connections",
+        title: "Connected to the tools you already use.",
+        lead: "The workspace connects each app once, and each agent gets only what it needs. Any MCP server works too.",
+        label: "Apps DougBot connects to",
+        more: "Any MCP server",
+        models: "With the AI you already pay for, on a plan or an API key:",
+      },
+      /** Install it yourself: a server's one-line install, the desktop apps, the code on GitHub. */
+      start: {
+        eyebrow: "Open source",
+        title: "Install it yourself, free.",
+        lead: "DougBot is open source (AGPL-3.0). Run it on your own server, with your data, and put the app on every computer.",
+        label: "Where to install",
+        server: "Server",
+        serverTitle: "On your server or VPS",
+        serverNote:
+          "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out.",
+        desktopTitle: "The app for {{system}}",
+        githubNote: "The code, the issues and the pull requests",
+        docs: "Documentation",
       },
       manifesto: "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters.",
       compare: {
@@ -1040,34 +1093,37 @@ export const en = {
         },
       },
       how: {
-        eyebrow: "How it works",
-        title: "From request to a team at work.",
+        eyebrow: "Implementation",
+        title: "From your email to a team at work.",
         steps: {
-          join: { title: "Join the list", text: "Leave your email." },
-          talk: { title: "Your invitation arrives", text: "By email, one company at a time." },
-          install: { title: "Your team goes live", text: "Installed on a server that is yours alone." },
+          join: { title: "Leave your email", text: "On the implementation list." },
+          talk: { title: "We talk", text: "About your operation and what the agents will do." },
+          install: { title: "Your team goes live", text: "Installed by our team, on a server that is yours alone." },
         },
       },
       join: {
-        eyebrow: "Waiting list",
-        title: "Join the waiting list.",
-        lead: "We open one company at a time. We'll call you.",
+        eyebrow: "Implementation",
+        title: "Want our team to implement it in your company?",
+        lead: "DougBot isn't a SaaS. Our team installs it on a server that is your company's alone, sets up the agents for your business and stays with you. Leave your email and we'll get in touch.",
         points: {
-          one: "No card, no commitment",
-          two: "Invitation by email",
-          three: "Your email, only for the invitation",
+          one: "On a server that is your company's alone",
+          two: "Agents set up for your business",
+          three: "Support from the DougBot team",
         },
         emailLabel: "Your email",
-        submit: "Join the list",
-        privacy: "We use your email only to send the invitation. <link>Privacy</link>",
+        submit: "I want it implemented",
+        privacy: "We use your email only to talk about the implementation. <link>Privacy</link>",
         doneTitle: "You're on the list.",
-        doneLead: "Confirm with the link we just emailed you. The invitation arrives there.",
+        doneLead: "Confirm with the link we just emailed you, and our team will get in touch.",
         confirmedTitle: "Email confirmed.",
-        confirmedLead: "Your spot is saved. The invitation arrives in your email.",
+        confirmedLead: "You're on the implementation list. Our team will get in touch by email.",
       },
       foot: {
         line: "Your right hand, with an AI team.",
         credits: "Includes open source code from:",
+        docs: "Docs",
+        download: "Download",
+        support: "Support",
       },
     },
     interests: {
@@ -2671,7 +2727,7 @@ export const en = {
     hide: "Hide for now",
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
-    run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    run: 'On the server, in DougBot\'s folder (the one with docker-compose.yml and .env), run the command below. If it answers "permission denied", put `sudo` before each `docker compose`.',
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
       'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',
@@ -18103,6 +18159,7 @@ export const en = {
     review: {
       badWidth: "That picture size isn't valid.",
       fileRemoved: "The file of this version was removed.",
+      badTimeline: "That edit timeline isn't valid.",
       noConversation: "The conversation this work came from was archived.",
     },
     role: {
@@ -21297,6 +21354,9 @@ export const en = {
         cancelingMeeting: "Canceled a meeting",
         searchingMeetings: "Searched past meetings",
         retryingThread: "Tried the conversation again",
+        showingVideoStyles: "Showed video styles",
+        findingSounds: "Looked for sounds",
+        settingTimeline: "Added the edit's timeline",
         readingBoards: "Looked at the boards",
         updatingBoard: "Worked on a board",
         usingCrm: "Worked with contacts and companies",
@@ -21440,6 +21500,9 @@ export const en = {
       cancelingMeeting: "canceling a meeting",
       searchingMeetings: "searching past meetings",
       retryingThread: "trying the conversation again",
+      showingVideoStyles: "showing video styles",
+      findingSounds: "looking for sounds",
+      settingTimeline: "adding the edit's timeline",
       readingBoards: "looking at the boards",
       updatingBoard: "working on a board",
       usingCrm: "working with contacts and companies",
@@ -21506,7 +21569,12 @@ export const en = {
     /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
     held: {
       cardWaiting: "Not done yet: the card above is still waiting for someone to confirm it.",
+      /** Where that line stood alone and the card has since been decided. */
+      cardDecided: "The card above shows how it went.",
       emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way.",
       emailNone:
         "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
     },
@@ -25254,6 +25322,15 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "The Doug team is unavailable right now",
+      opening: "This server is still opening the team. Try again in a moment.",
+      relayUnreachable: "This server couldn't reach dougbot.app. Try again in a few minutes.",
+      relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
+      unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",
+    },
     name: "Doug Team",
     sub: "Design, video, ads, strategy, social media, code and finance",
     desc: "The house's whole team, each agent with its craft, its recurring tasks and its skills, with a channel for each HQ.",
@@ -25281,7 +25358,7 @@ export const en = {
       },
       sony: {
         role: "Video editor",
-        line: "Edits, cuts and animates videos at studio level, from the raw footage to the approved Reel, always in the client's brand.",
+        line: "Edits, cuts and animates videos at studio level, from the raw footage to the approved Reel, in the client's brand, never looking like a web page and only with real recorded sound.",
         hello: "Hi. Send me the raw footage and I'll bring back the edited video.",
       },
       mark: {

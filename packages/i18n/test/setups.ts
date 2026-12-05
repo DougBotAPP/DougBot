@@ -99,6 +99,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "noAi.kept.plan",
   ],
   selfhost: [
+    // Only a server that runs the team from its own image and can't open it shows this (doug-0136).
+    "dougTeam.unavailable.",
     // A connector of ours whose developer app this server lacks: the listing marks it off the Cloud only (`needsApp`).
     "connectors.needsApp",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
@@ -130,6 +132,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // which the Cloud always sends: the Doug's card and receipts, and whoever let someone in being handed the link.
     "members.requests.copyJoined",
     "rightHand.card.mailNone",
+    // The line the server writes under a reply that said an email went, where this server sends none (`mail_none`,
+    // `holdUnmadeClaims`).
+    "chat.held.emailNone",
     "agentActions.workspace.changed_resend_invitation_mail_none",
     "agentActions.workspace.changed_decide_join_request_approve_mail_none",
     "agentActions.workspace.changed_invite_people_mail_none",
@@ -241,6 +246,11 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
     // where that server's shell answers "permission denied", said as that condition.
     "auth.forgotHere.sudo",
+    // The same condition beside the commands that update a server by hand, the one taking a version's pin out of `.env`
+    // included: only a self-hosted server that is behind is shown them (doug-0071), and its guide's "Upgrades".
+    "serverOutdated.run",
+    "serverOutdated.runPinned",
+    "help.selfhost.install-on-a-server.sections.9.blocks.2",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",
@@ -259,6 +269,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
     "desktop.permissionAsk.steps.",
     "desktop.prefs.updates.",
+    // The offer to move into Applications: only a Mac app outside it is asked (move-to-applications.ts).
+    "desktop.moveToApps.",
     "desktop.server.reveal",
     "desktop.cover.tailnetUp",
     // The install guide: the Mac's steps and its Finder scenes show only in the Mac guide, and the download page's

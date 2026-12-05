@@ -7,6 +7,7 @@ import {
   useApplyTeamTemplate,
   useAuthConfig,
   useDougTemplate,
+  useDougUnavailable,
   useTeamTemplates,
 } from "@dougbot/client";
 import { billingHoldOf } from "@dougbot/client/lib/billing";
@@ -38,6 +39,7 @@ import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
 import { BootSplash } from "@/components/DougScreens";
+import { DougUnavailable } from "@/components/DougUnavailable";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { OrgProvider } from "@/components/org-context";
@@ -202,6 +204,8 @@ export function OnboardingPage() {
   const onTemplates = orgId !== null && (screen === "template" || screen === "company");
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
   const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
+  // A server that should offer the whole team and can't for now says why, over the teams it has.
+  const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
   const choices = templateChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
   const [applying, setApplying] = useState<string | null>(null);
@@ -639,7 +643,17 @@ export function OnboardingPage() {
                 </div>
               </>
             ) : (
-              <TemplateGrid choices={choices} pending={applying} disabled={busy} onPick={pickTemplate} />
+              <>
+                {dougAway.unavailable && (
+                  <DougUnavailable
+                    unavailable={dougAway.unavailable}
+                    asking={dougAway.asking}
+                    onRetry={dougAway.retry}
+                    block
+                  />
+                )}
+                <TemplateGrid choices={choices} pending={applying} disabled={busy} onPick={pickTemplate} />
+              </>
             )}
             <div className="frun__actions">
               <Button

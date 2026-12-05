@@ -3,6 +3,7 @@ import {
   useAiStatus,
   useApplyTeamTemplate,
   useDougTemplate,
+  useDougUnavailable,
   useFormerAgents,
   useMessages,
   useTeamCard,
@@ -53,6 +54,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useChannelActions } from "@/components/channel-actions";
+import { DougUnavailable } from "@/components/DougUnavailable";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
 import { type RequestAnswer, RequestCard } from "@/components/RequestCard";
@@ -715,6 +717,7 @@ export function TeamTemplatesDialog({
   const list = useTeamTemplates(org.id, i18n.language, open);
   // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
   const doug = useDougTemplate(org.id, i18n.language, open && !personal);
+  const dougAway = useDougUnavailable(org.id, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(org.id);
   const newAgent = useNewAgent();
   const [picked, setPicked] = useState<string | null>(null);
@@ -757,6 +760,9 @@ export function TeamTemplatesDialog({
     >
       <Locked when={use.isPending}>
         <DialogBody>
+          {dougAway.unavailable && (
+            <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
+          )}
           <div className="tp-gallery">
             <ul className="tp-gallery__list">
               {templates.map((x) => (

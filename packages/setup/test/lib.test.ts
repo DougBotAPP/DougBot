@@ -82,6 +82,7 @@ import {
   SIMPLE_HOME,
   SIMPLE_USER,
   secretEntries,
+  senderFollows,
   senderFor,
   sentence,
   simpleUserOn,
@@ -439,6 +440,32 @@ describe("answers", () => {
     // The old name is still a sender: a .env that has it keeps it.
     expect(emailFromProblem("agentes <ping@chat.acme.com>")).toBeNull();
     expect(emailFromProblem("ola")).toBe('that isn\'t a sender like "DougBot <ping@example.com>".');
+  });
+
+  test("what a run notes about the sender, so only a default one follows another domain", () => {
+    const run = (content: string | null, network: "domain" | "local", domain: string | null, asked?: string) =>
+      senderFollows({ content, network, domain, asked });
+    const ping = "DougBot <ping@chat.acme.com>";
+    expect(run(null, "domain", "chat.acme.com", ping).entries).toEqual({
+      EMAIL_FROM: ping,
+      EMAIL_FROM_DOMAIN: "chat.acme.com",
+    });
+    expect(run(null, "domain", "chat.acme.com", "Ana <oi@acme.com>").entries.EMAIL_FROM_DOMAIN).toBe("");
+    // An install from before the note, going to this machine alone: noted while .env still names the domain.
+    const old = `DOMAIN=chat.acme.com\nEMAIL_FROM='${ping}'\n`;
+    expect(run(old, "local", null).entries).toEqual({ EMAIL_FROM_DOMAIN: "chat.acme.com" });
+    // A default under a name it had before.
+    expect(
+      run("DOMAIN=chat.acme.com\nEMAIL_FROM='agentes.chat <ping@chat.acme.com>'\n", "domain", "x.acme.org"),
+    ).toEqual({
+      entries: { EMAIL_FROM: "DougBot <ping@x.acme.org>", EMAIL_FROM_DOMAIN: "x.acme.org" },
+      moved: "agentes.chat <ping@chat.acme.com>",
+    });
+    // Chosen, even in the default's shape at another domain: it stays, said only where it isn't at the new domain.
+    const own = "DOMAIN=chat.acme.com\nEMAIL_FROM='DougBot <ping@acme.com>'\n";
+    expect(run(own, "domain", "app.acme.com")).toEqual({ entries: {} });
+    expect(run(own, "domain", "chat.other.org")).toEqual({ entries: {}, kept: "DougBot <ping@acme.com>" });
+    expect(run(`${old}EMAIL_FROM_DOMAIN=\n`, "domain", "chat.other.org").entries).toEqual({});
   });
 
   test("a problem shown on its own starts as a sentence", () => {
@@ -1328,6 +1355,7 @@ describe("the end", () => {
     expect(local).toEqual([
       "Open http://localhost:3001 and sign in.",
       "On a server, open it from your computer through an SSH tunnel:\n$ ssh -L 3001:localhost:3001 ana@203.0.113.7",
+      "To get in from your phone, run the setup again and choose Tailscale or a domain.",
     ]);
     const proxy = nextSteps({
       network: "proxy",

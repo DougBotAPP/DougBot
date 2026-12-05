@@ -42,6 +42,7 @@ import {
   type AntigravityBrainTurnRequest,
   agyDenied,
   agyDeniedNudge,
+  agyStdinPrompt,
   antigravityChatBreach,
   antigravityChatsFile,
   antigravityProblem,
@@ -69,6 +70,7 @@ afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   delete process.env.FAKE_AGY_LOG;
   delete process.env.FAKE_AGY_TOOLS;
+  delete process.env.FAKE_AGY_NO_AGENT;
   delete process.env.FAKE_AGY_BOUND;
   delete process.env.FAKE_AGY_KEYRING;
   delete process.env.FAKE_AGY_REFRESH_MS;
@@ -91,18 +93,20 @@ const FIRST = "c3b60000-0000-4000-8000-000000000001";
 const NOW = Date.parse("2026-11-04T12:00:00Z");
 
 test("command line: headless stream-json in the sandbox; work takes edits, plan doesn't, chat runs as Lodi's agent", () => {
-  const work = antigravityTurnArgs({ prompt: "oi", model: "gemini-4-argon-high", chat: FIRST, effort: "max" });
-  expect(work.slice(0, 4)).toEqual(["-p", "oi", "--output-format", "stream-json"]);
+  const work = antigravityTurnArgs({ model: "gemini-4-argon-high", chat: FIRST, effort: "max" });
+  // The prompt goes on stdin, never on the command line (Windows caps one at 32,767 characters).
+  expect(work.slice(0, 5)).toEqual(["-p=", "--input-format", "stream-json", "--output-format", "stream-json"]);
+  expect(agyStdinPrompt("oi")).toBe(`${JSON.stringify({ event: "user", message: { content: "oi" } })}\n`);
   expect(work.join(" ")).toContain("--sandbox --disable-slash-commands --mode accept-edits");
   expect(work.join(" ")).toContain("--model gemini-4-argon-high");
   // A slug names its thinking level: no `--effort` beside it.
   expect(work).not.toContain("--effort");
   expect(work.join(" ")).toContain(`--conversation ${FIRST}`);
-  expect(antigravityTurnArgs({ prompt: "oi", effort: "xhigh" }).join(" ")).toContain("--effort high");
-  const plan = antigravityTurnArgs({ prompt: "oi", profile: "plan" }).join(" ");
+  expect(antigravityTurnArgs({ effort: "xhigh" }).join(" ")).toContain("--effort high");
+  const plan = antigravityTurnArgs({ profile: "plan" }).join(" ");
   expect(plan).not.toContain("--mode");
   expect(plan).not.toContain("--dangerously-skip-permissions");
-  const chat = antigravityTurnArgs({ prompt: "oi", locked: true }).join(" ");
+  const chat = antigravityTurnArgs({ locked: true }).join(" ");
   expect(chat).toContain(`--agent ${AGY_CHAT_AGENT}`);
   expect(chat).not.toContain("accept-edits");
 });
@@ -152,7 +156,16 @@ test("the account's home: what a turn planted goes, our settings, our server alo
   expect(agent).toContain("subagent: false");
 });
 
-test("a chat turn's guard: init with our server's tools alone; a tool of its own, a subagent or an answer first stop it", () => {
+test("a chat turn's guard: init as Lodi's agent (or, naming none, our tools alone); a tool of its own, a subagent or an answer first stop it", () => {
+  // 1.5.9+ names the agent and lists the CLI's whole catalog, which isn't what the agent may use: the agent decides.
+  const catalog = (agent: string) => ({
+    event: "init",
+    conversation_id: FIRST,
+    init: { agent, tools: ["run_command", "view_file", `${CODEX_MCP_SERVER}/post_message`] },
+  });
+  expect(antigravityChatBreach(catalog(AGY_CHAT_AGENT), false)).toBeNull();
+  expect(antigravityChatBreach(catalog("default"), false)).toContain("another agent here (default)");
+  // An older CLI names no agent and lists the agent's own tools.
   const init = (tools: unknown) => ({ event: "init", conversation_id: FIRST, init: { tools } });
   expect(
     antigravityChatBreach(init([`${CODEX_MCP_SERVER}/post_message`, `mcp_${CODEX_MCP_SERVER}_read`]), false),
@@ -379,7 +392,15 @@ const logOf = (file: string) =>
     .trim()
     .split("\n")
     .map(
-      (l) => JSON.parse(l) as { args?: string[]; home: string; run: string; token: string; geminiKey: string | null },
+      (l) =>
+        JSON.parse(l) as {
+          args?: string[];
+          prompt?: string;
+          home: string;
+          run: string;
+          token: string;
+          geminiKey: string | null;
+        },
     )
     .filter((l): l is typeof l & { args: string[] } => Array.isArray(l.args) && l.args[0] !== "acp");
 
@@ -418,7 +439,7 @@ test.skipIf(!posix)(
     });
     const [first] = logOf(log);
     // A new chat reads how this computer's sandbox works first (no network: run_code), then the context.
-    expect(first?.args[1]).toBe(`${AGY_SANDBOX_NOTE}\n\nYou are Dev, the team's developer.\n\nrun the tests`);
+    expect(first?.prompt).toBe(`${AGY_SANDBOX_NOTE}\n\nYou are Dev, the team's developer.\n\nrun the tests`);
     expect(first?.args).not.toContain("--conversation");
     expect(first?.args.join(" ")).not.toContain("tok_run");
     expect(first).toMatchObject({ home: accountDir, run: RUN, token: "tok_run" });
@@ -427,7 +448,7 @@ test.skipIf(!posix)(
     await run(ctx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "and now?" }));
     const second = logOf(log)[1];
     expect(second?.args.join(" ")).toContain(`--conversation ${FIRST}`);
-    expect(second?.args[1]).toBe("and now?");
+    expect(second?.prompt).toBe("and now?");
 
     // A conversation the CLI no longer has (another runner home names one) comes back as a new one: stopped, started
     // again with the context.
@@ -440,9 +461,7 @@ test.skipIf(!posix)(
     );
     const again = await run(other.ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "still there?" }));
     expect(again.at(-1)).toMatchObject({ type: "done" });
-    expect(logOf(log).at(-1)?.args[1]).toBe(
-      `${AGY_SANDBOX_NOTE}\n\nYou are Dev, the team's developer.\n\nstill there?`,
-    );
+    expect(logOf(log).at(-1)?.prompt).toBe(`${AGY_SANDBOX_NOTE}\n\nYou are Dev, the team's developer.\n\nstill there?`);
   },
   20_000,
 );
@@ -548,12 +567,32 @@ test.skipIf(!posix)(
     expect(done.at(-1)).toMatchObject({ type: "done" });
     expect(logOf(log)[0]?.args.join(" ")).toContain(`--agent ${AGY_CHAT_AGENT}`);
     expect(logOf(log)[0]?.geminiKey).toBeNull();
+    // The right hand's context (~80,000 characters) goes on stdin: the command line stays far under Windows' 32,767.
+    const system = "x".repeat(80_000);
+    const long = await run(
+      ctx,
+      turn({
+        ...chat,
+        runId: RUN.replace(/1$/, "6"),
+        session: { id: SESSION.replace(/1$/, "6"), resume: false },
+        system,
+        prompt: "BRIDGE_ONLY oi",
+      }),
+    );
+    expect(long.at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log).at(-1)?.prompt).toBe(`${system}\n\nBRIDGE_ONLY oi`);
+    expect(logOf(log).at(-1)?.args.join(" ").length).toBeLessThan(1000);
     const own = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "7"), prompt: "BRIDGE_ONLY OWN_TOOL" }));
     expect(own.at(-1)).toMatchObject({
       type: "error",
       code: "tools_not_locked",
       message: expect.stringContaining("view_file"),
     });
+    // The CLI's catalog in `init` (1.5.9+) doesn't stop a turn that runs as Lodi's agent.
+    const catalog = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "9"), prompt: "BRIDGE_ONLY" }));
+    expect(catalog.at(-1)).toMatchObject({ type: "done" });
+    // An older CLI, naming no agent, listing a tool of its own: stopped.
+    process.env.FAKE_AGY_NO_AGENT = "1";
     process.env.FAKE_AGY_TOOLS = `${CODEX_MCP_SERVER}/post_message,run_command`;
     const listed = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "8"), prompt: "BRIDGE_ONLY" }));
     expect(listed.at(-1)).toMatchObject({ code: "tools_not_locked", message: expect.stringContaining("run_command") });
@@ -966,9 +1005,9 @@ test("the signed-in accounts' models stand as the CLI's where it listed none of 
   const own = { antigravity: { version: "1.5.9", models: [{ id: "gemini-3.8-flash-low", label: "Flash" }] } };
   expect(withAccountModels(own, models)).toBe(own);
   // A slug that names its level takes no `--effort`, Extra High included.
-  expect(
-    antigravityTurnArgs({ prompt: "oi", model: "gemini-4-hydrogen-xhigh", chat: FIRST, effort: "low" }),
-  ).not.toContain("--effort");
+  expect(antigravityTurnArgs({ model: "gemini-4-hydrogen-xhigh", chat: FIRST, effort: "low" })).not.toContain(
+    "--effort",
+  );
 });
 
 test("a turn the CLI ended with nothing because it denied a command says so, with the way out", () => {
@@ -1200,7 +1239,7 @@ test.skipIf(!posix)(
     delete process.env.FAKE_AGY_ACP;
     const old = await run(ctx, turn({ runId: RUN.replace(/1$/, "3") }));
     expect(old.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good." });
-    expect(logOf(log).at(-1)?.args[0]).toBe("-p");
+    expect(logOf(log).at(-1)?.args[0]).toBe("-p=");
   },
   20_000,
 );

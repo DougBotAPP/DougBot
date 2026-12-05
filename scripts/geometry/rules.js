@@ -337,6 +337,24 @@
     while (p && style(p).display === "contents") p = p.parentElement;
     return p;
   };
+  /**
+   * A dialog head whose leading icon is intentionally centred on its two-line title and subtitle together
+   * (`.ac-dialog__lead` with `align-self: center` beside `.ac-dialog__titles`, verified centred within 1px).
+   */
+  const centeredOnTitles = (row, lead, box) => {
+    if (!row.matches(".ac-dialog__head") || !lead.matches(".ac-dialog__lead")) return false;
+    if (style(lead).alignSelf !== "center") return false;
+    const titles = row.querySelector(":scope > .ac-actline > .ac-dialog__titles, :scope > .ac-dialog__titles");
+    if (!titles || !seen(titles)) return false;
+    const t = titles.getBoundingClientRect();
+    const lines = [];
+    const walker = document.createTreeWalker(titles, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode())
+      if (n.textContent.trim() && seen(n.parentElement)) lines.push(...textRects(n));
+    const sub = titles.querySelector(":scope > .ac-dialog__sub");
+    if (lineCount(lines) < 2 && !(sub && seen(sub) && sub.getBoundingClientRect().height >= 8)) return false;
+    return Math.abs((box.top + box.bottom) / 2 - (t.top + t.bottom) / 2) <= 1;
+  };
   /** The first words `el` shows: a text node laid out wider than a pixel. */
   const firstWords = (el) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -963,8 +981,9 @@
     },
     /**
      * A box floating over words, icons or fields stands on a ground of its own: a fill, an opaque gradient or a
-     * frosting blur, on it, behind its words, or on a box around it that the words under aren't in (its dialog). One
-     * see-through puts the two on top of each other (a side panel that inherited a glass panel's clear `--pane`).
+     * frosting blur, on it, behind its words, on a box around it that the words under aren't in (its dialog), or on a
+     * grounded scrim directly between them. One see-through puts the two on top of each other (a side panel that
+     * inherited a glass panel's clear `--pane`).
      */
     seethrough(out) {
       const SOLID = 0.85;
@@ -1055,7 +1074,7 @@
             if (above < 0 || below < 0 || above > below) return false;
             for (let el = parent; el && !el.contains(under.parent); el = el.parentElement)
               if (grounded(el)) return false;
-            return !stack.slice(above, below).some((el) => box.contains(el) && grounded(el));
+            return !stack.slice(above, below).some(grounded);
           }),
         );
         if (!clash) continue;
@@ -1069,6 +1088,28 @@
       for (const head of document.querySelectorAll(".ac-msg__bubble-head")) {
         if (!seen(head) || head.getBoundingClientRect().height <= 4 || contentRect(head)) continue;
         out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
+      }
+    },
+    /**
+     * A face beside a message's bubble (a `.ac-msg__text` with a surface, first in its body): the face's top on the
+     * bubble's top within 1px, never lowered to the words' first line inside it (the owner's report of 5 December 2026).
+     * A row with a line over its bubble (a name, a card's head) leads with that line instead.
+     */
+    bubbletop(out) {
+      for (const row of document.querySelectorAll(".ac-msg")) {
+        const face = row.querySelector(":scope > .ac-msg__avatar");
+        const body = row.querySelector(":scope > .ac-msg__body");
+        const bubble = body?.querySelector(":scope > .ac-msg__text");
+        if (!face || !bubble || !seen(face) || !seen(bubble) || !hasSurface(style(bubble))) continue;
+        const kids = [...body.children];
+        const over = kids
+          .slice(0, kids.indexOf(bubble))
+          .some((c) => seen(c) && style(c).position !== "absolute" && c.getBoundingClientRect().height > 1);
+        if (over) continue;
+        const pic = face.querySelector(".ac-avatar") ?? face;
+        const px = pic.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
+        if (Math.abs(px) > 1)
+          out.push({ rule: "bubbletop", node: face, el: sig(face), box: sig(row), px: +px.toFixed(1) });
       }
     },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
@@ -1124,6 +1165,62 @@
               text: words(b),
             });
         }
+      }
+    },
+    /**
+     * A control whose `::before` or `::after` is absolute and reaches past its edges (a touch target grown to 44) holds
+     * that box itself. Left static, the box stretches over whatever around it is positioned and takes its neighbours'
+     * taps: an `all: unset` that took the `position` did it to a whole phone header.
+     */
+    loosehit(out) {
+      const controls = "button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=switch]";
+      for (const el of document.body.querySelectorAll(controls)) {
+        if (!seen(el)) continue;
+        const s = style(el);
+        const holds =
+          s.position !== "static" ||
+          [s.transform, s.translate, s.scale, s.rotate, s.filter, s.backdropFilter, s.perspective].some(
+            (v) => v && v !== "none",
+          ) ||
+          /paint|layout|strict|content/.test(s.contain);
+        if (holds) continue;
+        for (const pseudo of ["::before", "::after"]) {
+          const p = getComputedStyle(el, pseudo);
+          if (["none", "normal"].includes(p.content) || p.position !== "absolute") continue;
+          if (p.display === "none" || p.visibility === "hidden" || p.pointerEvents === "none") continue;
+          // One that keeps inside what holds it (a card's stretched link, `inset: 0`) is meant to.
+          if (![p.top, p.right, p.bottom, p.left].some((side) => parseFloat(side) < 0)) continue;
+          out.push({ rule: "loosehit", node: el, el: sig(el), box: placeOf(el), side: pseudo, text: words(el) });
+          break;
+        }
+      }
+    },
+    /**
+     * A phone's floating tab bar covers no control that can't scroll out from under it: a button at the foot of a
+     * column that never scrolls (a file's versions and their "Salvar versão") ends above the bar.
+     */
+    undertabs(out) {
+      const capsule = document.querySelector(".vd-tabbar .ac-tabbar__capsule");
+      if (!capsule || !seen(capsule)) return;
+      const bar = capsule.getBoundingClientRect();
+      const page = document.scrollingElement;
+      for (const el of document.body.querySelectorAll("button,a[href],input,textarea,select,[role=button]")) {
+        if (!seen(el) || el.closest(".vd-tabbar,[role=dialog],[data-radix-popper-content-wrapper]")) continue;
+        const r = el.getBoundingClientRect();
+        const across = Math.min(r.right, bar.right) - Math.max(r.left, bar.left);
+        // Its middle is behind the bar: a tap there lands on a tab.
+        const middle = r.top + r.height / 2;
+        if (across < r.width / 2 || middle <= bar.top || middle >= bar.bottom) continue;
+        const need = r.bottom - bar.top;
+        const room = (box) => box.scrollHeight - box.clientHeight - box.scrollTop >= need;
+        let scrolls = false;
+        let fixed = false;
+        for (let p = el; p && p !== document.body && !scrolls; p = p.parentElement) {
+          fixed ||= style(p).position === "fixed";
+          scrolls = p !== el && ["auto", "scroll"].includes(style(p).overflowY) && room(p);
+        }
+        scrolls ||= !fixed && room(page);
+        if (!scrolls) out.push({ rule: "undertabs", node: el, el: sig(el), box: placeOf(el), text: words(el) });
       }
     },
     /**
@@ -1443,6 +1540,10 @@
         const risen = text.parentElement.closest(".ac-captop");
         if (row.matches(".ac-faceline") || (risen && risen !== row && row.contains(risen))) continue;
         if (row.matches(".ac-option") && lead.matches(FACE)) continue;
+        // A face beside a message's bubble stands on the bubble's top: `bubbletop`'s.
+        const bubble = text.parentElement.closest(".ac-msg__text");
+        if (row.matches(".ac-msg") && bubble && row.contains(bubble) && hasSurface(style(bubble))) continue;
+        if (centeredOnTitles(row, lead, box)) continue;
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
@@ -2170,6 +2271,7 @@
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));
         }
         if (lineCount(beside.filter((t) => t.left >= p.right - 1)) < 2) continue;
+        if (centeredOnTitles(row, pic, p)) continue;
         const line = textRects(text)[0];
         const tail = [...row.querySelectorAll(":scope > .ac-captail")];
         const pills = nodes

@@ -24,9 +24,15 @@ S="$STATE"
 echo "$*" >> "$S/calls"
 if [ "$1" = compose ]; then shift
   case "$1" in
+    config) cat "$S/services" 2>/dev/null ;;
     exec)
       shift; [ "$1" = -T ] && shift; svc=$1; shift
-      if [ "$svc" = postgres ]; then echo DUMP; exit 0; fi
+      # The database answers to the names in its own environment, whatever this install chose.
+      if [ "$svc" = postgres ]; then
+        case "$*" in *'-U "$POSTGRES_USER" -d "$POSTGRES_DB"'*) echo DUMP; exit 0 ;; esac
+        exit 1
+      fi
+      [ -f "$S/services" ] && ! grep -qx "$svc" "$S/services" && exit 1
       [ -f "$S/down" ] && exit 1
       shift 2; FILES_DIR="$FILES" sh -c "$1"; exit $? ;;
     ps) echo c1 ;;
@@ -103,7 +109,7 @@ test("asked: backup, the stopping point, the new image, done; the request is use
   const status = JSON.parse(read("status"));
   expect(status).toMatchObject({ state: "done", from: "commit-of-sha256:old", to: "commit-of-sha256:new" });
   const order = calls();
-  expect(order.indexOf("compose pull")).toBeLessThan(order.indexOf("compose exec -T postgres pg_dump"));
+  expect(order.indexOf("compose pull")).toBeLessThan(order.indexOf("compose exec -T postgres"));
   expect(order.indexOf("pg_dump")).toBeLessThan(order.indexOf("compose up -d agentes"));
   expect(readFileSync(join(dir, "update.log"), "utf8")).toContain(
     "updated: commit-of-sha256:old -> commit-of-sha256:new",
@@ -131,4 +137,13 @@ test("a new image that doesn't come up healthy: back to the old one, failed", ()
   expect(readFileSync(join(state, "running"), "utf8").trim()).toBe("sha256:old");
   expect(JSON.parse(read("status")).state).toBe("failed");
   expect(calls()).toContain("tag dougbot-previous:latest ghcr.io/dougbotapp/dougbot:latest");
+});
+
+test("today's compose file names the app `dougbot`: the updater answers it and updates it", () => {
+  writeFileSync(join(state, "services"), "postgres\ndougbot\nupdater\n");
+  ask();
+  expect(run("run").exitCode).toBe(0);
+  expect(JSON.parse(read("status")).state).toBe("done");
+  expect(calls()).toContain("compose up -d dougbot");
+  expect(calls()).not.toContain("agentes");
 });

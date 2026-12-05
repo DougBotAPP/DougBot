@@ -29,6 +29,7 @@ import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
+import { parseMessageLink } from "@dougbot/client/lib/message-links";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -1084,10 +1085,11 @@ export function parseInline(text: string): Inline[] {
       const id = loneIdRef(tok.slice(1, -1));
       out.push(id ? { kind: "id", text: tok.slice(1, -1), id, code: true } : { kind: "code", text: tok.slice(1, -1) });
     } else if (m[2]) {
-      // An image shows its words; a link to anything but the web or e-mail is just its words.
+      // An image shows its words; a link to anything but the web, e-mail or a message here is just its words.
       const label = m[3] ?? "";
       const href = m[4] ?? "";
-      if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
+      if (!tok.startsWith("!") && (SAFE_HREF.test(href) || parseMessageLink(href)))
+        out.push({ kind: "link", text: label || href, href });
       else mentions(label, out, "text");
     } else if (m[5]) out.push({ kind: "link", text: tok, href: tok });
     else if (m[6]) marked(tok.slice(2, -2), out, "bold");

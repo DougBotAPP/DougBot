@@ -860,9 +860,13 @@ export const ptBR = {
         difference: "A diferença",
         team: "O time",
         how: "Como funciona",
-        join: "Lista de espera",
+        join: "Implementação",
         signIn: "Entrar",
+        screens: "Telas",
+        connections: "Conexões",
+        install: "Instalar",
       },
+      github: "DougBot no GitHub (abre em outra aba)",
       self: {
         title: "Prefere no seu servidor?",
         lead: "É grátis. Num servidor Linux, cole isto no terminal:",
@@ -871,12 +875,13 @@ export const ptBR = {
         jump: "Rodar no seu próprio servidor",
       },
       hero: {
-        eyebrow: "Lista de espera aberta",
+        eyebrow: "Código aberto · Instale grátis",
         title: "Seu braço direito, com um time de IA inteiro.",
-        lead: "O Doug é o seu CEO. Ele toca a operação e comanda um time de especialistas, da gestão à agência. Para qualquer empresa, ou várias ao mesmo tempo.",
-        join: "Entrar na lista de espera",
+        lead: "O Doug é o seu CEO. Ele toca a operação e comanda um time de especialistas, da gestão à agência. Instale grátis no seu servidor, ou deixe o nosso time implementar na sua empresa.",
+        join: "Implementar na minha empresa",
         compare: "Ver como funciona",
-        note: "Instalado pelo nosso time, num servidor só seu.",
+        install: "Instalar grátis",
+        note: "Implementado pelo nosso time, num servidor só seu.",
       },
       chat: {
         label:
@@ -889,6 +894,54 @@ export const ptBR = {
         approval: "Publicar 3 anúncios, R$ 300 por dia",
         approve: "Aprovar",
         notNow: "Agora não",
+      },
+      screens: {
+        eyebrow: "Por dentro",
+        title: "O app de verdade, não uma maquete.",
+        lead: "Grupos, tarefas, revisões e aprovações num lugar só, na web, no computador e no celular.",
+        label: "Telas do app",
+        items: {
+          channel: {
+            tab: "Grupos",
+            caption:
+              "Um grupo: você divide o trabalho, os agentes contam o que fizeram e pedem o seu ok antes de publicar.",
+          },
+          doug: { tab: "Doug", caption: "O Doug, seu braço direito: o resumo do dia e o que precisa de você." },
+          team: { tab: "Seu time", caption: "Seu time agora: quem está trabalhando, no quê, e quem espera por você." },
+          video: {
+            tab: "Revisão de vídeo",
+            caption: "Revisão de vídeo: notas no segundo exato, de pessoas e de agentes.",
+          },
+          portal: {
+            tab: "Gestão de projetos",
+            caption: "Gestão de projetos: as peças de cada cliente por etapa, aprovadas pelo cliente por um link.",
+          },
+          whatsapp: {
+            tab: "WhatsApp",
+            caption: "WhatsApp: o seu número no workspace, atendido por um agente ou por você.",
+          },
+        },
+      },
+      connections: {
+        eyebrow: "Conexões",
+        title: "Ligado às ferramentas que você já usa.",
+        lead: "O workspace conecta cada app uma vez, e cada agente recebe só o que precisa. Qualquer servidor MCP também funciona.",
+        label: "Apps que o DougBot conecta",
+        more: "Qualquer servidor MCP",
+        models: "Com a IA que você já paga, pelo plano ou por uma chave de API:",
+      },
+      start: {
+        eyebrow: "Código aberto",
+        title: "Instale você mesmo, grátis.",
+        lead: "O DougBot é código aberto (AGPL-3.0). Rode no seu servidor, com os seus dados, e coloque o app em cada computador.",
+        label: "Onde instalar",
+        server: "Servidor",
+        serverTitle: "No seu servidor ou VPS",
+        serverNote:
+          "O instalador faz algumas perguntas (Enter aceita o padrão), e o servidor se atualiza sozinho quando sai uma versão nova.",
+        desktopTitle: "O app para {{system}}",
+        githubNote: "O código, as issues e os pull requests",
+        docs: "Documentação",
       },
       manifesto: "Você fala com o Doug. Ele divide o trabalho, cobra o time e só te chama para o que importa.",
       compare: {
@@ -1028,34 +1081,37 @@ export const ptBR = {
         },
       },
       how: {
-        eyebrow: "Como funciona",
-        title: "Do pedido ao time trabalhando.",
+        eyebrow: "Implementação",
+        title: "Do seu e-mail ao time trabalhando.",
         steps: {
-          join: { title: "Entre na lista", text: "Deixe seu e-mail." },
-          talk: { title: "O convite chega", text: "Por e-mail, uma empresa por vez." },
-          install: { title: "Seu time no ar", text: "Instalado num servidor só seu." },
+          join: { title: "Deixe seu e-mail", text: "Na lista de implementação." },
+          talk: { title: "A gente conversa", text: "Sobre a sua operação e o que os agentes vão fazer." },
+          install: { title: "Seu time no ar", text: "Instalado pelo nosso time, num servidor só seu." },
         },
       },
       join: {
-        eyebrow: "Lista de espera",
-        title: "Entre na lista de espera.",
-        lead: "Abrimos uma empresa por vez. A gente chama você.",
+        eyebrow: "Implementação",
+        title: "Quer que o nosso time implemente na sua empresa?",
+        lead: "O DougBot não é um SaaS. O nosso time instala num servidor só da sua empresa, monta os agentes para o seu negócio e acompanha você. Deixe seu e-mail e a gente entra em contato.",
         points: {
-          one: "Sem cartão e sem compromisso",
-          two: "Convite por e-mail",
-          three: "Seu e-mail só para o convite",
+          one: "Num servidor só da sua empresa",
+          two: "Agentes montados para o seu negócio",
+          three: "Suporte do time do DougBot",
         },
         emailLabel: "Seu e-mail",
-        submit: "Entrar na lista",
-        privacy: "Usamos seu e-mail só para mandar o convite. <link>Privacidade</link>",
+        submit: "Quero a implementação",
+        privacy: "Usamos seu e-mail só para falar da implementação. <link>Privacidade</link>",
         doneTitle: "Você está na lista.",
-        doneLead: "Confirme pelo link que acabamos de enviar para o seu e-mail. O convite chega por lá.",
+        doneLead: "Confirme pelo link que acabamos de enviar para o seu e-mail, e o nosso time entra em contato.",
         confirmedTitle: "E-mail confirmado.",
-        confirmedLead: "Seu lugar está guardado. O convite chega no seu e-mail.",
+        confirmedLead: "Você está na lista de implementação. O nosso time entra em contato por e-mail.",
       },
       foot: {
         line: "Seu braço direito, com um time de IA.",
         credits: "Inclui código aberto de:",
+        docs: "Documentação",
+        download: "Baixar",
+        support: "Suporte",
       },
     },
     interests: {
@@ -2568,7 +2624,7 @@ export const ptBR = {
     hide: "Esconder por agora",
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
-    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
+    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode o comando abaixo. Se responder “permission denied”, ponha `sudo` antes de cada `docker compose`.",
     runPinned:
       "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
@@ -18025,6 +18081,7 @@ export const ptBR = {
     review: {
       badWidth: "Esse tamanho de imagem não é válido.",
       fileRemoved: "O arquivo desta versão foi removido.",
+      badTimeline: "Essa linha do tempo da edição não é válida.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -21130,6 +21187,9 @@ export const ptBR = {
         cancelingMeeting: "Cancelou uma reunião",
         searchingMeetings: "Procurou em reuniões passadas",
         retryingThread: "Tentou a conversa de novo",
+        showingVideoStyles: "Mostrou estilos de vídeo",
+        findingSounds: "Procurou sons",
+        settingTimeline: "Colocou a linha do tempo da edição",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
         usingCrm: "Mexeu nos contatos e empresas",
@@ -21272,6 +21332,9 @@ export const ptBR = {
       cancelingMeeting: "cancelando uma reunião",
       searchingMeetings: "procurando em reuniões passadas",
       retryingThread: "tentando a conversa de novo",
+      showingVideoStyles: "mostrando estilos de vídeo",
+      findingSounds: "procurando sons",
+      settingTimeline: "colocando a linha do tempo da edição",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
       usingCrm: "mexendo nos contatos e empresas",
@@ -21339,7 +21402,11 @@ export const ptBR = {
     /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
     held: {
       cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
+      cardDecided: "O cartão acima mostra como ficou.",
       emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "O e-mail para {{email}} ainda não saiu. O servidor tenta de novo sozinho. Para adiantar, copie o link do convite e mande por outro caminho.",
       emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
     body: {
@@ -25072,6 +25139,15 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "O Time Doug está indisponível agora",
+      opening: "Este servidor ainda está abrindo o time. Tente de novo em instantes.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.",
+      relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
+      unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     name: "Time Doug",
     sub: "Design, vídeo, tráfego, estratégia, social media, código e financeiro",
     desc: "O time inteiro da casa, cada agente com o seu ofício, as suas tarefas que se repetem e as suas habilidades, com um canal para cada QG.",
@@ -25099,7 +25175,7 @@ export const ptBR = {
       },
       sony: {
         role: "Editor de vídeo",
-        line: "Edita, corta e anima vídeos no nível de produtora, do bruto ao Reels aprovado, sempre na identidade da marca do cliente.",
+        line: "Edita, corta e anima vídeos no nível de produtora, do bruto ao Reels aprovado, na identidade da marca do cliente, sem cara de página web e só com som gravado de verdade.",
         hello: "Oi. Me mande o bruto que eu devolvo o vídeo editado.",
       },
       mark: {

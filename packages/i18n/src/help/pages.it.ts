@@ -734,7 +734,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Un server o una VPS con Linux a 64 bit, su x64 o arm64. Per un team piccolo, 2 CPU, 4 GB di memoria e 20 GB di disco sono un buon inizio. Su un Mac o un PC, [l’app fa girare agentes.chat](/help/run-on-your-computer) senza Docker.",
               "Docker con Compose. Su Linux l'installer li aggiunge quando mancano, dopo averti chiesto.",
-              "Un modo per arrivarci: un account Tailscale gratuito (la scelta predefinita, privata, senza dominio e senza porte aperte) oppure un dominio che punta al server, con le porte 80 e 443 aperte.",
+              "Un modo per arrivarci: un account Tailscale gratuito (privata, senza dominio e senza porte aperte) oppure un dominio che punta al server, con le porte 80 e 443 aperte.",
             ],
           },
         ],
@@ -761,9 +761,9 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, la scelta predefinita: HTTPS privato su `https://dougbot.<la-tua-tailnet>.ts.net`, solo per i dispositivi della tua rete Tailscale. Prima di installare, attiva MagicDNS e HTTPS su https://console.tailscale.com/admin/dns. La configurazione mostra poi un link e un codice QR per accedere a Tailscale e aggiungere il server.",
+              "**Tailscale**: HTTPS privato su `https://dougbot.<la-tua-tailnet>.ts.net`, solo per i dispositivi della tua rete Tailscale. Prima di installare, attiva MagicDNS e HTTPS su https://console.tailscale.com/admin/dns. La configurazione mostra poi un link e un codice QR per accedere a Tailscale e aggiungere il server.",
               "**Un dominio pubblico**: chiunque su internet può aprirlo, per esempio su `https://chat.example.com`. Punta il dominio al server e apri le porte 80 e 443. La configurazione ottiene il certificato e lo rinnova, e ti fa creare il tuo account prima che il dominio vada online.",
-              "**Solo questa macchina**: `http://localhost:3000`, per provarlo sul tuo computer.",
+              "**Solo questa macchina**, la scelta predefinita: `http://localhost:3000`, per provarlo sul tuo computer, o su un server attraverso un tunnel SSH.",
             ],
           },
           "Su Tailscale, il server esce dalla tua rete quando la sua chiave scade, dopo 180 giorni. Per tenerlo, apri il menu **⋯** del server su https://console.tailscale.com/admin/machines e scegli **Disable Key Expiry**.",
@@ -838,6 +838,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Se un comando risponde “permission denied” (un'installazione fatta da amministratore riserva `.env` a lui), metti `sudo` davanti a `curl` e a ogni `docker compose`, qui e nel resto di questa pagina.",
           "Il database si aggiorna da solo quando parte la nuova versione. Tieni le tue impostazioni in `.env` e non modificare mai `docker-compose.yml`, che ogni aggiornamento sostituisce. Fai un backup prima di un grande salto: un database aggiornato da una versione più recente non si apre in una più vecchia.",
         ],
       },

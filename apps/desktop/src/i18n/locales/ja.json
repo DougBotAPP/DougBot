@@ -129,6 +129,12 @@
     "pauseHint": "すでに実行中のものは通常どおり完了します。",
     "pauseHintServer": "実行中のものは通常どおり終わります。サーバーは動き続けます。",
     "resume": "エージェントを再開",
+    "apps": {
+      "title": "{{agent}}が{{app}}を使用中",
+      "detail": "マウスとキーボードはそのまま使えます",
+      "stop": "停止",
+      "stopped": "{{agent}}はアプリの使用をやめました"
+    },
     "open": "DougBotを開く",
     "prefs": "環境設定…",
     "quit": "DougBotを終了",
@@ -178,13 +184,7 @@
     "quitTitle": "DougBotを終了しますか？",
     "quitBody": "アプリを閉じている間、エージェントはこの{{device}}を使えません。すでに実行中のものは完了し、次にアプリを開いたときに結果を送ります。",
     "quitHereBody": "この{{device}}でDougBotが停止します。再びアプリを開くまで、ここでも、あなたやチームメイトのスマートフォンからも、誰も使えません。",
-    "quitConfirm": "終了",
-    "apps": {
-      "title": "{{agent}}が{{app}}を使用中",
-      "detail": "マウスとキーボードはそのまま使えます",
-      "stop": "停止",
-      "stopped": "{{agent}}はアプリの使用をやめました"
-    }
+    "quitConfirm": "終了"
   },
   "first": {
     "addTitle": "ワークスペースを追加",
@@ -485,6 +485,13 @@
     "keepOn": "完了",
     "keepOff": "未設定"
   },
+  "moveToApps": {
+    "title": "DougBot を「アプリケーション」に移動しますか？",
+    "body": "「アプリケーション」の外では、macOS は DougBot の自動アップデートを許可しません。移動すると自動で開き直します。",
+    "allow": "「アプリケーション」に移動",
+    "notNow": "今はしない",
+    "failed": "移動できませんでした。Finder で DougBot を「アプリケーション」にドラッグし、そこから開いてください。"
+  },
   "pair": {
     "title": "{{org}}のエージェントがこの{{device}}で作業するのを許可しますか？",
     "body": "{{host}} からのリクエストです。エージェントはコマンド、ブラウザ、ここのコーディングツールを使えます。フォルダーは後で環境設定から追加します。",
@@ -522,6 +529,11 @@
     "disk": "フルディスクアクセス",
     "diskDesc": "フォルダごとにmacOSの確認が出ることなく、エージェントがファイルを開けるようにします。",
     "diskHow": "設定のリストでDougBotをオンにするか、+で追加してください。",
+    "accessibility": "アクセシビリティ",
+    "accessibilityDesc": "承認後にエージェントがウィンドウを確認し、マウスとキーボードを操作できるようにします。",
+    "automation": "オートメーション",
+    "automationDesc": "許可したアプリをエージェントが AppleScript とショートカットで自動化できるようにします。",
+    "automationHint": "アプリを初めて自動化するときに macOS が確認します。設定を開いて確認してください。",
     "network": "ローカルネットワーク（Wi-Fi経由のスマホ）",
     "networkDesc": "エージェントがWi-Fi上のAndroidスマホを見つけて使えるようにします。",
     "networkHint": "macOSはアプリに結果を知らせません。設定を開いて確認してください。",
@@ -533,12 +545,7 @@
     "tookEffect": "変更を反映してDougBotが再び開きました。",
     "skip": "今はスキップ",
     "prefsTitle": "アクセス許可",
-    "prefsHint": "アプリのアップデート時にmacOSがこれらをオフにすることがあります。ここで再びオンにしてください。",
-    "accessibility": "アクセシビリティ",
-    "accessibilityDesc": "承認後にエージェントがウィンドウを確認し、マウスとキーボードを操作できるようにします。",
-    "automation": "オートメーション",
-    "automationDesc": "許可したアプリをエージェントが AppleScript とショートカットで自動化できるようにします。",
-    "automationHint": "アプリを初めて自動化するときに macOS が確認します。設定を開いて確認してください。"
+    "prefsHint": "アプリのアップデート時にmacOSがこれらをオフにすることがあります。ここで再びオンにしてください。"
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -595,6 +602,7 @@
     "usingComputer": "{{agent}}がこの{{device}}を操作中",
     "usingBrowser": "{{agent}}がブラウザを操作中",
     "computerHint": "マウスとキーボードはエージェントが操作中",
+    "stop": "停止",
     "replied": "{{agent}}が返信しました",
     "asked": "{{agent}}が質問しています",
     "approval": "{{agent}}が承認を求めています",
@@ -627,13 +635,14 @@
     "open": "開く",
     "openApp": "DougBotを開く",
     "someAgent": "エージェント",
-    "stop": "停止",
     "pin": "開いたまま固定",
     "unpin": "固定を解除",
     "collapse": "折りたたむ",
     "tasks": "タスク",
     "all": "すべて",
     "agents": "エージェント",
+    "tasksWord": "タスク",
+    "agentsWord": "エージェント",
     "workspaces": "ワークスペース",
     "commands": "コマンド",
     "longest": "最長",
@@ -643,9 +652,7 @@
     "activity": "アクティビティ",
     "activeTime": "稼働時間",
     "inProgress": "進行中",
-    "online": "接続済み",
-    "tasksWord": "タスク",
-    "agentsWord": "エージェント"
+    "online": "接続済み"
   },
   "prefs": {
     "nav": {
@@ -685,6 +692,10 @@
       "notifyBrowserTitle": "エージェントがブラウザで私を必要としたら知らせる",
       "notifyBrowserDesc": "リクエストはすでにスマートフォンとサイトに届きます。これをオンにすると、ここでも知らせます。",
       "menuBarTitle": "メニューバーに表示",
+      "backgroundTitle": "この{{device}}をバックグラウンドで利用可能に保つ",
+      "backgroundDesc": "アプリを終了した後もエージェントとの接続を保ちます。",
+      "keepAwakeTitle": "電源接続中はスリープしない",
+      "keepAwakeDesc": "電源に接続している間はこの{{device}}をスリープさせません。バッテリー駆動時は通常どおりスリープします。",
       "notchTitle": "ノッチにエージェントを表示",
       "notchDesc": "ノッチのあるMacBookで、作業中のエージェントをカメラの周りに表示し、エージェントがコンピュータやブラウザを使うときに知らせます。",
       "compatTitle": "互換モード",
@@ -695,11 +706,7 @@
       "compatTryCard": "グラフィックカードをもう一度試す",
       "compatOwn": "現在は WEBKIT_DISABLE_DMABUF_RENDERER がこの設定を決めています。ここで選ぶには、アプリを終了し、その変数なしで開き直してください。",
       "reopenTitle": "DougBotを開き直しますか？",
-      "reopenBody": "アプリが開き直るまで、エージェントはこのコンピュータを使えません。すでに実行中のものは先に完了します。",
-      "backgroundTitle": "この{{device}}をバックグラウンドで利用可能に保つ",
-      "backgroundDesc": "アプリを終了した後もエージェントとの接続を保ちます。",
-      "keepAwakeTitle": "電源接続中はスリープしない",
-      "keepAwakeDesc": "電源に接続している間はこの{{device}}をスリープさせません。バッテリー駆動時は通常どおりスリープします。"
+      "reopenBody": "アプリが開き直るまで、エージェントはこのコンピュータを使えません。すでに実行中のものは先に完了します。"
     },
     "thisMac": {
       "agents": "エージェント",

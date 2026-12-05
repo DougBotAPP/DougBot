@@ -801,9 +801,13 @@
         "difference": "区别",
         "team": "团队",
         "how": "如何运作",
-        "join": "候补名单",
-        "signIn": "登录"
+        "join": "实施",
+        "signIn": "登录",
+        "screens": "界面",
+        "connections": "连接",
+        "install": "安装"
       },
+      "github": "GitHub 上的 DougBot（在新标签页中打开）",
       "self": {
         "title": "想用自己的服务器？",
         "lead": "完全免费。在 Linux 服务器的终端里粘贴这一行：",
@@ -812,12 +816,13 @@
         "jump": "在自己的服务器上运行"
       },
       "hero": {
-        "eyebrow": "候补名单已开放",
+        "eyebrow": "开源 · 免费自托管",
         "title": "你的得力助手，带着一整支 AI 团队。",
-        "lead": "Doug 是你的 CEO。他打理运营，带领一支专家团队，从管理到营销机构。适合任何公司，也能同时管几家。",
-        "join": "加入候补名单",
+        "lead": "Doug 是你的 CEO。他打理运营，带领一支专家团队，从管理到营销机构。你可以免费安装在自己的服务器上，也可以让我们的团队为你的公司实施部署。",
+        "join": "为我的公司实施",
         "compare": "看看如何运作",
-        "note": "由我们的团队安装在只属于你的服务器上。"
+        "install": "免费安装",
+        "note": "由我们的团队实施，部署在只属于你的服务器上。"
       },
       "chat": {
         "label": "对话示例：Ana 要一套活动方案，Doug 分配工作，Rosa 交付设计，Mark 请求批准发布。",
@@ -829,6 +834,58 @@
         "approval": "发布 3 条广告，每天 400 元",
         "approve": "批准",
         "notNow": "暂不"
+      },
+      "screens": {
+        "eyebrow": "走进 DougBot",
+        "title": "真实的应用，不是效果图。",
+        "lead": "群组、任务、审阅和审批集中在一处，网页、电脑和手机上都能用。",
+        "label": "应用界面",
+        "items": {
+          "channel": {
+            "tab": "群组",
+            "caption": "群组：你来分配工作，智能体汇报进展，发布前先征求你的同意。"
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug，你的得力助手：当天的总结，以及需要你处理的事。"
+          },
+          "team": {
+            "tab": "你的团队",
+            "caption": "你的团队现在：谁在工作、在做什么、谁在等你。"
+          },
+          "video": {
+            "tab": "视频审阅",
+            "caption": "视频审阅：成员和智能体都能精确到秒地留下批注。"
+          },
+          "portal": {
+            "tab": "项目管理",
+            "caption": "项目管理：按阶段查看每个客户的作品，客户通过链接审批。"
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp：你的号码接入工作区，由智能体或你亲自回复。"
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "连接",
+        "title": "连接你已经在用的工具。",
+        "lead": "工作区只需连接每个应用一次，每个智能体只拿到它需要的部分。任何 MCP 服务器也都能用。",
+        "label": "DougBot 可连接的应用",
+        "more": "任何 MCP 服务器",
+        "models": "使用你已经付费的 AI，通过订阅方案或 API 密钥："
+      },
+      "start": {
+        "eyebrow": "开源",
+        "title": "自己安装，完全免费。",
+        "lead": "DougBot 是开源软件（AGPL-3.0）。在你自己的服务器上运行，数据归你所有，并在每台电脑上安装应用。",
+        "label": "安装位置",
+        "server": "服务器",
+        "serverTitle": "在你的服务器或 VPS 上",
+        "serverNote": "安装程序会问几个问题（按 Enter 使用默认值），有新版本发布时服务器会自动更新。",
+        "desktopTitle": "{{system}} 版应用",
+        "githubNote": "代码、Issue 和 Pull Request",
+        "docs": "文档"
       },
       "manifesto": "你只需和 Doug 沟通。他分派工作、盯紧团队，只在要紧的事上找你。",
       "compare": {
@@ -910,7 +967,7 @@
         "whatsapp": {
           "contact": "客户",
           "online": "在线",
-          "ask": "你好！明天能送到吗？",
+          "ask": "你好，明天能送到吗？",
           "answer": "可以，18 点前都能送。要我现在帮你预订吗？",
           "via": "由智能体回复",
           "agent": "Mark 用你的号码接待客户"
@@ -1018,43 +1075,46 @@
         }
       },
       "how": {
-        "eyebrow": "如何运作",
-        "title": "从提出需求到团队开工。",
+        "eyebrow": "实施",
+        "title": "从留下邮箱到团队开工。",
         "steps": {
           "join": {
-            "title": "加入名单",
-            "text": "留下你的邮箱。"
+            "title": "留下你的邮箱",
+            "text": "加入实施名单。"
           },
           "talk": {
-            "title": "邀请送达",
-            "text": "通过邮件，一次一家公司。"
+            "title": "我们沟通",
+            "text": "聊聊你的业务，以及智能体要做什么。"
           },
           "install": {
             "title": "你的团队上线",
-            "text": "安装在只属于你的服务器上。"
+            "text": "由我们的团队安装在只属于你的服务器上。"
           }
         }
       },
       "join": {
-        "eyebrow": "候补名单",
-        "title": "加入候补名单。",
-        "lead": "我们一次开放一家公司，会主动联系你。",
+        "eyebrow": "实施",
+        "title": "想让我们的团队在你的公司实施吗？",
+        "lead": "DougBot 不是 SaaS。我们的团队会把它安装在只属于你公司的服务器上，按你的业务配置智能体，并持续提供支持。留下你的邮箱，我们会联系你。",
         "points": {
-          "one": "无需绑卡，没有任何承诺",
-          "two": "通过邮件邀请",
-          "three": "邮箱只用于发送邀请"
+          "one": "只属于你公司的服务器",
+          "two": "为你的业务配置的智能体",
+          "three": "DougBot 团队的支持"
         },
         "emailLabel": "你的邮箱",
-        "submit": "加入名单",
-        "privacy": "我们只用你的邮箱发送邀请。<link>隐私</link>",
+        "submit": "申请实施",
+        "privacy": "我们只用你的邮箱沟通实施事宜。<link>隐私</link>",
         "doneTitle": "你已加入名单。",
-        "doneLead": "请点我们刚发到你邮箱的链接确认，邀请也会发到那里。",
+        "doneLead": "请点击我们刚发到你邮箱的链接进行确认，我们的团队会与你联系。",
         "confirmedTitle": "邮箱已确认。",
-        "confirmedLead": "你的位置已保留，邀请会发到你的邮箱。"
+        "confirmedLead": "你已加入实施名单。我们的团队会通过邮件与你联系。"
       },
       "foot": {
         "line": "你的得力助手，带着一支 AI 团队。",
-        "credits": "包含以下项目的开源代码："
+        "credits": "包含以下项目的开源代码：",
+        "docs": "文档",
+        "download": "下载",
+        "support": "支持"
       }
     },
     "interests": {
@@ -2454,7 +2514,7 @@
     "hide": "暂时隐藏",
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
-    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行下面的命令。如果提示“permission denied”，请在每条 `docker compose` 前加上 `sudo`。",
     "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。如果提示“permission denied”，请在 `sed` 和每条 `docker compose` 前加上 `sudo`。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
@@ -17203,6 +17263,7 @@
     "review": {
       "badWidth": "该图片尺寸无效。",
       "fileRemoved": "此版本的文件已被移除。",
+      "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
@@ -20132,6 +20193,9 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "showingVideoStyles": "展示了视频风格",
+        "findingSounds": "查找了音效",
+        "settingTimeline": "添加了剪辑时间线",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
@@ -20274,6 +20338,9 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "showingVideoStyles": "展示视频风格",
+      "findingSounds": "查找音效",
+      "settingTimeline": "添加剪辑时间线",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",
@@ -20338,7 +20405,9 @@
     },
     "held": {
       "cardWaiting": "尚未执行：上面的卡片正在等待确认。",
+      "cardDecided": "结果见上方卡片。",
       "emailFailed": "发给 {{email}} 的邮件没有发出。请复制邀请链接，用其他方式发送。",
+      "emailRetrying": "发给 {{email}} 的邮件还没有发出。服务器会自动重试。如果着急，请复制邀请链接，用其他方式发给对方。",
       "emailNone": "此服务器不发送邮件，因此没有任何内容发给 {{email}}。请复制邀请链接自行发送。"
     },
     "body": {
@@ -23873,6 +23942,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Doug 团队暂时无法使用",
+      "opening": "这台服务器还在打开团队。请稍后再试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。请几分钟后再试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
+      "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
+      "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"
+    },
     "name": "Doug 团队",
     "sub": "设计、视频、广告、策略、社交媒体、代码和财务",
     "desc": "整个团队都在这里，每个智能体有自己的专长、例行任务和技能，每个总部有一个频道。",

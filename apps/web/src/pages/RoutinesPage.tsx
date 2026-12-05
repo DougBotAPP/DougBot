@@ -1298,7 +1298,12 @@ function RoutineHorizon({
               {next && !a.running && (
                 <span
                   className={cx("routines-horizon__next", soon && "is-soon", at > 60 && "is-before")}
-                  style={{ left: `max(${at}%, calc(${nowAt}% + 12px))` }}
+                  style={
+                    {
+                      left: `max(${at}%, calc(${nowAt}% + 12px))`,
+                      "--next-x": `max(${at}%, calc(${nowAt}% + 12px))`,
+                    } as CSSProperties
+                  }
                 >
                   {soon
                     ? t("format.inMinutes", {

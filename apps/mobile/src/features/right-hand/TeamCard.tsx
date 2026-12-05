@@ -8,6 +8,7 @@ import {
   useAiStatus,
   useApplyTeamTemplate,
   useDougTemplate,
+  useDougUnavailable,
   useMessages,
   usePostMessage,
   useTeamCard,
@@ -51,6 +52,7 @@ import { usePlanHold } from "../ai/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { MESSAGE_STICKER } from "../chat/media";
 import { useOpenDm } from "../new/useOpenDm";
+import { DougUnavailable } from "../onboarding/DougUnavailable";
 import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
@@ -783,6 +785,7 @@ export function TeamTemplatesSheet({
   const list = useTeamTemplates(orgId, i18n.language, open);
   // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
   const doug = useDougTemplate(orgId, i18n.language, open && !personal);
+  const dougAway = useDougUnavailable(orgId, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(orgId);
   const [picked, setPicked] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -864,6 +867,9 @@ export function TeamTemplatesSheet({
           </>
         ) : (
           <>
+            {dougAway.unavailable ? (
+              <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
+            ) : null}
             {templates.map((x) => (
               <Pressable
                 key={x.id}

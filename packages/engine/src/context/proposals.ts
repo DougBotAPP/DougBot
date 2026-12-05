@@ -70,6 +70,7 @@ import {
 import { editedByAgents, pinBlobs, runsCode, skillFolderFiles, writeSkillBody, writeSkillChange } from "../skills";
 import { ALL_TOOLS } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
+import { releaseHeldLine } from "../unmade-claims";
 import {
   type ContextItem,
   checkContent,
@@ -792,6 +793,8 @@ export async function decideProposal(
   // Also for a row gone stale: it may be the card's last open one.
   await tellProposer({ db, pubsub: options.pubsub }, decided, options.via).catch(() => {});
   await settled({ db, pubsub: options.pubsub }, decided).catch(() => {});
+  const shownOn = await cardOf(db, decided).catch(() => null);
+  if (shownOn) await releaseHeldLine({ db, pubsub: options.pubsub }, orgId, shownOn.messageId);
   if (decided.status === "stale")
     throw new ConflictError("What this was proposed against changed since, so it can't be applied.");
   return decided;

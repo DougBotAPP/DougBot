@@ -17,7 +17,7 @@
 set -u
 
 DIR=${DOUG_DIR:-$(cd "$(dirname "$0")" && pwd)}
-SERVICE=agentes
+SERVICE= # the app's service in docker-compose.yml (`app_service`)
 LOG="$DIR/update.log"
 HEALTH_WAIT=180        # seconds for the new container to become healthy
 STOP_WAIT=$((15 * 60)) # seconds for the agents to reach a stopping point
@@ -26,6 +26,8 @@ UNIT=doug-update
 
 say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >>"$LOG"; }
 compose() { (cd "$DIR" && docker compose "$@"); }
+# `dougbot`; an install made before that name keeps `agentes`.
+app_service() { if compose config --services 2>/dev/null | grep -qx dougbot; then echo dougbot; else echo agentes; fi; }
 in_app() { compose exec -T "$SERVICE" sh -c "$1"; }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
 
@@ -71,7 +73,8 @@ update() {
 
   mkdir -p "$DIR/backups"
   DUMP="$DIR/backups/dougbot-$(date -u +%Y%m%d-%H%M)-before-${TO:-new}.dump"
-  if ! compose exec -T postgres pg_dump -U agentes -d agentes -Fc >"$DUMP" 2>>"$LOG"; then
+  # The database's own names (POSTGRES_USER, POSTGRES_DB), which an older install chose differently.
+  if ! compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' >"$DUMP" 2>>"$LOG"; then
     rm -f "$DUMP"; say "backup failed: not updating"; status failed "$FROM" "$TO"; return 1
   fi
   ls -1t "$DIR"/backups/dougbot-*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
@@ -153,6 +156,8 @@ EOF
 
 # One run at a time: the timer's next pass waits for an update in progress.
 lock() { exec 9>"$DIR/.doug-update.lock" && flock -n 9 || exit 0; }
+
+SERVICE=$(app_service)
 
 case "${1:-run}" in
   run) lock; run ;;

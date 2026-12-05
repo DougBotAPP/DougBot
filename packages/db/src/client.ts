@@ -447,6 +447,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "final" jsonb`,
   `CREATE INDEX IF NOT EXISTS "video_reviews_task_id_index" ON "video_reviews" ("task_id")`,
   `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "post_state" text NOT NULL DEFAULT ''`,
+  // A version's edit as a multi-track timeline (docs/adr/doug-0007-video-review.md, `video-timeline.ts`).
+  `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "timeline" jsonb`,
   // Rounds of changes asked of a person, their log, the client's own notes and where each person is told
   // (docs/adr/doug-0012-editor-delivery.md §10–§12).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,
@@ -2082,6 +2084,10 @@ export const EXTRA_COLUMNS = [
       UPDATE "wallet_relay_installations" SET "used_at" = "last_seen_at";
     END IF;
   END $$`,
+  // Each unlock of the house craft, counted on the installation for the operator (docs/adr/doug-0135, addendum
+  // 2026-12-05).
+  `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocks" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocked_at" timestamp with time zone`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,

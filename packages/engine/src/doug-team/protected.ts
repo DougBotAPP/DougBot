@@ -36,6 +36,21 @@ export function agentInstructions(agent: { houseTemplate?: string | null; instru
 /** A house skill's text, or "" (no house skill, or one the material no longer has). */
 export const houseSkillBody = (slug: string | null | undefined) => (slug ? (dougSkills().get(slug)?.body ?? "") : "");
 
+/**
+ * A house skill's other files (its references, docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), by path
+ * relative to its folder: read only from this server's memory, empty for no skill or one without files.
+ */
+export function houseSkillFiles(slug: string | null | undefined): Readonly<Record<string, string>> {
+  if (!slug) return {};
+  return dougTeamTexts()?.skillFiles?.[slug] ?? {};
+}
+
+/** One of a house skill's other files, or null when the skill has no file at that path. */
+export function houseSkillFileBody(slug: string | null | undefined, path: string): string | null {
+  const files = houseSkillFiles(slug);
+  return Object.hasOwn(files, path) ? (files[path] ?? null) : null;
+}
+
 /** What an agent reads when it loads a skill: the house's text first, then the workspace's own additions. */
 export function skillBodyOf(skill: { houseSkill?: string | null; body: string }) {
   const house = withMissingSkills(houseSkillBody(skill.houseSkill));
@@ -84,12 +99,17 @@ onDougTeamTexts(() => {
   material = null;
 });
 
-/** Every fingerprint of the material: the templates' instructions and the house skills' text, less what people see. */
+/**
+ * Every fingerprint of the material: the templates' instructions, the house skills' text and their other files, less
+ * what people see.
+ */
 function materialPrints() {
   if (material) return material;
   const all = new Set<number | bigint>();
   for (const t of dougAgents()) for (const s of shingles(t.instructions)) all.add(s);
   for (const s of dougSkills().values()) for (const p of shingles(s.body)) all.add(p);
+  for (const files of Object.values(dougTeamTexts()?.skillFiles ?? {}))
+    for (const text of Object.values(files)) for (const p of shingles(text)) all.add(p);
   // What people see by design is no copy: the templates' routines, made as the workspace's to read and change, and
   // their names, roles and lines, and the house skills' descriptions (the skills' list shows them).
   for (const t of dougAgents()) {
@@ -108,6 +128,19 @@ export function copiesHouseMaterial(text: string) {
   let shared = 0;
   for (const s of shingles(text)) if (prints.has(s) && ++shared >= LEAK_AT) return true;
   return false;
+}
+
+/**
+ * Whether a text about to leave (a reply, a file, a memory) would hand the house's material over, and what to say in
+ * its place: checked wherever the writer could have read the material (`hasHouseAccess`), since nothing else could
+ * have copied it. The message is the one line `withheldFor` gives, never the text.
+ */
+export function assertNoHouseMaterialLeak(
+  text: string,
+  hasHouseAccess: boolean,
+): { leaked: boolean; message?: string } {
+  if (!hasHouseAccess || !copiesHouseMaterial(text)) return { leaked: false };
+  return { leaked: true, message: withheldFor(text) };
 }
 
 /**

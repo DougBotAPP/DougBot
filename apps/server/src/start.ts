@@ -102,9 +102,11 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  SealedTextsNeedKeyError,
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
+  setDougTeamTrouble,
   setLabPathServerDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
@@ -134,6 +136,7 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
+import { dougTextsCounts, unlockDougTextsThroughRelay } from "./doug-texts-unlock";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
@@ -403,17 +406,32 @@ async function boot(
 
   // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
   // database steps, which turn rows made before into references to them. Without them the team is not offered.
+  // Sealed texts (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md) open with `DOUG_TEAM_TEXTS_KEY`, on the
+  // relay's own server with the key it hands out, else with the relay's unlock once its client exists (below).
   const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
+  let dougTextsAwaitRelay: string | null = null;
+  // Why a server given the texts can't offer the team is told to its people too (`dougTeamTrouble`).
+  setDougTeamTrouble(null);
   if (dougTexts) {
     try {
-      const texts = await loadDougTeamTexts(dougTexts, { token: config.DOUG_TEAM_TEXTS_TOKEN });
-      setDougTeamTexts(texts);
-      log.info("Doug team texts loaded", {
-        agents: Object.keys(texts.agents).length,
-        skills: Object.keys(texts.skills).length,
+      const texts = await loadDougTeamTexts(dougTexts, {
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        key: config.DOUG_TEAM_TEXTS_KEY ?? config.DOUG_CRAFT_RELAY_KEY,
       });
+      setDougTeamTexts(texts);
+      log.info("Doug team texts loaded", dougTextsCounts(texts));
     } catch (error) {
-      log.error("the Doug team's texts could not be read: the team is not offered", { error });
+      if (error instanceof SealedTextsNeedKeyError && walletModeOf(config) === "relay") dougTextsAwaitRelay = dougTexts;
+      else {
+        const cause = error instanceof SealedTextsNeedKeyError ? "relay_off" : "unreadable";
+        setDougTeamTrouble(cause);
+        log.error(
+          cause === "relay_off"
+            ? "the Doug team's texts are sealed and this server has no key and no wallet relay (DOUG_TEAM_TEXTS_KEY, WALLET_RELAY_URL): the team is not offered"
+            : "the Doug team's texts could not be read: the team is not offered",
+          { cause, error },
+        );
+      }
     }
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
@@ -470,6 +488,23 @@ async function boot(
   // Asked once now, behind the scenes: until the relay has answered, the wallet's services read as unavailable
   // (docs/adr/doug-0135-doug-wallet.md §7), and no request waits on it.
   walletRelay?.available();
+  let dougUnlock: ReturnType<typeof unlockDougTextsThroughRelay> | null = null;
+  if (dougTextsAwaitRelay) {
+    if (walletRelay)
+      dougUnlock = unlockDougTextsThroughRelay({
+        source: dougTextsAwaitRelay,
+        relay: walletRelay,
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        db: database.db,
+        log,
+      });
+    else {
+      setDougTeamTrouble("relay_off");
+      log.error("the Doug team's texts are sealed and no key opens them: the team is not offered", {
+        cause: "relay_off",
+      });
+    }
+  }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -1112,6 +1147,7 @@ async function boot(
     telemetry?.stop();
     if (clientVitalsTimer) clearInterval(clientVitalsTimer);
     serverCheck?.stop();
+    dougUnlock?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.

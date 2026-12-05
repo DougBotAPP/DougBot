@@ -7,6 +7,7 @@ import {
   useApplyTeamTemplate,
   useAuthConfig,
   useDougTemplate,
+  useDougUnavailable,
   useInviteMany,
   useTeamTemplates,
 } from "@dougbot/client";
@@ -44,6 +45,7 @@ import { DeleteAccountScreen } from "../me/DeleteAccountScreen";
 import { chooseAction } from "../settings/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { TextArea } from "../shared/TextArea";
+import { DougUnavailable } from "./DougUnavailable";
 import {
   type FirstRunScreen,
   firstRunChoices,
@@ -159,6 +161,8 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const onTemplates = orgId !== null && screen === "template";
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
   const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
+  // A server that should offer the whole team and can't for now says why, over the teams it has.
+  const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
   const choices = firstRunChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
   const invite = useInviteMany(orgId ?? "");
@@ -501,6 +505,9 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
             <SkeletonList rows={3} />
           ) : (
             <Locked when={busy} style={styles.gap}>
+              {dougAway.unavailable ? (
+                <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
+              ) : null}
               {shownChoices.map((choice) => (
                 <OptionTile
                   key={choice.id}

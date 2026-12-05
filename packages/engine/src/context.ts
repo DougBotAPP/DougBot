@@ -109,6 +109,7 @@ import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowP
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
 import { rangeStillVisible, threadRunInfo } from "./threads";
 import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
+import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { workBrief } from "./works";
@@ -637,6 +638,8 @@ export interface RunContext {
   };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
+  /** Its prompt says of an invitation email that hasn't gone: the reply is held to it (`Transcript.checkClaims`). */
+  checkClaims?: boolean;
   /** Non-synthetic answered consultations drained directly into this person-triggered turn (ADR doug-0090). */
   drainedConsultationIds?: string[];
   /**
@@ -1218,6 +1221,9 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  // What became of the invitation emails this message asks after: the right hand answers from the rows, and its reply
+  // is held to them (`unmade-claims.ts`).
+  const lostMail = isRightHand(agent) && requester ? await lostAskedAfter(db, run.orgId, requester, trigger.body) : [];
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1418,6 +1424,7 @@ export async function buildRunContext(
     ...(options.memoryReview?.pendingSuggestionNote
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
+    ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer.
@@ -1530,6 +1537,7 @@ export async function buildRunContext(
 
   return {
     system,
+    ...(lostMail.length > 0 ? { checkClaims: true } : {}),
     messages: toTurns(history, agent.id, names, trigger.id, {
       origins,
       canAddAgents: channel.kind === "channel",

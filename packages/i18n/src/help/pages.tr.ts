@@ -735,7 +735,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "64 bit Linux'lu bir sunucu ya da VPS, x64 veya arm64. Küçük bir ekip için 2 CPU, 4 GB bellek ve 20 GB disk iyi bir başlangıçtır. Bir Mac'te ya da PC'de [agentes.chat'i uygulama çalıştırır](/help/run-on-your-computer), Docker gerekmez.",
               "Compose ile Docker. Linux'ta eksikse kurulum programı önce sorar, sonra kurar.",
-              "Bir erişim yolu: ücretsiz bir Tailscale hesabı (varsayılan, özel, alan adı ve açık port gerekmez) ya da sunucuyu gösteren bir alan adı ve açık 80 ile 443 portları.",
+              "Bir erişim yolu: ücretsiz bir Tailscale hesabı (özel, alan adı ve açık port gerekmez) ya da sunucuyu gösteren bir alan adı ve açık 80 ile 443 portları.",
             ],
           },
         ],
@@ -762,9 +762,9 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, varsayılan: `https://dougbot.<tailnetiniz>.ts.net` adresinde özel HTTPS, yalnızca Tailscale ağınızdaki cihazlar için. Kurmadan önce https://console.tailscale.com/admin/dns sayfasında MagicDNS ve HTTPS'i açın. Ardından kurulum, Tailscale'de oturum açıp sunucuyu eklemeniz için bir bağlantı ve QR kodu gösterir.",
+              "**Tailscale**: `https://dougbot.<tailnetiniz>.ts.net` adresinde özel HTTPS, yalnızca Tailscale ağınızdaki cihazlar için. Kurmadan önce https://console.tailscale.com/admin/dns sayfasında MagicDNS ve HTTPS'i açın. Ardından kurulum, Tailscale'de oturum açıp sunucuyu eklemeniz için bir bağlantı ve QR kodu gösterir.",
               "**Herkese açık bir alan adı**: internetteki herkes açabilir, örneğin `https://chat.example.com` adresinde. Alan adını sunucuya yönlendirin ve 80 ile 443 portlarını açın. Kurulum sertifikayı alır ve yeniler, alan adı yayına girmeden önce de hesabınızı oluşturmanızı ister.",
-              "**Yalnızca bu makine**: `http://localhost:3000`, kendi bilgisayarınızda denemek için.",
+              "**Yalnızca bu makine**, varsayılan: `http://localhost:3000`, kendi bilgisayarınızda denemek için ya da bir sunucuda SSH tüneliyle.",
             ],
           },
           "Tailscale'de sunucu, anahtarının süresi 180 gün sonra dolunca ağınızdan çıkar. Kalması için https://console.tailscale.com/admin/machines sayfasında sunucunun **⋯** menüsünü açıp **Disable Key Expiry** seçin.",
@@ -839,6 +839,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Bir komut “permission denied” yanıtı verirse (yönetici olarak yapılan kurulumda `.env` yalnızca yöneticiye aittir), burada ve bu sayfanın geri kalanında `curl` ile her `docker compose` komutunun başına `sudo` ekleyin.",
           "Yeni sürüm başlarken veritabanı kendini günceller. Ayarlarınızı `.env` içinde tutun ve `docker-compose.yml` dosyasını asla düzenlemeyin, çünkü her güncelleme onu değiştirir. Büyük bir sıçramadan önce yedek alın: daha yeni bir sürümün güncellediği bir veritabanı eski bir sürümde açılmaz.",
         ],
       },

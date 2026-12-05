@@ -12,8 +12,9 @@ O que você precisa:
 
 - Um servidor Linux de 64 bits: amd64, ou arm64 (como a Ampere A1 da Oracle) quando a imagem publicada já trouxer as duas
   plataformas (`docker manifest inspect ghcr.io/dougbotapp/dougbot:latest` lista `arm64`). Para começar: 2 vCPUs, 4 GB de RAM e 20 GB de disco.
-- Uma conta grátis no [Tailscale](https://login.tailscale.com/start), para ter HTTPS privado sem domínio nem porta
-  aberta. Ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.
+- Para usar do celular: uma conta grátis no [Tailscale](https://login.tailscale.com/start), para ter HTTPS privado sem
+  domínio nem porta aberta. Ou um domínio apontado para o servidor, com as portas 80 e 443 abertas. Sem nenhum dos dois,
+  o DougBot fica só no servidor, e você abre no seu computador por um túnel SSH.
 
 No servidor, rode:
 
@@ -22,18 +23,21 @@ curl -fsSL https://dougbot.app/install | sh
 ```
 
 Ele instala o Docker se faltar e faz algumas perguntas: Enter aceita o padrão em cada uma. Não precisa de conta no
-GitHub: a imagem do DougBot é pública. No Tailscale, aperte Enter na pergunta da chave: aparece um link (e um QR code)
-para entrar na sua conta e aprovar o servidor. Se o HTTPS da sua rede estiver desligado, o instalador mostra o link
-para ligar e espera. Depois instale o [Tailscale](https://tailscale.com/download) no seu computador, na mesma conta.
+GitHub: a imagem do DougBot é pública. A primeira pergunta é como as pessoas acessam: o padrão é **Só nesta máquina**.
+Para o Tailscale, tecle 1 e Enter, e aperte Enter na pergunta da chave: aparece um link (e um QR code) para entrar na
+sua conta e aprovar o servidor. Se o HTTPS da sua rede estiver desligado, o instalador mostra o link para ligar e
+espera. Depois instale o [Tailscale](https://tailscale.com/download) no seu computador, na mesma conta. Se o Tailscale
+não entrar (ninguém abriu o link, chave recusada), o DougBot liga só nesta máquina e o instalador diz como tentar de
+novo.
 
-Sem terminal interativo (cloud-init, por exemplo) não há quem abra o link: passe uma auth key do Tailscale.
+Sem terminal interativo (cloud-init, por exemplo) não há quem abra o link: para o Tailscale, passe uma auth key dele.
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh -s -- --yes --tailscale-key tskey-auth-…
 ```
 
-No fim ele mostra o endereço do seu DougBot e um QR code. Abra o endereço e crie a primeira conta: ela vira a dona do
-servidor.
+No fim ele mostra o endereço do seu DougBot (com Tailscale ou domínio, também um QR code). Abra o endereço e crie a
+primeira conta: ela vira a dona do servidor.
 
 ## 2. O app no celular
 
@@ -78,6 +82,9 @@ instalação (`/opt/dougbot`, ou `~/dougbot`):
 curl -fsSLO https://dougbot.app/install/docker-compose.yml
 docker compose pull && docker compose up -d
 ```
+
+Se responder "permission denied" (uma instalação feita com sudo deixa o `.env` só para o administrador), ponha `sudo`
+antes do `curl` e de cada `docker compose`.
 
 As suas configurações ficam no `.env` e não se perdem.
 

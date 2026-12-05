@@ -125,6 +125,31 @@ describe("a message link in a message is a pill", () => {
   });
 });
 
+describe("a message's path inside words", () => {
+  test("a notice's named link shows its name, never the path or an address, and opens the message here", async () => {
+    const path = messagePath(ORG_ID, { id: TARGET, channelId: ENG_ID });
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, {
+      api: createFakeApi(withLinks(`⚠ Ada falhou ao responder · [Abrir a conversa](${path})`)),
+    });
+    await settle(6);
+    const link = screen().getByRole("link", { name: "Abrir a conversa" });
+    expect(link.getAttribute("href")).toBe(path);
+    expect(link.getAttribute("target")).toBeNull();
+    expect(document.body.textContent).not.toContain("/org/");
+    await act(async () => fireEvent.click(link));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+    expect(router.state.location.search).toEqual({ m: TARGET });
+  });
+
+  test("any other path stays as written", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks("veja [aqui](/qualquer)")) });
+    await settle(6);
+    expect(screen().queryByRole("link", { name: "aqui" })).toBeNull();
+    expect(document.body.textContent).toContain("[aqui](/qualquer)");
+  });
+});
+
 describe("one permalink for every message", () => {
   test("a thread's reply links to its thread; a DM's link opens the DM at the message", async () => {
     expect(messageLink("https://x", ORG_ID, { id: REPLY, channelId: ENG_ID, threadId: TARGET })).toBe(

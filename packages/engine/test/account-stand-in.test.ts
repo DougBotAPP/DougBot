@@ -479,30 +479,20 @@ const answering = (kind: Brain["kind"], seen: (string | undefined)[]): Brain => 
   },
 });
 
-test("the right hand skips Gemini in its order and thinks on the next Claude", async () => {
+test("the right hand thinks on Gemini when it is next in its order (addendum 2026-12-05)", async () => {
   const seen: (string | undefined)[] = [];
-  const gemini: Brain = {
-    kind: "antigravity",
-    // biome-ignore lint/correctness/useYield: it must never be asked
-    async *run() {
-      throw new Error("Gemini must not think for the right hand");
-    },
-  };
   const { ids, run, machineId, agent } = await rightHandOrder(
     (ids) => [ids.claude2, ids.gemini, ids.claude],
-    [answering("claude_code", seen), gemini],
+    [answering("antigravity", seen)],
   );
-  expect(seen).toEqual([ids.claude]);
-  expect(run?.brain).toBe("claude_code");
+  expect(seen).toEqual([ids.gemini]);
+  expect(run?.brain).toBe("antigravity");
   expect(run?.status).toBe("done");
   const account = await brainAccountFor(f.db, agent, "claude_code", machineId);
   const next = await chainStandIn(f.db, f.org.id, "claude_code", machineId, account, Date.now(), {
     person: f.owner.id,
   });
-  expect(next?.account.id).toBe(ids.claude);
-  // Any other agent keeps the owner's order as it is: Gemini next.
-  const other = await chainStandIn(f.db, f.org.id, "claude_code", machineId, account);
-  expect(other?.account.id).toBe(ids.gemini);
+  expect(next?.account.id).toBe(ids.gemini);
 });
 
 test("a CLI that broke the lock in the turn: the same run goes on with the next account, and it stands in no more", async () => {

@@ -263,9 +263,10 @@ scenario("S53", "a person's 'don't do that again' becomes a lasting lesson the a
   });
   await w.say("@otto não encaminhe isso para outros agentes, não faça mais isso.");
   await w.settle();
-  // The memory tool tells the agent such a correction is something to remember.
+  // The memory tool tells the agent such a correction is something to remember: since ADR 0133 trimmed the
+  // description, "Don't do X / do Y" is a preference saved with what to do instead.
   const offered = w.f.provider.calls[0]?.request.tools?.find((t) => t.name === "remember");
-  expect(offered?.description).toContain("not to do something again");
+  expect(offered?.description).toContain(`"Don't do X / do Y": preference with replacement`);
   const saved = (await w.db.select().from(schema.contextItems)).filter((i) => i.agentId === w.agents.otto?.id);
   expect(saved.map((i) => [i.kind, i.content])).toEqual([["preference", lesson]]);
 

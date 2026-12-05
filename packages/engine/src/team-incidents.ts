@@ -25,7 +25,7 @@ import { isAgentOnlyDm, openPersonAgentDm } from "./dms";
 import { publishChannelEvent, publishMessageCreated, publishRoutineRuns } from "./events";
 import type { Transcript } from "./executor";
 import { cutText } from "./format";
-import { messageLink } from "./message-links";
+import { namedMessageLink } from "./message-links";
 import { insertMessage, messageView } from "./messages";
 import { quietNoticeSql } from "./notices";
 import { getMembership } from "./organizations";
@@ -339,7 +339,7 @@ function formatIncidentNoticeText(input: {
   retriesUsed: number;
 }): string {
   const link = input.threadRootId
-    ? messageLink(input.orgId, { id: input.threadRootId, channelId: input.channelId })
+    ? namedMessageLink("thread", input.orgId, { id: input.threadRootId, channelId: input.channelId })
     : null;
   const kindLabel: Record<TeamIncidentKind, string> = {
     failed: "Run failed",
@@ -663,7 +663,10 @@ export async function reportTeamIncident(
       });
 
       const link = canonical.threadRootId
-        ? messageLink(input.orgId, { id: canonical.threadRootId, channelId: canonical.channelId })
+        ? namedMessageLink(locale?.startsWith("pt") ? "Abrir a conversa" : "Open the conversation", input.orgId, {
+            id: canonical.threadRootId,
+            channelId: canonical.channelId,
+          })
         : null;
 
       const chipMessage = await insertMessage(tx, {
@@ -1608,7 +1611,9 @@ export async function openIncidentsForRonda(
     if (!inReach) continue;
 
     const retryNote = inc.nonRetryable ? "non-retryable" : `${inc.retryCount}/${INCIDENT_RETRY_LIMIT} retries`;
-    const link = inc.threadRootId ? ` ${messageLink(q.orgId, { id: inc.threadRootId, channelId: inc.channelId })}` : "";
+    const link = inc.threadRootId
+      ? ` ${namedMessageLink("thread", q.orgId, { id: inc.threadRootId, channelId: inc.channelId })}`
+      : "";
     lines.push(
       `- @${target.handle} [${inc.kind}, ${inc.status}, ${retryNote}]: ${cutText(redactCredentials(inc.detail), 140)}${link}`,
     );
@@ -1644,7 +1649,7 @@ export async function openIncidentsForRonda(
     if (!target) continue;
     if (target.id !== q.agentId && !seesAgentDetails(target, q.personId, q.membership)) continue;
     if (!reachSet.has(s.channel_id)) continue;
-    const link = messageLink(q.orgId, { id: s.thread_root_id, channelId: s.channel_id });
+    const link = namedMessageLink("thread", q.orgId, { id: s.thread_root_id, channelId: s.channel_id });
     lines.push(`- @${target.handle} [stalled >20m, run ${s.id}]: active run has not progressed ${link}`);
   }
 

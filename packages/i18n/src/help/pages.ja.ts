@@ -732,7 +732,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "64 ビット Linux (x64 または arm64) のサーバーか VPS。小さなチームなら、2 CPU、メモリ 4 GB、ディスク 20 GB から始めるのがおすすめです。Mac や PC なら、[アプリで agentes.chat を動かせます](/help/run-on-your-computer)。Docker は不要です。",
               "Docker と Compose。Linux では、足りなければインストーラーが確認したうえで入れます。",
-              "アクセスの方法。無料の Tailscale アカウント (標準。非公開で、ドメインも開いたポートも不要) か、サーバーを指すドメインとポート 80 と 443 の開放のどちらかです。",
+              "アクセスの方法。無料の Tailscale アカウント (非公開で、ドメインも開いたポートも不要) か、サーバーを指すドメインとポート 80 と 443 の開放のどちらかです。",
             ],
           },
         ],
@@ -759,9 +759,9 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale** (標準): `https://dougbot.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにしておきます。セットアップがリンクと QR コードを表示するので、それで Tailscale にサインインしてサーバーを追加します。",
+              "**Tailscale**: `https://dougbot.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにしておきます。セットアップがリンクと QR コードを表示するので、それで Tailscale にサインインしてサーバーを追加します。",
               "**公開ドメイン**: インターネット上の誰でも開けます (例: `https://chat.example.com`)。ドメインをサーバーに向け、ポート 80 と 443 を開けます。セットアップが証明書を取得して更新し、ドメインを公開する前にアカウントを作るよう案内します。",
-              "**このマシンだけ**: `http://localhost:3000`。自分のコンピューターで試すためのものです。",
+              "**このマシンだけ** (標準): `http://localhost:3000`。自分のコンピューターで試すためのもので、サーバーでは SSH トンネルで開きます。",
             ],
           },
           "Tailscale では、キーの期限 (180 日) が切れるとサーバーがネットワークから外れます。外れないようにするには、https://console.tailscale.com/admin/machines でサーバーの **⋯** メニューを開き、**Disable Key Expiry** を選びます。",
@@ -836,6 +836,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "コマンドが「permission denied」と返す場合（管理者としてインストールすると `.env` は管理者専用になります）は、このページのどのコマンドでも `curl` と各 `docker compose` の前に `sudo` を付けてください。",
           "新しいバージョンが起動すると、データベースは自動で更新されます。設定は `.env` に置き、`docker-compose.yml` は編集しないでください。アップデートのたびに置き換わります。大きく上げる前にはバックアップを取ってください。新しいバージョンが更新したデータベースは、古いバージョンでは開けません。",
         ],
       },

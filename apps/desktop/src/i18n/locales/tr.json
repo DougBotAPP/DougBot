@@ -131,6 +131,12 @@
     "pauseHint": "Zaten çalışanlar normal şekilde biter.",
     "pauseHintServer": "Zaten çalışan işler normal şekilde biter. Sunucu açık kalır.",
     "resume": "Ajanları sürdür",
+    "apps": {
+      "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
+      "detail": "Fare ve klavye sizde kalır",
+      "stop": "Durdur",
+      "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
+    },
     "open": "DougBot'i aç",
     "prefs": "Tercihler…",
     "quit": "DougBot'ten çık",
@@ -181,13 +187,7 @@
     "quitTitle": "DougBot'ten çıkılsın mı?",
     "quitBody": "Uygulama kapalıyken ajanlar bu {{device}} üzerinde çalışamaz. Zaten çalışanlar biter ve uygulamayı yeniden açtığınızda sonucu gönderir.",
     "quitHereBody": "DougBot bu {{device}} üzerinde durur: uygulamayı yeniden açana kadar ne burada, ne telefonunuzda ne de ekip arkadaşlarınızın cihazlarında kimse onu kullanamaz.",
-    "quitConfirm": "Çık",
-    "apps": {
-      "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
-      "detail": "Fare ve klavye sizde kalır",
-      "stop": "Durdur",
-      "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
-    }
+    "quitConfirm": "Çık"
   },
   "first": {
     "addTitle": "Çalışma alanı ekle",
@@ -489,6 +489,13 @@
     "keepOn": "Tamam",
     "keepOff": "Henüz değil"
   },
+  "moveToApps": {
+    "title": "DougBot Uygulamalar’a taşınsın mı?",
+    "body": "Uygulamalar dışında macOS, DougBot’un kendini güncellemesine izin vermez. Oraya taşıyın, kendiliğinden yeniden açılır.",
+    "allow": "Uygulamalar’a taşı",
+    "notNow": "Şimdi değil",
+    "failed": "Taşınamadı. Finder’da DougBot’u Uygulamalar’a sürükleyin ve oradan açın."
+  },
   "pair": {
     "title": "{{org}} ajanları bu {{device}} üzerinde çalışabilsin mi?",
     "body": "{{host}} istedi. Ajanlar komutları, tarayıcıyı ve kodlama araçlarını kullanır. Klasörleri sonra Tercihler'den eklersin.",
@@ -526,6 +533,11 @@
     "disk": "Tam Disk Erişimi",
     "diskDesc": "Ajanların dosyalarını, macOS her klasör için sormadan açmasını sağlar.",
     "diskHow": "Ayarlar'da listedeki DougBot'i aç ya da + ile ekle.",
+    "accessibility": "Erişilebilirlik",
+    "accessibilityDesc": "Onay verdiğinde ajanların pencereleri görmesini, fare ve klavyeyi kontrol etmesini sağlar.",
+    "automation": "Otomasyon",
+    "automationDesc": "Ajanların izin verdiğin uygulamaları AppleScript ve Kestirmeler ile otomatikleştirmesini sağlar.",
+    "automationHint": "macOS bir uygulama ilk kez otomatikleştirildiğinde sorar. İncelemek için Ayarlar ekranını aç.",
     "network": "Yerel ağ (Wi-Fi üzerinden telefonlar)",
     "networkDesc": "Ajanların Wi-Fi ağındaki Android telefonları bulup kullanmasını sağlar.",
     "networkHint": "macOS cevabı uygulamalara hiç söylemez. Görmek için Ayarlar'ı aç.",
@@ -537,12 +549,7 @@
     "tookEffect": "DougBot değişikliklerinle yeniden açıldı.",
     "skip": "Şimdilik atla",
     "prefsTitle": "İzinler",
-    "prefsHint": "Uygulama güncellendiğinde macOS bunları kapatabilir. Buradan yeniden aç.",
-    "accessibility": "Erişilebilirlik",
-    "accessibilityDesc": "Onay verdiğinde ajanların pencereleri görmesini, fare ve klavyeyi kontrol etmesini sağlar.",
-    "automation": "Otomasyon",
-    "automationDesc": "Ajanların izin verdiğin uygulamaları AppleScript ve Kestirmeler ile otomatikleştirmesini sağlar.",
-    "automationHint": "macOS bir uygulama ilk kez otomatikleştirildiğinde sorar. İncelemek için Ayarlar ekranını aç."
+    "prefsHint": "Uygulama güncellendiğinde macOS bunları kapatabilir. Buradan yeniden aç."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -599,6 +606,7 @@
     "usingComputer": "{{agent}} bu {{device}} cihazını kullanıyor",
     "usingBrowser": "{{agent}} tarayıcıyı kullanıyor",
     "computerHint": "Fare ve klavye ajanda",
+    "stop": "Durdur",
     "replied": "{{agent}} yanıt verdi",
     "asked": "{{agent}} bir soru sordu",
     "approval": "{{agent}} onay bekliyor",
@@ -632,13 +640,14 @@
     "open": "Aç",
     "openApp": "DougBot'i aç",
     "someAgent": "Bir ajan",
-    "stop": "Durdur",
     "pin": "Açık sabitle",
     "unpin": "Sabitlemeyi kaldır",
     "collapse": "Daralt",
     "tasks": "Görevler",
     "all": "Tümü",
     "agents": "Ajanlar",
+    "tasksWord": "görevler",
+    "agentsWord": "ajanlar",
     "workspaces": "Çalışma alanları",
     "commands": "Komutlar",
     "longest": "En uzun",
@@ -648,9 +657,7 @@
     "activity": "Etkinlik",
     "activeTime": "Etkin süre",
     "inProgress": "Devam ediyor",
-    "online": "Çevrimiçi",
-    "tasksWord": "görevler",
-    "agentsWord": "ajanlar"
+    "online": "Çevrimiçi"
   },
   "prefs": {
     "nav": {
@@ -691,6 +698,10 @@
       "notifyBrowserTitle": "Bir ajan tarayıcısında bana ihtiyaç duyduğunda haber ver",
       "notifyBrowserDesc": "İstek zaten telefonunuza ve siteye ulaşıyor. Bu ayar burada da haber verir.",
       "menuBarTitle": "Menü çubuğunda göster",
+      "backgroundTitle": "Bu {{device}} cihazını arka planda erişilebilir tut",
+      "backgroundDesc": "Uygulamadan çıksan bile ajanları bağlı tutar.",
+      "keepAwakeTitle": "Şarjdayken uykuya geçmeyi önle",
+      "keepAwakeDesc": "Güce bağlıyken bu {{device}} cihazını uyanık tutar. Pildeyken normal şekilde uyur.",
       "notchTitle": "Ajanları çentikte göster",
       "notchDesc": "Çentikli MacBook'larda: çalışanlar kameranın çevresinde görünür ve bir ajan bilgisayarı ya da tarayıcıyı kullandığında haber verir.",
       "compatTitle": "Uyumluluk modu",
@@ -701,11 +712,7 @@
       "compatTryCard": "Ekran kartını yeniden dene",
       "compatOwn": "Şu an bunu WEBKIT_DISABLE_DMABUF_RENDERER belirliyor. Burada seçmek için uygulamadan çıkın ve bu değişken olmadan yeniden açın.",
       "reopenTitle": "DougBot yeniden açılsın mı?",
-      "reopenBody": "Uygulama yeniden açılana kadar ajanlar bu bilgisayarı kullanamaz. Zaten çalışanlar önce biter.",
-      "backgroundTitle": "Bu {{device}} cihazını arka planda erişilebilir tut",
-      "backgroundDesc": "Uygulamadan çıksan bile ajanları bağlı tutar.",
-      "keepAwakeTitle": "Şarjdayken uykuya geçmeyi önle",
-      "keepAwakeDesc": "Güce bağlıyken bu {{device}} cihazını uyanık tutar. Pildeyken normal şekilde uyur."
+      "reopenBody": "Uygulama yeniden açılana kadar ajanlar bu bilgisayarı kullanamaz. Zaten çalışanlar önce biter."
     },
     "thisMac": {
       "agents": "Ajanlar",

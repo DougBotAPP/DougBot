@@ -801,9 +801,13 @@
         "difference": "차이점",
         "team": "팀",
         "how": "이용 방법",
-        "join": "대기자 명단",
-        "signIn": "로그인"
+        "join": "도입",
+        "signIn": "로그인",
+        "screens": "화면",
+        "connections": "연결",
+        "install": "설치"
       },
+      "github": "GitHub의 DougBot (새 탭에서 열려요)",
       "self": {
         "title": "내 서버에서 쓰고 싶으신가요?",
         "lead": "무료입니다. Linux 서버의 터미널에 이것을 붙여 넣으세요:",
@@ -812,12 +816,13 @@
         "jump": "내 서버에서 실행하기"
       },
       "hero": {
-        "eyebrow": "대기자 명단 오픈",
+        "eyebrow": "오픈 소스 · 무료 셀프 호스팅",
         "title": "AI 팀 전체를 거느린 여러분의 오른팔.",
-        "lead": "Doug는 여러분의 CEO예요. 운영을 맡고, 경영부터 에이전시까지 전문가 팀을 이끌어요. 어떤 회사든, 여러 회사를 한 번에.",
-        "join": "대기자 명단에 등록",
+        "lead": "Doug는 여러분의 CEO예요. 운영을 맡고, 경영부터 에이전시까지 전문가 팀을 이끌어요. 여러분의 서버에 무료로 설치하거나, 저희 팀이 회사에 직접 도입해 드려요.",
+        "join": "우리 회사에 도입하기",
         "compare": "이용 방법 보기",
-        "note": "여러분만의 서버에 저희 팀이 직접 설치해 드려요."
+        "install": "무료로 설치",
+        "note": "여러분만의 서버에 저희 팀이 직접 도입해 드려요."
       },
       "chat": {
         "label": "대화 예시: Ana가 캠페인을 요청하고, Doug가 일을 나누고, Rosa가 디자인을 전달하고, Mark가 게시 승인을 요청해요.",
@@ -829,6 +834,58 @@
         "approval": "광고 3개 게시, 하루 8만 원",
         "approve": "승인",
         "notNow": "나중에"
+      },
+      "screens": {
+        "eyebrow": "DougBot 들여다보기",
+        "title": "목업이 아닌 진짜 앱이에요.",
+        "lead": "그룹, 작업, 리뷰, 승인을 한곳에서. 웹, 컴퓨터, 휴대폰에서 모두 쓸 수 있어요.",
+        "label": "앱 화면",
+        "items": {
+          "channel": {
+            "tab": "그룹",
+            "caption": "그룹: 여러분이 일을 나누면, 에이전트가 결과를 알려 주고 게시하기 전에 물어봐요."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "여러분의 오른팔 Doug: 오늘의 요약과 여러분이 챙겨야 할 일."
+          },
+          "team": {
+            "tab": "내 팀",
+            "caption": "지금 우리 팀: 누가 무슨 일을 하고 있고, 누가 여러분을 기다리는지."
+          },
+          "video": {
+            "tab": "영상 리뷰",
+            "caption": "영상 리뷰: 사람과 에이전트가 정확한 초 단위로 남기는 메모."
+          },
+          "portal": {
+            "tab": "프로젝트 관리",
+            "caption": "프로젝트 관리: 고객별 결과물을 단계별로 보고, 고객은 링크로 승인해요."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: 워크스페이스 안의 여러분 번호에 에이전트나 여러분이 답해요."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "연결",
+        "title": "이미 쓰는 도구와 연결돼요.",
+        "lead": "워크스페이스가 앱마다 한 번만 연결하고, 에이전트는 필요한 것만 받아요. 어떤 MCP 서버도 쓸 수 있어요.",
+        "label": "DougBot이 연결하는 앱",
+        "more": "모든 MCP 서버",
+        "models": "이미 결제 중인 AI를 요금제나 API 키로 그대로 써요:"
+      },
+      "start": {
+        "eyebrow": "오픈 소스",
+        "title": "직접, 무료로 설치하세요.",
+        "lead": "DougBot은 오픈 소스(AGPL-3.0)예요. 여러분의 서버에서 여러분의 데이터로 운영하고, 모든 컴퓨터에 앱을 설치하세요.",
+        "label": "설치할 곳",
+        "server": "서버",
+        "serverTitle": "내 서버나 VPS에",
+        "serverNote": "설치 프로그램이 몇 가지를 물어보고(Enter를 누르면 기본값), 새 버전이 나오면 서버가 알아서 업데이트돼요.",
+        "desktopTitle": "{{system}}용 앱",
+        "githubNote": "코드, 이슈, 풀 리퀘스트",
+        "docs": "문서"
       },
       "manifesto": "여러분은 Doug와만 이야기하면 돼요. 일을 나누고, 팀을 챙기고, 중요한 일에만 여러분을 불러요.",
       "compare": {
@@ -910,7 +967,7 @@
         "whatsapp": {
           "contact": "고객",
           "online": "온라인",
-          "ask": "안녕하세요! 내일 배송되나요?",
+          "ask": "안녕하세요, 내일 배송되나요?",
           "answer": "네, 18시까지 가능해요. 지금 바로 예약해 드릴까요?",
           "via": "에이전트가 답변함",
           "agent": "Mark가 여러분의 번호로 응대해요"
@@ -1018,43 +1075,46 @@
         }
       },
       "how": {
-        "eyebrow": "이용 방법",
-        "title": "요청부터 팀이 일하기까지.",
+        "eyebrow": "도입",
+        "title": "이메일 한 통에서 일하는 팀까지.",
         "steps": {
           "join": {
-            "title": "명단에 등록",
-            "text": "이메일을 남겨 주세요."
+            "title": "이메일 남기기",
+            "text": "도입 명단에 올라가요."
           },
           "talk": {
-            "title": "초대가 도착해요",
-            "text": "이메일로, 한 번에 한 회사씩."
+            "title": "함께 이야기해요",
+            "text": "여러분의 운영과 에이전트가 할 일에 대해서요."
           },
           "install": {
             "title": "팀 가동 시작",
-            "text": "여러분만의 서버에 설치돼요."
+            "text": "여러분만의 서버에 저희 팀이 직접 설치해 드려요."
           }
         }
       },
       "join": {
-        "eyebrow": "대기자 명단",
-        "title": "대기자 명단에 등록하세요.",
-        "lead": "한 번에 한 회사씩 열고 있어요. 저희가 연락드릴게요.",
+        "eyebrow": "도입",
+        "title": "저희 팀이 여러분 회사에 도입해 드릴까요?",
+        "lead": "DougBot은 SaaS가 아니에요. 저희 팀이 여러분 회사만의 서버에 설치하고, 비즈니스에 맞게 에이전트를 구성하고, 계속 함께해요. 이메일을 남겨 주시면 연락드릴게요.",
         "points": {
-          "one": "카드도 약정도 필요 없어요",
-          "two": "이메일로 초대",
-          "three": "이메일은 초대에만 사용"
+          "one": "여러분 회사만의 서버",
+          "two": "비즈니스에 맞춘 에이전트",
+          "three": "DougBot 팀의 지원"
         },
         "emailLabel": "이메일",
-        "submit": "명단에 등록",
-        "privacy": "이메일은 초대를 보내는 데만 사용해요. <link>개인정보</link>",
+        "submit": "도입 신청하기",
+        "privacy": "이메일은 도입 상담에만 사용해요. <link>개인정보</link>",
         "doneTitle": "명단에 등록됐어요.",
-        "doneLead": "방금 보낸 이메일의 링크로 확인해 주세요. 초대도 그리로 가요.",
+        "doneLead": "방금 이메일로 보낸 링크로 확인해 주세요. 저희 팀이 연락드릴게요.",
         "confirmedTitle": "이메일이 확인됐어요.",
-        "confirmedLead": "자리가 저장됐어요. 초대는 이메일로 가요."
+        "confirmedLead": "도입 명단에 등록됐어요. 저희 팀이 이메일로 연락드릴게요."
       },
       "foot": {
         "line": "AI 팀을 거느린 여러분의 오른팔.",
-        "credits": "사용된 오픈소스 코드:"
+        "credits": "사용된 오픈소스 코드:",
+        "docs": "문서",
+        "download": "다운로드",
+        "support": "지원"
       }
     },
     "interests": {
@@ -2454,7 +2514,7 @@
     "hide": "지금은 숨기기",
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
-    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 아래 명령을 실행하세요. “permission denied”가 나오면 각 `docker compose` 앞에 `sudo`를 붙이세요.",
     "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). “permission denied”가 나오면 `sed`와 각 `docker compose` 앞에 `sudo`를 붙이세요. DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
@@ -17127,6 +17187,7 @@
     "review": {
       "badWidth": "올바른 이미지 크기가 아니에요.",
       "fileRemoved": "이 버전의 파일이 삭제됐어요.",
+      "badTimeline": "올바른 편집 타임라인이 아니에요.",
       "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
     "role": {
@@ -20049,6 +20110,9 @@
         "cancelingMeeting": "회의를 취소했어요",
         "searchingMeetings": "지난 회의를 검색했어요",
         "retryingThread": "대화를 다시 시도했어요",
+        "showingVideoStyles": "영상 스타일을 보여줬어요",
+        "findingSounds": "사운드를 찾았어요",
+        "settingTimeline": "편집 타임라인을 추가했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -20191,6 +20255,9 @@
       "cancelingMeeting": "회의를 취소하는 중",
       "searchingMeetings": "지난 회의를 검색하는 중",
       "retryingThread": "대화를 다시 시도하는 중",
+      "showingVideoStyles": "영상 스타일 보여주는 중",
+      "findingSounds": "사운드 찾는 중",
+      "settingTimeline": "편집 타임라인 추가 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",
@@ -20254,7 +20321,9 @@
     },
     "held": {
       "cardWaiting": "아직 처리되지 않았습니다. 위의 카드가 확인을 기다리고 있습니다.",
+      "cardDecided": "결과는 위 카드에 나와 있습니다.",
       "emailFailed": "{{email}}에게 보내는 이메일이 발송되지 않았습니다. 초대 링크를 복사해 다른 방법으로 보내세요.",
+      "emailRetrying": "{{email}}(으)로 가는 이메일은 아직 나가지 않았어요. 서버가 알아서 다시 시도해요. 서두르려면 초대 링크를 복사해서 다른 방법으로 보내세요.",
       "emailNone": "이 서버는 이메일을 보내지 않아 {{email}}에게는 아무것도 가지 않았습니다. 초대 링크를 복사해 직접 보내세요."
     },
     "body": {
@@ -23680,6 +23749,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "지금은 Doug 팀을 사용할 수 없어요",
+      "opening": "이 서버가 아직 팀을 여는 중이에요. 잠시 후 다시 시도하세요.",
+      "relayUnreachable": "이 서버가 dougbot.app에 연결하지 못했어요. 몇 분 후 다시 시도하세요.",
+      "relayRefused": "dougbot.app이 이 서버에 팀을 열어 주지 않았어요. 이유는 서버 로그에 있어요.",
+      "relayOff": "팀에는 dougbot.app이 필요한데, 이 서버에서는 그 연결이 꺼져 있어요.",
+      "unreadable": "이 서버가 팀의 텍스트를 읽지 못했어요. 이유는 서버 로그에 있어요."
+    },
     "name": "Doug 팀",
     "sub": "디자인, 영상, 광고, 전략, 소셜 미디어, 코드, 재무",
     "desc": "하우스의 팀 전체예요. 에이전트마다 자기 전문 분야, 루틴, 스킬이 있고 본부마다 채널이 있어요.",

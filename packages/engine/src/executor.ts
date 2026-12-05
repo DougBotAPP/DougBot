@@ -3305,6 +3305,7 @@ async function executeRunInner(
       // A page sent with the message that called it, or read by the routine whose report woke it, that hid
       // instructions for agents.
       ...(triggerHidden.length > 0 ? { hiddenInstructions: triggerHidden } : {}),
+      ...(context.checkClaims ? { checkClaims: true } : {}),
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,

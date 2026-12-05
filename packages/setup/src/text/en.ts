@@ -5,6 +5,13 @@
  */
 import type { TermWords } from "../term";
 
+/** What a reason the box is off can be said with. */
+export interface BoxWhy {
+  names: string;
+  said: string;
+  until: string;
+}
+
 export const en = {
   /** The marks' own words, for `createTerm`. */
   term: {
@@ -53,11 +60,12 @@ It asks only for what it needs and fills in only what's missing, so running it a
 
   --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
                                       computer's locale, Portuguese when the locale names none.
-  --network <tailscale|domain|local>  How people reach it. tailscale (the default): private HTTPS on
-                                      your tailnet, no domain or open port. domain: a public domain with
-                                      Caddy on ports 80 and 443. local: http://localhost on this machine.
-                                      Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
-                                      stays as it is.
+  --network <tailscale|domain|local>  How people reach it. local (the default): http://localhost, on
+                                      this machine only (on a server, through an SSH tunnel). tailscale:
+                                      private HTTPS on your tailnet, no domain or open port. domain: a
+                                      public domain with Caddy on ports 80 and 443. Without it, what .env
+                                      already says stays (a PUBLIC_URL of your own, nginx or a tunnel,
+                                      too); with only --tailscale-key, tailscale.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
   --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${tag})
   --hostname <name>                   The server's name on the tailnet (default ${hostname})
@@ -135,7 +143,8 @@ Guide: ${guide}`,
     httpsError: "HTTPS certificates are off in your tailnet.",
     httpsFix: (dns: string) => `Open ${dns}, under "HTTPS Certificates" click "Enable HTTPS" and confirm.`,
     keyError: "Tailscale refused the auth key: it expired, was revoked, or was a one-off key that's already used.",
-    keyFix: (keys: string) => `Generate a new one at ${keys} ("Generate auth key"), then run the setup again with it.`,
+    keyFix: (keys: string) =>
+      `Generate a new one at ${keys} ("Generate auth key"), then run the setup again with it: --network tailscale --tailscale-key tskey-auth-….`,
     keyMissingError: "Tailscale needs an auth key to add this server to your tailnet.",
     keyMissingFix: (keys: string) =>
       `Generate one at ${keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or DOUGBOT_SETUP_TAILSCALE_KEY). In a terminal, the setup also signs in with a link.`,
@@ -158,6 +167,10 @@ Guide: ${guide}`,
       `DNS page, ${dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm.`,
     consoleKeys: (keys: string) =>
       `Keys page, ${keys}: click "Generate auth key", copy the key (tskey-auth-…) and paste it below.`,
+    consoleKeysFlag: (keys: string) =>
+      `Keys page, ${keys}: click "Generate auth key", copy the key (tskey-auth-…) and pass it to the setup with --tailscale-key.`,
+    orLocal: (command: string) =>
+      `Or install without Tailscale, as "This machine only" (--network local):\n$ ${command}`,
     askKeyOrLink: "Paste an auth key, or press Enter to sign in with a link",
     askNewKeyOrLink: "Paste a new auth key, or press Enter to sign in with a link",
     askKey: "Paste the auth key",
@@ -169,15 +182,26 @@ Guide: ${guide}`,
     certificateReady: "HTTPS certificate ready",
     linkError: (why: string) => `Tailscale didn't give a sign-in link: ${why}`,
     linkFix: (keys: string) =>
-      `Run the setup again, or make an auth key at ${keys} and pass it: --tailscale-key tskey-auth-….`,
+      `Run the setup again and choose Tailscale, or make an auth key at ${keys} and pass it: --network tailscale --tailscale-key tskey-auth-….`,
     gettingLink: "Getting your Tailscale sign-in link",
     linkReady: "Sign-in link ready",
     linkHeading: "Sign in to Tailscale (free) to connect this server: open this link, or scan the code",
     linkNote: "Sign up or sign in there, then press Connect. This goes on by itself.",
     waitingSignIn: (minutes: string) => `Waiting for you to sign in (up to ${minutes} minutes)`,
     nobodySignedIn: (minutes: string) => `Nobody signed in to Tailscale within ${minutes} minutes.`,
-    newLinkFix: "Run the setup again: it shows a new link.",
+    newLinkFix: "Run the setup again and choose Tailscale: it shows a new link.",
     signedIn: "Signed in to Tailscale",
+    goingOn: (why: string) => `${why} DougBot will start without Tailscale.`,
+    laterTitle: "Tailscale is left for later",
+    upHere: (url: string, tunnel: string) =>
+      `DougBot is up on this machine only, at ${url}. On a server, open it from your computer through an SSH tunnel:\n$ ${tunnel}`,
+    upBefore: (url: string) => `DougBot is up the way in from before, at ${url}.`,
+    again: (command: string) => `To try Tailscale again, run the setup and choose Tailscale:\n$ ${command}`,
+    endsWithout: "DougBot is up, without Tailscale",
+    canceledWithout: (command: string) =>
+      `To install without Tailscale, run the setup again and choose "This machine only" (--network local):\n$ ${command}`,
+    canceledBefore: (command: string) =>
+      `The way in from before is still in .env. To go back to it, run the setup again:\n$ ${command}`,
     settingGoesOn: "The setup goes on once it's on.",
     waitingSetting: "Waiting for that setting",
     waitingApproval: "Waiting for approval",
@@ -409,6 +433,42 @@ Guide: ${guide}`,
     ask: "Install what's missing?",
   },
 
+  /** The runner's box once the agents' computer is up: what its own check says, never what was asked for. */
+  agentsBox: {
+    checking: "Checking the box of the agents' computer",
+    restarting: "Restarting the agents' computer to turn its box on",
+    on: "Agents' computer's box: on (checked now)",
+    offNow: "Agents' computer's box: off. Why, and what to type, at the end.",
+    off: (why: string) =>
+      `The box stayed off because ${why}. DougBot works; the agents' coding CLIs keep their own sandboxes.`,
+    turnOn: (command: string) => `To turn it on:\n$ ${command}`,
+    look: (command: string) => `To see what is missing:\n$ ${command}`,
+    noWay: "There is no way to turn it on on this computer yet.",
+    why: {
+      apparmor: () =>
+        "AppArmor doesn't let the box's network program (pasta) make its isolated space (a user namespace): the default of Ubuntu 23.10 and newer",
+      tools: (p: BoxWhy) => `this computer lacks ${p.names || "programs the box is made of"}`,
+      userns: () => "this system doesn't let an ordinary user make an isolated space (a user namespace)",
+      off: () => "it was turned off on this computer",
+      selinux: () => "SELinux is enforcing here, and under it the runner doesn't stay up inside the box",
+      paused: (p: BoxWhy) =>
+        `it ended several times in a row and was put aside${p.until ? ` until ${p.until}` : " for an hour"}`,
+      ineligible: (p: BoxWhy) => `this runner isn't one to box (${p.said})`,
+      mount: () =>
+        "this system doesn't let the box mount its folders (a container without the rights, or a hardened kernel)",
+      "pasta-old": () => "this computer's passt is too old (2023 or newer is needed)",
+      "bwrap-old": () => "this computer's bubblewrap is too old (0.4.1 or newer is needed)",
+      firewall: () => "the box's firewall (nftables) couldn't be loaded",
+      proxy: () => "this computer reaches the internet through a proxy, which the box doesn't use",
+      reach: (p: BoxWhy) => `the box can't reach ${p.names || "the internet"}, which this computer does`,
+      programs: (p: BoxWhy) => `${p.names || "a program"} didn't run inside the box`,
+      server: () => "DougBot doesn't answer from inside the box",
+      "not-running": () => "the box works, but the agents' computer is running outside it",
+      failed: (p: BoxWhy) => `its check failed${p.said ? ` (${p.said})` : ""}`,
+      unchecked: () => "it couldn't be checked",
+    },
+  },
+
   ssh: {
     server: "<server-address>",
     user: "<user>",
@@ -443,6 +503,7 @@ Guide: ${guide}`,
     phone: (phoneApp: string, scan: string) =>
       `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
     localTunnel: (command: string) => `On a server, open it from your computer through an SSH tunnel:\n$ ${command}`,
+    localPhone: "To get in from your phone, run the setup again and choose Tailscale or a domain.",
   },
 
   /** The plan: what `--dry-run` prints. */
@@ -547,7 +608,7 @@ Guide: ${guide}`,
     envWritten: (keys: string) => `.env: ${keys} (readable by you only)`,
     envKept: ".env kept as it was (readable by you only)",
     reach: "How will people reach this instance?",
-    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port (recommended)",
+    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port",
     reachDomain: "A public domain, with HTTPS on ports 80 and 443",
     reachLocal: "This machine only (http://localhost)",
     reachProxy: (url: string) => `Keep ${url}: your own proxy or tunnel`,
@@ -576,6 +637,10 @@ Guide: ${guide}`,
     apiKey: "API key",
     apiAddress: "API address",
     sender: "Sender",
+    senderMoved: (from: string, was: string) => `Emails now go out from ${from} (before: ${was}), at the new domain.`,
+    senderKept: (from: string, domain: string) =>
+      `Emails keep going out from ${from}, which you chose. To send from ${domain}, pass --email-from.`,
+    senderBack: (from: string) => `The sender is back to ${from}.`,
     outdatedError: (file: string, service: string) => `${file} has no ${service} service: it's from an older release.`,
     outdatedFix: (url: string) =>
       `Download the current one (your settings live in .env): curl -fsSLO ${url}, then run the setup again.`,
@@ -678,6 +743,14 @@ Guide: ${guide}`,
     skipFix: "Or leave email out with --email skip, and set SMTP_URL in .env later.",
     kept: (error: string, fix: string) =>
       `${error} ${fix} Invitations and password emails won't arrive until SMTP_URL in .env is right.`,
+  },
+
+  /** The Doug team on a server that can't offer it for now (docs/adr/doug-0136). */
+  dougTeam: {
+    unreachable:
+      "The Doug team is unavailable right now: this server couldn't reach dougbot.app. It keeps trying by itself, so look for the team in the app in a few minutes. Details: docker compose logs dougbot",
+    refused: "The Doug team is unavailable on this server. The reason is in: docker compose logs dougbot",
+    off: "The Doug team needs dougbot.app, and that connection is off here (WALLET_RELAY_URL in .env). Take that line out, or set DOUG_TEAM_TEXTS_KEY, and run the setup again.",
   },
 
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */

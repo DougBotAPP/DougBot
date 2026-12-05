@@ -76,10 +76,10 @@ describe("UpdateHero model & release date resolution", () => {
     expect(model?.notes[0]).toBe("Feature 1");
     expect(model?.notes[23]).toBe("Feature 24");
 
-    expect(hasUpdateChangelog({ notes: ["Item"], guideUrl: null })).toBe(true);
-    expect(hasUpdateChangelog({ notes: [], guideUrl: "https://docs.dougbot.com/update" })).toBe(true);
-    expect(hasUpdateChangelog({ notes: [], guideUrl: "  " })).toBe(false);
-    expect(hasUpdateChangelog({ notes: [], guideUrl: null })).toBe(false);
+    expect(hasUpdateChangelog({ notes: ["Item"], howTo: { guideUrl: null, command: null } })).toBe(true);
+    expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: "https://docs.dougbot.com/update", command: null } })).toBe(true);
+    expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: "  ", command: null } })).toBe(false);
+    expect(hasUpdateChangelog({ notes: [], howTo: { guideUrl: null, command: null } })).toBe(false);
 
     dismissUpdateHero("2222222");
     expect(isUpdateHeroDismissed("2222222")).toBe(true);
@@ -207,7 +207,7 @@ describe("UpdateHero copy & structural guards", () => {
   test("provides crisp pt and en strings without semicolons, em dashes, or disallowed maker words", () => {
     const pt = updateHeroWords("pt-BR");
     expect(pt.title("1.4.16")).toBe("DougBot 1.4.16 chegou");
-    expect(pt.subtitleDefault).toBe("Receba os recursos e as correções mais recentes.");
+    expect(pt.subtitleDefault).toBe("Seu servidor ainda não está nela. Atualize para receber as novidades.");
     expect(pt.update).toBe("Atualizar");
     expect(pt.later).toBe("Depois");
     expect(pt.whatsNew).toBe("Novidades");

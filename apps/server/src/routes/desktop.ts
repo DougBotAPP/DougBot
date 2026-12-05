@@ -195,6 +195,14 @@ export function listed(
   return family !== 0 && list.check(ip, family === 6 ? "ipv6" : "ipv4");
 }
 
+/**
+ * The web view of an installed Tauri app: `tauri://localhost` on macOS and Linux, `http(s)://tauri.localhost` on
+ * Windows. The Electron app and the site never send these.
+ */
+export function tauriApp(origin: string | null | undefined): boolean {
+  return origin === "tauri://localhost" || origin === "http://tauri.localhost" || origin === "https://tauri.localhost";
+}
+
 /** A deb or an AppImage: Linux, either architecture. */
 const onLinux = (target: DesktopTarget) => baseTarget(target).startsWith("linux");
 
@@ -497,6 +505,16 @@ export function registerDesktopRoutes(
   const { rateLimiter } = deps.adapters;
   const testList = bridgeTestList(deps.config.DESKTOP_BRIDGE_TEST_IPS);
   const onTestList = (headers: Headers) => testList !== null && listed(testList, headers, deps.config.TRUSTED_PROXIES);
+  /**
+   * Whether an app of the Tauri era on `platform` is taken to the Electron build: its system's switch, or an address of
+   * `DESKTOP_BRIDGE_TEST_IPS` on all three (the first real updates are made from there, the ADR's protocol).
+   */
+  const bridged = (platform: DesktopTarget, headers: Headers) =>
+    (platform.startsWith("darwin")
+      ? deps.config.DESKTOP_BRIDGE_MAC
+      : platform.startsWith("windows")
+        ? deps.config.DESKTOP_BRIDGE_WINDOWS
+        : deps.config.DESKTOP_BRIDGE_LINUX) || onTestList(headers);
   // Download links are on `PUBLIC_URL`, whatever address a request came in on.
   const base = withoutTrailingSlashes(deps.config.PUBLIC_URL);
 
@@ -538,11 +556,19 @@ export function registerDesktopRoutes(
       const { target, arch } = c.req.valid("query");
       // One universal build for both Mac architectures (Rust and Node names alike); x64 or ARM64 elsewhere.
       const platform = desktopTarget(target, arch);
-      const release = platform ? await releases.latest(platform).catch(() => null) : null;
+      // An installed Tauri app asks from its web view (`tauriApp`), and its "Update" installs what `/desktop/update`
+      // offers it: until the bridge is on for it, that is the newest Tauri release, so that is the newest version it
+      // is told about too. Told about the Electron build, it would promise a version its updater never brings.
+      const tauri = platform && tauriApp(c.req.header("origin")) && !bridged(platform, c.req.raw.headers);
+      // The answer then depends on who asks: no cache may hand it to another.
+      if (tauri) c.header("cache-control", "no-store");
+      const tauriRelease = tauri ? await releases.latest(`${platform}-tauri` as DesktopTarget).catch(() => null) : null;
+      const release = tauriRelease ?? (platform ? await releases.latest(platform).catch(() => null) : null);
       if (!release) return apiError(c, 404, "desktop.no_release", "No desktop build for this computer yet");
       const { updater: _, appImage, ...latest } = release;
       // A Mac below macOS 13 can't run the newest build: the last one that it can, when it is another release.
-      const old = platform === "darwin" ? await releases.latest("darwin-tauri").catch(() => null) : null;
+      const old =
+        platform === "darwin" && !tauriRelease ? await releases.latest("darwin-tauri").catch(() => null) : null;
       return c.json(
         {
           ...latest,
@@ -574,13 +600,7 @@ export function registerDesktopRoutes(
     // newest Tauri release, which is the one it already has.
     // Windows and Linux the same, each with its own switch. A request from an address of `DESKTOP_BRIDGE_TEST_IPS` gets the
     // bridge on all three, whatever the switches say: the first real updates are made from there (the ADR's protocol).
-    const switched = platform?.startsWith("darwin")
-      ? deps.config.DESKTOP_BRIDGE_MAC
-      : platform?.startsWith("windows")
-        ? deps.config.DESKTOP_BRIDGE_WINDOWS
-        : deps.config.DESKTOP_BRIDGE_LINUX;
-    const key =
-      platform && !switched && !onTestList(c.req.raw.headers) ? (`${platform}-tauri` as DesktopTarget) : platform;
+    const key = platform && !bridged(platform, c.req.raw.headers) ? (`${platform}-tauri` as DesktopTarget) : platform;
     const release = key ? await releases.latest(key).catch(() => null) : null;
     if (!release?.updater) return c.body(null, 204);
     // Nothing to install for an app on the newest version or past it (a build of ours not released yet): 204.

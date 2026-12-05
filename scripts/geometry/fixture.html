@@ -1,5 +1,7 @@
 <!-- check.ts lays this out before any screen: each rule must catch its bad-* and leave its good-* alone. -->
 <style>
+  .hit-card::after { content: ""; position: absolute; inset: 0; }
+  .hit-target::after { content: ""; position: absolute; inset: -4px; }
   .box { border: 1px solid #000; width: 400px; margin: 8px; }
   .inline { display: flex; align-items: center; }
   .float { pointer-events: none; }
@@ -282,3 +284,14 @@
 <!-- A bubble's head with nothing to show (a name left to screen readers) keeps no line. -->
 <div class="ac-msg__bubble-head bad-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Ada</span></span></div>
 <div class="ac-msg__bubble-head good-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author">Ada</span></div>
+<article class="ac-msg bad-bubbletop" style="width: 320px"><span class="ac-msg__avatar" style="padding-top: 10px"><span class="ac-avatar" style="width: 24px; height: 24px; border-radius: 50%; background: #888"></span></span><div class="ac-msg__body"><div class="ac-msg__text" style="width: fit-content; padding: 10px 16px; border-radius: 20px; background: #e8e8e8; font: 15px/22px var(--font-sans)">Faltam 14.</div></div></article>
+<article class="ac-msg good-bubbletop" style="width: 320px"><span class="ac-msg__avatar" style="padding-top: 0px"><span class="ac-avatar" style="width: 24px; height: 24px; border-radius: 50%; background: #888"></span></span><div class="ac-msg__body"><div class="ac-msg__text" style="width: fit-content; padding: 10px 16px; border-radius: 20px; background: #e8e8e8; font: 15px/22px var(--font-sans)">Faltam 14.</div></div></article>
+<!-- A touch target grown past a button is the button's own: on a static one it stretches over the whole bar. -->
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target bad-loosehit" style="position: static; width: 36px; height: 36px">+</button></div>
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target good-loosehit" style="position: relative; width: 36px; height: 36px">+</button></div>
+<!-- A phone's tab bar: a control behind it that nothing scrolls out from under it takes no tap. -->
+<div class="vd-tabbar" style="position: fixed; left: 0; bottom: 0; width: 220px"><div class="ac-tabbar__capsule" style="height: 60px; background: #eee"></div></div>
+<div style="position: fixed; left: 8px; bottom: 12px"><button type="button" class="bad-undertabs" style="width: 90px; height: 32px">Salvar</button></div>
+<div style="position: fixed; left: 8px; bottom: 80px"><button type="button" class="good-undertabs" style="width: 90px; height: 32px">Salvar</button></div>
+<div style="position: fixed; left: 108px; bottom: 0; width: 100px; height: 100px; overflow-y: auto"><div style="height: 56px"></div><button type="button" class="good-undertabs--scrolls" style="width: 90px; height: 32px">Salvar</button><div style="height: 200px"></div></div>
+<div style="position: relative; width: 200px; height: 60px"><button type="button" class="hit-card good-loosehit--card" style="position: static">Painel de erros</button></div>

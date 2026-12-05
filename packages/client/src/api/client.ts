@@ -56,6 +56,8 @@ import type {
   VideoReviewNoteInput,
   VideoReviewSummary,
   VideoReviewVoiceInput,
+  VideoTemplateView,
+  VideoTimelineProject,
 } from "../video-reviews/types";
 import type { WalletApi } from "../wallet/types";
 import type {
@@ -220,7 +222,7 @@ import type {
   DirectMessage,
   DmRead,
   DmTarget,
-  DougTeamTemplate,
+  DougTeamAnswer,
   DriveFolder,
   DriveFolders,
   EmailChange,
@@ -1430,7 +1432,7 @@ export interface ApiClient {
     /** "Ver modelos de time": the templates in `locale`. */
     teamTemplates(orgId: string, locale?: string, withDoug?: boolean): Promise<TeamTemplate[]>;
     /** The Doug team apart (docs/adr/doug-0030-time-doug.md), or undefined from a server that doesn't have it. */
-    dougTemplate(orgId: string, locale?: string): Promise<DougTeamTemplate | undefined>;
+    dougTemplate(orgId: string, locale?: string): Promise<DougTeamAnswer>;
     /**
      * "Criar o time": the template's team, made at once; its card in the person's DM with the right hand. The Doug
      * team takes `handles` (every agent when absent; `members[].handle`), and answers with the agents that work on a
@@ -3275,6 +3277,17 @@ export interface ApiClient {
     ): Promise<{ delivery: Record<string, unknown>; afterApprove: "portal" | "direct" }>;
     /** Tries the final's backup again. */
     retryFinal?(orgId: string, reviewId: string): Promise<void>;
+    /** A version's edit as a multi-track timeline; null when none was kept. */
+    timeline?(orgId: string, reviewId: string, version: number): Promise<{ timeline: VideoTimelineProject | null }>;
+    /** Replaces a version's timeline; answers with it as the server kept it. */
+    updateTimeline?(
+      orgId: string,
+      reviewId: string,
+      version: number,
+      timeline: VideoTimelineProject,
+    ): Promise<{ timeline: VideoTimelineProject }>;
+    /** The house templates a timeline can start from. */
+    templates?(orgId: string): Promise<{ templates: VideoTemplateView[] }>;
     /** Each person's WhatsApp conversation for the changes asked of them. */
     whatsappTargets?(orgId: string): Promise<{ targets: ReviewWhatsAppTarget[] }>;
     /** Sets (or, with null, takes away) where a person is told. */

@@ -1,5 +1,6 @@
 /**
- * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on a tailnet by default.
+ * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on this machine only
+ * unless Tailscale or a public domain is chosen (docs/adr/doug-0044, addendum 2026-12-05).
  * Inside the app image (`docker run … <image> setup`) there is no Docker to drive, so it prepares the
  * directory and prints the commands that finish the job.
  */
@@ -22,10 +23,12 @@ import { createServer } from "node:net";
 import { homedir, networkInterfaces, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { type BoxCommands, boxSaid, parseBoxStatus, pastaRefused, settleBox, simpleBoxCommands } from "./box";
 import { currentLang, detectLang, setLang, t } from "./lang";
 import {
   APP_SERVICE,
   androidApkOf,
+  announced,
   appOnThisMachine,
   appServiceOf,
   askableRequirements,
@@ -33,6 +36,7 @@ import {
   COMPOSE_URL,
   COMPUTER_PROBLEMS,
   COMPUTER_WAIT_S,
+  type ComputerInstall,
   type ComputerPlan,
   certificateOutcome,
   certificateProblem,
@@ -57,8 +61,10 @@ import {
   dockerProblems,
   domainDnsProblem,
   domainProblem,
+  dougTeamAway,
   type EmailChoice,
   emailFromProblem,
+  envEntries,
   envHeader,
   envValue,
   forgetDotEnv,
@@ -92,6 +98,7 @@ import {
   type OnOff,
   type Options,
   OVERRIDE_MARK,
+  onTailnet,
   operatorOverride,
   optionEnv,
   outOfSpace,
@@ -105,6 +112,7 @@ import {
   portBusy,
   privateStart,
   qrCode,
+  quoteEnvValue,
   REQUIREMENTS,
   type Requirement,
   type RequirementCheck,
@@ -115,6 +123,7 @@ import {
   requirementsMissingText,
   requirementsOutcome,
   resolveChoice,
+  SENDER_DOMAIN_KEY,
   SIMPLE_HOME,
   SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
@@ -122,12 +131,15 @@ import {
   SYSTEM_RUNNER_HOME,
   secretEntries,
   senderAt,
+  senderBefore,
+  senderFollows,
   senderFor,
   sentence,
   shortName,
   simpleModeWhy,
   smtpUrlProblem,
   sshTarget,
+  sshTunnel,
   startsPrivately,
   stopCommand,
   type ThisMachine,
@@ -144,6 +156,7 @@ import {
   wayBefore,
   wayIn,
   withNetworkProfile,
+  withoutTailnet,
 } from "./lib";
 import { checkSmtp } from "./smtp";
 import { createTerm, type ListStyle, type Spinner } from "./term";
@@ -171,7 +184,12 @@ class SetupError extends Error {
 
 type Result = { ok: boolean } & Record<string, unknown>;
 
-type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
+type App = {
+  health: { status?: string; version?: string } & Record<string, unknown>;
+  firstRun: boolean;
+  /** Why the server can't offer the Doug team for now (`GET /api/instance`'s `dougTeamUnavailable`). */
+  dougTeam?: string;
+};
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
@@ -229,6 +247,50 @@ export async function main(argv: string[], context: { image?: boolean } = {}): P
   return result.ok ? 0 : 1;
 }
 
+// ── A run stopped midway ────────────────────────────────────────────────────
+
+/** What a run stopped now (Ctrl-C, a closed session) takes back, each saying what it says. */
+const undos = new Set<() => string[]>();
+
+const stopped = () => {
+  const said = [...undos].flatMap((undo) => undo());
+  undos.clear();
+  return said;
+};
+
+/** The signals that end a run, with the exit code each leaves. */
+const SIGNALS = [
+  ["SIGHUP", 129],
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const;
+
+let listening: (() => void) | null = null;
+
+/** `undo` runs if the run is stopped before the returned function is called. */
+function ifStopped(ui: Ui, undo: () => string[]): () => void {
+  if (!listening) {
+    const handlers = SIGNALS.map(([signal, code]) => {
+      const stop = () => {
+        ui.canceled();
+        process.exit(code);
+      };
+      process.on(signal, stop);
+      return () => process.off(signal, stop);
+    });
+    listening = () => {
+      for (const off of handlers) off();
+    };
+  }
+  undos.add(undo);
+  return () => {
+    undos.delete(undo);
+    if (undos.size > 0) return;
+    listening?.();
+    listening = null;
+  };
+}
+
 // ── Terminal ────────────────────────────────────────────────────────────────
 
 type Ui = ReturnType<typeof createUi>;
@@ -251,7 +313,7 @@ interface AskOptions {
 function createUi(opts: Options) {
   // With --json, stdout is for the result alone.
   const stream = opts.json ? process.stderr : process.stdout;
-  const term = createTerm({ out: stream, words: t().term });
+  const term = createTerm({ out: stream, words: t().term, stopping: stopped });
   /** A person at a terminal, who can be asked again and waited for. */
   const interactive = !opts.json && stream.isTTY === true && process.stdin.isTTY === true;
   /** Arrow-key questions where the terminal can draw them; typed lines otherwise. */
@@ -435,6 +497,7 @@ function createUi(opts: Options) {
       term.gap();
       return value;
     },
+    canceled: () => term.canceled(),
     close() {
       term.close();
       reader?.close();
@@ -624,8 +687,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Health, and whether an account exists yet, asked inside the app's container whatever port it's published on. */
 const APP_PROBE = `const p = process.env.PORT || 3000;
 const get = (path) => fetch("http://127.0.0.1:" + p + path).then((r) => r.json());
-Promise.all([get("/api/health"), get("/api/app/auth-config")]).then(
-  ([health, auth]) => console.log(JSON.stringify({ health, firstRun: auth.firstRun })),
+Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance").catch(() => ({}))]).then(
+  ([health, auth, instance]) =>
+    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable })),
   () => process.exit(1),
 );`;
 
@@ -720,14 +784,19 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const dockerCheck = image ? null : checkDocker();
   if (dockerCheck && "problem" in dockerCheck && !opts.dryRun) throw new SetupError(dockerCheck.problem);
   if (dockerCheck && "label" in dockerCheck && !ui.inherited) ui.ok(dockerCheck.label);
+  // A sign-in's container an earlier run left behind (killed, a lost session): its link would still add this server.
+  if (dockerCheck && "label" in dockerCheck && !opts.dryRun) await exec("docker", removeLogin(), 30_000);
 
   // A dry run asks nothing: it lists what the real run would ask.
   const ask = ui.canAsk;
   const listQuestions = opts.dryRun && !opts.json && opts.tailscaleStatus !== "-";
   const questions: string[] = [];
   const current = networkOf(content);
+  // This machine alone needs no account anywhere, so nothing stands between a first run and a server that's up. A
+  // Tailscale key given without --network says Tailscale (docs/adr/doug-0044, addendum 2026-12-05).
+  const byDefault: Network = current ?? (opts.tailscaleKey ? "tailscale" : "local");
   if (listQuestions && !opts.network) {
-    questions.push(t().plan.reach(current ?? "tailscale"));
+    questions.push(t().plan.reach(byDefault));
   }
   const network: Network =
     opts.network ??
@@ -743,9 +812,9 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
               ? [{ value: "proxy" as const, label: t().ui.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]
               : []),
           ],
-          current ?? "tailscale",
+          byDefault,
         )
-      : (current ?? "tailscale"));
+      : byDefault);
 
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
@@ -755,6 +824,13 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   Object.assign(entries, legacyEntries(content, legacy));
   const hostname = opts.hostname ?? tailnetHostname(content, legacy);
   const port = envValue(content, "HOST_PORT") || "3000";
+  // What people reach it by now, put back if a domain's certificate or Tailscale doesn't come.
+  const before = wayBefore(content);
+  // Tailscale chosen where it isn't the way in yet: a run stopped from here says how to go on without it.
+  const newTailscale = network === "tailscale" && !onTailnet(content);
+  let trial: Trial | null = null;
+  const settled =
+    newTailscale && !opts.dryRun ? ifStopped(ui, () => leaveTailscale(opts, env, trial, before)) : () => {};
   let tailscale: "given" | "env" | "joined" | "ask" | "missing" = "missing";
   let domain: string | null = null;
 
@@ -779,12 +855,12 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       key = await ui.ask(byLink ? t().tailscale.askKeyOrLink : t().tailscale.askKey, {
         secret: true,
         placeholder: byLink ? t().tailscale.enterIsLink : "tskey-auth-…",
-        ...(byLink ? { optional: t().tailscale.withLink } : { missing: PROBLEMS.keyMissing }),
+        ...(byLink ? { optional: t().tailscale.withLink } : { missing: noKey(opts) }),
         validate: tailscaleKeyProblem,
       });
     }
     if (key) Object.assign(entries, tailscaleKeyEntries(key, opts.tailscaleTag, envValue(content, "TS_EXTRA_ARGS")));
-    if (tailscale === "missing" && !opts.dryRun) throw new SetupError(PROBLEMS.keyMissing);
+    if (tailscale === "missing" && !opts.dryRun) throw new SetupError(noKey(opts));
   } else if (network === "domain") {
     const missing = { check: "domain", error: t().ui.domainMissing, fix: t().ui.domainMissingFix };
     // Asked again even with one in .env, which Enter keeps: a domain typed wrong, whose certificate never came, is
@@ -807,8 +883,6 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     domain ??= kept;
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
-  // What people reach it by now, put back if a domain's certificate doesn't come.
-  const before = wayBefore(content);
   const way = wayIn(content, network, domain);
   Object.assign(entries, way.entries);
   const stop = stopCommand(content, way.profile);
@@ -816,6 +890,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const preset = emailPreset(opts, content);
   if (listQuestions && preset === null) questions.push(t().plan.email);
   const email = await emailEntries(opts, ui, preset, content, network, domain, entries);
+  const sender = senderFollows({ content, network, domain, given: opts.emailFrom, asked: entries.EMAIL_FROM });
+  Object.assign(entries, sender.entries);
+  // Put back with the way in where this run's domain doesn't go live: nobody verified a sender at it.
+  const senderWas = senderBefore(content);
 
   const files = computerFiles(mac, homedir(), RUNNER_HOME, !("problem" in offer) && offer.simple);
   const asked = listQuestions ? questions : null;
@@ -836,6 +914,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
           arch: process.arch,
           exists: existsSync,
           home: homedir(),
+          refused: pastaRefused(),
         })
       : [];
   const requirements = await chooseRequirements(opts, ui, checks, asked);
@@ -887,9 +966,16 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     return { ok: true, dryRun: true, network, ...results(choices), plan };
   }
 
-  env.save(upsertEnv(withNetworkProfile(content ?? envHeader(), way.profile), entries));
-  const written = Object.keys(entries).filter((key) => key !== "TS_EXTRA_ARGS");
+  const wanted = upsertEnv(withNetworkProfile(content ?? envHeader(), way.profile), entries);
+  // A Tailscale that isn't the way in yet is tried before .env says it.
+  if (newTailscale && opts.start && !image) trial = tailscaleTrial(env, wanted);
+  else env.save(wanted);
+  const written = Object.keys(entries).filter(
+    (key) => key !== "TS_EXTRA_ARGS" && key !== SENDER_DOMAIN_KEY && !(trial && TAILSCALE_WAY.includes(key)),
+  );
   ui.ok(written.length ? t().ui.envWritten(written.join(", ")) : t().ui.envKept);
+  if (sender.moved) ui.ok(t().ui.senderMoved(String(entries.EMAIL_FROM), sender.moved));
+  else if (sender.kept) ui.note(t().ui.senderKept(sender.kept, String(domain)));
   const tokenFile = join(dir, HOST_TOKEN_FILE);
   if (computer.state === "on") {
     // Written again each run, from .env: the server reads the token there, the agents' computer here.
@@ -915,7 +1001,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     try {
       await checkDomain(ui, domain as string);
     } catch (error) {
-      if (before) env.save(upsertEnv(env.read() ?? "", before));
+      putBack(ui, env, before, senderWas);
       throw error;
     }
   }
@@ -932,13 +1018,35 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     }
     ui.ok(t().ui.removed(command));
   }
-  if (network === "tailscale") return startTailscale(opts, ui, env, choices);
-  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before);
+  if (network === "tailscale") return startTailscale(opts, ui, env, choices, trial, before, settled);
+  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before, senderWas);
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, network, envValue(env.read(), "PUBLIC_URL") ?? `http://localhost:${port}`, app, null, choices);
+}
+
+/** The way in and the sender of before a run whose domain didn't go live, where there were any. */
+function putBack(ui: Ui, env: Env, before: Record<string, string> | null, senderWas: Record<string, string> | null) {
+  if (!before && !senderWas) return;
+  const from = envValue(env.read(), "EMAIL_FROM");
+  env.save(upsertEnv(env.read() ?? "", { ...before, ...senderWas }));
+  if (senderWas?.EMAIL_FROM && senderWas.EMAIL_FROM !== from) ui.note(t().ui.senderBack(senderWas.EMAIL_FROM));
+}
+
+/** How long the end waits for a server still opening the Doug team before saying it is away. */
+const DOUG_TEAM_WAIT_S = 15;
+
+/** Why the server can't offer the Doug team, once it is done opening it, or waited for long enough; null: it can. */
+async function dougTeamNow(app: App): Promise<string | null> {
+  let now = app;
+  const deadline = Date.now() + DOUG_TEAM_WAIT_S * 1000;
+  while (now.dougTeam === "opening" && Date.now() < deadline) {
+    await sleep(2000);
+    now = await waitForApp(DOUG_TEAM_WAIT_S).catch(() => now);
+  }
+  return now.dougTeam ?? null;
 }
 
 /** What this run decided beyond the way in, carried to the end. */
@@ -948,6 +1056,8 @@ interface Choices {
   requirements: Requirement[];
   telemetry: OnOff;
   jev: JevChoice;
+  /** What became of the agents' computer's box, once the computer was set up. */
+  box?: ReturnType<typeof boxSaid>;
 }
 
 const results = (c: Choices) => ({
@@ -1061,7 +1171,7 @@ async function chooseRequirements(
   if (checks.length === 0) return [];
   const askable = askableRequirements(checks);
   if (opts.requirements) return askable.filter((c) => opts.requirements?.includes(c.id)).map((c) => c.id);
-  const present = checks.filter((c) => c.present);
+  const present = announced(checks.filter((c) => c.present));
   if (present.length && !questions) ui.ok(t().requirements.present(present.map(shortName).join(", ")));
   if (askable.length === 0) return [];
   const all = askable.map((c) => c.id);
@@ -1106,7 +1216,17 @@ function tailscaleSteps(ui: Ui, hostname: string, byLink: boolean) {
     ui.list(words.twoWays, [words.byLink, words.byKey(TS.keys)], "bullets");
     return;
   }
-  ui.list(words.console, [words.consoleDns(TS.dns), words.consoleKeys(TS.keys)], "numbered");
+  ui.list(
+    words.console,
+    [words.consoleDns(TS.dns), (ui.interactive ? words.consoleKeys : words.consoleKeysFlag)(TS.keys)],
+    "numbered",
+  );
+}
+
+/** No key where nobody can sign in with a link: said with the way to install without Tailscale, since nothing started. */
+function noKey(opts: Options): Problem {
+  const { check, error, fix } = PROBLEMS.keyMissing;
+  return { check, error, fix: `${fix} ${t().tailscale.orLocal(setupCommand(opts, "--network local"))}` };
 }
 
 function emailPreset(opts: Options, content: string | null): EmailChoice | "set" | null {
@@ -1273,9 +1393,76 @@ function printCommands(
   return { ok: true, network, started: false, ...results(choices), nextSteps: commands };
 }
 
-async function startTailscale(opts: Options, ui: Ui, env: Env, choices: Choices): Promise<Result> {
-  // One a run that was stopped (Ctrl-C) left behind: it holds the node's state.
-  await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+/** The .env lines that make Tailscale the way in, and what joins it. */
+const TAILSCALE_WAY = ["COMPOSE_PROFILES", "DOMAIN", "TS_AUTHKEY", "TS_EXTRA_ARGS"];
+
+type Trial = Env & { keep(): void; drop(): void };
+
+/**
+ * A Tailscale that isn't the way in yet, tried before .env says it: Compose reads its lines from the environment,
+ * where they win over the file, and the file gets them (`keep`) once this server is on the tailnet. A run stopped
+ * before that leaves nothing the next one would take as chosen (docs/adr/doug-0044, addendum 2026-12-05).
+ */
+function tailscaleTrial(env: Env, wanted: string): Trial {
+  const exported = TAILSCALE_WAY.map((key) => [key, process.env[key]] as const);
+  let pending: Record<string, string> | null = {};
+  const trial: Trial = {
+    read: () => (pending ? upsertEnv(env.read() ?? "", pending) : env.read()),
+    save(next) {
+      if (!pending) return env.save(next);
+      const file = env.read();
+      const lines: Record<string, string> = {};
+      for (const [key, value] of envEntries(next)) {
+        if (TAILSCALE_WAY.includes(key)) {
+          pending[key] = value;
+          process.env[key] = value;
+        } else if (value !== envValue(file, key)) lines[key] = value;
+      }
+      env.save(upsertEnv(file ?? envHeader(), lines));
+    },
+    keep() {
+      if (!pending) return;
+      const all = trial.read() as string;
+      trial.drop();
+      env.save(all);
+    },
+    drop() {
+      pending = null;
+      for (const [key, value] of exported) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    },
+  };
+  trial.save(wanted);
+  return trial;
+}
+
+/** `trial`: Tailscale wasn't the way in before this run, so one that doesn't come up leaves DougBot up without it. */
+async function startTailscale(
+  opts: Options,
+  ui: Ui,
+  env: Env,
+  choices: Choices,
+  trial: Trial | null,
+  before: Record<string, string> | null,
+  /** Called once a stopped run has nothing of Tailscale's left to take back. */
+  settled: () => void,
+): Promise<Result> {
+  let up: { app: App; url: string; keyExpiry: string | null };
+  try {
+    up = await bringUpTailscale(opts, ui, trial ?? env, () => trial?.keep());
+  } catch (error) {
+    if (!(error instanceof SetupError) || !trial) throw error;
+    trial.drop();
+    return withoutTailscale(opts, ui, env, choices, before, error.problem, settled);
+  }
+  settled();
+  return finish(ui, "tailscale", up.url, up.app, up.keyExpiry, choices);
+}
+
+/** From Tailscale's container to DougBot answering at its tailnet address; `joined` once the server is on it. */
+async function bringUpTailscale(opts: Options, ui: Ui, env: Env, onJoined: () => void) {
   if (ui.interactive && !envValue(env.read(), "TS_AUTHKEY") && !isTailnetUrl(envValue(env.read(), "PUBLIC_URL"))) {
     await signInByLink(opts, ui, env);
   }
@@ -1284,6 +1471,7 @@ async function startTailscale(opts: Options, ui: Ui, env: Env, choices: Choices)
   const joined = await joinTailnet(opts, ui, env);
   ui.ok(t().tailscale.joined(new URL(joined.url).host));
   savePublicUrl(ui, env, joined.url);
+  onJoined();
 
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
@@ -1302,7 +1490,70 @@ async function startTailscale(opts: Options, ui: Ui, env: Env, choices: Choices)
   ui.wait(t().app.waiting);
   const app = await waitForApp(opts.timeout);
   ui.ok(t().app.up(app.health.version ?? ""));
-  return finish(ui, "tailscale", tailnet.url, app, tailnet.keyExpiry, choices);
+  return { app, url: tailnet.url, keyExpiry: tailnet.keyExpiry };
+}
+
+/** Tailscale's containers: the sign-in's own, and the service. */
+const tailscaleRemovals = () => [removeLogin(), ["compose", "--profile", "tailscale", "rm", "-sf", "tailscale"]];
+
+/** Tailscale given up with the run (Ctrl-C): what it started goes, .env says the way in of before, and how to go on. */
+function leaveTailscale(opts: Options, env: Env, trial: Trial | null, before: Record<string, string> | null): string[] {
+  if (trial) {
+    trial.drop();
+    for (const args of tailscaleRemovals()) docker(args, 60_000);
+    env.save(withoutTailnet(env.read() ?? "", before));
+  }
+  const words = t().tailscale;
+  return before && !before.COMPOSE_PROFILES?.includes("tailscale")
+    ? [words.canceledBefore(setupCommand(opts))]
+    : [words.canceledWithout(setupCommand(opts, "--network local"))];
+}
+
+/**
+ * A Tailscale that didn't come up (nobody signed in, a refused key, a certificate that never came): its containers go,
+ * .env gets the way in of before or this machine alone, DougBot and the agents' computer are set up, and the screen ends
+ * on what failed and how to try again. `withoutDomain`'s way, for Tailscale.
+ */
+async function withoutTailscale(
+  opts: Options,
+  ui: Ui,
+  env: Env,
+  choices: Choices,
+  before: Record<string, string> | null,
+  problem: Problem,
+  settled: () => void,
+): Promise<Result> {
+  ui.warn(t().tailscale.goingOn(problem.error));
+  for (const args of tailscaleRemovals()) await exec("docker", args, 120_000);
+  env.save(withoutTailnet(env.read() ?? "", before));
+  settled();
+  ui.wait(t().app.starting, t().app.startingDetail);
+  await composeUp(ui);
+  const app = await waitForApp(opts.timeout);
+  ui.ok(t().app.up(app.health.version ?? ""));
+  const port = envValue(env.read(), "HOST_PORT") || "3000";
+  const url = envValue(env.read(), "PUBLIC_URL") || `http://localhost:${port}`;
+  const network: Network = networkOf(env.read()) ?? "local";
+  const result = await finish(ui, network, url, app, null, choices);
+  ui.fail(problem);
+  const words = t().tailscale;
+  const here =
+    network === "local"
+      ? words.upHere(url, sshTunnel(new URL(url).port || "80", sshTarget(process.env)))
+      : words.upBefore(url);
+  const again = words.again(
+    setupCommand(opts, `--network tailscale${ui.interactive ? "" : " --tailscale-key tskey-auth-…"}`),
+  );
+  ui.list(words.laterTitle, [here, again], "plain");
+  // One ending, not two: it just said DougBot is up, so it doesn't close with "Stopped".
+  ui.endingFailed = words.endsWithout;
+  return { ...result, ok: false, ...problem, fix: `${problem.fix} ${plainStep(again)}` };
+}
+
+/** The installer's command that runs the setup again in this folder with `flags`. */
+function setupCommand(opts: Options, flags = ""): string {
+  const lang = opts.lang ? ` --lang ${opts.lang}` : "";
+  return `curl -fsSL ${INSTALL_URL} | sh -s -- --dir ${quoteEnvValue(process.cwd())}${lang} ${flags}`.trimEnd();
 }
 
 /** PUBLIC_URL is the address Tailscale gives; the key goes, since the state volume keeps the node logged in. */
@@ -1313,6 +1564,7 @@ function savePublicUrl(ui: Ui, env: Env, url: string) {
 }
 
 const LOGIN_CONTAINER = "dougbot-tailscale-login";
+const removeLogin = () => ["rm", "-f", LOGIN_CONTAINER];
 const LOGIN_SOCKET = "--socket=/tmp/tailscaled.sock";
 
 /**
@@ -1329,13 +1581,18 @@ async function signInByLink(opts: Options, ui: Ui, env: Env) {
     });
   ui.wait(t().tailscale.gettingLink);
   await exec("docker", ["compose", "stop", "tailscale"], 60_000);
-  await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+  await exec("docker", removeLogin(), 30_000);
+  // Stopped from here, the container would live on with a sign-in link that still adds this server.
+  const gone = ifStopped(ui, () => {
+    docker(removeLogin(), 30_000);
+    return [];
+  });
   const run = ["compose", "run", "-d", "--rm", "--no-deps", "--name", LOGIN_CONTAINER, "--entrypoint", "tailscaled"];
   const daemon = ["tailscale", "--tun=userspace-networking", "--statedir=/var/lib/tailscale", LOGIN_SOCKET];
-  const started = await exec("docker", [...run, ...daemon], 300_000);
-  if (started.code !== 0) throw failed(lastLine(started.stderr));
   const inside = ["exec", LOGIN_CONTAINER, "tailscale", LOGIN_SOCKET];
   try {
+    const started = await exec("docker", [...run, ...daemon], 300_000);
+    if (started.code !== 0) throw failed(lastLine(started.stderr));
     const minutes = Math.max(15, Math.ceil(opts.timeout / 60));
     const deadline = Date.now() + minutes * 60_000;
     const linkBy = Date.now() + 60_000;
@@ -1378,7 +1635,8 @@ async function signInByLink(opts: Options, ui: Ui, env: Env) {
     ui.ok(t().tailscale.signedIn);
   } finally {
     await exec("docker", ["stop", LOGIN_CONTAINER], 30_000);
-    await exec("docker", ["rm", "-f", LOGIN_CONTAINER], 30_000);
+    await exec("docker", removeLogin(), 30_000);
+    gone();
   }
 }
 
@@ -1558,6 +1816,7 @@ async function startDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
 ): Promise<Result> {
   const url = `https://${domain}`;
   if (startsPrivately(env.read(), domain)) {
@@ -1606,7 +1865,7 @@ async function startDomain(
   } catch (error) {
     // A domain that was already live stays as it was: there is nothing earlier to go back to.
     if (!(error instanceof SetupError) || live) throw error;
-    return withoutDomain(opts, ui, env, choices, before, error.problem);
+    return withoutDomain(opts, ui, env, choices, before, senderWas, error.problem);
   }
   if (!live) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
@@ -1667,11 +1926,12 @@ async function withoutDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
   problem: Problem,
 ): Promise<Result> {
   ui.warn(t().domain.goingBack);
   await exec("docker", ["compose", "--profile", "https", "rm", "-sf", "caddy"], 120_000);
-  if (before) env.save(upsertEnv(env.read() ?? "", before));
+  putBack(ui, env, before, senderWas);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   const port = envValue(env.read(), "HOST_PORT") || "3000";
@@ -1791,7 +2051,7 @@ async function setUpComputer(
   ui: Ui,
   computer: Extract<ComputerPlan, { state: "on" }>,
   /** Left holding only the requirements really installed, which is what the run's result says. */
-  choices: { requirements: Requirement[] },
+  choices: Pick<Choices, "requirements" | "box">,
 ) {
   const { requirements } = choices;
   const words = t().computer;
@@ -1847,11 +2107,15 @@ async function setUpComputer(
       arch: process.arch,
       exists: existsSync,
       home: homedir(),
+      refused: computer.simple && pastaRefused(),
     });
     const outcome = requirementsOutcome(requirements, after);
     choices.requirements = outcome.installed;
-    if (outcome.installed.length) ui.ok(words.installed(outcome.installed.join(", ")));
-    if (outcome.missing.length) ui.warn(requirementsMissingText(outcome.missing, apt));
+    // The box isn't announced here: what is installed says nothing of whether it comes up (`reportBox`).
+    const installed = announced(outcome.installed);
+    const missing = announced(outcome.missing);
+    if (installed.length) ui.ok(words.installed(installed.join(", ")));
+    if (missing.length) ui.warn(requirementsMissingText(missing, apt));
   }
   if (computer.kept) {
     ui.wait(words.checking(what));
@@ -1869,6 +2133,7 @@ async function setUpComputer(
     const state = hostState(await log(null));
     if (computerUpToDate({ kept: true, running, state, installed: readOrNull(files.bundle), served })) {
       ui.ok(words.ready(what));
+      if (computer.simple) await reportBox(ui, computer.install, files, choices);
       return;
     }
   }
@@ -1919,16 +2184,65 @@ async function setUpComputer(
     const state = hostState(await log(since));
     if (state === "on") {
       ui.ok(computer.simple ? words.readySimple(what, SIMPLE_USER) : words.ready(what));
-      return;
+      break;
     }
     if (state === "off" || state === "refused" || state === "no_token") throw new SetupError(COMPUTER_PROBLEMS[state]);
     if (Date.now() > deadline) {
       const where = files.log ?? `journalctl ${unit.join(" ")}`;
       ui.warn(words.silent(where));
-      return;
+      break;
     }
     await sleep(2000);
   }
+  if (computer.simple) await reportBox(ui, computer.install, files, choices);
+}
+
+/**
+ * The box of a simple computer, once it is set up: its own check (`dougbot-runner box status --json`, as its user) and
+ * whether the runner that is up is in it, never what the run asked for. A box that works with the runner still outside
+ * it restarts the runner once. Every Linux user's runner can have one; system mode and a Mac have none.
+ */
+async function reportBox(
+  ui: Ui,
+  install: ComputerInstall,
+  files: ReturnType<typeof computerFiles>,
+  choices: Pick<Choices, "box">,
+) {
+  const words = t().agentsBox;
+  const commands: BoxCommands = simpleBoxCommands({
+    script: install.script,
+    user: SIMPLE_USER,
+    command: files.command,
+    unit: files.unit,
+  });
+  const uid = spawnSync("id", ["-u", SIMPLE_USER], { encoding: "utf8" }).stdout?.trim();
+  const asUser = ["-u", SIMPLE_USER, "--", "env", `HOME=${SIMPLE_HOME}`, `XDG_RUNTIME_DIR=/run/user/${uid}`];
+  ui.wait(words.checking);
+  const outcome = await settleBox({
+    // From the user's home: the setup's own folder isn't one it can read.
+    look: async () =>
+      parseBoxStatus(
+        (await exec("runuser", [...asUser, "sh", "-c", 'cd && exec "$0" box status --json', files.command], 150_000))
+          .stdout,
+      ),
+    restart: async () => {
+      ui.wait(words.restarting);
+      const at = Math.floor(Date.now() / 1000);
+      const done = await exec("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "restart", files.unit], 120_000);
+      if (done.code !== 0) return false;
+      // The runner answers the server once its box is decided.
+      const journal = [`_SYSTEMD_USER_UNIT=${files.unit}.service`, "-o", "cat", "--no-pager", "--since", `@${at}`];
+      for (let i = 0; i < COMPUTER_WAIT_S / 2; i++) {
+        if (hostState((await exec("journalctl", journal, 10_000)).stdout) === "on") break;
+        await sleep(2000);
+      }
+      return true;
+    },
+  });
+  const said = boxSaid(outcome, commands, words);
+  if (said.ok) ui.ok(said.line);
+  else ui.warn(said.line);
+  choices.box = said;
 }
 
 async function finish(
@@ -1951,14 +2265,16 @@ async function finish(
     }
   }
   const envNow = readOrNull(join(process.cwd(), ".env"));
+  const dougTeam = app ? await dougTeamNow(app) : null;
   const end = theEnd({
     network,
     url,
-    app,
+    app: app ? { ...app, dougTeam: dougTeam ?? undefined } : null,
     keyExpiry,
     choices: choices ? results(choices) : null,
     first,
     failed,
+    box: choices?.box ?? null,
     ssh: sshTarget(process.env),
     testflight: testflightOf(envNow),
     androidApk: androidApkOf(envNow),
@@ -1967,6 +2283,7 @@ async function finish(
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);
+  if (dougTeam) ui.warn(dougTeamAway(dougTeam));
   if (end.link) {
     ui.gap();
     ui.command(end.link, t().ui.appLabel);
