@@ -96,6 +96,9 @@
           for (const tag of tags) if (known(tag)) return known(tag);
           return "en";
         };
+        // The page says its language before the app starts, or the browser offers to translate the reader's own: the
+        // server sends it by their cookie and browser, and the choice only this browser keeps is applied here.
+        document.documentElement.lang = language();
         // The language's file loads beside the app's own, not after it: the build fills the map (vite-locale-preload.ts).
         const file = (/* LOCALE_FILES */ {})[language()];
         if (file) {

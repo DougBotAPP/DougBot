@@ -17,6 +17,7 @@ import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
+import { createLocalizedPage } from "./http/page-lang";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
@@ -681,6 +682,10 @@ export function createApp(options: AppOptions) {
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
+    // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
+    // would send the file as built.
+    const page = createLocalizedPage(join(options.webDir, "index.html"));
+    app.on("GET", ["/", "/index.html"], async (c, next) => (await page(c)) ?? next());
     app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
     // and `vite:preloadError` then load the new version. No CDN keeps the 404.
@@ -707,7 +712,7 @@ export function createApp(options: AppOptions) {
       "/sitemap-index.xml",
     ];
     app.on("GET", crawlerFiles, (c) => c.text("Not found", 404));
-    app.get("/*", (c, next) => (isApi(c.req.path) ? next() : spa(c, next)));
+    app.get("/*", async (c, next) => (isApi(c.req.path) ? next() : ((await page(c)) ?? spa(c, next))));
   }
 
   return app;

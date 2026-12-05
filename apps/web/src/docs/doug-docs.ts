@@ -125,6 +125,10 @@ export function docPage(slug: DocSlug, locale: string): DocPage {
 
 const portuguese = (locale: string) => locale.toLowerCase().startsWith("pt");
 
+/** The language a page's words really are in: the open source page is written in Portuguese and English only. */
+export const docLang = (slug: DocSlug | undefined, locale: string) =>
+  slug !== ABOUT_SLUG ? locale : portuguese(locale) ? "pt-BR" : "en";
+
 /** The docs' own words (menu, titles), in Portuguese and English: the pages themselves come in every language. */
 export function docsWords(locale: string) {
   return portuguese(locale)
