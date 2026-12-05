@@ -477,11 +477,17 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   searches, 600 reads of crawls (`WALLET_WEB_LIMITS`).
 - Charges, at the provider's cost: a Brave query `BRAVE_SEARCH_NANO_USD` (US$ 5 a thousand, Brave's Search plan on
   2026-12-04), a scrape or a map `FIRECRAWL_SCRAPE_NANO_USD`, a places query `GOOGLE_TEXT_SEARCH_NANO_USD`, each under
-  the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). A crawl costs nothing to start
-  (the wallet must hold its page limit's worth) and is charged by its pages as its reads say Firecrawl read them, one
-  key per page of its id, so whenever it ends or is last asked it is charged once for what it read. Its id goes to the
-  installation signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read
-  or stop it and nothing is stored to know who started it; a big answer's next part comes back signed the same way.
+  the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). Every call holds its price
+  against the wallet before the provider is asked (§6) and lets it go once its charge is written, so a burst of calls
+  at once is served only as far as the wallet covers it. A crawl costs nothing to start and holds its page limit's
+  worth from before it starts; it is charged by its pages as Firecrawl read them, one key per page of its id, by the
+  installation's own reads and by the relay itself, which follows every crawl it started to its end (it asks Firecrawl
+  every few seconds how far the crawl got, charges the pages read, keeps held only the pages still to read, and stops
+  at Firecrawl a crawl still running after ten minutes). So a crawl is charged once for what it read whether its
+  starter comes back for the pages, stops it or never asks again; only a relay restarted in the middle of a crawl
+  leaves the pages its starter never asked for uncharged (at most the crawl's 15). Its id goes to the installation
+  signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read or stop it
+  and nothing is stored to know who started it; a big answer's next part comes back signed the same way.
 - Usage rows of a wallet-paid call keep the direct call's names (provider `web`, model `brave`, `firecrawl`,
   `google-places`) with the provider's cost and `billed_to` `wallet`; the tools' results say `paidBy: "wallet"`.
 - The wallet's page: `own` where the installation has a key or server of its own (Firecrawl Local counts for
