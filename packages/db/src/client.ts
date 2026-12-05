@@ -2128,6 +2128,10 @@ export const EXTRA_COLUMNS = [
     "expires_at" timestamp with time zone NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_holds_wallet_index" ON "wallet_relay_holds" ("wallet")`,
+  // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
+  // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "watched_at" timestamp with time zone DEFAULT now()`,
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -4,26 +4,28 @@ import {
   HOUSE_VOICE_ENGINE,
   HOUSE_VOICE_SAMPLE_RATE,
   HOUSE_VOICE_URL,
+  houseVoiceCost,
   LIVE_VOICE_API,
   LIVE_VOICE_MODEL,
   LIVE_VOICE_NANO_USD_PER_SECOND,
   liveVoiceCost,
 } from "@dougbot/providers/live-voice";
 import type { OpenHouseSocket, OpenSideband, SidebandSocket } from "./live-voice";
-import { WORK_TOOL } from "./live-voice-house";
-import type { WalletCharges } from "./wallet/charges";
+import { HOUSE_INSTRUCTIONS_MAX_CHARS, WORK_TOOL } from "./live-voice-house";
+import { refusedForGood, type WalletCharges } from "./wallet/charges";
 import { isUuid } from "./wallet/relay";
 
 /**
  * The voices through Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3).
  *
  * The relay's side (`createRelayVoice`, on DougBot's own server with `WALLET_RELAY_SERVE=on`): the house voice's socket,
- * which passes to the model only the frames DougBot's own `houseSession` sends, in its shapes, and bills the time the
- * session ran (less the spans the installation said it was muted, while the voice wasn't answering) as DougBot's own
- * site does; and GPT-Live sessions on the house's OpenAI key, which it creates and watches on its own sideband, billed
- * at least the wall-clock time they ran. It never takes a count from the installation, holds each session's limit
- * against the wallet while it runs (so sessions at once never share the same credits), closes it at what the wallet
- * pays for, and charges once when it ends, by a key of its own (`wallet_relay_sessions`).
+ * which passes to the model only the frames DougBot's own `houseSession` sends, in its shapes and at its pace, and
+ * bills the larger of the time the session ran (less the spans the installation said it was muted, while the voice
+ * wasn't answering) and what its answers cost the house; and GPT-Live sessions on the house's OpenAI key, which it
+ * creates and watches on its own sideband, billed at least the wall-clock time they ran, and watched again after a
+ * restart. It never takes a count from the installation, holds each session's limit against the wallet while it runs
+ * (so sessions at once never share the same credits), closes it at what the wallet pays for, and charges once when it
+ * ends, by a key of its own (`wallet_relay_sessions`).
  *
  * The installation's side (`createRelayVoiceClient`): the same sessions opened through the relay, and what the relay
  * charged for one, read back when the installation settles it.
@@ -49,12 +51,27 @@ export const RELAY_VOICE_LIMITS = {
   queuedFrames: 64,
   /** A house voice session started at the relay waits this long for its socket. */
   pendingMs: 30_000,
+  /**
+   * What `houseSession` adds to the model's context, at most: lines of text and delegated work's answers (a meeting's
+   * notes reach a voice as lines, a few a minute), so a session can't fill the model's context at will.
+   */
+  items: { total: 3000, perMinute: 40, burst: 40 },
+  /** Answers asked for: one per turn of the voice, a few a minute. */
+  answers: { perMinute: 20, burst: 6 },
+  /** Settings sent again: an instruction added during a call. */
+  updates: { perMinute: 10, burst: 10 },
 } as const;
 
 /** The house voice's price when the wallet's catalog doesn't say (the wallet service's own default for `qwen-live`). */
 const HOUSE_DEFAULT_PER_MINUTE = 20;
-/** How often a running session's seconds are written down, so a restart loses little. */
+/** How often a running session's seconds and heartbeat are written down, so a restart loses little. */
 const PERSIST_EVERY_MS = 15_000;
+/** A session whose heartbeat is older than this was lost by its process: the sweep takes it up (§8.2, §8.3). */
+const LOST_AFTER_MS = 60_000;
+/** How long the sweep waits for a lost GPT-Live session's sideband to open before asking OpenAI whether it is gone. */
+const ATTACH_WAIT_MS = 10_000;
+/** OpenAI's words for a session that is over, when it answers a read of one. */
+const GONE_STATUSES = new Set(["closed", "ended", "completed", "expired", "cancelled"]);
 /** What GPT-Live's sideband may carry from the installation: the server's side of a call (ADR doug-0006). */
 const SIDEBAND_COMMANDS = new Set([
   "session.close",
@@ -129,6 +146,10 @@ export interface RelayVoiceDeps {
   log?: Log;
   /** Waits between a charge's tries (tests: 0). */
   retryMs?: number;
+  /** How often a GPT-Live watch renews its heartbeat, in ms (tests: small). */
+  heartbeatMs?: number;
+  /** How long the sweep waits for a lost session's sideband (tests: small). */
+  attachWaitMs?: number;
   now?: () => number;
 }
 
@@ -139,6 +160,8 @@ interface HouseLive {
   maxSeconds: number;
   /** Its price in credits a minute, when it started. */
   perMinute: number;
+  /** Credits a dollar of the house's cost turns into, margin included: the meter of what its answers cost. */
+  creditsPerUsd: number;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -155,6 +178,11 @@ interface GptLiveWatch {
   clients: Set<RelayPeer>;
   timers: ReturnType<typeof setTimeout>[];
   persistedAt: number;
+  /** Tries to open the sideband again since it last opened. */
+  tries: number;
+  /** The sweep taking up a lost session: told whether its sideband opened. */
+  onAttach?: () => void;
+  onFail?: () => void;
 }
 
 const unref = <T>(t: T) => {
@@ -186,10 +214,7 @@ function houseSessionUpdateAllowed(session: unknown): boolean {
   if (!isObject(session) || session.type !== "realtime") return false;
   if (!only(session, ["type", "instructions", "audio", "input_language", "output_language", "tools", "tool_choice"]))
     return false;
-  if (
-    session.instructions !== undefined &&
-    !shortText(session.instructions, RELAY_VOICE_LIMITS.instructionsChars + 8000)
-  )
+  if (session.instructions !== undefined && !shortText(session.instructions, HOUSE_INSTRUCTIONS_MAX_CHARS))
     return false;
   for (const lang of [session.input_language, session.output_language])
     if (lang !== undefined && !(typeof lang === "string" && /^(auto|[a-z]{2})$/.test(lang))) return false;
@@ -240,7 +265,11 @@ function houseItemAllowed(item: unknown): boolean {
 }
 
 /** One frame from the installation to the house voice's model, read: what it is, or null when it isn't allowed. */
-export type HouseFrame = { kind: "audio"; bytes: number } | { kind: "mute" } | { kind: "unmute" } | { kind: "command" };
+export type HouseFrame =
+  | { kind: "audio"; bytes: number }
+  | { kind: "mute" }
+  | { kind: "unmute" }
+  | { kind: "command"; command: "answer" | "settings" | "item" };
 
 /**
  * Only what DougBot's own `houseSession` sends the model (docs/adr/doug-0135-doug-wallet.md §8.2): the microphone
@@ -266,11 +295,15 @@ export function houseFrame(data: string): HouseFrame | null {
     case RELAY_UNMUTE:
       return only(frame, ["type"]) ? { kind: "unmute" } : null;
     case "response.create":
-      return only(frame, ["type"]) ? { kind: "command" } : null;
+      return only(frame, ["type"]) ? { kind: "command", command: "answer" } : null;
     case "session.update":
-      return only(frame, ["type", "session"]) && houseSessionUpdateAllowed(frame.session) ? { kind: "command" } : null;
+      return only(frame, ["type", "session"]) && houseSessionUpdateAllowed(frame.session)
+        ? { kind: "command", command: "settings" }
+        : null;
     case "conversation.item.create":
-      return only(frame, ["type", "item"]) && houseItemAllowed(frame.item) ? { kind: "command" } : null;
+      return only(frame, ["type", "item"]) && houseItemAllowed(frame.item)
+        ? { kind: "command", command: "item" }
+        : null;
     default:
       return null;
   }
@@ -287,6 +320,57 @@ function outputAudioBytes(data: string): number {
   } catch {
     return 0;
   }
+}
+
+const tokens = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/**
+ * What one answer of the house voice cost the house, in nano-USD, from the usage the model reports in its
+ * `response.done` (priced as `houseVoiceCost` prices it on DougBot's own site); 0 for any other frame or one without.
+ */
+export function houseAnswerCost(data: string): number {
+  if (!data.includes('"response.done"')) return 0;
+  type Detail = { text_tokens?: unknown; audio_tokens?: unknown };
+  type Usage = {
+    input_tokens?: unknown;
+    output_tokens?: unknown;
+    input_tokens_details?: Detail;
+    output_tokens_details?: Detail;
+  };
+  let event: { type?: unknown; response?: { usage?: Usage } };
+  try {
+    event = JSON.parse(data);
+  } catch {
+    return 0;
+  }
+  const u = event?.type === "response.done" ? event.response?.usage : undefined;
+  if (!u || typeof u !== "object") return 0;
+  // Without the split, what isn't said to be audio is counted as text.
+  const audioIn = tokens(u.input_tokens_details?.audio_tokens);
+  const audioOut = tokens(u.output_tokens_details?.audio_tokens);
+  const textIn =
+    u.input_tokens_details?.text_tokens !== undefined
+      ? tokens(u.input_tokens_details.text_tokens)
+      : Math.max(0, tokens(u.input_tokens) - audioIn);
+  const textOut =
+    u.output_tokens_details?.text_tokens !== undefined
+      ? tokens(u.output_tokens_details.text_tokens)
+      : Math.max(0, tokens(u.output_tokens) - audioOut);
+  return houseVoiceCost({ audioIn, textIn, audioOut, textOut });
+}
+
+/** At most `burst` at once and `perMinute` on average: whether one more may pass now. */
+function pace(limit: { perMinute: number; burst: number }, now: () => number) {
+  let left: number = limit.burst;
+  let at = now();
+  return () => {
+    const t = now();
+    left = Math.min(limit.burst, left + ((t - at) / 60_000) * limit.perMinute);
+    at = t;
+    if (left < 1) return false;
+    left -= 1;
+    return true;
+  };
 }
 
 /** The person's id as OpenAI sees it from the relay: the installation's own id, hashed with this installation. */
@@ -363,6 +447,8 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   const { db } = deps;
   const now = deps.now ?? Date.now;
   const retryMs = deps.retryMs ?? 2000;
+  const heartbeatMs = deps.heartbeatMs ?? PERSIST_EVERY_MS;
+  const attachWaitMs = deps.attachWaitMs ?? ATTACH_WAIT_MS;
   const pendingHouse = new Map<string, HouseLive>();
   const liveIds = new Set<string>();
   const gptLive = new Map<string, GptLiveWatch>();
@@ -438,12 +524,20 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     return decided;
   }
 
-  /** Ends a row once, with its seconds, holding what they cost until the charge; null when it had ended already. */
-  async function endRow(id: string, seconds: number, perMinute: number) {
+  /**
+   * Ends a row once, with its seconds (and, for the house voice, what its answers cost the house, for the record),
+   * holding what they cost until the charge; null when it had ended already.
+   */
+  async function endRow(id: string, seconds: number, perMinute: number, costNanoUsd?: number) {
     const billed = Math.max(0, Math.round(seconds));
     const [row] = await db
       .update(sessions)
-      .set({ endedAt: new Date(now()), seconds: billed, heldCredits: heldFor(billed, perMinute) })
+      .set({
+        endedAt: new Date(now()),
+        seconds: billed,
+        heldCredits: heldFor(billed, perMinute),
+        ...(costNanoUsd !== undefined ? { costNanoUsd: Math.round(costNanoUsd) } : {}),
+      })
       .where(and(eq(sessions.id, id), isNull(sessions.endedAt)))
       .returning();
     return row ?? null;
@@ -452,15 +546,16 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   /**
    * Charges an ended row once: the house voice at its list price (`chargeCall`, by the row's own id, so the same
    * session is never charged twice whatever the installation sends), GPT-Live as a metered call (`charges.charge`,
-   * whose unsent row then counts against the wallet in place of the session's hold). Tried three times; one the wallet
-   * service didn't take keeps its hold and waits for the sweep.
+   * whose unsent row then counts against the wallet in place of the session's hold; a batch refused for good is parked
+   * there). Tried three times; one the wallet service didn't take keeps its hold and waits for the sweep, and one it
+   * refused for good (a 4xx but 404, 408 and 429) is parked: never tried again, holding nothing (§6).
    */
   async function charge(id: string) {
     if (charging.has(id)) return;
     charging.add(id);
     try {
       const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
-      if (!row?.endedAt || row.chargedAt) return;
+      if (!row?.endedAt || row.chargedAt || row.failedAt) return;
       if (row.service === "gpt-live") {
         const cost = row.providerSessionId ? liveVoiceCost(row.seconds) : 0;
         if (cost > 0)
@@ -500,6 +595,18 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
             .where(eq(sessions.id, id));
           return;
         } catch (error) {
+          if (refusedForGood(error)) {
+            // Sent again it would be refused again: parked, and what it held no longer counts against the wallet.
+            await db
+              .update(sessions)
+              .set({ failedAt: new Date(now()), heldCredits: 0 })
+              .where(eq(sessions.id, id));
+            deps.log?.warn("wallet relay: the wallet refused a house voice session's charge; it is parked", {
+              status: error.status,
+              error: error.message,
+            });
+            return;
+          }
           deps.log?.warn("wallet relay: the wallet didn't take a house voice session", {
             attempt,
             error: error instanceof Error ? error.message : String(error),
@@ -511,10 +618,11 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     }
   }
 
-  const persist = (id: string, seconds: number) =>
+  /** A running session's seconds so far (when known) and its heartbeat: no other process takes it as lost. */
+  const persist = (id: string, seconds: number | null) =>
     db
       .update(sessions)
-      .set({ seconds })
+      .set({ watchedAt: new Date(now()), ...(seconds !== null ? { seconds } : {}) })
       .where(and(eq(sessions.id, id), isNull(sessions.endedAt)))
       .catch(() => {});
 
@@ -537,6 +645,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     const cap = Number.isInteger(asked) && asked > 0 ? Math.min(asked, RELAY_VOICE_LIMITS.maxSeconds) : 0;
     if (!cap) return refusal(400, "invalid_request", "maxSeconds is a whole number of seconds");
     const perMinute = await perMinuteOfHouse();
+    const creditsPerUsd = await deps.charges.creditsFor(1e9);
     const made = await reserveSession({
       installationId: input.installationId,
       wallet: input.wallet,
@@ -555,7 +664,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
           .catch(() => {});
       }, RELAY_VOICE_LIMITS.pendingMs),
     );
-    pendingHouse.set(id, { id, wallet: input.wallet, maxSeconds: made.maxSeconds, perMinute, timer });
+    pendingHouse.set(id, { id, wallet: input.wallet, maxSeconds: made.maxSeconds, perMinute, creditsPerUsd, timer });
     return { ok: true, id };
   }
 
@@ -572,18 +681,21 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
 
   /**
    * The installation's socket opened: the model's opens with the house key, the installation's frames pass only in the
-   * shapes `houseSession` sends (anything else ends the session), the model's pass as they are. It is billed as
-   * DougBot's own site bills it (`openHouseRelay`): every second from the model's socket opening to the end, less the
-   * spans the installation said it was muted while the voice wasn't answering, and never less than the audio that
-   * crossed either way (sent faster than real time, it still costs its length). It ends at what the wallet pays for, at
-   * its limit, or when a side closes, and is charged once. Null: no such session waiting.
+   * shapes and at the pace `houseSession` sends them (anything else ends the session), the model's pass as they are.
+   * It is billed at least as DougBot's own site bills it (`openHouseRelay`): every second from the model's socket
+   * opening to the end, less the spans the installation said it was muted while the voice wasn't answering, and never
+   * less than the audio that crossed either way (sent faster than real time, it still costs its length). And never less
+   * than what its answers cost the house: the provider bills by token, the context it reads included, so each
+   * `response.done`'s usage at the house's price plus the margin is turned into the seconds it is worth at the
+   * minute's price, and the session is billed the larger. It ends at what the wallet pays for, at its limit, or when a
+   * side closes, and is charged once. Null: no such session waiting.
    */
   function openHouse(id: string, installation: RelayPeer): RelayPipe | null {
     const pending = pendingHouse.get(id);
     pendingHouse.delete(id);
     if (!pending || !deps.houseKey) return null;
     clearTimeout(pending.timer);
-    const { maxSeconds, perMinute } = pending;
+    const { maxSeconds, perMinute, creditsPerUsd } = pending;
     liveIds.add(id);
     let model: SidebandSocket | null = null;
     let modelOpen = false;
@@ -595,9 +707,18 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     let inBytes = 0;
     let outBytes = 0;
     let persistedAt = now();
+    /** What its answers cost the house so far (the model's own usage), in nano-USD. */
+    let costNanoUsd = 0;
+    let items = 0;
+    const itemPace = pace(RELAY_VOICE_LIMITS.items, now);
+    const answerPace = pace(RELAY_VOICE_LIMITS.answers, now);
+    const updatePace = pace(RELAY_VOICE_LIMITS.updates, now);
     const queue: string[] = [];
 
-    /** The seconds billed so far: the time it ran unmuted, or the audio that crossed, whichever is more. */
+    /**
+     * The seconds billed so far: the time it ran unmuted, the audio that crossed, or what its answers cost at the
+     * minute's price, whichever is more.
+     */
     const billed = () =>
       Math.min(
         maxSeconds,
@@ -605,6 +726,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
           Math.ceil(activeMs / 1000),
           Math.ceil(inBytes / PCM_BYTES_PER_SECOND),
           Math.ceil(outBytes / PCM_BYTES_PER_SECOND),
+          Math.ceil((((costNanoUsd / 1e9) * creditsPerUsd) / perMinute) * 60),
         ),
       );
 
@@ -638,7 +760,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       try {
         installation.close();
       } catch {}
-      void endRow(id, billed(), perMinute)
+      void endRow(id, billed(), perMinute, costNanoUsd)
         .then(() => charge(id))
         .catch((error) =>
           deps.log?.warn("wallet relay: a house voice session didn't settle", {
@@ -660,17 +782,20 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
           if (ended) return;
           // What the voice is doing, as the model says it: an answer being made is billed even while muted.
           const created = data.includes('"response.created"');
-          if (created || data.includes('"response.done"')) {
+          const done = data.includes('"response.done"');
+          if (created || done) {
             accrue();
             answering = created;
           }
+          // What the answer cost the house: billed when it is worth more than the time.
+          if (done) costNanoUsd += houseAnswerCost(data);
           const audio = outputAudioBytes(data);
           if (audio) {
             tick();
             outBytes += audio;
           }
           installation.send(data);
-          if (audio) tick();
+          if (audio || done) tick();
         },
         close: () => end("model_closed"),
       });
@@ -687,6 +812,16 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
         if (frame.kind === "mute" || frame.kind === "unmute") {
           muted = frame.kind === "mute";
           return;
+        }
+        if (frame.kind === "command") {
+          // At the pace `houseSession` keeps: a session that goes past it is driven by something else.
+          const allowed =
+            frame.command === "answer"
+              ? answerPace()
+              : frame.command === "settings"
+                ? updatePace()
+                : ++items <= RELAY_VOICE_LIMITS.items.total && itemPace();
+          if (!allowed) return end("too_fast");
         }
         if (frame.kind === "audio") {
           // A muted microphone sends nothing: what comes anyway doesn't reach the model.
@@ -766,6 +901,182 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   /**
+   * Watches a GPT-Live session in this process: its heartbeat renewed on its row, at `remainingMs` OpenAI asked to close
+   * it (on a sideband of its own if the relay's was lost), and if nothing answers by 30 seconds later the clock settles
+   * it. Its sideband is opened at once.
+   */
+  function watchGptLive(watch: GptLiveWatch, remainingMs: number) {
+    const sessionId = watch.providerSessionId;
+    gptLive.set(sessionId, watch);
+    liveIds.add(watch.id);
+    void persist(watch.id, watch.seconds);
+    watch.timers.push(
+      unref(
+        setTimeout(() => {
+          if (watch.upstream) watch.upstream.send(JSON.stringify({ type: "session.close" }));
+          else closeAtProvider(sessionId);
+        }, remainingMs),
+      ),
+    );
+    watch.timers.push(unref(setTimeout(() => void settleGptLive(watch).catch(() => {}), remainingMs + 30_000)));
+    watch.timers.push(unref(setInterval(() => void persist(watch.id, watch.seconds), heartbeatMs)));
+    connect(watch);
+  }
+
+  /**
+   * The relay's own sideband on a session, by its id. When it drops it is opened again (three tries since it last
+   * opened); past them the session leaves this process (`orphan`) and the sweep takes it up.
+   */
+  function connect(watch: GptLiveWatch) {
+    const sessionId = watch.providerSessionId;
+    if (!deps.openSideband || !deps.openaiKey || gptLive.get(sessionId) !== watch) return;
+    let opened = false;
+    const attached = () => {
+      if (opened) return;
+      opened = true;
+      watch.tries = 0;
+      watch.onAttach?.();
+    };
+    const lost = () => {
+      watch.upstream = null;
+      if (gptLive.get(sessionId) !== watch) return;
+      // The sweep taking it up asks OpenAI next, never again here.
+      if (!opened && watch.onFail) return watch.onFail();
+      if (watch.tries++ < 3) watch.timers.push(unref(setTimeout(() => connect(watch), 1000 * watch.tries)));
+      else orphan(watch);
+    };
+    try {
+      watch.upstream = deps.openSideband(
+        `${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${sessionId}/attach`,
+        deps.openaiKey,
+        {
+          open: attached,
+          message(data) {
+            attached();
+            let event: { type?: string; usage?: { seconds?: number } } = {};
+            try {
+              event = JSON.parse(data);
+            } catch {}
+            if (typeof event.usage?.seconds === "number") {
+              watch.seconds = Math.max(watch.seconds ?? 0, event.usage.seconds);
+              if (now() - watch.persistedAt >= PERSIST_EVERY_MS) {
+                watch.persistedAt = now();
+                void persist(watch.id, watch.seconds);
+              }
+            }
+            for (const client of watch.clients) client.send(data);
+            if (event.type === "session.closed") void settleGptLive(watch).catch(() => {});
+          },
+          close: lost,
+        },
+      );
+    } catch {
+      lost();
+    }
+  }
+
+  /**
+   * The relay's line to OpenAI can't be kept: the session leaves this process, its heartbeat stops, and the sweep takes
+   * it up at its next tick (watched again by its id, or settled by what it learns there). Never charged here.
+   */
+  function orphan(watch: GptLiveWatch) {
+    if (gptLive.get(watch.providerSessionId) !== watch) return;
+    gptLive.delete(watch.providerSessionId);
+    liveIds.delete(watch.id);
+    for (const t of watch.timers) clearTimeout(t);
+    try {
+      watch.upstream?.close();
+    } catch {}
+    for (const client of watch.clients) {
+      try {
+        client.close();
+      } catch {}
+    }
+  }
+
+  /**
+   * Whether OpenAI says a session is over, asked by its id after its sideband wouldn't open: true when OpenAI answered
+   * and either doesn't know it (a 4xx but the key's own trouble and rate limits) or says it ended; false when it
+   * couldn't be asked (no answer, 5xx, the key refused, too many) or says it runs.
+   */
+  async function goneAtProvider(providerSessionId: string): Promise<boolean> {
+    if (!deps.openaiKey) return false;
+    const res = await (deps.fetch ?? fetch)(
+      `${LIVE_VOICE_API}/live/sessions/${encodeURIComponent(providerSessionId)}`,
+      {
+        headers: { Authorization: `Bearer ${deps.openaiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    ).catch(() => null);
+    if (!res) return false;
+    const text = await res.text().catch(() => "");
+    if (res.ok) {
+      try {
+        const body = JSON.parse(text) as { status?: unknown; session?: { status?: unknown } };
+        const status = body.session?.status ?? body.status;
+        return typeof status === "string" && GONE_STATUSES.has(status);
+      } catch {
+        return false;
+      }
+    }
+    return res.status >= 400 && res.status < 500 && ![401, 403, 408, 429].includes(res.status);
+  }
+
+  /**
+   * A GPT-Live session no process watches (a restart, or a sideband that never opened), taken up by the sweep
+   * (docs/adr/doug-0135-doug-wallet.md §8.3). Its sideband opened again: watched here as if it had never been lost,
+   * metered by the clock from its start until it ends or reaches its limit. OpenAI says it is gone: it ended while nobody
+   * watched, and it is billed from its start until now, never past its limit. OpenAI can't be asked: left for the next
+   * tick, and billed its whole limit only once that limit has passed. True when it was settled.
+   */
+  async function adoptGptLive(row: typeof sessions.$inferSelect): Promise<boolean> {
+    const providerSessionId = row.providerSessionId as string;
+    const startedAt = row.startedAt.getTime();
+    const perMinute = await perMinuteOfGptLive();
+    const remainingMs = Math.max(0, row.maxSeconds * 1000 - (now() - startedAt));
+    const watch: GptLiveWatch = {
+      id: row.id,
+      providerSessionId,
+      installationId: row.installationId,
+      wallet: row.wallet,
+      startedAt,
+      maxSeconds: row.maxSeconds,
+      perMinute,
+      seconds: row.seconds > 0 ? row.seconds : null,
+      upstream: null,
+      clients: new Set(),
+      timers: [],
+      persistedAt: now(),
+      tries: 0,
+    };
+    const attached = await new Promise<boolean>((done) => {
+      const timer = unref(setTimeout(() => done(false), attachWaitMs));
+      watch.onAttach = () => {
+        clearTimeout(timer);
+        done(true);
+      };
+      watch.onFail = () => {
+        clearTimeout(timer);
+        done(false);
+      };
+      watchGptLive(watch, remainingMs);
+    });
+    watch.onAttach = undefined;
+    watch.onFail = undefined;
+    if (attached) return false;
+    orphan(watch);
+    const clock = Math.round((now() - startedAt) / 1000);
+    if (await goneAtProvider(providerSessionId)) {
+      await endRow(row.id, Math.min(row.maxSeconds, Math.max(row.seconds, clock)), perMinute);
+    } else if (clock >= row.maxSeconds) {
+      closeAtProvider(providerSessionId);
+      await endRow(row.id, row.maxSeconds, perMinute);
+    } else return false;
+    await charge(row.id);
+    return true;
+  }
+
+  /**
    * `POST voice/gpt-live/sessions`: checked and pinned, refused without a minute's credits beyond what the wallet's
    * other sessions and calls hold, created at OpenAI with the house key, then watched here on its own sideband (whether
    * or not the installation attaches), closed at what the wallet pays for and charged when it ends: at least the
@@ -822,70 +1133,24 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       return { ok: true, status: res.status, body: text.slice(0, 2000), maxSeconds };
     }
     await db.update(sessions).set({ providerSessionId: sessionId }).where(eq(sessions.id, row.id));
-    const watch: GptLiveWatch = {
-      id: row.id,
-      providerSessionId: sessionId,
-      installationId: input.installationId,
-      wallet: input.wallet,
-      startedAt: now(),
-      maxSeconds,
-      perMinute,
-      seconds: null,
-      upstream: null,
-      clients: new Set(),
-      timers: [],
-      persistedAt: now(),
-    };
-    gptLive.set(sessionId, watch);
-    liveIds.add(row.id);
-    const settle = () => void settleGptLive(watch).catch(() => {});
-    // At its limit OpenAI is asked to close it (on a sideband of its own if the relay's was lost); if nothing answers,
-    // the clock settles it.
-    watch.timers.push(
-      unref(
-        setTimeout(() => {
-          if (watch.upstream) watch.upstream.send(JSON.stringify({ type: "session.close" }));
-          else closeAtProvider(sessionId);
-        }, maxSeconds * 1000),
-      ),
+    watchGptLive(
+      {
+        id: row.id,
+        providerSessionId: sessionId,
+        installationId: input.installationId,
+        wallet: input.wallet,
+        startedAt: now(),
+        maxSeconds,
+        perMinute,
+        seconds: null,
+        upstream: null,
+        clients: new Set(),
+        timers: [],
+        persistedAt: now(),
+        tries: 0,
+      },
+      maxSeconds * 1000,
     );
-    watch.timers.push(unref(setTimeout(settle, (maxSeconds + 30) * 1000)));
-    let reattached = 0;
-    const attach = () => {
-      if (!deps.openSideband || !deps.openaiKey || gptLive.get(sessionId) !== watch) return;
-      try {
-        watch.upstream = deps.openSideband(
-          `${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${sessionId}/attach`,
-          deps.openaiKey,
-          {
-            message(data) {
-              let event: { type?: string; usage?: { seconds?: number } } = {};
-              try {
-                event = JSON.parse(data);
-              } catch {}
-              if (typeof event.usage?.seconds === "number") {
-                watch.seconds = Math.max(watch.seconds ?? 0, event.usage.seconds);
-                if (now() - watch.persistedAt >= PERSIST_EVERY_MS) {
-                  watch.persistedAt = now();
-                  void persist(watch.id, watch.seconds);
-                }
-              }
-              for (const client of watch.clients) client.send(data);
-              if (event.type === "session.closed") settle();
-            },
-            close() {
-              watch.upstream = null;
-              // The line to OpenAI dropped while the session runs: watched again, a few times.
-              if (gptLive.get(sessionId) === watch && reattached++ < 3)
-                watch.timers.push(unref(setTimeout(attach, 1000 * reattached)));
-            },
-          },
-        );
-      } catch {
-        watch.upstream = null;
-      }
-    };
-    attach();
     return { ok: true, status: res.status, body: text, maxSeconds };
   }
 
@@ -931,44 +1196,53 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   /**
-   * The workers' tick: sessions a restart lost (no socket here, past their limit) ended, and ended ones the wallet
-   * service didn't take charged again by the same key. Never throws. A lost house voice session is charged the seconds
-   * last written (its sockets ended with the process); a lost GPT-Live session ran on at OpenAI with nobody to close
-   * it, so it is closed there by its id and charged its whole limit.
+   * The workers' tick: sessions no process watches (their heartbeat a minute old: a restart, or a GPT-Live sideband
+   * that never opened) taken up, and ended ones the wallet service didn't take charged again by the same key. Never
+   * throws. A lost house voice session is charged the seconds last written (its sockets ended with the process); a lost
+   * GPT-Live session ran on at OpenAI, so it is attached again by its id (`adoptGptLive`). Each is claimed by renewing
+   * its heartbeat, so two processes never take up the same one.
    */
   async function sweep(): Promise<number> {
     let settled = 0;
     try {
       const at = now();
+      const cut = new Date(at - LOST_AFTER_MS).toISOString();
+      const heartbeat = sql`coalesce(${sessions.watchedAt}, ${sessions.startedAt})`;
       const lost = await db
         .select({ id: sessions.id })
         .from(sessions)
-        .where(
-          and(
-            isNull(sessions.endedAt),
-            lt(
-              sessions.startedAt,
-              sql`${new Date(at).toISOString()}::timestamptz - make_interval(secs => ${sessions.maxSeconds} + 120)`,
-            ),
-          ),
-        )
+        .where(and(isNull(sessions.endedAt), lt(heartbeat, sql`${cut}::timestamptz`)))
         .limit(100);
+      const adopting: Promise<boolean>[] = [];
       for (const { id } of lost) {
         if (liveIds.has(id) || pendingHouse.has(id)) continue;
-        const [row] = await db.select().from(sessions).where(eq(sessions.id, id));
+        const [row] = await db
+          .update(sessions)
+          .set({ watchedAt: new Date(at) })
+          .where(and(eq(sessions.id, id), isNull(sessions.endedAt), lt(heartbeat, sql`${cut}::timestamptz`)))
+          .returning();
         if (!row) continue;
-        if (row.service === "gpt-live") {
-          if (row.providerSessionId) closeAtProvider(row.providerSessionId);
-          await endRow(id, row.providerSessionId ? row.maxSeconds : 0, await perMinuteOfGptLive());
-        } else await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfHouse());
+        if (row.service === "gpt-live" && row.providerSessionId) {
+          adopting.push(adoptGptLive(row).catch(() => false));
+          continue;
+        }
+        // Nothing opened at OpenAI (the process went while it was being created): nothing to pay.
+        if (row.service === "gpt-live") await endRow(id, 0, await perMinuteOfGptLive());
+        else await endRow(id, Math.min(row.seconds, row.maxSeconds), await perMinuteOfHouse());
         await charge(id);
         settled++;
       }
+      settled += (await Promise.all(adopting)).filter(Boolean).length;
       const unpaid = await db
         .select({ id: sessions.id })
         .from(sessions)
         .where(
-          and(isNotNull(sessions.endedAt), isNull(sessions.chargedAt), lt(sessions.endedAt, new Date(at - 30_000))),
+          and(
+            isNotNull(sessions.endedAt),
+            isNull(sessions.chargedAt),
+            isNull(sessions.failedAt),
+            lt(sessions.endedAt, new Date(at - 30_000)),
+          ),
         )
         .limit(100);
       for (const { id } of unpaid) {
