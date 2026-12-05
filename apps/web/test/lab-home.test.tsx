@@ -287,6 +287,33 @@ describe("LabHome (Meu Mural Clean)", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
   });
 
+  test("an agent's question with its conversation unread is one row of what waits, carrying the unread count", async () => {
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-ask",
+            kind: "agent_question",
+            waiting: true,
+            actors: [{ type: "agent", id: ATLAS_ID }],
+            source: { channelId: `dm-${ATLAS_ID}`, dmId: `dm-${ATLAS_ID}`, messageId: "m-ask" },
+            latest: { text: "Como deseja prosseguir?" },
+            createdAt: ago(5),
+          }),
+        ],
+      }),
+      {},
+    );
+    seedDm(state, { type: "agent", id: ATLAS_ID }, { unread: 2, body: "Como deseja prosseguir?" });
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
+    await settle(8);
+    const tile = screen().getByRole("region", { name: "Esperando você" });
+    const rows = within(tile).getAllByRole("button", { name: /Como deseja prosseguir/ });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain("2");
+    expect(tile.querySelector(".lab-mural__count")?.textContent).toBe("1");
+  });
+
   test("review tile caps preview at 4 rows, shows total count, avoids redundant status text, and filters by client", async () => {
     const state = withChatPrefs(seedState(), {});
     const reviews: VideoReviewSummary[] = [

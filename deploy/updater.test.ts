@@ -220,6 +220,14 @@ describe("deploy/updater/update.sh", () => {
       rmSync(join(state, "calls"), { force: true });
       expect(run(env).calls).not.toContain("pull");
     }
+    // Held, the log says so and how to let go, never that it is looking for a new version.
+    for (const UPDATER_IMAGE of ["ghcr.io/dougbotapp/dougbot:doug-2d4a65f", "ghcr.io/dougbotapp/dougbot@sha256:abc"]) {
+      const { out } = run({ UPDATER_IMAGE });
+      expect(out).toContain(`not updating: DOUGBOT_IMAGE holds this server on ${UPDATER_IMAGE}`);
+      expect(out).toContain("remove the DOUGBOT_IMAGE line from .env");
+      expect(out).not.toContain("looking for a new version");
+    }
+    expect(run().out).toContain("looking for a new version");
     // `:edge` follows too.
     rmSync(join(state, "calls"), { force: true });
     expect(run({ UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot:edge" }).calls).toContain("pull");

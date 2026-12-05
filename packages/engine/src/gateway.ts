@@ -300,6 +300,7 @@ const masked = (
   out.platformKey = key.credentialId === null;
   out.quota = error.quota;
   out.silent = error.silent;
+  out.dropped = error.dropped;
   return out;
 };
 

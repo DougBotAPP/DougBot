@@ -234,6 +234,18 @@ export function classifyTurnFailure(error: unknown): TurnFailureCause {
   return "other";
 }
 
+/**
+ * The cause the engine acts on for an agent's turn. A reply that broke off with no HTTP status
+ * (`ProviderError.dropped`) is the provider unavailable for "Automático" (`automatic`), which goes on to another model
+ * of its key. For a model a person chose it reads as its status and words alone do, so one that names nothing is only
+ * tried again (docs/adr/doug-0122).
+ */
+export function actingCause(error: unknown, automatic: boolean): TurnFailureCause {
+  if (!(error instanceof ProviderError) || !error.dropped || automatic) return classifyTurnFailure(error);
+  const unmarked = new ProviderError(error.message, error.retryable, error.status, error.partial, error.said);
+  return classifyTurnFailure(unmarked);
+}
+
 /** Whether a turn that failed with `cause` is eligible to fail over to a backup (ADR doug-0094). */
 export function isFailoverEligible(cause: TurnFailureCause, worked: boolean): boolean {
   return worked ? CONTINUE_AFTER_WORK_CAUSES.has(cause) : PRE_WORK_FAILOVER_CAUSES.has(cause);

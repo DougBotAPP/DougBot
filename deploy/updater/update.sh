@@ -176,19 +176,24 @@ update() {
     say "the version before is not healthy either"
 }
 
+# A digest, a version tag or an image of this machine holds that version (SELF_HOSTING.md, Upgrades); the app's
+# notice reads DOUGBOT_IMAGE the same way (heldImage, packages/engine/src/server-latest.ts).
+held() {
+  case $REF in
+  *@*) return 0 ;;
+  */*) ;;
+  *) return 0 ;;
+  esac
+  case ${REF##*/} in
+  *:latest | *:edge) return 1 ;;
+  *:*) return 0 ;;
+  esac
+  return 1
+}
+
 check() {
   if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then return; fi
-  # A digest, a version tag or an image of this machine holds that version (SELF_HOSTING.md, Upgrades).
-  case $REF in
-  *@*) return ;;
-  */*) ;;
-  *) return ;;
-  esac
-  name=${REF##*/}
-  case $name in
-  *:latest | *:edge) ;;
-  *:*) return ;;
-  esac
+  if held; then return; fi
   container=$(docker compose ps --quiet dougbot 2>/dev/null)
   if [ -z "$container" ]; then return; fi
   running=$(docker inspect --format '{{.Image}}' "$container") || return
@@ -202,10 +207,13 @@ check() {
   update "$container" "$running" "$new"
 }
 
-case $(lower "${AUTO_UPDATE:-on}") in
-off) say "off (AUTO_UPDATE=off in .env)" ;;
-*) say "on: looking for a new version of $REF every $EVERY minutes" ;;
-esac
+if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then
+  say "off (AUTO_UPDATE=off in .env)"
+elif held; then
+  say "not updating: DOUGBOT_IMAGE holds this server on $REF. For new versions again, remove the DOUGBOT_IMAGE line from .env and run docker compose pull && docker compose up -d"
+else
+  say "on: looking for a new version of $REF every $EVERY minutes"
+fi
 if [ -n "${UPDATER_ONCE:-}" ]; then
   check
   exit 0

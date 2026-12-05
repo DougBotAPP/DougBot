@@ -93,3 +93,29 @@ test("an image newer than what the site runs is not told of a new version", asyn
   // An image that doesn't say its date goes by the commit, as before.
   expect(await ask(undefined)).not.toBeNull();
 });
+
+test("a server held on a version gets the command that takes its pin out, whatever the newest says", async () => {
+  const { db } = handle;
+  await checkServerLatest(db, { url: "https://dougbot.app", commit: OLD, fetch: answering(latestBody) });
+  const notice = (image?: string) =>
+    serverUpdateNotice(db, { commit: OLD, version: null, sourceUrl: SOURCE, ...(image ? { image } : {}) });
+  for (const image of [
+    undefined,
+    "ghcr.io/dougbotapp/dougbot:latest",
+    "ghcr.io/dougbotapp/dougbot:edge",
+    "localhost:5000/dougbot",
+  ]) {
+    expect((await notice(image))?.howTo).toEqual(latestBody.howTo);
+  }
+  for (const image of [
+    "ghcr.io/dougbotapp/dougbot:doug-2d4a65f",
+    "ghcr.io/dougbotapp/dougbot@sha256:abc",
+    "agentes:current",
+  ]) {
+    expect((await notice(image))?.howTo).toEqual({
+      guideUrl: latestBody.howTo.guideUrl,
+      command: "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d",
+      pinned: true,
+    });
+  }
+});

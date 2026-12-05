@@ -9,10 +9,11 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
-import { openAIError, saidIn } from "./openai";
+import { brokenOff, openAIError, saidIn } from "./openai";
 import {
   type ContentBlock,
   deniedError,
+  droppedReply,
   estimateTokens,
   hasToolImages,
   laidOut,
@@ -607,6 +608,8 @@ export function createOpenRouterProvider(
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
+      /** The server took the call and its reply is being read: what fails now broke the reply off. */
+      let reading = false;
       try {
         const client = new OpenAI({
           apiKey,
@@ -640,6 +643,7 @@ export function createOpenRouterProvider(
           body.reasoning_effort = near;
           stream = await open(body);
         }
+        reading = true;
         for await (const raw of stream) {
           const chunk = raw as unknown as Chunk;
           if (typeof chunk.model === "string" && chunk.model) model = chunk.model;
@@ -686,7 +690,8 @@ export function createOpenRouterProvider(
             partial.outputChars += JSON.stringify(d).length;
           }
         }
-        if (!finish) throw new ProviderError("could not read the model's reply: the stream ended early", true);
+        if (!finish) throw droppedReply("could not read the model's reply: the stream ended early");
+        reading = false;
         const content: ContentBlock[] = [
           ...(details.length > 0 ? [{ type: "opaque" as const, provider: "openrouter", data: { details } }] : []),
           ...(text ? [{ type: "text" as const, text }] : []),
@@ -728,11 +733,12 @@ export function createOpenRouterProvider(
           ...(hasToolImages(request.messages) ? { imagesLeftOut: true as const } : {}),
         };
       } catch (error) {
-        const mapped = request.signal?.aborted
+        const known = request.signal?.aborted
           ? new ProviderError("request aborted", false)
           : error instanceof ProviderError
             ? error
             : routerError(error, compatible !== undefined);
+        const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;
         if (partial.outputChars > 0 || usage) mapped.partial = { ...partial, ...(usage ? usageOf(usage) : {}) };
         throw mapped;
       }

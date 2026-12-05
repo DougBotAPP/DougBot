@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { inDesktopApp } from "@/lib/desktop";
 import { AccountSheet } from "./AccountSheet";
 import { useOrg } from "./org-context";
+import { PhoneNotices } from "./PhoneNotices";
 import { MyFace, OrgMark } from "./ProfilePhoto";
 import { openPalette } from "./shell-events"; // Doug: not CommandMenu.tsx, see shell-events.ts
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -251,9 +252,9 @@ export function NavScrim() {
 
 /**
  * The top bar on narrow screens. On a phone browser (`mobileWeb`), every workspace shares the same
- * iPhone-like top bar: workspace switcher on the left, `+` (palette/search) and the person's avatar
- * on the top right opening `AccountSheet` — no duplicate hamburger drawer button, since navigation
- * lives in the single floating bottom tab bar (`PlacesTabBar`).
+ * iPhone-like top bar: workspace switcher on the left, `+` (palette/search), the bell with what waits
+ * (`PhoneNotices`) and the person's avatar on the top right opening `AccountSheet` — no duplicate
+ * hamburger drawer button, since navigation lives in the single floating bottom tab bar (`PlacesTabBar`).
  */
 export function ShellBar() {
   const { t } = useTranslation();
@@ -278,6 +279,8 @@ export function ShellBar() {
             aria-label={t("palette.jump")}
             onClick={openPalette}
           />
+          {/* What waits on the person, out of the phone's tab bar as in the app (the owner, 4 December 2026). */}
+          {drawer.mobileWeb ? <PhoneNotices /> : null}
           <button
             type="button"
             className="shell__bar-round shell__bar-me"

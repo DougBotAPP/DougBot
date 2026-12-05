@@ -92,6 +92,16 @@ export function jwtEmail(token: string): string | undefined {
   return typeof email === "string" && isEmail(email) ? email : undefined;
 }
 
+/**
+ * The command that makes a new-password link on the server itself (ADR 0158), run in the installation's folder: for
+ * the owner of a server that sends no email.
+ */
+export function passwordLinkCommand(email: string) {
+  const to = email.trim();
+  const word = !to ? "<email>" : /^[\w@%+=:,./-]+$/.test(to) ? to : `'${to.replaceAll("'", `'\\''`)}'`;
+  return `docker compose run --rm dougbot password-link ${word}`;
+}
+
 /** Password rules from Better Auth (8–128 characters, nothing else). */
 export function passwordState(password: string): "empty" | "short" | "long" | "ok" {
   if (password.length === 0) return "empty";

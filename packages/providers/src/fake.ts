@@ -2,6 +2,7 @@ export { createFakeEmbeddings } from "./embeddings";
 
 import {
   type ContentBlock,
+  droppedReply,
   type Endpoint,
   type ModelProvider,
   type ModelRequest,
@@ -34,7 +35,13 @@ export interface FakeReply {
    * Fail after streaming `chunks`. `inputTokens` simulates the start-of-stream
    * usage event (null = the stream died before it).
    */
-  failMidStream?: { error?: string; retryable?: boolean; inputTokens: number | null };
+  failMidStream?: {
+    error?: string;
+    retryable?: boolean;
+    inputTokens: number | null;
+    /** The stream breaks off with no HTTP status (`ProviderError.dropped`); else it fails with a 500. */
+    dropped?: true;
+  };
   /** Waits for this before producing anything; an abort meanwhile ends the stream. Never settling: a silent model. */
   before?: Promise<unknown>;
   /**
@@ -107,13 +114,17 @@ export function createFakeProvider(reply?: (request: ModelRequest, call: number)
       }
       const text = r.chunks.join("");
       if (r.failMidStream) {
-        throw new ProviderError(r.failMidStream.error ?? "stream broke", r.failMidStream.retryable ?? true, 500, {
-          inputTokens: r.failMidStream.inputTokens,
+        const { dropped, inputTokens, retryable } = r.failMidStream;
+        const message = r.failMidStream.error ?? "stream broke";
+        const error = dropped ? droppedReply(message) : new ProviderError(message, retryable ?? true, 500);
+        error.partial = {
+          inputTokens,
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
           outputTokens: null,
           outputChars: text.length,
-        });
+        };
+        throw error;
       }
       const content: ContentBlock[] = [
         ...(r.opaque ?? []).map((data) => ({ type: "opaque" as const, provider: "anthropic", data })),

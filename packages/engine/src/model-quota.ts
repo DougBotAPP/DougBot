@@ -1,4 +1,4 @@
-import { keyLacksModel, ProviderError, siblingModels } from "@dougbot/providers";
+import { keyLacksModel, modelInfo, ProviderError, siblingModels } from "@dougbot/providers";
 
 /**
  * Models a key can't answer with for now (docs/adr/doug-0122): its daily quota is spent, or the provider doesn't offer
@@ -32,6 +32,12 @@ export const OVERLOADED_MODEL_MS = 10 * 60_000;
  * thinking first; a person's own pick is never cut (docs/adr/doug-0122, addendum 2026-12-04).
  */
 export const SUBSTITUTE_FIRST_OUTPUT_MS = 90_000;
+
+/**
+ * The same for "Automático"'s own pick, twice as long: it may be thinking at its largest size, and Gemini sends nothing
+ * while it thinks. Only where another model of the key could still answer (docs/adr/doug-0122, addendum 2026-12-04).
+ */
+export const PICK_FIRST_OUTPUT_MS = 180_000;
 
 /**
  * An "Automático" model the provider says is overloaded: aside for a while, never as one with no quota or one the key
@@ -80,6 +86,15 @@ function awaitingQuota(keys: string[], now = Date.now()) {
 }
 
 /**
+ * Of `models`, those out of a quota that comes back (never one the key lacks), the soonest renewal first: what a run
+ * asks once each when nothing else is left, since a quota may be back well before the memory ends
+ * (docs/adr/doug-0122, addendum 2026-12-04).
+ */
+export function modelsRenewing(models: string[], keyOf: (model: string) => string): string[] {
+  return awaitingQuota(models.map(keyOf)).flatMap(({ key }) => models.find((m) => keyOf(m) === key) ?? []);
+}
+
+/**
  * The spent quota a run with nothing left to ask waits for: its last refusal's, unless another of its models (`keys`)
  * renews sooner, or the last was a model the key doesn't offer (`lacked`), which renews nothing and never decides this
  * (docs/adr/doug-0122, addendum 2026-12-04). Returns `error` itself when it is the one to wait for, else one standing
@@ -100,6 +115,32 @@ export function quotaToWaitFor(error: ProviderError, lacked: boolean, keys: stri
 /** Aside because the key can't answer with it at all (`keyLacksModel`): even a fixed model gives way. */
 export const modelLacked = (key: string, now = Date.now()): boolean =>
   modelSpent(key, now) && spent.get(key)?.lacked === true;
+
+/**
+ * The models this workspace's keys can't answer with at all for now (`modelLacked`): the pickers offer none of them.
+ * `keys`: its live keys. With several keys of one provider only a model every one of them was refused counts, since the
+ * refusal says nothing of the others.
+ */
+export function lackedModelsOf(
+  orgId: string,
+  keys: readonly { id: string; provider: string }[],
+  now = Date.now(),
+): string[] {
+  const prefix = `api:${orgId}:`;
+  const refused = new Map<string, Set<string>>();
+  for (const key of spent.keys()) {
+    if (!key.startsWith(prefix) || !modelLacked(key, now)) continue;
+    // `api:<org>:<credential or "platform">:<model>`; a model's id may hold ":" itself.
+    const rest = key.slice(prefix.length);
+    const at = rest.indexOf(":");
+    const model = rest.slice(at + 1);
+    refused.set(model, (refused.get(model) ?? new Set()).add(rest.slice(0, at)));
+  }
+  return [...refused].flatMap(([model, scopes]) => {
+    const own = keys.filter((k) => k.provider === modelInfo(model)?.provider);
+    return own.length <= 1 || own.every((k) => scopes.has(k.id)) ? [model] : [];
+  });
+}
 
 /** A turn answered on it, or the workspace's keys changed (`orgId`): try again. */
 export function forgetSpentModel(key: string) {

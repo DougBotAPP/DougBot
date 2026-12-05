@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { type AgentWork, agentWorkFor, bareWork } from "./agent-work";
+import { type AgentWork, agentWorkFor, bareWork, type QuotaWait, quotaWaitOf } from "./agent-work";
 import { LATER_JOB } from "./brakes";
 import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
@@ -11,7 +11,7 @@ import { requirePermission } from "./organizations";
 import { type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
-import { computerWaitOf, outageParkedOf, outageParkedSql, usageWaitOf } from "./runs";
+import { computerWaitOf, outageParkedOf, outageParkedSql, outageQuotaSql, usageWaitOf } from "./runs";
 import { toolGroupKey } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { liveWorksByAgent, type WorkView } from "./works";
@@ -70,6 +70,8 @@ export interface AgentStatusLine {
   subject: string | null;
   emoji: string | null;
   until: string | null;
+  /** With `provider_down`: it waits on a spent AI quota instead, with when it renews if known. */
+  quota?: QuotaWait;
   /** Since when (a work's start). */
   since?: string;
   /** How many background works it is on (with `kind` `work`), or conversations wait for it (out of office). */
@@ -250,6 +252,7 @@ export async function loadAgentStatuses(
         updatedAt: agentRuns.updatedAt,
         waitingMachineId: agentRuns.waitingMachineId,
         outage: outageParkedSql,
+        quota: outageQuotaSql,
         // A long-work pause (ADR 0118) reads as the wait on what it paused on.
         waitCode: sql<string | null>`case when ${agentRuns.transcript}->'waitingForBrain'->>'code' = 'usage_pause'
           then (case when ${agentRuns.transcript}->'waitingForBrain'->>'source' = 'budget' then 'budget' else 'plan_limit' end)
@@ -452,6 +455,7 @@ const waitLine = (r: {
   waitingMachineId: string | null;
   waitCode?: string | null;
   outage?: boolean;
+  quota?: unknown;
 }): AgentStatusLine => ({
   by: "wait",
   text: null,
@@ -471,7 +475,14 @@ const waitLine = (r: {
   subject: null,
   emoji: null,
   until: null,
+  ...quotaOfLine(r),
 });
+
+/** A line of a run parked on a spent quota says so (docs/adr/doug-0122): the apps never call the provider down for it. */
+function quotaOfLine(r: { outage?: boolean; quota?: unknown }) {
+  const quota = r.outage ? quotaWaitOf(r.quota) : null;
+  return quota ? { quota } : {};
+}
 
 /** An agent's line in plain English, for other agents (`find_agent`); the apps word it themselves. */
 export function lineInEnglish(line: AgentStatusLine): string | null {
@@ -505,6 +516,8 @@ export function lineInEnglish(line: AgentStatusLine): string | null {
         ? `on ${line.count} background works${s ? ` ("${s}"…)` : ""}`
         : `working in the background${s ? ` on "${s}"` : ""}`,
   };
+  if (line.quota)
+    return `waiting for its AI quota to renew${line.quota.until ? `, at ${line.quota.until}` : ""} (it picks the work up by itself)`;
   return line.kind ? words[line.kind] : null;
 }
 

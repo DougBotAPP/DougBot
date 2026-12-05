@@ -48,7 +48,7 @@ import {
   planModel as planModelOf,
   planOf,
 } from "@dougbot/client/lib/plans";
-import { apiProviderOf, isAuto, keyLine, keySource, modelChoices } from "@dougbot/client/lib/providers";
+import { apiProviderOf, isAuto, keyLine, keySource, modelChoices, offeredChoices } from "@dougbot/client/lib/providers";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Icon, type IconName, ProviderLogo, planState } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
@@ -425,7 +425,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   const keyModels = apiModelOptions(
     t,
     i18n.language,
-    modelChoices(all, credentials.data ?? [], platform.data ?? false),
+    offeredChoices(modelChoices(all, credentials.data ?? [], platform.data ?? false), view.lackedModels, saved.model),
   );
   const modelNow = kind === "model" ? saved.model : view.effectiveModel;
   const modelName = isAuto(modelNow)

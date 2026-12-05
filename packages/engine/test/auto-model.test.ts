@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, asc, eq, schema } from "@dougbot/db";
 import {
   AUTO_MODEL,
@@ -40,6 +41,7 @@ import {
   withAuto,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -299,40 +301,55 @@ describe("the maker beside an agent on Automático", () => {
   });
 });
 
-describe("the model that last answered, where nobody chose one", () => {
-  test("Automático on the API and a CLI's own default name it; a chosen model and another brain's turns don't", async () => {
+describe("what the apps are told of an agent on Automático", () => {
+  test("the maker, never a model it picked: not the one that answered, not a coding plan's default", async () => {
     f = await setup();
     const line = async () => {
       const agent = await getAgent(f.db, f.org.id, f.agent.id);
       return agent ? (await agentBrainLines(f.db, f.owner.id, f.org.id, [agent])).get(agent.id) : undefined;
     };
-    const answer = (provider: string, model: string, billedTo: string, at: string) =>
-      f.db.insert(schema.usageRecords).values({
-        orgId: f.org.id,
-        agentId: f.agent.id,
-        provider,
-        model,
-        requestedModel: model,
-        inputTokens: 1,
-        outputTokens: 1,
-        costNanoUsd: 0,
-        billedTo,
-        createdAt: new Date(at),
-      });
-    await answer("anthropic", "claude-fable-5-1", "org", "2030-01-01T10:00:00Z");
-    // A fixed model is the one that runs: nothing to add.
-    expect((await line())?.answered).toBeUndefined();
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
-    expect(await line()).toMatchObject({ kind: "model", answered: "Claude Fable 5.1" });
-    // On Grok with no model chosen (its CLI's default): only Grok's own turns say what runs.
-    await f.db.update(schema.agents).set({ brain: "grok", brainModel: null }).where(eq(schema.agents.id, f.agent.id));
-    expect(await line()).toMatchObject({ kind: "grok", model: null });
-    expect((await line())?.answered).toBeUndefined();
-    await answer("grok", "grok-code-fast-9", "plan", "2030-01-01T11:00:00Z");
-    expect((await line())?.answered).toBe("grok-code-fast-9");
-    // A turn that named no model is stored as its provider: the one before it still says.
-    await answer("grok", "grok", "plan", "2030-01-01T12:00:00Z");
-    expect((await line())?.answered).toBe("grok-code-fast-9");
+    await f.db.insert(schema.usageRecords).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      provider: "anthropic",
+      model: "claude-fable-5-1",
+      requestedModel: "claude-fable-5-1",
+      inputTokens: 1,
+      outputTokens: 1,
+      costNanoUsd: 0,
+      billedTo: "org",
+    });
+    expect(await line()).toEqual({ kind: "model", model: null, maker: "anthropic" });
+    const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "MacBook",
+      hostname: "mac",
+      os: "darwin",
+      arch: "arm64",
+      version: "0.8.0",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      workspace: "/w",
+    });
+    const accountId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: accountId,
+      orgId: f.org.id,
+      machineId: paired.machineId,
+      kind: "claude_code",
+      label: "Go",
+      provider: "opencode",
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainModel: AUTO_MODEL, brainAccountId: accountId })
+      .where(eq(schema.agents.id, f.agent.id));
+    expect(await line()).toMatchObject({ kind: "claude_code", provider: "opencode", model: AUTO_MODEL });
+    // A CLI's own default: nothing of what ran.
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "grok", brainModel: null, brainAccountId: null })
+      .where(eq(schema.agents.id, f.agent.id));
+    expect(await line()).toEqual({ kind: "grok", model: null });
   });
 });
 

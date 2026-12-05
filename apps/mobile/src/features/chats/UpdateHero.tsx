@@ -64,12 +64,16 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
       return;
     }
     if (model.command) {
-      Alert.alert(t("serverOutdated.dialogTitle"), `${t("serverOutdated.run")}\n\n${model.command}`, [
-        ...(model.guideUrl
-          ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(model.guideUrl as string) }]
-          : []),
-        { text: t("common.close"), style: "cancel" as const },
-      ]);
+      Alert.alert(
+        t("serverOutdated.dialogTitle"),
+        `${t(model.pinned ? "serverOutdated.runPinned" : "serverOutdated.run")}\n\n${model.command}`,
+        [
+          ...(model.guideUrl
+            ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(model.guideUrl as string) }]
+            : []),
+          { text: t("common.close"), style: "cancel" as const },
+        ],
+      );
       return;
     }
     if (model.guideUrl) {

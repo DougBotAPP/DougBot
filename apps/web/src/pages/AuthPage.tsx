@@ -37,6 +37,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AuthShell } from "@/components/AuthLayout";
 import { HostingSheet } from "@/components/HostingChoice";
+import { OwnerPasswordCommand } from "@/components/OwnerPasswordCommand";
 import { prepareBurst } from "@/components/Sky";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { announceAccountChange } from "@/lib/accounts";
@@ -859,9 +860,12 @@ export function AuthPage({
                     </button>
                   </>
                 ) : (
-                  <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
-                    {t("auth.forgotHere.back")}
-                  </Button>
+                  <>
+                    <OwnerPasswordCommand email={email} />
+                    <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
+                      {t("auth.forgotHere.back")}
+                    </Button>
+                  </>
                 ))}
 
               {step === "forgot" && (

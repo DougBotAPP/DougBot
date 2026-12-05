@@ -1,18 +1,23 @@
 import { afterEach, expect, test } from "bun:test";
+import { noPlatformCredentials } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { type ModelRequest, ProviderError } from "@dougbot/providers";
+import { createGeminiProvider, type ModelRequest, PROVIDER_IDS, ProviderError } from "@dougbot/providers";
 import type { FakeReply } from "@dougbot/providers/testing";
 import {
+  agentStatuses,
   apiFailureKey,
   cancelRun,
   clearProviderFailures,
   createCredential,
   createJobHandlers,
+  createModelGateway,
   drainOutbox,
   forgetSpentModels,
+  getAgentBrain,
   openPersonAgentDm,
   postPersonMessage,
   receiptsFor,
+  taskManager,
   updateAgent,
 } from "../src";
 import { noteProviderFailure } from "../src/brains/select";
@@ -39,6 +44,8 @@ type Reply = (model: string, request: ModelRequest) => Error | FakeReply | null;
 
 /** The deadline for a stand-in's first output, short enough for a test to cross. */
 const DEADLINE_MS = 100;
+/** The same for "Automático"'s own pick, longer. */
+const PICK_DEADLINE_MS = DEADLINE_MS * 5;
 /** A model that takes the call and never produces anything. */
 const silent = (): FakeReply => ({ chunks: [], before: new Promise(() => {}) });
 
@@ -57,7 +64,11 @@ async function world(model: string, reply: Reply, gemini = model.startsWith("gem
     .set({ model, ...(credential ? { credentialId: credential.id } : {}) })
     .where(eq(schema.agents.id, fx.agent.id));
   const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, fx.agent.id);
-  const handlers = createJobHandlers({ ...fx.jobDeps, substituteFirstOutputMs: DEADLINE_MS });
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    substituteFirstOutputMs: DEADLINE_MS,
+    pickFirstOutputMs: PICK_DEADLINE_MS,
+  });
   const say = async (body: string) => {
     await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body });
     await drainOutbox(fx.db, handlers);
@@ -123,6 +134,14 @@ test("a fixed model never changes: it waits for the reset, says until when, and 
   if (!asked) throw new Error("no message");
   const receipt = (await receiptsFor(w.fx.db, w.fx.org.id, [asked])).get(asked.id);
   expect(receipt?.handled[0]).toMatchObject({ outage: true, quota: { until: new Date(until).toISOString() } });
+  // So does everything beside the conversation: the agent's line, its work in lists and the task manager.
+  const quota = { until: new Date(until).toISOString() };
+  const mine = async () =>
+    (await agentStatuses(w.fx.db, w.fx.owner.id, w.fx.org.id)).find((s) => s.agentId === w.fx.agent.id);
+  expect((await mine())?.status).toMatchObject({ kind: "provider_down", quota });
+  expect((await mine())?.work).toMatchObject({ state: "outage", quota });
+  const [task] = (await taskManager(w.fx.db, w.fx.owner.id, w.fx.org.id)).tasks;
+  expect(task?.work).toMatchObject({ state: "outage", quota });
   // A new message asks once more, even with the renewal known: refused, it waits again.
   await w.say("oi?");
   expect(w.asked()).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
@@ -184,6 +203,9 @@ test("a fixed model the key can't answer with gives way to another of its maker,
   ]);
   const [agent] = await w.fx.db.select().from(schema.agents).where(eq(schema.agents.id, w.fx.agent.id));
   expect(agent?.model).toBe("gemini-4-argon");
+  // And the pickers are told which ones, so they offer neither.
+  const view = await getAgentBrain({ db: w.fx.db }, w.fx.owner.id, w.fx.org.id, w.fx.agent.id);
+  expect([...(view.lackedModels ?? [])].sort()).toEqual(["gemini-4-argon", "gemini-4-neon"]);
 });
 
 const overloaded = () => new ProviderError("The model is overloaded. Please try again later.", true, 503);
@@ -279,6 +301,29 @@ test("with every model of the key out of quota it waits for the renewal, and a n
   expect(w.asked()).toHaveLength(calls + 1);
 });
 
+test("with every model marked out of quota, a new message asks each until one that is back answers", async () => {
+  let back = false;
+  const until = Date.now() + 16 * 3600_000;
+  const w = await freeGemini((model) => {
+    if (model === "gemini-4-argon") return notOffered();
+    if (model === "gemini-4-neon") return noneOnTier();
+    return back && model === "gemini-3.5-flash-lite" ? null : spent(until);
+  });
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["waiting_input"]);
+  // Flash-Lite is back well before the renewal it said: one message reaches it, past the others still spent.
+  back = true;
+  const before = w.asked().length;
+  await w.say("oi?");
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  const asked = w.asked().slice(before);
+  expect(asked.at(-1)).toBe("gemini-3.5-flash-lite");
+  // Each once, and never one the key doesn't offer.
+  expect(new Set(asked).size).toBe(asked.length);
+  expect(asked).not.toContain("gemini-4-argon");
+  expect(asked).not.toContain("gemini-4-neon");
+});
+
 test('a stand-in of "Automático" that says nothing in time is cut off, and the next one answers', async () => {
   const signals = new Map<string, AbortSignal | undefined>();
   const w = await freeGemini((model, request) => {
@@ -315,16 +360,23 @@ test("with no model left after a silent stand-in, the run waits and says so with
   ]);
 });
 
-test("only a stand-in's first output has a deadline", async () => {
+test('"Automático"\'s own pick that says nothing for its longer deadline is cut off, and another answers', async () => {
+  const w = await freeGemini((model) => (model === "gemini-4-hydrogen" ? silent() : null));
+  await w.say(TASK);
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+});
+
+test("a pick slower than a stand-in may be, and a model a person fixed, are never cut for it", async () => {
   const slow = (): FakeReply => ({ chunks: ["pronto"], before: Bun.sleep(DEADLINE_MS * 3) });
-  // "Automático"'s own pick, slow to start.
+  // "Automático"'s own pick, slow to start but within its longer deadline.
   let w = await freeGemini(() => slow());
   await w.say(TASK);
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-4-hydrogen"]);
   await f?.close();
-  // A model a person fixed.
-  w = await world("gemini-3.8-flash", () => slow());
+  // A model a person fixed, past both deadlines.
+  w = await world("gemini-3.8-flash", () => ({ chunks: ["pronto"], before: Bun.sleep(PICK_DEADLINE_MS + 100) }));
   await w.say(TASK);
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
   expect(w.asked()).toEqual(["gemini-3.8-flash"]);
@@ -443,10 +495,11 @@ test("a new message to a run of a fixed model the key doesn't offer asks one who
   });
   await w.say("oi");
   await parkedUntil(w);
-  // Still spent: the message tries and the run keeps waiting.
+  // Still spent: the message tries every one that may answer, the soonest renewal first, and the run keeps waiting.
+  const before = w.asked().length;
   await w.say("oi?");
   expect(await parkedUntil(w)).toBe(quota["gemini-3.8-flash"]);
-  expect(w.asked().at(-1)).toBe("gemini-3.8-flash");
+  expect(w.asked().slice(before)).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]);
   back = true;
   await w.say("e agora?");
   expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
@@ -469,3 +522,111 @@ test("a wait that repeats the provider's words names no model in them", async ()
   expect(note?.meta).toMatchObject({ bodyCode: "provider_wait_said", bodyParams: { detail: said } });
   expect(JSON.stringify([note?.body, note?.meta.bodyParams])).not.toMatch(/gemini-|Flash/);
 });
+
+test('a failure the provider explained nothing about says so, with no "(provider error)" beside it', async () => {
+  const w = await world("gemini-3.8-flash", () => new ProviderError("provider error", true, 409));
+  await w.say("oi");
+  // Its job's retries first, then the wait.
+  const parked = async () => ((await w.runs())[0]?.transcript as { outage?: unknown } | null)?.outage;
+  for (let i = 0; i < 8 && !(await parked()); i++) {
+    await w.fx.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.status, "pending"));
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  const [note] = await agentNotes(w.fx);
+  expect(note?.meta.bodyCode).toBe("provider_wait_failed");
+  expect(note?.meta.bodyParams).toEqual({ provider: "Gemini" });
+});
+
+/** A reply that broke off with no HTTP status after some words, as an adapter reports it (`ProviderError.dropped`). */
+const brokeOff = (words: string): FakeReply => ({
+  chunks: [words],
+  failMidStream: { dropped: true, inputTokens: 100 },
+});
+
+test('"Automático" whose reply breaks off with no status goes to another model at once, and only that reply is posted', async () => {
+  const w = await freeGemini((model) =>
+    model === "gemini-4-hydrogen" ? brokeOff("Metade de uma resposta que ficou pelo caminho") : null,
+  );
+  await w.say(TASK);
+  // The same run, the same attempt: no job retry on the model that broke off.
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+});
+
+test("a model a person chose whose reply breaks off is tried again, as before", async () => {
+  let broke = 0;
+  const w = await world("gemini-3.8-flash", () => (broke++ === 0 ? brokeOff("Metade") : null));
+  await w.fx.db
+    .update(schema.agents)
+    .set({ backupModels: [{ model: "gemini-3.5-flash-lite" }] })
+    .where(eq(schema.agents.id, w.fx.agent.id));
+  await w.say("oi");
+  // The job's retry, on the same model: no backup, no sibling, and nothing held against it.
+  for (let i = 0; i < 4 && (await w.runs())[0]?.status !== "done"; i++) {
+    await w.fx.db.update(schema.outbox).set({ nextAttemptAt: new Date() }).where(eq(schema.outbox.status, "pending"));
+    await drainOutbox(w.fx.db, w.handlers);
+  }
+  expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+  expect(w.asked()).toEqual(["gemini-3.8-flash", "gemini-3.8-flash"]);
+  expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["pronto"]);
+});
+
+/** Google's stream over a simulated connection: the model's first words, then what `end` does to it. */
+const interactions = (model: string, words: string, end: "completes" | "resets" | "errors") => {
+  const event = (data: { event_type: string } & Record<string, unknown>) =>
+    `event: ${data.event_type}\ndata: ${JSON.stringify(data)}\n\n`;
+  const begun =
+    event({ event_type: "interaction.created", interaction: { id: "v", status: "in_progress", model } }) +
+    event({ event_type: "step.start", index: 0, step: { type: "model_output" } }) +
+    event({ event_type: "step.delta", index: 0, delta: { type: "text", text: words } });
+  const tail =
+    end === "completes"
+      ? event({ event_type: "interaction.completed", interaction: { id: "v", status: "completed", model } })
+      : end === "errors"
+        ? event({ event_type: "error", error: { code: "api_error", message: "Internal error" } })
+        : "";
+  let sent = false;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (!sent) {
+          sent = true;
+          c.enqueue(new TextEncoder().encode(begun + tail));
+        } else if (end === "resets") c.error(new TypeError("terminated", { cause: new Error("read ECONNRESET") }));
+        else c.close();
+      },
+    }),
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  );
+};
+
+for (const how of ["resets", "errors"] as const) {
+  test(`through the Gemini adapter, a stream that ${how} mid-reply sends "Automático" to a sibling that answers`, async () => {
+    const asked: string[] = [];
+    const w = await freeGemini(() => null);
+    const transport = (async (_url: unknown, init?: RequestInit) => {
+      const { model } = JSON.parse(String(init?.body)) as { model: string };
+      asked.push(model);
+      return model === "gemini-4-hydrogen"
+        ? interactions(model, "Metade de uma resposta", how)
+        : interactions(model, "Pronto, aqui está.", "completes");
+    }) as unknown as typeof fetch;
+    const gateway = createModelGateway({
+      db: w.fx.db,
+      keyWrappers: [w.fx.keyWrapper],
+      providers: {
+        ...Object.fromEntries(PROVIDER_IDS.map((id) => [id, w.fx.provider])),
+        gemini: createGeminiProvider({ fetch: transport }),
+      },
+      platformCredentials: noPlatformCredentials,
+    });
+    const handlers = createJobHandlers({ ...w.fx.jobDeps, gateway });
+    const dm = await openPersonAgentDm(w.fx.db, w.fx.org.id, w.fx.owner.id, w.fx.agent.id);
+    await postPersonMessage({ db: w.fx.db, pubsub: w.fx.pubsub }, w.fx.owner.id, w.fx.org.id, dm.id, { body: TASK });
+    await drainOutbox(w.fx.db, handlers);
+    expect((await w.runs()).map((r) => r.status)).toEqual(["done"]);
+    expect(asked).toEqual(["gemini-4-hydrogen", "gemini-3.8-flash"]);
+    expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["Pronto, aqui está."]);
+  });
+}

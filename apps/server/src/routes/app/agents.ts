@@ -992,6 +992,9 @@ export function agentRoutes(deps: AppDeps) {
                     subject: z.string().nullable(),
                     emoji: z.string().nullable(),
                     until: z.string().nullable(),
+                    quota: z.object({ until: z.string().optional() }).optional().openapi({
+                      description: "With `provider_down`: it waits on a spent AI quota, with when it renews if known.",
+                    }),
                     since: z.string().optional().openapi({ description: "Background work: since when." }),
                     count: z.number().optional().openapi({ description: "Background work: how many at once." }),
                     second: z.string().nullable().optional().openapi({ description: "A second work's title." }),
@@ -1033,6 +1036,9 @@ export function agentRoutes(deps: AppDeps) {
                     routine: z.boolean().openapi({ description: "A routine's work: no conversation holds it." }),
                     count: z.number().int().openapi({ description: "How many runs it has on." }),
                     at: z.string().optional().openapi({ description: "With `later`: when it comes back (ISO)." }),
+                    quota: z.object({ until: z.string().optional() }).optional().openapi({
+                      description: "With `outage`: it waits on a spent AI quota, with when it renews if known.",
+                    }),
                   })
                   .nullable()
                   .openapi({

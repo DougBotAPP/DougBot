@@ -108,7 +108,7 @@ import { apiError, errorResponse } from "../../http/errors";
 import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
 import { imageFile } from "../../http/image-file";
-import { releaseOf } from "../../version";
+import { buildName, releaseOf } from "../../version";
 import { landingPageOn } from "./companies";
 import {
   type AppDeps,
@@ -122,6 +122,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { emailStates, InvitationEmail } from "./email-delivery";
 import { Invitation, Member, Organization, Role } from "./schemas";
 
 const tags = ["Account"];
@@ -231,6 +232,10 @@ const Me = z
         howTo: z.object({
           guideUrl: z.string(),
           command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+          pinned: z.literal(true).optional().openapi({
+            description:
+              "`DOUGBOT_IMAGE` holds this server on a version: the command takes that line out of .env first.",
+          }),
         }),
       })
       .optional()
@@ -387,9 +392,10 @@ export function accountRoutes(deps: AppDeps) {
     if (!acts) return {};
     const notice = await serverUpdateNotice(db, {
       commit: config.DOUG_COMMIT,
-      version: config.APP_VERSION ?? null,
+      version: config.APP_VERSION ?? buildName(config),
       sourceUrl: config.SOURCE_URL,
       builtAt: config.DOUG_BUILT_AT,
+      image: config.DOUGBOT_IMAGE,
     });
     return notice ? { updateAvailable: notice } : {};
   };
@@ -1969,12 +1975,16 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Pending invitations",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ invitations: z.array(Invitation) })), ...errors },
+      responses: {
+        200: json(z.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "invite_people");
       const rows = await listInvitations(db, orgId);
+      const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
           invitations: rows.map((i) => ({
@@ -1983,6 +1993,7 @@ export function accountRoutes(deps: AppDeps) {
             role: i.role,
             roleIds: i.roleIds,
             expiresAt: i.expiresAt.toISOString(),
+            ...(delivery.has(i.id) ? { delivery: delivery.get(i.id) } : {}),
           })),
         },
         200,

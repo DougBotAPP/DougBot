@@ -147,7 +147,8 @@ export function WorkspaceSwitcher({
           {bar || phone ? (
             <span className="vd-wspill__text">
               <b>
-                {org.name}
+                {/* Its own box on the phone, so a long name gives way before the chevron does. */}
+                {phone ? <span className="vd-wspill__name">{org.name}</span> : org.name}
                 {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
               </b>
               {phone && <small>{brand}</small>}

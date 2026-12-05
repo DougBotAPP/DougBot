@@ -33,6 +33,7 @@ import {
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
 import { capitalize, firstName, formatTime } from "@dougbot/client/lib/format";
+import { askStandsFor } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalWhen } from "@dougbot/client/lib/portal";
@@ -210,11 +211,26 @@ export function LabHome() {
     if (had) had.count += 1;
     else asks.set(key, { item, place, count: 1 });
   }
-  const waitRows = [...asks.values()];
-
-  const unreadDms = dms.filter((d) => d.unread > 0);
   const dmChannels = new Set(dms.map((d) => d.channelId));
-  const unreadChannels = channels.filter((c) => !dmChannels.has(c.id) && looksUnread(c));
+  // A conversation an ask already stands for is that one row, carrying what is unread there: never listed twice.
+  const standsFor = (
+    conversation: { channelId: string; lastMessageId?: string | null | undefined },
+    unread: number,
+  ) => {
+    const row = [...asks.values()].find((a) => askStandsFor(a.item, conversation));
+    if (row) row.count = Math.max(row.count, unread);
+    return Boolean(row);
+  };
+  const unreadDms = dms.filter(
+    (d) => d.unread > 0 && !standsFor({ channelId: d.channelId, lastMessageId: d.lastMessage?.id }, d.unread),
+  );
+  const unreadChannels = channels.filter(
+    (c) =>
+      !dmChannels.has(c.id) &&
+      looksUnread(c) &&
+      !standsFor({ channelId: c.id, lastMessageId: c.lastMessage?.id }, c.unreadCount ?? 0),
+  );
+  const waitRows = [...asks.values()];
   const working = statuses.filter((s) => s.work?.state === "working");
   const inReview = reviews.filter((r) => r.status === "in_review");
   const todayStr = new Date(now).toDateString();
