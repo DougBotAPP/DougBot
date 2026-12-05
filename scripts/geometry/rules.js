@@ -82,6 +82,28 @@
       (d) => parseFloat(s[`border${d}Width`]) > 0 && s[`border${d}Style`] !== "none",
     );
   let seenOf = new Map();
+  let srHiddenOf = new Map();
+  /** Ancestor hidden visually for screen readers only (`1px` + `overflow: hidden` or `clip-path: inset(50%)`). */
+  const srHidden = (el) => {
+    let hidden = srHiddenOf.get(el);
+    if (hidden === undefined) {
+      hidden = false;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const ps = style(p);
+        if (ps.position !== "absolute") continue;
+        const pr = p.getBoundingClientRect();
+        if (
+          ps.clipPath === "inset(50%)" ||
+          (pr.width <= 1 && pr.height <= 1 && (ps.overflowX === "hidden" || ps.overflowX === "clip"))
+        ) {
+          hidden = true;
+          break;
+        }
+      }
+      srHiddenOf.set(el, hidden);
+    }
+    return hidden;
+  };
   const seen = (el) => {
     let on = seenOf.get(el);
     if (on === undefined) {
@@ -93,6 +115,7 @@
         +s.opacity !== 0 &&
         r.width > 1 &&
         r.height > 1 &&
+        !srHidden(el) &&
         !el.closest(".sr-only,.ac-sr-only,.visually-hidden,.ac-visually-hidden,[hidden],[inert]");
       seenOf.set(el, on);
     }
@@ -122,8 +145,10 @@
     let inline = style(el).display === "inline";
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       const ps = style(p);
-      if (ps.overflowX === "hidden" || ps.overflowX === "clip")
+      if (ps.overflowX === "hidden" || ps.overflowX === "clip") {
+        if ((ps.maskImage || ps.webkitMaskImage || "none") !== "none") return null;
         return inline && ps.textOverflow === "ellipsis" ? null : p;
+      }
       if (ps.overflowX !== "visible") return null;
       inline = inline && ps.display === "inline";
     }
@@ -764,14 +789,23 @@
           lines += 1;
           last = top;
         }
+        if (s.webkitLineClamp !== "none" && (s.overflowY === "hidden" || s.overflowY === "clip")) {
+          const clamp = parseInt(s.webkitLineClamp, 10);
+          if (clamp > 0) lines = Math.min(lines, clamp);
+        }
         if (lines < 3) continue;
         const words = text.trim().replace(/\s+/g, " ");
         const parent = el.parentElement;
         const ps = style(parent);
+        const er = el.getBoundingClientRect();
         const row =
           ((ps.display.includes("flex") && !ps.flexDirection.startsWith("column")) ||
             (ps.display.includes("grid") && ps.gridTemplateColumns.split(" ").length > 1)) &&
-          flow(parent).length >= 2;
+          flow(parent).some((k) => {
+            if (k === el) return false;
+            const kr = k.getBoundingClientRect();
+            return Math.min(kr.bottom, er.bottom) - Math.max(kr.top, er.top) > 4;
+          });
         const room = [...words].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0);
         if (room / lines < 12 || (row && words.split(" ").length / lines < 1.6 && room / lines < 20))
           out.push({ rule: "wordwrap", node: el, el: sig(el), box: sig(parent), lines, text: words.slice(0, 60) });
@@ -786,14 +820,19 @@
     midword(out) {
       for (const el of document.body.querySelectorAll("*")) {
         if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table") || style(el).hyphens === "auto") continue;
+        let rawWords = 0;
         let count = 0;
+        const wideBox = el.getBoundingClientRect().width >= 180;
         const tops = new Set();
         for (const n of el.childNodes) {
           if (n.nodeType !== 3) continue;
-          count += n.textContent.trim().split(/\s+/).filter(Boolean).length;
+          const tokens = n.textContent.trim().split(/\s+/).filter(Boolean);
+          rawWords += tokens.length;
+          for (const tok of tokens)
+            count += wideBox && tok.length >= 24 && /[/:._-]/.test(tok) ? Math.ceil(tok.length / 22) : 1;
           for (const r of textRange(n).getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
         }
-        if (count >= 2 && tops.size >= 3 && tops.size > count)
+        if (rawWords >= 2 && tops.size >= 3 && tops.size > count)
           out.push({ rule: "midword", node: el, el: sig(el), box: placeOf(el), lines: tops.size, text: words(el) });
       }
     },
@@ -2656,6 +2695,7 @@
     detect() {
       stackToolbars();
       seenOf = new Map();
+      srHiddenOf = new Map();
       const out = [];
       for (const rule of Object.values(rules)) rule(out);
       return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));

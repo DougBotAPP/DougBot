@@ -16,7 +16,7 @@
 .tw__stat {
   display: flex;
   flex-direction: column;
-  flex: 1 1 88px;
+  flex: 1 1 116px;
   gap: var(--space-1);
   padding: var(--space-3);
   border-radius: 12px;
@@ -217,6 +217,12 @@
   /* The schedule still ends the footer's last line, its words wrapping when they are longer than it. */
   .tw__when.tw__when {
     white-space: normal;
+  }
+}
+@container (max-width: 260px) {
+  .tw__stat:first-child:nth-last-child(4),
+  .tw__stat:first-child:nth-last-child(4) ~ .tw__stat {
+    flex-basis: 100%;
   }
 }
 /* Settings › Lodi: the card's day and hour beside its name, before the row's switch. */

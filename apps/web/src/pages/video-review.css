@@ -60,6 +60,18 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+@media (max-width: 480px) {
+  .vr-row {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  .vr-row__words {
+    flex: 1 1 140px;
+  }
+  .vr-row > .ac-chip {
+    margin-left: 0;
+  }
+}
 
 /* A task's videos together (doug-0012 §13): the task's line, its videos under it. */
 .vr-task {

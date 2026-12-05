@@ -164,6 +164,16 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   margin-right: calc(-1 * var(--ghost-plate));
   padding-inline: var(--ghost-plate);
 }
+@media (max-width: 480px) {
+  .issues-stalled__task {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+  .issues-stalled__task > .ac-btn {
+    justify-self: start;
+    margin: 0 0 0 calc(-1 * var(--ghost-plate));
+  }
+}
 
 /* ── Toolbar end: "Exibição" and "Mais opções" ──────────────────────────── */
 /* The toolbar's own gap between its buttons. */
@@ -1444,6 +1454,21 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   font-size: 20px;
   line-height: 28px;
   letter-spacing: -0.01em;
+}
+@media (max-width: 480px) {
+  .ac-details__eyebrow:has(> .issue-bartitle),
+  .issue-bartitle,
+  .issue-bartitle .issue-details__title,
+  .issue-bartitle .issue-inplace__title {
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .issue-bartitle {
+    padding-right: 28px;
+  }
+  .issue-bartitle .issue-inplace__pen {
+    margin-right: -28px;
+  }
 }
 /* "Saved" on the title's last line, hung from its top, so the empty slot never moves the line. */
 .issue-bartitle__saved {

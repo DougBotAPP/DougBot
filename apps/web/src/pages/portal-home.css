@@ -189,6 +189,7 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   font-size: 14.5px;
   font-weight: 500;
   line-height: 1.35;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -222,6 +223,22 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
 .ph-reply--scheduled > .ac-icon {
   flex: none;
   color: var(--vd-ink-3);
+}
+@media (max-width: 640px) {
+  .ph-reply {
+    flex-wrap: wrap;
+  }
+  .ph-reply__text {
+    flex: 1 1 180px;
+  }
+  .ph-reply__go {
+    margin-left: 0;
+  }
+}
+@media (max-width: 480px) {
+  .ph-reply__who {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {

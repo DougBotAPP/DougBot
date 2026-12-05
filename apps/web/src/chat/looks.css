@@ -369,7 +369,8 @@
 }
 /* A narrow window: any bubble may take the row. */
 @media (max-width: 600px) {
-  .ac-msg[data-look="bubbles"] .ac-msg__text {
+  .ac-msg[data-look="bubbles"] .ac-msg__text,
+  .ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
     --bubble-w: 100%;
   }
   .ac-msg--own[data-look="bubbles"] {

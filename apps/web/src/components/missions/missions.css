@@ -235,6 +235,12 @@ button.mi-pill--need:hover {
   letter-spacing: -0.03em;
   color: var(--ink);
 }
+@media (max-width: 480px) {
+  .mi-plan__head h3 {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+}
 .mi-plan__head p {
   margin-top: 4px;
   font-size: 13.5px;

@@ -570,6 +570,19 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
     overflow-wrap: anywhere;
   }
 }
+@container (max-width: 360px) {
+  .roles-person > .ac-mediarow__head > b {
+    grid-column: 2 / -1;
+  }
+  .roles-person > .ac-mediarow__end {
+    grid-area: 3 / 1 / auto / -1;
+    justify-self: start;
+    height: auto;
+  }
+  .roles-person > :is(.ac-mediarow__face, .ac-mediarow__head) {
+    --mediarow-axis: var(--mediarow-face);
+  }
+}
 .roles-person__who {
   flex: 1;
   min-width: 0;

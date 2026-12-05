@@ -424,7 +424,7 @@ p {
   overflow: hidden;
 }
 .consult-pair__row > .consult-pair__word {
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -450,6 +450,22 @@ p {
 @container (max-width: 420px) {
   .consult-pair__subject {
     display: none;
+  }
+  .consult-pair__row {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .consult-pair {
+    grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(8px, 1fr);
+    padding-inline: 8px;
+  }
+  .consult-pair__row {
+    padding-inline: 10px;
+  }
+  .consult-pair__row > .consult-pair__lead {
+    flex-shrink: 8;
+    min-width: 56px;
   }
 }
 /* The faces on the capitals' middle, as an inline face (`.ac-who`): the row's type, not the face's own. */
@@ -1512,6 +1528,7 @@ span.work-line {
 /* Canais arquivados: the rows alone, each a MediaRow (the kit's `.ac-mediarow`): the channel's mark and name on one line
    with Restaurar at its end, when it was archived under them. */
 .archived-channels {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1519,13 +1536,14 @@ span.work-line {
 .archived-channels__row {
   padding-block: var(--row-py);
 }
-/* On a phone Restaurar goes under the date, from the row's start, as the kit's `.ac-mediarow__end--wrap` does in a
-   narrow box: a long name keeps the row's width instead of wrapping beside it. */
-@media (max-width: 640px) {
+/* On a phone or inside a narrow dialog Restaurar goes under the date, from the row's start, as the kit's
+   `.ac-mediarow__end--wrap` does: a long name keeps the row's width instead of wrapping beside it. */
+@container (max-width: 479px) {
   .archived-channels__row > .ac-mediarow__end {
     grid-area: auto / 1 / auto / -1;
     order: 1;
     justify-self: start;
+    height: auto;
   }
   .archived-channels__row > :is(.ac-mediarow__face, .ac-mediarow__head) {
     --mediarow-axis: var(--mediarow-face);
@@ -4009,8 +4027,10 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
 }
 /* A plan near its limit: a long name gives way to its state. */
 .profile-menu__plan {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* #channel links in messages: the mention's chip, as a link; archived ones muted and struck through */
@@ -4567,6 +4587,7 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
 /* Instalar skill › Enviar .zip: the pick and the place to drop one, lit while a file is dragged over the dialog. */
 .skill-drop {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -4582,6 +4603,7 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
   border-color: var(--ink);
 }
 .skill-drop__text {
+  flex: 1 1 160px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5870,6 +5892,17 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+@media (max-width: 480px) {
+  .cflow__title {
+    gap: 10px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .cflow__title > .connector-icon--lg {
+    width: 36px;
+    height: 36px;
+  }
 }
 /* The tile, centred on the title's line, rises to its capitals' middle, as the dialog's close does. A title that wraps
    takes `.ac-captop` (`FlowTitle`): its first line's capitals start at the tile's top. */
@@ -8228,14 +8261,19 @@ html:not([data-pointer]) .run-continue:focus-visible {
   min-width: 0;
   white-space: pre;
 }
-/* Short of room the name ends in "…" (after the sentence gave up its "retorna às"), never the time. */
+/* Short of room the action truncates before squeezing short agent names into stubs; very long names cap at half. */
 .ac-typing__said > b {
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ac-typing__said > span {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__said {
@@ -12662,7 +12700,7 @@ html:not([data-pointer]) .agp-subnav__item:focus-visible {
   gap: 12px;
 }
 .agp-dz__t {
-  flex: 1 1 260px;
+  flex: 1 1 380px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -14464,6 +14502,10 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   .sidebar-setup__row > .ac-seg {
     grid-row: 2;
     grid-column: 2 / -1;
+  }
+  .sidebar-setup__row > .ac-seg > .ac-seg__item {
+    padding-inline: 4px;
+    font-size: 11.5px;
   }
 }
 /* Phones and touch screens keep the taller rows a finger hits, and the Go to… field and its toggle at 40px. */

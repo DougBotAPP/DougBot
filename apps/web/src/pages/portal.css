@@ -1126,6 +1126,7 @@ section.plan-legend {
     line-height: 14px;
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
   .plan-cal__chip {
     overflow-wrap: normal;

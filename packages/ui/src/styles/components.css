@@ -587,9 +587,14 @@ html:not([data-pointer]) .ac-link:focus-visible {
 }
 .ac-field__label-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+.ac-field__label-row > :first-child {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .ac-field__example {
   font-size: 13px;
@@ -9402,6 +9407,15 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+@media (max-width: 380px) {
+  .ac-tools__row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .ac-tools__time {
+    display: none;
+  }
+}
 .ac-tools__label b {
   font-weight: 500;
 }
@@ -9751,6 +9765,15 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-tz__off + .ac-tz__check {
   margin-left: 0;
+}
+@media (max-width: 480px) {
+  .ac-tz__name {
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
+  .ac-tz__id {
+    min-width: 44px;
+  }
 }
 .ac-tz__empty {
   margin: 10px 12px;

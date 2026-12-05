@@ -639,6 +639,17 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
 .brw-emu:not(:has(button)) {
   padding-right: 10px;
 }
+@media (max-width: 640px) {
+  .brw-emu {
+    bottom: 8px;
+    left: 8px;
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    row-gap: 4px;
+    border-radius: 16px;
+    white-space: normal;
+  }
+}
 .brw-ac__page.is-capturing {
   overscroll-behavior: contain;
 }

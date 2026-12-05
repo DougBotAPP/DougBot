@@ -634,6 +634,24 @@
     margin: 0 -8px 0 0;
   }
 }
+@media (max-width: 380px) {
+  .server-outdated {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .server-outdated > .outage__acts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    justify-self: stretch;
+  }
+  .server-outdated > .outage__acts > .ac-btn:only-child:not(.ac-btn--ghost) {
+    flex: 1 1 auto;
+  }
+  .server-outdated > .outage__close {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
 
 /* Habilidades: its two buttons go one under the other on a phone, never past the card's edge. */
 @media (max-width: 480px) {

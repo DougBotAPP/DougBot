@@ -1842,7 +1842,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   .lab-sessions__title {
     max-width: 96px;
   }
-  html[data-shape="lab"] .lab-head__brain {
+  .lab-head .lab-head__brain {
     display: none;
   }
   html[data-shape="lab"] .channel__header.lab-head {

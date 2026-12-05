@@ -366,3 +366,18 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     display: none;
   }
 }
+@media (max-width: 380px) {
+  .dc-row {
+    flex-wrap: wrap;
+  }
+  .dc-row__main {
+    flex: 1 1 180px;
+  }
+  .dc-row__act,
+  .dc-row__acts {
+    flex: 1 1 100%;
+  }
+  .dc-row :is(.dc-row__act, .dc-row__acts) > .ac-btn:only-child {
+    flex: 1 1 auto;
+  }
+}

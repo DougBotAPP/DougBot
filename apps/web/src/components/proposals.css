@@ -26,6 +26,17 @@
   font-size: 12px;
   color: var(--ink-muted);
 }
+@container (max-width: 360px) {
+  .proposal-row > .ac-mediarow__end {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    justify-self: start;
+    height: auto;
+  }
+  .proposal-row > :is(.ac-mediarow__face, .ac-mediarow__head) {
+    --mediarow-axis: var(--mediarow-face);
+  }
+}
 .proposal-change {
   font-size: 13.5px;
   line-height: 20px;

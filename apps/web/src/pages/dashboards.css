@@ -596,6 +596,11 @@ html:not([data-pointer]) .nwc-ask:focus-visible {
 }
 .nwc-row--format {
   margin-top: auto;
+  flex-wrap: wrap;
+}
+.nwc-row--format > .nw-hint {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 /* After the test: the ask as one line that opens it again. */
 .nwc-asked {

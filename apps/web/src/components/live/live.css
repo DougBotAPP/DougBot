@@ -97,6 +97,19 @@
 .lf-page[data-compact] .lf-top__status {
   display: none;
 }
+@media (max-width: 640px) {
+  .lf-top {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  .lf-top__acts {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .lf-top__status:not(.is-offline) {
+    display: none;
+  }
+}
 /* "Salvo", "Salvando…", offline, read-only: the Wiki's quiet status before the faces. */
 .lf-top__status {
   margin-right: var(--space-1);

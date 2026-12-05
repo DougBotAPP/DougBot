@@ -64,6 +64,10 @@
     0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent),
     0 18px 48px -18px rgb(0 0 0 / 0.55);
 }
+.dr-board:has(> .dr-loading) {
+  min-width: min(100%, 240px);
+  min-height: 120px;
+}
 .dr-frame,
 .dr-picture {
   position: absolute;

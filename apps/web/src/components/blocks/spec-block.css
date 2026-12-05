@@ -352,12 +352,13 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
 /* The agent's own page waits for a click (ADR 0113): what it is, and the button that runs it. */
 .live-block__gate {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 10px 8px 14px 16px;
+  padding: 10px 16px 14px;
 }
 .live-block__gate span {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
   display: flex;
   flex-direction: column;

@@ -731,6 +731,17 @@ html:not([data-pointer]) .ap-li:focus-visible {
 .ap-li .ac-chip {
   flex: none;
 }
+@media (max-width: 640px) {
+  .ap-li > .ac-mediarow__end {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    justify-self: start;
+    height: auto;
+  }
+  .ap-li > :is(.ac-mediarow__face, .ac-mediarow__head) {
+    --mediarow-axis: var(--mediarow-face);
+  }
+}
 
 /* Several of one kind: one row that unfolds into each. */
 .ap-run {
