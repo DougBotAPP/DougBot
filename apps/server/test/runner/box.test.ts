@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { parseBoxStatus } from "@dougbot/setup/src/box";
 import {
   allowedBefore,
   allowFolder,
@@ -760,7 +761,7 @@ describe.skipIf(!linux || asRoot)("a computer where AppArmor refuses the box its
   test("box status --json: off, why, and whether the runner that is up is in a box", async () => {
     const { ctx, runner } = refused({ appArmor: true });
     // The box's first start pins the server, which a later look reads.
-    writePins(runner, { server: ctx.server, workspace: null });
+    writePins(runner, { server: ctx.server as string, workspace: null });
     const report = await boxReport(ctx);
     expect(boxStatusJson(report, runner, ctx.env)).toMatchObject({ on: false, running: false, reason: "apparmor" });
     const holder = Bun.spawn(["sleep", "30"]);
@@ -786,6 +787,15 @@ describe.skipIf(!linux || asRoot)("a computer where AppArmor refuses the box its
     expect(boxLine(home, env, () => true)).toContain("AppArmor");
     expect(boxLine(home, env, () => false)).toContain("checks it at every start");
   });
+
+  test("the runner's own `box status --json` answers the setup in one line it can read", () => {
+    const home = tmp();
+    const run = Bun.spawnSync(
+      [process.execPath, path.join(import.meta.dir, "../../runner/main.ts"), "box", "status", "--json"],
+      { env: { PATH: process.env.PATH ?? "", HOME: tmp(), AGENTES_RUNNER_HOME: home, [BOX_ENV]: "off" } },
+    );
+    expect(parseBoxStatus(run.stdout.toString())).toMatchObject({ on: false, running: false, reason: "off" });
+  }, 30_000);
 
   test("box on forgets a box put aside for failing", () => {
     const home = tmp();

@@ -17,7 +17,7 @@ import {
   simpleBoxCommands,
 } from "../src/box";
 import { setLang, TEXTS } from "../src/lang";
-import { announced, checkRequirements, theEnd } from "../src/lib";
+import { announced, checkRequirements, sshTarget, theEnd } from "../src/lib";
 
 afterEach(() => setLang("en"));
 
@@ -148,7 +148,7 @@ describe("what the setup says of the box", () => {
       keyExpiry: null,
       choices: null,
       failed: null,
-      ssh: { user: "qa", host: "server" },
+      ssh: sshTarget({}),
       box: said,
     });
     expect(end.steps.at(-1)).toBe(said.last as string);
