@@ -3233,6 +3233,9 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 [data-theme] .shell__bar-round {
   all: unset;
+  /* `all: unset` takes the position too: without it the phone's touch target (`::after`, absolute) stretches over
+     the page's header and every button of the bar opens whatever comes last (ui-polish rule 61). */
+  position: relative;
   box-sizing: border-box;
   display: grid;
   place-items: center;

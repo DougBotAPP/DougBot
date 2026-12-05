@@ -109,6 +109,8 @@ describe("geometry check", () => {
       "countfill",
     ])
       expect(SELF_TESTED).toContain(rule);
+    // A control's own absolute pseudo-element is held by the control, never stretched over its neighbours.
+    expect(SELF_TESTED).toContain("loosehit");
     // A calendar item never covers another: what meets sits beside it.
     expect(SELF_TESTED).toContain("calstack");
     // The working line's stop is at its end before its time comes, not beside its words.

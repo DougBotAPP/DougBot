@@ -122,6 +122,12 @@ What floats (a self-hosted test of 5 December 2026)
 60. A bubble whose name is left to screen readers keeps no empty line over its words, in a DM's column and in its
     threads alike. Geometry rule `hollowhead` and `apps/web/test/vidro-rules.test.ts` hold it.
 
+Touch targets (a self-hosted test of 5 December 2026)
+61. A control holds the box its own pseudo-element is drawn in. A touch target grown past a plate (`::after`,
+    absolute, a negative inset) on a static control stretches over the box around it and takes every neighbour's tap.
+    `all: unset` takes the `position` too: write `position: relative` beside it whenever the element has an absolute
+    `::before` or `::after`. Geometry rule `loosehit` and `apps/web/test/unset-touch-target.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

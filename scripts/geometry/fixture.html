@@ -1,5 +1,6 @@
 <!-- check.ts lays this out before any screen: each rule must catch its bad-* and leave its good-* alone. -->
 <style>
+  .hit-target::after { content: ""; position: absolute; inset: -4px; }
   .box { border: 1px solid #000; width: 400px; margin: 8px; }
   .inline { display: flex; align-items: center; }
   .float { pointer-events: none; }
@@ -282,3 +283,6 @@
 <!-- A bubble's head with nothing to show (a name left to screen readers) keeps no line. -->
 <div class="ac-msg__bubble-head bad-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Ada</span></span></div>
 <div class="ac-msg__bubble-head good-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author">Ada</span></div>
+<!-- A touch target grown past a button is the button's own: on a static one it stretches over the whole bar. -->
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target bad-loosehit" style="position: static; width: 36px; height: 36px">+</button></div>
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target good-loosehit" style="position: relative; width: 36px; height: 36px">+</button></div>

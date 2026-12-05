@@ -319,6 +319,7 @@ export const SELF_TESTED = [
   "crushed",
   "seethrough",
   "hollowhead",
+  "loosehit",
 ];
 
 /** Rules about a desktop layout only (panes floating beside the conversation, a toolbar's one row): a phone has none. */

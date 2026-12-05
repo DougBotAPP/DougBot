@@ -1146,6 +1146,32 @@
       }
     },
     /**
+     * A control whose `::before` or `::after` is absolute and reaches past its edges (a touch target grown to 44) holds
+     * that box itself. Left static, the box stretches over whatever around it is positioned and takes its neighbours'
+     * taps: an `all: unset` that took the `position` did it to a whole phone header.
+     */
+    loosehit(out) {
+      const controls = "button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=switch]";
+      for (const el of document.body.querySelectorAll(controls)) {
+        if (!seen(el)) continue;
+        const s = style(el);
+        const holds =
+          s.position !== "static" ||
+          [s.transform, s.translate, s.scale, s.rotate, s.filter, s.backdropFilter, s.perspective].some(
+            (v) => v && v !== "none",
+          ) ||
+          /paint|layout|strict|content/.test(s.contain);
+        if (holds) continue;
+        for (const pseudo of ["::before", "::after"]) {
+          const p = getComputedStyle(el, pseudo);
+          if (["none", "normal"].includes(p.content) || p.position !== "absolute") continue;
+          if (p.display === "none" || p.visibility === "hidden" || p.pointerEvents === "none") continue;
+          out.push({ rule: "loosehit", node: el, el: sig(el), box: placeOf(el), side: pseudo, text: words(el) });
+          break;
+        }
+      }
+    },
+    /**
      * A quiet line across the conversation sitting on a bubble above or under it, with no gap between them. Within one
      * layer only: a dialog's line lies over the bubbles of the page behind it and touches none of them.
      */
