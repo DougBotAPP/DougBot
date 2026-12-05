@@ -418,6 +418,41 @@ Guia: ${guide}`,
     ask: "Instalar o que falta?",
   },
 
+  agentsBox: {
+    checking: "Conferindo a caixa de proteção do computador dos agentes",
+    restarting: "Reiniciando o computador dos agentes para ligar a caixa",
+    on: "Caixa de proteção do computador dos agentes: ligada (conferida agora)",
+    offNow: "Caixa de proteção do computador dos agentes: desligada. O motivo e o que digitar estão no fim.",
+    off: (why) =>
+      `A caixa ficou desligada porque ${why}. O DougBot funciona; as ferramentas de programação dos agentes continuam com a proteção própria.`,
+    turnOn: (command) => `Para ligar:\n$ ${command}`,
+    look: (command) => `Para ver o que falta:\n$ ${command}`,
+    noWay: "Neste computador ainda não há como ligar.",
+    why: {
+      apparmor: () =>
+        "o AppArmor não deixa o programa de rede da caixa (pasta) criar o espaço isolado dela (user namespace): é o padrão do Ubuntu 23.10 em diante",
+      tools: (p) => `faltam neste computador ${p.names || "programas de que a caixa é feita"}`,
+      userns: () => "este sistema não deixa um usuário comum criar um espaço isolado (user namespace)",
+      off: () => "ela foi desligada neste computador",
+      selinux: () => "o SELinux está ativo aqui, e com ele o computador dos agentes não fica de pé dentro da caixa",
+      paused: (p) =>
+        `ela caiu várias vezes seguidas e foi posta de lado${p.until ? ` até ${p.until}` : " por uma hora"}`,
+      ineligible: (p) => `este computador dos agentes não é dos que usam a caixa (${p.said})`,
+      mount: () =>
+        "este sistema não deixa a caixa montar as pastas dela (um contêiner sem permissão, ou um kernel reforçado)",
+      "pasta-old": () => "o passt deste computador é antigo demais (precisa ser de 2023 ou mais novo)",
+      "bwrap-old": () => "o bubblewrap deste computador é antigo demais (precisa ser o 0.4.1 ou mais novo)",
+      firewall: () => "o firewall da caixa (nftables) não pôde ser carregado",
+      proxy: () => "este computador sai para a internet por um proxy, que a caixa não usa",
+      reach: (p) => `de dentro da caixa não se chega a ${p.names || "internet"}, e deste computador sim`,
+      programs: (p) => `${p.names || "um programa"} não rodou dentro da caixa`,
+      server: () => "o DougBot não responde de dentro da caixa",
+      "not-running": () => "a caixa funciona, mas o computador dos agentes está rodando fora dela",
+      failed: (p) => `a conferência dela falhou${p.said ? ` (${p.said})` : ""}`,
+      unchecked: () => "não foi possível conferir",
+    },
+  },
+
   ssh: {
     server: "<endereço-do-servidor>",
     user: "<usuário>",

@@ -21565,6 +21565,7 @@
     },
     "held": {
       "cardWaiting": "Pas encore fait : la carte ci-dessus attend une confirmation.",
+      "cardDecided": "La carte ci-dessus montre le résultat.",
       "emailFailed": "L’e-mail à {{email}} n’est pas parti. Copiez le lien d’invitation et envoyez-le autrement.",
       "emailNone": "Ce serveur n’envoie pas d’e-mails : rien n’est parti vers {{email}}. Copiez le lien d’invitation et envoyez-le vous-même."
     },

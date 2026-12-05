@@ -11,6 +11,8 @@ function enforceFile(): string | null {
   }
 }
 
+export const selinuxEnforcing = (enforce: string | null = enforceFile()) => enforce?.trim() === "1";
+
 /**
  * The environment the box is decided in (docs/adr/doug-0108-contained-runner-everywhere.md). Under SELinux enforcing
  * (Fedora's and AlmaLinux's default) the runner inside the box reads the end of its launcher's channel as `stop` and
@@ -21,7 +23,7 @@ export function boxEnv(
   env: NodeJS.ProcessEnv = process.env,
   enforce: string | null = enforceFile(),
 ): NodeJS.ProcessEnv {
-  if (enforce?.trim() !== "1") return env;
+  if (!selinuxEnforcing(enforce)) return env;
   log("box: SELinux is enforcing here, and under it the runner in the box stops as soon as it starts");
   return { ...env, [BOX_ENV]: "off" };
 }

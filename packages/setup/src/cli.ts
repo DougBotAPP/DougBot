@@ -23,10 +23,12 @@ import { createServer } from "node:net";
 import { homedir, networkInterfaces, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
+import { type BoxCommands, boxSaid, parseBoxStatus, pastaRefused, settleBox, simpleBoxCommands } from "./box";
 import { currentLang, detectLang, setLang, t } from "./lang";
 import {
   APP_SERVICE,
   androidApkOf,
+  announced,
   appOnThisMachine,
   appServiceOf,
   askableRequirements,
@@ -34,6 +36,7 @@ import {
   COMPOSE_URL,
   COMPUTER_PROBLEMS,
   COMPUTER_WAIT_S,
+  type ComputerInstall,
   type ComputerPlan,
   certificateOutcome,
   certificateProblem,
@@ -897,6 +900,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
           arch: process.arch,
           exists: existsSync,
           home: homedir(),
+          refused: pastaRefused(),
         })
       : [];
   const requirements = await chooseRequirements(opts, ui, checks, asked);
@@ -1014,6 +1018,8 @@ interface Choices {
   requirements: Requirement[];
   telemetry: OnOff;
   jev: JevChoice;
+  /** What became of the agents' computer's box, once the computer was set up. */
+  box?: ReturnType<typeof boxSaid>;
 }
 
 const results = (c: Choices) => ({
@@ -1127,7 +1133,7 @@ async function chooseRequirements(
   if (checks.length === 0) return [];
   const askable = askableRequirements(checks);
   if (opts.requirements) return askable.filter((c) => opts.requirements?.includes(c.id)).map((c) => c.id);
-  const present = checks.filter((c) => c.present);
+  const present = announced(checks.filter((c) => c.present));
   if (present.length && !questions) ui.ok(t().requirements.present(present.map(shortName).join(", ")));
   if (askable.length === 0) return [];
   const all = askable.map((c) => c.id);
@@ -2005,7 +2011,7 @@ async function setUpComputer(
   ui: Ui,
   computer: Extract<ComputerPlan, { state: "on" }>,
   /** Left holding only the requirements really installed, which is what the run's result says. */
-  choices: { requirements: Requirement[] },
+  choices: Pick<Choices, "requirements" | "box">,
 ) {
   const { requirements } = choices;
   const words = t().computer;
@@ -2061,11 +2067,15 @@ async function setUpComputer(
       arch: process.arch,
       exists: existsSync,
       home: homedir(),
+      refused: computer.simple && pastaRefused(),
     });
     const outcome = requirementsOutcome(requirements, after);
     choices.requirements = outcome.installed;
-    if (outcome.installed.length) ui.ok(words.installed(outcome.installed.join(", ")));
-    if (outcome.missing.length) ui.warn(requirementsMissingText(outcome.missing, apt));
+    // The box isn't announced here: what is installed says nothing of whether it comes up (`reportBox`).
+    const installed = announced(outcome.installed);
+    const missing = announced(outcome.missing);
+    if (installed.length) ui.ok(words.installed(installed.join(", ")));
+    if (missing.length) ui.warn(requirementsMissingText(missing, apt));
   }
   if (computer.kept) {
     ui.wait(words.checking(what));
@@ -2083,6 +2093,7 @@ async function setUpComputer(
     const state = hostState(await log(null));
     if (computerUpToDate({ kept: true, running, state, installed: readOrNull(files.bundle), served })) {
       ui.ok(words.ready(what));
+      if (computer.simple) await reportBox(ui, computer.install, files, choices);
       return;
     }
   }
@@ -2133,16 +2144,65 @@ async function setUpComputer(
     const state = hostState(await log(since));
     if (state === "on") {
       ui.ok(computer.simple ? words.readySimple(what, SIMPLE_USER) : words.ready(what));
-      return;
+      break;
     }
     if (state === "off" || state === "refused" || state === "no_token") throw new SetupError(COMPUTER_PROBLEMS[state]);
     if (Date.now() > deadline) {
       const where = files.log ?? `journalctl ${unit.join(" ")}`;
       ui.warn(words.silent(where));
-      return;
+      break;
     }
     await sleep(2000);
   }
+  if (computer.simple) await reportBox(ui, computer.install, files, choices);
+}
+
+/**
+ * The box of a simple computer, once it is set up: its own check (`dougbot-runner box status --json`, as its user) and
+ * whether the runner that is up is in it, never what the run asked for. A box that works with the runner still outside
+ * it restarts the runner once. Every Linux user's runner can have one; system mode and a Mac have none.
+ */
+async function reportBox(
+  ui: Ui,
+  install: ComputerInstall,
+  files: ReturnType<typeof computerFiles>,
+  choices: Pick<Choices, "box">,
+) {
+  const words = t().agentsBox;
+  const commands: BoxCommands = simpleBoxCommands({
+    script: install.script,
+    user: SIMPLE_USER,
+    command: files.command,
+    unit: files.unit,
+  });
+  const uid = spawnSync("id", ["-u", SIMPLE_USER], { encoding: "utf8" }).stdout?.trim();
+  const asUser = ["-u", SIMPLE_USER, "--", "env", `HOME=${SIMPLE_HOME}`, `XDG_RUNTIME_DIR=/run/user/${uid}`];
+  ui.wait(words.checking);
+  const outcome = await settleBox({
+    // From the user's home: the setup's own folder isn't one it can read.
+    look: async () =>
+      parseBoxStatus(
+        (await exec("runuser", [...asUser, "sh", "-c", 'cd && exec "$0" box status --json', files.command], 150_000))
+          .stdout,
+      ),
+    restart: async () => {
+      ui.wait(words.restarting);
+      const at = Math.floor(Date.now() / 1000);
+      const done = await exec("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "restart", files.unit], 120_000);
+      if (done.code !== 0) return false;
+      // The runner answers the server once its box is decided.
+      const journal = [`_SYSTEMD_USER_UNIT=${files.unit}.service`, "-o", "cat", "--no-pager", "--since", `@${at}`];
+      for (let i = 0; i < COMPUTER_WAIT_S / 2; i++) {
+        if (hostState((await exec("journalctl", journal, 10_000)).stdout) === "on") break;
+        await sleep(2000);
+      }
+      return true;
+    },
+  });
+  const said = boxSaid(outcome, commands, words);
+  if (said.ok) ui.ok(said.line);
+  else ui.warn(said.line);
+  choices.box = said;
 }
 
 async function finish(
@@ -2173,6 +2233,7 @@ async function finish(
     choices: choices ? results(choices) : null,
     first,
     failed,
+    box: choices?.box ?? null,
     ssh: sshTarget(process.env),
     testflight: testflightOf(envNow),
     androidApk: androidApkOf(envNow),

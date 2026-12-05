@@ -51,6 +51,7 @@ const { agentClientId, colIds, rowIds, sheetIds } = await import("@dougbot/live"
 const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { fileSaver } = await import("@/components/artifacts/ArtifactViewer");
+const { COMPACT_QUERY } = await import("@/components/NavDrawer");
 const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } = await import("./fake-api");
 const { renderApp, screen, settle } = await import("./render");
 
@@ -97,6 +98,37 @@ const editor = () => screen().getByTestId("editor");
 const header = () => within(document.querySelector(".lf-head") as HTMLElement);
 
 describe("the live file's page", () => {
+  test("on a phone's browser, the versions and their Salvar versão open with the tab bar under the page", async () => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = ((query: string) =>
+      query === COMPACT_QUERY || query === "(max-width: 640px)"
+        ? ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            dispatchEvent: () => false,
+          } as unknown as MediaQueryList)
+        : real(query)) as typeof window.matchMedia;
+    try {
+      await setup();
+      await openMenu(header().getByRole("button", { name: "Mais" })).then((menu) =>
+        click(menu.getByRole("menuitem", { name: "Versões" })),
+      );
+      await settle(4);
+      const column = within(screen().getByRole("complementary", { name: "Versões" }));
+      expect(column.getByRole("button", { name: "Salvar versão" })).toBeTruthy();
+      // The bar the geometry check measures that button against (`undertabs`).
+      expect(document.querySelector(".vd-tabbar")).toBeTruthy();
+      expect(document.querySelector("main.shell__main.lf-main")).toBeTruthy();
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   test("opens as a page of the app: the sidebar, Drive / where it lives, the title, Saved, and the kind's editor", async () => {
     const { app } = await setup();
     await waitFor(() => expect(editor().dataset.kind).toBe("spreadsheet"));

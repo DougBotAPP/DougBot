@@ -23,6 +23,7 @@ import {
   CHROMIUM_LINUX,
   CHROMIUM_NEEDED,
 } from "@dougbot/adapters/machine-protocol";
+import { PASTA_PROFILE } from "@dougbot/setup/src/box";
 import { lastLine, REQUIREMENTS as SETUP_REQUIREMENTS } from "@dougbot/setup/src/lib";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
 import {
@@ -563,7 +564,10 @@ function rootLinux() {
     .replace(/^CHROME_DESKTOP=.*$/m, `CHROME_DESKTOP=${shQuote(at("applications/google-chrome.desktop"))}`)
     .replace(/^CHROMIUM_EXE=.*$/m, `CHROMIUM_EXE=${shQuote(at("chromium/chromium"))}`)
     .replace(/^CHROMIUM_SNAP=.*$/m, `CHROMIUM_SNAP=${shQuote(at("snap/chromium"))}`)
-    .replace(/^CHROMIUM_DESKTOP=.*$/m, `CHROMIUM_DESKTOP=${shQuote(at("applications/chromium.desktop"))}`);
+    .replace(/^CHROMIUM_DESKTOP=.*$/m, `CHROMIUM_DESKTOP=${shQuote(at("applications/chromium.desktop"))}`)
+    // AppArmor's switch and profiles: the test's, never the ones of the computer running it (none until written).
+    .replace(/^APPARMOR_USERNS=.*$/m, `APPARMOR_USERNS=${shQuote(at("apparmor_restrict_userns"))}`)
+    .replace(/^APPARMOR_DIR=.*$/m, `APPARMOR_DIR=${shQuote(at("apparmor.d"))}`);
   return { ...pc, at, script };
 }
 
@@ -1086,6 +1090,57 @@ test.skipIf(process.platform === "win32")(
     const noApt = pc.install(pc.script, ["--requirements", "box"]);
     expect(noApt.status).toBe(0);
     expect(noApt.out).toContain("bubblewrap passt nftables");
+  },
+  30_000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "--requirements box on an Ubuntu where AppArmor holds user namespaces: a profile for pasta alone, loaded",
+  () => {
+    const pc = rootArm();
+    const fake = (name: string, text: string) => writeFileSync(path.join(pc.fake, name), text, { mode: 0o755 });
+    for (const tool of ["grep", "rm"]) {
+      const real = Bun.which(tool);
+      if (real && !existsSync(path.join(pc.sys, tool))) symlinkSync(real, path.join(pc.sys, tool));
+    }
+    fake("apparmor_parser", '#!/bin/sh\necho "apparmor_parser $*" >> "$LOG"\n');
+    mkdirSync(pc.at("apparmor.d"), { recursive: true });
+    // Ubuntu 24.04's own profile of passt names passt, not pasta.
+    writeFileSync(
+      pc.at("apparmor.d/usr.bin.passt"),
+      "profile passt /usr/bin/passt{,.avx2} {\n  /usr/bin/pasta.avx2 ix,\n}\n",
+    );
+    const ours = pc.at("apparmor.d/dougbot-pasta");
+
+    // No switch, or off: nothing of AppArmor's is written.
+    for (const held of [null, "0\n"]) {
+      if (held) writeFileSync(pc.at("apparmor_restrict_userns"), held);
+      expect(pc.install(pc.script, ["--requirements", "box"]).status).toBe(0);
+      expect(existsSync(ours)).toBe(false);
+    }
+
+    writeFileSync(pc.at("apparmor_restrict_userns"), "1\n");
+    const r = pc.install(pc.script, ["--requirements", "box"]);
+    expect(r.status).toBe(0);
+    expect(read(ours)).toBe(PASTA_PROFILE);
+    expect(r.log).toContain(`apparmor_parser -r ${ours}\n`);
+    expect(r.out).toContain("AppArmor lets the box's network (pasta) make its isolated space");
+    // The system's restriction is left as it was.
+    expect(read(pc.at("apparmor_restrict_userns"))).toBe("1\n");
+
+    // One the computer already has for pasta is left to it.
+    rmSync(ours);
+    writeFileSync(pc.at("apparmor.d/usr.bin.pasta"), "profile pasta /usr/bin/pasta{,.avx2} {\n}\n");
+    expect(pc.install(pc.script, ["--requirements", "box"]).status).toBe(0);
+    expect(existsSync(ours)).toBe(false);
+    rmSync(pc.at("apparmor.d/usr.bin.pasta"));
+
+    // A profile that doesn't load stays out, and the install says there is no box.
+    fake("apparmor_parser", "#!/bin/sh\nexit 1\n");
+    const refused = pc.install(pc.script, ["--requirements", "box"]);
+    expect(refused.status).toBe(0);
+    expect(existsSync(ours)).toBe(false);
+    expect(refused.out).toContain("its profile couldn't be loaded");
   },
   30_000,
 );

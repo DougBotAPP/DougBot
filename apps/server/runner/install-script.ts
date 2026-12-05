@@ -6,6 +6,13 @@ import {
   CHROMIUM_LINUX,
   CHROMIUM_NEEDED,
 } from "@dougbot/adapters/machine-protocol";
+import {
+  APPARMOR_DIR,
+  APPARMOR_USERNS_FILE,
+  PASTA_NAMED_ERE,
+  PASTA_PROFILE,
+  PASTA_PROFILE_NAME,
+} from "@dougbot/setup/src/box";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
 import { BOX_APT_PACKAGES } from "./box-plan";
 import { DEFAULT_AGENT_UID_RANGE, SYSTEM_RUNNER_HOME } from "./config";
@@ -241,6 +248,11 @@ BUN_VERSION=${shQuote(RUNNER_BUN_VERSION)}
 ISOLATION_PACKAGES=${shQuote(ISOLATION_APT_PACKAGES.join(" "))}
 DESKTOP_PACKAGES=${shQuote(DESKTOP_APT_PACKAGES.join(" "))}
 BOX_PACKAGES=${shQuote(BOX_APT_PACKAGES.join(" "))}
+APPARMOR_USERNS=${shQuote(APPARMOR_USERNS_FILE)}
+APPARMOR_DIR=${shQuote(APPARMOR_DIR)}
+PASTA_PROFILE_NAME=${shQuote(PASTA_PROFILE_NAME)}
+PASTA_PROFILE=${shQuote(PASTA_PROFILE)}
+PASTA_NAMED=${shQuote(PASTA_NAMED_ERE)}
 LOOK_PACKAGES=${shQuote(DESKTOP_LOOK_APT_PACKAGES.join(" "))}
 CJK_PACKAGES=${shQuote(DESKTOP_CJK_APT_PACKAGES.join(" "))}
 DOCK_PACKAGES=${shQuote(DESKTOP_DOCK_APT_PACKAGES.join(" "))}
@@ -729,6 +741,28 @@ desktop_packages() {
   t_step "The packages for the agents' screens"
 }
 
+# --requirements' box on Ubuntu 23.10 and newer: AppArmor lets only the programs a profile names make a user
+# namespace, and none of Ubuntu 24.04's names pasta, which makes the box's. A profile for pasta alone; the system's
+# restriction stays on. One of the computer's own that names pasta is left to it (two for one program are refused).
+box_apparmor() {
+  AA=""
+  if [ -r "$APPARMOR_USERNS" ]; then read -r AA < "$APPARMOR_USERNS" || :; fi
+  [ "$AA" = 1 ] || return 0
+  OURS="$APPARMOR_DIR/$PASTA_PROFILE_NAME"
+  for F in "$APPARMOR_DIR"/*; do
+    if [ -f "$F" ] && [ "$F" != "$OURS" ] && grep -Eq "$PASTA_NAMED" "$F"; then return 0; fi
+  done
+  if command -v apparmor_parser >/dev/null 2>&1 && printf '%s' "$PASTA_PROFILE" > "$OURS"; then
+    if apparmor_parser -r "$OURS"; then
+      t_step "AppArmor lets the box's network (pasta) make its isolated space: $OURS"
+      return 0
+    fi
+    # One that doesn't load stays out: only what was written just now is removed.
+    rm -f "$OURS"
+  fi
+  t_warn "No box for the agents: AppArmor keeps pasta from making a user namespace here, and its profile couldn't be loaded"
+}
+
 # --requirements' box: what a user's runner is boxed with (docs/adr/doug-0108-contained-runner-everywhere.md). Where
 # apt has no one of them (Ubuntu 22.04 has no passt) the runner keeps the CLIs' own sandboxes, and says so.
 box_packages() {
@@ -743,6 +777,7 @@ box_packages() {
     return 0
   }
   t_step "The packages for the agents' box"
+  box_apparmor
 }
 
 # Claude Code for every user (an agent's PATH is /usr/local/bin:/usr/bin:/bin): Anthropic's installer, run in a home

@@ -29,6 +29,7 @@ import { checkFrequency, createRoutine, routineTimezone } from "./routines";
 import type { ScheduleRule } from "./rrule";
 import { deliverNoticeToRun } from "./run-resume";
 import { parseSchedule } from "./schedule";
+import { releaseHeldLine } from "./unmade-claims";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -749,6 +750,7 @@ async function settle(
 ) {
   const { message, card } = found;
   await resolveNotifications(deps, message.orgId, { groupKey: askGroup(message.id) }).catch(() => 0);
+  await releaseHeldLine(deps, message.orgId, message.id);
   await publishChannelEvent(deps.pubsub, {
     type: "agent.proposal.updated",
     channelId: message.channelId,
@@ -1204,6 +1206,7 @@ export async function supersedeOlderProposals(deps: AgentProposalDeps, newer: Me
     const card = agentProposalOf(m.meta);
     if (!card || !(await setCard(deps.db, m, { ...card, state: "superseded" }, "pending"))) continue;
     await resolveNotifications(deps, m.orgId, { groupKey: askGroup(m.id) });
+    await releaseHeldLine(deps, m.orgId, m.id);
     await publishChannelEvent(deps.pubsub, {
       type: "agent.proposal.updated",
       channelId: m.channelId,

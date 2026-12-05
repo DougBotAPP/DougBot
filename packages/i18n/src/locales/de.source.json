@@ -51313,6 +51313,9 @@
   "chat.held.cardWaiting": {
     "value": "Not done yet: the card above is still waiting for someone to confirm it."
   },
+  "chat.held.cardDecided": {
+    "value": "The card above shows how it went."
+  },
   "chat.held.emailFailed": {
     "value": "The email to {{email}} didn't go out. Copy the invitation link and send it another way."
   },

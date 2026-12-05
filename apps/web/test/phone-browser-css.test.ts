@@ -23,6 +23,14 @@ describe("the phone's browser", () => {
     expect(vidro).toContain("width: calc((100% - 2 * var(--space-2)) / var(--tab-count, 5));");
   });
 
+  test("a live file's page ends above the tab bar, its versions' Salvar versão with it", () => {
+    const vidro = read("packages/ui/src/styles/vidro.css");
+    expect(vidro).toMatch(
+      /\n {2}\[data-theme\] \.shell:has\(\.vd-tabbar\) \.shell__main:is\(:not\(\.shell__main--chat\), \.lf-main\) \{\s*padding-bottom: var\(--vd-tabbar-room\);/,
+    );
+    expect(read("apps/web/src/routes/org.$orgId.drive_.$fileId.tsx")).toContain("shell__main--chat lf-main");
+  });
+
   test("a panel's page puts its head's controls before the ×", () => {
     const threads = read("apps/web/src/components/threads/threads.css");
     expect(threads).toMatch(/\.thread-panel--wide :is\(\.lab-prof__acts, \.agf-top\) \{\s*margin-inline-end:/);

@@ -57,6 +57,7 @@ import { billingHold } from "./standing";
 import { APPROVAL_TTL_MS } from "./tools/gateway";
 import type { JsonSchema } from "./tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const { agentRuns, agentSkills, agents, channelMembers, channels, messages, skills, users } = schema;
@@ -463,6 +464,7 @@ export async function writeCard(
       messageId: message.id,
       card,
     });
+    if (card.state !== "pending" && card.state !== "creating") await releaseHeldLine(deps, message.orgId, message.id);
   }
   return row !== undefined;
 }

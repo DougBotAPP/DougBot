@@ -9,7 +9,9 @@ import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 export interface UpdateHeroWords {
   badge: string;
   title: (version: string) => string;
+  /** The card shows only while the server is behind: never words that say it already has the new one. */
   subtitleDefault: string;
+  subtitlePinned: string;
   subtitleUpdating: string;
   subtitleFailed: string;
   update: string;
@@ -23,7 +25,8 @@ const WORDS: Record<"pt" | "en", UpdateHeroWords> = {
   pt: {
     badge: "Nova versão",
     title: (version) => (version ? `DougBot ${version} chegou` : "Nova versão do DougBot"),
-    subtitleDefault: "Melhorias de fluidez e novos recursos já disponíveis no seu servidor",
+    subtitleDefault: "Seu servidor ainda não está nela. Atualize para receber as novidades.",
+    subtitlePinned: "Seu servidor está preso numa versão anterior e não muda sozinho.",
     subtitleUpdating: "Atualizando seu servidor agora",
     subtitleFailed: "Não foi possível atualizar agora",
     update: "Atualizar",
@@ -35,7 +38,8 @@ const WORDS: Record<"pt" | "en", UpdateHeroWords> = {
   en: {
     badge: "New release",
     title: (version) => (version ? `DougBot ${version} is here` : "New DougBot release"),
-    subtitleDefault: "Fluidity improvements and new features ready on your server",
+    subtitleDefault: "Your server doesn't run it yet. Update to get what's new.",
+    subtitlePinned: "Your server is held on an earlier version and won't change by itself.",
     subtitleUpdating: "Updating your server now",
     subtitleFailed: "Could not update right now",
     update: "Update",
@@ -121,6 +125,13 @@ export function resolveUpdateHero(input: {
     command: notice?.howTo.command ?? null,
     ...(notice?.howTo.pinned ? { pinned: true } : {}),
   };
+}
+
+/** The line under the title: what the server is doing about the new version, as it stands. */
+export function heroSubtitle(w: UpdateHeroWords, now: { updating: boolean; failed: boolean; pinned?: boolean }) {
+  if (now.updating) return w.subtitleUpdating;
+  if (now.failed) return w.subtitleFailed;
+  return now.pinned ? w.subtitlePinned : w.subtitleDefault;
 }
 
 export interface HeroOverscrollFrame {

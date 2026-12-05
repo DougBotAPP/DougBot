@@ -22177,6 +22177,7 @@
     },
     "held": {
       "cardWaiting": "Jeszcze niezrobione: karta powyżej czeka na potwierdzenie.",
+      "cardDecided": "Karta powyżej pokazuje, jak to się skończyło.",
       "emailFailed": "E-mail do {{email}} nie wyszedł. Skopiuj link z zaproszeniem i wyślij go inną drogą.",
       "emailNone": "Ten serwer nie wysyła e-maili, więc do {{email}} nic nie poszło. Skopiuj link z zaproszeniem i wyślij go samodzielnie."
     },

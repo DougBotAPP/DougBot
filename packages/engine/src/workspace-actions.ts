@@ -30,7 +30,7 @@ import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
-import { type MailOut, mailWords, type QueuedEmail } from "./email/delivery";
+import { lostInvitationEmails, type MailOut, mailWords, type QueuedEmail } from "./email/delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
@@ -83,6 +83,7 @@ import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
 const {
@@ -2507,6 +2508,11 @@ export async function offerWorkspaceAction(
     decidedAt: null,
   };
   const message = await postActionCard(deps, ctx, at, card);
+  // Sending again: what became of the last one, so the reply never takes it as on its way.
+  const lost =
+    may && a.id === "resend_invitation"
+      ? await lostInvitationEmails(ctx.db, ctx.orgId, [str(resolved.input.email)])
+      : [];
   const noEmail =
     deps.server?.email?.delivers === false &&
     (a.id === INVITE_ACTION ||
@@ -2518,7 +2524,7 @@ export async function offerWorkspaceAction(
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}`,
+    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}${lost.length > 0 ? ` The last email to ${lost.join(", ")} did NOT go: the mail server didn't take it, so nothing has reached that address. Say so, never that it was sent or that it arrives by itself; its invitation link is in People › Invitations.` : ""}`,
     data: { actionCard: { messageId: message } },
   };
 }
@@ -2729,6 +2735,7 @@ export async function decideWorkspaceAction(
   }
   await announceCard(deps, { ...found.message }, next);
   if (decision === "apply") await publishMessageActions(deps, orgId, messageId);
+  await releaseHeldLine(deps, orgId, messageId);
   // Their own tap's answer, and only it, carries the words kept from the conversation.
   return { ...next, params: { ...next.params, words: { ...next.params.words, ...own } } };
 }

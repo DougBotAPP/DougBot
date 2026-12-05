@@ -21562,6 +21562,8 @@ export const en = {
     /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
     held: {
       cardWaiting: "Not done yet: the card above is still waiting for someone to confirm it.",
+      /** Where that line stood alone and the card has since been decided. */
+      cardDecided: "The card above shows how it went.",
       emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
       emailNone:
         "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
