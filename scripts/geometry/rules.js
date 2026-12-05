@@ -337,6 +337,24 @@
     while (p && style(p).display === "contents") p = p.parentElement;
     return p;
   };
+  /**
+   * A dialog head whose leading icon is intentionally centred on its two-line title and subtitle together
+   * (`.ac-dialog__lead` with `align-self: center` beside `.ac-dialog__titles`, verified centred within 1px).
+   */
+  const centeredOnTitles = (row, lead, box) => {
+    if (!row.matches(".ac-dialog__head") || !lead.matches(".ac-dialog__lead")) return false;
+    if (style(lead).alignSelf !== "center") return false;
+    const titles = row.querySelector(":scope > .ac-actline > .ac-dialog__titles, :scope > .ac-dialog__titles");
+    if (!titles || !seen(titles)) return false;
+    const t = titles.getBoundingClientRect();
+    const lines = [];
+    const walker = document.createTreeWalker(titles, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode())
+      if (n.textContent.trim() && seen(n.parentElement)) lines.push(...textRects(n));
+    const sub = titles.querySelector(":scope > .ac-dialog__sub");
+    if (lineCount(lines) < 2 && !(sub && seen(sub) && sub.getBoundingClientRect().height >= 8)) return false;
+    return Math.abs((box.top + box.bottom) / 2 - (t.top + t.bottom) / 2) <= 1;
+  };
   /** The first words `el` shows: a text node laid out wider than a pixel. */
   const firstWords = (el) => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -963,8 +981,9 @@
     },
     /**
      * A box floating over words, icons or fields stands on a ground of its own: a fill, an opaque gradient or a
-     * frosting blur, on it, behind its words, or on a box around it that the words under aren't in (its dialog). One
-     * see-through puts the two on top of each other (a side panel that inherited a glass panel's clear `--pane`).
+     * frosting blur, on it, behind its words, on a box around it that the words under aren't in (its dialog), or on a
+     * grounded scrim directly between them. One see-through puts the two on top of each other (a side panel that
+     * inherited a glass panel's clear `--pane`).
      */
     seethrough(out) {
       const SOLID = 0.85;
@@ -1055,7 +1074,7 @@
             if (above < 0 || below < 0 || above > below) return false;
             for (let el = parent; el && !el.contains(under.parent); el = el.parentElement)
               if (grounded(el)) return false;
-            return !stack.slice(above, below).some((el) => box.contains(el) && grounded(el));
+            return !stack.slice(above, below).some(grounded);
           }),
         );
         if (!clash) continue;
@@ -1443,6 +1462,7 @@
         const risen = text.parentElement.closest(".ac-captop");
         if (row.matches(".ac-faceline") || (risen && risen !== row && row.contains(risen))) continue;
         if (row.matches(".ac-option") && lead.matches(FACE)) continue;
+        if (centeredOnTitles(row, lead, box)) continue;
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
@@ -2170,6 +2190,7 @@
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));
         }
         if (lineCount(beside.filter((t) => t.left >= p.right - 1)) < 2) continue;
+        if (centeredOnTitles(row, pic, p)) continue;
         const line = textRects(text)[0];
         const tail = [...row.querySelectorAll(":scope > .ac-captail")];
         const pills = nodes

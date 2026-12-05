@@ -725,7 +725,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "A server or VPS with 64-bit Linux, on x64 or arm64. For a small team, 2 CPUs, 4 GB of memory and 20 GB of disk are a good start. On a Mac or a PC, [the app runs agentes.chat](/help/run-on-your-computer) without Docker.",
               "Docker with Compose. On Linux the installer adds them when they're missing, after asking.",
-              "A way in: a free Tailscale account (the default, private, with no domain and no open port), or a domain that points at the server, with ports 80 and 443 open.",
+              "A way in: a free Tailscale account (private, with no domain and no open port), or a domain that points at the server, with ports 80 and 443 open.",
             ],
           },
         ],
@@ -752,9 +752,9 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, the default: private HTTPS at `https://dougbot.<your-tailnet>.ts.net`, only for devices on your Tailscale network. Before you install, turn on MagicDNS and HTTPS at https://console.tailscale.com/admin/dns. The setup then shows a link and a QR code to sign in to Tailscale and add the server.",
+              "**Tailscale**: private HTTPS at `https://dougbot.<your-tailnet>.ts.net`, only for devices on your Tailscale network. Before you install, turn on MagicDNS and HTTPS at https://console.tailscale.com/admin/dns. The setup then shows a link and a QR code to sign in to Tailscale and add the server.",
               "**A public domain**: anyone on the internet can open it, at `https://chat.example.com` for example. Point the domain at the server and open ports 80 and 443. The setup gets the certificate and renews it, and has you create your account before the domain goes live.",
-              "**This machine only**: `http://localhost:3000`, to try it on your own computer.",
+              "**This machine only**, the default: `http://localhost:3000`, to try it on your own computer, or on a server through an SSH tunnel.",
             ],
           },
           "On Tailscale, the server leaves your network when its key expires, after 180 days. To keep it, open the server's **⋯** menu at https://console.tailscale.com/admin/machines and choose **Disable Key Expiry**.",

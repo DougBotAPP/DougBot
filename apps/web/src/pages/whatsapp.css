@@ -1691,7 +1691,7 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
   height: 22px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--ink) 70%, transparent);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 .wa-dossier__file-row,
 .wa-dossier__link-row {

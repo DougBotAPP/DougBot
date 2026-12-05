@@ -716,7 +716,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "一台 64 位 Linux（x64 或 arm64）服务器或 VPS。小团队可以从 2 个 CPU、4 GB 内存和 20 GB 磁盘起步。在 Mac 或 PC 上，[应用就能运行 agentes.chat](/help/run-on-your-computer)，不需要 Docker。",
               "带 Compose 的 Docker。在 Linux 上，缺少时安装程序会先问你，再帮你装上。",
-              "一种访问方式：一个免费的 Tailscale 账号（默认方式，私有，不需要域名，也不用开放端口），或者一个指向服务器的域名，并开放 80 和 443 端口。",
+              "一种访问方式：一个免费的 Tailscale 账号（私有，不需要域名，也不用开放端口），或者一个指向服务器的域名，并开放 80 和 443 端口。",
             ],
           },
         ],
@@ -743,9 +743,9 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**，默认方式：在 `https://dougbot.<你的tailnet>.ts.net` 上的私有 HTTPS，只有你 Tailscale 网络里的设备能打开。安装前，先在 https://console.tailscale.com/admin/dns 打开 MagicDNS 和 HTTPS。随后设置会显示一个链接和二维码，用来登录 Tailscale 并添加服务器。",
+              "**Tailscale**：在 `https://dougbot.<你的tailnet>.ts.net` 上的私有 HTTPS，只有你 Tailscale 网络里的设备能打开。安装前，先在 https://console.tailscale.com/admin/dns 打开 MagicDNS 和 HTTPS。随后设置会显示一个链接和二维码，用来登录 Tailscale 并添加服务器。",
               "**公开域名**：互联网上任何人都能打开，比如 `https://chat.example.com`。把域名指向服务器，开放 80 和 443 端口。设置会申请并续期证书，并在域名上线前让你先创建账号。",
-              "**只在这台机器**：`http://localhost:3000`，用来在你自己的电脑上试用。",
+              "**只在这台机器**，默认方式：`http://localhost:3000`，用来在你自己的电脑上试用，在服务器上则通过 SSH 隧道打开。",
             ],
           },
           "在 Tailscale 上，服务器的密钥 180 天后过期，过期后服务器会离开你的网络。要让它一直在，打开 https://console.tailscale.com/admin/machines ，在服务器的 **⋯** 菜单里选择 **Disable Key Expiry**。",

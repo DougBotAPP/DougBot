@@ -130,6 +130,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // which the Cloud always sends: the Doug's card and receipts, and whoever let someone in being handed the link.
     "members.requests.copyJoined",
     "rightHand.card.mailNone",
+    // The line the server writes under a reply that said an email went, where this server sends none (`mail_none`,
+    // `holdUnmadeClaims`).
+    "chat.held.emailNone",
     "agentActions.workspace.changed_resend_invitation_mail_none",
     "agentActions.workspace.changed_decide_join_request_approve_mail_none",
     "agentActions.workspace.changed_invite_people_mail_none",
@@ -241,6 +244,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
     // where that server's shell answers "permission denied", said as that condition.
     "auth.forgotHere.sudo",
+    // The same condition beside the command that takes a version pin out of `.env`: only a self-hosted server held on
+    // a version is shown it (`howTo.pinned`, doug-0071).
+    "serverOutdated.runPinned",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",

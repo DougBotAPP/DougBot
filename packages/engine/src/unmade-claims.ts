@@ -16,7 +16,7 @@ import { lineLocale } from "./requester";
  * reply under a card that applies something and doesn't point at the card gets the server's line all the same.
  */
 
-const { agentActions, contextProposals, messages } = schema;
+const { agentActions, approvals, contextProposals, messages } = schema;
 
 /** What a claim is about: a card is held only to the verbs of its own kind, and to "done". */
 type Family = "send" | "invite" | "add" | "remove" | "change" | "create" | "connect" | "install" | "approve" | "done";
@@ -440,6 +440,16 @@ const NOT_YET = new RegExp(
       "never",
       "nothing",
       "none",
+      "nobody",
+      "no one",
+      "ninguém",
+      "ninguem",
+      "nadie",
+      "personne n[e']\\p{L}*",
+      "niemand",
+      "никто",
+      "nikt",
+      "kimse",
       "yet",
       "(?:has|have|is|was|did|does|wo|ca|could)n't",
       "no (?:se|ha|he|han|fue|está|lo|la|le)",
@@ -690,7 +700,10 @@ function familiesOfAction(action: string): Family[] {
   return ["change", "add", "remove", "create"];
 }
 
-/** The verbs each kind of card is held to while it waits. A kind not listed asks for nothing to be done. */
+/**
+ * The verbs each kind of action card is held to while it is pending. A kind not listed proposes no action of its own
+ * ("Abrir …" only opens a screen), so it never holds a reply.
+ */
 const CARD_FAMILIES: Record<string, Family[]> = {
   invite_people: ["send", "invite", "add"],
   team_proposal: ["create", "add", "change"],
@@ -702,7 +715,6 @@ const CARD_FAMILIES: Record<string, Family[]> = {
   install_skill: ["install", "add"],
   update_skills: ["install", "change"],
   approvals: ["approve"],
-  open_page: ["change", "add", "remove", "create"],
 };
 
 /** The cards that carry out an action on a tap: the reply under one points at it or gets the server's line. */
@@ -711,9 +723,30 @@ const APPLIES = new Set(["workspace_action", "invite_people"]);
 type Card = {
   kind?: string;
   state?: string;
-  params?: { action?: string; words?: Record<string, string> };
+  params?: {
+    action?: string;
+    words?: Record<string, string>;
+    /** A Connect card the agent waits on (`request_connection`): `waiting`, then `connected` or `expired`. */
+    request?: { state?: string };
+    approvalIds?: string[];
+  };
   proposalIds?: string[];
 };
+
+/**
+ * Whether a card the run posted is still pending: what it proposes hasn't been carried out, refused or dropped. Each
+ * kind keeps that in its own place: the card's `state`, a Connect request's, or the rows it points at (`decided`: the
+ * settings proposals no longer pending, `open`: the approvals that still are). A card with none of these was just
+ * posted and nobody acted on it yet.
+ */
+function pending(card: Card, decided: ReadonlySet<string>, open: ReadonlySet<string>) {
+  if (card.state) return card.state === "pending";
+  if (card.params?.request?.state) return card.params.request.state === "waiting";
+  // Settings applied at once leave the card done in part: not held.
+  if (card.kind === "settings_proposal") return !card.proposalIds?.some((id) => decided.has(id));
+  if (card.kind === "approvals") return card.params?.approvalIds?.some((id) => open.has(id)) ?? false;
+  return true;
+}
 
 const addresses = (list: string | undefined) =>
   list
@@ -748,6 +781,14 @@ export async function unmadeOf(db: Executor, orgId: string, runId: string): Prom
         )
     : [];
   const done = new Set(decided.map((d) => d.id));
+  const asked = posted.flatMap((p) => (p.card.kind === "approvals" ? (p.card.params?.approvalIds ?? []) : []));
+  const undecided = asked.length
+    ? await db
+        .select({ id: approvals.id })
+        .from(approvals)
+        .where(and(eq(approvals.orgId, orgId), inArray(approvals.id, asked), eq(approvals.status, "pending")))
+    : [];
+  const open = new Set(undecided.map((a) => a.id));
   const waiting = new Set<Family>();
   let applies = false;
   const failed = new Set<string>();
@@ -758,9 +799,7 @@ export async function unmadeOf(db: Executor, orgId: string, runId: string): Prom
   };
   for (const { card } of posted) {
     mail(card.params?.words);
-    // Decided, whichever way: it waits no more. A card with settings applied at once is done in part: not held.
-    if (card.state && card.state !== "pending") continue;
-    if (card.kind === "settings_proposal" && card.proposalIds?.some((id) => done.has(id))) continue;
+    if (!pending(card, done, open)) continue;
     const families =
       card.kind === "workspace_action" ? familiesOfAction(card.params?.action ?? "") : CARD_FAMILIES[card.kind ?? ""];
     if (!families) continue;

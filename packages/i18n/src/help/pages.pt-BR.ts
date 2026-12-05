@@ -729,7 +729,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: [
               "Um servidor ou VPS com Linux de 64 bits, em x64 ou arm64. Para uma equipe pequena, 2 CPUs, 4 GB de memória e 20 GB de disco são um bom começo. Num Mac ou num PC, [o app roda o agentes.chat](/help/run-on-your-computer) sem Docker.",
               "Docker com Compose. No Linux, o instalador coloca os dois quando faltam, depois de perguntar.",
-              "Um jeito de chegar: uma conta grátis no Tailscale (o padrão, particular, sem domínio e sem porta aberta) ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.",
+              "Um jeito de chegar: uma conta grátis no Tailscale (particular, sem domínio e sem porta aberta) ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.",
             ],
           },
         ],
@@ -756,9 +756,9 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, o padrão: HTTPS particular em `https://dougbot.<sua-tailnet>.ts.net`, só para os aparelhos da sua rede no Tailscale. Antes de instalar, ligue MagicDNS e HTTPS em https://console.tailscale.com/admin/dns. Depois a configuração mostra um link e um QR code para entrar no Tailscale e incluir o servidor.",
+              "**Tailscale**: HTTPS particular em `https://dougbot.<sua-tailnet>.ts.net`, só para os aparelhos da sua rede no Tailscale. Antes de instalar, ligue MagicDNS e HTTPS em https://console.tailscale.com/admin/dns. Depois a configuração mostra um link e um QR code para entrar no Tailscale e incluir o servidor.",
               "**Um domínio público**: qualquer pessoa na internet abre, em `https://chat.example.com`, por exemplo. Aponte o domínio para o servidor e abra as portas 80 e 443. A configuração pega o certificado e renova sozinha, e pede para você criar a sua conta antes de o domínio entrar no ar.",
-              "**Só esta máquina**: `http://localhost:3000`, para experimentar no seu próprio computador.",
+              "**Só esta máquina**, o padrão: `http://localhost:3000`, para experimentar no seu próprio computador, ou num servidor por um túnel SSH.",
             ],
           },
           "No Tailscale, o servidor sai da sua rede quando a chave dele vence, depois de 180 dias. Para mantê-lo, abra o menu **⋯** do servidor em https://console.tailscale.com/admin/machines e escolha **Disable Key Expiry**.",

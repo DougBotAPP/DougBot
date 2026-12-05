@@ -2382,7 +2382,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 }
 .ac-logo--mono .ac-logo__chat {
   background: var(--ink);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 
 /* Select: our own trigger + listbox, never the native <select> */
@@ -12232,7 +12232,7 @@ html:not([data-pointer]) .ac-effortbar__track:focus-visible {
   width: 20px;
   height: 20px;
   background: var(--ok);
-  color: var(--surface, #fff);
+  color: var(--on-ink, var(--bg));
 }
 .ac-setnote .ac-setnote__tick > .ac-icon {
   color: inherit;

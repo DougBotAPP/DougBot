@@ -585,7 +585,7 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
 
 .lab-mural__pill[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--surface, var(--bg));
+  color: var(--on-ink, var(--bg));
 }
 
 html:not([data-pointer]) .lab-mural__pill:focus-visible {
