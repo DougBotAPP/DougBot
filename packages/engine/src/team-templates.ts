@@ -322,8 +322,9 @@ export async function listTeamTemplates(
       })),
     );
   }
-  const blocked = await blockedChannels(deps.db, orgId, userId, locale);
+  // Read before anything is waited for: texts that open meanwhile must not leave these code-kept teams unmarked.
   const standingIn = dougTeamTrouble() !== null;
+  const blocked = await blockedChannels(deps.db, orgId, userId, locale);
   return Promise.all(
     BUSINESS_TEMPLATES.map(async (id) => {
       const team = await checkTeam(deps, place, templateInput(id, locale, org, taken, blocked), locale);
@@ -353,8 +354,9 @@ export async function useTeamTemplate(
   options: { basic?: boolean | undefined } = {},
 ) {
   // A business is the Doug team with that business's agents (docs/adr/doug-0051-team-by-business.md), where the
-  // server has its texts; else the team kept in code.
-  if (!isPersonalTemplate(id) && dougTeamTextsLoaded())
+  // server has its texts; else the team kept in code. Who tapped a card marked basic gets the team it showed, even if
+  // the texts opened since it was read.
+  if (!isPersonalTemplate(id) && !options.basic && dougTeamTextsLoaded())
     return useDougTeam(deps, userId, orgId, { handles: dougPicksFor(id), locale: preferred });
   await requirePermission(deps.db, userId, orgId, "create_agents");
   // While the Doug team is on its way, the one kept in code is made only for who asked for it as such
