@@ -10,21 +10,27 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState, type LayoutChangeEvent, StyleSheet, type ViewStyle } from "react-native";
+import { AppState, type LayoutChangeEvent, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { GestureDetector, type NativeGesture, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   type AnimatedRef,
+  cancelAnimation,
+  Easing,
   measure,
   type SharedValue,
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { haptics } from "@/ui";
 import {
+  advanceScroll,
+  BOARD_SCROLL,
+  boardEdgeVelocity,
   cardShift,
   cardSlotAt,
   columnAt,
@@ -36,28 +42,27 @@ import {
   type DragListGeo,
   LIST_SCALE,
   LIST_TILT_DEG,
+  LIST_ZOOM,
+  LIST_ZOOM_TOP,
+  listCenterX,
   listEdge,
+  listEdgeSpeed,
   listGrowth,
-  PAGE_DWELL_MS,
-  PAGE_EVERY_MS,
-  pagedTo,
-  scrolledBy,
-  sideEdge,
+  maxBoardScroll,
   slotTop,
+  targetBoardScroll,
 } from "./drag";
 import { BOARD, listShift, listSlotAt } from "./model";
 
 /*
  * Dragging on a board as Trello's app drags (ADR 9001): a card, or a list by its head, held still for a moment lifts
- * (tilted, a touch larger, a haptic) and follows the finger; the other cards slide away to open a placeholder where it
- * would land, the board pages to the next list near its sides and a long list scrolls near its top and bottom; letting
- * go flies it into place. A quick swipe still scrolls, a quick tap still opens.
+ * (a card tilts slightly; a list zooms the board out to an overview so 2-3 columns fit side by side) and follows
+ * the finger; sibling cards/lists slide smoothly on the UI thread, the board continuously edge-scrolls when near a
+ * viewport edge and a long list scrolls near its top and bottom; letting go glides it into place while zooming back.
  *
- * The finger is followed on the UI thread: every gesture callback and every card's slide is a worklet reading shared
- * values, so nothing waits on a React render while the finger moves. JS runs at the lift (to draw the lifted copy), at
- * the drop (to save), and while the finger rests at an edge (to scroll). While anything is held nothing changes place
- * in the tree (a view taken out and put back loses the finger): cards slide by a transform, the lifted one is drawn
- * again in an overlay over the board, and the order is saved on the drop.
+ * All per-frame state lives in primitive shared values (zero per-frame JS allocations) and `held` React state lives
+ * in its own context consumed only by `DragOverlay`, so lifting/dropping never forces the board's columns or cards
+ * to re-render.
  */
 
 const IDLE = 0;
@@ -69,40 +74,24 @@ const DROPPING = 3;
 const CARD = 0;
 const LIST = 1;
 
-type DragState = {
-  phase: number;
-  kind: number;
-  id: string;
-  /** Card: the column it came from and its index there. List: its column and its index among the lists. */
-  fromL: number;
-  fromI: number;
-  /** Card: the column and index it would land at. List: the slot among the lists. */
-  toL: number;
-  toI: number;
-  /** The held card's height plus the gap under it: how far the others slide. */
-  H: number;
-  /** A held list over the trash. */
-  trash: boolean;
-  /** A held list come down near the trash: the trash shows. */
-  near: boolean;
-};
-const idle: DragState = {
-  phase: IDLE,
-  kind: CARD,
-  id: "",
-  fromL: -1,
-  fromI: -1,
-  toL: -1,
-  toI: -1,
-  H: 0,
-  trash: false,
-  near: false,
-};
+/** The longest a drop waits for the board to show the card in its new place before it lets go anyway. */
+const SETTLE_MS = 900;
+/** Flight and zoom durations (ms). */
+const DROP_MS = 200;
+const DROP_LIST_MS = 240;
+const LIFT_MS = 140;
+const LIFT_LIST_MS = 160;
+const CARD_SHIFT_MS = 150;
+const TRASH_SCALE_MS = 140;
+const TRASH_ZOOM_BACK_MS = 180;
+const AUTO_SCROLL_RELEASE_MS = 80;
+const LIST_SLIDE_SPRING = { damping: 28, stiffness: 320, mass: 0.8 } as const;
 
 type Dims = {
   step: number;
   width: number;
   height: number;
+  boxHeight: number;
   /** Per column: whether a card can land in it. */
   droppable: boolean[];
   /** Whether a card can land anywhere in a list (the Cronograma) or only at its end (the Quadro). */
@@ -118,6 +107,7 @@ type Dims = {
 
 /** What was lifted, for the board to draw it again in the overlay. */
 export type Held = { kind: "card" | "list"; id: string; from: number; index: number; width: number; height: number };
+export type HeldState = (Held & { settling: boolean }) | null;
 export type CardDrop = { id: string; fromL: number; fromI: number; toL: number; toI: number };
 export type ListDrop = { id: string; from: number; slot: number; trash: boolean };
 
@@ -131,8 +121,7 @@ type ListEntry = {
   padX: number;
   content: number;
   scroll: number;
-  /** Each card's place in the list and its height: their tops follow from those (a layout's x and y are not the same
-   * thing on every platform, its height is). */
+  /** Each card's place in the list and its height. */
   cards: Map<string, { k: number; h: number }>;
 };
 
@@ -144,6 +133,7 @@ export type BoardDragOptions = {
   step: number;
   width: number;
   height: number;
+  boxHeight?: number;
   lists0?: number;
   listCount?: number;
   trashZone?: number;
@@ -158,8 +148,19 @@ export type BoardDragOptions = {
 };
 
 export type BoardDrag = ReturnType<typeof useBoardDrag>;
-const Ctx = createContext<BoardDrag | null>(null);
-export const BoardDragProvider = Ctx.Provider;
+type BoardDragContextValue = BoardDrag["ctx"];
+
+const Ctx = createContext<BoardDragContextValue | null>(null);
+const HeldCtx = createContext<HeldState>(null);
+
+export function BoardDragProvider({ value, children }: { value: BoardDrag; children: ReactNode }) {
+  return (
+    <Ctx.Provider value={value.ctx}>
+      <HeldCtx.Provider value={value.held}>{children}</HeldCtx.Provider>
+    </Ctx.Provider>
+  );
+}
+
 /** The board's drag, or null outside a board. */
 export const useBoardEngine = () => use(Ctx);
 const useEngine = () => {
@@ -168,33 +169,57 @@ const useEngine = () => {
   return engine;
 };
 
-/** The longest a drop waits for the board to show the card in its new place before it lets go anyway. */
-const SETTLE_MS = 900;
-/** The flight into place, and the lift. */
-const DROP_MS = 200;
-const LIFT_MS = 140;
+const NOT_DRAGGED = { current: false };
 
 export function useBoardDrag(o: BoardDragOptions) {
   const opts = useRef(o);
   opts.current = o;
   const boardRef = useAnimatedRef<Animated.View>();
-  const state = useSharedValue<DragState>(idle);
-  const geo = useSharedValue<(DragListGeo | null)[]>([]);
-  const scrolls = useSharedValue<number[]>([]);
-  const boardX = useSharedValue(0);
-  const finger = useSharedValue({ x: 0, y: 0 });
-  const origin = useSharedValue({ x: 0, y: 0 });
-  const grab = useSharedValue({ x: 0, y: 0, sx: 0, sy: 0 });
-  const moved = useSharedValue(0);
-  const edge = useSharedValue({ x: 0, y: 0, L: -1 });
+
+  // Primitive shared values (zero per-frame object allocations on UI thread).
+  const phase = useSharedValue(IDLE);
+  const dragKind = useSharedValue(CARD);
+  const heldId = useSharedValue("");
+  const fromL = useSharedValue(-1);
+  const fromI = useSharedValue(-1);
+  const toL = useSharedValue(-1);
+  const toI = useSharedValue(-1);
+  const heldStepH = useSharedValue(0);
+  const overTrash = useSharedValue(0);
+  const trashScale = useSharedValue(1);
+  const boardZoom = useSharedValue(1);
+  const overlayShown = useSharedValue(0);
+  const ready = useSharedValue(0);
+  const fingerX = useSharedValue(0);
+  const fingerY = useSharedValue(0);
+  const originX = useSharedValue(0);
+  const originY = useSharedValue(0);
+  const grabX = useSharedValue(0);
+  const grabY = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const restTopY = useSharedValue(0);
+  const heldW = useSharedValue(0);
+  const heldH = useSharedValue(0);
   const ox = useSharedValue(0);
   const oy = useSharedValue(0);
   const lift = useSharedValue(0);
-  const ready = useSharedValue(0);
+  const moved = useSharedValue(0);
+  const boardX = useSharedValue(0);
+  const boardContentW = useSharedValue(0);
+  const scrollTick = useSharedValue(0);
+  const geoTick = useSharedValue(0);
+  const edgeVelSent = useSharedValue(0);
+  const edgeYSent = useSharedValue(0);
+  const edgeLSent = useSharedValue(-1);
+
+  const geo = useSharedValue<(DragListGeo | null)[]>([]);
+  const scrolls = useSharedValue<number[]>([]);
   const dims = useSharedValue<Dims>({
     step: o.step,
     width: o.width,
     height: o.height,
+    boxHeight: o.boxHeight ?? o.height,
     droppable: o.droppable,
     orderable: o.orderable,
     lists0: o.lists0 ?? 0,
@@ -202,6 +227,7 @@ export function useBoardDrag(o: BoardDragOptions) {
     trashZone: o.trashZone ?? 0,
     reduced: o.reduced,
   });
+
   const droppableKey = o.droppable.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the columns' flags change only with their joined key.
   useEffect(() => {
@@ -209,6 +235,7 @@ export function useBoardDrag(o: BoardDragOptions) {
       step: o.step,
       width: o.width,
       height: o.height,
+      boxHeight: o.boxHeight ?? o.height,
       droppable: o.droppable,
       orderable: o.orderable,
       lists0: o.lists0 ?? 0,
@@ -216,12 +243,25 @@ export function useBoardDrag(o: BoardDragOptions) {
       trashZone: o.trashZone ?? 0,
       reduced: o.reduced,
     };
-  }, [o.step, o.width, o.height, droppableKey, o.orderable, o.lists0, o.listCount, o.trashZone, o.reduced, dims]);
+  }, [
+    o.step,
+    o.width,
+    o.height,
+    o.boxHeight,
+    droppableKey,
+    o.orderable,
+    o.lists0,
+    o.listCount,
+    o.trashZone,
+    o.reduced,
+    dims,
+  ]);
 
-  const [held, setHeld] = useState<(Held & { settling: boolean }) | null>(null);
+  const [held, setHeld] = useState<HeldState>(null);
   /** Set from the lift until a moment after the drop: the press the drag ends on opens nothing. */
   const dragged = useRef(false);
   const boardXjs = useRef(0);
+  const boardContentWjs = useRef(0);
   const lists = useRef(new Map<number, ListEntry>());
 
   // The lists' layout goes to the UI thread in one write per frame at most, whatever number of cards reported.
@@ -246,67 +286,190 @@ export function useBoardDrag(o: BoardDragOptions) {
     }
     geo.value = out;
     scrolls.value = ys;
-  }, [geo, scrolls]);
+    geoTick.value += 1;
+  }, [geo, scrolls, geoTick]);
   const flush = useCallback(() => {
     if (!flushing.current) flushing.current = setTimeout(flushNow, 16);
   }, [flushNow]);
 
-  // ---- Edges: the board pages while the finger rests at its side; a list scrolls while it is near its top or foot.
-  const pageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  /** The side the board pages toward now (0: neither), and the list scrolling under the finger and which way. */
-  const paging = useRef(0);
-  const scrolling = useRef({ y: 0, L: -1 });
-  const stopEdges = useCallback(() => {
-    if (pageTimer.current) clearTimeout(pageTimer.current);
-    if (listTimer.current) clearInterval(listTimer.current);
-    pageTimer.current = null;
-    listTimer.current = null;
-    paging.current = 0;
-    scrolling.current = { y: 0, L: -1 };
+  // ---- Smooth continuous edge auto-scroll & settle scroll via requestAnimationFrame.
+  const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const horizActiveRef = useRef(false);
+  const edgeVelRef = useRef(0);
+  const edgeYRef = useRef(0);
+  const edgeLRef = useRef(-1);
+  const edgeRafRef = useRef<number | null>(null);
+  const edgeLastTsRef = useRef(0);
+  const settleRafRef = useRef<number | null>(null);
+  const autoScrollingRef = useRef(false);
+  const autoClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draggedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const engageAutoScroll = useCallback(() => {
+    if (autoClearTimer.current) {
+      clearTimeout(autoClearTimer.current);
+      autoClearTimer.current = null;
+    }
+    autoScrollingRef.current = true;
   }, []);
-  const onEdge = useCallback(
-    (x: number, y: number, L: number) => {
-      // Each timer starts again only when its own side changes. The page under the finger changes the list under it
-      // (and its foot), which used to start the dwell again: the board paged every 300 ms past the scroll instead of
-      // every second, two lists for one rest at the edge.
-      if (x !== paging.current) {
-        paging.current = x;
-        if (pageTimer.current) clearTimeout(pageTimer.current);
-        pageTimer.current = null;
+
+  const releaseAutoScrollLater = useCallback(() => {
+    if (autoClearTimer.current) clearTimeout(autoClearTimer.current);
+    autoClearTimer.current = setTimeout(() => {
+      autoClearTimer.current = null;
+      autoScrollingRef.current = false;
+    }, AUTO_SCROLL_RELEASE_MS);
+  }, []);
+
+  const stopSettleScroll = useCallback(() => {
+    if (settleRafRef.current !== null) {
+      cancelAnimationFrame(settleRafRef.current);
+      settleRafRef.current = null;
+    }
+  }, []);
+
+  const stopEdges = useCallback(() => {
+    if (dwellTimer.current) {
+      clearTimeout(dwellTimer.current);
+      dwellTimer.current = null;
+    }
+    if (edgeRafRef.current !== null) {
+      cancelAnimationFrame(edgeRafRef.current);
+      edgeRafRef.current = null;
+    }
+    edgeVelRef.current = 0;
+    edgeYRef.current = 0;
+    edgeLRef.current = -1;
+    horizActiveRef.current = false;
+    edgeLastTsRef.current = 0;
+    if (settleRafRef.current === null && autoScrollingRef.current) {
+      releaseAutoScrollLater();
+    }
+  }, [releaseAutoScrollLater]);
+
+  const stepEdgeRaf = useCallback(
+    (now: number) => {
+      const dt = edgeLastTsRef.current > 0 ? Math.max(0, now - edgeLastTsRef.current) : 16.6667;
+      edgeLastTsRef.current = now;
+      let active = false;
+
+      if (horizActiveRef.current && edgeVelRef.current !== 0) {
+        const { droppable, step, width } = opts.current;
+        const maxScroll = maxBoardScroll(droppable.length, step, width, boardContentWjs.current);
+        const next = advanceScroll(boardXjs.current, edgeVelRef.current, dt, maxScroll);
+        if (Math.abs(next - boardXjs.current) > 0.01) {
+          engageAutoScroll();
+          boardXjs.current = next;
+          boardX.value = next;
+          opts.current.pager.current?.scrollToOffset({ offset: next, animated: false });
+        }
+        active = true;
       }
-      if (x !== 0 && !pageTimer.current) {
-        const page = (wait: number) => {
-          pageTimer.current = setTimeout(() => {
-            const { step, droppable } = opts.current;
-            const to = pagedTo(boardXjs.current, x as -1 | 1, step, droppable.length);
-            if (to !== Math.round(boardXjs.current)) {
-              opts.current.pager.current?.scrollToOffset({ offset: to, animated: true });
-              haptics.selection();
-            }
-            page(PAGE_EVERY_MS);
-          }, wait);
-        };
-        page(PAGE_DWELL_MS);
-      }
-      if (y === scrolling.current.y && L === scrolling.current.L) return;
-      scrolling.current = { y, L };
-      if (listTimer.current) clearInterval(listTimer.current);
-      listTimer.current = null;
-      const entry = lists.current.get(L);
-      if (y !== 0 && entry) {
-        listTimer.current = setInterval(() => {
-          const next = scrolledBy(entry.scroll, y, entry.content, entry.height);
-          if (next === entry.scroll) return;
-          entry.scroll = next;
-          entry.ref.current?.scrollTo({ y: next, animated: false });
+
+      const ey = edgeYRef.current;
+      const eL = edgeLRef.current;
+      const entry = ey !== 0 ? lists.current.get(eL) : undefined;
+      if (ey !== 0 && entry) {
+        const stepDt = Math.min(dt, 50) / 16.6667;
+        const delta = listEdgeSpeed(ey) * stepDt;
+        const maxListScroll = Math.max(0, entry.content - entry.height);
+        const nextY = Math.min(maxListScroll, Math.max(0, entry.scroll + delta));
+        if (Math.abs(nextY - entry.scroll) > 0.01) {
+          entry.scroll = nextY;
+          entry.ref.current?.scrollTo({ y: nextY, animated: false });
           const ys = [...scrolls.value];
-          ys[L] = next;
+          ys[eL] = nextY;
           scrolls.value = ys;
-        }, 16);
+          scrollTick.value += 1;
+        }
+        active = true;
+      }
+
+      if (active) {
+        edgeRafRef.current = requestAnimationFrame(stepEdgeRaf);
+      } else {
+        edgeRafRef.current = null;
+        edgeLastTsRef.current = 0;
       }
     },
-    [scrolls],
+    [boardX, scrolls, scrollTick, engageAutoScroll],
+  );
+
+  const ensureEdgeRaf = useCallback(() => {
+    if (edgeRafRef.current === null) {
+      edgeLastTsRef.current = 0;
+      edgeRafRef.current = requestAnimationFrame(stepEdgeRaf);
+    }
+  }, [stepEdgeRaf]);
+
+  const onEdge = useCallback(
+    (vx: number, ey: number, eL: number) => {
+      if (vx === 0) {
+        if (dwellTimer.current) {
+          clearTimeout(dwellTimer.current);
+          dwellTimer.current = null;
+        }
+        edgeVelRef.current = 0;
+        horizActiveRef.current = false;
+        if (ey === 0 && settleRafRef.current === null && autoScrollingRef.current) {
+          releaseAutoScrollLater();
+        }
+      } else {
+        const wasIdle = edgeVelRef.current === 0 && !horizActiveRef.current;
+        edgeVelRef.current = vx;
+        if (wasIdle && !dwellTimer.current) {
+          dwellTimer.current = setTimeout(() => {
+            dwellTimer.current = null;
+            if (edgeVelRef.current !== 0) {
+              horizActiveRef.current = true;
+              ensureEdgeRaf();
+            }
+          }, BOARD_SCROLL.dwellMs);
+        } else if (horizActiveRef.current) {
+          ensureEdgeRaf();
+        }
+      }
+
+      edgeYRef.current = ey;
+      edgeLRef.current = eL;
+      if (ey !== 0 && lists.current.has(eL)) {
+        ensureEdgeRaf();
+      }
+    },
+    [ensureEdgeRaf, releaseAutoScrollLater],
+  );
+
+  const onSettleScroll = useCallback(
+    (from: number, to: number, duration: number) => {
+      stopEdges();
+      stopSettleScroll();
+      engageAutoScroll();
+      if (duration <= 0 || Math.abs(to - from) <= 0.5) {
+        boardXjs.current = to;
+        boardX.value = to;
+        opts.current.pager.current?.scrollToOffset({ offset: to, animated: false });
+        releaseAutoScrollLater();
+        return;
+      }
+      let started: number | null = null;
+      const step = (now: number) => {
+        if (started === null) started = now;
+        const t = Math.min(1, Math.max(0, (now - started) / duration));
+        const eased = 1 - (1 - t) ** 3;
+        const next = from + (to - from) * eased;
+        boardXjs.current = next;
+        boardX.value = next;
+        opts.current.pager.current?.scrollToOffset({ offset: next, animated: false });
+        if (t < 1) {
+          settleRafRef.current = requestAnimationFrame(step);
+        } else {
+          settleRafRef.current = null;
+          releaseAutoScrollLater();
+        }
+      };
+      settleRafRef.current = requestAnimationFrame(step);
+    },
+    [stopEdges, stopSettleScroll, engageAutoScroll, releaseAutoScrollLater, boardX],
   );
 
   // ---- The JS side of a drag: what is drawn at the lift, what is saved at the drop.
@@ -315,32 +478,89 @@ export function useBoardDrag(o: BoardDragOptions) {
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = null;
     stopEdges();
-    state.value = idle;
+    cancelAnimation(lift);
+    cancelAnimation(ox);
+    cancelAnimation(oy);
+    cancelAnimation(trashScale);
+    if (dims.value.reduced || Math.abs(boardZoom.value - 1) <= 0.001) {
+      cancelAnimation(boardZoom);
+      boardZoom.value = 1;
+    }
+    phase.value = IDLE;
+    dragKind.value = CARD;
+    heldId.value = "";
+    fromL.value = -1;
+    fromI.value = -1;
+    toL.value = -1;
+    toI.value = -1;
+    heldStepH.value = 0;
+    overTrash.value = 0;
+    trashScale.value = 1;
+    lift.value = 0;
+    overlayShown.value = 0;
     ready.value = 0;
-    edge.value = { x: 0, y: 0, L: -1 };
+    edgeVelSent.value = 0;
+    edgeYSent.value = 0;
+    edgeLSent.value = -1;
     setHeld(null);
-    setTimeout(() => {
+    if (draggedTimer.current) clearTimeout(draggedTimer.current);
+    draggedTimer.current = setTimeout(() => {
+      draggedTimer.current = null;
       dragged.current = false;
     }, 250);
-  }, [state, ready, edge, stopEdges]);
-  const overTrash = useCallback(() => haptics.medium(), []);
-  const onLift = useCallback((h: Held) => {
-    dragged.current = true;
-    haptics.medium();
-    setHeld({ ...h, settling: false });
-  }, []);
+  }, [
+    stopEdges,
+    lift,
+    ox,
+    oy,
+    trashScale,
+    boardZoom,
+    dims,
+    phase,
+    dragKind,
+    heldId,
+    fromL,
+    fromI,
+    toL,
+    toI,
+    heldStepH,
+    overTrash,
+    overlayShown,
+    ready,
+    edgeVelSent,
+    edgeYSent,
+    edgeLSent,
+  ]);
+
+  const onSlotTick = useCallback(() => haptics.selection(), []);
+  const onOverTrash = useCallback(() => haptics.medium(), []);
+  const onLift = useCallback(
+    (h: Held) => {
+      stopSettleScroll();
+      autoScrollingRef.current = false;
+      if (draggedTimer.current) {
+        clearTimeout(draggedTimer.current);
+        draggedTimer.current = null;
+      }
+      dragged.current = true;
+      haptics.medium();
+      setHeld({ ...h, settling: false });
+    },
+    [stopSettleScroll],
+  );
   const onDrop = useCallback(
-    (kind: number, id: string, fromL: number, fromI: number, toL: number, toI: number, flags: number) => {
+    (kind: number, id: string, sFromL: number, sFromI: number, sToL: number, sToI: number, flags: number) => {
       stopEdges();
       const commit = (flags & 1) === 1;
       const still = (flags & 2) === 2;
       const trash = (flags & 4) === 4;
-      const o = opts.current;
+      const cur = opts.current;
       let pending = false;
-      if (commit && kind === CARD && (toL !== fromL || toI !== fromI))
-        pending = o.onCardDrop?.({ id, fromL, fromI, toL, toI }) ?? false;
-      if (commit && kind === LIST && (trash || toI !== fromI)) {
-        pending = o.onListDrop?.({ id, from: fromI, slot: toI, trash }) ?? false;
+      if (commit && kind === CARD && (sToL !== sFromL || sToI !== sFromI)) {
+        pending = cur.onCardDrop?.({ id, fromL: sFromL, fromI: sFromI, toL: sToL, toI: sToI }) ?? false;
+      }
+      if (commit && kind === LIST && (trash || sToI !== sFromI)) {
+        pending = cur.onListDrop?.({ id, from: sFromI, slot: sToI, trash }) ?? false;
         if (trash) pending = false;
       }
       if (pending) {
@@ -351,69 +571,137 @@ export function useBoardDrag(o: BoardDragOptions) {
       }
       if (commit && !trash) haptics.light();
       finish();
-      if (commit && still && kind === CARD) o.onCardHold?.(id);
+      if (commit && still && kind === CARD) cur.onCardHold?.(id);
     },
     [finish, stopEdges],
   );
-  // The drop's change reached the board: the card is drawn where it landed, so the slides and the overlay go.
+
+  // The drop's change reached the board: the card or list is drawn where it landed, so the slides and the overlay go.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the board's data changes during a drop.
   useLayoutEffect(() => {
     if (held?.settling) finish();
   }, [o.version]);
+
   useEffect(
     () => () => {
       stopEdges();
+      stopSettleScroll();
+      if (autoClearTimer.current) clearTimeout(autoClearTimer.current);
+      if (draggedTimer.current) clearTimeout(draggedTimer.current);
       if (settleTimer.current) clearTimeout(settleTimer.current);
       if (flushing.current) clearTimeout(flushing.current);
     },
-    [stopEdges],
+    [stopEdges, stopSettleScroll],
   );
 
-  // ---- The UI thread: where the held card or list would land, from the finger and the scrolls.
-  useAnimatedReaction(
-    () => ({ f: finger.value, b: boardX.value, s: scrolls.value, g: geo.value }),
-    (now) => {
-      const s = state.value;
-      if (s.phase !== HELD) return;
-      const d = dims.value;
-      let ex = sideEdge(now.f.x, d.width) as number;
-      let ey = 0;
-      let eL = -1;
-      if (s.kind === CARD) {
-        let L = columnAt(now.b, now.f.x, d.step, d.droppable);
-        let I = s.fromI;
-        if (L < 0) L = s.fromL;
-        else {
-          const g = now.g[L];
-          if (!d.orderable) {
-            let others = 0;
-            if (g) for (const c of g.cards) if (c.id !== s.id) others++;
-            I = L === s.fromL ? s.fromI : others;
-          } else if (g) {
-            // The held card's middle, where it is drawn now under the finger.
-            const center = now.f.y - grab.value.y + (s.H - DRAG_GAP) / 2 - g.top + (now.s[L] ?? 0);
-            I = cardSlotAt(g.cards, s.id, s.H, center, L === s.toL ? s.toI : -1);
-            ey = listEdge(now.f.y, g.top, g.height);
-            eL = L;
-          } else I = 0;
-        }
-        if (L !== s.toL || I !== s.toI) state.value = { ...s, toL: L, toI: I };
+  // ---- UI-thread target & edge computation (called directly from followDrag and scalar scroll reactions).
+  const updateTarget = useCallback(() => {
+    "worklet";
+    if (phase.value !== HELD) return;
+    const d = dims.value;
+    const sKind = dragKind.value;
+    const id = heldId.value;
+    const bx = boardX.value;
+    const fx = fingerX.value;
+    const fy = fingerY.value;
+
+    let vx = 0;
+    let ey = 0;
+    let eL = -1;
+
+    if (sKind === CARD) {
+      let L = columnAt(bx, fx, d.step, d.droppable);
+      let I = fromI.value;
+      if (L < 0) {
+        L = fromL.value;
       } else {
-        const slot = listSlotAt(now.b - d.lists0 * d.step, now.f.x, d.step, d.listCount);
-        const trash = d.trashZone > 0 && now.f.y > d.height - d.trashZone;
-        // The trash shows only once the list comes down into the board's lower half: a list carried along the row,
-        // to another place, has nothing under it (the redesign's drag), one pulled down finds it there.
-        const near = trash || (d.trashZone > 0 && now.f.y > d.height / 2);
-        if (trash) ex = 0;
-        if (slot !== s.toI || trash !== s.trash || near !== s.near) {
-          if (trash && !s.trash) scheduleOnRN(overTrash);
-          state.value = { ...s, toI: slot, trash, near };
+        const g = geo.value[L];
+        if (!d.orderable) {
+          let others = 0;
+          if (g) for (const c of g.cards) if (c.id !== id) others++;
+          I = L === fromL.value ? fromI.value : others;
+        } else if (g) {
+          const center = fy - grabY.value + (heldStepH.value - DRAG_GAP) / 2 - g.top + (scrolls.value[L] ?? 0);
+          I = cardSlotAt(g.cards, id, heldStepH.value, center, L === toL.value ? toI.value : -1);
+          ey = listEdge(fy, g.top, g.height);
+          eL = L;
+        } else {
+          I = 0;
         }
       }
-      const e = edge.value;
-      if (e.x !== ex || e.y !== ey || e.L !== eL) {
-        edge.value = { x: ex, y: ey, L: eL };
-        scheduleOnRN(onEdge, ex, ey, eL);
+      if (L !== toL.value || I !== toI.value) {
+        toL.value = L;
+        toI.value = I;
+        scheduleOnRN(onSlotTick);
+      }
+      vx = boardEdgeVelocity(fx, d.width, 1);
+    } else {
+      const targetScale = d.reduced ? LIST_ZOOM : LIST_SCALE;
+      const s = 1 + (targetScale - 1) * lift.value;
+      const centerX = listCenterX(fx, grabX.value, heldW.value, s);
+      const slot = listSlotAt(bx - d.lists0 * d.step, centerX, d.step, d.listCount, boardZoom.value, d.width);
+      const trash = d.trashZone > 0 && fy > d.height - d.trashZone;
+      const near = trash || (d.trashZone > 0 && fy > d.height * 0.55);
+      const nextTrash = trash ? 2 : near ? 1 : 0;
+
+      if (nextTrash !== overTrash.value) {
+        if (nextTrash === 2) scheduleOnRN(onOverTrash);
+        overTrash.value = nextTrash;
+        trashScale.value = d.reduced
+          ? nextTrash === 2
+            ? 0.9
+            : 1
+          : withTiming(nextTrash === 2 ? 0.9 : 1, { duration: TRASH_SCALE_MS, easing: Easing.out(Easing.cubic) });
+      }
+      if (slot !== toI.value) {
+        toI.value = slot;
+        scheduleOnRN(onSlotTick);
+      }
+      vx = trash ? 0 : boardEdgeVelocity(fx, d.width, boardZoom.value);
+    }
+
+    const velChanged = Math.abs(vx - edgeVelSent.value) >= 25 || Math.sign(vx) !== Math.sign(edgeVelSent.value);
+    if (velChanged || ey !== edgeYSent.value || eL !== edgeLSent.value) {
+      edgeVelSent.value = vx;
+      edgeYSent.value = ey;
+      edgeLSent.value = eL;
+      scheduleOnRN(onEdge, vx, ey, eL);
+    }
+  }, [
+    phase,
+    dims,
+    dragKind,
+    heldId,
+    boardX,
+    fingerX,
+    fingerY,
+    fromL,
+    fromI,
+    toL,
+    toI,
+    geo,
+    scrolls,
+    grabY,
+    grabX,
+    heldStepH,
+    heldW,
+    lift,
+    boardZoom,
+    overTrash,
+    trashScale,
+    edgeVelSent,
+    edgeYSent,
+    edgeLSent,
+    onSlotTick,
+    onOverTrash,
+    onEdge,
+  ]);
+
+  useAnimatedReaction(
+    () => (phase.value === HELD ? boardX.value + scrollTick.value * 100000 + geoTick.value : -1),
+    (now, prev) => {
+      if (now >= 0 && now !== prev && phase.value === HELD) {
+        updateTarget();
       }
     },
   );
@@ -428,32 +716,61 @@ export function useBoardDrag(o: BoardDragOptions) {
       e: { absoluteX: number; absoluteY: number },
     ) => {
       "worklet";
-      if (state.value.phase !== IDLE) return;
+      if (phase.value !== IDLE) return;
       const b = measure(boardRef);
       const m = measure(ref);
       if (!b || !m) return;
-      origin.value = { x: b.pageX, y: b.pageY };
-      ox.value = m.pageX - b.pageX;
-      oy.value = m.pageY - b.pageY;
+
+      cancelAnimation(boardZoom);
+      cancelAnimation(lift);
+      cancelAnimation(ox);
+      cancelAnimation(oy);
+      cancelAnimation(trashScale);
+      boardZoom.value = 1;
+
+      const d = dims.value;
+      const startOx = m.pageX - b.pageX;
+      const startOy = m.pageY - b.pageY;
       const fx = e.absoluteX - b.pageX;
       const fy = e.absoluteY - b.pageY;
-      grab.value = { x: fx - ox.value, y: fy - oy.value, sx: fx, sy: fy };
+
+      originX.value = b.pageX;
+      originY.value = b.pageY;
+      ox.value = startOx;
+      oy.value = startOy;
+      restTopY.value = startOy;
+      grabX.value = fx - startOx;
+      grabY.value = fy - startOy;
+      startX.value = fx;
+      startY.value = fy;
+      heldW.value = m.width;
+      heldH.value = m.height;
       moved.value = 0;
+      overlayShown.value = 0;
       ready.value = 0;
-      state.value = {
-        phase: HELD,
-        kind,
-        id,
-        fromL: L,
-        fromI: I,
-        toL: L,
-        toI: I,
-        H: m.height + DRAG_GAP,
-        trash: false,
-        near: false,
-      };
-      finger.value = { x: fx, y: fy };
-      lift.value = withTiming(1, { duration: dims.value.reduced ? 0 : LIFT_MS });
+      overTrash.value = 0;
+      trashScale.value = 1;
+      edgeVelSent.value = 0;
+      edgeYSent.value = 0;
+      edgeLSent.value = -1;
+
+      dragKind.value = kind;
+      heldId.value = id;
+      fromL.value = L;
+      fromI.value = I;
+      toL.value = L;
+      toI.value = I;
+      heldStepH.value = m.height + DRAG_GAP;
+      fingerX.value = fx;
+      fingerY.value = fy;
+      phase.value = HELD;
+
+      lift.value = d.reduced ? 1 : withTiming(1, { duration: LIFT_MS, easing: Easing.out(Easing.cubic) });
+      if (kind === LIST) {
+        boardZoom.value = d.reduced
+          ? LIST_ZOOM
+          : withTiming(LIST_ZOOM, { duration: LIFT_LIST_MS, easing: Easing.out(Easing.cubic) });
+      }
       scheduleOnRN(onLift, {
         kind: kind === CARD ? "card" : "list",
         id,
@@ -463,86 +780,168 @@ export function useBoardDrag(o: BoardDragOptions) {
         height: m.height,
       } as Held);
     },
-    [state, boardRef, origin, ox, oy, grab, moved, ready, finger, lift, dims, onLift],
+    [
+      phase,
+      boardRef,
+      boardZoom,
+      lift,
+      ox,
+      oy,
+      trashScale,
+      dims,
+      originX,
+      originY,
+      restTopY,
+      grabX,
+      grabY,
+      startX,
+      startY,
+      heldW,
+      heldH,
+      moved,
+      overlayShown,
+      ready,
+      overTrash,
+      edgeVelSent,
+      edgeYSent,
+      edgeLSent,
+      dragKind,
+      heldId,
+      fromL,
+      fromI,
+      toL,
+      toI,
+      heldStepH,
+      fingerX,
+      fingerY,
+      onLift,
+    ],
   );
 
   const followDrag = useCallback(
     (id: string, e: { absoluteX: number; absoluteY: number }) => {
       "worklet";
-      const s = state.value;
-      if (s.phase !== HELD || s.id !== id) return;
-      const fx = e.absoluteX - origin.value.x;
-      const fy = e.absoluteY - origin.value.y;
-      const g = grab.value;
-      ox.value = fx - g.x;
-      oy.value = fy - g.y;
-      const far = Math.hypot(fx - g.sx, fy - g.sy);
+      if (phase.value !== HELD || heldId.value !== id) return;
+      const fx = e.absoluteX - originX.value;
+      const fy = e.absoluteY - originY.value;
+      ox.value = fx - grabX.value;
+      oy.value = fy - grabY.value;
+      const far = Math.hypot(fx - startX.value, fy - startY.value);
       if (far > moved.value) moved.value = far;
-      finger.value = { x: fx, y: fy };
+      fingerX.value = fx;
+      fingerY.value = fy;
+      updateTarget();
     },
-    [state, origin, grab, ox, oy, moved, finger],
+    [phase, heldId, originX, originY, ox, oy, grabX, grabY, startX, startY, moved, fingerX, fingerY, updateTarget],
   );
 
   const endDrag = useCallback(
     (id: string, canceled: boolean) => {
       "worklet";
-      const s = state.value;
-      if (s.phase !== HELD || s.id !== id) return;
+      if (phase.value !== HELD || heldId.value !== id) return;
       const d = dims.value;
+      const sKind = dragKind.value;
+      const sFromL = fromL.value;
+      const sFromI = fromI.value;
       const commit = !canceled;
       const still = moved.value < DRAG_STILL;
-      let toL = commit ? s.toL : s.fromL;
-      let toI = commit ? s.toI : s.fromI;
-      const trash = commit && s.kind === LIST && s.trash;
+      const trash = commit && sKind === LIST && overTrash.value === 2;
+      let finalToL = commit ? toL.value : sFromL;
+      let finalToI = commit ? toI.value : sFromI;
+      const stepH = heldStepH.value;
+      const h = stepH - DRAG_GAP;
       let tx = ox.value;
       let ty = oy.value;
-      const h = s.H - DRAG_GAP;
-      if (s.kind === CARD) {
-        const g = geo.value[toL];
-        const home = geo.value[s.fromL];
-        const me = home?.cards.find((c) => c.id === s.id);
+      const maxScroll = maxBoardScroll(d.droppable.length, d.step, d.width, boardContentW.value);
+      let targetScroll = boardX.value;
+
+      if (sKind === CARD) {
+        const g = geo.value[finalToL];
+        const home = geo.value[sFromL];
+        const me = home?.cards.find((c) => c.id === id);
         if (!g || !me) {
-          toL = s.fromL;
-          toI = s.fromI;
+          finalToL = sFromL;
+          finalToI = sFromI;
         }
-        const target = geo.value[toL];
+        targetScroll = targetBoardScroll(finalToL, d.step, maxScroll);
+        const target = geo.value[finalToL];
         if (target && me) {
-          tx = BOARD.side + toL * d.step - boardX.value + target.left + me.x;
-          const y = target.top + slotTop(target, s.id, s.H, toI) - (scrolls.value[toL] ?? 0);
+          tx = BOARD.side + finalToL * d.step - targetScroll + target.left + me.x;
+          const y = target.top + slotTop(target, id, stepH, finalToI) - (scrolls.value[finalToL] ?? 0);
           // A slot scrolled out of the list's box: the card flies to the box's edge it is behind.
           ty = Math.min(Math.max(y, target.top - h / 2), target.top + Math.max(0, target.height - h / 2));
         }
       } else if (!trash) {
-        if (!commit) toI = s.fromI;
-        tx = BOARD.side + (toI + d.lists0) * d.step - boardX.value;
+        if (!commit) finalToI = sFromI;
+        targetScroll = targetBoardScroll(finalToI + d.lists0, d.step, maxScroll);
+        tx = BOARD.side + (finalToI + d.lists0) * d.step - targetScroll;
         // A list lands back on the lists' line, where it was lifted from.
-        ty = grab.value.sy - grab.value.y;
+        ty = restTopY.value;
       }
-      state.value = { ...s, phase: DROPPING, toL, toI, trash };
+
+      toL.value = finalToL;
+      toI.value = finalToI;
+      phase.value = DROPPING;
+      scheduleOnRN(stopEdges);
+
+      const duration = trash || d.reduced ? 0 : sKind === LIST ? DROP_LIST_MS : DROP_MS;
+      if (!trash && Math.abs(targetScroll - boardX.value) > 1) {
+        scheduleOnRN(onSettleScroll, boardX.value, targetScroll, duration);
+      }
+
       const flags = (commit ? 1 : 0) | (still ? 2 : 0) | (trash ? 4 : 0);
-      const duration = trash || d.reduced ? 0 : DROP_MS;
-      lift.value = withTiming(0, { duration });
-      ox.value = withTiming(tx, { duration });
-      oy.value = withTiming(ty, { duration }, () => {
-        scheduleOnRN(onDrop, s.kind, s.id, s.fromL, s.fromI, toL, toI, flags);
+      if (sKind === LIST) {
+        const zoomDuration = trash ? (d.reduced ? 0 : TRASH_ZOOM_BACK_MS) : duration;
+        boardZoom.value =
+          zoomDuration === 0 ? 1 : withTiming(1, { duration: zoomDuration, easing: Easing.out(Easing.cubic) });
+      }
+      trashScale.value = duration === 0 ? 1 : withTiming(1, { duration, easing: Easing.out(Easing.cubic) });
+      lift.value = duration === 0 ? 0 : withTiming(0, { duration, easing: Easing.out(Easing.cubic) });
+      ox.value = duration === 0 ? tx : withTiming(tx, { duration, easing: Easing.out(Easing.cubic) });
+      oy.value = withTiming(ty, { duration, easing: Easing.out(Easing.cubic) }, () => {
+        scheduleOnRN(onDrop, sKind, id, sFromL, sFromI, finalToL, finalToI, flags);
       });
     },
-    [state, dims, moved, ox, oy, geo, boardX, scrolls, grab, lift, onDrop],
+    [
+      phase,
+      heldId,
+      dims,
+      dragKind,
+      fromL,
+      fromI,
+      toL,
+      toI,
+      moved,
+      overTrash,
+      heldStepH,
+      ox,
+      oy,
+      boardContentW,
+      boardX,
+      geo,
+      scrolls,
+      restTopY,
+      stopEdges,
+      onSettleScroll,
+      boardZoom,
+      trashScale,
+      lift,
+      onDrop,
+    ],
   );
 
   /**
    * Lets go of what is held as a cancel when its gesture can no longer end it: the card or list (`id`, null for any)
-   * left the tree while held (a list paged out of the board's window, a refresh), or the app left the screen. It flies
-   * home and every shared value goes back to rest, so the board never stays with a card in the air and no drag can
-   * start again. A no-op when nothing is held, so a gesture's own cancel arriving after it changes nothing.
+   * left the tree while held (a list paged out of the board's window, a refresh), or the app left the screen.
    */
   const cancelHeld = useCallback(
     (id: string | null) => {
       "worklet";
-      const s = state.value;
-      if (s.phase === HELD && (id === null || s.id === id)) endDrag(s.id, true);
+      if (phase.value === HELD && (id === null || heldId.value === id)) {
+        endDrag(heldId.value, true);
+      }
     },
-    [state, endDrag],
+    [phase, heldId, endDrag],
   );
   useEffect(() => {
     const sub = AppState.addEventListener("change", (now) => {
@@ -554,11 +953,22 @@ export function useBoardDrag(o: BoardDragOptions) {
   /** The board's own scroll, from its `onScroll`. */
   const boardScrolled = useCallback(
     (x: number) => {
+      if (autoScrollingRef.current) return;
       boardXjs.current = x;
       boardX.value = x;
     },
     [boardX],
   );
+
+  /** The board's total content width, from its `onContentSizeChange`. */
+  const boardSized = useCallback(
+    (contentWidth: number) => {
+      boardContentWjs.current = contentWidth;
+      boardContentW.value = contentWidth;
+    },
+    [boardContentW],
+  );
+
   /** A list's scrolling box: where it sits on the board, how far it is scrolled, how much it holds. */
   const registerList = useCallback(
     (L: number, entry: Partial<ListEntry>) => {
@@ -602,19 +1012,35 @@ export function useBoardDrag(o: BoardDragOptions) {
     },
     [flush, registerList],
   );
-  return useMemo(
+
+  const ctx = useMemo(
     () => ({
       boardRef,
-      state,
-      geo,
-      dims,
-      lift,
+      phase,
+      dragKind,
+      heldId,
+      fromL,
+      fromI,
+      toL,
+      toI,
+      heldStepH,
+      overTrash,
+      trashScale,
+      boardZoom,
+      overlayShown,
+      ready,
       ox,
       oy,
-      ready,
-      held,
+      lift,
+      grabX,
+      grabY,
+      heldW,
+      heldH,
+      geo,
+      dims,
       dragged,
       boardScrolled,
+      boardSized,
       registerList,
       forgetList,
       placeCard,
@@ -625,15 +1051,30 @@ export function useBoardDrag(o: BoardDragOptions) {
     }),
     [
       boardRef,
-      state,
-      geo,
-      dims,
-      lift,
+      phase,
+      dragKind,
+      heldId,
+      fromL,
+      fromI,
+      toL,
+      toI,
+      heldStepH,
+      overTrash,
+      trashScale,
+      boardZoom,
+      overlayShown,
+      ready,
       ox,
       oy,
-      ready,
-      held,
+      lift,
+      grabX,
+      grabY,
+      heldW,
+      heldH,
+      geo,
+      dims,
       boardScrolled,
+      boardSized,
       registerList,
       forgetList,
       placeCard,
@@ -643,6 +1084,8 @@ export function useBoardDrag(o: BoardDragOptions) {
       cancelHeld,
     ],
   );
+
+  return useMemo(() => ({ ...ctx, ctx, held }), [ctx, held]);
 }
 
 /**
@@ -658,8 +1101,7 @@ function useLetGoOnUnmount(id: string, cancelHeld: (id: string | null) => void) 
 /**
  * A list's scrolling box of cards, told to the board's drag (`L` its column; `active` false: it takes no part): where
  * it sits on the board (`top`, below the list's head; `left`, inside the list's edge), where its cards start in it, how
- * tall it is, how far it is scrolled and how much it holds. Spread the result on the list's `ScrollView`. It is told
- * again when its column or its place changes.
+ * tall it is, how far it is scrolled and how much it holds. Spread the result on the list's `ScrollView`.
  */
 export function useDragListBox(
   L: number,
@@ -676,9 +1118,6 @@ export function useDragListBox(
   const forget = engine?.forgetList;
   const place = useRef({ height: 0, content: 0, scroll: 0 });
   const { top, left, padX, padTop } = at;
-  // Told and forgotten with the list itself: forgetting drops its cards' places too, which they hand only when they
-  // lay out, so a new place for the box (its head measured after its cards) is told on its own, never by forgetting
-  // and telling again. Doing both together left a list with no cards for the drag: a held card's slot went to the top.
   useEffect(() => {
     if (!active || !register || !forget) return;
     register(L, { ...place.current, ref });
@@ -723,8 +1162,8 @@ export function DragBoard({
 }
 
 /**
- * The scroll gestures a held card must win against: the board's and its own list's. They wait for the hold to fail
- * (a finger that moves before the hold scrolls as always) and never start under a held card.
+ * The scroll gestures a held card or list must win against: the board's and its own list's. They wait for the hold to
+ * fail (a finger that moves before the hold scrolls as always) and never start under a held item.
  */
 const useBlocks = (gestures: (NativeGesture | null | undefined)[]) => {
   const tags = gestures.map((g) => g?.handlerTag ?? 0).join();
@@ -756,22 +1195,20 @@ export function DragCard({
   children: ReactNode;
 }) {
   const engine = useEngine();
-  const { state, ready, dims, startDrag, followDrag, endDrag, placeCard, cancelHeld } = engine;
+  const { phase, dragKind, heldId, fromL, fromI, toL, toI, heldStepH, ready, dims } = engine;
+  const { startDrag, followDrag, endDrag, placeCard, cancelHeld } = engine;
   const ref = useAnimatedRef<Animated.View>();
   useLetGoOnUnmount(id, cancelHeld);
   const meta = useSharedValue({ L, k });
   useEffect(() => {
     meta.value = { L, k };
   }, [L, k, meta]);
-  // Its height as last laid out: handed again when its place in the list changes without a new layout.
   const height = useRef(0);
   useEffect(() => {
     if (height.current > 0) placeCard(L, id, { k, h: height.current });
     return () => placeCard(L, id, null);
   }, [L, k, id, placeCard]);
   const block = useBlocks(scrollGestures);
-  // One config for the gesture's life: a config that changes mid-drag resets the handler (the web's does), so the
-  // callbacks read the card's place through a shared value.
   const config = useMemo(
     () => ({
       enabled,
@@ -794,14 +1231,34 @@ export function DragCard({
     [enabled, id, block, startDrag, followDrag, endDrag, meta, ref],
   );
   const pan = usePanGesture(config);
+  const shiftY = useSharedValue(0);
+  useAnimatedReaction(
+    () => {
+      if (phase.value === IDLE || dragKind.value !== CARD) return 0;
+      const m = meta.value;
+      return cardShift(m.L, m.k, {
+        fromL: fromL.value,
+        fromI: fromI.value,
+        toL: toL.value,
+        toI: toI.value,
+        H: heldStepH.value,
+      });
+    },
+    (next, prev) => {
+      if (next === prev && phase.value !== IDLE) return;
+      if (phase.value === IDLE || dims.value.reduced) {
+        shiftY.value = next;
+      } else {
+        shiftY.value = withTiming(next, { duration: CARD_SHIFT_MS, easing: Easing.out(Easing.cubic) });
+      }
+    },
+  );
   const slid = useAnimatedStyle(() => {
-    const s = state.value;
-    if (s.phase === IDLE || s.kind !== CARD) return { opacity: 1, transform: [{ translateY: 0 }] };
-    const m = meta.value;
-    const shift = cardShift(m.L, m.k, s);
+    const active = phase.value !== IDLE && dragKind.value === CARD;
+    const hide = active && heldId.value === id && ready.value === 1;
     return {
-      opacity: s.id === id && ready.value === 1 ? 0 : 1,
-      transform: [{ translateY: dims.value.reduced ? shift : withTiming(shift, { duration: 160 }) }],
+      opacity: hide ? 0 : 1,
+      transform: [{ translateY: active ? shiftY.value : 0 }],
     };
   });
   return (
@@ -837,30 +1294,80 @@ export function DragListEnd({
   /** The slot's ring (the redesign's ghost, `.ghost`): where the held card lands, outlined. */
   edge?: string;
 }) {
-  const { state, geo, held, dims } = useEngine();
-  const room = useAnimatedStyle(() => {
-    const s = state.value;
-    const grow = s.phase === IDLE || s.kind !== CARD ? 0 : listGrowth(L, s);
-    return { marginTop: withTiming(-DRAG_GAP + grow, { duration: s.phase === IDLE || dims.value.reduced ? 0 : 160 }) };
-  });
-  const width = held?.kind === "card" ? held.width : 0;
-  const height = held?.kind === "card" ? held.height : 0;
+  const { phase, dragKind, heldId, fromL, fromI, toL, toI, heldStepH, heldW, heldH, geo, dims } = useEngine();
+  const roomMargin = useSharedValue(-DRAG_GAP);
+  const slotTopY = useSharedValue(0);
+  const slotShown = useSharedValue(0);
+
+  useAnimatedReaction(
+    () => {
+      if (phase.value === IDLE || dragKind.value !== CARD) return 0;
+      return listGrowth(L, {
+        fromL: fromL.value,
+        fromI: fromI.value,
+        toL: toL.value,
+        toI: toI.value,
+        H: heldStepH.value,
+      });
+    },
+    (grow, prev) => {
+      const target = -DRAG_GAP + grow;
+      if (prev === null || phase.value === IDLE || dims.value.reduced) {
+        roomMargin.value = target;
+      } else if (grow !== prev) {
+        roomMargin.value = withTiming(target, { duration: CARD_SHIFT_MS, easing: Easing.out(Easing.cubic) });
+      }
+    },
+  );
+
+  useAnimatedReaction(
+    () => {
+      if (phase.value === IDLE || dragKind.value !== CARD || toL.value !== L) return -1;
+      const g = geo.value[L];
+      if (!g) return -1;
+      return slotTop(g, heldId.value, heldStepH.value, toI.value);
+    },
+    (nextTop, prevTop) => {
+      if (nextTop < 0) {
+        slotShown.value = 0;
+        return;
+      }
+      const wasShown = prevTop !== null && prevTop >= 0;
+      slotShown.value = 1;
+      if (!wasShown || dims.value.reduced) {
+        slotTopY.value = nextTop;
+      } else if (nextTop !== prevTop) {
+        slotTopY.value = withTiming(nextTop, { duration: CARD_SHIFT_MS, easing: Easing.out(Easing.cubic) });
+      }
+    },
+  );
+
+  const room = useAnimatedStyle(() => ({
+    marginTop: phase.value === IDLE || dragKind.value !== CARD ? -DRAG_GAP : roomMargin.value,
+  }));
+
   const slot = useAnimatedStyle(() => {
-    const s = state.value;
-    const g = geo.value[L];
-    const me = g && s.kind === CARD ? geo.value[s.fromL]?.cards.find((c) => c.id === s.id) : undefined;
-    const on = s.phase !== IDLE && s.kind === CARD && s.toL === L && g;
-    if (!on || !g) return { opacity: 0, top: 0, left: 0 };
-    const top = slotTop(g, s.id, s.H, s.toI);
-    return { opacity: 1, left: me ? me.x : 8, top: dims.value.reduced ? top : withTiming(top, { duration: 160 }) };
+    if (slotShown.value === 0) {
+      return { opacity: 0, width: 0, height: 0, transform: [{ translateX: 0 }, { translateY: 0 }] };
+    }
+    const home = geo.value[fromL.value];
+    const me = home?.cards.find((c) => c.id === heldId.value);
+    const left = me ? me.x : 8;
+    return {
+      opacity: 1,
+      width: heldW.value,
+      height: heldH.value,
+      transform: [{ translateX: left }, { translateY: slotTopY.value }],
+    };
   });
+
   return (
     <>
       <Animated.View
         pointerEvents="none"
         style={[
           styles.slot,
-          { width, height, backgroundColor: color, borderRadius: radius },
+          { backgroundColor: color, borderRadius: radius },
           edge ? { borderWidth: 1.5, borderColor: edge } : null,
           slot,
         ]}
@@ -923,24 +1430,65 @@ export function DragListHead({
 
 /** A list's slide while another list is held over its place (the held one's to where it would land). */
 export function useListSlide(index: number, step: number) {
-  const { state, dims } = useEngine();
+  const { phase, dragKind, fromI, toI, dims } = useEngine();
+  const slideX = useSharedValue(0);
+  useAnimatedReaction(
+    () => {
+      if (phase.value === IDLE || dragKind.value !== LIST || index < 0) return 0;
+      return listShift(index, fromI.value, toI.value) * step;
+    },
+    (next, prev) => {
+      if (next === prev && phase.value !== IDLE) return;
+      if (phase.value === IDLE || dims.value.reduced) {
+        slideX.value = 0;
+      } else {
+        slideX.value = withSpring(next, LIST_SLIDE_SPRING);
+      }
+    },
+  );
+  return useAnimatedStyle(() => ({
+    transform: [{ translateX: phase.value !== IDLE && dragKind.value === LIST ? slideX.value : 0 }],
+  }));
+}
+
+/** Smooth zoomed-out board transform during list drag so 2-3 columns appear side by side like Trello iOS. */
+export function useBoardZoomStyle() {
+  const { boardZoom, dims } = useEngine();
   return useAnimatedStyle(() => {
-    const s = state.value;
-    if (s.phase === IDLE || s.kind !== LIST || index < 0) return { transform: [{ translateX: 0 }] };
-    const x = listShift(index, s.fromI, s.toI) * step;
-    return { transform: [{ translateX: dims.value.reduced ? x : withTiming(x, { duration: 180 }) }] };
+    const z = boardZoom.value;
+    if (z >= 0.9999) return { transform: [{ translateY: 0 }, { scale: 1 }] };
+    const h = dims.value.boxHeight;
+    const ty = -(1 - z) * Math.max(0, h / 2 - LIST_ZOOM_TOP);
+    return { transform: [{ translateY: ty }, { scale: z }] };
   });
+}
+
+/**
+ * UI-thread hole/content opacity for a held list column: hides ONLY the list's visual content and shows its
+ * slot placeholder AFTER the overlay has painted (`ready === 1`), leaving `<DragListHead>`'s ancestor View visible
+ * and interactive so iOS never cancels the active touch gesture.
+ */
+export function useListHoleStyles(id: string | null) {
+  const { phase, dragKind, heldId, ready } = useEngine();
+  const holeStyle = useAnimatedStyle(() => {
+    const on =
+      id !== null && phase.value !== IDLE && dragKind.value === LIST && heldId.value === id && ready.value === 1;
+    return { opacity: on ? 1 : 0 };
+  });
+  const contentStyle = useAnimatedStyle(() => {
+    const on =
+      id !== null && phase.value !== IDLE && dragKind.value === LIST && heldId.value === id && ready.value === 1;
+    return { opacity: on ? 0 : 1 };
+  });
+  return { holeStyle, contentStyle };
 }
 
 /** Whether a held card would land in column `L` now, for a column's ring: 1 over it, 0 not. */
 export function useDropOver(L: number): SharedValue<number> {
-  const { state } = useEngine();
+  const { phase, dragKind, fromL, toL } = useEngine();
   const over = useSharedValue(0);
   useAnimatedReaction(
-    () => {
-      const s = state.value;
-      return s.phase === HELD && s.kind === CARD && s.toL === L && s.fromL !== L ? 1 : 0;
-    },
+    () => (phase.value === HELD && dragKind.value === CARD && toL.value === L && fromL.value !== L ? 1 : 0),
     (v) => {
       over.value = v;
     },
@@ -950,19 +1498,7 @@ export function useDropOver(L: number): SharedValue<number> {
 
 /** Where the held list is from the trash, for the trash's look: 0 away (hidden), 1 come down near it, 2 over it. */
 export function useOverTrash(): SharedValue<number> {
-  const { state } = useEngine();
-  const over = useSharedValue(0);
-  useAnimatedReaction(
-    () => {
-      const s = state.value;
-      if (s.phase !== HELD || s.kind !== LIST) return 0;
-      return s.trash ? 2 : s.near ? 1 : 0;
-    },
-    (v) => {
-      over.value = v;
-    },
-  );
-  return over;
+  return useEngine().overTrash;
 }
 
 /**
@@ -971,13 +1507,10 @@ export function useOverTrash(): SharedValue<number> {
  * into place, so the card lands saying what it said.
  */
 export function useHeldCardOver(): number {
-  const { state } = useEngine();
+  const { phase, dragKind, toL } = useEngine();
   const [over, setOver] = useState(-1);
   useAnimatedReaction(
-    () => {
-      const s = state.value;
-      return (s.phase === HELD || s.phase === DROPPING) && s.kind === CARD ? s.toL : -1;
-    },
+    () => ((phase.value === HELD || phase.value === DROPPING) && dragKind.value === CARD ? toL.value : -1),
     (now, before) => {
       if (now !== before) scheduleOnRN(setOver, now);
     },
@@ -986,34 +1519,91 @@ export function useHeldCardOver(): number {
 }
 
 /**
- * The lifted card or list, drawn again over the board where the finger holds it: tilted and a touch larger as it
- * lifts, flying back flat into its place on the drop. The only view with a shadow.
+ * The lifted card or list, drawn again over the board where the finger holds it: always mounted so the animated
+ * node is warm at lift, revealed on layout (`overlayShown`), and hiding the source one frame later (`ready`) for a
+ * zero-ms handoff. Uses a GPU-fast crisp rim instead of blurred offscreen shadows.
  */
-export function DragOverlay({ shadow, radius, children }: { shadow: string; radius: number; children: ReactNode }) {
-  const { held, ox, oy, lift, ready, state, dims } = useEngine();
-  const list = held?.kind === "list";
+export function DragOverlay({ rim, radius, children }: { rim: string; radius: number; children: ReactNode }) {
+  const { phase, dragKind, ox, oy, lift, overlayShown, ready, dims, grabX, grabY, heldW, heldH, trashScale } =
+    useEngine();
+  const held = use(HeldCtx);
+  const heldKey = held ? `${held.kind}:${held.id}` : null;
+  const rafRef = useRef<number | null>(null);
+  const genRef = useRef(0);
+
+  useEffect(() => {
+    genRef.current += 1;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (!heldKey) {
+      overlayShown.value = 0;
+    }
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [heldKey, overlayShown]);
+
+  const onContentLayout = useCallback(() => {
+    const gen = genRef.current;
+    overlayShown.value = 1;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      if (genRef.current === gen && phase.value !== IDLE) {
+        ready.value = 1;
+      }
+    });
+  }, [overlayShown, ready, phase]);
+
   const style = useAnimatedStyle(() => {
+    const on = phase.value !== IDLE && overlayShown.value === 1;
     const k = dims.value.reduced ? 0 : lift.value;
+    const isList = dragKind.value === LIST;
+    const targetScale = isList ? (dims.value.reduced ? LIST_ZOOM : LIST_SCALE) : DRAG_SCALE;
+    const scaleAmount = isList ? lift.value : k;
+    const s = (1 + (targetScale - 1) * scaleAmount) * (isList ? trashScale.value : 1);
+    const compX = isList ? (grabX.value - heldW.value / 2) * (1 - s) : 0;
+    const compY = isList ? (grabY.value - heldH.value / 2) * (1 - s) : 0;
+    const deg = k * (isList ? LIST_TILT_DEG : DRAG_TILT_DEG);
     return {
-      opacity: state.value.phase !== IDLE && ready.value === 1 ? 1 : 0,
+      opacity: on ? 1 : 0,
       transform: [
-        { translateX: ox.value },
-        { translateY: oy.value },
-        { rotate: `${k * (list ? LIST_TILT_DEG : DRAG_TILT_DEG)}deg` },
-        { scale: 1 + ((list ? LIST_SCALE : DRAG_SCALE) - 1) * k },
+        { translateX: ox.value + compX },
+        { translateY: oy.value + compY },
+        { rotate: `${deg}deg` },
+        { scale: s },
       ],
     };
   });
-  if (!held) return null;
+
+  const rimStyle = useAnimatedStyle(() => ({
+    opacity: phase.value !== IDLE && overlayShown.value === 1 ? lift.value : 0,
+  }));
+
   return (
     <Animated.View
       pointerEvents="none"
-      onLayout={() => {
-        ready.value = 1;
-      }}
-      style={[styles.overlay, { width: held.width, borderRadius: radius, boxShadow: shadow }, style]}
+      style={[
+        styles.overlay,
+        { width: held?.width ?? 0, borderRadius: radius },
+        held && Platform.OS === "android" ? styles.elevated : null,
+        style,
+      ]}
     >
-      {children}
+      {held && heldKey ? (
+        <View key={heldKey} onLayout={onContentLayout}>
+          {children}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.rim, { borderRadius: radius, borderColor: rim }, rimStyle]}
+          />
+        </View>
+      ) : null}
     </Animated.View>
   );
 }
@@ -1022,10 +1612,11 @@ export function DragOverlay({ shadow, radius, children }: { shadow: string; radi
 export function useDragged() {
   return use(Ctx)?.dragged ?? NOT_DRAGGED;
 }
-const NOT_DRAGGED = { current: false };
 
 const styles = StyleSheet.create({
   overlay: { position: "absolute", top: 0, left: 0 },
-  slot: { position: "absolute" },
+  elevated: { elevation: 8 },
+  rim: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: 2 },
+  slot: { position: "absolute", top: 0, left: 0 },
   room: { height: 0 },
 });

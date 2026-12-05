@@ -1,7 +1,7 @@
 import type { PlanCard, PortalBoard, PortalCard, PortalItem, PortalPlan } from "@dougbot/client";
 import { useMovePortalCardState } from "@dougbot/client";
 import { portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
@@ -44,9 +44,9 @@ import type { PortalWords } from "./words";
 type Paint = ReturnType<typeof glassBoardPaint>;
 type TeamColumn = "todo" | "doing";
 
-/** The held card's lift: one shadow, on the one card in the air (never on the cards in the lists). */
-const GHOST_SHADOW_DARK = "0px 18px 32px -12px rgba(0, 0, 0, 0.6)";
-const GHOST_SHADOW_LIGHT = "0px 14px 26px -10px rgba(13, 14, 12, 0.22)";
+/** The held card's crisp green rim (no blurred offscreen boxShadow per frame). */
+const GHOST_RIM_DARK = "rgba(156, 250, 5, 0.65)";
+const GHOST_RIM_LIGHT = "rgba(62, 107, 0, 0.5)";
 /** The lists' first line on the board (`styles.lists`' top padding, as the schedule's), and the ring around a list. */
 const LISTS_TOP = 4;
 /** Room under the lists, over the dots: a list's foot is never cut. */
@@ -83,7 +83,7 @@ export function StageBoard({
   const w = usePortalWords();
   const { scheme } = useTheme();
   // The redesign's board (rule 14): the stage through it, glass lists, solid cards (`glassBoardPaint`).
-  const paint = glassBoardPaint(scheme === "dark");
+  const paint = useMemo(() => glassBoardPaint(scheme === "dark"), [scheme]);
   const orgId = useOrgId();
   const toast = useToast();
   const failed = usePortalFailed();
@@ -188,11 +188,11 @@ export function StageBoard({
           const { width, height } = e.nativeEvent.layout;
           setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
         }}
+        onContentSizeChange={(contentW) => drag.boardSized(contentW)}
         showsHorizontalScrollIndicator={false}
         snapToInterval={step}
         decelerationRate="fast"
         disableIntervalMomentum
-        scrollEnabled={!held}
         scrollEventThrottle={16}
         onScroll={(e) => {
           const x = e.nativeEvent.contentOffset.x;
@@ -211,7 +211,7 @@ export function StageBoard({
           color: stageDot(col.column, scheme === "dark"),
         }))}
       />
-      <DragOverlay shadow={scheme === "dark" ? GHOST_SHADOW_DARK : GHOST_SHADOW_LIGHT} radius={12}>
+      <DragOverlay rim={scheme === "dark" ? GHOST_RIM_DARK : GHOST_RIM_LIGHT} radius={12}>
         {heldCard ? (
           <BoardCard
             w={w}
@@ -334,7 +334,6 @@ function StageColumn({
         style={styles.cardsScroll}
         contentContainerStyle={styles.cards}
         showsVerticalScrollIndicator={false}
-        scrollEnabled={!held}
         scrollEventThrottle={16}
         onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
           setListScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
