@@ -92,6 +92,41 @@ and tells you only what matters.
 
 ## Screenshots
 
+The web app today, in light and dark: GitHub shows the one that matches your theme.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
+    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Home: the team's agenda, what is waiting on you, what is in review and the agents working now" width="100%">
+  </picture>
+</p>
+
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-light.png">
+        <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-light.png" alt="A conversation with Doug, with his panel open beside it" width="100%">
+      </picture>
+    </td>
+    <td width="28%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-light.png">
+        <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-light.png" alt="The same conversation with Doug on a phone-sized screen" width="100%">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td><b>Talking to Doug</b>: type, dictate or call him by voice from the composer.</td>
+    <td><b>On a phone's screen</b>: the same web app.</td>
+  </tr>
+</table>
+
+More of what DougBot does:
+
 <table>
   <tr>
     <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/home.png" alt="Home: two things waiting on you, the agents working now and what is coming up"></td>

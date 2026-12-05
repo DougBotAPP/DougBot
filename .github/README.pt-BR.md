@@ -92,6 +92,41 @@ o trabalho, cobra prazos e só te chama para o que importa.
 
 ## Telas
 
+O app web hoje, no claro e no escuro: o GitHub mostra o que combina com o seu tema.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
+    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Início: a agenda do time, o que espera por você, o que está em revisão e os agentes trabalhando agora" width="100%">
+  </picture>
+</p>
+
+<table>
+  <tr>
+    <td width="72%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-light.png">
+        <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-desktop-light.png" alt="Uma conversa com o Doug, com o painel dele aberto ao lado" width="100%">
+      </picture>
+    </td>
+    <td width="28%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-light.png">
+        <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/chat-mobile-light.png" alt="A mesma conversa com o Doug numa tela do tamanho de um celular" width="100%">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td><b>Falando com o Doug</b>: escreva, dite ou chame por voz direto do composer.</td>
+    <td><b>Na tela do celular</b>: o mesmo app web.</td>
+  </tr>
+</table>
+
+Mais do que o DougBot faz:
+
 <table>
   <tr>
     <td width="50%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/pt/home.png" alt="Início: o que espera por você, os agentes trabalhando agora e o que vem a seguir"></td>
