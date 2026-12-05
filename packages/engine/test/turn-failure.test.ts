@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { ProviderError } from "@dougbot/providers";
+import { droppedReply, ProviderError } from "@dougbot/providers";
 import {
   AUTH_REFUSAL_BASE_MS,
   AUTH_REFUSAL_MAX_MS,
   accountFailureKey,
+  actingCause,
   apiFailureKey,
   BrainFailure,
   BudgetExceededError,
@@ -313,4 +314,15 @@ describe("provider failure cooldowns", () => {
     );
     expect(nextReady.plan?.account?.id).toBe(b);
   });
+});
+
+test("a reply that broke off is unavailability for Automático; a model a person chose reads it by its words alone", () => {
+  const reset = droppedReply("could not read the model's reply: terminated");
+  expect([actingCause(reset, true), actingCause(reset, false)]).toEqual(["provider_unavailable", "other"]);
+  // One that already named its cause still does for both: the person's own backups keep taking over.
+  const overloaded = droppedReply("provider rejected the request (? overloaded_error): Overloaded", "Overloaded");
+  expect([actingCause(overloaded, true), actingCause(overloaded, false)]).toEqual([
+    "provider_unavailable",
+    "provider_unavailable",
+  ]);
 });

@@ -10,6 +10,7 @@ import { MODEL_CATALOG } from "./catalog";
 import {
   type ContentBlock,
   deniedError,
+  droppedReply,
   laidOut,
   type ModelMessage,
   type ModelProvider,
@@ -67,6 +68,8 @@ export function createOpenAIProvider(
       };
       const info = MODEL_CATALOG[request.model];
       const effort = request.effort === "none" && info?.leastThinking !== "off" ? "low" : request.effort;
+      /** OpenAI took the call and its reply is being read: what fails now broke the reply off. */
+      let reading = false;
       try {
         const stream = client(apiKey, organization, project).responses.stream(
           {
@@ -93,6 +96,9 @@ export function createOpenAIProvider(
           },
           { signal: request.signal },
         );
+        stream.on("connect", () => {
+          reading = true;
+        });
         stream.on("event", (event: ResponseStreamEvent) => {
           // An item added is the model at work: its reasoning streams nothing else here.
           if (event.type === "response.output_item.added" || event.type.endsWith(".delta")) onOutput?.();
@@ -108,9 +114,13 @@ export function createOpenAIProvider(
         if (response.status === "failed") {
           throw new OpenAI.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
         }
+        // A stream that just ends hands back what it had so far: never a reply.
+        if (response.status === "in_progress" || response.status === "queued")
+          throw droppedReply("could not read the model's reply: the stream ended early");
         return fromResponse(response as unknown as Response);
       } catch (error) {
-        const mapped = openAIError(error);
+        const known = openAIError(error);
+        const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;
         if (partial.outputChars > 0) mapped.partial = partial;
         throw mapped;
       }
@@ -242,6 +252,17 @@ export function saidIn(error: InstanceType<typeof OpenAI.APIError>) {
   const body = error.error as { message?: unknown; metadata?: { raw?: unknown } } | undefined;
   const upstream = upstreamWords(body?.metadata?.raw);
   return shortSaid(upstream || (typeof body?.message === "string" ? body.message : "")) || undefined;
+}
+
+/**
+ * `mapped`, or, for a failure inside a reply under way that names no status and no refusal (the connection, a garbled
+ * stream, the server's own `server_error`), the same words as a reply that broke off (`ProviderError.dropped`).
+ */
+export function brokenOff(error: unknown, mapped: ProviderError): ProviderError {
+  if (error instanceof ProviderError || error instanceof OpenAI.APIUserAbortError) return mapped;
+  if (mapped.status !== undefined) return mapped;
+  const code = error instanceof OpenAI.APIError ? error.code : undefined;
+  return code && code !== "server_error" ? mapped : droppedReply(mapped.message, mapped.said);
 }
 
 /**
