@@ -10,13 +10,17 @@
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
-const [runner, native] = process.argv.slice(2);
-if (!runner || !native) {
+const [runnerArg, nativeArg] = process.argv.slice(2);
+if (!runnerArg || !nativeArg) {
   console.error("usage: bun apps/desktop/scripts/server-smoke.ts <runner binary> <native folder>");
   process.exit(2);
 }
+// The server starts in its own data folder (`cwd` below): paths given relative to where this script runs would point
+// nowhere from there, so both are made absolute first.
+const runner = resolve(runnerArg);
+const native = resolve(nativeArg);
 
 /** The variables `Launch::command` keeps (the Unix ones and `WINDOWS_ENV`). */
 const KEPT = [
