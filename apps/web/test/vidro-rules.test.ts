@@ -41,9 +41,9 @@ describe("the glass's rules in every stylesheet", () => {
     }
   });
 
-  test("words on an ink block read --on-ink: --bg is see-through inside the glass panels and the words vanished", () => {
+  test("words on an ink block read --on-ink: --bg and --surface turn see-through inside the glass panels and the words vanished", () => {
     const found = sheets.flatMap(({ path, css }) =>
-      [...css.matchAll(/(?<![-\w])color:\s*var\(--bg\)/g)].map((m) => `${path}: ${m[0]}`),
+      [...css.matchAll(/(?<![-\w])color:\s*var\(--(bg|surface)(?=[,)\s])/g)].map((m) => `${path}: ${m[0]}`),
     );
     expect(found).toEqual([]);
   });
