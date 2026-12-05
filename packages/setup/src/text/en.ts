@@ -53,11 +53,12 @@ It asks only for what it needs and fills in only what's missing, so running it a
 
   --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
                                       computer's locale, Portuguese when the locale names none.
-  --network <tailscale|domain|local>  How people reach it. tailscale (the default): private HTTPS on
-                                      your tailnet, no domain or open port. domain: a public domain with
-                                      Caddy on ports 80 and 443. local: http://localhost on this machine.
-                                      Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
-                                      stays as it is.
+  --network <tailscale|domain|local>  How people reach it. local (the default): http://localhost, on
+                                      this machine only (on a server, through an SSH tunnel). tailscale:
+                                      private HTTPS on your tailnet, no domain or open port. domain: a
+                                      public domain with Caddy on ports 80 and 443. Without it, what .env
+                                      already says stays (a PUBLIC_URL of your own, nginx or a tunnel,
+                                      too); with only --tailscale-key, tailscale.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
   --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${tag})
   --hostname <name>                   The server's name on the tailnet (default ${hostname})
@@ -135,7 +136,8 @@ Guide: ${guide}`,
     httpsError: "HTTPS certificates are off in your tailnet.",
     httpsFix: (dns: string) => `Open ${dns}, under "HTTPS Certificates" click "Enable HTTPS" and confirm.`,
     keyError: "Tailscale refused the auth key: it expired, was revoked, or was a one-off key that's already used.",
-    keyFix: (keys: string) => `Generate a new one at ${keys} ("Generate auth key"), then run the setup again with it.`,
+    keyFix: (keys: string) =>
+      `Generate a new one at ${keys} ("Generate auth key"), then run the setup again with it: --network tailscale --tailscale-key tskey-auth-….`,
     keyMissingError: "Tailscale needs an auth key to add this server to your tailnet.",
     keyMissingFix: (keys: string) =>
       `Generate one at ${keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or DOUGBOT_SETUP_TAILSCALE_KEY). In a terminal, the setup also signs in with a link.`,
@@ -158,6 +160,10 @@ Guide: ${guide}`,
       `DNS page, ${dns}: if you see "Enable MagicDNS", click it. Under "HTTPS Certificates", click "Enable HTTPS" and confirm.`,
     consoleKeys: (keys: string) =>
       `Keys page, ${keys}: click "Generate auth key", copy the key (tskey-auth-…) and paste it below.`,
+    consoleKeysFlag: (keys: string) =>
+      `Keys page, ${keys}: click "Generate auth key", copy the key (tskey-auth-…) and pass it to the setup with --tailscale-key.`,
+    orLocal: (command: string) =>
+      `Or install without Tailscale, as "This machine only" (--network local):\n$ ${command}`,
     askKeyOrLink: "Paste an auth key, or press Enter to sign in with a link",
     askNewKeyOrLink: "Paste a new auth key, or press Enter to sign in with a link",
     askKey: "Paste the auth key",
@@ -169,15 +175,26 @@ Guide: ${guide}`,
     certificateReady: "HTTPS certificate ready",
     linkError: (why: string) => `Tailscale didn't give a sign-in link: ${why}`,
     linkFix: (keys: string) =>
-      `Run the setup again, or make an auth key at ${keys} and pass it: --tailscale-key tskey-auth-….`,
+      `Run the setup again and choose Tailscale, or make an auth key at ${keys} and pass it: --network tailscale --tailscale-key tskey-auth-….`,
     gettingLink: "Getting your Tailscale sign-in link",
     linkReady: "Sign-in link ready",
     linkHeading: "Sign in to Tailscale (free) to connect this server: open this link, or scan the code",
     linkNote: "Sign up or sign in there, then press Connect. This goes on by itself.",
     waitingSignIn: (minutes: string) => `Waiting for you to sign in (up to ${minutes} minutes)`,
     nobodySignedIn: (minutes: string) => `Nobody signed in to Tailscale within ${minutes} minutes.`,
-    newLinkFix: "Run the setup again: it shows a new link.",
+    newLinkFix: "Run the setup again and choose Tailscale: it shows a new link.",
     signedIn: "Signed in to Tailscale",
+    goingOn: (why: string) => `${why} DougBot will start without Tailscale.`,
+    laterTitle: "Tailscale is left for later",
+    upHere: (url: string, tunnel: string) =>
+      `DougBot is up on this machine only, at ${url}. On a server, open it from your computer through an SSH tunnel:\n$ ${tunnel}`,
+    upBefore: (url: string) => `DougBot is up the way in from before, at ${url}.`,
+    again: (command: string) => `To try Tailscale again, run the setup and choose Tailscale:\n$ ${command}`,
+    endsWithout: "DougBot is up, without Tailscale",
+    canceledWithout: (command: string) =>
+      `To install without Tailscale, run the setup again and choose "This machine only" (--network local):\n$ ${command}`,
+    canceledBefore: (command: string) =>
+      `The way in from before is still in .env. To go back to it, run the setup again:\n$ ${command}`,
     settingGoesOn: "The setup goes on once it's on.",
     waitingSetting: "Waiting for that setting",
     waitingApproval: "Waiting for approval",
@@ -443,6 +460,7 @@ Guide: ${guide}`,
     phone: (phoneApp: string, scan: string) =>
       `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${scan}.`,
     localTunnel: (command: string) => `On a server, open it from your computer through an SSH tunnel:\n$ ${command}`,
+    localPhone: "To get in from your phone, run the setup again and choose Tailscale or a domain.",
   },
 
   /** The plan: what `--dry-run` prints. */
@@ -547,7 +565,7 @@ Guide: ${guide}`,
     envWritten: (keys: string) => `.env: ${keys} (readable by you only)`,
     envKept: ".env kept as it was (readable by you only)",
     reach: "How will people reach this instance?",
-    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port (recommended)",
+    reachTailscale: "Tailscale: private HTTPS on your tailnet, no domain or open port",
     reachDomain: "A public domain, with HTTPS on ports 80 and 443",
     reachLocal: "This machine only (http://localhost)",
     reachProxy: (url: string) => `Keep ${url}: your own proxy or tunnel`,

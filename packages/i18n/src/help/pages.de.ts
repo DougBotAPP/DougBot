@@ -737,7 +737,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Einen Server oder VPS mit 64-Bit-Linux, auf x64 oder arm64. Für ein kleines Team sind 2 CPUs, 4 GB Arbeitsspeicher und 20 GB Festplatte ein guter Anfang. Auf einem Mac oder PC [führt die App agentes.chat aus](/help/run-on-your-computer), ohne Docker.",
               "Docker mit Compose. Unter Linux installiert der Installer beides, wenn es fehlt, nachdem er gefragt hat.",
-              "Einen Weg hinein: ein kostenloses Tailscale-Konto (der Standard, privat, ohne Domain und ohne offenen Port) oder eine Domain, die auf den Server zeigt, mit offenen Ports 80 und 443.",
+              "Einen Weg hinein: ein kostenloses Tailscale-Konto (privat, ohne Domain und ohne offenen Port) oder eine Domain, die auf den Server zeigt, mit offenen Ports 80 und 443.",
             ],
           },
         ],
@@ -764,9 +764,9 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, der Standard: privates HTTPS unter `https://dougbot.<dein-tailnet>.ts.net`, nur für Geräte in deinem Tailscale-Netz. Schalte vor der Installation MagicDNS und HTTPS unter https://console.tailscale.com/admin/dns ein. Die Einrichtung zeigt dann einen Link und einen QR-Code, um dich bei Tailscale anzumelden und den Server hinzuzufügen.",
+              "**Tailscale**: privates HTTPS unter `https://dougbot.<dein-tailnet>.ts.net`, nur für Geräte in deinem Tailscale-Netz. Schalte vor der Installation MagicDNS und HTTPS unter https://console.tailscale.com/admin/dns ein. Die Einrichtung zeigt dann einen Link und einen QR-Code, um dich bei Tailscale anzumelden und den Server hinzuzufügen.",
               "**Eine öffentliche Domain**: Jeder im Internet kann ihn öffnen, zum Beispiel unter `https://chat.example.com`. Lass die Domain auf den Server zeigen und öffne die Ports 80 und 443. Die Einrichtung holt das Zertifikat und erneuert es, und du legst dein Konto an, bevor die Domain online geht.",
-              "**Nur dieser Rechner**: `http://localhost:3000`, zum Ausprobieren auf deinem eigenen Computer.",
+              "**Nur dieser Rechner**, der Standard: `http://localhost:3000`, zum Ausprobieren auf deinem eigenen Computer oder auf einem Server über einen SSH-Tunnel.",
             ],
           },
           "Bei Tailscale verlässt der Server dein Netz, wenn sein Key abläuft, nach 180 Tagen. Damit er bleibt, öffne unter https://console.tailscale.com/admin/machines das Menü **⋯** des Servers und wähle **Disable Key Expiry**.",
