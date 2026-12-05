@@ -159,6 +159,7 @@ function AppStack() {
       <Stack.Screen name="ai-accounts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="backup-accounts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="usage" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="wallet" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-usage/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-ai/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-model/[id]" options={{ ...pushed, ...scrollUnder }} />

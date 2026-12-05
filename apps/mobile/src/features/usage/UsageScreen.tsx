@@ -62,6 +62,7 @@ import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { Loaded, PushedHeader } from "../shared/parts";
+import { WalletEntry } from "../wallet/WalletEntry";
 import { FixedIpCard } from "./FixedIpCard";
 import { HouseAiCard } from "./HouseAiCard";
 import { Meter, PlanMeter, PlanModels, Tag, UsageCard, usePlanTone } from "./parts";
@@ -130,6 +131,8 @@ export function UsageScreen() {
         />
         {/* A view switched to, or numbers that came in, fade in; what is here when the screen opens just shows. */}
         <LayoutAnimationConfig skipEntering>
+          {/* Doug Wallet first: what pays for everything that isn't an agent's brain (doug-0135 §9). */}
+          {view === "summary" ? <WalletEntry /> : null}
           {view === "people" ? <Loaded>{allowed ? <PeopleList /> : <MyUsageCard />}</Loaded> : null}
           {view === "people" ? null : usage.isLoading ? <ActivityIndicator color={c.muted} /> : null}
           {view === "people" ? null : !usage.isLoading && !data ? (

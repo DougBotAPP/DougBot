@@ -7,13 +7,13 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, fieldText, Text, Toggle, useTheme, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
 import { useErrorToast } from "../shared/hooks";
+import { useOpenCredits } from "../wallet/hooks";
 import { UsageCard } from "./parts";
 
 /**
  * Uso: the house AI (docs/adr/doug-0047-house-ai.md), as the web's card in Configurações › Uso: the last stand-in of the
- * Doug and the WhatsApp agent when every AI of the workspace fails, paid in the Mídia credits by the token. Its switch
+ * Doug and the WhatsApp agent when every AI of the workspace fails, paid in Doug Wallet's credits by the token (its "buy" opens the wallet, doug-0135 §9). Its switch
  * and monthly limit for who configures the workspace, its state for everyone; nothing where the server has none.
  */
 export function HouseAiCard() {
@@ -22,6 +22,7 @@ export function HouseAiCard() {
   const house = useHouseAi(orgId);
   const set = useSetHouseAi(orgId);
   const failed = useErrorToast();
+  const openCredits = useOpenCredits();
   const view = house.data;
   if (!view?.available) return null;
   const on = (set.isPending ? set.variables?.on : undefined) ?? view.on;
@@ -49,7 +50,7 @@ export function HouseAiCard() {
           {t("houseAi.price")}
         </Text>
         <View style={styles.start}>
-          <Button size="sm" variant="secondary" label={t("houseAi.buy")} onPress={() => router.push("/media")} />
+          <Button size="sm" variant="secondary" label={t("houseAi.buy")} onPress={openCredits} />
         </View>
       </View>
     </UsageCard>

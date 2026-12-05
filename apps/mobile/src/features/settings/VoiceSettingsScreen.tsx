@@ -36,12 +36,15 @@ import {
   GroupedRow,
   useToast,
 } from "@/ui";
+import { router } from "@/ui/navigation";
 import { Note, OpenPage, PasteField, Step, StepsCard } from "../ai/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useErrorToast, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
+import { useWalletService } from "../wallet/hooks";
+import { priceWords, voiceWallet, WALLET_HREF } from "../wallet/logic";
 import { confirmAction, Gap, SettingsPage } from "./parts";
 
 const OPENAI_KEYS = "https://platform.openai.com/api-keys";
@@ -64,6 +67,8 @@ export function VoiceSettingsScreen() {
   const setLimit = useSetLiveVoiceLimit(orgId);
   const saveNotes = useSaveCallNotes(orgId);
   const agents = useAgents(orgId);
+  // Where Doug Wallet answers for GPT-Live, it says so first and the key becomes the advanced way (doug-0135 §9).
+  const walletService = useWalletService("gpt-live");
 
   const [steps, setSteps] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
@@ -101,9 +106,11 @@ export function VoiceSettingsScreen() {
     );
   }
 
-  const on = view.state === "ok";
   const engine: LiveVoiceEngine = view.engine ?? "gpt-live";
   const house = engine === "house";
+  const wallet = voiceWallet(walletService, house);
+  const on = view.state === "ok" || wallet === "pays";
+  const walletPrice = walletService ? priceWords(t, walletService.price, i18n.language) : null;
   const editable = view.editable;
   const team = (agents.data ?? []).filter((a) => !a.former);
 
@@ -286,39 +293,64 @@ export function VoiceSettingsScreen() {
           </>
         ) : null}
 
+        {wallet === "pays" ? (
+          <>
+            <Gap />
+            <GroupedList>
+              <GroupedRow
+                icon="wallet"
+                label={walletPrice ? t("wallet.card.paysPrice", { price: walletPrice }) : t("wallet.card.pays")}
+                labelLines={3}
+              />
+              <GroupedRow
+                icon="coin"
+                label={t("wallet.card.open")}
+                chevron
+                onPress={() => router.push(WALLET_HREF as never)}
+              />
+              {editable && !steps ? (
+                <GroupedRow icon="key" label={t("wallet.card.ownKey")} onPress={() => setSteps(true)} />
+              ) : null}
+            </GroupedList>
+          </>
+        ) : null}
+
         {!house ? (
           <>
-            <GroupedHeader>{t("settings.keyValue")}</GroupedHeader>
-            <GroupedList>
-              {on ? (
-                <>
-                  <GroupedRow
-                    icon="key"
-                    label={t("settings.keyValue")}
-                    {...(view.hint ? { value: t("settings.keyEndsIn", { hint: view.hint }) } : {})}
-                  />
-                  {editable ? (
-                    <GroupedRow icon="pen" label={t("settings.rotate")} onPress={() => setSteps(true)} />
-                  ) : null}
-                  {editable && !view.sharedKey ? (
+            {wallet === "pays" ? null : <GroupedHeader>{t("settings.keyValue")}</GroupedHeader>}
+            {wallet === "pays" ? null : (
+              <GroupedList>
+                {on ? (
+                  <>
                     <GroupedRow
-                      icon="trash"
-                      label={t("settings.remove")}
-                      danger
-                      disabled={removeKey.isPending}
-                      onPress={confirmRemoveKey}
+                      icon="key"
+                      label={t("settings.keyValue")}
+                      {...(view.hint ? { value: t("settings.keyEndsIn", { hint: view.hint }) } : {})}
                     />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <GroupedRow label={t("liveVoice.settings.without")} labelLines={3} faint />
-                  {editable && !steps ? (
-                    <GroupedRow icon="plus" label={t("liveVoice.settings.setUp")} onPress={() => setSteps(true)} />
-                  ) : null}
-                </>
-              )}
-            </GroupedList>
+                    {editable ? (
+                      <GroupedRow icon="pen" label={t("settings.rotate")} onPress={() => setSteps(true)} />
+                    ) : null}
+                    {editable && !view.sharedKey ? (
+                      <GroupedRow
+                        icon="trash"
+                        label={t("settings.remove")}
+                        danger
+                        disabled={removeKey.isPending}
+                        onPress={confirmRemoveKey}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <GroupedRow label={t("liveVoice.settings.without")} labelLines={3} faint />
+                    {editable && !steps ? (
+                      <GroupedRow icon="plus" label={t("liveVoice.settings.setUp")} onPress={() => setSteps(true)} />
+                    ) : null}
+                  </>
+                )}
+              </GroupedList>
+            )}
+            {wallet === "own" ? <GroupedFooter>{t("wallet.card.ownKeyUsed")}</GroupedFooter> : null}
 
             {steps && editable ? (
               <>
@@ -383,7 +415,7 @@ export function VoiceSettingsScreen() {
               </>
             ) : null}
 
-            <GroupedFooter>{t("liveVoice.settings.price")}</GroupedFooter>
+            {wallet === "pays" ? null : <GroupedFooter>{t("liveVoice.settings.price")}</GroupedFooter>}
           </>
         ) : null}
 

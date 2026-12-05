@@ -530,6 +530,8 @@ export const FIXTURES: Fixture[] = [
     approvalPortal: true,
     approvalPortalEmbedded: true,
     zimMedia: true,
+    // Doug Wallet through DougBot's relay, as a self-hosted server (docs/adr/doug-0135-doug-wallet.md §2).
+    wallet: "relay",
     mobileErrorReports: null,
     errorReports: null,
   }),

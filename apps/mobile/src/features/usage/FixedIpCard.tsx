@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, Text, Toggle } from "@/ui";
-import { router } from "@/ui/navigation";
 import { useErrorToast } from "../shared/hooks";
+import { useOpenCredits } from "../wallet/hooks";
 import { UsageCard } from "./parts";
 
 /**
@@ -20,6 +20,7 @@ export function FixedIpCard() {
   const fixed = useFixedIp(orgId);
   const set = useSetFixedIp(orgId);
   const failed = useErrorToast();
+  const openCredits = useOpenCredits();
   const view = fixed.data;
   if (!view?.available) return null;
   const on = (set.isPending ? set.variables : undefined) ?? view.on;
@@ -43,7 +44,7 @@ export function FixedIpCard() {
           {t("fixedIp.price")}
         </Text>
         <View style={styles.actions}>
-          <Button size="sm" variant="secondary" label={t("fixedIp.buy")} onPress={() => router.push("/media")} />
+          <Button size="sm" variant="secondary" label={t("fixedIp.buy")} onPress={openCredits} />
           {stuck && view.editable ? (
             <Button
               size="sm"

@@ -5,7 +5,7 @@ import { RefreshControl, StyleSheet, useWindowDimensions, View } from "react-nat
 import { Button, EmptyState, GroupedList, GroupedRow, IconButton, Segmented, SkeletonList, Text } from "@/ui";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { useTopUp } from "./hooks";
+import { useTopUp } from "../wallet/hooks";
 import { tileSide } from "./logic";
 import { openGeneration, openNewMedia } from "./nav";
 import { GenerationTile } from "./parts";
@@ -69,7 +69,7 @@ export function MediaScreen() {
                 label={t("mediaGen.topup.title")}
                 disabled={topUp.busy}
                 chevron
-                onPress={topUp.start}
+                onPress={() => topUp.start()}
               />
             ) : null}
           </GroupedList>
