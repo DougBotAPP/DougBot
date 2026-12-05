@@ -12,7 +12,7 @@ import { z } from "zod";
 import { notifiedIds } from "./approvals";
 import { isComputerBrain, planName } from "./brains/types";
 import { invitationMailProof } from "./crypto";
-import { invitationEmailKey } from "./email/delivery";
+import { invitationEmailKey, type QueuedEmail } from "./email/delivery";
 import { inertLines, inertText } from "./email/inert";
 import {
   type Block,
@@ -1786,7 +1786,7 @@ export async function queueInvitationEmail(
     inviterId: string;
     secret?: string;
   },
-) {
+): Promise<QueuedEmail> {
   const [invitation] = await db
     .select({
       note: organizationInvitations.note,
@@ -1809,11 +1809,12 @@ export async function queueInvitationEmail(
     .select({ name: organizations.name })
     .from(organizations)
     .where(eq(organizations.id, input.orgId));
+  const key = invitation
+    ? invitationEmailKey(input.invitationId, invitation.expiresAt)
+    : `invite:${input.invitationId}:${input.url.slice(-16)}`;
   await queueEmail(db, {
     orgId: input.orgId,
-    key: invitation
-      ? invitationEmailKey(input.invitationId, invitation.expiresAt)
-      : `invite:${input.invitationId}:${input.url.slice(-16)}`,
+    key,
     to: [input.email],
     template: {
       kind: "invitation",
@@ -1829,6 +1830,7 @@ export async function queueInvitationEmail(
       ...(await modeStamp(db, input.orgId)),
     },
   });
+  return { to: input.email, key };
 }
 
 /**

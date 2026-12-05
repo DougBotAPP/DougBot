@@ -839,7 +839,12 @@ export function buildEngine(o: EngineOptions) {
         ai: { gateway },
         context,
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
-        server: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
+        server: {
+          publicUrl: config.PUBLIC_URL,
+          secret: config.AGENTES_SECRET,
+          // The workers beside this run take the email at once: the agent reads what became of it.
+          email: { delivers: adapters.email.delivers === true },
+        },
       }),
       createIssueToolSource(artifacts),
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
