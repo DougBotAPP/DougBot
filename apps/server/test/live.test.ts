@@ -72,6 +72,11 @@ test("typing frames fan out to subscribers of the channel (throttled), never to 
   ).toHaveLength(2);
   expect(heard).toHaveLength(2);
   expect(heard[0]).toMatchObject({ type: "user.typing", channelId, threadId: null });
+  // The agents' Claude Code processes there start ahead (`cliPrewarm`): only frames that went through, with the org.
+  expect(t.typed).toEqual([
+    { orgId, channelId, threadId: null },
+    { orgId, channelId, threadId: null },
+  ]);
   // Typed in a thread: the frame says which, so only that thread's view shows it.
   const threadId = "0193a2b4-0000-7000-8000-0000000000aa";
   b.send({ type: "typing", channelId, threadId });
