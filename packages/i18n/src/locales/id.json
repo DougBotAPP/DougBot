@@ -23867,6 +23867,7 @@
     "away": {
       "title": "Tim Doug tanpa materi bawaan",
       "row": "Dari Tim Doug, sedang tidak tersedia",
+      "reply": "Dijawab tanpa materi bawaan, yang saat ini tidak bisa dibuka server ini.",
       "opening": "Tim Doug belum memiliki instruksi dan keahlian bawaan selagi server ini membuka tim.",
       "relayUnreachable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
       "relayRefused": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",

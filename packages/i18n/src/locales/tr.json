@@ -24392,6 +24392,7 @@
     "away": {
       "title": "Doug Ekibi kurum malzemesi olmadan",
       "row": "Doug Ekibi'nden, şu an kullanılamıyor",
+      "reply": "Bu sunucunun şu anda açamadığı kurum malzemesi olmadan yanıtlandı.",
       "opening": "Bu sunucu ekibi açarken Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
       "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
       "relayRefused": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde.",

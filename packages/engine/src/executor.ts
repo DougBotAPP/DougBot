@@ -269,7 +269,7 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { copiesHouseMaterial, withheldFor } from "./doug-team/protected";
+import { copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -2891,6 +2891,8 @@ async function executeRunInner(
       await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
       await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
     }
+    // Without the house's material (doug-0136): the server's own mark, since the model may not say it.
+    const withoutHouse = note ? {} : await houseAwayMark(tx, agent, run.channelId, threadId);
     const m = await postAgentMessage(
       tx,
       run,
@@ -2900,6 +2902,7 @@ async function executeRunInner(
         ...shown,
         ...runMeta,
         ...tagged,
+        ...withoutHouse,
         ...(readOutside && !note ? { readOutside: true } : {}),
         work,
         ...(teamChecks.length > 0 ? { teamChecks } : {}),

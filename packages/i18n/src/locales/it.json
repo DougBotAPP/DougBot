@@ -25246,6 +25246,7 @@
     "away": {
       "title": "Squadra Doug senza il materiale della casa",
       "row": "Della Squadra Doug, non disponibile ora",
+      "reply": "Risposta senza il materiale della casa, che questo server ora non riesce ad aprire.",
       "opening": "La Squadra Doug è senza le istruzioni e le abilità della casa mentre questo server apre la squadra.",
       "relayUnreachable": "La Squadra Doug è senza le istruzioni e le abilità della casa perché questo server non raggiunge dougbot.app. Continua a provare.",
       "relayRefused": "La Squadra Doug è senza le istruzioni e le abilità della casa perché dougbot.app non ha rilasciato la squadra a questo server. Il motivo è nel registro del server.",

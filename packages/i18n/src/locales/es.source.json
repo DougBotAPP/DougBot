@@ -59365,6 +59365,9 @@
   "dougTeam.away.row": {
     "value": "From the Doug Team, unavailable right now"
   },
+  "dougTeam.away.reply": {
+    "value": "Answered without the house material, which this server can't open right now."
+  },
   "dougTeam.away.opening": {
     "value": "The Doug Team is without the house instructions and skills while this server opens the team."
   },

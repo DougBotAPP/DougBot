@@ -166,6 +166,10 @@ skill and call it the missing one.
 - Without the texts, the pages of agents and skills made from them say so, web and phone, and who manages agents sees
   a notice on top. The agent itself reads which instructions and house skills it is without, that no other skill is
   one of them, and to say so (`houseAwayBlock`); `load_skill` on one of them answers the same.
+- What the agent reads is only words, and a self-hosted test had one answer a request for an absent house skill as if
+  it had it. So the server marks the first reply made without the material in each conversation, once per absence
+  (`meta.houseAway`, a routine's report too), and the apps say it in one line under that reply. The agent is also told
+  to say it in its first sentence.
 - In the team pickers the Doug team is a card that can't be picked, with why and "Tentar de novo". The business teams
   kept in code are marked as basic versions, and while the team is on its way `use` makes one only with `basic: true`.
 - The installer ends with the team ready, ready to come with the first account, or not open yet and what to check.

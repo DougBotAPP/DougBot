@@ -6,6 +6,7 @@ import { fromApp, runAuthority } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
+import { houseAwayMark } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
@@ -494,6 +495,14 @@ export async function deliverRoutineReport(
         };
       }
     }
+    // A routine that ran without the house's material says so on its report, as a reply does (doug-0136).
+    const [reporting] = await tx
+      .select({ id: schema.agents.id, orgId: schema.agents.orgId, houseTemplate: schema.agents.houseTemplate })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, run.orgId), eq(schema.agents.id, run.agentId)));
+    const withoutHouse = reporting
+      ? await houseAwayMark(tx, reporting, brief.deliverTo.channelId, brief.deliverTo.threadId ?? null)
+      : {};
     const message = await insertMessage(tx, {
       orgId: run.orgId,
       channelId: brief.deliverTo.channelId,
@@ -512,6 +521,7 @@ export async function deliverRoutineReport(
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
         ...(relays ? { readOutside: true } : {}),
         ...hiding,
+        ...withoutHouse,
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));

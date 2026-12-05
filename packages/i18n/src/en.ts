@@ -25332,6 +25332,7 @@ export const en = {
     away: {
       title: "Doug Team without the house material",
       row: "From the Doug Team, unavailable right now",
+      reply: "Answered without the house material, which this server can't open right now.",
       opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
       relayUnreachable:
         "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",

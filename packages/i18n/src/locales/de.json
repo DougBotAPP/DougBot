@@ -24463,6 +24463,7 @@
     "away": {
       "title": "Doug-Team ohne das Material des Hauses",
       "row": "Vom Doug-Team, gerade nicht verfügbar",
+      "reply": "Ohne das Material des Hauses beantwortet, das dieser Server gerade nicht öffnen kann.",
       "opening": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, während dieser Server das Team öffnet.",
       "relayUnreachable": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dieser Server dougbot.app nicht erreicht. Er versucht es weiter.",
       "relayRefused": "Dem Doug-Team fehlen die Anweisungen und Fähigkeiten des Hauses, weil dougbot.app das Team für diesen Server nicht freigegeben hat. Der Grund steht im Protokoll des Servers.",

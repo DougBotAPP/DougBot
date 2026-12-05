@@ -24647,6 +24647,7 @@
     "away": {
       "title": "Doug-team zonder het materiaal van het huis",
       "row": "Van het Doug-team, nu niet beschikbaar",
+      "reply": "Beantwoord zonder het materiaal van het huis, dat deze server nu niet kan openen.",
       "opening": "Het Doug-team mist de instructies en vaardigheden van het huis terwijl deze server het team opent.",
       "relayUnreachable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server dougbot.app niet bereikt. Hij blijft proberen.",
       "relayRefused": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. De reden staat in het logboek van de server.",

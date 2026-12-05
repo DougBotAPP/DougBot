@@ -25238,6 +25238,7 @@
     "away": {
       "title": "L'équipe Doug sans le matériel de la maison",
       "row": "De l'équipe Doug, indisponible pour le moment",
+      "reply": "Réponse sans le matériel de la maison, que ce serveur ne peut pas ouvrir pour le moment.",
       "opening": "L'équipe Doug n'a pas les instructions et compétences de la maison pendant que ce serveur ouvre l'équipe.",
       "relayUnreachable": "L'équipe Doug n'a pas les instructions et compétences de la maison parce que ce serveur ne joint pas dougbot.app. Il continue d'essayer.",
       "relayRefused": "L'équipe Doug n'a pas les instructions et compétences de la maison parce que dougbot.app n'a pas ouvert l'équipe à ce serveur. La raison est dans le journal du serveur.",

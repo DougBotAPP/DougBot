@@ -25873,6 +25873,7 @@
     "away": {
       "title": "Zespół Douga bez materiałów domu",
       "row": "Od Zespołu Douga, teraz niedostępne",
+      "reply": "Odpowiedź bez materiałów domu, których ten serwer nie może teraz otworzyć.",
       "opening": "Zespół Douga działa bez instrukcji i umiejętności domu, dopóki ten serwer otwiera zespół.",
       "relayUnreachable": "Zespół Douga działa bez instrukcji i umiejętności domu, bo ten serwer nie może połączyć się z dougbot.app. Próbuje dalej.",
       "relayRefused": "Zespół Douga działa bez instrukcji i umiejętności domu, bo dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",

@@ -25149,6 +25149,7 @@ export const ptBR = {
     away: {
       title: "Time Doug sem o material da casa",
       row: "Do Time Doug, indisponível agora",
+      reply: "Resposta sem o material da casa, que este servidor não consegue abrir agora.",
       opening: "O Time Doug está sem as instruções e habilidades da casa enquanto este servidor abre o time.",
       relayUnreachable:
         "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",

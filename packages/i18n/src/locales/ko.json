@@ -23757,6 +23757,7 @@
     "away": {
       "title": "Doug 팀에 기본 자료가 없어요",
       "row": "Doug 팀 제공, 지금은 사용할 수 없어요",
+      "reply": "지금 이 서버가 열 수 없는 기본 자료 없이 답했어요.",
       "opening": "이 서버가 팀을 여는 동안 Doug 팀은 기본 지침과 스킬이 없어요.",
       "relayUnreachable": "이 서버가 dougbot.app에 연결하지 못해서 Doug 팀은 기본 지침과 스킬이 없어요. 계속 시도하고 있어요.",
       "relayRefused": "dougbot.app이 이 서버에 팀을 제공하지 않아서 Doug 팀은 기본 지침과 스킬이 없어요. 이유는 서버 로그에 있어요.",

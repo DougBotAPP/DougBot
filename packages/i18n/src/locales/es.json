@@ -25089,6 +25089,7 @@
     "away": {
       "title": "Equipo Doug sin el material de la casa",
       "row": "Del Equipo Doug, no disponible ahora",
+      "reply": "Respuesta sin el material de la casa, que este servidor no puede abrir ahora.",
       "opening": "El Equipo Doug está sin las instrucciones y habilidades de la casa mientras este servidor abre el equipo.",
       "relayUnreachable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no llega a dougbot.app. Sigue intentándolo.",
       "relayRefused": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
