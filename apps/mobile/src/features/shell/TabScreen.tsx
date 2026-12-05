@@ -737,9 +737,9 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
-  // The large title: 16 under what is above it, 12 over the chips.
-  largeRow: { paddingHorizontal: PAGE_X, paddingTop: 16, paddingBottom: 12 },
-  largeTitle: { fontFamily: DB_FONTES.titulo800, fontSize: 30, lineHeight: 36, letterSpacing: -0.9 },
+  // Compact large title so the pinned Doug card and list stay comfortably above the fold.
+  largeRow: { paddingHorizontal: PAGE_X, paddingTop: 10, paddingBottom: 8 },
+  largeTitle: { fontFamily: DB_FONTES.titulo800, fontSize: 23, lineHeight: 28, letterSpacing: -0.55 },
   // The title over the search field, when they don't fit side by side (`useTitleFit`): 8 between them.
   titleStacked: { flexDirection: "column", alignItems: "stretch", gap: 8 },
   // A titleless page's row: the field 8 under the top bar and 8 over what follows.

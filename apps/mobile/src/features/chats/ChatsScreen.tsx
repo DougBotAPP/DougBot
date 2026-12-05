@@ -53,7 +53,7 @@ import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { type LabRow, labHome, splitUnreadLab, unreadSectionWords } from "./lab-list";
+import { type LabRow, labHome, splitUnreadLab, unreadSectionWords, withoutPinnedLab } from "./lab-list";
 import { categoryHref, useLabMenus } from "./lab-menus";
 import {
   agentStarters,
@@ -67,6 +67,8 @@ import {
   withoutQuietGeneral,
   withRightHand,
 } from "./logic";
+import { PinnedDougCard } from "./PinnedDougCard";
+import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
 import { TodayStrip } from "./TodayStrip";
 import { UpdateHero } from "./UpdateHero";
@@ -171,9 +173,6 @@ function Home() {
   const pinnedId = rightHand && canTalk(rightHand) ? rightHand.id : undefined;
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
-  const pinnedRow = pinnedId
-    ? allRows.find((r) => r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId)
-    : undefined;
   const starters = useMemo(
     () => withoutPinnedAgent(agentStarters(dir.agents, hidden), pinnedId),
     [dir.agents, hidden, pinnedId],
@@ -186,6 +185,18 @@ function Home() {
   const lab = labShape(org);
   const labMenus = useLabMenus(pinnedId);
   const labSource = useLabSource();
+  const pinnedRow = pinnedId
+    ? (allRows.find(
+        (r): r is Extract<ConversationRow, { kind: "dm" }> =>
+          r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId,
+      ) ??
+      (lab
+        ? labSource.find(
+            (r): r is Extract<ConversationRow, { kind: "dm" }> =>
+              r.kind === "dm" && r.with.type === "agent" && r.with.id === pinnedId,
+          )
+        : undefined))
+    : undefined;
   // The chip chosen over the list, as the web's tabs: Todas (null), Não lidas, or one of the person's categories; one
   // that went falls back to Todas.
   const [labTab, setLabTab] = useState<string | null>(null);
@@ -193,14 +204,22 @@ function Home() {
   const openFolder = labTab && !unreadOnly ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
   const chosenTab = unreadOnly ? UNREAD_TAB : (openFolder?.id ?? ALL_TAB);
   const unreadCount = allRows.filter((r) => r.unread > 0).length;
+  const showPinnedDoug = shouldShowPinnedDoug({
+    hasPinnedRow: Boolean(pinnedRow),
+    pinnedUnread: pinnedRow?.unread ?? 0,
+    lab,
+    unreadOnly,
+    hasOpenFolder: Boolean(openFolder),
+  });
   const everyLab = lab
     ? labHome(labSource, pins.pins, labMenus.folders, pinnedId, labMenus.nameOf, openFolder?.id ?? null)
     : null;
+  const baseLab = everyLab && showPinnedDoug ? withoutPinnedLab(everyLab, pinnedId) : everyLab;
   // Não lidas: only what has something new in it, the pinned rows too, still newest first.
   const labList =
-    everyLab && unreadOnly
-      ? { pinned: everyLab.pinned.filter((r) => r.row.unread > 0), rest: everyLab.rest.filter((r) => r.row.unread > 0) }
-      : everyLab;
+    baseLab && unreadOnly
+      ? { pinned: baseLab.pinned.filter((r) => r.row.unread > 0), rest: baseLab.rest.filter((r) => r.row.unread > 0) }
+      : baseLab;
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
   const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
@@ -319,7 +338,7 @@ function Home() {
       />
     </View>
   ) : undefined;
-  const labNothing = labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false;
+  const labNothing = !showPinnedDoug && (labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false);
   const labView = labList ? (
     <>
       {unreadSplit && unreadSplit.unread.length > 0 ? (
@@ -446,17 +465,15 @@ function Home() {
                   <HomeWidgets />
                 </SectionErrorBoundary>
               )}
-              {/* Fixado: Doug's conversation, his logo for a face (rule 6). The lab's list puts him first itself. */}
-              {pinnedRow && !lab ? (
-                <View>
-                  <SectionLabel text={t("mobile.vidro.home.pinned")} />
-                  <ConversationRowView
-                    row={pinnedRow}
-                    live
-                    agent={agentStates.get(pinnedRow.key)}
-                    {...(pinnedRow.kind === "dm" && !pinnedRow.channelId ? { onStart: startDm } : {})}
-                  />
-                </View>
+              {/* Fixado: Doug pinned #1 at the top in a compact green Liquid Glass card (never duplicated below). */}
+              {showPinnedDoug && pinnedRow ? (
+                <PinnedDougCard
+                  row={pinnedRow}
+                  agent={agentStates.get(pinnedRow.key)}
+                  onStart={startDm}
+                  onHold={rowMenus.openRowMenu}
+                  holdLabel={t("sidebarPins.pin")}
+                />
               ) : null}
             </>
           )}
