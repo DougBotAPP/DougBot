@@ -817,9 +817,13 @@
         "difference": "Der Unterschied",
         "team": "Das Team",
         "how": "So funktioniert's",
-        "join": "Warteliste",
-        "signIn": "Anmelden"
+        "join": "Einführung",
+        "signIn": "Anmelden",
+        "screens": "Ansichten",
+        "connections": "Verbindungen",
+        "install": "Installieren"
       },
+      "github": "DougBot auf GitHub (öffnet in einem neuen Tab)",
       "self": {
         "title": "Lieber auf deinem eigenen Server?",
         "lead": "Kostenlos. Füge das auf einem Linux-Server ins Terminal ein:",
@@ -828,12 +832,13 @@
         "jump": "Auf dem eigenen Server betreiben"
       },
       "hero": {
-        "eyebrow": "Warteliste offen",
+        "eyebrow": "Open Source · Kostenlos selbst hosten",
         "title": "Deine rechte Hand, mit einem ganzen KI-Team.",
-        "lead": "Doug ist dein CEO. Er führt den Betrieb und leitet ein Team von Spezialisten, vom Management bis zur Agentur. Für jedes Unternehmen, oder mehrere zugleich.",
-        "join": "Auf die Warteliste",
+        "lead": "Doug ist dein CEO. Er führt den Betrieb und leitet ein Team von Spezialisten, vom Management bis zur Agentur. Kostenlos auf deinem eigenen Server installieren, oder von unserem Team in deinem Unternehmen einführen lassen.",
+        "join": "In meinem Unternehmen einführen",
         "compare": "So funktioniert's",
-        "note": "Von unserem Team eingerichtet, auf einem Server nur für dich."
+        "install": "Kostenlos installieren",
+        "note": "Von unserem Team eingeführt, auf einem Server nur für dich."
       },
       "chat": {
         "label": "Beispielgespräch: Ana bittet um die Kampagne, Doug verteilt die Arbeit, Rosa liefert die Grafiken und Mark bittet um Freigabe zum Veröffentlichen.",
@@ -845,6 +850,58 @@
         "approval": "3 Anzeigen schalten, 50 € pro Tag",
         "approve": "Freigeben",
         "notNow": "Nicht jetzt"
+      },
+      "screens": {
+        "eyebrow": "Ein Blick hinein",
+        "title": "Die echte App, kein Mock-up.",
+        "lead": "Gruppen, Aufgaben, Reviews und Freigaben an einem Ort, im Web, auf dem Computer und auf dem Handy.",
+        "label": "Ansichten der App",
+        "items": {
+          "channel": {
+            "tab": "Gruppen",
+            "caption": "Eine Gruppe: Du verteilst die Arbeit, die Agenten berichten und fragen, bevor sie etwas veröffentlichen."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, deine rechte Hand: der Überblick über den Tag und wo du gebraucht wirst."
+          },
+          "team": {
+            "tab": "Dein Team",
+            "caption": "Dein Team jetzt: wer arbeitet, woran, und wer auf dich wartet."
+          },
+          "video": {
+            "tab": "Video-Review",
+            "caption": "Video-Review: Notizen auf die Sekunde genau, von Menschen und Agenten."
+          },
+          "portal": {
+            "tab": "Projektmanagement",
+            "caption": "Projektmanagement: die Inhalte jedes Kunden nach Phase, vom Kunden per Link freigegeben."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: deine Nummer im Workspace, beantwortet von einem Agenten oder von dir."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Verbindungen",
+        "title": "Verbunden mit den Tools, die du schon nutzt.",
+        "lead": "Der Workspace verbindet jede App ein einziges Mal, und jeder Agent bekommt nur, was er braucht. Jeder MCP-Server funktioniert auch.",
+        "label": "Apps, mit denen sich DougBot verbindet",
+        "more": "Jeder MCP-Server",
+        "models": "Mit der KI, für die du schon zahlst, per Abo oder API-Schlüssel:"
+      },
+      "start": {
+        "eyebrow": "Open Source",
+        "title": "Installier es selbst, kostenlos.",
+        "lead": "DougBot ist Open Source (AGPL-3.0). Betreib es auf deinem eigenen Server, mit deinen Daten, und bring die App auf jeden Computer.",
+        "label": "Wo installieren",
+        "server": "Eigener Server",
+        "serverTitle": "Auf deinem Server oder VPS",
+        "serverNote": "Der Installer stellt ein paar Fragen (Enter übernimmt den Standard), und der Server aktualisiert sich selbst, wenn eine neue Version erscheint.",
+        "desktopTitle": "Die App für {{system}}",
+        "githubNote": "Der Code, die Issues und die Pull Requests",
+        "docs": "Dokumentation"
       },
       "manifesto": "Du sprichst mit Doug. Er verteilt die Arbeit, hält das Team auf Kurs und holt dich nur für das Wichtige dazu.",
       "compare": {
@@ -926,7 +983,7 @@
         "whatsapp": {
           "contact": "Kunde",
           "online": "online",
-          "ask": "Hallo! Liefert ihr morgen?",
+          "ask": "Hallo, liefert ihr morgen?",
           "answer": "Ja, bis 18 Uhr. Soll ich deins gleich reservieren?",
           "via": "vom Agenten beantwortet",
           "agent": "Mark betreut deine Nummer"
@@ -1034,43 +1091,46 @@
         }
       },
       "how": {
-        "eyebrow": "So funktioniert's",
-        "title": "Von der Anfrage zum Team bei der Arbeit.",
+        "eyebrow": "Einführung",
+        "title": "Von deiner E-Mail zum Team, das arbeitet.",
         "steps": {
           "join": {
-            "title": "Auf die Liste",
-            "text": "Hinterlass deine E-Mail."
+            "title": "Hinterlass deine E-Mail",
+            "text": "Auf der Liste für die Einführung."
           },
           "talk": {
-            "title": "Deine Einladung kommt",
-            "text": "Per E-Mail, ein Unternehmen nach dem anderen."
+            "title": "Wir sprechen miteinander",
+            "text": "Über deinen Betrieb und darüber, was die Agenten tun werden."
           },
           "install": {
             "title": "Dein Team legt los",
-            "text": "Eingerichtet auf einem Server nur für dich."
+            "text": "Von unserem Team eingerichtet, auf einem Server nur für dich."
           }
         }
       },
       "join": {
-        "eyebrow": "Warteliste",
-        "title": "Komm auf die Warteliste.",
-        "lead": "Wir öffnen ein Unternehmen nach dem anderen. Wir rufen dich an.",
+        "eyebrow": "Einführung",
+        "title": "Soll unser Team DougBot in deinem Unternehmen einführen?",
+        "lead": "DougBot ist kein SaaS. Unser Team installiert es auf einem Server nur für dein Unternehmen, richtet die Agenten für dein Geschäft ein und begleitet dich. Hinterlass deine E-Mail, und wir melden uns.",
         "points": {
-          "one": "Keine Karte, keine Verpflichtung",
-          "two": "Einladung per E-Mail",
-          "three": "Deine E-Mail nur für die Einladung"
+          "one": "Auf einem Server nur für dein Unternehmen",
+          "two": "Agenten, eingerichtet für dein Geschäft",
+          "three": "Support vom DougBot-Team"
         },
         "emailLabel": "Deine E-Mail",
-        "submit": "Auf die Liste",
-        "privacy": "Wir nutzen deine E-Mail nur für die Einladung. <link>Datenschutz</link>",
+        "submit": "Einführung anfragen",
+        "privacy": "Wir nutzen deine E-Mail nur, um über die Einführung zu sprechen. <link>Datenschutz</link>",
         "doneTitle": "Du stehst auf der Liste.",
-        "doneLead": "Bestätige über den Link, den wir dir gerade geschickt haben. Die Einladung kommt dorthin.",
+        "doneLead": "Bestätige über den Link, den wir dir gerade gemailt haben, und unser Team meldet sich.",
         "confirmedTitle": "E-Mail bestätigt.",
-        "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
+        "confirmedLead": "Du stehst auf der Liste für die Einführung. Unser Team meldet sich per E-Mail."
       },
       "foot": {
         "line": "Deine rechte Hand, mit einem KI-Team.",
-        "credits": "Enthält Open-Source-Code von:"
+        "credits": "Enthält Open-Source-Code von:",
+        "docs": "Doku",
+        "download": "Herunterladen",
+        "support": "Hilfe"
       }
     },
     "interests": {

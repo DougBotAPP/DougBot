@@ -801,9 +801,13 @@
         "difference": "Bedanya",
         "team": "Timnya",
         "how": "Cara kerja",
-        "join": "Daftar tunggu",
-        "signIn": "Masuk"
+        "join": "Implementasi",
+        "signIn": "Masuk",
+        "screens": "Tampilan",
+        "connections": "Koneksi",
+        "install": "Instal"
       },
+      "github": "DougBot di GitHub (terbuka di tab baru)",
       "self": {
         "title": "Lebih suka server sendiri?",
         "lead": "Gratis. Di server Linux, tempel ini di terminal:",
@@ -812,12 +816,13 @@
         "jump": "Jalankan di servermu sendiri"
       },
       "hero": {
-        "eyebrow": "Daftar tunggu dibuka",
+        "eyebrow": "Sumber terbuka · Hosting sendiri gratis",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
-        "lead": "Doug adalah CEO-mu. Ia menjalankan operasi dan memimpin tim spesialis, dari manajemen sampai agensi. Untuk perusahaan apa pun, atau beberapa sekaligus.",
-        "join": "Gabung daftar tunggu",
+        "lead": "Doug adalah CEO-mu. Ia menjalankan operasi dan memimpin tim spesialis, dari manajemen sampai agensi. Instal gratis di server milikmu sendiri, atau biarkan tim kami mengimplementasikannya di perusahaanmu.",
+        "join": "Implementasikan di perusahaanku",
         "compare": "Lihat cara kerjanya",
-        "note": "Dipasang oleh tim kami, di server khusus milikmu."
+        "install": "Instal gratis",
+        "note": "Diimplementasikan oleh tim kami, di server khusus milikmu."
       },
       "chat": {
         "label": "Contoh percakapan: Ana minta kampanye, Doug membagi pekerjaan, Rosa mengirim desain dan Mark minta persetujuan untuk publikasi.",
@@ -829,6 +834,58 @@
         "approval": "Publikasikan 3 iklan, Rp 1 juta per hari",
         "approve": "Setujui",
         "notNow": "Nanti dulu"
+      },
+      "screens": {
+        "eyebrow": "Di dalam DougBot",
+        "title": "Aplikasi sungguhan, bukan maket.",
+        "lead": "Grup, tugas, tinjauan, dan persetujuan di satu tempat, di web, di komputer, dan di ponsel.",
+        "label": "Tampilan aplikasi",
+        "items": {
+          "channel": {
+            "tab": "Grup",
+            "caption": "Sebuah grup: kamu membagi pekerjaan, agen melapor dan meminta izin sebelum memublikasikan."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, tangan kananmu: ringkasan hari ini dan hal yang butuh perhatianmu."
+          },
+          "team": {
+            "tab": "Timmu",
+            "caption": "Timmu sekarang: siapa yang bekerja, mengerjakan apa, dan siapa yang menunggumu."
+          },
+          "video": {
+            "tab": "Tinjauan video",
+            "caption": "Tinjauan video: catatan tepat di detik yang dimaksud, dari orang dan agen."
+          },
+          "portal": {
+            "tab": "Manajemen proyek",
+            "caption": "Manajemen proyek: materi setiap klien per tahap, disetujui klien lewat tautan."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: nomormu di ruang kerja, dijawab oleh agen atau olehmu."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Koneksi",
+        "title": "Terhubung dengan alat yang sudah kamu pakai.",
+        "lead": "Ruang kerja menghubungkan setiap aplikasi sekali saja, dan setiap agen hanya mendapat yang ia butuhkan. Server MCP apa pun juga bisa.",
+        "label": "Aplikasi yang terhubung dengan DougBot",
+        "more": "Server MCP apa pun",
+        "models": "Dengan AI yang sudah kamu bayar, lewat paket langganan atau kunci API:"
+      },
+      "start": {
+        "eyebrow": "Sumber terbuka",
+        "title": "Instal sendiri, gratis.",
+        "lead": "DougBot bersifat sumber terbuka (AGPL-3.0). Jalankan di server milikmu sendiri, dengan datamu, dan pasang aplikasinya di setiap komputer.",
+        "label": "Tempat instalasi",
+        "server": "Server sendiri",
+        "serverTitle": "Di server atau VPS milikmu",
+        "serverNote": "Penginstal akan mengajukan beberapa pertanyaan (Enter memakai pilihan bawaan), dan server memperbarui dirinya sendiri saat versi baru keluar.",
+        "desktopTitle": "Aplikasi untuk {{system}}",
+        "githubNote": "Kode, issue, dan pull request",
+        "docs": "Dokumentasi"
       },
       "manifesto": "Kamu cukup bicara dengan Doug. Ia membagi pekerjaan, menjaga tim tetap jalan dan hanya memanggilmu untuk hal penting.",
       "compare": {
@@ -910,7 +967,7 @@
         "whatsapp": {
           "contact": "Klien",
           "online": "online",
-          "ask": "Halo! Besok bisa kirim?",
+          "ask": "Halo, besok bisa kirim?",
           "answer": "Bisa, sampai jam 18.00. Mau langsung kupesankan?",
           "via": "dijawab oleh agen",
           "agent": "Mark melayani nomormu"
@@ -1018,43 +1075,46 @@
         }
       },
       "how": {
-        "eyebrow": "Cara kerja",
-        "title": "Dari permintaan sampai tim mulai bekerja.",
+        "eyebrow": "Implementasi",
+        "title": "Dari emailmu sampai tim yang bekerja.",
         "steps": {
           "join": {
-            "title": "Gabung daftar",
-            "text": "Tinggalkan email kamu."
+            "title": "Tinggalkan emailmu",
+            "text": "Di daftar implementasi."
           },
           "talk": {
-            "title": "Undanganmu datang",
-            "text": "Lewat email, satu perusahaan setiap kali."
+            "title": "Kita mengobrol",
+            "text": "Tentang operasimu dan apa yang akan dikerjakan agen."
           },
           "install": {
             "title": "Timmu mulai bekerja",
-            "text": "Dipasang di server khusus milikmu."
+            "text": "Dipasang oleh tim kami, di server khusus milikmu."
           }
         }
       },
       "join": {
-        "eyebrow": "Daftar tunggu",
-        "title": "Gabung daftar tunggu.",
-        "lead": "Kami membuka satu perusahaan dalam satu waktu. Nanti kami hubungi.",
+        "eyebrow": "Implementasi",
+        "title": "Mau tim kami mengimplementasikannya di perusahaanmu?",
+        "lead": "DougBot bukan SaaS. Tim kami memasangnya di server khusus milik perusahaanmu, menyiapkan agen untuk bisnismu, dan terus mendampingimu. Tinggalkan emailmu dan kami akan menghubungimu.",
         "points": {
-          "one": "Tanpa kartu, tanpa komitmen",
-          "two": "Undangan lewat email",
-          "three": "Email kamu, hanya untuk undangan"
+          "one": "Di server khusus milik perusahaanmu",
+          "two": "Agen yang disiapkan untuk bisnismu",
+          "three": "Dukungan dari tim DougBot"
         },
         "emailLabel": "Email kamu",
-        "submit": "Masuk daftar",
-        "privacy": "Kami memakai email kamu hanya untuk mengirim undangan. <link>Privasi</link>",
+        "submit": "Ajukan implementasi",
+        "privacy": "Kami memakai email kamu hanya untuk membahas implementasi. <link>Privasi</link>",
         "doneTitle": "Kamu sudah masuk daftar.",
-        "doneLead": "Konfirmasi lewat tautan yang baru kami kirim ke email kamu. Undangannya datang ke sana.",
+        "doneLead": "Konfirmasi lewat tautan yang baru kami kirim ke emailmu, dan tim kami akan menghubungimu.",
         "confirmedTitle": "Email terkonfirmasi.",
-        "confirmedLead": "Tempatmu sudah disimpan. Undangannya datang ke email kamu."
+        "confirmedLead": "Kamu sudah masuk daftar implementasi. Tim kami akan menghubungimu lewat email."
       },
       "foot": {
         "line": "Tangan kananmu, dengan tim AI.",
-        "credits": "Menyertakan kode sumber terbuka dari:"
+        "credits": "Menyertakan kode sumber terbuka dari:",
+        "docs": "Dokumentasi",
+        "download": "Unduh",
+        "support": "Dukungan"
       }
     },
     "interests": {

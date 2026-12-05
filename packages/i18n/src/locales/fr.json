@@ -833,9 +833,13 @@
         "difference": "La différence",
         "team": "L'équipe",
         "how": "Comment ça marche",
-        "join": "Liste d'attente",
-        "signIn": "Se connecter"
+        "join": "Déploiement",
+        "signIn": "Se connecter",
+        "screens": "Écrans",
+        "connections": "Connexions",
+        "install": "Installer"
       },
+      "github": "DougBot sur GitHub (s'ouvre dans un nouvel onglet)",
       "self": {
         "title": "Vous préférez votre propre serveur ?",
         "lead": "C'est gratuit. Sur un serveur Linux, collez ceci dans le terminal :",
@@ -844,12 +848,13 @@
         "jump": "L'installer sur votre serveur"
       },
       "hero": {
-        "eyebrow": "Liste d'attente ouverte",
+        "eyebrow": "Open source · Auto-hébergement gratuit",
         "title": "Votre bras droit, avec toute une équipe d'IA.",
-        "lead": "Doug est votre CEO. Il pilote l'opérationnel et dirige une équipe de spécialistes, de la gestion à l'agence. Pour toute entreprise, ou plusieurs à la fois.",
-        "join": "Rejoindre la liste d'attente",
+        "lead": "Doug est votre CEO. Il pilote l'opérationnel et dirige une équipe de spécialistes, de la gestion à l'agence. Installez-le gratuitement sur votre propre serveur, ou confiez son déploiement dans votre entreprise à notre équipe.",
+        "join": "Le déployer dans mon entreprise",
         "compare": "Voir comment ça marche",
-        "note": "Installé par notre équipe, sur un serveur rien qu'à vous."
+        "install": "Installer gratuitement",
+        "note": "Déployé par notre équipe, sur un serveur rien qu'à vous."
       },
       "chat": {
         "label": "Exemple de conversation : Ana demande la campagne, Doug répartit le travail, Rosa livre les visuels et Mark demande l'accord pour publier.",
@@ -861,6 +866,58 @@
         "approval": "Publier 3 pubs, 50 € par jour",
         "approve": "Approuver",
         "notNow": "Pas maintenant"
+      },
+      "screens": {
+        "eyebrow": "Au cœur de DougBot",
+        "title": "La vraie app, pas une maquette.",
+        "lead": "Groupes, tâches, revues et approbations au même endroit, sur le web, sur l'ordinateur et sur le téléphone.",
+        "label": "Écrans de l'app",
+        "items": {
+          "channel": {
+            "tab": "Groupes",
+            "caption": "Un groupe : vous répartissez le travail, les agents font leur compte rendu et demandent avant de publier."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, votre bras droit : le résumé du jour et ce qui vous attend."
+          },
+          "team": {
+            "tab": "Votre équipe",
+            "caption": "Votre équipe maintenant : qui travaille, sur quoi, et qui vous attend."
+          },
+          "video": {
+            "tab": "Revue vidéo",
+            "caption": "Revue vidéo : des notes à la seconde près, par des personnes et des agents."
+          },
+          "portal": {
+            "tab": "Gestion de projets",
+            "caption": "Gestion de projets : les contenus de chaque client par étape, validés par le client via un lien."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp : votre numéro dans l'espace de travail, géré par un agent ou par vous."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Connexions",
+        "title": "Connecté aux outils que vous utilisez déjà.",
+        "lead": "L'espace de travail connecte chaque app une seule fois, et chaque agent ne reçoit que ce dont il a besoin. Tout serveur MCP fonctionne aussi.",
+        "label": "Apps que DougBot connecte",
+        "more": "Tout serveur MCP",
+        "models": "Avec l'IA que vous payez déjà, via un abonnement ou une clé API :"
+      },
+      "start": {
+        "eyebrow": "Logiciel open source",
+        "title": "Installez-le vous-même, gratuitement.",
+        "lead": "DougBot est open source (AGPL-3.0). Faites-le tourner sur votre propre serveur, avec vos données, et installez l'app sur chaque ordinateur.",
+        "label": "Où l'installer",
+        "server": "Serveur",
+        "serverTitle": "Sur votre serveur ou VPS",
+        "serverNote": "L'installateur pose quelques questions (Entrée garde la valeur par défaut), et le serveur se met à jour tout seul quand une nouvelle version sort.",
+        "desktopTitle": "L'app pour {{system}}",
+        "githubNote": "Le code, les issues et les pull requests",
+        "docs": "La documentation"
       },
       "manifesto": "Vous parlez à Doug. Il répartit le travail, fait avancer l'équipe et ne vous appelle que pour l'essentiel.",
       "compare": {
@@ -942,7 +999,7 @@
         "whatsapp": {
           "contact": "Client",
           "online": "en ligne",
-          "ask": "Bonjour ! Vous livrez demain ?",
+          "ask": "Bonjour, vous livrez demain ?",
           "answer": "Oui, jusqu'à 18 h. Je vous réserve le vôtre ?",
           "via": "répondu par l'agent",
           "agent": "Mark répond sur votre numéro"
@@ -1050,43 +1107,46 @@
         }
       },
       "how": {
-        "eyebrow": "Comment ça marche",
-        "title": "De la demande à une équipe au travail.",
+        "eyebrow": "Déploiement",
+        "title": "De votre e-mail à une équipe au travail.",
         "steps": {
           "join": {
-            "title": "Inscrivez-vous",
-            "text": "Laisse ton e-mail."
+            "title": "Laissez votre e-mail",
+            "text": "Sur la liste des déploiements."
           },
           "talk": {
-            "title": "Ton invitation arrive",
-            "text": "Par e-mail, une entreprise à la fois."
+            "title": "On en parle",
+            "text": "De votre activité et de ce que feront les agents."
           },
           "install": {
             "title": "Votre équipe en ligne",
-            "text": "Installée sur un serveur rien qu'à vous."
+            "text": "Installé par notre équipe, sur un serveur rien qu'à vous."
           }
         }
       },
       "join": {
-        "eyebrow": "Liste d'attente",
-        "title": "Rejoignez la liste d'attente.",
-        "lead": "Nous ouvrons une entreprise à la fois. Nous vous appelons.",
+        "eyebrow": "Déploiement",
+        "title": "Vous voulez que notre équipe le déploie dans votre entreprise ?",
+        "lead": "DougBot n'est pas un SaaS. Notre équipe l'installe sur un serveur réservé à votre entreprise, configure les agents pour votre activité et vous accompagne. Laissez votre e-mail et nous vous contacterons.",
         "points": {
-          "one": "Sans carte, sans engagement",
-          "two": "Invitation par e-mail",
-          "three": "Ton e-mail, seulement pour l'invitation"
+          "one": "Sur un serveur réservé à votre entreprise",
+          "two": "Des agents configurés pour votre activité",
+          "three": "Le support de l'équipe DougBot"
         },
-        "emailLabel": "Ton e-mail",
-        "submit": "Rejoindre la liste",
-        "privacy": "Nous utilisons ton e-mail seulement pour envoyer l'invitation. <link>Confidentialité</link>",
-        "doneTitle": "Tu es sur la liste.",
-        "doneLead": "Confirme avec le lien que nous venons de t'envoyer. L'invitation arrivera là.",
+        "emailLabel": "Votre e-mail",
+        "submit": "Demander le déploiement",
+        "privacy": "Nous utilisons votre e-mail uniquement pour parler du déploiement. <link>Confidentialité</link>",
+        "doneTitle": "Vous êtes sur la liste.",
+        "doneLead": "Confirmez avec le lien que nous venons de vous envoyer par e-mail, et notre équipe vous contactera.",
         "confirmedTitle": "E-mail confirmé.",
-        "confirmedLead": "Ta place est réservée. L'invitation arrive dans ta boîte mail."
+        "confirmedLead": "Vous êtes sur la liste des déploiements. Notre équipe vous contactera par e-mail."
       },
       "foot": {
         "line": "Votre bras droit, avec une équipe d'IA.",
-        "credits": "Inclut du code open source de :"
+        "credits": "Inclut du code open source de :",
+        "docs": "Documentation",
+        "download": "Télécharger",
+        "support": "Assistance"
       }
     },
     "interests": {

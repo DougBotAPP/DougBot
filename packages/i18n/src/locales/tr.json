@@ -817,9 +817,13 @@
         "difference": "Fark",
         "team": "Ekip",
         "how": "Nasıl çalışır",
-        "join": "Bekleme listesi",
-        "signIn": "Giriş yap"
+        "join": "Kurulum hizmeti",
+        "signIn": "Giriş yap",
+        "screens": "Ekranlar",
+        "connections": "Bağlantılar",
+        "install": "Kur"
       },
+      "github": "GitHub'da DougBot (yeni sekmede açılır)",
       "self": {
         "title": "Kendi sunucunuzu mu tercih edersiniz?",
         "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
@@ -828,12 +832,13 @@
         "jump": "Kendi sunucunuzda çalıştırın"
       },
       "hero": {
-        "eyebrow": "Bekleme listesi açık",
+        "eyebrow": "Açık kaynak · Kendi sunucunda ücretsiz",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
-        "lead": "Doug senin CEO’n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Her şirket için, ya da aynı anda birkaçı için.",
-        "join": "Bekleme listesine katıl",
+        "lead": "Doug senin CEO'n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Kendi sunucuna ücretsiz kur ya da ekibimiz şirketinde devreye alsın.",
+        "join": "Şirketimde kurulum istiyorum",
         "compare": "Nasıl çalıştığını gör",
-        "note": "Ekibimiz kurar, yalnızca sana ait bir sunucuda."
+        "install": "Ücretsiz kur",
+        "note": "Ekibimiz devreye alır, yalnızca sana ait bir sunucuda."
       },
       "chat": {
         "label": "Örnek konuşma: Ana kampanyayı ister, Doug işi dağıtır, Rosa görselleri teslim eder ve Mark yayın için onay ister.",
@@ -845,6 +850,58 @@
         "approval": "3 reklam yayınla, günde 2.000 ₺",
         "approve": "Onayla",
         "notNow": "Şimdi değil"
+      },
+      "screens": {
+        "eyebrow": "İçeriden bir bakış",
+        "title": "Maket değil, gerçek uygulama.",
+        "lead": "Gruplar, görevler, incelemeler ve onaylar tek bir yerde: web'de, bilgisayarda ve telefonda.",
+        "label": "Uygulamanın ekranları",
+        "items": {
+          "channel": {
+            "tab": "Gruplar",
+            "caption": "Bir grup: işi sen bölüştürürsün, ajanlar ne yaptıklarını anlatır ve yayınlamadan önce sorar."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, sağ kolun: günün özeti ve sana ihtiyaç duyan işler."
+          },
+          "team": {
+            "tab": "Ekibin",
+            "caption": "Ekibin şu anda: kim çalışıyor, ne üzerinde, ve kim seni bekliyor."
+          },
+          "video": {
+            "tab": "Video incelemesi",
+            "caption": "Video incelemesi: kişilerden ve ajanlardan, tam saniyesinde notlar."
+          },
+          "portal": {
+            "tab": "Proje yönetimi",
+            "caption": "Proje yönetimi: her müşterinin işleri aşama aşama, müşteri bir bağlantıyla onaylar."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: çalışma alanındaki numaran, bir ajan ya da sen yanıtlarsın."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Bağlantılar",
+        "title": "Zaten kullandığın araçlara bağlı.",
+        "lead": "Çalışma alanı her uygulamayı bir kez bağlar ve her ajan yalnızca ihtiyacı olanı alır. Herhangi bir MCP sunucusu da çalışır.",
+        "label": "DougBot'un bağlandığı uygulamalar",
+        "more": "Herhangi bir MCP sunucusu",
+        "models": "Zaten ödediğin yapay zekayla, bir plan ya da API anahtarı üzerinden:"
+      },
+      "start": {
+        "eyebrow": "Açık kaynak",
+        "title": "Kendin kur, ücretsiz.",
+        "lead": "DougBot açık kaynaklıdır (AGPL-3.0). Kendi sunucunda, kendi verilerinle çalıştır ve uygulamayı her bilgisayara kur.",
+        "label": "Nereye kurulacak",
+        "server": "Sunucu",
+        "serverTitle": "Kendi sunucunda ya da VPS'inde",
+        "serverNote": "Kurulum programı birkaç soru sorar (Enter varsayılanı seçer) ve yeni bir sürüm çıktığında sunucu kendini günceller.",
+        "desktopTitle": "{{system}} için uygulama",
+        "githubNote": "Kod, issue'lar ve pull request'ler",
+        "docs": "Belgeler"
       },
       "manifesto": "Sen Doug’la konuşursun. O işi dağıtır, ekibi takipte tutar ve seni yalnızca önemli şeyler için çağırır.",
       "compare": {
@@ -926,7 +983,7 @@
         "whatsapp": {
           "contact": "Müşteri",
           "online": "çevrimiçi",
-          "ask": "Merhaba! Yarın teslimat var mı?",
+          "ask": "Merhaba, yarın teslimat var mı?",
           "answer": "Var, saat 18.00’e kadar. Seninkini hemen ayırayım mı?",
           "via": "ajan yanıtladı",
           "agent": "Numaranı Mark yanıtlıyor"
@@ -1034,43 +1091,46 @@
         }
       },
       "how": {
-        "eyebrow": "Nasıl çalışır",
-        "title": "Talepten iş başındaki bir ekibe.",
+        "eyebrow": "Kurulum hizmeti",
+        "title": "E-postandan çalışan bir ekibe.",
         "steps": {
           "join": {
-            "title": "Listeye katıl",
-            "text": "E-postanı bırak."
+            "title": "E-postanı bırak",
+            "text": "Kurulum listesine katıl."
           },
           "talk": {
-            "title": "Davetin gelir",
-            "text": "E-postayla, her seferinde bir şirket."
+            "title": "Konuşalım",
+            "text": "Operasyonun ve ajanların ne yapacağı hakkında."
           },
           "install": {
             "title": "Ekibin yayında",
-            "text": "Yalnızca sana ait bir sunucuya kurulur."
+            "text": "Ekibimiz kurar, yalnızca sana ait bir sunucuda."
           }
         }
       },
       "join": {
-        "eyebrow": "Bekleme listesi",
-        "title": "Bekleme listesine katıl.",
-        "lead": "Her seferinde tek bir şirket açıyoruz. Seni ararız.",
+        "eyebrow": "Kurulum hizmeti",
+        "title": "DougBot'u şirketine ekibimiz kursun mu?",
+        "lead": "DougBot bir SaaS değil. Ekibimiz onu yalnızca şirketine ait bir sunucuya kurar, ajanları işine göre ayarlar ve yanında olur. E-postanı bırak, seninle iletişime geçelim.",
         "points": {
-          "one": "Kart yok, taahhüt yok",
-          "two": "E-postayla davet",
-          "three": "E-postan yalnızca davet için"
+          "one": "Yalnızca şirketine ait bir sunucuda",
+          "two": "İşine göre ayarlanmış ajanlar",
+          "three": "DougBot ekibinden destek"
         },
         "emailLabel": "E-postan",
-        "submit": "Listeye katıl",
-        "privacy": "E-postanı yalnızca daveti göndermek için kullanırız. <link>Gizlilik</link>",
+        "submit": "Kurulum istiyorum",
+        "privacy": "E-postanı yalnızca kurulum hakkında konuşmak için kullanırız. <link>Gizlilik</link>",
         "doneTitle": "Listedesin.",
-        "doneLead": "Az önce gönderdiğimiz e-postadaki bağlantıyla onayla. Davet oraya gelecek.",
+        "doneLead": "Az önce e-postana gönderdiğimiz bağlantıyla onayla, ekibimiz seninle iletişime geçecek.",
         "confirmedTitle": "E-posta onaylandı.",
-        "confirmedLead": "Yerin ayrıldı. Davet e-postana gelecek."
+        "confirmedLead": "Kurulum listesindesin. Ekibimiz seninle e-postayla iletişime geçecek."
       },
       "foot": {
         "line": "Sağ kolun, bir yapay zeka ekibiyle.",
-        "credits": "Açık kaynak kodu içerir:"
+        "credits": "Açık kaynak kodu içerir:",
+        "docs": "Belgeler",
+        "download": "İndir",
+        "support": "Destek"
       }
     },
     "interests": {
