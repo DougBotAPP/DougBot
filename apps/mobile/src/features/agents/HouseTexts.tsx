@@ -27,6 +27,16 @@ export function useHouseLine(house: boolean | undefined) {
   return away ? t(houseAwayKey(away)) : t("agent.houseInstructions");
 }
 
+/**
+ * The words of a row about the instructions of an agent made from the house's material, in a few: the Doug team's, or
+ * that they are away now (why is the screen's own note, `HouseAwayNote`). Null for any other agent.
+ */
+export function useHouseRow(house: boolean | undefined) {
+  const { t } = useTranslation();
+  const away = useHouseAwayHere(house);
+  return house ? t(away ? "dougTeam.away.row" : "skills.source.house") : null;
+}
+
 /** On an agent's profile: why it is without the house's instructions and skills; nothing while it has them. */
 export function HouseAwayNote({ house }: { house: boolean | undefined }) {
   const { t } = useTranslation();

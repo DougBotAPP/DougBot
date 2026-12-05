@@ -20,8 +20,10 @@ describe("an agent from the house's material, on the phone", () => {
   });
 
   test("its screens, its profile and Conversas carry the away words", () => {
-    for (const f of ["InstructionsScreen", "AgentInfoSheet", "AgentSettingsScreen", "AgentProfileScreen"])
+    for (const f of ["InstructionsScreen", "AgentInfoSheet", "AgentSettingsScreen"])
       expect(read(`features/agents/${f}.tsx`)).toContain("useHouseLine(");
+    // The profile says it in a menu row of a few words, beside its note of why it is away.
+    expect(read("features/agents/AgentProfileScreen.tsx")).toContain("useHouseRow(");
     expect(read("features/agents/AgentProfileScreen.tsx")).toContain("<HouseAwayNote");
     expect(read("features/chats/ChatsScreen.tsx")).toContain("<HouseTextsNotice");
     // The lab's list keeps what is wrong inside "Hoje".
