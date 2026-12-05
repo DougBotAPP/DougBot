@@ -13,7 +13,8 @@ import {
   RIGHT_HAND,
   WORKSPACE_ACTION_TOOL,
 } from "../src";
-import { heldToTruth, type Unmade, unmadeOf } from "../src/unmade-claims";
+import { insertMessage } from "../src/messages";
+import { heldToTruth, holdUnmadeClaims, type Unmade, unmadeOf } from "../src/unmade-claims";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -142,6 +143,59 @@ describe("an email the mail server didn't take is never 'sent'", () => {
     const after = await unmadeOf(f.db, f.org.id, run.id);
     expect(after.waiting.size).toBe(0);
     expect(after.failed).toEqual(["diego@prova15.test"]);
+  });
+});
+
+describe("only a pending action card holds a reply", () => {
+  /** A run of @dev with the card `actionCard` posted in it, and what its reply `words` goes out as. */
+  async function under(actionCard: Record<string, unknown>, words: string) {
+    f = await setup();
+    const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev lista as issues",
+    });
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+    if (!run) throw new Error("no run");
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 1 },
+      body: "card",
+      meta: { actionCard },
+    });
+    return holdUnmadeClaims(f.db, f.org.id, run.id, words);
+  }
+  const connect = (state: string) => ({
+    kind: "connect_app",
+    forUserId: null,
+    params: { connector: "github", why: "issues", request: { state } },
+  });
+  const CLAIM = "GitHub conectado: segue a lista.";
+
+  test("a Connect request that expired or was connected holds nothing; one still waiting does", async () => {
+    const expired = "Nobody connected GitHub: ask me again once it is.";
+    expect(await under(connect("expired"), expired)).toBe(expired);
+    await f.close();
+    expect(await under(connect("connected"), CLAIM)).toBe(CLAIM);
+    await f.close();
+    expect(await under(connect("waiting"), CLAIM)).not.toContain(CLAIM);
+  });
+
+  test("a card that only opens a screen holds nothing", async () => {
+    const words = "Mudei o nome do canal.";
+    const open = { kind: "open_page", forUserId: null, params: { page: "members", why: "ver" } };
+    expect(await under(open, words)).toBe(words);
+  });
+
+  test("under a pending card, saying nobody did it is true and stays", async () => {
+    for (const truth of [
+      "Nobody connected GitHub yet.",
+      "Ninguém deixou o GitHub conectado.",
+      "Nadie ha conectado GitHub: usa la tarjeta.",
+      "Niemand hat GitHub verbunden.",
+    ])
+      expect(heldToTruth(truth, { waiting: new Set(["connect"]), applies: false, failed: [], unsent: [] }, "en")).toBe(
+        truth,
+      );
   });
 });
 
