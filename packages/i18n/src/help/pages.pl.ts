@@ -713,7 +713,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Na serwerze uruchom:",
           {
-            code: "curl -fsSL https://dougbot.app/install | bash",
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
           "Instaluje to, czego brakuje, a potem zadaje kilka pytań: jak ludzie się do niego dostaną, o e-mail, czy ten serwer ma być też komputerem twoich agentów i czy wysyłać anonimowe statystyki użycia. Enter wybiera proponowaną odpowiedź. Instaluje się w `/opt/dougbot` (`~/dougbot` dla użytkownika, który już może używać Dockera), a za pierwszym razem pobiera około 2 GB.",
           "Na końcu pokazuje adres twojego serwera i kod QR dla telefonu. Ponowne uruchomienie jest bezpieczne: zachowuje twoje ustawienia i uzupełnia tylko to, czego brakuje.",
@@ -809,7 +809,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Konfiguracja może zrobić z tego serwera także komputer twoich agentów, na którym uruchamiają polecenia, używają przeglądarki i trzymają swoje pliki. Pyta o to i proponuje tak, gdy serwer dobrze sobie z tym poradzi. Na Debianie 13 każdy agent dostaje własnego użytkownika, z ekranem. Na Ubuntu agenci dzielą jednego użytkownika, `dougbot`. Jeśli odpowiedziałeś nie, uruchom instalację ponownie z `--computer yes`:",
           {
-            code: "curl -fsSL https://dougbot.app/install | bash -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
           "Kolejne komputery, na przykład Mac z aplikacją agentes.chat albo inny serwer, łączysz w **Ustawienia\u00a0›\u00a0Urządzenia**, jak w [Twoje komputery i telefony](/help/computers). W Tailscale najpierw dołączają do twojego tailnetu.",
         ],

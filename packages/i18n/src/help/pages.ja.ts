@@ -716,7 +716,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "サーバーで次を実行します。",
           {
-            code: "curl -fsSL https://dougbot.app/install | bash",
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
           "足りないものを入れてから、いくつか質問します。アクセスの方法、メール、このサーバーをエージェントのコンピューターにもするか、匿名の利用統計を送るかです。Enter で提案された答えになります。インストール先は `/opt/dougbot` (すでに Docker を使えるユーザーなら `~/dougbot`) で、初回は約 2 GB をダウンロードします。",
           "最後に、サーバーのアドレスとスマートフォン用の QR コードが表示されます。もう一度実行しても問題ありません。設定はそのままで、足りないものだけを補います。",
@@ -812,7 +812,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "セットアップでは、このサーバーをエージェントのコンピューターにもできます。エージェントはそこでコマンドを実行し、ブラウザーを使い、ファイルを置きます。確認があり、サーバーが十分に対応できるときは「はい」が提案されます。Debian 13 では、エージェントごとに専用のユーザーと画面があります。Ubuntu では、エージェントは `dougbot` という1つのユーザーを共有します。「いいえ」と答えた場合は、`--computer yes` を付けてもう一度インストールします。",
           {
-            code: "curl -fsSL https://dougbot.app/install | bash -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
           "agentes.chat アプリを入れた Mac や別のサーバーなど、ほかのコンピューターは **設定\u00a0›\u00a0デバイス** からつなぎます ([あなたのコンピューターとスマートフォン](/help/computers) を参照)。Tailscale の場合は、先にあなたの tailnet に入れます。",
         ],

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "@dougbot/config";
 import { en } from "../../../packages/i18n/src/en";
+import { HELP, INSTALL_PAGE } from "../../../packages/i18n/src/help";
 import { ptBR } from "../../../packages/i18n/src/pt-BR";
 import { detectLang, TEXTS } from "../../../packages/setup/src/lang";
 import {
@@ -42,6 +43,12 @@ setDefaultTimeout(30_000);
  * the machine is a stub too, and `--plan` must call none of them.
  */
 const SCRIPT = join(import.meta.dir, "../../../install.sh");
+/**
+ * The shell the scenarios run under: dash where the machine has it, since it is what `sh` is on Ubuntu and Debian,
+ * where `curl … | sh` lands. Else the machine's own `sh`.
+ */
+const DASH = Bun.which("dash");
+const SH = DASH ?? "/bin/sh";
 const text = readFileSync(SCRIPT, "utf8");
 const dirs: string[] = [];
 afterAll(() => {
@@ -130,8 +137,8 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
     symlinkSync(Bun.which(tool) as string, join(bin, tool));
   }
   const argv = [...(o.real ? [] : ["--plan"]), ...args];
-  const direct = o.piped === undefined ? ["/bin/sh", SCRIPT, ...argv] : ["/bin/sh", "-s", "--", ...argv];
-  const cmd = o.before ? ["/bin/sh", "-c", `${o.before} && exec "$@"`, "sh", ...direct] : direct;
+  const direct = o.piped === undefined ? [SH, SCRIPT, ...argv] : [SH, "-s", "--", ...argv];
+  const cmd = o.before ? [SH, "-c", `${o.before} && exec "$@"`, "sh", ...direct] : direct;
   // In English unless a test asks otherwise: a machine whose locale names no language is spoken to in Portuguese.
   const env = { PATH: bin, HOME: home, STUB_LOG: log, LANG: "en_US.UTF-8", ...o.env };
   let out = "";
@@ -374,8 +381,64 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
 
 describe("install.sh", () => {
   test("parses as POSIX sh", () => {
-    expect(Bun.spawnSync(["/bin/sh", "-n", SCRIPT]).exitCode).toBe(0);
+    expect(Bun.spawnSync([SH, "-n", SCRIPT]).exitCode).toBe(0);
   });
+
+  const GIVEN = "curl -fsSL https://dougbot.app/install | sh";
+
+  test("everywhere people are given the command, it pipes the installer into sh, the install guide in every language included", () => {
+    const places = [
+      "README.md",
+      "SELF_HOSTING.md",
+      "install.sh",
+      "apps/web/src/pages/CompaniesLanding.tsx",
+      "apps/desktop/src/control/first-run.ts",
+    ];
+    for (const file of places) {
+      const words = readFileSync(join(import.meta.dir, "../../..", file), "utf8");
+      expect({ file, given: words.includes(GIVEN), other: words.includes("dougbot.app/install | bash") }).toEqual({
+        file,
+        given: true,
+        other: false,
+      });
+    }
+    for (const [code, pages] of Object.entries(HELP)) {
+      const commands = (pages[INSTALL_PAGE]?.sections ?? [])
+        .flatMap((s) => s.blocks)
+        .flatMap((b) => (typeof b !== "string" && "code" in b && b.code.includes("/install |") ? [b.code] : []));
+      expect({ code, commands }).toEqual({ code, commands: [GIVEN, `${GIVEN} -s -- --computer yes`] });
+    }
+  });
+
+  test.skipIf(!DASH)(
+    "piped into dash, as on Ubuntu, each kind of machine's run ends well, with no complaint from the shell",
+    async () => {
+      const user: Machine = { ...linuxRoot, uid: 1000 };
+      const machines: [Machine, string[]][] = [
+        [linuxRoot, []],
+        [linuxRoot, ["--computer", "yes"]],
+        [{ ...linuxRoot, arch: "aarch64", docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" }, ["--lang", "pt"]],
+        [user, []],
+        [{ ...mac, docker: "28.5.1", compose: "2.30.1", bun: "1.4.4" }, []],
+      ];
+      for (const [machine, args] of machines)
+        for (const real of [false, true]) {
+          // A real run on a fresh machine stops where it would download: only the plans and the ready machines end.
+          if (real && !machine.bun) continue;
+          // The stubbed `mkdir` makes nothing: a real run goes into a folder that is already there.
+          const dir = real ? ["--dir", tempDir("install")] : [];
+          const run = await plan(machine, ["--yes", ...args, ...dir], { piped: text, real });
+          // dash names itself in what it refuses: "…/dash: 12: [[: not found", "Syntax error".
+          expect({
+            machine,
+            args,
+            real,
+            shell: /dash: \d+:|Syntax error|Bad substitution/i.exec(run.err)?.[0] ?? null,
+          }).toEqual({ machine, args, real, shell: null });
+          expect({ machine, args, real, code: run.code }).toEqual({ machine, args, real, code: 0 });
+        }
+    },
+  );
 
   test("a download cut short runs nothing", async () => {
     const lastLine = text.trimEnd().lastIndexOf("\n");
@@ -904,7 +967,7 @@ describe("install.sh", () => {
     const ask = async (LANG: string, typed: string) => {
       let out = "";
       const decoder = new TextDecoder();
-      const proc = Bun.spawn(["/bin/sh", "-c", script], {
+      const proc = Bun.spawn([SH, "-c", script], {
         env: { PATH: process.env.PATH ?? "", TERM: "xterm", NO_COLOR: "1", LANG },
         terminal: {
           cols: 80,

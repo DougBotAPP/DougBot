@@ -58,7 +58,7 @@ test("the other project's package and image are in no page", () => {
     const blocks = docPage("install-on-a-server", code).sections.flatMap((s) => s.blocks);
     // The package (`@dougbot/…`), not the team's address (`dev@dougbot.app`).
     expect(JSON.stringify(blocks)).not.toMatch(/@dougbot\/|agentes-chat/);
-    expect(blocks.some((b) => typeof b !== "string" && "code" in b && b.code.includes("/install | bash"))).toBe(true);
+    expect(blocks.some((b) => typeof b !== "string" && "code" in b && b.code.includes("/install | sh"))).toBe(true);
   }
 });
 
@@ -70,7 +70,7 @@ test("the install guide opens on a server of one's own and the team's help, in e
     expect({ code, id: first?.id, command }).toEqual({
       code,
       id: "install",
-      command: { code: "curl -fsSL https://dougbot.app/install | bash" },
+      command: { code: "curl -fsSL https://dougbot.app/install | sh" },
     });
     const links = (second?.blocks ?? []).flatMap((b) =>
       typeof b === "string" ? helpInline(b).flatMap((p) => (p.kind === "link" ? [p.href] : [])) : [],
