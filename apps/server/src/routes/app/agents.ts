@@ -1636,7 +1636,7 @@ export function agentRoutes(deps: AppDeps) {
       // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered,
       // and a server that should have them says why (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
       const away = dougTeamTrouble();
-      if (away) return c.json({ templates, dougUnavailable: { cause: away, retrying: dougTeamRetries(away) } }, 200);
+      if (away) return c.json({ templates, dougUnavailable: { cause: away, retrying: dougTeamRetries() } }, 200);
       if (!dougTeamTextsLoaded()) return c.json({ templates }, 200);
       return c.json({ templates, doug: await dougTemplateView({ db, context }, userId, orgId, locale) }, 200);
     },

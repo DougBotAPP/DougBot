@@ -111,7 +111,7 @@ test("a 503 on the way is the relay away, not a refusal: it is asked again by it
     db: t?.db as never,
     log: quiet,
     retryMs: 1,
-    slowRetryMs: 1,
+    maxRetryMs: 1,
     askNowMs: 60_000,
   });
   await until(() => r.at.calls > 12);

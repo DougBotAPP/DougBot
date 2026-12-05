@@ -48,8 +48,8 @@ export function setDougTeamTexts(texts: DougTeamTexts | null) {
 /**
  * Why a server that should have the team can't offer it, said to people instead of leaving the team out in silence
  * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05). `opening`: the relay is being
- * asked for the key. `relay_unreachable`: it gave no answer, and is asked again. `relay_refused`: it answered
- * without releasing the key. `relay_off`: the texts are sealed and neither a key nor the relay is here. `unreadable`:
+ * asked for the key. `relay_unreachable`: it gave no answer. `relay_refused`: it answered without releasing the key.
+ * `relay_off`: the texts are sealed and neither a key nor the relay is here. `unreadable`:
  * they couldn't be read or opened.
  */
 export const DOUG_TEAM_TROUBLES = ["opening", "relay_unreachable", "relay_refused", "relay_off", "unreadable"] as const;
@@ -65,8 +65,8 @@ export function setDougTeamTrouble(cause: DougTeamTrouble | null, retry?: () => 
 /** Why the team isn't offered, or null: it is, or this server was never given it. */
 export const dougTeamTrouble = () => (dougTeamTextsLoaded() ? null : (trouble?.cause ?? null));
 
-/** Whether the server will go on asking by itself, so waiting may be enough. */
-export const dougTeamRetries = (cause: DougTeamTrouble) => cause === "opening" || cause === "relay_unreachable";
+/** Whether the server will go on asking by itself, so waiting may be enough: it was given a way to ask again. */
+export const dougTeamRetries = () => Boolean(trouble?.retry);
 
 /** Asks again now where that can change anything; resolves once the answer is in. */
 export async function retryDougTeam() {
