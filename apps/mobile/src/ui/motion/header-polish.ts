@@ -14,13 +14,16 @@ export const TOP_GAP = 12;
 /** The fixed top bar's row height (workspace switcher + avatar). */
 export const TOP_ROW = 40;
 
+/** Breathing room below the header row on every tab screen so circular controls sit clear of the bottom hairline. */
+export const TOP_BOTTOM = 12;
+
 /** Extra carbon area extending above y=0 inside the scroll view so pull-to-refresh overscroll never shows a seam. */
 export const HEADER_OVERSCROLL = 120;
 
-/** Total height of the tab header from the top of the screen: safe area + breathing gap + row. */
+/** Total height of the tab header from the top of the screen: safe area + top gap + row + bottom breathing room. */
 export function tabHeaderHeight(safeTop: number): number {
   const safe = Number.isFinite(safeTop) && safeTop > 0 ? safeTop : 0;
-  return safe + TOP_GAP + TOP_ROW;
+  return safe + TOP_GAP + TOP_ROW + TOP_BOTTOM;
 }
 
 /**
