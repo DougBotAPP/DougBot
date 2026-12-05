@@ -66,18 +66,37 @@ esac
 async function runAgain(
   env: string,
   args: string[],
-  o: { fetch?: string; docker?: string; lang?: string; answers?: string[]; terminal?: boolean } = {},
+  o: {
+    fetch?: string;
+    docker?: string;
+    lang?: string;
+    answers?: string[];
+    terminal?: boolean;
+    /** On a terminal: what to type, each once its words are on the screen. */
+    type?: [string, string][];
+    /** Run first in the setup's process. */
+    first?: string;
+    /** The agents' computer asked for, on a Mac whatever machine runs this; else answered no. */
+    mac?: boolean;
+  } = {},
 ) {
   const box = sandbox();
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
     writeFileSync(join(box.dir, ".env"), `DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
     const log = join(box.bin, "docker.log");
-    writeFileSync(log, "");
+    // Every call, and what .env itself said at each start.
+    const callLog = join(box.bin, "calls.log");
+    const fileLog = join(box.bin, "file.log");
+    for (const file of [log, callLog, fileLog]) writeFileSync(file, "");
     writeFileSync(
       join(box.bin, "docker"),
       `#!/bin/sh
 line() { sed -n "s/^$1=//p" .env | tail -1; }
+echo "$*" >>"${callLog}"
+case "$*" in
+  "compose up"*) echo "$* | profiles=$(line COMPOSE_PROFILES) key=$(line TS_AUTHKEY)" >>"${fileLog}" ;;
+esac
 case "$*" in
   "version --format"*) echo 27.0.0 ;;
   "compose version --short") echo 2.30.0 ;;
@@ -94,13 +113,18 @@ esac
     const resolves = o.terminal
       ? `require("node:dns/promises").lookup = async () => [{ address: "203.0.113.9", family: 4 }];\n`
       : "";
-    const script = `${resolves}globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
+    const mac = o.mac ? `Object.defineProperty(process, "platform", { value: "darwin" });\n` : "";
+    const computer = o.mac ? ["--computer", "yes", "--requirements", "none"] : ["--computer", "no"];
+    const script = `${resolves}${mac}${o.first ?? ""}globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
 const { main } = await import(${JSON.stringify(CLI)});
-process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--email", "skip", "--telemetry", "off"])});`;
+process.exitCode = await main(${JSON.stringify([...args, ...computer, "--email", "skip", "--telemetry", "off"])});`;
     const env_ = { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" };
+    const lines = (file: string) => readFileSync(file, "utf8").trim().split("\n");
     const read = () => ({
       env: readFileSync(join(box.dir, ".env"), "utf8"),
-      docker: readFileSync(log, "utf8").trim().split("\n"),
+      docker: lines(log),
+      calls: lines(callLog),
+      file: lines(fileLog),
     });
     if (o.terminal) {
       let raw = "";
@@ -116,10 +140,19 @@ process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--
           },
         },
       });
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the terminal's escapes are what it leaves out
+      const screen = () => raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replaceAll("\r", "");
+      for (const [said, typed] of o.type ?? []) {
+        const deadline = Date.now() + 20_000;
+        while (!screen().includes(said)) {
+          if (Date.now() > deadline) throw new Error(`never said "${said}":\n${screen()}`);
+          await Bun.sleep(20);
+        }
+        onTerminal.terminal?.write(typed);
+      }
       const code = await onTerminal.exited;
       await Bun.sleep(50);
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: the terminal's escapes are what it leaves out
-      return { out: raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replaceAll("\r", ""), code, ...read() };
+      return { out: screen(), code, ...read() };
     }
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: box.dir,
@@ -579,4 +612,130 @@ test("--tailscale-key without --network still says Tailscale", async () => {
   const plain = await setup([...FIRST_RUN, "--dry-run"], []);
   expect(plain.out).toContain("network: this machine only");
   expect(plain.out).toContain("how people reach it (local unless you choose otherwise)");
+}, 60_000);
+
+const KEY = "tskey-auth-EXAMPLE00000000";
+const TAILSCALE = ["--network", "tailscale", "--timeout", "1"];
+/** Tailscale's container as it answers a key it refuses. */
+const REFUSED_KEY = `  "compose exec -T tailscale tailscale status"*) echo '{"BackendState":"NeedsLogin"}' ;;
+  "compose logs"*tailscale) echo 'boot: backend error: invalid key: API key kAbC123CNTRL not valid' ;;`;
+/** A server on its tailnet, HTTPS proxy on; `cert` says how asking for the certificate goes. */
+const ON_TAILNET = (cert: string) => `  "compose exec -T tailscale tailscale status"*)
+    echo '{"BackendState":"Running","CertDomains":["dougbot.tail1234.ts.net"]}' ;;
+  "compose exec -T tailscale tailscale serve status"*) echo '{"Web":{"dougbot.tail1234.ts.net:443":{}}}' ;;
+  "compose exec -T tailscale tailscale cert"*) ${cert} ;;`;
+/** The computers' installer, as it leaves a Mac's computer: its log saying it serves. */
+const INSTALLER = `async () => new Response('mkdir -p "$HOME/.agentes-runner" && echo "now serving 1 organization" >>"$HOME/.agentes-runner/runner.log"')`;
+const flat = (out: string) => out.replace(/[│\s]+/g, " ");
+
+test("a refused Tailscale key leaves DougBot up on this machine, with the agents' computer, saying how to try again", async () => {
+  for (const [lang, said] of [
+    [
+      "pt_BR.UTF-8",
+      [
+        "O Tailscale recusou a chave",
+        "O DougBot vai ligar sem o Tailscale.",
+        "Computador dos agentes: este Mac",
+        "O DougBot está no ar só nesta máquina, em http://localhost:3000.",
+        "Para tentar o Tailscale de novo, rode a instalação e escolha Tailscale:",
+      ],
+    ],
+    [
+      "en_US.UTF-8",
+      [
+        "Tailscale refused the auth key",
+        "DougBot will start without Tailscale.",
+        "Agents' computer: this Mac",
+        "DougBot is up on this machine only, at http://localhost:3000.",
+        "To try Tailscale again, run the setup and choose Tailscale:",
+      ],
+    ],
+  ] as const) {
+    const run = await runAgain("", [...TAILSCALE, "--tailscale-key", KEY], {
+      lang,
+      docker: REFUSED_KEY,
+      fetch: INSTALLER,
+      mac: true,
+    });
+    const out = flat(run.out);
+    for (const words of said) expect(out).toContain(words);
+    expect(out).toContain("-L 3000:localhost:3000");
+    expect(run.out).toContain("--network tailscale --tailscale-key tskey-auth-…");
+    expect(run.code).toBe(1);
+    expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+    expect(run.env).not.toContain("tailscale");
+    expect(run.env).not.toContain(KEY);
+    expect(run.calls).toContain("rm -f dougbot-tailscale-login");
+    expect(run.calls).toContain("compose --profile tailscale rm -sf tailscale");
+    expect(run.docker.at(-1)).toContain("| profiles= domain= url=http://localhost:3000");
+    // Tailscale was tried through Compose's environment: .env never said it.
+    expect(run.docker[0]).toContain("tailscale | profiles=tailscale");
+    for (const start of run.file) expect(start).toEndWith("| profiles= key=");
+  }
+}, 120_000);
+
+test("a Tailscale sign-in nobody finishes leaves DougBot up on this machine, with one ending", async () => {
+  const run = await runAgain("", ["--network", "tailscale"], {
+    terminal: true,
+    type: [["Paste an auth key, or press Enter", "\r"]],
+    // Minutes pass between two looks at the clock.
+    first: "const clock = Date.now; let late = 0; Date.now = () => clock() + (late += 600_000);\n",
+    docker: `  "exec dougbot-tailscale-login"*) echo '{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/abc"}' ;;`,
+  });
+  const out = flat(run.out);
+  expect(out).toContain("https://login.tailscale.com/a/abc");
+  expect(out).toContain("Nobody signed in to Tailscale within 15 minutes.");
+  expect(out).toContain("DougBot is up on this machine only");
+  expect(run.out.trim().split("\n").at(-1)).toContain("DougBot is up, without Tailscale");
+  expect(run.out).not.toContain("Stopped");
+  expect(run.code).toBe(1);
+  expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  expect(run.calls).toContain("compose --profile tailscale rm -sf tailscale");
+}, 90_000);
+
+test("a certificate Tailscale never gives takes the server off it too", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\n", [...TAILSCALE, "--tailscale-key", KEY], {
+    docker: ON_TAILNET("echo 'rate limited' >&2; exit 1"),
+  });
+  expect(flat(run.out)).toContain("DougBot is up on this machine only");
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  expect(run.env).not.toContain("COMPOSE_PROFILES=tailscale");
+  expect(run.docker.at(-1)).toContain("| profiles= domain= url=http://localhost:3000");
+}, 60_000);
+
+test("Tailscale that works is written to .env once the server is on the tailnet, never before", async () => {
+  const run = await runAgain("", [...TAILSCALE, "--tailscale-key", KEY], {
+    docker: ON_TAILNET("echo '-----BEGIN CERTIFICATE-----'"),
+  });
+  expect(run.code).toBe(0);
+  expect(run.file[0]).toEndWith("tailscale | profiles= key=");
+  expect(run.file.at(-1)).toEndWith("| profiles=tailscale key=");
+  expect(run.env).toContain("COMPOSE_PROFILES=tailscale");
+  expect(run.env).toContain("PUBLIC_URL=https://dougbot.tail1234.ts.net");
+  expect(run.env).not.toContain(KEY);
+}, 60_000);
+
+test("a domain that was live comes back when Tailscale doesn't come up", async () => {
+  const run = await runAgain(
+    "DOMAIN=chat.example.invalid\nPUBLIC_URL=https://chat.example.invalid\nCOMPOSE_PROFILES=https\n",
+    [...TAILSCALE, "--tailscale-key", KEY],
+    { docker: REFUSED_KEY },
+  );
+  expect(flat(run.out)).toContain("DougBot is up the way in from before, at https://chat.example.invalid.");
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("COMPOSE_PROFILES=https");
+  expect(run.env).toContain("DOMAIN=chat.example.invalid");
+  expect(run.env).not.toContain(KEY);
+  expect(run.docker.at(-1)).toContain("| profiles=https domain=chat.example.invalid url=https://chat.example.invalid");
+}, 60_000);
+
+test("a server already on its tailnet is never taken off it by a run that fails", async () => {
+  const before = "COMPOSE_PROFILES=tailscale\nPUBLIC_URL=https://dougbot.tail1234.ts.net\n";
+  const run = await runAgain(before, TAILSCALE, { docker: REFUSED_KEY });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain(before);
+  expect(run.calls).not.toContain("compose --profile tailscale rm -sf tailscale");
+  expect(flat(run.out)).not.toContain("without Tailscale");
 }, 60_000);

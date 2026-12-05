@@ -593,6 +593,22 @@ export function readTailscaleLogin(raw: string): TailnetLogin {
 
 export const isTailnetUrl = (url: string | null) => /^https:\/\/[^/]+\.ts\.net\/?$/i.test(url ?? "");
 
+/** Whether Tailscale is already the way in: its profile on, and an address it gave. Such a server is never taken off. */
+export const onTailnet = (content: string | null) =>
+  networkOf(content) === "tailscale" && isTailnetUrl(envValue(content, "PUBLIC_URL"));
+
+/**
+ * A .env whose Tailscale didn't come up: the way in of before (`wayBefore`, unless it already named Tailscale) or this
+ * machine alone, with no key of Tailscale's and no tag an OAuth secret asked for.
+ */
+export function withoutTailnet(content: string, before: Record<string, string> | null): string {
+  const kept = before && !list(before.COMPOSE_PROFILES ?? null).includes("tailscale") ? before : null;
+  const next = kept
+    ? upsertEnv(content, kept)
+    : upsertEnv(withNetworkProfile(content, null), wayIn(content, "local", null).entries);
+  return upsertEnv(next, linkEntries(next, envValue(next, "TS_EXTRA_ARGS")));
+}
+
 /**
  * The server's name on the tailnet: the .env's `TS_HOSTNAME`; else, for a server an older compose file put on one,
  * that file's default it joined under (kept, so its address doesn't change); else DougBot's.
