@@ -6093,7 +6093,7 @@
     "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
   },
   "serverOutdated.runPinned": {
-    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). In DougBot's folder, this takes that line out and updates:"
+    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
   },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
@@ -51165,6 +51165,15 @@
   },
   "chat.issueWork.chipLabel": {
     "value": "Open the conversation of task #{{number}}, {{title}}"
+  },
+  "chat.held.cardWaiting": {
+    "value": "Not done yet: the card above is still waiting for someone to confirm it."
+  },
+  "chat.held.emailFailed": {
+    "value": "The email to {{email}} didn't go out. Copy the invitation link and send it another way."
+  },
+  "chat.held.emailNone": {
+    "value": "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself."
   },
   "chat.body.autonomy_proposal.pr": {
     "value": "Nobody asked for this directly. May I open a pull request?"

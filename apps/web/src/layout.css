@@ -424,7 +424,7 @@ p {
   overflow: hidden;
 }
 .consult-pair__row > .consult-pair__word {
-  flex: 0 1000 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -450,6 +450,22 @@ p {
 @container (max-width: 420px) {
   .consult-pair__subject {
     display: none;
+  }
+  .consult-pair__row {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .consult-pair {
+    grid-template-columns: minmax(8px, 1fr) minmax(0, auto) minmax(8px, 1fr);
+    padding-inline: 8px;
+  }
+  .consult-pair__row {
+    padding-inline: 10px;
+  }
+  .consult-pair__row > .consult-pair__lead {
+    flex-shrink: 8;
+    min-width: 56px;
   }
 }
 /* The faces on the capitals' middle, as an inline face (`.ac-who`): the row's type, not the face's own. */
@@ -1025,7 +1041,8 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
 /* The update's dialog: what it brings as a plain list, the setup command under its sentence. */
 .server-update__changes ul {
   margin: 0;
-  padding-left: var(--space-4);
+  padding-left: 0;
+  list-style-position: inside;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1184,10 +1201,12 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
    name), never next to the name. */
 .channel__header > .channel__line {
   flex: 1 1 0%;
+  justify-content: space-between;
 }
-/* The name keeps its own width (the glass header sets it), so the buttons take the spare room before them. */
+/* The name keeps its own width (the glass header sets it): space-between places the buttons at the end of a single
+   line while wrapped actions start from the line's left edge instead of floating with auto margin. */
 .channel__header > .channel__line > .channel__acts {
-  margin-inline-start: auto;
+  margin-inline-start: 0;
 }
 /* Its reset at no weight, so a rise to the face's top (`.ac-captop`) wins it. */
 :where(.channel__title) {
@@ -1509,6 +1528,7 @@ span.work-line {
 /* Canais arquivados: the rows alone, each a MediaRow (the kit's `.ac-mediarow`): the channel's mark and name on one line
    with Restaurar at its end, when it was archived under them. */
 .archived-channels {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1516,13 +1536,14 @@ span.work-line {
 .archived-channels__row {
   padding-block: var(--row-py);
 }
-/* On a phone Restaurar goes under the date, from the row's start, as the kit's `.ac-mediarow__end--wrap` does in a
-   narrow box: a long name keeps the row's width instead of wrapping beside it. */
-@media (max-width: 640px) {
+/* On a phone or inside a narrow dialog Restaurar goes under the date, from the row's start, as the kit's
+   `.ac-mediarow__end--wrap` does: a long name keeps the row's width instead of wrapping beside it. */
+@container (max-width: 479px) {
   .archived-channels__row > .ac-mediarow__end {
     grid-area: auto / 1 / auto / -1;
     order: 1;
     justify-self: start;
+    height: auto;
   }
   .archived-channels__row > :is(.ac-mediarow__face, .ac-mediarow__head) {
     --mediarow-axis: var(--mediarow-face);
@@ -4006,8 +4027,10 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
 }
 /* A plan near its limit: a long name gives way to its state. */
 .profile-menu__plan {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* #channel links in messages: the mention's chip, as a link; archived ones muted and struck through */
@@ -4137,9 +4160,9 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 }
 .folded-body__text[data-folded] {
   max-height: 9em;
-  overflow: hidden;
 }
 .folded-body__text[data-cut] {
+  overflow: hidden;
   mask-image: linear-gradient(#000 60%, transparent);
 }
 .folded-body__more {
@@ -4395,6 +4418,11 @@ html:not([data-pointer]) .channel-ref:focus-visible {
     translate: none;
   }
 }
+@media (min-width: 761px) {
+  .level-matrix tbody th:first-child {
+    min-width: 140px;
+  }
+}
 .level-matrix__head .connector-icon {
   width: 24px;
   height: 24px;
@@ -4564,6 +4592,7 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
 /* Instalar skill › Enviar .zip: the pick and the place to drop one, lit while a file is dragged over the dialog. */
 .skill-drop {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -4579,6 +4608,7 @@ html:not([data-pointer]) .skill-file--open:focus-visible {
   border-color: var(--ink);
 }
 .skill-drop__text {
+  flex: 1 1 160px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5867,6 +5897,17 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+@media (max-width: 480px) {
+  .cflow__title {
+    gap: 10px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .cflow__title > .connector-icon--lg {
+    width: 36px;
+    height: 36px;
+  }
 }
 /* The tile, centred on the title's line, rises to its capitals' middle, as the dialog's close does. A title that wraps
    takes `.ac-captop` (`FlowTitle`): its first line's capitals start at the tile's top. */
@@ -7203,6 +7244,17 @@ html:not([data-pointer]) .sidebar__jump:focus-visible {
 .msg-reminder--link {
   text-decoration: none;
 }
+.msg-reminder--link > :is(.ac-icon, .ac-brand, .ac-avatar) {
+  flex: none;
+  align-self: flex-start;
+  line-height: inherit;
+  translate: 0 calc(10px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .msg-reminder--link > :is(.ac-icon, .ac-brand, .ac-avatar) {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
 .msg-reminder--link:hover {
   color: var(--ink);
 }
@@ -8225,14 +8277,19 @@ html:not([data-pointer]) .run-continue:focus-visible {
   min-width: 0;
   white-space: pre;
 }
-/* Short of room the name ends in "…" (after the sentence gave up its "retorna às"), never the time. */
+/* Short of room the action truncates before squeezing short agent names into stubs; very long names cap at half. */
 .ac-typing__said > b {
+  flex: none;
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ac-typing__said > span {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__said {
@@ -9529,6 +9586,19 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
 :is(.hold-banner, .ai-limit) > .outage__text:first-child {
   translate: none;
 }
+/* An AI-limit brand tile keeps its full 30px height and lifts the bold title to its top instead of translating itself. */
+.outage.ai-limit:has(> .ac-brand:first-child) > .ac-brand:first-child {
+  translate: none;
+}
+.outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+  display: block;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
 /* The button on the first line, with the lead, however many lines the words take under it (a button in the middle of
    the lines read as belonging to none). To the row it is one line tall, the rest of it overhanging evenly; the strip
    grows so it keeps the notice's room (`--action-clear`) above and below it. */
@@ -9564,7 +9634,7 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
     margin-block: calc(11px - var(--control-h-sm) / 2) 0;
   }
   .ai-limit > .outage__acts {
-    grid-column: 2;
+    grid-column: 1 / -1;
     grid-row: 2;
     margin-block: var(--space-2) 0;
   }
@@ -10130,6 +10200,7 @@ html:not([data-pointer]) .onb__step:focus-visible {
 .newag {
   flex: 1 1 auto;
   grid-template-columns: 260px minmax(0, 1fr);
+  --onb-h: 100%;
   height: 100%;
   min-height: 0;
   min-width: 0;
@@ -10270,12 +10341,22 @@ html:not([data-pointer]) .onb__step:focus-visible {
 }
 .newag__sect h2 {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
+}
+.newag__sect h2 > :is(.ac-icon, .ac-brand) {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .newag__sect h2 > :is(.ac-icon, .ac-brand) {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 /* The label with its "opcional" and ⓘ, in the label's type so the ⓘ sits on its capitals. */
 .newag__sect > .ac-hintline {
@@ -10400,6 +10481,17 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   gap: 12px;
   /* Clear of the check in the card's corner. */
   padding-right: 28px;
+}
+.newag__role-head:has(> .ac-avatar) {
+  align-items: flex-start;
+}
+.newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+  margin-block-start: calc(var(--cap-top) - 13px);
+}
+@supports (top: 1lh) {
+  .newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .newag__role-head > :first-child {
   flex: none;
@@ -11620,6 +11712,11 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   gap: 12px;
   padding-block: var(--agp-card-py);
 }
+.agp-card .ac-acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  min-width: 0;
+}
 .agp-card > .ac-card__head:first-child:has(.ac-card__action :is(.ac-btn, .ac-seg)) {
   margin-block: calc(var(--action-clear) - var(--agp-card-py)) calc(-1 * var(--space-1));
 }
@@ -12653,7 +12750,7 @@ html:not([data-pointer]) .agp-subnav__item:focus-visible {
   gap: 12px;
 }
 .agp-dz__t {
-  flex: 1 1 260px;
+  flex: 1 1 380px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -14020,14 +14117,17 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
 }
 /* A part's label while what it is still loads (the clients' rooms or the groups): a quiet bar the word's size, the
    words kept for screen readers only, so the label never flips from one word to the other. */
-.sidebar__label--wait {
+.sidebar__label--wait,
+.sidebar__section-head .sidebar__label.sidebar__label--wait {
   display: inline-block;
   width: 52px;
   height: 10px;
   overflow: hidden;
   border-radius: 5px;
-  background: color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, var(--faint) 24%, transparent);
   color: transparent;
+  font-size: 0;
+  line-height: 0;
 }
 .sidebar[data-rail="true"] :is(.sidebar__see-all, .sidebar__pins-end, .sidebar__section-count, .sidebar__subhead) {
   display: none;
@@ -14455,6 +14555,21 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   .sidebar-setup__row > .ac-seg {
     grid-row: 2;
     grid-column: 2 / -1;
+  }
+  .sidebar-setup__row > .ac-seg > .ac-seg__item {
+    flex: 0 1 auto;
+    min-width: auto;
+    padding-inline: 5px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .sidebar-setup__row > .settings-row__icon {
+    width: 22px;
+    height: 22px;
+  }
+  .sidebar-setup__row > .settings-row__icon > .ac-icon {
+    width: 14px;
+    height: 14px;
   }
 }
 /* Phones and touch screens keep the taller rows a finger hits, and the Go to… field and its toggle at 40px. */
@@ -15396,14 +15511,54 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .settings-row--acts {
   row-gap: var(--space-2);
 }
-/* Several controls in that group (a button beside its switch) keep a gap between them. */
+/* Several controls in that group (a button beside its switch) keep a gap between them and wrap before crushing selects. */
 .settings-row--acts > .settings-row__end {
+  flex-wrap: wrap;
   gap: var(--space-2);
+  max-width: 100%;
+}
+.settings-row--acts > .settings-row__end > .ac-select__trigger {
+  flex: 0 1 auto;
 }
 .settings-row__lead {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+/* With a status line under a label beside an icon, keep the MediaRow: status runs under the icon at the row's width. */
+.settings-row__lead:has(> .settings-row__text > :nth-child(2)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px var(--space-3);
+  min-width: 0;
+}
+.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text {
+  display: contents;
+}
+.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :first-child {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+.settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
+    > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
+  )
+  > .settings-row__text
+  > :first-child {
+  margin-block-start: calc(var(--cap-top) - 9px);
+}
+@supports (top: 1lh) {
+  .settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
+      > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
+    )
+    > .settings-row__text
+    > :first-child {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :nth-child(n + 2) {
+  grid-column: 1 / -1;
 }
 /* Configurações › Aprovações (ADR 0139): a row whose box is the choice, centred on its label, on the label's first line
    when a line says under it why it is off. */

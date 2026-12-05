@@ -18,6 +18,7 @@ import type {
 } from "@dougbot/client";
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import {
+  isPortalProject,
   PORTAL_BOARD_COLUMNS,
   PORTAL_ZONE,
   type PortalBoardColumn,
@@ -711,4 +712,29 @@ export function scheduleStart(
   if (day && portalAhead(day, time, now, zone)) return { day, time };
   const today = zone ? zoneToday(now, zone) : now;
   return { day: ymdOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), time: "10:00" };
+}
+
+/**
+ * Gestão's list apart, clients then projects (docs/adr/doug-0111): the first chip counts the clients alone, a project
+ * being none of them, and with only projects it counts them under their own name.
+ */
+export function gestaoBoards<R extends { client: string }>(
+  rows: readonly R[],
+  boardOf: (client: string) => Pick<PortalClientSummary, "madeAs"> | undefined,
+) {
+  const isProject = (row: R) => {
+    const board = boardOf(row.client);
+    return board ? isPortalProject(board) : false;
+  };
+  const projects = rows.filter(isProject);
+  const clients = rows.filter((row) => !isProject(row));
+  const projectsAlone = clients.length === 0 && projects.length > 0;
+  return {
+    clients,
+    projects,
+    chip: {
+      label: projectsAlone ? "lab.portal.projects" : "mobile.vidro.board.portal.clients",
+      count: projectsAlone ? projects.length : clients.length,
+    } as const,
+  };
 }

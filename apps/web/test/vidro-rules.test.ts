@@ -90,4 +90,64 @@ describe("the glass's rules in every stylesheet", () => {
       /\.ac-composer:is\(\[data-typed\],\s*:has\(\.ac-composer__send\[data-mode="stop"\]\)\)\s*\.ac-composer__mic/,
     );
   });
+
+  test("floating overlay panels and dropzones inside glass panels restore --vd-base", () => {
+    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
+    const vidroRules = rulesOf(vidro);
+    for (const panel of [
+      ".thread-panel.thread-panel--docked",
+      ".wa-dossier",
+      ".wiki-nav",
+      ".search-sheet",
+      ".dr-loading",
+      ".thread-panel.dm-side--float",
+      ".lf-versions",
+    ]) {
+      const matching = vidroRules.filter(
+        ({ selector, body }) => selector.includes(panel) && /(^|[;\s])background\s*:/.test(body),
+      );
+      expect(matching.length).toBeGreaterThan(0);
+      for (const { body } of matching) expect(body).toContain("var(--vd-base)");
+    }
+    for (const dropzone of [".wa-conv__drop", "drive-dropzone", "wiki-dropzone"]) {
+      const matching = vidroRules.filter(
+        ({ selector, body }) => selector.includes(dropzone) && /(^|[;\s])background\s*:/.test(body),
+      );
+      expect(matching.length).toBeGreaterThan(0);
+      for (const { body } of matching) expect(body).toContain("var(--vd-base)");
+    }
+    // The bands over a scrolled page paint from the tokens their own sheet reads.
+    for (const band of [".wiki-top::before", ".thread-panel--wide[data-scrolled]::before"])
+      expect(
+        vidroRules.some(
+          ({ selector, body }) => selector.includes(band) && /--(pane|bg):\s*var\(--vd-base\)/.test(body),
+        ),
+      ).toBe(true);
+    expect(vidro).toMatch(/\.channel__acts\s*>\s*:not\([^)]*\.search-sheet/);
+  });
+
+  test("narrow-phone auth header collapses the logo wordmark and fixed widget headers wrap without clipping", () => {
+    const authCss = sheets.find((s) => s.path.endsWith("components/auth.css"))?.css ?? "";
+    expect(authCss).toMatch(
+      /@media\s*\(max-width:\s*384px\)[\s\S]*\.auth__logo\s+\.ac-logo\s*>\s*:not\(\.ac-logo__mark\)\s*\{[^}]*display:\s*none/,
+    );
+
+    const widgetsCss = sheets.find((s) => s.path.endsWith("packages/ui/src/styles/widgets.css"))?.css ?? "";
+    const widgetRules = rulesOf(widgetsCss);
+    const fixedHead = widgetRules.find(({ selector }) => selector.trim() === ".wg--fixed .wg__head");
+    expect(fixedHead?.body).toMatch(/flex-wrap:\s*wrap/);
+    const fixedTitle = widgetRules.find(({ selector }) => selector.trim() === ".wg--fixed .wg__title");
+    expect(fixedTitle?.body).toMatch(/overflow:\s*visible/);
+    expect(fixedTitle?.body).toMatch(/white-space:\s*normal/);
+  });
+
+  test("a bubble whose name is left to screen readers keeps no empty line over its words", () => {
+    const looks = sheets.find((s) => s.path.endsWith("chat/looks.css"))?.css ?? "";
+    const head = rulesOf(looks).find(
+      ({ selector }) =>
+        selector === '.ac-msg[data-names="false"] .ac-msg__bubble-head:not(:has(.ac-msg__note, .ac-msg__status))',
+    );
+    expect(head?.body).toContain("position: absolute");
+    expect(head?.body).toContain("clip-path: inset(50%)");
+  });
 });

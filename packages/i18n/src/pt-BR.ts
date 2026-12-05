@@ -2570,7 +2570,7 @@ export const ptBR = {
     fromTo: "De {{from}} para {{to}}",
     run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
     runPinned:
-      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Na pasta do DougBot, isto tira essa linha e atualiza:",
+      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
@@ -21335,6 +21335,12 @@ export const ptBR = {
       agent: "Com {{name}}",
       /** Uma tarefa que o braço direito passou adiante, como chip na resposta dele: abre a conversa da tarefa. */
       chipLabel: "Abrir a conversa da tarefa #{{number}}, {{title}}",
+    },
+    /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
+    held: {
+      cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
+      emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
     body: {
       /** Os freios da autonomia (ADR 0131): o agente pede antes de trabalho caro que ninguém pediu, o resumo de ruído, a parada de repetição. */

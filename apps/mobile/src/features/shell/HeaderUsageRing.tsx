@@ -59,6 +59,7 @@ function HeaderUsageRingInner({ orgId }: { orgId: string }) {
       accessibilityLabel={w.a11y(summary.brand, Math.round(summary.outerPercent))}
       hitSlop={5}
       style={[styles.button, specularGlassBox(scheme, "plate", BOX / 2)]}
+      contentStyle={styles.buttonIn}
     >
       <Svg width={BOX} height={BOX} viewBox={`0 0 ${BOX} ${BOX}`} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Circle cx={CENTER} cy={CENTER} r={OUTER_R} stroke={trackColor} strokeWidth={2.3} fill="none" />
@@ -105,6 +106,8 @@ const styles = StyleSheet.create({
   button: {
     width: BOX,
     height: BOX,
+  },
+  buttonIn: {
     alignItems: "center",
     justifyContent: "center",
   },

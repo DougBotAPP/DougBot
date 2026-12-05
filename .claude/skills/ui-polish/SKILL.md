@@ -109,6 +109,19 @@ Empty places
     (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
     `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
 
+What floats (a self-hosted test of 5 December 2026)
+58. A box floating over words (a side panel, a drawer, a sheet, a column over the page, a band that holds a ×) stands on
+    an opaque or frosted ground, at every width it floats. Inside a glass panel (and on a `.dm-side` anywhere) `--pane`,
+    `--bg` and `--surface` are see-through: what floats restores them to `--vd-base` (vidro.css). Geometry rule
+    `seethrough` and `apps/web/test/vidro-rules.test.ts` hold it.
+59. Every screen of the phone app is declared in its stack (`apps/mobile/app/(app)/_layout.tsx`) with the system's bar
+    and back (`pushed`), a sheet or a modal. The stack's default shows no bar: one left out opens with its title under
+    the clock and no way back. A screen that draws its own bar is named with its way back in
+    `apps/mobile/test/app-routes.test.ts`, which holds it.
+
+60. A bubble whose name is left to screen readers keeps no empty line over its words, in a DM's column and in its
+    threads alike. Geometry rule `hollowhead` and `apps/web/test/vidro-rules.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

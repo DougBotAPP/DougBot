@@ -620,6 +620,7 @@ function Tool({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       style={[styles.tool, disabled && styles.off]}
+      contentStyle={styles.toolIn}
     >
       <Icon name={icon} size={22} color={c.ink} />
       <Text variant="caption" tone="ink2" numberOfLines={1}>
@@ -648,6 +649,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  tool: { minWidth: 72, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 8 },
+  tool: { minWidth: 72, minHeight: 52 },
+  toolIn: { alignItems: "center", justifyContent: "center", gap: 2, paddingHorizontal: 8 },
   off: { opacity: 0.4 },
 });

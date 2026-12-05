@@ -31,3 +31,7 @@ export function dayName(day: Date, today: Date, words: { today: string; tomorrow
   if (sameDay(day, addDays(today, 1))) return words.tomorrow;
   return short;
 }
+
+/** Whose a routine's row is, to say it: who set it up, when that isn't the person reading. */
+export const routineMaker = (item: Pick<CalItem, "kind" | "setBy">, meId: string | null): string | null =>
+  item.kind === "routine" && item.setBy && meId && item.setBy !== meId ? item.setBy : null;

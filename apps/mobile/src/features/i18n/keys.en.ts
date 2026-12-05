@@ -3595,9 +3595,10 @@ export const featureKeysEn = {
       viewerTitle: "Messages show up here",
       viewerText: "When someone writes, you read it here.",
     },
+    /** About plans alone: a workspace's API key already thinks for the agents without one. */
     ai: {
-      title: "Give your agents an AI to think with",
-      text: "Connect a plan you already pay for and they start working with it.",
+      title: "Use the AI plan you already pay for",
+      text: "Connect a plan and follow here how much each agent uses.",
     },
     vaultPersonal: {
       title: "Keep your logins safe here",

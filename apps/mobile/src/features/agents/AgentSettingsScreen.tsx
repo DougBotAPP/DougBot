@@ -86,6 +86,7 @@ import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
 import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
 import { openAgentInstructions } from "./InstructionsScreen";
+import { keyModelWords } from "./lite";
 import { byPlaybook, canEditMemories, knownAboutMe } from "./logic";
 import { useMemoryOriginText } from "./useMemoryOriginText";
 
@@ -152,7 +153,7 @@ function AgentSettingsBody({ agent }: { agent: Agent }) {
   const thinks =
     agent.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
   const aiLabel =
-    thinks?.text ?? (agent.model ? (modelLabel(agent.model) ?? agent.model) : t("mobile.agentLite.aiNone"));
+    thinks?.text ?? (agent.model ? keyModelWords(t, agent.model, modelLabel) : t("mobile.agentLite.aiNone"));
   const aiMark = thinks?.mark ?? agent.brain?.maker;
   const editorsLine = useEditorsSummary();
 

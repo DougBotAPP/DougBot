@@ -2575,7 +2575,7 @@
     "dialogTitle": "Mettre à jour ce serveur",
     "fromTo": "De {{from}} à {{to}}",
     "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez :",
-    "runPinned": "Ce serveur est figé sur une version (`DOUGBOT_IMAGE` dans .env). Dans le dossier de DougBot, ceci retire la ligne et met à jour :",
+    "runPinned": "Ce serveur est figé sur une version (`DOUGBOT_IMAGE` dans .env). S’il répond « permission denied », mettez `sudo` devant `sed` et devant chaque `docker compose`. Dans le dossier de DougBot, ceci retire la ligne et met à jour :",
     "kept": "Vos réglages restent dans .env, rien n'est perdu.",
     "news": "Nouveautés",
     "guide": "Guide complet"
@@ -21502,6 +21502,11 @@
       "taken": "{{name}} a pris la tâche",
       "agent": "Avec {{name}}",
       "chipLabel": "Ouvrir la conversation de la tâche #{{number}}, {{title}}"
+    },
+    "held": {
+      "cardWaiting": "Pas encore fait : la carte ci-dessus attend une confirmation.",
+      "emailFailed": "L’e-mail à {{email}} n’est pas parti. Copiez le lien d’invitation et envoyez-le autrement.",
+      "emailNone": "Ce serveur n’envoie pas d’e-mails : rien n’est parti vers {{email}}. Copiez le lien d’invitation et envoyez-le vous-même."
     },
     "body": {
       "autonomy_proposal": {

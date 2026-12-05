@@ -1,4 +1,6 @@
+import { isAuto } from "@dougbot/client/lib/providers";
 import type { WorkItem } from "@dougbot/client/lib/working";
+import type { TFunction } from "i18next";
 import type { DidLine } from "./logic";
 
 /*
@@ -81,3 +83,7 @@ export const progressOf = (plan: WorkItem["plan"]): number | null =>
 
 /** The team's order: at work or waiting on you, then free, then stopped; inside each, as the directory lists them. */
 export const TEAM_ORDER: Record<TeamNow["kind"], number> = { waiting: 0, working: 0, free: 1, stopped: 2 };
+
+/** The model a key's agent thinks with, as its settings row says it: Automático by its word, never "auto". */
+export const keyModelWords = (t: TFunction, model: string, labelOf: (model: string) => string | null | undefined) =>
+  isAuto(model) ? t("brain.auto.label") : (labelOf(model) ?? model);

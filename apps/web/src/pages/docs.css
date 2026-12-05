@@ -68,7 +68,7 @@
 }
 .docs__group-name {
   margin: 0;
-  padding: 0 var(--space-2);
+  padding: 0;
   color: var(--faint);
   font-size: 13px;
   line-height: 20px;

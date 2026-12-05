@@ -43,12 +43,22 @@
 }
 .mi-cap {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin-bottom: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--faint);
+}
+.mi-cap > :first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .mi-cap > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .mi-tags {
   display: flex;
@@ -234,6 +244,12 @@ button.mi-pill--need:hover {
   line-height: 1.1;
   letter-spacing: -0.03em;
   color: var(--ink);
+}
+@media (max-width: 480px) {
+  .mi-plan__head h3 {
+    font-size: 20px;
+    line-height: 1.2;
+  }
 }
 .mi-plan__head p {
   margin-top: 4px;

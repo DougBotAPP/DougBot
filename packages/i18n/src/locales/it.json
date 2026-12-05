@@ -2575,7 +2575,7 @@
     "dialogTitle": "Aggiorna questo server",
     "fromTo": "Da {{from}} a {{to}}",
     "run": "Sul server, nella cartella di DougBot (quella con docker-compose.yml e .env), esegui:",
-    "runPinned": "Questo server è bloccato su una versione (`DOUGBOT_IMAGE` in .env). Nella cartella di DougBot, questo toglie la riga e aggiorna:",
+    "runPinned": "Questo server è bloccato su una versione (`DOUGBOT_IMAGE` in .env). Se risponde “permission denied”, metti `sudo` davanti a `sed` e a ogni `docker compose`. Nella cartella di DougBot, questo toglie la riga e aggiorna:",
     "kept": "Le tue impostazioni restano in .env, non si perde nulla.",
     "news": "Novità",
     "guide": "Guida completa"
@@ -21510,6 +21510,11 @@
       "taken": "{{name}} ha preso l'attività",
       "agent": "Con {{name}}",
       "chipLabel": "Apri la conversazione dell'attività #{{number}}, {{title}}"
+    },
+    "held": {
+      "cardWaiting": "Non è ancora fatto: la scheda qui sopra aspetta una conferma.",
+      "emailFailed": "L’email a {{email}} non è partita. Copia il link di invito e mandalo in un altro modo.",
+      "emailNone": "Questo server non manda email, quindi a {{email}} non è arrivato nulla. Copia il link di invito e mandalo tu."
     },
     "body": {
       "autonomy_proposal": {

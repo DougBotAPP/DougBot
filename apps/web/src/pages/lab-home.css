@@ -410,7 +410,7 @@ html:not([data-pointer]) .lab-mural__task-link:focus-visible {
 
 .lab-mural__row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   width: 100%;
   min-height: 44px;
@@ -425,6 +425,9 @@ html:not([data-pointer]) .lab-mural__task-link:focus-visible {
   cursor: pointer;
   min-width: 0;
   transition: background var(--dur-fast) ease;
+}
+.lab-mural__row > :nth-child(n + 3) {
+  align-self: center;
 }
 
 .lab-mural__row:hover {
@@ -464,6 +467,16 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   justify-content: center;
 }
 
+.lab-mural__row > .lab-mural__lead:not(.lab-mural__lead--icon) {
+  line-height: 18.9px;
+  translate: 0 calc(9.45px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .lab-mural__row > .lab-mural__lead:not(.lab-mural__lead--icon) {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+
 .lab-mural__lead--icon {
   width: 28px;
   height: 28px;
@@ -488,6 +501,14 @@ html:not([data-pointer]) .lab-mural__row:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lab-mural__row:has(> .lab-mural__lead--icon) .lab-mural__row-title {
+  margin-block-start: calc(var(--cap-top) - 9.45px);
+}
+@supports (top: 1lh) {
+  .lab-mural__row:has(> .lab-mural__lead--icon) .lab-mural__row-title {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 
 .lab-mural__row-detail {

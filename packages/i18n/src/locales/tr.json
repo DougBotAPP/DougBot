@@ -2514,7 +2514,7 @@
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
     "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
-    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). DougBot klasöründe bu komut o satırı kaldırıp günceller:",
+    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). “permission denied” yanıtı gelirse `sed` ve her `docker compose` komutunun başına `sudo` ekleyin. DougBot klasöründe bu komut o satırı kaldırıp günceller:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"
@@ -20824,6 +20824,11 @@
       "taken": "{{name}} şu görevi aldı",
       "agent": "{{name}} ile",
       "chipLabel": "#{{number}} görevinin sohbetini aç, {{title}}"
+    },
+    "held": {
+      "cardWaiting": "Henüz yapılmadı: yukarıdaki kart onay bekliyor.",
+      "emailFailed": "{{email}} adresine e-posta gitmedi. Davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
+      "emailNone": "Bu sunucu e-posta göndermiyor, bu yüzden {{email}} adresine bir şey gitmedi. Davet bağlantısını kopyalayıp kendiniz gönderin."
     },
     "body": {
       "autonomy_proposal": {

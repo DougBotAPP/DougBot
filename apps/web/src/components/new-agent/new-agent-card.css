@@ -284,12 +284,14 @@
 /* A section's label with its add button at the end of the same line: always in sight, never wrapped away. */
 .nac__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
 .nac__head > .nac__label {
+  flex: 1 1 200px;
   min-width: 0;
 }
 /* The ghost's words on the body's edge, and no taller than the label's line. */
@@ -297,6 +299,12 @@
   flex: none;
   margin-block: -8px;
   margin-inline-end: -10px;
+}
+@media (max-width: 480px) {
+  .nac__plus.ac-btn {
+    margin-block: 0;
+    margin-inline: 0;
+  }
 }
 .nac__chips {
   display: flex;

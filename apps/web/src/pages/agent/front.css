@@ -8,6 +8,9 @@
   max-width: 680px;
   margin-inline: auto;
 }
+aside .agf {
+  max-width: none;
+}
 
 .agf-top {
   display: flex;

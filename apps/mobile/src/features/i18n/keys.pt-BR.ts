@@ -3484,8 +3484,8 @@ export const featureKeysPtBR = {
       viewerText: "Quando alguém escrever, você lê por aqui.",
     },
     ai: {
-      title: "Dê aos agentes uma IA para pensar",
-      text: "Conecte um plano que você já paga e eles passam a trabalhar com ele.",
+      title: "Use o plano de IA que você já paga",
+      text: "Conecte um plano e acompanhe aqui o quanto cada agente usa dele.",
     },
     vaultPersonal: {
       title: "Guarde seus logins em segurança",

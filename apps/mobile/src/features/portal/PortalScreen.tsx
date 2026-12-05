@@ -34,7 +34,7 @@ import { TabScreen } from "../shell/TabScreen";
 import { ClientEditSheet } from "./ClientEditSheet";
 import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
-import { approvedShare, latestAnswers, statusLine, summaryStatus } from "./model";
+import { approvedShare, gestaoBoards, latestAnswers, statusLine, summaryStatus } from "./model";
 import { NewBoardSheet } from "./NewBoardSheet";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
 import { shortWhen } from "./short-when";
@@ -96,6 +96,21 @@ function Clients() {
   const allAnswers = useMemo(() => latestAnswers(entries ?? []), [entries]);
   const allScheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
   const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
+  const boards = gestaoBoards(shown, (client) => summaries.get(client));
+  const card = ({ client, status, own }: (typeof shown)[number]) => {
+    const summary = summaries.get(client);
+    const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
+    return (
+      <ClientCard
+        key={client}
+        client={client}
+        status={status}
+        summary={summary}
+        next={next ? shortWhen(i18n.language, next) : null}
+        onEdit={edit}
+      />
+    );
+  };
   const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
   const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
   if (off) return <PortalSoon title={w.title} />;
@@ -105,7 +120,7 @@ function Clients() {
       value={view}
       onChange={(k) => setView(k as View3)}
       items={[
-        { key: "clients", label: t("mobile.vidro.board.portal.clients"), count: shown.length },
+        { key: "clients", label: t(boards.chip.label), count: boards.chip.count },
         { key: "answers", label: t("mobile.vidro.board.portal.answers"), count: answers.length },
         { key: "scheduled", label: t("mobile.vidro.board.portal.scheduled") },
       ]}
@@ -185,20 +200,11 @@ function Clients() {
             {shown.length === 0 && query.trim() ? (
               <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
             ) : null}
-            {shown.map(({ client, status, own }) => {
-              const summary = summaries.get(client);
-              const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
-              return (
-                <ClientCard
-                  key={client}
-                  client={client}
-                  status={status}
-                  summary={summary}
-                  next={next ? shortWhen(i18n.language, next) : null}
-                  onEdit={edit}
-                />
-              );
-            })}
+            {boards.clients.map(card)}
+            {boards.clients.length > 0 && boards.projects.length > 0 ? (
+              <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
+            ) : null}
+            {boards.projects.map(card)}
             {answers[0] ? (
               <View>
                 <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>

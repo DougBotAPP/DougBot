@@ -203,6 +203,7 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
               accessibilityRole="button"
               accessibilityLabel={t("mobile.vidro.phone.endCall")}
               hitSlop={{ top: 6, bottom: 6 }}
+              contentStyle={styles.endIn}
               style={[
                 styles.endBtn,
                 { backgroundColor: scheme === "dark" ? "#C42B30" : "#B82228", opacity: endCall.isPending ? 0.6 : 1 },
@@ -240,7 +241,8 @@ const styles = StyleSheet.create({
   said: { fontFamily: DB_FONTES.texto400, fontSize: 13.5, lineHeight: 19 },
   saidWho: { fontFamily: DB_FONTES.texto600 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 2 },
-  endBtn: { height: 32, borderRadius: 16, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  endBtn: { height: 32, borderRadius: 16 },
+  endIn: { alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   endLabel: { fontFamily: DB_FONTES.texto600, fontSize: 13, color: "#FFFFFF" },
   err: { fontFamily: DB_FONTES.texto500, fontSize: 12.5, lineHeight: 17 },
 });

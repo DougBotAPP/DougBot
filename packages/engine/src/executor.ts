@@ -517,6 +517,7 @@ import {
   type TurnFailureCause,
 } from "./turn-failure";
 import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
+import { claimsAnything, holdUnmadeClaims } from "./unmade-claims";
 import { neutralizeUntrusted } from "./untrusted";
 import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
@@ -861,6 +862,8 @@ export interface Transcript {
   saidNow?: SaidNow[];
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
   goal?: RunGoal;
+  /** It posted a card, or met an email that didn't go: its words are held to what happened (`holdUnmadeClaims`). */
+  checkClaims?: boolean;
   /** The agent reacted (`react`) instead of replying: an empty final answer posts nothing. */
   reacted?: boolean;
   /** A file it opened was left out by a text-only connection, not yet on a posted message (`meta.filesTextOnly`). */
@@ -2770,15 +2773,18 @@ async function executeRunInner(
     const body = withoutStrayDirectives(words) || words;
     // The house's material is used, never handed over (docs/adr/doug-0063-protected-house-material.md).
     if (copiesHouseMaterial(body)) return withheldFor(body);
+    // A card still waiting for a tap, or an email that didn't go: the reply never says it happened. Only a run that
+    // posted a card or met such an email reads for it.
+    const honest = transcript?.checkClaims ? await holdUnmadeClaims(tx, run.orgId, run.id, body) : body;
     const current = { ...run, transcript: transcript as unknown as Record<string, unknown> | null };
     if (!readOutside) readOutside = await runReadOutside(tx, current, undefined, outsideMemo);
-    const masked = !carriesCredential(body)
-      ? body
+    const masked = !carriesCredential(honest)
+      ? honest
       : fedByRoutine(await runAuthority(tx, current))
-        ? maskCredentials(body)
+        ? maskCredentials(honest)
         : readOutside
-          ? maskCredentialsExcept(body, await personWords(tx, run.orgId, run.channelId, threadId))
-          : body;
+          ? maskCredentialsExcept(honest, await personWords(tx, run.orgId, run.channelId, threadId))
+          : honest;
     return isRightHand(agent) ? await scrubRightHandReply(tx, run, masked) : masked;
   };
   /**
@@ -3673,7 +3679,9 @@ async function executeRunInner(
     // Never the line it said on the way again (`say_now`): a cut turn's lines are only in the conversation yet.
     const unsaid = withoutSaidNow(wrote, await linesSaid(db, run).catch(() => []));
     // The apps show `canceled.text`, not the body: the right hand's is scrubbed here, before both (ADR 0137 §4).
-    const shown = isRightHand(agent) ? await scrubRightHandReply(db, run, unsaid) : unsaid;
+    const scrubbed = isRightHand(agent) ? await scrubRightHandReply(db, run, unsaid) : unsaid;
+    // And held to what happened, as the body is (`publishable`).
+    const shown = t.checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, scrubbed) : scrubbed;
     // Cut mid-stream: what it was writing stays in the transcript too ("Continuar" picks up from there).
     if (partial.trim() && t.messages.at(-1)?.role !== "assistant")
       t.messages.push({ role: "assistant", content: [{ type: "text", text: partial.trim() }] });
@@ -5293,7 +5301,9 @@ async function executeRunInner(
     // A reply it held back (`held`, `heldWording`) is still part of what it said; never its line on the way again
     // (`say_now`: this turn's lines are only in the conversation yet).
     const lines = await linesSaid(db, run).catch(() => []);
-    const said = [t.held || t.heldWording, withoutSaidNow(stripSentinel(partial), lines)].filter(Boolean).join("\n\n");
+    const wrote = [t.held || t.heldWording, withoutSaidNow(stripSentinel(partial), lines)].filter(Boolean).join("\n\n");
+    // The apps show `brainInterrupted.text`: held to what happened, as the body is (`publishable`).
+    const said = wrote && t.checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, wrote) : wrote;
     // What the CLI said goes where everyone in the conversation reads it: without its paths, stack or secrets.
     const why = cliErrorWords(failure.message);
     const note = `_${name} stopped before finishing (${why}). Already done, not repeated: ${executed.join(", ")}._`;
@@ -6483,6 +6493,7 @@ async function executeRunInner(
         },
         quiet: run.background,
         scrub: isRightHand(agent),
+        holds: () => transcript?.checkClaims === true,
         cards: async (ids) => {
           const found = await runAnswerCards(db, run.orgId, run.id);
           return ids.map((id) => found.get(id)).filter((c): c is AnswerCard => Boolean(c));
@@ -9406,6 +9417,8 @@ function createTurnText(
     quiet?: boolean;
     /** The right hand's (`scrubSignIns`): a sign-in or a key never reaches a step line. */
     scrub?: boolean;
+    /** The run posted a card or met an email that didn't go: a draft claiming it waits for the post, which holds it. */
+    holds?: () => boolean;
     /** The run's search cards these ids name (`runAnswerCards`), for the reply being written. */
     cards?: (ids: string[]) => Promise<AnswerCard[]>;
   },
@@ -9469,7 +9482,7 @@ function createTurnText(
     if (/NO_REPLY/.test(open)) return;
     // A reply that copies the house's material stops going out as it is written; its post says so instead
     // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
-    if (withheld || copiesHouseMaterial(open)) {
+    if (withheld || copiesHouseMaterial(open) || (first.holds?.() && claimsAnything(open))) {
       withheld = true;
       return;
     }

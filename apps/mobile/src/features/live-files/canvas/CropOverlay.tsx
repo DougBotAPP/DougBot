@@ -65,7 +65,13 @@ export function CropOverlay({
             <Text variant="subhead" style={styles.title} numberOfLines={1}>
               {t("live.canvas.crop.label")}
             </Text>
-            <PressScale haptic={false} onPress={onCancel} accessibilityRole="button" style={styles.button}>
+            <PressScale
+              haptic={false}
+              onPress={onCancel}
+              accessibilityRole="button"
+              style={styles.button}
+              contentStyle={styles.buttonIn}
+            >
               <Text variant="subhead" tone="muted">
                 {t("live.canvas.crop.cancel")}
               </Text>
@@ -75,6 +81,7 @@ export function CropOverlay({
               onPress={apply}
               accessibilityRole="button"
               style={[styles.button, { backgroundColor: c.ink }]}
+              contentStyle={styles.buttonIn}
             >
               <Text variant="subhead" style={[styles.strong, { color: c.bg }]}>
                 {t("live.canvas.crop.apply")}
@@ -212,6 +219,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   title: { fontWeight: "600", marginRight: 4, flexShrink: 1 },
-  button: { minHeight: 40, minWidth: 44, paddingHorizontal: 12, borderRadius: 12, justifyContent: "center" },
+  button: { minHeight: 40, minWidth: 44, borderRadius: 12 },
+  buttonIn: { justifyContent: "center", alignItems: "center", paddingHorizontal: 12 },
   strong: { fontWeight: "600" },
 });

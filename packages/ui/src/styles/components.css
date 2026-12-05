@@ -501,6 +501,7 @@ html:not([data-pointer]) .ac-btn:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   white-space: nowrap;
 }
 .ac-link--action > .ac-icon {
@@ -586,9 +587,14 @@ html:not([data-pointer]) .ac-link:focus-visible {
 }
 .ac-field__label-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+.ac-field__label-row > :first-child {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .ac-field__example {
   font-size: 13px;
@@ -612,6 +618,7 @@ html:not([data-pointer]) .ac-link:focus-visible {
   text-wrap: pretty;
 }
 .ac-field__error {
+  margin: 0;
   font-size: 13px;
   line-height: 18px;
   color: var(--danger);
@@ -6481,6 +6488,7 @@ canvas.ac-searchpx {
   align-self: center;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   margin-left: auto;
 }
 /* Under a title too long to share its line, the action starts where the title's words do, past the key and its gap. */
@@ -8546,12 +8554,13 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  height: 52px;
+  height: auto;
+  min-height: 52px;
   width: 200px;
   max-width: 100%;
-  padding: 0 4px 0 6px;
+  padding: 6px 4px 6px 6px;
   border-radius: var(--radius-md);
   background: var(--raised);
   box-shadow:
@@ -8593,9 +8602,17 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .ac-composer__file-name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .ac-composer__file--image {
+  align-items: center;
   width: 52px;
+  height: 52px;
   padding: 0;
   overflow: hidden;
   background: var(--sunken);
@@ -8637,6 +8654,7 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file-remove,
 .ac-composer__file-retry {
   flex: none;
+  align-self: center;
   width: 22px;
   height: 22px;
   border: 0;
@@ -9399,6 +9417,15 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+@media (max-width: 380px) {
+  .ac-tools__row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .ac-tools__time {
+    display: none;
+  }
+}
 .ac-tools__label b {
   font-weight: 500;
 }
@@ -9748,6 +9775,15 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-tz__off + .ac-tz__check {
   margin-left: 0;
+}
+@media (max-width: 480px) {
+  .ac-tz__name {
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
+  .ac-tz__id {
+    min-width: 44px;
+  }
 }
 .ac-tz__empty {
   margin: 10px 12px;
@@ -10916,6 +10952,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-empty--page .ac-empty__actions {
     margin-top: var(--space-4);
   }
+  .ac-link--action {
+    min-width: 0;
+    white-space: normal;
+    text-align: start;
+  }
 }
 .ac-empty--inline .ac-empty__title {
   font-size: 13px;
@@ -11020,8 +11061,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     height: var(--touch-target);
   }
   /* A dialog's scroll area ends past that target too: a small button at its end would make it scroll by a sliver. */
-  :is(.ac-dialog__body, .ac-dialog__list) {
+  :is(.ac-dialog__body, .ac-dialog__list, .ac-menu.ac-date) {
     padding-bottom: calc((var(--touch-target) - var(--control-h-sm)) / 2);
+  }
+  :is(.ac-dialog__body, .ac-dialog__list):not(:last-child):not(:has(+ .ac-dialog__foot--bar)):has(.ac-hint) {
+    padding-bottom: 14px;
   }
   /* The message bar's 26px plates grow to the 32 of every small one here, 8px apart: their targets touch, never
      overlap. */
@@ -11849,6 +11893,8 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 /* Effort as a bar (EffortSlider.tsx): "Esforço  Médio" on top, the two ends' words, a 14 bar with a brain to drag
    (its fill drawn on a canvas that spills 28 past it for the top step's glow), "Recomendado" under its level. */
 .ac-effortbar {
+  overflow-x: clip;
+  overflow-y: visible;
   --effortbar-track: color-mix(in srgb, var(--ink) 7%, transparent);
   --effortbar-fill: #6fd14f;
   --effortbar-dot: var(--faint);
@@ -12979,7 +13025,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   grid-template-columns: 32px minmax(0, max-content);
   grid-template-rows: auto auto;
   column-gap: 10px;
-  align-items: center;
+  align-items: start;
   min-width: 0;
   max-width: 100%;
   padding: 0 16px;
@@ -13000,9 +13046,28 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   color: var(--muted);
 }
 .ac-facts__label {
+  margin-block-start: calc(var(--cap-top) - 7.5px);
   font-size: 11.5px;
   line-height: 15px;
   color: var(--faint);
+}
+@supports (top: 1lh) {
+  .ac-facts__label {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+@media (max-width: 480px) {
+  .ac-facts__icon {
+    grid-row: 1;
+  }
+  .ac-facts__label {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .ac-facts__value {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
 }
 .ac-facts__value {
   margin: 0;
@@ -13122,6 +13187,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-props .ac-select__value {
   white-space: normal;
   overflow-wrap: anywhere;
+  line-height: 20px;
 }
 .ac-props :is(.ac-select__value, .ac-select__text) {
   overflow: visible;

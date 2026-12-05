@@ -46,7 +46,7 @@ export const HereFaces = memo(function HereFaces({
       accessibilityRole="button"
       accessibilityLabel={t("mobile.live.here.faces", { count: others, editing })}
       hitSlop={10}
-      style={styles.row}
+      contentStyle={styles.row}
     >
       {shown.map((peer, i) => (
         <StackFace

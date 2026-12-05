@@ -51,7 +51,7 @@ export interface CalItem {
   seriesId?: string | null;
   occurrenceStart?: string | null;
   routineId?: string;
-  /** A reminder: its id, who set it and whether this person may cancel it. */
+  /** A reminder: its id, who set it and whether this person may cancel it. A routine's run: who set it up. */
   reminderId?: string;
   setBy?: string | null;
   canCancel?: boolean;
@@ -191,6 +191,7 @@ export function toItems(range: CalendarRange | undefined): CalItem[] {
         agentId: r.agentId,
         owner: { type: "agent", id: r.agentId },
         routineId: r.routineId,
+        setBy: r.createdBy ?? null,
         people: [{ type: "agent", id: r.agentId }],
         target: r.target,
       }),

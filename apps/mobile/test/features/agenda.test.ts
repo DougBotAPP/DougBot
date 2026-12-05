@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { CalItem } from "@dougbot/client/lib/calendar";
-import { addDays, startOfDay } from "@dougbot/client/lib/calendar";
-import { AGENDA_DAYS, agendaDays, agendaGroups, dayName, todayGlance } from "../../src/features/calendar/agenda";
+import { addDays, startOfDay, toItems } from "@dougbot/client/lib/calendar";
+import {
+  AGENDA_DAYS,
+  agendaDays,
+  agendaGroups,
+  dayName,
+  routineMaker,
+  todayGlance,
+} from "../../src/features/calendar/agenda";
 import { toolLiveLine } from "../../src/features/shell/tools";
 import { translator } from "./fixtures";
 
@@ -58,5 +65,28 @@ describe("Agenda on the phone (the Ferramentas tile, its screen and the home's w
     expect(toolLiveLine(t, { key: "calendar" }, { ...facts, today: 2 })).toBe("2 hoje");
     expect(toolLiveLine(t, { key: "calendar" }, { ...facts, today: 0 })).toBeNull();
     expect(toolLiveLine(t, { key: "calendar" }, facts)).toBeNull();
+  });
+});
+
+describe("two people's rondas in the Agenda", () => {
+  test("a routine someone else set up says whose it is; one's own and events don't", () => {
+    const [ronda] = toItems({
+      events: [],
+      routines: [
+        {
+          routineId: "r",
+          name: "Ronda",
+          agentId: "a",
+          at: at(0, 9).toISOString(),
+          target: { type: "conversation", channelId: "c" } as never,
+          createdBy: "helena",
+        },
+      ],
+      deadlines: [],
+      proposals: [],
+    });
+    expect(routineMaker(ronda as CalItem, "marina")).toBe("helena");
+    expect(routineMaker(ronda as CalItem, "helena")).toBeNull();
+    expect(routineMaker(event("Aurora", at(0, 10), 30, { setBy: "helena" }), "marina")).toBeNull();
   });
 });

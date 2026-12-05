@@ -3258,8 +3258,8 @@
       "viewerText": "有人发消息后，你可以在这里查看。"
     },
     "ai": {
-      "title": "给智能体一个用来思考的 AI",
-      "text": "连接你已经付费的套餐，它们就能用它开始工作。"
+      "title": "使用你已付费的 AI 套餐",
+      "text": "连接套餐后，可以在这里查看每个智能体的用量。"
     },
     "vaultPersonal": {
       "title": "安全保存你的登录信息",
@@ -3853,7 +3853,8 @@
         "deadline": "截止"
       },
       "events_other": "项日程",
-      "nothingToday": "今天没有安排"
+      "nothingToday": "今天没有安排",
+      "by": "由 {{name}} 设置"
     },
     "home": {
       "w": {

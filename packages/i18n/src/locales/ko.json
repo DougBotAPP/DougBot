@@ -2455,7 +2455,7 @@
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
     "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
-    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
+    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). “permission denied”가 나오면 `sed`와 각 `docker compose` 앞에 `sudo`를 붙이세요. DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
     "guide": "전체 가이드"
@@ -20251,6 +20251,11 @@
       "taken": "{{name}}이(가) 작업을 맡았어요",
       "agent": "{{name}}과(와) 함께",
       "chipLabel": "작업 #{{number}}의 대화 열기, {{title}}"
+    },
+    "held": {
+      "cardWaiting": "아직 처리되지 않았습니다. 위의 카드가 확인을 기다리고 있습니다.",
+      "emailFailed": "{{email}}에게 보내는 이메일이 발송되지 않았습니다. 초대 링크를 복사해 다른 방법으로 보내세요.",
+      "emailNone": "이 서버는 이메일을 보내지 않아 {{email}}에게는 아무것도 가지 않았습니다. 초대 링크를 복사해 직접 보내세요."
     },
     "body": {
       "autonomy_proposal": {

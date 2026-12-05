@@ -28,6 +28,26 @@ export type MdBlock =
 export type TableAlign = "left" | "center" | "right";
 
 const LIST = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+
+/**
+ * For a reader that goes line by line (the phone's): whether the ordered line at `index` is one lone item numbered 100
+ * or more, so a sentence that opens with a number ("144. Tudo pronto."), as `parseMarkdown` keeps it.
+ */
+export function opensWithBigNumber(lines: readonly string[], index: number): boolean {
+  const numberAt = (i: number) => {
+    const mark = lines[i]?.match(LIST)?.[1] ?? "";
+    return /\d/.test(mark) ? Number.parseInt(mark, 10) : null;
+  };
+  const first = numberAt(index);
+  if (first === null || first < 100) return false;
+  // Past the indented lines that go on with an item: another number beside it makes them a list.
+  const beside = (step: 1 | -1) => {
+    let i = index + step;
+    while (/^\s{2,}\S/.test(lines[i] ?? "") && numberAt(i) === null) i += step;
+    return numberAt(i) !== null;
+  };
+  return !beside(1) && !beside(-1);
+}
 const splitRow = (line: string) =>
   line
     .trim()

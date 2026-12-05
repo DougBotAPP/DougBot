@@ -1126,6 +1126,7 @@ section.plan-legend {
     line-height: 14px;
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
   .plan-cal__chip {
     overflow-wrap: normal;
@@ -1567,18 +1568,23 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   list-style: none;
 }
 .portal-comment {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--space-2);
 }
 .portal-comment > .ac-avatar {
+  grid-column: 1;
+  grid-row: 1;
   flex: none;
+  translate: 0 calc(-1 * var(--cap-mid));
 }
 .portal-comment__body {
-  flex: 1;
-  min-width: 0;
+  display: contents;
 }
 .portal-comment__head {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1589,12 +1595,17 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
 }
 /* Plain words, whole: line breaks as written, a long address broken where it must. */
 .portal-comment__text {
+  grid-column: 1 / -1;
+  grid-row: 2;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .portal-comment__text > .ac-link {
   display: inline;
+}
+.portal-comment__text .ac-link > .ac-icon {
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 7px);
 }
 .portal-detail__grow {
   flex: 1;
@@ -1665,6 +1676,9 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.home-tasks__chips:empty {
+  display: none;
 }
 .home-tasks__review,
 .team-agenda__review {
@@ -2574,8 +2588,9 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   box-shadow: none;
 }
 [data-theme] .page.portal .portal-canvas > .issues-boardwrap {
-  padding: 0 0 12px;
-  scroll-padding-inline: 0;
+  margin-inline: calc(-1 * var(--page-x));
+  padding: 0 var(--page-x) 12px;
+  scroll-padding-inline: var(--page-x);
 }
 [data-theme] .page.portal .portal-canvas .issues-col:not(.plan-col) {
   border: 1.5px solid transparent;
@@ -2945,6 +2960,9 @@ button.portal-card__link {
   font-size: 13px;
   line-height: 18px;
   color: var(--ink);
+}
+li.portal-history__event {
+  padding-inline: var(--space-3);
 }
 .portal-history__by,
 .portal-history__when,

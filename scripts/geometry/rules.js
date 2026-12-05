@@ -82,6 +82,28 @@
       (d) => parseFloat(s[`border${d}Width`]) > 0 && s[`border${d}Style`] !== "none",
     );
   let seenOf = new Map();
+  let srHiddenOf = new Map();
+  /** Ancestor hidden visually for screen readers only (`1px` + `overflow: hidden` or `clip-path: inset(50%)`). */
+  const srHidden = (el) => {
+    let hidden = srHiddenOf.get(el);
+    if (hidden === undefined) {
+      hidden = false;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const ps = style(p);
+        if (ps.position !== "absolute") continue;
+        const pr = p.getBoundingClientRect();
+        if (
+          ps.clipPath === "inset(50%)" ||
+          (pr.width <= 1 && pr.height <= 1 && (ps.overflowX === "hidden" || ps.overflowX === "clip"))
+        ) {
+          hidden = true;
+          break;
+        }
+      }
+      srHiddenOf.set(el, hidden);
+    }
+    return hidden;
+  };
   const seen = (el) => {
     let on = seenOf.get(el);
     if (on === undefined) {
@@ -93,6 +115,7 @@
         +s.opacity !== 0 &&
         r.width > 1 &&
         r.height > 1 &&
+        !srHidden(el) &&
         !el.closest(".sr-only,.ac-sr-only,.visually-hidden,.ac-visually-hidden,[hidden],[inert]");
       seenOf.set(el, on);
     }
@@ -122,8 +145,10 @@
     let inline = style(el).display === "inline";
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       const ps = style(p);
-      if (ps.overflowX === "hidden" || ps.overflowX === "clip")
+      if (ps.overflowX === "hidden" || ps.overflowX === "clip") {
+        if ((ps.maskImage || ps.webkitMaskImage || "none") !== "none") return null;
         return inline && ps.textOverflow === "ellipsis" ? null : p;
+      }
       if (ps.overflowX !== "visible") return null;
       inline = inline && ps.display === "inline";
     }
@@ -498,7 +523,18 @@
     return box;
   };
   /** A label drawn as a pill beside a name: a chip, a tag, a badge. */
-  const PILL_LABEL = ".ac-chip,.agp-tag,[class*='pill'],[class*='badge']";
+  const PILL_LABEL =
+    ".ac-chip,.agp-tag,[class*='pill']:not([class*='pill__']),[class*='badge']:not([class*='badge__'])";
+  /** True when an element or an ancestor has a 2D rotation/skew or 3D transform (axis-aligned rects overlap on screen). */
+  const rotated = (el) => {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const t = style(p).transform;
+      if (!t || t === "none") continue;
+      const m = new DOMMatrixReadOnly(t);
+      if (!m.is2D || Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
+    }
+    return false;
+  };
 
   const rules = {
     edge(out) {
@@ -521,6 +557,7 @@
           Right: b.right - a.right - parseFloat(s.borderRightWidth),
         };
         for (const side of row.sides) {
+          if (side === "Bottom" && cut && row.box.contains(cut) && cut.scrollHeight > cut.clientHeight + 1) continue;
           if (inset[side] < EDGE_MIN - 0.25)
             out.push({
               rule: "edge",
@@ -690,7 +727,7 @@
               });
           }
         }
-        if (el.children.length > 1 && s.display !== "inline") {
+        if (el.children.length > 1 && s.display !== "inline" && !rotated(el)) {
           // An inline box's rectangle spans every line it wraps on, and a float's words flow around it: neither overlaps.
           const kids = flow(el).filter((k) => {
             const ks = style(k);
@@ -753,14 +790,23 @@
           lines += 1;
           last = top;
         }
+        if (s.webkitLineClamp !== "none" && (s.overflowY === "hidden" || s.overflowY === "clip")) {
+          const clamp = parseInt(s.webkitLineClamp, 10);
+          if (clamp > 0) lines = Math.min(lines, clamp);
+        }
         if (lines < 3) continue;
         const words = text.trim().replace(/\s+/g, " ");
         const parent = el.parentElement;
         const ps = style(parent);
+        const er = el.getBoundingClientRect();
         const row =
           ((ps.display.includes("flex") && !ps.flexDirection.startsWith("column")) ||
             (ps.display.includes("grid") && ps.gridTemplateColumns.split(" ").length > 1)) &&
-          flow(parent).length >= 2;
+          flow(parent).some((k) => {
+            if (k === el) return false;
+            const kr = k.getBoundingClientRect();
+            return Math.min(kr.bottom, er.bottom) - Math.max(kr.top, er.top) > 4;
+          });
         const room = [...words].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0);
         if (room / lines < 12 || (row && words.split(" ").length / lines < 1.6 && room / lines < 20))
           out.push({ rule: "wordwrap", node: el, el: sig(el), box: sig(parent), lines, text: words.slice(0, 60) });
@@ -775,14 +821,19 @@
     midword(out) {
       for (const el of document.body.querySelectorAll("*")) {
         if (!ownText(el) || !seen(el) || el.closest("svg,pre,code,table") || style(el).hyphens === "auto") continue;
+        let rawWords = 0;
         let count = 0;
+        const wideBox = el.getBoundingClientRect().width >= 180;
         const tops = new Set();
         for (const n of el.childNodes) {
           if (n.nodeType !== 3) continue;
-          count += n.textContent.trim().split(/\s+/).filter(Boolean).length;
+          const tokens = n.textContent.trim().split(/\s+/).filter(Boolean);
+          rawWords += tokens.length;
+          for (const tok of tokens)
+            count += wideBox && tok.length >= 24 && /[/:._-]/.test(tok) ? Math.ceil(tok.length / 22) : 1;
           for (const r of textRange(n).getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
         }
-        if (count >= 2 && tops.size >= 3 && tops.size > count)
+        if (rawWords >= 2 && tops.size >= 3 && tops.size > count)
           out.push({ rule: "midword", node: el, el: sig(el), box: placeOf(el), lines: tops.size, text: words(el) });
       }
     },
@@ -910,6 +961,116 @@
         }
       }
     },
+    /**
+     * A box floating over words, icons or fields stands on a ground of its own: a fill, an opaque gradient or a
+     * frosting blur, on it, behind its words, or on a box around it that the words under aren't in (its dialog). One
+     * see-through puts the two on top of each other (a side panel that inherited a glass panel's clear `--pane`).
+     */
+    seethrough(out) {
+      const SOLID = 0.85;
+      const FROST = 16;
+      const alphaOf = (color) => {
+        if (color === "transparent") return 0;
+        const slash = color.match(/\/\s*([\d.]+)(%?)\s*\)/);
+        if (slash) return +slash[1] / (slash[2] ? 100 : 1);
+        const rgba = color.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
+        return rgba ? +rgba[1] : 1;
+      };
+      const colorsIn = (css) => css.match(/(?:rgba?|oklab|oklch|lab|lch|color|hsla?)\([^()]*\)|transparent/gi) ?? [];
+      /** The layers of a `background-image`: split at the commas outside any parenthesis. */
+      const layersOf = (image) => {
+        const layers = [""];
+        let depth = 0;
+        for (const c of image) {
+          if (c === "(") depth++;
+          if (c === ")") depth--;
+          if (c === "," && depth === 0) layers.push("");
+          else layers[layers.length - 1] += c;
+        }
+        return layers;
+      };
+      const grounded = (el) =>
+        [null, "::before", "::after"].some((pseudo) => {
+          const s = getComputedStyle(el, pseudo);
+          if (pseudo && (s.content === "none" || s.position !== "absolute")) return false;
+          if (+(s.backdropFilter.match(/blur\(([\d.]+)px\)/)?.[1] ?? 0) >= FROST) return true;
+          if (alphaOf(s.backgroundColor) >= SOLID) return true;
+          return layersOf(s.backgroundImage).some((layer) => {
+            const colors = layer.includes("gradient(") ? colorsIn(layer) : [];
+            return colors.length > 0 && colors.every((c) => alphaOf(c) >= SOLID);
+          });
+        });
+      // What a sheet leaves inert behind it still shows, and is what its words would sit on.
+      const inert = [...document.querySelectorAll("[inert]")];
+      for (const el of inert) el.removeAttribute("inert");
+      const textsIn = (root) => {
+        const found = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!node.textContent.trim() || parent.closest(".sr-only,.ac-sr-only,.visually-hidden,.ac-visually-hidden"))
+            continue;
+          const s = style(parent);
+          if (s.visibility === "hidden" || +s.opacity === 0) continue;
+          for (const r of textRects(node)) found.push({ parent, r });
+        }
+        return found;
+      };
+      /** What is painted at a point, top first, the page scrolled to it and back when it is past the fold. */
+      const paintedAt = (x, y) => {
+        const was = scrollY;
+        if (y < 0 || y >= innerHeight) scrollTo({ top: was + y - innerHeight / 2, behavior: "instant" });
+        const stack = document.elementsFromPoint(x, y - (scrollY - was));
+        scrollTo({ top: was, behavior: "instant" });
+        return stack;
+      };
+      /** What the words of a floating box could land on: other words, the kit's icons and the fields. */
+      const underneath = () => [
+        ...textsIn(document.body),
+        ...[...document.body.querySelectorAll("svg.ac-icon,input,textarea")]
+          .filter((el) => style(el).visibility !== "hidden")
+          .map((el) => ({ parent: el, r: el.getBoundingClientRect() })),
+      ];
+      let all;
+      const flagged = [];
+      for (const box of document.body.querySelectorAll("*")) {
+        const position = style(box).position;
+        if (position !== "fixed" && position !== "absolute") continue;
+        const b = box.getBoundingClientRect();
+        if (b.width < 160 || b.height < 40 || flagged.some((f) => f.contains(box))) continue;
+        const own = textsIn(box);
+        if (own.length === 0) continue;
+        all ??= underneath();
+        const clash = own.some(({ parent, r }) =>
+          all.some((under) => {
+            if (box.contains(under.parent) || under.parent.contains(box)) return false;
+            const left = Math.max(r.left, under.r.left);
+            const right = Math.min(r.right, under.r.right);
+            const top = Math.max(r.top, under.r.top);
+            const bottom = Math.min(r.bottom, under.r.bottom);
+            if (right - left < 4 || bottom - top < 4) return false;
+            const stack = paintedAt((left + right) / 2, (top + bottom) / 2);
+            const above = stack.findIndex((el) => parent.contains(el));
+            const below = stack.findIndex((el) => under.parent.contains(el));
+            if (above < 0 || below < 0 || above > below) return false;
+            for (let el = parent; el && !el.contains(under.parent); el = el.parentElement)
+              if (grounded(el)) return false;
+            return !stack.slice(above, below).some((el) => box.contains(el) && grounded(el));
+          }),
+        );
+        if (!clash) continue;
+        flagged.push(box);
+        out.push({ rule: "seethrough", node: box, el: sig(box), box: placeOf(box), text: words(box) });
+      }
+      for (const el of inert) el.setAttribute("inert", "");
+    },
+    /** A bubble's head that shows nothing yet keeps its line: the words start under an empty row. */
+    hollowhead(out) {
+      for (const head of document.querySelectorAll(".ac-msg__bubble-head")) {
+        if (!seen(head) || head.getBoundingClientRect().height <= 4 || contentRect(head)) continue;
+        out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
+      }
+    },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
     nameless(out) {
       for (const head of document.querySelectorAll(".ac-msg__head")) {
@@ -972,7 +1133,7 @@
     quiet(out) {
       const layer = (el) => el.closest("[role=dialog],[role=alertdialog]");
       const bubbles = [...document.querySelectorAll(".ac-msg__text")].filter(
-        (b) => seen(b) && painted(style(b).backgroundColor),
+        (b) => seen(b) && painted(style(b).backgroundColor) && b.checkVisibility({ contentVisibilityAuto: true }),
       );
       for (const line of document.querySelectorAll(".consult-pair,.ac-divider,.channel__unread")) {
         if (!seen(line)) continue;
@@ -1334,7 +1495,13 @@
           const lines = [];
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
-            if (n.textContent.trim() && !glyph.contains(n) && seen(n.parentElement)) lines.push(...textRects(n));
+            if (
+              n.textContent.trim() &&
+              !glyph.contains(n) &&
+              seen(n.parentElement) &&
+              !n.parentElement.closest("[aria-hidden='true'],.portal-mark,.ac-avatar,.ac-rolemark")
+            )
+              lines.push(...textRects(n));
           if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
         }
         if (!caps) continue;
@@ -1705,6 +1872,8 @@
           if (flow(host)[0]?.contains(head)) continue;
         }
         const h = head.getBoundingClientRect();
+        // A list beside its heading (e.g. a horizontal legend row) is not stacked beneath the heading.
+        if (l.top < h.bottom - 1) continue;
         const base = { rule: "groupedge", node: head, el: sig(head), box: sig(list) };
         if (Math.abs(ink.left - edge) > 0.5) out.push({ ...base, side: "Left", px: +(ink.left - edge).toFixed(1) });
         if (Math.abs(l.top - h.bottom - 8) > 1)
@@ -1981,12 +2150,21 @@
         if (!text) continue;
         const p = pic.getBoundingClientRect();
         if (!row.matches(".ac-faceline") && p.height <= 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
+        const hasUnder = nodes
+          .slice(1)
+          .some(
+            (n) =>
+              n.nodeType === 1 &&
+              n.getBoundingClientRect().top >= p.bottom - 0.5 &&
+              n.getBoundingClientRect().left < p.right - 1,
+          );
         const beside = [];
         for (const node of nodes.slice(1)) {
           if (node.nodeType === 3) {
             beside.push(...textRects(node));
             continue;
           }
+          if (hasUnder && node.getBoundingClientRect().top >= p.bottom - 0.5) continue;
           const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));
@@ -2199,15 +2377,6 @@
       };
       // The canvas's tool strips and the spreadsheet's, the document's and the slides' toolbars (ADR 0196) are drawn
       // as one too, like the format bars.
-      const rotated = (el) => {
-        for (let p = el; p && p !== document.body; p = p.parentElement) {
-          const t = style(p).transform;
-          if (!t || t === "none") continue;
-          const m = new DOMMatrixReadOnly(t);
-          if (Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
-        }
-        return false;
-      };
       const ONE =
         ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,.titlebar__nav,[role=menu],[role=menubar],svg";
       for (const row of document.body.querySelectorAll("*")) {
@@ -2652,6 +2821,7 @@
     detect() {
       stackToolbars();
       seenOf = new Map();
+      srHiddenOf = new Map();
       const out = [];
       for (const rule of Object.values(rules)) rule(out);
       return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));

@@ -3531,8 +3531,8 @@
       "viewerText": "Quand quelqu'un écrit, vous le lisez ici."
     },
     "ai": {
-      "title": "Donnez à vos agents une IA pour réfléchir",
-      "text": "Connectez un forfait que vous payez déjà et ils travaillent avec lui."
+      "title": "Utilisez l'abonnement IA que vous payez déjà",
+      "text": "Connectez un abonnement et suivez ici ce que chaque agent en utilise."
     },
     "vaultPersonal": {
       "title": "Gardez vos identifiants en sécurité",
@@ -4160,7 +4160,8 @@
       "events_one": "rendez-vous",
       "events_many": "rendez-vous",
       "events_other": "rendez-vous",
-      "nothingToday": "Rien à l'agenda aujourd'hui"
+      "nothingToday": "Rien à l'agenda aujourd'hui",
+      "by": "de {{name}}"
     },
     "home": {
       "w": {

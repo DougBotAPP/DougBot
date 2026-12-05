@@ -135,14 +135,20 @@ html:not([data-pointer]) .tools-tile:focus-visible {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
     column-gap: 12px;
-    align-items: center;
+    align-items: start;
   }
   .tools-grid > li:last-child:nth-child(odd) .tools-tile__icon {
     grid-row: 1 / 3;
+    align-self: start;
     margin: 0;
   }
   .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
-    margin: 0;
+    margin: calc(var(--cap-top) - 9px) 0 0;
+  }
+  @supports (top: 1lh) {
+    .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
+      margin-block-start: calc(var(--cap-top) - 0.5lh);
+    }
   }
 }
 

@@ -3531,8 +3531,8 @@
       "viewerText": "Cuando alguien escriba, lo lees aquí."
     },
     "ai": {
-      "title": "Dales a tus agentes una IA con la que pensar",
-      "text": "Conecta un plan que ya pagas y empezarán a trabajar con él."
+      "title": "Usa el plan de IA que ya pagas",
+      "text": "Conecta un plan y sigue aquí cuánto usa cada agente."
     },
     "vaultPersonal": {
       "title": "Guarda tus inicios de sesión en un lugar seguro",
@@ -4160,7 +4160,8 @@
       "events_one": "cita",
       "events_many": "citas",
       "events_other": "citas",
-      "nothingToday": "Nada en la agenda hoy"
+      "nothingToday": "Nada en la agenda hoy",
+      "by": "de {{name}}"
     },
     "home": {
       "w": {

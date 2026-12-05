@@ -48,6 +48,7 @@ import { usagePauseCardOf } from "@dougbot/client/lib/usage-pause";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@dougbot/ui/agent/engine";
 import { type AnswerDirective, parseAnswerDirective, shownWhileWriting } from "@dougbot/ui/answer/cards";
+import { opensWithBigNumber } from "@dougbot/ui/markdown";
 import type { TFunction } from "i18next";
 import { agentLook, previewOf } from "../shared/logic";
 import { continuesReply } from "./media";
@@ -1212,6 +1213,10 @@ function textBlocks(chunk: string, out: Block[]) {
     if (heading) {
       flush();
       out.push({ kind: "heading", inline: parseInline(heading[1] ?? "") });
+    } else if (bullet && opensWithBigNumber(lines, n)) {
+      // "144. Tudo pronto." is a sentence, not the 144th item of a list.
+      flush();
+      para.push(line);
     } else if (bullet) {
       flush();
       out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });

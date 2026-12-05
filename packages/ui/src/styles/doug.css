@@ -703,6 +703,9 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   align-items: center;
   column-gap: 10px;
 }
+[data-theme] .dm-who__text:has(> .channel__topic) {
+  align-items: start;
+}
 [data-theme] .dm-who__text > .ac-avatar {
   float: none;
   grid-row: 1 / span 2;
@@ -711,8 +714,18 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
 [data-theme] .dm-who__text > :not(.ac-avatar) {
   grid-column: 2;
 }
-[data-theme] .dm-who__text > .channel__title.ac-captop {
-  margin-top: 0;
+@media (max-width: 760px) {
+  [data-theme] .dm-who__text {
+    display: flow-root;
+  }
+  [data-theme] .dm-who__text > .ac-avatar {
+    float: left;
+    margin-right: 10px;
+  }
+  [data-theme] .dm-who__text > .channel__topic {
+    clear: left;
+    margin-top: 2px;
+  }
 }
 [data-theme] .dm-who__text > .channel__topic {
   contain: none;
@@ -1244,23 +1257,27 @@ img.ac-logo__mark {
   border-radius: 999px;
   flex: none;
 }
-/* Every row led by a face (agents, people, the right hand): a 56 pill, face and words on its middle. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar),
-[data-theme]
-  .sidebar:not([data-rail="true"])
-  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role) {
+/* Every row led by a face (agents, people, the right hand): a 56 pill, single-line rows on its middle, two-line rows
+   aligned from the face's top (`ac-captop`). */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
   --r-outer: 28px;
   min-height: 56px;
   padding-block: var(--pad);
   align-items: center;
 }
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2)) {
+  align-items: flex-start;
+}
+[data-theme]
+  .sidebar:not([data-rail="true"])
+  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2))
+  > :is(.sidebar__unread, .ac-count) {
+  align-self: center;
+}
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar {
   width: 32px;
   height: 32px;
   border-radius: 999px;
-}
-[data-theme] .sidebar .sidebar__item .ac-captop {
-  margin-block-start: 0;
 }
 [data-theme] .sidebar .sidebar__item-label {
   line-height: 18px;
@@ -1448,20 +1465,17 @@ img.ac-logo__mark {
   display: flex;
   align-items: center;
 }
-[data-theme] .dm-who__text {
+[data-theme] .dm-who__text:not(.lab-head__pill) {
   column-gap: var(--dg-s3);
   row-gap: 2px;
 }
-[data-theme] .dm-who__text > .ac-avatar {
+[data-theme] .dm-who__text:not(.lab-head__pill) > .ac-avatar {
   width: calc(2 * var(--r-inner));
   height: calc(2 * var(--r-inner));
 }
 [data-theme] .dm-who .channel__title {
   font-size: 17px;
   line-height: 20px;
-}
-[data-theme] .dm-who__text > .channel__title.ac-captop {
-  margin-block-start: 0;
 }
 [data-theme] .dm-who__text > .channel__topic {
   font-size: 12.5px;
@@ -1494,6 +1508,14 @@ img.ac-logo__mark {
 [data-theme] .ac-msg[data-look="bubbles"] .ac-msg__stamp {
   right: var(--dg-s3);
   bottom: var(--dg-s3);
+}
+[data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+  top: -6px;
+}
+@media (hover: none), (pointer: coarse) {
+  [data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+    top: -14px;
+  }
 }
 
 /* ── The composer: a 64 pill (24 from the sheet's corner), its buttons 32 circles 16 in (16 = 32 less 16) ── */
@@ -1691,6 +1713,32 @@ img.ac-logo__mark {
   border-radius: 999px;
   box-shadow: none;
 }
+@media (max-width: 480px) {
+  [data-theme] .ac-eventpill__frame {
+    font-size: 13px;
+  }
+  [data-theme] .ac-eventpill__main {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 8px 10px;
+  }
+  [data-theme] .ac-eventpill__main > .ac-eventpill__text {
+    flex: 0 1 auto;
+    max-width: calc(100% - 22px);
+  }
+  [data-theme] .ac-eventpill__actions {
+    padding: 0 10px 10px;
+  }
+  [data-theme] .ac-eventpill__action {
+    height: auto;
+    min-height: 32px;
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: 16px;
+    white-space: normal;
+    text-align: left;
+  }
+}
 /* Início's "Continue de onde parou": a 48 pill, its face 24 at 12 and its chevron 16 from the end. */
 [data-theme] .home-continue {
   min-height: 48px;
@@ -1795,13 +1843,29 @@ img.ac-logo__mark {
 /* A #group mention: a 22 pill; with a photo, the photo a 14 circle 4 in (7 = 11 less 4) and the name 8 from the end. */
 [data-theme] .channel-ref {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   padding: 0 8px;
   border-radius: 999px;
   line-height: 22px;
   background: color-mix(in srgb, var(--dg-luz) 7%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 6%, transparent);
+}
+[data-theme] .channel-ref:is(.id-ref, .file-ref) {
+  align-items: flex-start;
+}
+[data-theme] .channel-ref > svg.ac-icon {
+  margin-top: 0;
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+[data-theme] .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  [data-theme] .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 [data-theme] .channel-ref:has(> .channel-ref__photo) {
   padding-left: 4px;
@@ -2151,13 +2215,29 @@ img.ac-logo__mark {
 }
 .channel-ref {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   padding: 0 6px;
   border-radius: 6px;
   line-height: 22px;
   background: var(--db-chapa);
   box-shadow: none;
+}
+.channel-ref:is(.id-ref, .file-ref) {
+  align-items: flex-start;
+}
+.channel-ref > svg.ac-icon {
+  margin-top: 0;
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+.channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .channel-ref:has(> .channel-ref__photo) {
   padding-left: 4px;
@@ -2295,9 +2375,9 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .agent-photo {
   --r-outer: var(--db-r-3);
   --pad: var(--dg-gap-box);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: start;
   gap: var(--dg-s3) var(--dg-s4);
   margin-top: var(--dg-s4);
   padding: var(--pad);
@@ -2313,12 +2393,17 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .agent-photo__text {
   display: grid;
   gap: 2px;
-  flex: 1 1 280px;
   min-width: 0;
 }
 .agent-photo__title {
+  margin-block-start: calc(var(--cap-top) - 10px);
   font: 700 15px / 20px var(--db-f-titulo);
   letter-spacing: -0.01em;
+}
+@supports (top: 1lh) {
+  .agent-photo__title {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .agent-photo__help {
   font-size: 12px;
@@ -2326,9 +2411,22 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   color: var(--db-texto-leve);
 }
 .agent-photo__acts {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--dg-s2);
+}
+@media (max-width: 760px) {
+  .agent-photo__text {
+    display: contents;
+  }
+  .agent-photo__title {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .agent-photo__help {
+    grid-column: 1 / -1;
+  }
 }
 /* A bot's message carries its color (`--msg-name-dark` on the dark stage, the darker `--msg-name` on the light one):
    a notice it raises takes its edge from it (§6 "Aviso"). */
@@ -2498,6 +2596,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   border-radius: 16px;
   background: none;
   box-shadow: none;
+  align-items: flex-start;
 }
 [data-theme] .sidebar__org--head .sidebar__org-button--me:hover {
   background: none;
@@ -2520,6 +2619,12 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   font-weight: 700;
   white-space: normal;
   overflow-wrap: anywhere;
+  margin-block-start: calc(var(--cap-top) - 8px);
+}
+@supports (top: 1lh) {
+  [data-theme] .sidebar__org--head .sidebar__org-name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 /* The whole line, never cut: it wraps under itself when the workspace's name and counts don't fit beside the face. */
 [data-theme] .sidebar__org--head .sidebar__org-meta {
@@ -2627,7 +2732,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 }
 .mo-you {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--dg-s3);
   padding: 6px 14px 10px;
 }
@@ -2644,6 +2749,12 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .mo-you__name {
   font: 700 17px / 22px var(--db-f-titulo);
   letter-spacing: -0.01em;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .mo-you__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .mo-you__line {
   font-size: 13px;
@@ -3898,6 +4009,17 @@ html[data-client-accent] [data-theme] {
   gap: var(--space-2);
   margin-block: calc((var(--msg-line) - var(--control-h-sm)) / 2);
 }
+@media (max-width: 480px) {
+  [data-theme] .ac-msg__error-row:has(> .ac-msg__error-acts) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+  [data-theme] .ac-msg__error-row > .ac-msg__error-acts {
+    grid-column: 1;
+    margin-block: 0;
+    margin-inline-start: calc(16px + 6px - var(--ghost-plate));
+  }
+}
 
 /* ── Creating an agent that runs long: the line that says it is still going. Alone on the narrow footer, it takes
    the row above Create. ── */
@@ -4068,6 +4190,20 @@ html[data-client-accent] [data-theme] {
   flex-wrap: wrap;
   justify-content: flex-end;
   margin-left: auto;
+}
+@media (max-width: 480px) {
+  [data-theme] .brw-mf__top {
+    flex-wrap: wrap;
+    row-gap: var(--dg-s2);
+  }
+  [data-theme] .brw-mf__site {
+    flex: 1 1 160px;
+  }
+  [data-theme] .brw-mf__top > .brw-mf__over {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
 }
 @media (hover: none) {
   [data-theme] .brw-mf:has(.brw-mf__now:hover > .brw-mf__hist) .brw-mf__top > .brw-mf__over:not(.is-pinned) {

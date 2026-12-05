@@ -2674,7 +2674,7 @@ export const en = {
     run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
-      "This server is held on a version (`DOUGBOT_IMAGE` in .env). In DougBot's folder, this takes that line out and updates:",
+      'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",
@@ -21502,6 +21502,13 @@ export const en = {
       agent: "With {{name}}",
       /** A task the right hand handed on, as a chip under its reply: it opens the task's conversation. */
       chipLabel: "Open the conversation of task #{{number}}, {{title}}",
+    },
+    /** What the server writes under an agent's reply that said done something that wasn't (`holdUnmadeClaims`). */
+    held: {
+      cardWaiting: "Not done yet: the card above is still waiting for someone to confirm it.",
+      emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
+      emailNone:
+        "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
     },
     body: {
       /** The autonomy brakes (ADR 0131): an agent asks before costly work nobody asked for, the noise digest, a loop stop. */
