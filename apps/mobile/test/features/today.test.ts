@@ -43,7 +43,7 @@ describe("what Conversas' closed Hoje says (the owner, 4 December 2026)", () => 
     const strip = readFileSync(join(import.meta.dir, "../../src/features/chats/TodayStrip.tsx"), "utf8");
     // The card passes whether it is open, and with nothing else to say it is called "Hoje", never "nothing waits".
     expect(strip).toMatch(/working: new Set\(work\.map\(\(w\) => w\.agentId\)\)\.size,\s+open,/);
-    expect(strip).toMatch(/open && stopped\.parts\.length > 0\s+\? t\("time\.today"\)/);
+    expect(strip).toMatch(/open && stopped\.parts\.length > 0\s+\? t\("mobile\.time\.today"\)/);
   });
 
   test("its dot calls (amber) when something stopped or a decision waits, not for work under way", () => {

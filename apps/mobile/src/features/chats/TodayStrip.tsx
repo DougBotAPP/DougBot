@@ -80,7 +80,7 @@ export function TodayStrip() {
         .join(" · ")
     : // Open, with only what stopped to say: its row below says it, and the line is the card's name.
       open && stopped.parts.length > 0
-      ? t("time.today")
+      ? t("mobile.time.today")
       : t("mobile.vidro.home.nothingWaits");
   const toggle = () => {
     haptics.selection();
