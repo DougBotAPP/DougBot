@@ -265,6 +265,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
     "desktop.permissionAsk.steps.",
     "desktop.prefs.updates.",
+    // The offer to move into Applications: only a Mac app outside it is asked (move-to-applications.ts).
+    "desktop.moveToApps.",
     "desktop.server.reveal",
     "desktop.cover.tailnetUp",
     // The install guide: the Mac's steps and its Finder scenes show only in the Mac guide, and the download page's

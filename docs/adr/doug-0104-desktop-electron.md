@@ -163,3 +163,7 @@ from a click, never from the page). So the decision is the server's:
   (a Mac on 13 or later, Windows, a Linux AppImage) is updated from a listed address through its own "Atualizar e
   reabrir" button; it must reopen as Electron, sign in, quit and reopen signed in, with its data and its login entry. Only
   after each system has done that is its switch turned on (the Mac's last, with the macOS 13 notice in mind).
+
+### The Mac app moves itself into Applications (addendum 2026-12-05)
+
+A Mac app outside Applications can't update itself: opened from Downloads or a disk image without being moved, an app that isn't notarized runs from a read-only copy macOS makes (App Translocation), where the updater's rename fails, and the updater gives up without asking for a password. The server can't see it (an update request carries no path). So the Electron app, once it has the person's labels, asks once per run, with the system's own dialog, to move itself (`app.moveToApplicationsFolder`, which moves the bundle and opens it again from there) when it is packaged on a Mac and either outside Applications (`app.isInApplicationsFolder()`) or translocated (`/AppTranslocation/` in its path). "Not now" holds the offer a week (`move-to-applications.json` in the app's data folder); a move that fails says to drag it in Finder. `apps/desktop/electron/main/move-to-applications.ts`, labels `moveTo*` (`menu-labels.ts`, every language). `DESKTOP_BRIDGE_MAC` stays off until a release with this has been out.

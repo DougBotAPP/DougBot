@@ -61,6 +61,12 @@ export function setOnChanged(next: () => void): void {
   onChanged = next;
 }
 
+const labelListeners: Array<(next: Record<string, string>) => void> = [];
+/** Called with each new set of labels, for what waits on the app's language (a system dialog). */
+export function onLabels(listener: (next: Record<string, string>) => void): void {
+  labelListeners.push(listener);
+}
+
 /** The labels the popover sent last (empty before it did). */
 export const labels = (): Record<string, string> => ({ ...labelsNow });
 
@@ -104,6 +110,7 @@ export function setLabels(next: unknown): void {
   }
   labelsNow = Object.fromEntries(entries as Array<[string, string]>);
   onChanged();
+  for (const listener of labelListeners) listener(labels());
   rebuild();
 }
 

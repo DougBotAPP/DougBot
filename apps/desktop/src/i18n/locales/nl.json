@@ -131,6 +131,12 @@
     "pauseHint": "Wat al draait, wordt gewoon afgemaakt.",
     "pauseHintServer": "Wat al loopt, eindigt gewoon. De server blijft online.",
     "resume": "De agents hervatten",
+    "apps": {
+      "title": "{{agent}} gebruikt {{app}}",
+      "detail": "Je muis en toetsenbord blijven van jou",
+      "stop": "Stoppen",
+      "stopped": "{{agent}} gebruikt je apps niet meer"
+    },
     "open": "DougBot openen",
     "prefs": "Voorkeuren…",
     "quit": "DougBot afsluiten",
@@ -181,13 +187,7 @@
     "quitTitle": "DougBot afsluiten?",
     "quitBody": "Agents kunnen deze {{device}} niet gebruiken terwijl de app gesloten is. Wat al draait, wordt afgemaakt en stuurt het resultaat zodra je de app weer opent.",
     "quitHereBody": "DougBot stopt op deze {{device}}: niemand kan het gebruiken, hier, op je telefoon of die van je teamgenoten, tot je de app weer opent.",
-    "quitConfirm": "Afsluiten",
-    "apps": {
-      "title": "{{agent}} gebruikt {{app}}",
-      "detail": "Je muis en toetsenbord blijven van jou",
-      "stop": "Stoppen",
-      "stopped": "{{agent}} gebruikt je apps niet meer"
-    }
+    "quitConfirm": "Afsluiten"
   },
   "first": {
     "addTitle": "Een werkruimte toevoegen",
@@ -489,6 +489,13 @@
     "keepOn": "Klaar",
     "keepOff": "Nog niet"
   },
+  "moveToApps": {
+    "title": "DougBot naar Apps verplaatsen?",
+    "body": "Buiten Apps laat macOS DougBot zichzelf niet bijwerken. Verplaats hem daarheen en hij opent vanzelf opnieuw.",
+    "allow": "Verplaats naar Apps",
+    "notNow": "Niet nu",
+    "failed": "Verplaatsen lukte niet. Sleep DougBot in de Finder naar Apps en open hem van daaruit."
+  },
   "pair": {
     "title": "Agents van {{org}} laten werken op deze {{device}}?",
     "body": "{{host}} vroeg erom. Agents krijgen opdrachten, de browser en de codetools hier. Mappen voeg je later toe in Voorkeuren.",
@@ -526,6 +533,11 @@
     "disk": "Volledige schijftoegang",
     "diskDesc": "Laat de agents je bestanden openen zonder dat macOS per map vraagt.",
     "diskHow": "Zet DougBot aan in de lijst in Instellingen, of voeg het toe met +.",
+    "accessibility": "Toegankelijkheid",
+    "accessibilityDesc": "Laat agenten vensters bekijken en muis en toetsenbord bedienen nadat jij akkoord geeft.",
+    "automation": "Automatisering",
+    "automationDesc": "Laat agenten toegestane apps automatiseren met AppleScript en Opdrachten.",
+    "automationHint": "macOS vraagt de eerste keer dat een app wordt geautomatiseerd. Open Instellingen om te controleren.",
     "network": "Lokaal netwerk (telefoons via wifi)",
     "networkDesc": "Laat de agents Android-telefoons op je wifi vinden en gebruiken.",
     "networkHint": "macOS vertelt apps nooit het antwoord. Open Instellingen om het te zien.",
@@ -537,12 +549,7 @@
     "tookEffect": "DougBot is opnieuw geopend met je wijzigingen.",
     "skip": "Nu overslaan",
     "prefsTitle": "Toestemmingen",
-    "prefsHint": "macOS kan ze uitzetten als de app wordt bijgewerkt. Zet ze hier weer aan.",
-    "accessibility": "Toegankelijkheid",
-    "accessibilityDesc": "Laat agenten vensters bekijken en muis en toetsenbord bedienen nadat jij akkoord geeft.",
-    "automation": "Automatisering",
-    "automationDesc": "Laat agenten toegestane apps automatiseren met AppleScript en Opdrachten.",
-    "automationHint": "macOS vraagt de eerste keer dat een app wordt geautomatiseerd. Open Instellingen om te controleren."
+    "prefsHint": "macOS kan ze uitzetten als de app wordt bijgewerkt. Zet ze hier weer aan."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -599,6 +606,7 @@
     "usingComputer": "{{agent}} gebruikt deze {{device}}",
     "usingBrowser": "{{agent}} gebruikt de browser",
     "computerHint": "De agent heeft de muis en het toetsenbord",
+    "stop": "Stoppen",
     "replied": "{{agent}} heeft geantwoord",
     "asked": "{{agent}} heeft een vraag",
     "approval": "{{agent}} vraagt om goedkeuring",
@@ -632,13 +640,14 @@
     "open": "Openen",
     "openApp": "DougBot openen",
     "someAgent": "Een agent",
-    "stop": "Stoppen",
     "pin": "Open vastzetten",
     "unpin": "Losmaken",
     "collapse": "Inklappen",
     "tasks": "Taken",
     "all": "Alle",
     "agents": "Agents",
+    "tasksWord": "taken",
+    "agentsWord": "agents",
     "workspaces": "Werkruimten",
     "commands": "Opdrachten",
     "longest": "Langste",
@@ -648,9 +657,7 @@
     "activity": "Activiteit",
     "activeTime": "Actieve tijd",
     "inProgress": "Bezig",
-    "online": "Verbonden",
-    "tasksWord": "taken",
-    "agentsWord": "agents"
+    "online": "Verbonden"
   },
   "prefs": {
     "nav": {
@@ -691,6 +698,10 @@
       "notifyBrowserTitle": "Laat me weten als een agent me nodig heeft in zijn browser",
       "notifyBrowserDesc": "Het verzoek komt al op je telefoon en de site binnen. Dit laat het je hier ook weten.",
       "menuBarTitle": "Tonen in de menubalk",
+      "backgroundTitle": "Deze {{device}} op de achtergrond beschikbaar houden",
+      "backgroundDesc": "Houdt agenten verbonden, ook nadat je de app afsluit.",
+      "keepAwakeTitle": "Sluimerstand op netstroom voorkomen",
+      "keepAwakeDesc": "Houdt deze {{device}} wakker zolang hij aan de stroom hangt. Op batterij gaat hij normaal in sluimerstand.",
       "notchTitle": "De agents in de notch tonen",
       "notchDesc": "Op MacBooks met een notch: wie aan het werk is, verschijnt rond de camera, en die meldt het wanneer een agent de computer of de browser gebruikt.",
       "compatTitle": "Compatibiliteitsmodus",
@@ -701,11 +712,7 @@
       "compatTryCard": "Videokaart opnieuw proberen",
       "compatOwn": "WEBKIT_DISABLE_DMABUF_RENDERER bepaalt dit nu. Om hier te kiezen, sluit je de app af en open je hem zonder die variabele.",
       "reopenTitle": "DougBot opnieuw openen?",
-      "reopenBody": "Agents kunnen deze computer niet gebruiken tot de app weer open is. Wat al draait, wordt eerst afgemaakt.",
-      "backgroundTitle": "Deze {{device}} op de achtergrond beschikbaar houden",
-      "backgroundDesc": "Houdt agenten verbonden, ook nadat je de app afsluit.",
-      "keepAwakeTitle": "Sluimerstand op netstroom voorkomen",
-      "keepAwakeDesc": "Houdt deze {{device}} wakker zolang hij aan de stroom hangt. Op batterij gaat hij normaal in sluimerstand."
+      "reopenBody": "Agents kunnen deze computer niet gebruiken tot de app weer open is. Wat al draait, wordt eerst afgemaakt."
     },
     "thisMac": {
       "agents": "Agents",
