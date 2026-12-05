@@ -1149,6 +1149,19 @@ prompts. The table of what leaves the server says exactly what, and the server s
 `WALLET_RELAY_URL=off` turns the relay off: no Doug Wallet, and each service goes back to a key of your own or its
 free way.
 
+**Your wallet's identity: back it up.** A workspace's credits belong to the identity your server registered at
+the relay: the `instance_wallet_relay` row in your database, sealed with `AGENTES_SECRET` (or a module's key). A
+backup that carries the database and `.env` carries both; restore them together. A server never registers over an
+identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
+unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
+registers a new one and its log says that the workspaces' earlier credits are under another identity. To get them
+back, write to DougBot with the server's address and the Mercado Pago payment id of a top-up: once that is checked
+you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot wallet-relay-attach
+<id>.<secret>` (the same command moves a server to another relay address on purpose).
+
+**On the phone.** The phone app shows Doug Wallet wherever the server has one. Credits are added through Mercado
+Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the app.
+
 **Your own wallet service (optional).** A server that runs a wallet service of its own sets `ZIM_MEDIA_URL` and
 `ZIM_MEDIA_SECRET` instead and reaches no relay: its house services are the keys in its own environment
 (`EMPIRIO_API_KEY` for the house voice, `LIVE_VOICE_OPENAI_KEY` for GPT-Live paid by the wallet,

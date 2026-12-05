@@ -582,13 +582,15 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
       for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt && retryMs) await new Promise((done) => setTimeout(done, attempt * retryMs));
         try {
+          const asked = now();
           const charged = await deps.media.chargeCall(row.wallet, {
             idempotencyKey: `relay-voice:${row.id}`,
             engine: HOUSE_VOICE_ENGINE,
             seconds: row.seconds,
           });
-          // The balance the wallet just gave first, then the hold goes: never a moment counted neither way.
-          deps.charges.noteBalance(row.wallet, charged.balance);
+          // The balance the wallet just gave first, then the hold goes: never a moment counted neither way. That
+          // balance already holds this session's charge, so the session is named: it is never counted against it again.
+          deps.charges.noteBalance(row.wallet, charged.balance, { asked, includes: [row.id] });
           await db
             .update(sessions)
             .set({ credits: charged.credits, unpaid: charged.unpaid, chargedAt: new Date(now()) })

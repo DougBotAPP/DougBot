@@ -189,48 +189,53 @@ workers' `walletCharges` tick sums the rows not yet sent per wallet and service 
 idempotency key is the batch's id, written on its rows first), so a thousand Jev calls are one request and one ledger
 line. A batch the wallet service didn't take is sent again with the same key, unless it refused it for good (a 4xx
 other than 404, 408 or 429): that batch is parked (`failed_at`), logged, never sent again and not counted as owed.
-What a wallet can still spend (`WalletCharges.available`) is its balance (read at most every 15 seconds, set at once
-by every charge's answer, and read again after a passthrough write) less what is owed or held against it: the unsent
-rows' estimate, the relay's holds for AI calls, Jev calls and recordings running (`wallet_relay_holds`), its voice
-sessions not yet charged (`wallet_relay_sessions.held_credits`), and every charge taken after that balance was read.
-A balance and what is owed are read as of the same moment: the moment a balance is of is when the request that
-answered it was sent, and a charge taken after it (a `wallet_charges` batch sent, a reserve AI charge or a house voice
-session charged, a passthrough write's hold taken; a GPT-Live session is charged through a `wallet_charges` row)
-counts against it until a balance read after it replaces it, whichever process took it. Without that, a process that
-didn't take a charge would go on believing the balance from before it for up to 15 seconds, while the charge no
-longer counts as owed. The rows' times come from their processes' clocks: a charge stamped up to five seconds before
-a balance was asked for still counts against it, which errs towards counting a charge twice until the next read, never
-towards not counting it. A balance a charge's own answer gave is noted with the ids of the charges it is known to hold
-(that batch, that reserve AI call, that write), which are then not counted twice. Calls at once never spend the same
-credits: a session, an AI call, a Jev call or a recording reserves what it may cost under a lock per wallet
-(`reserve`, a transaction-scoped advisory lock,
-so across processes and replicas), and the next one is decided against what is left. A voice session holds its
-`maxSeconds` at its price from before it starts until its charge is taken (its seconds once it ended); an AI call holds
-its most (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead; a
-recording holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine
-hears it until its charge is written; a Jev call holds the most its request can cost (§8.4) until its charge is
-written; a reserve AI charge the wallet service didn't take keeps its hold, at what it cost, until it is taken, and
-lets it go in the same statement that parks it when the wallet service refuses it for good
-(`settleRelayHouseAiCharges`), or at once when its row couldn't even be written, since nothing will ever take it: a
-paying workspace's credits are never locked by a charge nobody will take. Holds expire on their own, so a crash never
-holds credits for good. A voice session whose
-charge the wallet service refused for good (a 4xx other than 404, 408 or 429) is parked like a batch: `failed_at` on
-its row, logged, never tried again, and its `held_credits` set to 0, so it no longer counts against what the wallet can
-spend. The same reservation holds on DougBot's own site: a wallet-paid voice session there (the house voice, GPT-Live)
-holds its limit at its price under the same lock, by its own id in `wallet_relay_holds`, sized against `available`,
-and released when its charge is written (`walletSeconds` in `live-voice.ts`), so several calls at once on one workspace
-never each get the whole balance. `canPay(wallet, credits)`
-is whether `available` covers them; a balance that can't be read can't pay (§5). Sessions billed by time (voice) charge
-once when they end, by their own id.
+Sessions billed by time (voice) charge once when they end, by their own id.
+
+- **What a wallet can still spend** (`WalletCharges.available`) is its balance (read at most every 15 seconds, set at
+  once by every charge's answer, and read again after a passthrough write) less what is owed or held against it: the
+  unsent rows' estimate, the holds of the calls running (`wallet_relay_holds`), the voice sessions not yet charged
+  (`wallet_relay_sessions.held_credits`), and every charge taken after that balance was read. `canPay(wallet,
+  credits)` is whether `available` covers them; a balance that can't be read can't pay (§5).
+- **A balance and what is owed are read as of the same moment.** The moment a balance is of is when the request that
+  answered it was sent, and a charge taken after it (a `wallet_charges` batch sent, a reserve AI charge or a house
+  voice session charged, a passthrough write's hold taken; a GPT-Live session is charged through a `wallet_charges`
+  row) counts against it until a balance read after it replaces it, whichever process took it. Without that, a process
+  that didn't take a charge would go on believing the balance from before it for up to 15 seconds, while the charge no
+  longer counts as owed. The rows' times come from their processes' clocks: a charge stamped up to five seconds before
+  a balance was asked for still counts against it, which errs towards counting a charge twice until the next read,
+  never towards not counting it. A balance a charge's own answer gave is noted with the ids of the charges it is known
+  to hold (that batch, that reserve AI call, that write), which are then not counted twice.
+- **Nothing is served that wasn't reserved first.** Calls at once never spend the same credits: every metered call
+  reserves what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock, so across
+  processes and replicas), and the next one is decided against what is left. A voice session holds its `maxSeconds` at
+  its price from before it starts until its charge is taken (its seconds once it ended). An AI call holds its most
+  (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead. A recording
+  holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine hears
+  it. A Jev call holds the most its request can cost (§8.4). A voice note, a web search, a page read, a map and a
+  place search each hold their price, known before the provider is asked; a crawl holds every page it may read, and
+  only the pages still to read as the relay charges the ones read (§8.7). A media generation and the fixed IP's first
+  month are held at the wallet service's own price before the passthrough forwards them (§5). Each hold is let go once
+  its charge is written, or when there was nothing to charge. Holds expire on their own, so a crash never holds
+  credits for good.
+- **A charge nobody will take holds nothing.** A reserve AI charge the wallet service didn't take keeps its hold, at
+  what it cost, until it is taken, and lets it go in the same statement that parks it when the wallet service refuses
+  it for good (`settleRelayHouseAiCharges`), or at once when its row couldn't even be written. A voice session whose
+  charge the wallet service refused for good (a 4xx other than 404, 408 or 429) is parked like a batch: `failed_at` on
+  its row, logged, never tried again, and its `held_credits` set to 0. A paying workspace's credits are never locked
+  by a charge nobody will take.
+- **The same reservation holds on DougBot's own site.** A wallet-paid voice session there (the house voice, GPT-Live)
+  holds its limit at its price under the same lock, by its own id in `wallet_relay_holds`, sized against `available`,
+  and let go when its charge is written (`walletSeconds` in `live-voice.ts`), so several calls at once on one
+  workspace never each get the whole balance.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
-held, here and at the relay); a recording never (it is billed at most what it held); a Jev call never (it holds the
-most its content can cost, §8.4); an AI call never (its hold counts a token for every byte of its request, which no
-tokenizer exceeds, capped at the model's context window, past which the provider refuses the prompt, plus its
-`max_tokens`); a media generation or the fixed IP's first month never (held at the wallet service's own price before
-it is forwarded); and the calls that hold nothing but check one call's price (a voice note, web search, page reading,
-places) only by those of them running at the same instant on that wallet, each at most its own price: a few credits
-for a search, a page or a voice note.
+held, here and at the relay); a recording, a voice note, a web call and a Jev call never (each is billed at most what
+it held); an AI call never (its hold counts a token for every byte of its request, which no tokenizer exceeds, capped
+at the model's context window, past which the provider refuses the prompt, plus its `max_tokens`); a media generation
+or the fixed IP's first month never (held at the wallet service's own price before it is forwarded). What is left:
+the pages of a crawl whose starter never asked for them when the relay restarted in the middle of it (at most the
+crawl's 15, §8.7), and what the wallet service charges on its own, through no route of the relay (the fixed IP's
+monthly renewal can take credits the relay holds for a call that is running: "Not done", below).
 
 ### 7. What the engine sees
 
@@ -643,9 +648,9 @@ leaves the server.
   only the shapes DougBot's own features send (never an open proxy), keeps counts per installation, and the operator
   cuts one off (`blocked_at`).
 - The relay carries other servers' voice audio and files. It runs on the same process as DougBot's site.
-- A charge sent after the call means a wallet can end a few credits short (`unpaid`), bounded as §6 says: voice and
-  recordings never, an AI call only by prompt tokens past its hold's estimate, and the calls that hold nothing (Jev, a
-  voice note, the web tools) by those running at the same instant, each at most its own price.
+- A charge is sent after the call, but nothing is served that wasn't reserved first (§6): a wallet ends short
+  (`unpaid`) only by what the wallet service charges on its own (the fixed IP's renewal) and by a crawl the relay was
+  restarted in the middle of.
 - The margin and the worth of a credit are the wallet service's settings: changing a price never changes this server.
 
 ## Not done
@@ -655,6 +660,13 @@ leaves the server.
   credits without anyone asking.
 - GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
+- Phone calls (docs/adr/doug-0035-phone-calls.md) still size a call by the wallet's plain balance, so several calls
+  placed at once on one workspace each get all of it; each needs a person's approval, which keeps them few. They
+  should reserve as voice sessions do (§6).
+- What a minute of the house voice really costs on a long call was worked out from the provider's price list, never
+  measured: by that reckoning the 20 credits a minute cover the first minutes and fall under the cost as the call's
+  context grows. The relay bills the larger of the two (§8.2); DougBot's own site still bills by time alone. The list
+  price is the wallet service's, and its owner's to set once a long call was measured.
 - The fixed IP's monthly renewal and a generation's refund happen inside the wallet service, through no route of the
   relay: a renewal can take a month from credits the relay holds for a call that is running (the call then ends short
   by at most that month), and the relay learns of either only at its next balance read. Closing it needs the wallet
