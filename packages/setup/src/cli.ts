@@ -842,12 +842,12 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       key = await ui.ask(byLink ? t().tailscale.askKeyOrLink : t().tailscale.askKey, {
         secret: true,
         placeholder: byLink ? t().tailscale.enterIsLink : "tskey-auth-…",
-        ...(byLink ? { optional: t().tailscale.withLink } : { missing: PROBLEMS.keyMissing }),
+        ...(byLink ? { optional: t().tailscale.withLink } : { missing: noKey(opts) }),
         validate: tailscaleKeyProblem,
       });
     }
     if (key) Object.assign(entries, tailscaleKeyEntries(key, opts.tailscaleTag, envValue(content, "TS_EXTRA_ARGS")));
-    if (tailscale === "missing" && !opts.dryRun) throw new SetupError(PROBLEMS.keyMissing);
+    if (tailscale === "missing" && !opts.dryRun) throw new SetupError(noKey(opts));
   } else if (network === "domain") {
     const missing = { check: "domain", error: t().ui.domainMissing, fix: t().ui.domainMissingFix };
     // Asked again even with one in .env, which Enter keeps: a domain typed wrong, whose certificate never came, is
@@ -1172,7 +1172,17 @@ function tailscaleSteps(ui: Ui, hostname: string, byLink: boolean) {
     ui.list(words.twoWays, [words.byLink, words.byKey(TS.keys)], "bullets");
     return;
   }
-  ui.list(words.console, [words.consoleDns(TS.dns), words.consoleKeys(TS.keys)], "numbered");
+  ui.list(
+    words.console,
+    [words.consoleDns(TS.dns), (ui.interactive ? words.consoleKeys : words.consoleKeysFlag)(TS.keys)],
+    "numbered",
+  );
+}
+
+/** No key where nobody can sign in with a link: said with the way to install without Tailscale, since nothing started. */
+function noKey(opts: Options): Problem {
+  const { check, error, fix } = PROBLEMS.keyMissing;
+  return { check, error, fix: `${fix} ${t().tailscale.orLocal(setupCommand(opts, "--network local"))}` };
 }
 
 function emailPreset(opts: Options, content: string | null): EmailChoice | "set" | null {

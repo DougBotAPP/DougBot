@@ -821,3 +821,45 @@ test("Ctrl-C at the Tailscale key says how to install without it, and changes no
   expect(run.calls).not.toContain("compose --profile tailscale rm -sf tailscale");
   expect(run.env).toBe("DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n");
 }, 60_000);
+
+test("with no terminal and no key, the setup says how to install without Tailscale and never to paste below", async () => {
+  for (const [lang, said, never] of [
+    ["pt_BR.UTF-8", 'Ou instale sem o Tailscale, em "Só nesta máquina" (--network local):', "cole abaixo"],
+    ["en_US.UTF-8", 'Or install without Tailscale, as "This machine only" (--network local):', "paste it below"],
+  ] as const) {
+    // Nothing piped, as under cloud-init or CI.
+    const run = await runAgain("", ["--network", "tailscale"], { lang });
+    expect(run.code).toBe(1);
+    expect(flat(run.out)).toContain(said);
+    expect(run.out).toMatch(/\$ curl -fsSL https:\/\/dougbot\.app\/install \| sh -s -- --dir \S+ --network local/);
+    expect(flat(run.out)).toContain("--tailscale-key");
+    expect(flat(run.out)).not.toContain(never);
+    // On a terminal that can't offer a link (--no-start), the key is still pasted there.
+    const typed = await runAgain("", ["--network", "tailscale", "--no-start"], {
+      lang,
+      terminal: true,
+      first: OWN_GROUP,
+      type: [[never, "\x03"]],
+    });
+    expect(typed.code).toBe(130);
+  }
+}, 90_000);
+
+test("what to do after a refused key or a link nobody opened names Tailscale, since it's no longer the default", async () => {
+  for (const [lang, choose, local] of [
+    ["pt_BR.UTF-8", "--network tailscale --tailscale-key", "O DougBot está no ar só nesta máquina"],
+    ["en_US.UTF-8", "--network tailscale --tailscale-key", "DougBot is up on this machine only"],
+  ] as const) {
+    const run = await runAgain("", [...TAILSCALE, "--tailscale-key", KEY], { lang, docker: REFUSED_KEY });
+    const out = flat(run.out);
+    expect(out).toContain(choose);
+    expect(out).toContain(local);
+    expect(out).not.toMatch(/cole abaixo|paste it below/);
+  }
+  const link = await runAgain("", ["--network", "tailscale"], {
+    ...WAITING_SIGN_IN,
+    first: `${OWN_GROUP}const clock = Date.now; let late = 0; Date.now = () => clock() + (late += 600_000);\n`,
+    type: [["or press Enter to sign in with a link", "\r"]],
+  });
+  expect(flat(link.out)).toContain("Run the setup again and choose Tailscale: it shows a new link.");
+}, 90_000);
