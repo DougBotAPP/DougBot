@@ -156,6 +156,48 @@ describe("POST speech/transcribe", () => {
     expect(await charges(p)).toHaveLength(0);
   });
 
+  test("a recording the wallet can't cover is refused before any engine hears it", async () => {
+    // An hour at US$ 3.60 is 4,140 credits with the margin: a wallet with one credit for the first check, and no more.
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({ engines: [engine], credits: 50, seconds: 3600 });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(402);
+    const refusal = await WalletRelayError.from(res);
+    expect(refusal.code).toBe("no_credit");
+    expect(refusal.balance).toBe(50);
+    expect(engine.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("what a recording can cost is held while it is heard, and let go once its charge is written", async () => {
+    let heldMeanwhile = -1;
+    let relay: WalletRelayPair | null = null;
+    const engine = relayEngine("olá");
+    const file = engine.file.bind(engine);
+    engine.file = async (input) => {
+      const rows = relay ? await relay.relay.db.select().from(schema.walletRelayHolds) : [];
+      heldMeanwhile = rows.reduce((sum, row) => sum + row.credits, 0);
+      return file(input);
+    };
+    const { pair: p } = await relayPair({ engines: [engine], credits: 100, seconds: 30 });
+    relay = p;
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(200);
+    // 30 s at US$ 3.60 an hour is 30 credits of cost, 35 with the margin (34.5 rounded up).
+    expect(heldMeanwhile).toBe(35);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+    expect(await charges(p)).toHaveLength(1);
+  });
+
   test("a recording every engine refused answers no words and charges nothing; an outage is a 503", async () => {
     const { pair: p } = await relayPair({
       credits: 100,
@@ -240,6 +282,21 @@ describe("POST speech/speak", () => {
     expect((await say({ text: "oi", model: "eleven_v3" })).status).toBe(400);
     expect((await say({ text: "a".repeat(1201) })).status).toBe(400);
     expect((await say({ text: "oi" }, OTHER_ORG)).status).toBe(402);
+    expect(voiceOut.spoken).toHaveLength(0);
+    expect(await charges(p)).toHaveLength(0);
+  });
+
+  test("a voice note is checked against its own price before it is made", async () => {
+    // 1,000 characters at the default model's price cost more than the 20 credits here.
+    const { pair: p, voiceOut } = await relayPair({ credits: 20 });
+    const price = 1000 * VOICE_OUT_NANO_USD_PER_CHAR[VOICE_OUT_MODEL];
+    expect(await p.relay.charges.creditsFor(price)).toBeGreaterThan(20);
+    const res = await p.installation.client.request("speech/speak", {
+      method: "POST",
+      org: ORG,
+      body: JSON.stringify({ text: "a".repeat(1000) }),
+    });
+    expect(res.status).toBe(402);
     expect(voiceOut.spoken).toHaveLength(0);
     expect(await charges(p)).toHaveLength(0);
   });

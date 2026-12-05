@@ -61,8 +61,11 @@ const HOLD_MS = 30 * 60_000;
  * (`settleRelayHouseAiCharges` tries for 30 days).
  */
 const OWED_HOLD_MS = 30 * 24 * 3600_000;
-/** The reserve AI's list price where the wallet's catalog can't be read: above the wallet service's own. */
-const HOUSE_AI_FALLBACK_PRICE = { input: 1000, cachedInput: 1000, output: 2000 } as const;
+/**
+ * The reserve AI's list price where the wallet's catalog can't be read, in credits per million tokens: above the wallet
+ * service's own on every count (600 in, 12 cached, 2,400 out), so a hold made without the catalog never comes short.
+ */
+const HOUSE_AI_FALLBACK_PRICE = { input: 1000, cachedInput: 1000, output: 3000 } as const;
 /**
  * Tokens estimated from text that crossed the relay, for an answer that ended without the provider's count: three
  * characters a token, more than models produce on any language, so an estimate never favours whoever hung up.

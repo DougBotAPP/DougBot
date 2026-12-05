@@ -24,6 +24,7 @@ import {
   type WalletRelayEnv,
   type WalletRelayHints,
   walletRelayRouter,
+  walletUnknown,
 } from "./kit";
 
 /**
@@ -43,6 +44,11 @@ export interface WalletRelaySpeechDeps {
 
 /** A recording at most: what a voice clip takes, and its form around it. */
 export const WALLET_SPEECH_BODY_BYTES = VOICE_MAX_BYTES + 64 * 1024;
+/**
+ * How long a recording's hold lasts when nothing releases it (the process died mid-transcription): past any engine's
+ * own deadline for the longest recording.
+ */
+const SPEECH_HOLD_MS = 15 * 60_000;
 /** A voice note's request: its text and two short fields. */
 const SPEAK_BODY_BYTES = 16 * 1024;
 /** A term the engines take: under 50 characters. */
@@ -136,36 +142,59 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     const bytes = new Uint8Array(await audio.arrayBuffer());
     // The length the wallet pays by is measured here: never what the installation says.
     const { seconds } = await measure(bytes);
-    let words: Awaited<ReturnType<typeof firstWords>>;
-    try {
-      words = await firstWords(
-        engines,
-        {
-          audio: bytes,
-          contentType,
-          language: typeof language === "string" ? language : null,
-          terms,
-          durationMs: Math.round(seconds * 1000),
-        },
-        hedgeAfterMs(seconds * 1000),
-      );
-    } catch {
-      return relayError(c, 503, "speech_unavailable", "No speech engine could answer now", { retryable: true });
-    }
-    // Every engine refused the recording: nothing was heard, and nothing is charged.
-    if (!words) return c.json({ text: null }, 200);
-    const engine = words.engine;
-    const billed = Math.max(seconds, engine.minBilledSeconds);
-    const costNanoUsd = Math.round((engine.nanoUsdPerHour * billed) / 3600);
-    if (costNanoUsd > 0) {
-      await deps.charges.charge({
-        wallet: c.get("wallet"),
-        service: "speech",
-        costNanoUsd,
-        key: `speech:${crypto.randomUUID()}`,
+    // The most this recording can cost, on whichever engine answers, is held before any engine hears it: a recording of
+    // hours is refused on a wallet that can't cover it, and recordings at once never spend the same credits (§6).
+    const wallet = c.get("wallet");
+    const most = Math.max(...engines.map((e) => (e.nanoUsdPerHour * Math.max(seconds, e.minBilledSeconds)) / 3600));
+    const holdId = crypto.randomUUID();
+    const held = await deps.charges.hold({
+      id: holdId,
+      wallet,
+      credits: Math.ceil(await deps.charges.creditsFor(Math.ceil(most))),
+      ttlMs: SPEECH_HOLD_MS,
+    });
+    if (held === "unknown") return walletUnknown(c);
+    if (held === "short") {
+      const left = await deps.charges.available(wallet);
+      return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this recording", {
+        balance: Math.max(0, Math.floor(left ?? 0)),
       });
     }
-    return c.json({ text: words.text, engine: engine.id, model: engine.model, seconds }, 200);
+    try {
+      let words: Awaited<ReturnType<typeof firstWords>>;
+      try {
+        words = await firstWords(
+          engines,
+          {
+            audio: bytes,
+            contentType,
+            language: typeof language === "string" ? language : null,
+            terms,
+            durationMs: Math.round(seconds * 1000),
+          },
+          hedgeAfterMs(seconds * 1000),
+        );
+      } catch {
+        return relayError(c, 503, "speech_unavailable", "No speech engine could answer now", { retryable: true });
+      }
+      // Every engine refused the recording: nothing was heard, and nothing is charged.
+      if (!words) return c.json({ text: null }, 200);
+      const engine = words.engine;
+      const billed = Math.max(seconds, engine.minBilledSeconds);
+      const costNanoUsd = Math.round((engine.nanoUsdPerHour * billed) / 3600);
+      if (costNanoUsd > 0) {
+        await deps.charges.charge({
+          wallet,
+          service: "speech",
+          costNanoUsd,
+          key: `speech:${crypto.randomUUID()}`,
+        });
+      }
+      return c.json({ text: words.text, engine: engine.id, model: engine.model, seconds }, 200);
+    } finally {
+      // Its charge is written (or there was nothing to charge): the unsent charge now counts against the wallet.
+      await deps.charges.release(holdId).catch(() => {});
+    }
   });
 
   app.post("/speech/speak", async (c) => {
@@ -187,7 +216,9 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     }
     const tooMany = await limited(c, "speak");
     if (tooMany) return tooMany;
-    const unpaid = await payable(c);
+    // A voice note's price is known before it is made: its characters at the model's price.
+    const price = text.length * VOICE_OUT_NANO_USD_PER_CHAR[model];
+    const unpaid = await payable(c, Math.max(1, Math.ceil(await deps.charges.creditsFor(price))));
     if (unpaid) return unpaid;
     let audio: { bytes: Uint8Array; mimeType: string };
     try {

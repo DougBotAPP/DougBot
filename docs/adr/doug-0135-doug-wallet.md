@@ -156,21 +156,23 @@ line. A batch the wallet service didn't take is sent again with the same key, un
 other than 404, 408 or 429): that batch is parked (`failed_at`), logged, never sent again and not counted as owed.
 What a wallet can still spend (`WalletCharges.available`) is its balance (read at most every 15 seconds, set at once
 by every charge's answer, and read again after a passthrough write) less what is owed or held against it: the unsent
-rows' estimate, the relay's holds for AI calls running (`wallet_relay_holds`), and its voice sessions not yet charged
-(`wallet_relay_sessions.held_credits`). Calls at once never spend the same credits: a session or an AI call reserves
-what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock, so across processes and
-replicas), and the next one is decided against what is left. A voice session holds its `maxSeconds` at its price from
-before it starts until its charge is taken (its seconds once it ended); an AI call holds its most (its prompt and its
-`max_tokens` at the price) until its charge is written, then its row counts instead; a reserve AI charge the wallet
-service didn't take keeps its hold, at what it cost, until it is taken. Holds expire on their own, so a crash never
-holds credits for good. `canPay(wallet, credits)` is whether `available` covers them; a balance that can't be read
-can't pay (§5). Sessions billed by time (voice) charge once when they end, by their own id.
+rows' estimate, the relay's holds for AI calls and recordings running (`wallet_relay_holds`), and its voice sessions
+not yet charged (`wallet_relay_sessions.held_credits`). Calls at once never spend the same credits: a session, an AI
+call or a recording reserves what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock,
+so across processes and replicas), and the next one is decided against what is left. A voice session holds its
+`maxSeconds` at its price from before it starts until its charge is taken (its seconds once it ended); an AI call holds
+its most (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead; a
+recording holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine
+hears it until its charge is written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
+cost, until it is taken. Holds expire on their own, so a crash never holds credits for good. `canPay(wallet, credits)`
+is whether `available` covers them; a balance that can't be read can't pay (§5). Sessions billed by time (voice) charge
+once when they end, by their own id.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
-held); an AI call only by prompt tokens beyond a third of its request's characters (the hold's estimate); and the calls
-that hold nothing but check one call's price (Jev, speech, web search, page reading, places) only by those of them
-running at the same instant on that wallet, each at most its own price: a fraction of a credit for Jev, a few credits
-for a search or a page, a recording's length for speech.
+held); a recording never (it is billed at most what it held); an AI call only by prompt tokens beyond a third of its
+request's characters (the hold's estimate); and the calls that hold nothing but check one call's price (Jev, a voice
+note, web search, page reading, places) only by those of them running at the same instant on that wallet, each at most
+its own price: a fraction of a credit for Jev, a few credits for a search, a page or a voice note.
 
 ### 7. What the engine sees
 
@@ -394,14 +396,18 @@ engines and charges the hour's price by the recording's length. The agent's What
   timestamps the sender wrote can't shrink it; the length billed is the larger of that and the container's own
   duration; with nothing decoded, the container's duration; with neither, or a decoding past its minute, a bound from
   the size at 16 kbit/s. ffmpeg reads only the file it is given (`-protocol_whitelist file`) and only recording
-  containers (`-format_whitelist`: never a playlist or a list of files). It charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
+  containers (`-format_whitelist`: never a playlist or a list of files). Before any engine hears the recording, the
+  relay holds the most it can cost (§6): `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the dearest engine
+  that may answer, in credits; a wallet that can't cover it gets the 402 with nothing transcribed, and the hold is let
+  go once the charge is written (or after fifteen minutes when nothing lets it go). It charges that same figure of the
   engine that answered. It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
   engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
   first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
 - **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the default voice or one of
   the relay's account's, only the two models the adapter uses; the MP3 back, charged by the character at
-  `VOICE_OUT_NANO_USD_PER_CHAR` (ElevenLabs' list price, the higher of the figures it publishes). On a relay server the
-  number's voice list is the default voice alone.
+  `VOICE_OUT_NANO_USD_PER_CHAR` (ElevenLabs' list price, the higher of the figures it publishes). A note's price is
+  known before it is made, so the wallet is checked against that price, never against one credit. On a relay server
+  the number's voice list is the default voice alone.
 - Both have a limit per installation besides the relay's (`WALLET_SPEECH_LIMITS`), and 404 `service_off` without the
   engines or the key.
 - Whether a workspace has speech is a question about that workspace: `SpeechSettings.availableFor(orgId)` and
@@ -509,9 +515,9 @@ leaves the server.
   only the shapes DougBot's own features send (never an open proxy), keeps counts per installation, and the operator
   cuts one off (`blocked_at`).
 - The relay carries other servers' voice audio and files. It runs on the same process as DougBot's site.
-- A charge sent after the call means a wallet can end a few credits short (`unpaid`), bounded as §6 says: voice never,
-  an AI call only by prompt tokens past its hold's estimate, and the calls that hold nothing (Jev, speech, the web
-  tools) by those running at the same instant, each at most its own price.
+- A charge sent after the call means a wallet can end a few credits short (`unpaid`), bounded as §6 says: voice and
+  recordings never, an AI call only by prompt tokens past its hold's estimate, and the calls that hold nothing (Jev, a
+  voice note, the web tools) by those running at the same instant, each at most its own price.
 - The margin and the worth of a credit are the wallet service's settings: changing a price never changes this server.
 
 ## Not done
