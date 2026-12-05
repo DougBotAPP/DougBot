@@ -1,9 +1,9 @@
 import { ZimMediaError, type ZimMediaTransport, zimMediaHmacTransport } from "@dougbot/adapters";
 import {
   authenticateWalletRelay,
+  isUuid,
   registerWalletRelay,
   relayPassthrough,
-  usedEarlierAt,
   WALLET_RELAY_LIMITS,
   WALLET_SERVICES,
   walletRelayRequestAllowed,
@@ -50,12 +50,14 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     const ip = requestLimitIp(c.req.raw.headers, deps.trustedProxies);
     const perIp = await rateLimiter.consume(`wallet-relay:register:${ip}`, WALLET_RELAY_LIMITS.registerPerIp);
     if (!perIp.allowed) return limited(c, perIp.resetAt);
-    const total = await rateLimiter.consume("wallet-relay:register", WALLET_RELAY_LIMITS.registerTotal);
-    if (!total.allowed) return limited(c, total.resetAt);
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const created = await registerWalletRelay(db, { publicUrl: body.publicUrl, version: body.version });
-    log?.info("wallet relay: installation registered", { instanceId: created.id, known: created.known });
-    return c.json(created, 201);
+    // Whether its address had a used installation goes to the operator's log only, never to the caller (§5).
+    log?.info("wallet relay: installation registered", {
+      instanceId: created.id,
+      usedBefore: Boolean(created.usedBefore),
+    });
+    return c.json({ id: created.id, secret: created.secret, known: false }, 201);
   });
 
   app.use("*", async (c, next) => {
@@ -63,6 +65,9 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       db,
       c.req.header("authorization") ?? c.req.header("x-api-key"),
       c.req.header("x-dougbot-public-url"),
+      new Date(),
+      // Only a call for one of its workspaces makes a registration used (addendum 2026-12-05).
+      isUuid(c.req.header("x-dougbot-org")),
     );
     if (who === "unauthorized") return relayError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked")
@@ -90,14 +95,12 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       ...walletRelaySpeechHints(deps),
       ...walletRelayWebHints(deps),
     };
-    // While an older used installation has this one's address, the installation says so at every boot (§5).
-    const installation = c.get("installation");
-    const known = await usedEarlierAt(db, installation.publicUrl, installation.id);
+    // Never whether an older installation had this one's address (addendum 2026-12-05): the address is the caller's
+    // to say, so the answer would tell anyone about any address.
     return c.json(
       {
         pricing: await deps.wallet.pricing(),
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
-        ...(known ? { known } : {}),
       },
       200,
     );

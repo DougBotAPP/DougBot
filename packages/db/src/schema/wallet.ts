@@ -24,8 +24,14 @@ export const walletRelayInstallations = pgTable("wallet_relay_installations", {
   lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
   blockedAt: timestamp({ withTimezone: true }),
-  /** Its first authenticated call; null: never used, forgotten a day after it registered (§5). */
+  /**
+   * Its first authenticated call that named one of its workspaces; null: never used, forgotten once a day old and a
+   * month quiet (§5, addendum 2026-12-05).
+   */
   usedAt: timestamp({ withTimezone: true }),
+  /** How many times it was handed the house craft's key, and the last time (addendum 2026-12-05). */
+  craftUnlocks: integer().notNull().default(0),
+  craftUnlockedAt: timestamp({ withTimezone: true }),
 });
 
 /** This installation's identity at the wallet relay it uses (`WALLET_RELAY_URL`): one row, made on first use. */

@@ -117,6 +117,11 @@ export function crawlFollowDelay(ageMs: number): number {
  * is held or sent (503, retryable): the installation's tools then read the pages another way.
  */
 export const WALLET_RELAY_CRAWLS_AT_ONCE = 10;
+/**
+ * The most of those one installation may hold at once (addendum 2026-12-05): a few crawls of a slow site can't keep
+ * every other installation's crawls out. Past it, the same 503 as the relay's own cap.
+ */
+export const WALLET_RELAY_CRAWLS_PER_INSTALLATION = 3;
 /** Firecrawl's words for a crawl that reads no more pages. */
 const CRAWL_OVER = new Set(["completed", "failed", "cancelled"]);
 /**
@@ -177,6 +182,14 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
   const crawlCharged = new Map<string, { pages: number; at: number }>();
   // The crawls this process follows now (`WALLET_RELAY_CRAWLS_AT_ONCE`), checked and taken with no await between.
   let crawlsFollowed = 0;
+  // The same, per installation.
+  const crawlsOf = new Map<string, number>();
+  const crawlDone = (installation: string) => {
+    crawlsFollowed--;
+    const left = (crawlsOf.get(installation) ?? 1) - 1;
+    if (left > 0) crawlsOf.set(installation, left);
+    else crawlsOf.delete(installation);
+  };
 
   app.use("/web/*", requireOrg);
   app.use("/places/*", requireOrg);
@@ -351,13 +364,18 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const limit = bounded(body.limit, CAPS.crawlLimit, 5);
     if (!web?.firecrawlKey) return relayError(c, 404, "service_off", "This relay doesn't serve this service");
     // A slot among the crawls followed at once, taken before anything else: past the cap nothing is held or sent.
-    if (crawlsFollowed >= WALLET_RELAY_CRAWLS_AT_ONCE) {
+    const installation = c.get("installation").id;
+    if (
+      crawlsFollowed >= WALLET_RELAY_CRAWLS_AT_ONCE ||
+      (crawlsOf.get(installation) ?? 0) >= WALLET_RELAY_CRAWLS_PER_INSTALLATION
+    ) {
       c.header("retry-after", "60");
       return relayError(c, 503, "web_scrape_unavailable", "Too many crawls at once here. Read the pages another way", {
         retryable: true,
       });
     }
     crawlsFollowed++;
+    crawlsOf.set(installation, (crawlsOf.get(installation) ?? 0) + 1);
     let followed = false;
     try {
       // Every page the crawl may read is held from before it starts until the relay has charged what it read.
@@ -381,13 +399,11 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
         return unavailable(c, "web-scrape");
       }
       // Starting costs nothing: its pages are charged as it reads them, by the installation's reads and the relay's own.
-      followCrawl(c.get("wallet"), id, limit, held, () => {
-        crawlsFollowed--;
-      });
+      followCrawl(c.get("wallet"), id, limit, held, () => crawlDone(installation));
       followed = true;
       return c.json({ success: true, id: signCrawl(c, id) }, 200);
     } finally {
-      if (!followed) crawlsFollowed--;
+      if (!followed) crawlDone(installation);
     }
   });
 

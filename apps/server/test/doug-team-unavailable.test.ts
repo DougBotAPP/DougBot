@@ -137,3 +137,31 @@ test("a server never given the team says nothing of it", async () => {
   expect(none.doug).toBeUndefined();
   expect(none.dougUnavailable).toBeUndefined();
 });
+
+test("the key is asked for one of the server's workspaces; with none yet the team waits and is asked again", async () => {
+  // The relay unlocks the house craft only for an installation with a workspace (docs/adr/doug-0135-doug-wallet.md,
+  // addendum 2026-12-05).
+  const r = relay("up");
+  const asked: (string | undefined)[] = [];
+  const request = async (path: string, init?: { org?: string }) => {
+    asked.push(init?.org);
+    return r.request();
+  };
+  let org: string | null = null;
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: { request } as never,
+    org: async () => org,
+    db: undefined as never,
+    log: quiet,
+    retryMs: 1,
+    askNowMs: 0,
+  });
+  await unlock.first;
+  expect(dougTeamTrouble()).toBe("opening");
+  expect(r.at.calls).toBe(0);
+  org = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+  await until(() => r.at.calls > 0);
+  await until(() => dougTeamTrouble() === null);
+  expect(asked).toEqual([org]);
+});

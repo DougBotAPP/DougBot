@@ -2084,6 +2084,10 @@ export const EXTRA_COLUMNS = [
       UPDATE "wallet_relay_installations" SET "used_at" = "last_seen_at";
     END IF;
   END $$`,
+  // Each unlock of the house craft, counted on the installation for the operator (docs/adr/doug-0135, addendum
+  // 2026-12-05).
+  `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocks" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocked_at" timestamp with time zone`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,

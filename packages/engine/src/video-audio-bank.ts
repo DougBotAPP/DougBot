@@ -142,8 +142,12 @@ export interface AudioBankOptions {
   dir?: string | undefined;
   resolveHost?: ResolveHost | undefined;
   /** Custom search backend (e.g. S3 bucket on this server, or DougBot's wallet relay on self-host). */
+  /** `orgId`: the workspace the agent searches for (the relay asks for one of the installation's workspaces). */
   search?:
-    | ((query: AudioBankQuery) => Promise<{ hits: AudioBankHit[]; total: number; source: "s3" | "relay" }>)
+    | ((
+        query: AudioBankQuery,
+        at: { orgId: string },
+      ) => Promise<{ hits: AudioBankHit[]; total: number; source: "s3" | "relay" }>)
     | undefined;
   /** Injected in tests. */
   fetch?: typeof fetch;
@@ -439,7 +443,7 @@ export function createVideoAudioBankToolSource(opts: AudioBankOptions & { offerT
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Search the audio bank${str(input.query) ? `: ${str(input.query)}` : ""}` }),
-    async execute(input) {
+    async execute(input, ctx) {
       const kind = input.kind === "sfx" || input.kind === "music" ? input.kind : "all";
       const q: AudioBankQuery = {
         kind,
@@ -467,7 +471,7 @@ export function createVideoAudioBankToolSource(opts: AudioBankOptions & { offerT
         hits = searchAudioBank(index, q).map((e) => hitOf(bank, index, e));
       } else if (opts.search) {
         try {
-          const res = await opts.search(q);
+          const res = await opts.search(q, { orgId: ctx.orgId });
           hits = res.hits;
           total = res.total;
           sourceKind = res.source;

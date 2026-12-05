@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFfmpegSpeechAudio, secondsOfSamples } from "../src/audio-length";
+import { createFfmpegSpeechAudio, maxSecondsOfBytes, secondsOfSamples } from "../src/audio-length";
 
 // A recording as the wallet relay bills and sends it (docs/adr/doug-0135-doug-wallet.md §8.6): the samples of one
 // stream are counted and those same samples, encoded, are what the engine hears. Never what the sender says.
@@ -206,6 +206,28 @@ describe("createFfmpegSpeechAudio", () => {
       const before = await leftovers();
       expect(await createFfmpegSpeechAudio(ffmpeg, { deadlineMs: 1 })(wav)).toEqual({ ok: false, why: "late" });
       expect(await leftovers()).toEqual(before);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the length a file's size allows (addendum 2026-12-05)", () => {
+  test("6 kbit/s at the least, never under a second", () => {
+    expect(maxSecondsOfBytes(0)).toBe(1);
+    expect(maxSecondsOfBytes(32 * 1024)).toBe(44);
+    expect(maxSecondsOfBytes(750 * 60)).toBe(60);
+  });
+
+  test.skipIf(!ffmpeg)("decoding stops a second past the most the caller paid for", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "speech-cut-"));
+    try {
+      const long = await made(dir, "long.ogg", ["-f", "lavfi", "-i", "sine=d=20:r=16000", "-c:a", "libopus"]);
+      const cut = await createFfmpegSpeechAudio()(long, { maxSeconds: 5 });
+      expect(cut.ok && cut.seconds).toBeGreaterThan(5);
+      expect(cut.ok && cut.seconds).toBeLessThanOrEqual(6.05);
+      const whole = await createFfmpegSpeechAudio()(long);
+      expect(whole.ok && Math.round(whole.seconds)).toBe(20);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
