@@ -2570,7 +2570,7 @@ export const ptBR = {
     fromTo: "De {{from}} para {{to}}",
     run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
     runPinned:
-      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Na pasta do DougBot, isto tira essa linha e atualiza:",
+      "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",

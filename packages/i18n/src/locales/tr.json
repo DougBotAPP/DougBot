@@ -2514,7 +2514,7 @@
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
     "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
-    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). DougBot klasöründe bu komut o satırı kaldırıp günceller:",
+    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). “permission denied” yanıtı gelirse `sed` ve her `docker compose` komutunun başına `sudo` ekleyin. DougBot klasöründe bu komut o satırı kaldırıp günceller:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"

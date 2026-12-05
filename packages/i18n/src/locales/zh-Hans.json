@@ -2455,7 +2455,7 @@
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
     "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
-    "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
+    "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。如果提示“permission denied”，请在 `sed` 和每条 `docker compose` 前加上 `sudo`。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
     "guide": "完整指南"

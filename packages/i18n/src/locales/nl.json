@@ -2514,7 +2514,7 @@
     "dialogTitle": "Deze server bijwerken",
     "fromTo": "Van {{from}} naar {{to}}",
     "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), uit:",
-    "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). In de map van DougBot haalt dit die regel weg en werkt bij:",
+    "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). Zegt hij “permission denied”, zet dan `sudo` voor `sed` en voor elke `docker compose`. In de map van DougBot haalt dit die regel weg en werkt bij:",
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
     "guide": "Volledige handleiding"

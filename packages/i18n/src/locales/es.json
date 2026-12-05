@@ -2574,7 +2574,7 @@
     "dialogTitle": "Actualizar este servidor",
     "fromTo": "De {{from}} a {{to}}",
     "run": "En el servidor, en la carpeta de DougBot (la que tiene docker-compose.yml y .env), ejecuta:",
-    "runPinned": "Este servidor está fijado en una versión (`DOUGBOT_IMAGE` en .env). En la carpeta de DougBot, esto quita esa línea y actualiza:",
+    "runPinned": "Este servidor está fijado en una versión (`DOUGBOT_IMAGE` en .env). Si responde «permission denied», pon `sudo` antes de `sed` y de cada `docker compose`. En la carpeta de DougBot, esto quita esa línea y actualiza:",
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
     "guide": "Guía completa"
