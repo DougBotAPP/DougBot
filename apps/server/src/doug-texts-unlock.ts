@@ -8,6 +8,7 @@ import { asc, type Database, schema } from "@dougbot/db";
 import {
   type DougTeamTexts,
   type DougTeamTrouble,
+  type HouseKeyStore,
   loadDougTeamTexts,
   protectHouseMaterial,
   setDougTeamTexts,
@@ -98,7 +99,11 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
  * to five minutes, for as long as the server runs, and at once when a person tries again; each is said in the log. The
  * relay hands the key only for one of the server's workspaces (`org`, the oldest:
  * docs/adr/doug-0135-doug-wallet.md addendum 2026-12-05): while there is none, the server only checks that the relay
- * answers and looks again shortly. The key is never logged nor written.
+ * answers and looks again shortly.
+ *
+ * The key that opened them is kept sealed (`kept`, doug-0136 addendum 2026-12-05): a try that brings no key opens the
+ * texts with it, and the relay goes on being asked, so that its turning the installation away is still heard. That
+ * answer drops the kept key and takes the team away. The key is never logged nor written readable.
  */
 export function unlockDougTextsThroughRelay(o: {
   source: string;
@@ -107,6 +112,8 @@ export function unlockDougTextsThroughRelay(o: {
   org?: () => Promise<string | null>;
   token?: string;
   db: Database;
+  /** Where the key is kept between boots; without it, nothing is kept. */
+  kept?: HouseKeyStore;
   log: Logger;
   retryMs?: number;
   maxRetryMs?: number;
@@ -121,6 +128,10 @@ export function unlockDougTextsThroughRelay(o: {
   let running: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let nextTryAt: Date | null = null;
+  /** The team is open with the key kept from before, while the relay is yet to answer. */
+  let onKept = false;
+  /** The key the relay handed in the try under way. */
+  let handed: string | null = null;
   const stop = () => {
     over = true;
     if (timer) clearTimeout(timer);
@@ -139,7 +150,10 @@ export function unlockDougTextsThroughRelay(o: {
     const res = await o.relay.request("craft/unlock", { method: "POST", org, timeoutMs: 15_000, evenIfAway: true });
     const body = (await res.json().catch(() => null)) as { key?: unknown; error?: { code?: unknown } } | null;
     const key = res.ok && typeof body?.key === "string" ? body.key.trim() : "";
-    if (key) return key;
+    if (key) {
+      handed = key;
+      return key;
+    }
     throw new DougTextsNoKey(res.status, typeof body?.error?.code === "string" ? body.error.code : null);
   };
   /** The next try of the server's own, `wait` from now, and what people read until then. */
@@ -150,19 +164,68 @@ export function unlockDougTextsThroughRelay(o: {
     timer = setTimeout(() => void attempt(true), wait);
     timer.unref?.();
   };
+  /** The texts are in memory: rows made before they were kept by reference are turned into references. */
+  const opened = async (texts: DougTeamTexts, how: string) => {
+    setDougTeamTexts(texts);
+    o.log.info(how, dougTextsCounts(texts));
+    try {
+      const protectedNow = await protectHouseMaterial(o.db);
+      if (protectedNow.agents + protectedNow.skills > 0) o.log.info("house material kept by reference", protectedNow);
+    } catch (error) {
+      o.log.error("the Doug team opened, but rows made before weren't turned into references", { error });
+    }
+  };
+  /** Opens the texts with the key kept from before, if there is one and it opens this image's. */
+  const openWithKept = async () => {
+    try {
+      const key = await o.kept?.get();
+      if (!key) return;
+      const texts = await loadDougTeamTexts(o.source, { token: o.token, key });
+      if (over) return;
+      onKept = true;
+      await opened(texts, "Doug team texts opened with the key kept from before: the wallet relay is asked again");
+    } catch (error) {
+      o.log.warn("the Doug team's kept key didn't open its texts", { error: String(error) });
+    }
+  };
+  /** The relay turned this installation away: what it handed before is not this server's to use any more. */
+  const revoke = async () => {
+    try {
+      await o.kept?.forget();
+    } catch (error) {
+      o.log.error("the Doug team's kept key couldn't be dropped", { error });
+    }
+    if (onKept) setDougTeamTexts(null);
+    onKept = false;
+  };
   /** `scheduled`: this try was the timer's (or the boot's), and counts towards waiting longer. */
   const once = async (scheduled: boolean) => {
     askedAt = Date.now();
+    handed = null;
     try {
       const texts = await loadDougTeamTexts(o.source, { token: o.token, relayUnlock });
       if (over) return;
       stop();
-      setDougTeamTexts(texts);
-      o.log.info("Doug team texts unlocked through the wallet relay", dougTextsCounts(texts));
+      onKept = false;
+      await opened(texts, "Doug team texts unlocked through the wallet relay");
+      try {
+        if (handed) await o.kept?.save(handed);
+      } catch (error) {
+        o.log.warn("the Doug team opened, but its key couldn't be kept for the next boot", { error: String(error) });
+      }
     } catch (error) {
+      if (over) return;
+      const turned = error instanceof DougTextsNoKey && turnedAway(error.status, error.code);
+      if (turned) await revoke();
+      else if (!onKept) await openWithKept();
       if (over) return;
       const { cause, final } = failureOf(error);
       const detail = { cause, error: error instanceof DougTextsNoKey ? error.message : String(error) };
+      if (final && onKept) {
+        stop();
+        o.log.warn("the relay's key doesn't open this image's texts: the team stays on the kept one", detail);
+        return;
+      }
       if (final) {
         stop();
         setDougTeamTrouble(cause);
@@ -188,23 +251,18 @@ export function unlockDougTextsThroughRelay(o: {
       failures++;
       const wait = dougTextsRetryDelay(failures, o.retryMs, maxRetryMs);
       schedule(wait, cause);
-      o.log.warn("the Doug team is unavailable for now: asking the wallet relay again", {
+      const standing = onKept ? "open on its kept key" : "unavailable for now";
+      o.log.warn(`the Doug team is ${standing}: asking the wallet relay again`, {
         ...detail,
         tries: failures,
         nextTryInMs: wait,
       });
       // An outage that lasted this long is worth a report, once.
-      if (wait >= maxRetryMs && !saidLasting) {
+      if (wait >= maxRetryMs && !saidLasting && !onKept) {
         saidLasting = true;
         o.log.error("the Doug team is still unavailable: the wallet relay is asked every few minutes", detail);
       }
       return;
-    }
-    try {
-      const protectedNow = await protectHouseMaterial(o.db);
-      if (protectedNow.agents + protectedNow.skills > 0) o.log.info("house material kept by reference", protectedNow);
-    } catch (error) {
-      o.log.error("the Doug team opened, but rows made before weren't turned into references", { error });
     }
   };
   /** One try at a time: whoever asks meanwhile waits for the one in flight. */
