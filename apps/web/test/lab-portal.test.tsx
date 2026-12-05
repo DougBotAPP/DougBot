@@ -73,6 +73,20 @@ describe("Gestão de projetos in simple mode", () => {
     expect(app.router.state.location.href).toContain("client=site-novo");
   });
 
+  test("a project is listed as a project, never counted as a client", async () => {
+    await go(simple(), (portal) => {
+      portal.clients = ["acme-foods", "site-novo"];
+      portal.made["site-novo"] = "project";
+    });
+    expect(head().textContent).toContain("1 cliente · 1 projeto");
+    expect(head().textContent).not.toContain("2 clientes");
+    const clients = within(page()).getByRole("region", { name: "Clientes" });
+    const projects = within(page()).getByRole("region", { name: "Projetos" });
+    expect(clients.querySelectorAll(".lab-rows__item")).toHaveLength(1);
+    expect(projects.querySelectorAll(".lab-rows__item")).toHaveLength(1);
+    expect(projects.textContent).toContain("Site");
+  });
+
   test("a client the team hid can be shown again", async () => {
     const app = await go(simple(), (portal) => {
       portal.clients = ["acme-foods"];

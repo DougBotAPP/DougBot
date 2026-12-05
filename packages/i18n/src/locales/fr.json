@@ -6866,6 +6866,7 @@
     },
     "portal": {
       "clients": "Clients",
+      "projects": "Projets",
       "waiting": "En attente du client : {{count}}",
       "copyLink": "Copier le lien du portail de {{name}}",
       "copied": "Lien copié."
@@ -24746,6 +24747,9 @@
     "clients_one": "{{count}} client",
     "clients_many": "{{count}} clients",
     "clients_other": "{{count}} clients",
+    "projects_one": "{{count}} projet",
+    "projects_many": "{{count}} de projets",
+    "projects_other": "{{count}} projets",
     "adjustments_one": "{{count}} ajustement demandé",
     "adjustments_many": "{{count}} ajustements demandés",
     "adjustments_other": "{{count}} ajustements demandés",

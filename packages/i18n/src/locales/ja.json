@@ -6449,6 +6449,7 @@
     },
     "portal": {
       "clients": "クライアント",
+      "projects": "プロジェクト",
       "waiting": "クライアント待ち: {{count}}",
       "copyLink": "{{name}}のポータルリンクをコピー",
       "copied": "リンクをコピーしました。"
@@ -23293,6 +23294,7 @@
     },
     "open_other": "未完了 {{count}} 件",
     "clients_other": "{{count}} 件のクライアント",
+    "projects_other": "{{count}}件のプロジェクト",
     "adjustments_other": "修正依頼 {{count}} 件",
     "files_other": "{{count}} 件のファイル",
     "next": "次回：{{when}}",

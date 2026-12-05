@@ -6464,6 +6464,7 @@
     },
     "portal": {
       "clients": "Klien",
+      "projects": "Proyek",
       "waiting": "Menunggu klien: {{count}}",
       "copyLink": "Salin tautan portal {{name}}",
       "copied": "Tautan disalin."
@@ -23395,6 +23396,7 @@
     },
     "open_other": "{{count}} masih terbuka",
     "clients_other": "{{count}} klien",
+    "projects_other": "{{count}} proyek",
     "adjustments_other": "{{count}} revisi diminta",
     "files_other": "{{count}} file",
     "next": "Berikutnya: {{when}}",

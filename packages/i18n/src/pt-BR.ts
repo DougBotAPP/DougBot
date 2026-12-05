@@ -7021,6 +7021,7 @@ export const ptBR = {
     },
     portal: {
       clients: "Clientes",
+      projects: "Projetos",
       waiting: "Aguardando o cliente: {{count}}",
       copyLink: "Copiar o link do portal de {{name}}",
       copied: "Link copiado.",
@@ -24661,6 +24662,8 @@ export const ptBR = {
     open_other: "{{count}} em aberto",
     clients_one: "{{count}} cliente",
     clients_other: "{{count}} clientes",
+    projects_one: "{{count}} projeto",
+    projects_other: "{{count}} projetos",
     adjustments_one: "{{count}} ajuste pedido",
     adjustments_other: "{{count}} ajustes pedidos",
     files_one: "{{count}} arquivo",

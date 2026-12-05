@@ -6679,6 +6679,7 @@
     },
     "portal": {
       "clients": "Klanten",
+      "projects": "Projecten",
       "waiting": "Wacht op de klant: {{count}}",
       "copyLink": "Portaallink van {{name}} kopiëren",
       "copied": "Link gekopieerd."
@@ -24165,6 +24166,8 @@
     "open_other": "{{count}} openstaand",
     "clients_one": "{{count}} klant",
     "clients_other": "{{count}} klanten",
+    "projects_one": "{{count}} project",
+    "projects_other": "{{count}} projecten",
     "adjustments_one": "{{count}} aanpassing gevraagd",
     "adjustments_other": "{{count}} aanpassingen gevraagd",
     "files_one": "{{count}} bestand",

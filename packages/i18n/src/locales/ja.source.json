@@ -16309,6 +16309,9 @@
   "lab.portal.clients": {
     "value": "Clients"
   },
+  "lab.portal.projects": {
+    "value": "Projects"
+  },
   "lab.portal.waiting": {
     "value": "Waiting on the client: {{count}}"
   },
@@ -58180,6 +58183,12 @@
     "value": {
       "one": "{{count}} client",
       "other": "{{count}} clients"
+    }
+  },
+  "portal.projects": {
+    "value": {
+      "one": "{{count}} project",
+      "other": "{{count}} projects"
     }
   },
   "portal.adjustments": {

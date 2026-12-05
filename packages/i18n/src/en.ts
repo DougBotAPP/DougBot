@@ -7190,6 +7190,7 @@ export const en = {
     },
     portal: {
       clients: "Clients",
+      projects: "Projects",
       waiting: "Waiting on the client: {{count}}",
       copyLink: "Copy {{name}}'s portal link",
       copied: "Link copied.",
@@ -24807,6 +24808,8 @@ export const en = {
     open_other: "{{count}} open",
     clients_one: "{{count}} client",
     clients_other: "{{count}} clients",
+    projects_one: "{{count}} project",
+    projects_other: "{{count}} projects",
     adjustments_one: "{{count}} adjustment asked",
     adjustments_other: "{{count}} adjustments asked",
     files_one: "{{count}} file",

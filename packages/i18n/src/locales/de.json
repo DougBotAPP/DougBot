@@ -6668,6 +6668,7 @@
     },
     "portal": {
       "clients": "Kunden",
+      "projects": "Projekte",
       "waiting": "Wartet auf den Kunden: {{count}}",
       "copyLink": "Portal-Link von {{name}} kopieren",
       "copied": "Link kopiert."
@@ -23981,6 +23982,8 @@
     "open_other": "{{count}} offen",
     "clients_one": "{{count}} Kunde",
     "clients_other": "{{count}} Kunden",
+    "projects_one": "{{count}} Projekt",
+    "projects_other": "{{count}} Projekte",
     "adjustments_one": "{{count}} Anpassung gewünscht",
     "adjustments_other": "{{count}} Anpassungen gewünscht",
     "files_one": "{{count}} Datei",

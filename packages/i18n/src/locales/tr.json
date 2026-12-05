@@ -6650,6 +6650,7 @@
     },
     "portal": {
       "clients": "Müşteriler",
+      "projects": "Projeler",
       "waiting": "Müşteri bekleniyor: {{count}}",
       "copyLink": "{{name}} portal bağlantısını kopyala",
       "copied": "Bağlantı kopyalandı."
@@ -23910,6 +23911,8 @@
     "open_other": "{{count}} açık",
     "clients_one": "{{count}} müşteri",
     "clients_other": "{{count}} müşteri",
+    "projects_one": "{{count}} proje",
+    "projects_other": "{{count}} proje",
     "adjustments_one": "{{count}} düzeltme istendi",
     "adjustments_other": "{{count}} düzeltme istendi",
     "files_one": "{{count}} dosya",

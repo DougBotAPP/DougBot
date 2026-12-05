@@ -7078,6 +7078,7 @@
     },
     "portal": {
       "clients": "Клиенты",
+      "projects": "Проекты",
       "waiting": "Ждёт клиента: {{count}}",
       "copyLink": "Скопировать ссылку на портал {{name}}",
       "copied": "Ссылка скопирована."
@@ -25282,6 +25283,10 @@
     "clients_few": "{{count}} клиента",
     "clients_many": "{{count}} клиентов",
     "clients_other": "{{count}} клиента",
+    "projects_one": "{{count}} проект",
+    "projects_few": "{{count}} проекта",
+    "projects_many": "{{count}} проектов",
+    "projects_other": "{{count}} проекта",
     "adjustments_one": "{{count}} запрос правок",
     "adjustments_few": "{{count}} запроса правок",
     "adjustments_many": "{{count}} запросов правок",

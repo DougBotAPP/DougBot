@@ -6447,6 +6447,7 @@
     },
     "portal": {
       "clients": "고객",
+      "projects": "프로젝트",
       "waiting": "고객 대기: {{count}}",
       "copyLink": "{{name}} 포털 링크 복사",
       "copied": "링크를 복사했어요."
@@ -23285,6 +23286,7 @@
     },
     "open_other": "진행 중 {{count}}개",
     "clients_other": "클라이언트 {{count}}곳",
+    "projects_other": "프로젝트 {{count}}개",
     "adjustments_other": "수정 요청 {{count}}건",
     "files_other": "파일 {{count}}개",
     "next": "다음: {{when}}",

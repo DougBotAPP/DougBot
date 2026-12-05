@@ -6460,6 +6460,7 @@
     },
     "portal": {
       "clients": "客户",
+      "projects": "项目",
       "waiting": "等待客户: {{count}}",
       "copyLink": "复制 {{name}} 的门户链接",
       "copied": "已复制链接。"
@@ -23478,6 +23479,7 @@
     },
     "open_other": "{{count}} 项未完成",
     "clients_other": "{{count}} 位客户",
+    "projects_other": "{{count}} 个项目",
     "adjustments_other": "{{count}} 项修改要求",
     "files_other": "{{count}} 个文件",
     "next": "下一条：{{when}}",
