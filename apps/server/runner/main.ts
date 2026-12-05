@@ -33,6 +33,7 @@ import {
   allowFolder,
   boxApplies,
   boxReport,
+  boxStatusJson,
   enterBox,
   execInBox,
   forgetFolder,
@@ -171,7 +172,7 @@ Usage:
       For a server hosting this computer that runs short of memory: the running runner parks the agents'
       desktops nobody used for an hour (each opens again as it was when next used) and eases their idle
       browsers, keeping every tab. Prints one JSON line: {"desktops", "browsers"}.
-  dougbot-runner box [status | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]
+  dougbot-runner box [status [--json] | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]
       Linux: the box the runner runs in (docs/adr/doug-0108-contained-runner-everywhere.md). status checks it
       here and says why when it isn't used; off keeps the runner out of it for good (DOUGBOT_RUNNER_BOX=off
       for one run); allow shows a folder to the box (folders allow does it too); both apply at the next start;
@@ -1235,7 +1236,7 @@ function showToBox(home: string, folder: string) {
   else console.log(`Not shown to the runner's box: ${shown.why}.`);
 }
 
-const BOX_USAGE = `Usage: ${RUNNER_COMMAND} box [status | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]`;
+const BOX_USAGE = `Usage: ${RUNNER_COMMAND} box [status [--json] | off | on | allow <path> [--read-only] | forget <path> | exec <command…>]`;
 
 /**
  * What a look at the box knows of this home: a runner's own server, or, on the server's own computer (whose home keeps
@@ -1271,7 +1272,8 @@ async function boxCommand(p: Parsed): Promise<number> {
   switch (sub) {
     case "status": {
       const report = await boxReport({ ...boxHome(home), home, chrome: findChrome(), log: () => undefined });
-      for (const line of report.lines) console.log(line);
+      if (p.flags.has("json")) console.log(JSON.stringify(boxStatusJson(report, home)));
+      else for (const line of report.lines) console.log(line);
       return 0;
     }
     case "off":

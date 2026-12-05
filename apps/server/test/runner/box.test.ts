@@ -19,8 +19,11 @@ import {
   allowedBefore,
   allowFolder,
   boxLine,
+  boxReport,
+  boxStatusJson,
   boxSwitch,
   boxTools,
+  checkBox,
   companionsOf,
   emptyDir,
   enterBox,
@@ -718,5 +721,80 @@ describe("the box's start against what agents leave", () => {
     writePins(home, { server: "http://127.0.0.1:3310", workspace: null });
     expect(readPins(home)).toEqual({ server: "http://127.0.0.1:3310", workspace: null });
     rmSync(home, { recursive: true, force: true });
+  });
+});
+
+// docs/adr/doug-0108-contained-runner-everywhere.md, addendum 2026-12-05: Ubuntu 24.04 as a clean install met it.
+/** What pasta printed on a clean Ubuntu 24.04.5, where AppArmor lets no unprivileged program make a user namespace. */
+const NOBLE_REFUSAL =
+  "Couldn't write to /proc/self/uid_map: Operation not permitted\nCouldn't configure user mappings\nclone: Operation not permitted";
+
+describe.skipIf(!linux || asRoot)("a computer where AppArmor refuses the box its user namespace", () => {
+  /** The box's tools, pasta refused as there. */
+  const refused = (over: Parameters<typeof context>[0] = {}) => {
+    const made = context({ selinux: false, ...over });
+    script(path.join(made.bin, "pasta"), `cat >&2 <<'SAID'\n${NOBLE_REFUSAL}\nSAID\nexit 1`);
+    return made;
+  };
+
+  test("pasta's own words there are a namespace refused, not a box that just didn't come up", () => {
+    expect(explainFailure(NOBLE_REFUSAL)).toContain("doesn't let a user make a namespace");
+  });
+
+  test("the check says it is AppArmor and what to run; without that restriction, the plain namespace words", async () => {
+    const { ctx } = refused({ appArmor: true });
+    const checked = await checkBox(ctx, "start");
+    expect(checked.ok).toBe(false);
+    if (checked.ok) return;
+    expect(checked.reason).toBe("apparmor");
+    expect(checked.why).toContain("AppArmor");
+    expect(checked.why).toContain("Couldn't configure user mappings");
+    expect(checked.fix).toContain(
+      "curl -fsSL http://127.0.0.1:3310/api/machines/install.sh | sh -s -- --requirements box",
+    );
+    const plain = await checkBox(refused({ appArmor: false }).ctx, "start");
+    if (!plain.ok) expect(plain.reason).toBe("userns");
+    expect(plain.ok).toBe(false);
+  }, 30_000);
+
+  test("box status --json: off, why, and whether the runner that is up is in a box", async () => {
+    const { ctx, runner } = refused({ appArmor: true });
+    // The box's first start pins the server, which a later look reads.
+    writePins(runner, { server: ctx.server, workspace: null });
+    const report = await boxReport(ctx);
+    expect(boxStatusJson(report, runner, ctx.env)).toMatchObject({ on: false, running: false, reason: "apparmor" });
+    const holder = Bun.spawn(["sleep", "30"]);
+    try {
+      writeFileSync(
+        path.join(runner, "runner.lock"),
+        JSON.stringify({ pid: holder.pid, mode: "start", boxed: true, startedAt: new Date().toISOString() }),
+      );
+      expect(boxStatusJson(report, runner, ctx.env).running).toBe(true);
+    } finally {
+      holder.kill();
+    }
+  }, 30_000);
+
+  test("under SELinux enforcing the status is off too, as the start decides", async () => {
+    const { ctx } = context({ selinux: true });
+    expect(await boxReport(ctx)).toMatchObject({ on: false, reason: "selinux" });
+  });
+
+  test("an install says it won't be boxed while pasta is refused, whatever tools are there", () => {
+    const home = tmp();
+    const env = { PATH: stubTools() };
+    expect(boxLine(home, env, () => true)).toContain("AppArmor");
+    expect(boxLine(home, env, () => false)).toContain("checks it at every start");
+  });
+
+  test("box on forgets a box put aside for failing", () => {
+    const home = tmp();
+    mkdirSync(path.join(home, "box"), { recursive: true });
+    writeFileSync(
+      path.join(home, "box/state.json"),
+      JSON.stringify({ version: RUNNER_VERSION, failures: 3, pausedUntil: "2999-01-01T00:00:00.000Z" }),
+    );
+    setBoxOff(home, false);
+    expect(readState(home)).toEqual({ version: RUNNER_VERSION, failures: 0 });
   });
 });
