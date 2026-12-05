@@ -2,7 +2,7 @@ import type { Agent, AgentSetupStep } from "@dougbot/client";
 import { useAgentAccess, useAgentDetail, useAiStatus, useMe } from "@dougbot/client";
 import { levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { audienceOf, editsAgent, managesAgent } from "@dougbot/client/lib/audience";
-import { firstName, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
+import { firstName, NAMES_SHOWN, namesText, roleInSentence } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
 import { addsAgentsTo, can } from "@dougbot/client/lib/permissions";
@@ -128,9 +128,9 @@ export function AgentSetupIntro({ agent, channelId }: { agent: Agent; channelId:
   const own = agent.role.trim();
   const asked = role || own ? null : askedLine(agent.instructions);
   const roleName = role
-    ? roleWord(t(`newAgent.roles.${role}.name`), i18n.language)
+    ? roleInSentence(t(`newAgent.roles.${role}.name`), i18n.language)
     : own
-      ? roleWord(own, i18n.language)
+      ? roleInSentence(own, i18n.language)
       : null;
   const greeting = roleName
     ? t("agentSetup.greetingRole", { ...g, person, role: roleName })
@@ -154,10 +154,6 @@ export function AgentSetupIntro({ agent, channelId }: { agent: Agent; channelId:
     </View>
   );
 }
-
-/** "Atendimento" → "atendimento" in a sentence; an acronym ("QA") stays as it is. */
-const roleWord = (name: string, locale: string) =>
-  name.length <= 3 && name === name.toUpperCase() ? name : name.toLocaleLowerCase(locale);
 
 /**
  * The checklist card. `dm`: under the agent's greeting, in its voice ("To get started"); `profile`: on its screen

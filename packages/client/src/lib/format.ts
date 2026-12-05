@@ -146,6 +146,17 @@ export const lowerFirst = (s: string, locale?: string) =>
     ? s
     : s.charAt(0).toLocaleLowerCase(locale) + s.slice(1);
 
+/**
+ * A role inside a sentence: "Líder do QG de Tráfego" → "líder do QG de tráfego". A word with a capital past its first
+ * letter is an acronym or a name ("QG", "SEO", "WhatsApp") and keeps it; German keeps its nouns.
+ */
+export const roleInSentence = (name: string, locale: string) =>
+  locale.startsWith("de")
+    ? name
+    : name.replace(/\p{L}[\p{L}\p{M}\p{N}]*/gu, (word) =>
+        /^.+\p{Lu}/u.test(word) ? word : word.toLocaleLowerCase(locale),
+      );
+
 /** "Segunda-feira" */
 export const formatWeekday = (locale: string, iso: string) =>
   capitalize(dateFormat(locale, { weekday: "long" }).format(new Date(iso)));
