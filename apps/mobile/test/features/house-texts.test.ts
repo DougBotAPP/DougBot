@@ -41,6 +41,15 @@ describe("the Doug team away, on the phone's team pickers", () => {
   });
 });
 
+describe("the wallet's screen while the server hasn't reached the wallet", () => {
+  test("says so before anything about a server with no wallet, and asks again", () => {
+    const screen = read("features/wallet/WalletScreen.tsx");
+    expect(screen).toContain("const unreached = walletUnreached(reach.data);");
+    expect(screen.indexOf('t("wallet.unreached.title")')).toBeGreaterThan(0);
+    expect(screen.indexOf('t("wallet.unreached.title")')).toBeLessThan(screen.indexOf('t("errors.wallet.off")'));
+  });
+});
+
 describe("what the phone says the wallet pays", () => {
   test("the sentence is built from what the server serves, never a fixed list", () => {
     const screen = read("features/wallet/WalletScreen.tsx");

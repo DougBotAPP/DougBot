@@ -27836,6 +27836,10 @@ export const en = {
   },
   wallet: {
     title: "Doug Wallet",
+    unreached: {
+      title: "The wallet isn't available yet",
+      text: "This server hasn't reached dougbot.app. It keeps trying.",
+    },
     available: "Available balance",
     credits_one: "credit",
     credits_other: "credits",

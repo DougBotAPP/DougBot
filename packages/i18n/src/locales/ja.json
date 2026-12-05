@@ -26098,6 +26098,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "ウォレットはまだ利用できません",
+      "text": "このサーバーは dougbot.app に接続できていません。接続を試し続けています。"
+    },
     "available": "利用可能な残高",
     "credits_other": "クレジット",
     "creditsCount_other": "{{formatted}} クレジット",

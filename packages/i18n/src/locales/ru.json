@@ -28285,6 +28285,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Кошелёк пока недоступен",
+      "text": "Этот сервер не смог связаться с dougbot.app. Он продолжает попытки."
+    },
     "available": "Доступный баланс",
     "credits_one": "кредит",
     "credits_few": "кредита",

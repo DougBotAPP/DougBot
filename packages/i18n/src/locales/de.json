@@ -26853,6 +26853,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Die Wallet ist noch nicht verfügbar",
+      "text": "Dieser Server hat dougbot.app nicht erreicht. Er versucht es weiter."
+    },
     "available": "Verfügbares Guthaben",
     "credits_one": "Credit",
     "credits_other": "Credits",

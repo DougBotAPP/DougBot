@@ -26781,6 +26781,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Cüzdan henüz kullanılamıyor",
+      "text": "Bu sunucu dougbot.app'e ulaşamadı. Denemeye devam ediyor."
+    },
     "available": "Kullanılabilir bakiye",
     "credits_one": "kredi",
     "credits_other": "kredi",

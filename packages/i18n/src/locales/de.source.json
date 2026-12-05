@@ -65425,6 +65425,12 @@
   "wallet.title": {
     "value": "Doug Wallet"
   },
+  "wallet.unreached.title": {
+    "value": "The wallet isn't available yet"
+  },
+  "wallet.unreached.text": {
+    "value": "This server hasn't reached dougbot.app. It keeps trying."
+  },
   "wallet.available": {
     "value": "Available balance"
   },

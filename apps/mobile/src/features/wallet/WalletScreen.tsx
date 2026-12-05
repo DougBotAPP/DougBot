@@ -3,9 +3,11 @@ import {
   useSetWalletService,
   useWallet,
   useWalletHistory,
+  useWalletReach,
   type WalletHistory,
   type WalletView,
   walletRows,
+  walletUnreached,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
@@ -17,6 +19,7 @@ import { addsCreditsHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  EmptyState,
   GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
@@ -57,11 +60,16 @@ export function WalletScreen() {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const on = useWalletOn();
+  // A server that has a wallet to come and hasn't reached it: said as that, asked again by itself.
+  const reach = useWalletReach();
+  const unreached = walletUnreached(reach.data);
   const wallet = useWallet(orgId, on);
   const billing = can(org, "manage_billing");
   const view = wallet.data;
   const history = useWalletHistory(orgId, billing && view?.available === true);
-  const pull = usePullRefresh(() => Promise.all([wallet.refetch(), billing ? history.refetch() : null]));
+  const pull = usePullRefresh(() =>
+    unreached ? reach.refetch() : Promise.all([wallet.refetch(), billing ? history.refetch() : null]),
+  );
   const state = on ? walletState(view, wallet.isLoading) : "failed";
   const topUp = useTopUp(orgId, view?.packs ?? [], `/org/${orgId}/wallet`);
   const addable = addsCreditsHere();
@@ -73,7 +81,23 @@ export function WalletScreen() {
     >
       <View style={styles.in}>
         {state === "loading" ? <SkeletonList rows={3} /> : null}
-        {state === "failed" ? (
+        {unreached ? (
+          <EmptyState
+            size="panel"
+            icon="wallet"
+            title={t("wallet.unreached.title")}
+            subtitle={t("wallet.unreached.text")}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("common.retry")}
+                loading={reach.isFetching}
+                onPress={() => void reach.refetch()}
+              />
+            }
+          />
+        ) : state === "failed" ? (
           <View style={styles.center}>
             <Text tone="muted" style={styles.centerText}>
               {on ? errorText(t, wallet.error) : t("errors.wallet.off")}

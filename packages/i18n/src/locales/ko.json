@@ -26090,6 +26090,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "아직 지갑을 쓸 수 없어요",
+      "text": "이 서버가 dougbot.app에 연결하지 못했어요. 계속 시도하고 있어요."
+    },
     "available": "사용 가능한 잔액",
     "credits_other": "크레딧",
     "creditsCount_other": "{{formatted}} 크레딧",

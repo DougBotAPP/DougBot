@@ -414,6 +414,11 @@ export interface AuthConfig {
    * wallet relay) or null (no wallet). Absent from an older server.
    */
   wallet?: "direct" | "relay" | null;
+  /**
+   * Its wallet goes through DougBot's wallet relay and it never reached one, so `wallet` is null and nothing offers
+   * credits: only the wallet's own page says why. Absent or false otherwise, and from an older server.
+   */
+  walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**

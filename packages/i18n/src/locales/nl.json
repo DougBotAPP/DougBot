@@ -27037,6 +27037,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "De portemonnee is nog niet beschikbaar",
+      "text": "Deze server heeft dougbot.app niet bereikt. Hij blijft het proberen."
+    },
     "available": "Beschikbaar saldo",
     "credits_one": "credit",
     "credits_other": "credits",

@@ -27678,6 +27678,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Le portefeuille n'est pas encore disponible",
+      "text": "Ce serveur n'a pas joint dougbot.app. Il continue d'essayer."
+    },
     "available": "Solde disponible",
     "credits_one": "crédit",
     "credits_many": "crédits",

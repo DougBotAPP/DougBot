@@ -26201,6 +26201,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Dompet belum tersedia",
+      "text": "Server ini belum menjangkau dougbot.app. Ia terus mencoba."
+    },
     "available": "Saldo tersedia",
     "credits_other": "kredit",
     "creditsCount_other": "{{formatted}} kredit",

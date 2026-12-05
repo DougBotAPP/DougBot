@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import { authConfigQuery } from "../api/queries";
+import { WALLET_UNREACHED_ASK_MS, walletUnreached } from "./logic";
 import type { WalletServiceId, WalletView } from "./types";
 
 /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md §9): the balance, what it pays here and its history. */
@@ -24,6 +26,19 @@ export const useWallet = (orgId: string, enabled = true) => {
     queryFn: () => walletOf(api).view(orgId),
     enabled,
     retry: false,
+  });
+};
+
+/**
+ * The server's way to the wallet, asked again by itself while the server hasn't reached it: the wallet's page, which
+ * turns into the wallet once it has.
+ */
+export const useWalletReach = () => {
+  const api = useApi();
+  return useQuery({
+    ...authConfigQuery(api),
+    refetchOnMount: "always",
+    refetchInterval: (q) => (walletUnreached(q.state.data) ? WALLET_UNREACHED_ASK_MS : false),
   });
 };
 

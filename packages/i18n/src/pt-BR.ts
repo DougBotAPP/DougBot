@@ -27568,6 +27568,10 @@ export const ptBR = {
   },
   wallet: {
     title: "Doug Wallet",
+    unreached: {
+      title: "A carteira ainda não está disponível",
+      text: "Este servidor não alcançou o dougbot.app. Ele continua tentando.",
+    },
     available: "Saldo disponível",
     credits_one: "crédito",
     credits_other: "créditos",

@@ -818,3 +818,11 @@ in full, and that two bounds on paid work leaned on a check that could be dodged
 
 An older image that asks `craft/unlock` with no workspace is now refused (400 `invalid_org`) and offers no Doug team
 until it updates; images before the sealed bundle carried the texts and never ask.
+
+## Addendum 2026-12-05: the wallet's page of a server that never reached the relay
+
+A self-hosted test opened `/wallet` on a server that had never reached the relay and read "page not found". §7 stands:
+such a server tells the apps of no wallet and nothing offers credits. Its `auth-config` also says `walletUnreached`,
+and the wallet's own page, on the web and the phone, says that the wallet isn't available yet because the server hasn't
+reached dougbot.app, asks again every 30 s (each ask has the server try, at most once a minute) and offers to try
+again.

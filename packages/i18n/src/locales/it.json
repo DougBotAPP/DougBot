@@ -27687,6 +27687,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Il portafoglio non è ancora disponibile",
+      "text": "Questo server non ha raggiunto dougbot.app. Continua a provare."
+    },
     "available": "Saldo disponibile",
     "credits_one": "credito",
     "credits_many": "crediti",

@@ -26284,6 +26284,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "钱包暂时无法使用",
+      "text": "这台服务器还没有连上 dougbot.app，正在继续尝试。"
+    },
     "available": "可用余额",
     "credits_other": "积分",
     "creditsCount_other": "{{formatted}} 积分",
