@@ -25180,6 +25180,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "Nie udało się połączyć z dougbot.app",
+      "text": "Tworzenie obrazów i filmów przechodzi przez dougbot.app. Sprawdź, czy ten serwer ma dostęp do https://dougbot.app (port 443), i spróbuj ponownie."
+    },
     "off": {
       "title": "Media nie są tu skonfigurowane",
       "text": "Tworzenie obrazów i filmów wymaga usługi mediów, która nie jest jeszcze skonfigurowana."

@@ -147,13 +147,17 @@ export function mediaRoutes(deps: AppDeps) {
     adapters.zimMedia && deps.extras?.artifacts
       ? { db, zimMedia: adapters.zimMedia, artifacts: deps.extras.artifacts }
       : null;
-  const mediaOff = <C extends Context>(c: C) => apiError(c, 404, "media.off", "This server has no media generation");
+  /** `unreached`: its media goes through DougBot's wallet relay, which never answered: said as that, not as unset. */
+  const mediaOff = <C extends Context>(c: C, unreached = false) =>
+    unreached
+      ? apiError(c, 404, "media.off", "This server couldn't reach DougBot's wallet relay", { reason: "unreached" })
+      : apiError(c, 404, "media.off", "This server has no media generation");
   /** The service's own refusal as an answer: its words when it said no, 502 when it didn't answer. */
   const refused = <C extends Context>(c: C, error: unknown) => {
     if (!(error instanceof ZimMediaError)) throw error;
     // A server whose wallet was never reached has no media (docs/adr/doug-0135-doug-wallet.md §7): said as such, never
     // as a request to check or a service to wait for.
-    if (adapters.zimMedia?.known?.() === false) return mediaOff(c);
+    if (adapters.zimMedia?.known?.() === false) return mediaOff(c, true);
     if (error.status === 402) {
       return apiError(c, 402, "media.no_credits", error.message);
     }

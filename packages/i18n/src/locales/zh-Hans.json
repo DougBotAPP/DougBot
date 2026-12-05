@@ -23320,6 +23320,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "无法连接 dougbot.app",
+      "text": "生成图片和视频要经过 dougbot.app。请检查这台服务器能否访问 https://dougbot.app（443 端口），然后重试。"
+    },
     "off": {
       "title": "这里还没有设置媒体",
       "text": "生成图片和视频需要媒体服务，而它还没有设置。"

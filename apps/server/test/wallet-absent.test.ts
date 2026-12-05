@@ -61,7 +61,11 @@ test("a relay never reached: no wallet, no fixed IP, Mídia off; all of it once 
     for (const path of ["/media", "/media/wallet"]) {
       const res = await owner(`${base}${path}`);
       expect(res.status).toBe(404);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("media.off");
+      // Said as a relay out of reach, not as a server with no media (doug-0136's availability words).
+      expect(((await res.json()) as { error: { code: string; params?: object } }).error).toMatchObject({
+        code: "media.off",
+        params: { reason: "unreached" },
+      });
     }
   }
 

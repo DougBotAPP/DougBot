@@ -24417,6 +24417,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "No pudimos comunicarnos con dougbot.app",
+      "text": "Generar imágenes y videos pasa por dougbot.app. Revisa el acceso de este servidor a https://dougbot.app (puerto 443) e inténtalo de nuevo."
+    },
     "off": {
       "title": "Los medios no están configurados aquí",
       "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."

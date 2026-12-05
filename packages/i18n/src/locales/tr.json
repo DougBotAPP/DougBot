@@ -23741,6 +23741,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "dougbot.app ile iletişim kuramadık",
+      "text": "Görsel ve video üretimi dougbot.app üzerinden yapılır. Bu sunucunun https://dougbot.app adresine (443 numaralı port) erişimini kontrol edip tekrar deneyin."
+    },
     "off": {
       "title": "Medya burada kurulu değil",
       "text": "Görsel ve video üretmek için medya hizmeti gerekir ve o henüz kurulmadı."

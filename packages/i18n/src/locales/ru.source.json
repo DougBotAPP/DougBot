@@ -57783,6 +57783,12 @@
   "feedback.offer.askFirst": {
     "value": "Ask before sending"
   },
+  "mediaGen.unreached.title": {
+    "value": "We couldn't talk to dougbot.app"
+  },
+  "mediaGen.unreached.text": {
+    "value": "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again."
+  },
   "mediaGen.off.title": {
     "value": "Media isn't set up here"
   },

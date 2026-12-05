@@ -23812,6 +23812,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "Wir konnten dougbot.app nicht erreichen",
+      "text": "Bilder und Videos werden über dougbot.app erzeugt. Prüfe, ob dieser Server https://dougbot.app (Port 443) erreicht, und versuche es noch einmal."
+    },
     "off": {
       "title": "Medien sind hier nicht eingerichtet",
       "text": "Bilder und Videos zu erstellen braucht den Mediendienst, und der ist noch nicht eingerichtet."

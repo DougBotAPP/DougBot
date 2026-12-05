@@ -23996,6 +23996,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "We konden dougbot.app niet bereiken",
+      "text": "Afbeeldingen en video's maken loopt via dougbot.app. Controleer of deze server https://dougbot.app (poort 443) kan bereiken en probeer het opnieuw."
+    },
     "off": {
       "title": "Media is hier niet ingesteld",
       "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."

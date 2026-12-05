@@ -24515,6 +24515,11 @@ export const ptBR = {
     },
   },
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "Não conseguimos falar com o dougbot.app",
+      text: "Gerar imagens e vídeos passa pelo dougbot.app. Confira o acesso deste servidor a https://dougbot.app (porta 443) e tente de novo.",
+    },
     off: {
       title: "A Mídia não está configurada aqui",
       text: "Gerar imagens e vídeos precisa do serviço de mídia, e ele ainda não foi configurado.",

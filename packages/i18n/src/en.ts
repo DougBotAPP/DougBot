@@ -24658,6 +24658,11 @@ export const en = {
   },
   /** The approval portal (ADR 9001): the board where a team follows what its clients approve. */
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "We couldn't talk to dougbot.app",
+      text: "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again.",
+    },
     off: {
       title: "Media isn't set up here",
       text: "Making images and videos needs the media service, and it hasn't been set up yet.",
