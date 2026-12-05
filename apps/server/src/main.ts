@@ -14,14 +14,13 @@ import {
   bugInviteUrl,
   bugReportDesk,
   createBugInvites,
-  createLocalKeyWrapper,
   passwordLinkByEmail,
   reattachWalletRelay,
   revokeBugInvites,
   walletRelayCredentials,
 } from "@dougbot/engine";
 import { createLogger } from "./logger";
-import { prepareDatabase, startServer } from "./start";
+import { installationKeyWrappers, prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
 
 if (process.argv[2] === "setup") {
@@ -124,20 +123,53 @@ if (process.argv[2] === "admin-key") {
 }
 
 // Doug Wallet's identity at DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §5, "Identity"). On DougBot's
-// site, `main.ts wallet-relay-reattach <installation id>` gives that installation a new secret and prints
-// `<id>.<secret>` once; on the installation, `main.ts wallet-relay-attach <id>.<secret>` stores it sealed in place of
-// whatever was stored, so its workspaces reach the wallets they paid for again.
+// site, `main.ts wallet-relay-reattach <installation id> <its registered address>` gives that installation a new secret
+// and prints `<id>.<secret>` once, after what the operator must have checked; on the installation,
+// `main.ts wallet-relay-attach <id>.<secret>` stores it sealed in place of whatever was stored, with the key wrappers
+// the server itself builds, so its workspaces reach the wallets they paid for again.
 if (process.argv[2] === "wallet-relay-reattach") {
+  const [id = "", address = ""] = process.argv.slice(3);
+  if (!id || !address) {
+    process.stderr.write(
+      "Give the installation's id and its registered address: wallet-relay-reattach <id> <address>\n",
+    );
+    process.exit(1);
+  }
   const config = loadConfig();
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
-  const made = await reattachWalletRelay(database.db, process.argv[3] ?? "");
+  const made = await reattachWalletRelay(database.db, id, address);
   await database.close();
-  if (!made) {
+  if (!made.ok && made.why === "unknown") {
     process.stderr.write("No installation of this relay has that id.\n");
     process.exit(1);
   }
+  const facts = made.facts;
+  const when = (d: Date | null) => (d ? d.toISOString() : "never");
+  process.stderr.write(
+    [
+      `Installation ${facts.id}`,
+      `  registered address: ${facts.publicUrl ?? "none"}`,
+      `  registered: ${when(facts.createdAt)}, first used: ${when(facts.usedAt)}, last seen: ${when(facts.lastSeenAt)}`,
+      `  wallets charged here: ${facts.walletsCharged}${facts.blockedAt ? `, blocked since ${when(facts.blockedAt)}` : ""}`,
+      "",
+    ].join("\n"),
+  );
+  if (!made.ok) {
+    process.stderr.write(`Refused: ${address} isn't this installation's registered address. Nothing changed.\n`);
+    process.exit(1);
+  }
+  process.stderr.write(
+    [
+      "Before handing this over you must have checked that the asker owns this installation:",
+      "  - the Mercado Pago payment id of a top-up of one of its workspaces' wallets, confirmed at the wallet service",
+      "    for one of this installation's wallets (only the payer has it; with no top-up there are no paid credits to",
+      "    get back, and the installation registers anew instead);",
+      "  - the facts above match what the asker says (address, when it started, that it lost its database).",
+      "Give the line below to that person only. Its old secret no longer works.",
+      "",
+    ].join("\n"),
+  );
   process.stdout.write(`${made.id}.${made.secret}\n`);
-  process.stderr.write("Shown once. Its old secret no longer works.\n");
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);
 }
@@ -152,10 +184,13 @@ if (process.argv[2] === "wallet-relay-attach") {
     );
     process.exit(1);
   }
+  const log = createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT);
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
-  await prepareDatabase(database, createLogger(config.LOG_LEVEL, undefined, config.LOG_FORMAT));
-  const key = createLocalKeyWrapper(config.AGENTES_SECRET);
-  await walletRelayCredentials(database.db, () => [key], config.WALLET_RELAY_URL).attach({
+  await prepareDatabase(database, log);
+  // This entry's server starts with no module of its own (`startServer({ edition: "selfhost" })` below): the client's
+  // is added as the boot adds it.
+  const wrappers = await installationKeyWrappers({ config, db: database.db, edition: "selfhost", log });
+  await walletRelayCredentials(database.db, () => wrappers, config.WALLET_RELAY_URL).attach({
     instanceId: given.slice(0, dot),
     secret: given.slice(dot + 1),
   });

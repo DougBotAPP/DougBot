@@ -1,82 +1,148 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { audioLengthOf, containerDurationOf, createFfmpegAudioLength, sizeBoundSeconds } from "../src/audio-length";
+import { createFfmpegSpeechAudio, secondsOfSamples } from "../src/audio-length";
 
-// A recording's length as the wallet relay charges it (docs/adr/doug-0135-doug-wallet.md §8.6): measured from the
-// bytes, never what the sender says.
+// A recording as the wallet relay bills and sends it (docs/adr/doug-0135-doug-wallet.md §8.6): the samples of one
+// stream are counted and those same samples, encoded, are what the engine hears. Never what the sender says.
 
-describe("audioLengthOf", () => {
-  test("the samples decoded, or the container's duration when it says more", () => {
-    // 7.29 s of 16 kHz mono 16-bit samples.
-    expect(audioLengthOf(7.29 * 32_000, 600)).toEqual({ seconds: 600, by: "decoded" });
-    expect(audioLengthOf(7.29 * 32_000, 2)).toEqual({ seconds: 7.29, by: "decoded" });
-  });
-  test("the container's duration when nothing decoded; null when neither is there", () => {
-    expect(containerDurationOf("Duration: 00:01:02.50, start: 0")).toBe(62.5);
-    expect(audioLengthOf(0, containerDurationOf("Duration: 00:01:02.50, start: 0"))).toEqual({
-      seconds: 62.5,
-      by: "container",
-    });
-    expect(audioLengthOf(0, containerDurationOf("Invalid data found"))).toBeNull();
-  });
-  test("the size bound is at least a second and grows with the bytes", () => {
-    expect(sizeBoundSeconds(10)).toBe(1);
-    expect(sizeBoundSeconds(20_001)).toBe(11);
-  });
-});
+const ffmpeg = Bun.which("ffmpeg");
+const ffprobe = Bun.which("ffprobe");
 
-describe("createFfmpegAudioLength", () => {
-  test("bytes that aren't sound fall back to the size bound", async () => {
-    const measure = createFfmpegAudioLength(null);
-    expect(await measure(new Uint8Array(4000))).toEqual({ seconds: 2, by: "size" });
-  });
+/** A file made with this machine's ffmpeg. */
+async function made(dir: string, name: string, args: string[]): Promise<Uint8Array> {
+  const path = join(dir, name);
+  const run = Bun.spawnSync([ffmpeg as string, "-hide_banner", "-loglevel", "error", "-y", ...args, path]);
+  if (run.exitCode !== 0) throw new Error(`this ffmpeg can't make ${name}: ${run.stderr.toString().slice(0, 200)}`);
+  return new Uint8Array(await readFile(path));
+}
 
-  const ffmpeg = Bun.which("ffmpeg");
-  test.skipIf(!ffmpeg)("decodes a real recording's length", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "audio-length-test-"));
-    try {
-      const path = join(dir, "t.ogg");
-      const made = Bun.spawnSync([
-        ffmpeg as string,
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        "sine=d=3.5",
-        "-c:a",
-        "libopus",
-        path,
-      ]);
-      if (made.exitCode !== 0) return;
-      const { seconds, by } = await createFfmpegAudioLength()(new Uint8Array(await readFile(path)));
-      expect(by).toBe("decoded");
-      expect(Math.abs(seconds - 3.5)).toBeLessThan(0.1);
-      expect((await createFfmpegAudioLength()(new Uint8Array([1, 2, 3]))).by).toBe("size");
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+/** The audio streams a file holds, by ffprobe, and each one's length in seconds. */
+async function streamsOf(dir: string, bytes: Uint8Array) {
+  const path = join(dir, `probe-${crypto.randomUUID()}`);
+  await Bun.write(path, bytes);
+  const run = Bun.spawnSync([
+    ffprobe as string,
+    "-v",
+    "error",
+    "-show_entries",
+    "stream=codec_type,codec_name,channels,duration_ts",
+    "-of",
+    "json",
+    path,
+  ]);
+  const streams = (JSON.parse(run.stdout.toString()) as { streams: Record<string, unknown>[] }).streams;
+  // Opus counts at 48 kHz whatever it was given.
+  return streams.map((s) => ({ ...s, seconds: Number(s.duration_ts) / 48_000 }));
+}
+
+/** The speech-audio files left in the temporary folder: none once a call is over. */
+const leftovers = async () => (await readdir(tmpdir())).filter((f) => f.startsWith("speech-audio-"));
+
+describe("createFfmpegSpeechAudio", () => {
+  test("without ffmpeg nothing is measured or sent", async () => {
+    expect(await createFfmpegSpeechAudio(null)(new Uint8Array(4000))).toEqual({ ok: false, why: "unavailable" });
   });
 
-  /** A file made with this machine's ffmpeg; null (the test says so) when its encoder can't make it here. */
-  async function made(dir: string, name: string, args: string[]): Promise<Uint8Array | null> {
-    const path = join(dir, name);
-    const run = Bun.spawnSync([ffmpeg as string, "-hide_banner", "-loglevel", "error", "-y", ...args, path]);
-    if (run.exitCode !== 0) {
-      console.warn(`skipped: this ffmpeg can't make ${name} (${run.stderr.toString().trim().slice(0, 200)})`);
-      return null;
-    }
-    return new Uint8Array(await readFile(path));
-  }
+  test("samples counted at 16 kHz mono 16-bit", () => {
+    expect(secondsOfSamples(32_000 * 7.5)).toBe(7.5);
+  });
+
+  test.skipIf(!ffmpeg || !ffprobe)(
+    "a real recording: its length, and the same samples as one Opus stream",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "speech-audio-test-"));
+      try {
+        const note = await made(dir, "t.webm", [
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=d=3.5:r=48000",
+          "-ac",
+          "2",
+          "-c:a",
+          "libopus",
+        ]);
+        const before = await leftovers();
+        const prepared = await createFfmpegSpeechAudio()(note);
+        if (!prepared.ok) throw new Error(prepared.why);
+        expect(Math.abs(prepared.seconds - 3.5)).toBeLessThan(0.05);
+        expect(prepared.contentType).toBe("audio/ogg");
+        const streams = await streamsOf(dir, prepared.audio);
+        expect(streams).toMatchObject([{ codec_type: "audio", codec_name: "opus", channels: 1 }]);
+        expect(Math.abs((streams[0]?.seconds ?? 0) - prepared.seconds)).toBeLessThan(0.05);
+        // Its files are gone.
+        expect(await leftovers()).toEqual(before);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test.skipIf(!ffmpeg || !ffprobe)(
+    "two audio streams and a container that understates: billed and heard as the first stream's samples",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "speech-audio-test-"));
+      try {
+        // The second review's file: stream 0 holds 120 s (not default), stream 1 holds 2 s (default), and the
+        // segment's Duration element is rewritten to 2,000 ms.
+        const path = join(dir, "two.mkv");
+        const two = Bun.spawnSync([
+          ffmpeg as string,
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=f=300:d=120:r=16000",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=f=500:d=2:r=48000",
+          "-filter_complex",
+          "[1:a]pan=stereo|c0=c0|c1=c0[s]",
+          "-map",
+          "0:a",
+          "-map",
+          "[s]",
+          "-c:a",
+          "libopus",
+          "-b:a:0",
+          "8k",
+          "-b:a:1",
+          "64k",
+          "-disposition:a:0",
+          "0",
+          "-disposition:a:1",
+          "default",
+          path,
+        ]);
+        expect(two.exitCode).toBe(0);
+        const view = Buffer.from(await readFile(path));
+        const at = view.indexOf(Buffer.from([0x44, 0x89, 0x88]));
+        expect(at).toBeGreaterThan(0);
+        view.writeDoubleBE(2000, at + 3);
+        const prepared = await createFfmpegSpeechAudio()(new Uint8Array(view));
+        if (!prepared.ok) throw new Error(prepared.why);
+        expect(prepared.seconds).toBeGreaterThan(119.9);
+        expect(prepared.seconds).toBeLessThan(120.1);
+        // What the engine is sent holds exactly that: one stream, the same length. The original never goes.
+        const streams = await streamsOf(dir, prepared.audio);
+        expect(streams).toHaveLength(1);
+        expect(Math.abs((streams[0]?.seconds ?? 0) - prepared.seconds)).toBeLessThan(0.1);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test.skipIf(!ffmpeg)("timestamps the sender squeezed never shrink the length: the samples are counted", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "audio-length-test-"));
+    const dir = await mkdtemp(join(tmpdir(), "speech-audio-test-"));
     try {
-      // The review's file: 120 s of sound whose timestamps say about 4 s.
+      // The first review's file: 120 s of sound whose timestamps say about 4 s.
       const slow = await made(dir, "slow.webm", [
         "-f",
         "lavfi",
@@ -89,36 +155,35 @@ describe("createFfmpegAudioLength", () => {
         "-b:a",
         "16k",
       ]);
-      if (!slow) return;
-      const { seconds, by } = await createFfmpegAudioLength()(slow);
-      expect(by).toBe("decoded");
-      expect(seconds).toBeGreaterThan(119);
+      const prepared = await createFfmpegSpeechAudio()(slow);
+      expect(prepared.ok && prepared.seconds).toBeGreaterThan(119);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  test.skipIf(!ffmpeg)("a playlist is never read: nothing it names is measured", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "audio-length-test-"));
+  test.skipIf(!ffmpeg)("bytes that aren't sound, a playlist and a video without sound are refused", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "speech-audio-test-"));
     try {
-      const long = await made(dir, "long.wav", ["-f", "lavfi", "-i", "sine=d=30:r=16000"]);
-      if (!long) return;
+      await made(dir, "long.wav", ["-f", "lavfi", "-i", "sine=d=30:r=16000"]);
       const list = new TextEncoder().encode(`ffconcat version 1.0\nfile '${join(dir, "long.wav")}'\n`);
-      const measured = await createFfmpegAudioLength()(list);
-      expect(measured.by).toBe("size");
-      expect(measured.seconds).toBe(sizeBoundSeconds(list.byteLength));
+      const silentVideo = await made(dir, "v.mp4", ["-f", "lavfi", "-i", "color=c=black:s=64x64:d=2", "-an"]);
+      const prepare = createFfmpegSpeechAudio();
+      for (const bytes of [new Uint8Array([1, 2, 3]), list, silentVideo]) {
+        expect(await prepare(bytes)).toEqual({ ok: false, why: "unreadable" });
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  test.skipIf(!ffmpeg)("a decoding cut short by its deadline is billed at least the size bound", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "audio-length-test-"));
+  test.skipIf(!ffmpeg)("a recording that can't be read within the deadline is refused, its files removed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "speech-audio-test-"));
     try {
       const wav = await made(dir, "t.wav", ["-f", "lavfi", "-i", "sine=d=5:r=16000"]);
-      if (!wav) return;
-      const measured = await createFfmpegAudioLength(ffmpeg, { deadlineMs: 1 })(wav);
-      expect(measured.seconds).toBeGreaterThanOrEqual(sizeBoundSeconds(wav.byteLength) - 0.001);
+      const before = await leftovers();
+      expect(await createFfmpegSpeechAudio(ffmpeg, { deadlineMs: 1 })(wav)).toEqual({ ok: false, why: "late" });
+      expect(await leftovers()).toEqual(before);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -309,19 +309,14 @@ export async function startServer(options: StartOptions) {
   }
 }
 
-/** Everything of the boot after the config, so `startServer` can report what fails in it. */
-async function boot(
-  { edition, modules = [], ownHostsOnly = false }: StartOptions,
+/**
+ * This client's customizations (ADR doug-0032): its overrides and, when it has a `client.ts`, its module. Read by the
+ * boot and by every command that must build what the boot builds (`installationKeyWrappers`).
+ */
+async function clientCustomizations(
   config: Config,
   log: Logger,
-  release: string,
-  errors: ErrorReporter,
-) {
-  // This client's customizations (ADR doug-0032), read before anything serves: its config.json and, when it has one, its
-  // client.ts as one more module. No DOUG_CLIENT_CODE: none of it, and the server behaves as the shared code does.
-  // Where the code's folder is first: a code with no folder is the team's own installs (their stacks set the code and
-  // ship no folder) and runs the shared code, so it is said and the boot goes on, never a server kept from starting.
-  let client: ClientOverrides | null = null;
+): Promise<{ client: ClientOverrides | null; module: DougBotModule | null }> {
   try {
     const place = locateClient(config.DOUG_CLIENT_CODE);
     if (place?.kind === "no-folder") {
@@ -336,15 +331,59 @@ async function boot(
     } else {
       const loaded = await loadClient(config.DOUG_CLIENT_CODE);
       if (loaded) {
-        client = overridesOf(loaded);
-        if (loaded.module) modules = [...modules, loaded.module];
         log.info("client customizations", { code: loaded.code, dir: loaded.dir, module: loaded.module?.name ?? null });
+        return { client: overridesOf(loaded), module: loaded.module ?? null };
       }
     }
   } catch (error) {
     if (error instanceof ClientConfigError) log.error("client customizations failed to load", { error: error.message });
     throw error;
   }
+  return { client: null, module: null };
+}
+
+/**
+ * The installation's key wrappers as the boot builds them: `AGENTES_SECRET`'s, unless a module gives its own, then
+ * the module's older ones. For a command that seals what the server will open (`main.ts wallet-relay-attach`,
+ * docs/adr/doug-0135-doug-wallet.md §5): sealed with `AGENTES_SECRET` alone, an identity would read on a server whose
+ * module wraps keys as "sealed with a key this server doesn't have". `modules` are the entry's own, as `startServer`
+ * gets them; the client's module is added here as the boot adds it. A command builds no other adapter, so a module's
+ * `adapters` sees only the key wrappers among its `defaults`.
+ */
+export async function installationKeyWrappers(o: {
+  config: Config;
+  db: Database;
+  edition: Edition;
+  modules?: DougBotModule[];
+  log: Logger;
+}): Promise<KeyWrapper[]> {
+  const customized = await clientCustomizations(o.config, o.log);
+  const modules = [...(o.modules ?? []), ...(customized.module ? [customized.module] : [])];
+  const keys = { keyWrapper: createLocalKeyWrapper(o.config.AGENTES_SECRET), legacyKeyWrappers: [] };
+  const { adapters } = await resolveAdapters(
+    modules,
+    { config: o.config, db: o.db, edition: o.edition, version: releaseOf(o.config) },
+    keys as unknown as Adapters,
+    {},
+  );
+  return [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
+}
+
+/** Everything of the boot after the config, so `startServer` can report what fails in it. */
+async function boot(
+  { edition, modules = [], ownHostsOnly = false }: StartOptions,
+  config: Config,
+  log: Logger,
+  release: string,
+  errors: ErrorReporter,
+) {
+  // This client's customizations (ADR doug-0032), read before anything serves: its config.json and, when it has one, its
+  // client.ts as one more module. No DOUG_CLIENT_CODE: none of it, and the server behaves as the shared code does.
+  // Where the code's folder is first: a code with no folder is the team's own installs (their stacks set the code and
+  // ship no folder) and runs the shared code, so it is said and the boot goes on, never a server kept from starting.
+  const customized = await clientCustomizations(config, log);
+  const client = customized.client;
+  if (customized.module) modules = [...modules, customized.module];
   log.info("starting DougBot", { version: release, edition, config: redactConfig(config) });
   log.info(
     "error reports",
@@ -791,6 +830,7 @@ async function boot(
     house: engine.house,
     walletCharges: engine.walletCharges,
     walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
+    walletRelayServe: config.WALLET_RELAY_SERVE === "on",
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,

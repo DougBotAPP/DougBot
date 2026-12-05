@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createFakeVoiceOut,
   createMemoryBlobStore,
@@ -49,8 +52,11 @@ const OTHER_ORG = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
 const PER_HOUR = 3_600_000_000;
 
 /** A relay engine: each call takes the next answer; an Error is thrown. */
-function relayEngine(...answers: (string | Error)[]): SpeechEngine & { calls: number; terms: string[][] } {
+function relayEngine(
+  ...answers: (string | Error)[]
+): SpeechEngine & { calls: number; terms: string[][]; heard: { audio: Uint8Array; contentType: string }[] } {
   const terms: string[][] = [];
+  const heard: { audio: Uint8Array; contentType: string }[] = [];
   const engine = {
     id: "groq" as const,
     model: "whisper-fake",
@@ -58,9 +64,11 @@ function relayEngine(...answers: (string | Error)[]): SpeechEngine & { calls: nu
     minBilledSeconds: 10,
     calls: 0,
     terms,
-    async file(input: { terms: string[] }) {
+    heard,
+    async file(input: { terms: string[]; audio: Uint8Array; contentType: string }) {
       engine.calls++;
       terms.push(input.terms);
+      heard.push({ audio: input.audio, contentType: input.contentType });
       const next = answers.shift() ?? "";
       if (next instanceof Error) throw next;
       return { text: next };
@@ -70,13 +78,33 @@ function relayEngine(...answers: (string | Error)[]): SpeechEngine & { calls: nu
 }
 
 async function relayPair(
-  o: { engines?: SpeechEngine[]; seconds?: number; credits?: number; voice?: boolean; slot?: boolean } = {},
+  o: {
+    engines?: SpeechEngine[];
+    seconds?: number;
+    credits?: number;
+    voice?: boolean;
+    slot?: boolean;
+    /** ffmpeg's own decoding, in place of the fake's fixed length. */
+    ffmpeg?: boolean;
+    prepare?: WalletRelaySpeechDeps["prepare"];
+  } = {},
 ) {
   const voiceOut = createFakeVoiceOut();
   const speech: WalletRelaySpeechDeps = {
     engines: () => o.engines ?? [relayEngine("olá")],
     voiceOut: o.voice === false ? null : voiceOut,
-    measure: async () => ({ seconds: o.seconds ?? 30, by: "decoded" }),
+    ...(o.ffmpeg
+      ? {}
+      : o.prepare
+        ? { prepare: o.prepare }
+        : {
+            prepare: async (audio: Uint8Array) => ({
+              ok: true as const,
+              seconds: o.seconds ?? 30,
+              audio,
+              contentType: "audio/ogg" as const,
+            }),
+          }),
   };
   pair = await createWalletRelayPair({
     served: { speech: () => (o.engines ?? [1]).length > 0, tts: () => o.voice !== false },
@@ -218,6 +246,148 @@ describe("POST speech/transcribe", () => {
     expect(down.status).toBe(503);
     expect((await WalletRelayError.from(down)).code).toBe("speech_unavailable");
     expect(await charges(p)).toHaveLength(0);
+  });
+
+  const ffmpeg = Bun.which("ffmpeg");
+  const ffprobe = Bun.which("ffprobe");
+
+  /** A file made with this machine's ffmpeg in `dir`. */
+  async function made(dir: string, name: string, args: string[]): Promise<Uint8Array> {
+    const path = join(dir, name);
+    const run = Bun.spawnSync([ffmpeg as string, "-hide_banner", "-loglevel", "error", "-y", ...args, path]);
+    if (run.exitCode !== 0) throw new Error(`this ffmpeg can't make ${name}: ${run.stderr.toString().slice(0, 200)}`);
+    return new Uint8Array(await readFile(path));
+  }
+
+  /** What a file holds, by ffprobe: its audio streams and the samples of its only one. */
+  async function probe(dir: string, bytes: Uint8Array) {
+    const path = join(dir, `probe-${crypto.randomUUID()}`);
+    await Bun.write(path, bytes);
+    const run = Bun.spawnSync([
+      ffprobe as string,
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,codec_name,channels,duration_ts,time_base",
+      "-of",
+      "json",
+      path,
+    ]);
+    return (JSON.parse(run.stdout.toString()) as { streams: Record<string, unknown>[] }).streams;
+  }
+
+  test.skipIf(!ffmpeg || !ffprobe)(
+    "two audio streams and a container that understates: billed and heard as the same samples",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "relay-speech-"));
+      try {
+        // The review's file: the first audio stream holds 120 s, the second (marked default) 2 s, and the segment's
+        // Duration element is rewritten to 2,000 ms.
+        const path = join(dir, "two.mkv");
+        const two = Bun.spawnSync([
+          ffmpeg as string,
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=f=300:d=120:r=16000",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=f=500:d=2:r=48000",
+          "-filter_complex",
+          "[1:a]pan=stereo|c0=c0|c1=c0[s]",
+          "-map",
+          "0:a",
+          "-map",
+          "[s]",
+          "-c:a",
+          "libopus",
+          "-b:a:0",
+          "8k",
+          "-b:a:1",
+          "64k",
+          "-disposition:a:0",
+          "0",
+          "-disposition:a:1",
+          "default",
+          path,
+        ]);
+        expect(two.exitCode).toBe(0);
+        const view = Buffer.from(await readFile(path));
+        const at = view.indexOf(Buffer.from([0x44, 0x89, 0x88]));
+        expect(at).toBeGreaterThan(0);
+        view.writeDoubleBE(2000, at + 3);
+        const engine = relayEngine("trezentos hertz");
+        const { pair: p } = await relayPair({ credits: 1000, engines: [engine], ffmpeg: true });
+        const res = await p.installation.client.request("speech/transcribe", {
+          method: "POST",
+          org: ORG,
+          ...(await transcribeBody({ bytes: new Uint8Array(view), type: "video/webm" })),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { seconds: number };
+        // Billed by the first stream's samples, chosen explicitly: never ffmpeg's pick by disposition.
+        expect(body.seconds).toBeGreaterThan(119.9);
+        expect(body.seconds).toBeLessThan(120.1);
+        expect((await charges(p))[0]?.costNanoUsd).toBe(Math.round(PER_HOUR * (body.seconds / 3600)));
+        // The engine got the measured sound, encoded: Ogg/Opus, one mono stream, the same length.
+        expect(engine.heard).toHaveLength(1);
+        expect(engine.heard[0]?.contentType).toBe("audio/ogg");
+        const streams = await probe(dir, engine.heard[0]?.audio as Uint8Array);
+        expect(streams).toHaveLength(1);
+        expect(streams[0]).toMatchObject({ codec_type: "audio", codec_name: "opus", channels: 1 });
+        // Opus counts at 48 kHz.
+        const heardSeconds = Number(streams[0]?.duration_ts) / 48_000;
+        expect(Math.abs(heardSeconds - body.seconds)).toBeLessThan(0.1);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test.skipIf(!ffmpeg)("an ordinary voice note still transcribes, with the same answer's shape", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "relay-speech-"));
+    try {
+      const note = await made(dir, "note.m4a", ["-f", "lavfi", "-i", "sine=d=12:r=48000", "-c:a", "aac"]);
+      const engine = relayEngine("olá");
+      const { pair: p } = await relayPair({ credits: 100, engines: [engine], ffmpeg: true });
+      const res = await p.installation.client.request("speech/transcribe", {
+        method: "POST",
+        org: ORG,
+        ...(await transcribeBody({ bytes: note, type: "audio/mp4" })),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(Object.keys(body).sort()).toEqual(["engine", "model", "seconds", "text"]);
+      expect(body.text).toBe("olá");
+      expect(Math.abs((body.seconds as number) - 12)).toBeLessThan(0.1);
+      expect(await charges(p)).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a recording that can't be read in time is refused, heard by no engine and charged nothing", async () => {
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({
+      credits: 100,
+      engines: [engine],
+      prepare: async () => ({ ok: false, why: "late" }),
+    });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(400);
+    expect((await WalletRelayError.from(res)).code).toBe("unreadable_recording");
+    expect(engine.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
   });
 
   test("refuses an oversized body, too many or too long terms, a non-recording and a bad language", async () => {

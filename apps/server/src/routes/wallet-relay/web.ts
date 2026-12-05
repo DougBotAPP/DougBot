@@ -11,13 +11,13 @@ import {
 } from "@dougbot/engine";
 import type { Context } from "hono";
 import {
-  payable,
   relayError,
   requireOrg,
   type WalletRelayDeps,
   type WalletRelayEnv,
   type WalletRelayHints,
   walletRelayRouter,
+  walletUnknown,
 } from "./kit";
 
 /**
@@ -25,12 +25,15 @@ import {
  * (Brave), `POST web/scrape`, `web/map`, `web/crawl`, `GET` and `DELETE web/crawl/:id` (the hosted Firecrawl) and
  * `POST places/search` (Google Places Text Search), each served only where this server has that house key.
  *
- * Every route: the workspace in `x-dougbot-org`, 402 `no_credit` before anything is sent when its wallet can't pay,
- * the call made with the house key in the shape DougBot's own tools make it, the answer in the provider's own shape (so
- * the installation reads it with the parser it uses for a key of its own), and the provider's cost charged beside it by
- * `charges.charge` under the call's own key. An address is checked here against the same public-address guard the tools
- * use, never trusting the installation's; options are capped and pinned; a provider that fails is a 503 and costs
- * nothing. Nothing of a query, an address or an answer is logged or kept.
+ * Every route: the workspace in `x-dougbot-org`, the call's price held against its wallet before anything is sent (§6:
+ * 402 `no_credit` when the wallet can't cover it, so calls at once never spend the same credits), the call made with
+ * the house key in the shape DougBot's own tools make it, the answer in the provider's own shape (so the installation
+ * reads it with the parser it uses for a key of its own), the provider's cost charged beside it by `charges.charge`
+ * under the call's own key, and the hold let go once that charge is written. An address is checked here against the
+ * same public-address guard the tools use, never trusting the installation's; options are capped and pinned; a
+ * provider that fails is a 503 and costs nothing. A crawl holds every page it may read and the relay follows it to its
+ * end itself, so its pages are charged whether or not the installation comes back for them. Nothing of a query, an
+ * address or an answer is logged or kept.
  */
 export interface WalletRelayWebDeps {
   /** `BRAVE_SEARCH_API_KEY`: serves `web-search`. */
@@ -41,6 +44,11 @@ export interface WalletRelayWebDeps {
   googlePlacesKey?: string | null;
   /** How a host name is resolved for the guard (tests). */
   resolveHost?: ResolveHost;
+  /**
+   * How the relay keeps asking a crawl it started how far it got: `step` runs again for as long as it answers true.
+   * Unset: every few seconds on a timer. Tests run the steps themselves.
+   */
+  follow?: (step: () => Promise<boolean>) => void;
 }
 
 /** What one installation may ask of each service per minute, past the relay's own limit on any request. */
@@ -74,6 +82,14 @@ const PLACES_API = "https://places.googleapis.com/v1/places:searchText";
 const SCRAPE_OPTIONS = { formats: ["markdown", "rawHtml"], onlyMainContent: true };
 const SCRAPE_TIMEOUT_MS = 45_000;
 const CALL_MS = 15_000;
+/** How long a call's hold lasts when nothing lets it go (the process died mid-call): past any call's own deadline. */
+const HOLD_MS = 2 * 60_000;
+/** How long the relay follows a crawl before stopping it at Firecrawl: a crawl of a few pages ends well inside it. */
+const CRAWL_MS = 10 * 60_000;
+/** How often the relay asks a crawl it follows how far it got. */
+const CRAWL_FOLLOW_MS = 5_000;
+/** Firecrawl's words for a crawl that reads no more pages. */
+const CRAWL_OVER = new Set(["completed", "failed", "cancelled"]);
 /**
  * Google's fields without the photo: a photo's address needs the key, which an installation never gets, so a place's
  * picture there is its site's own.
@@ -97,26 +113,66 @@ export function walletRelayWebHints(deps: WalletRelayDeps): WalletRelayHints {
 
 type Ctx = Context<WalletRelayEnv>;
 type Json = Record<string, unknown>;
+/** A call's price held against its wallet: let go once its charge is written, or when there was nothing to charge. */
+type Held = { id: string; release: () => Promise<void> };
+
+/** Asks again every few seconds while the step says there is more; a step that throws ends it (its hold then expires). */
+function followOnTimer(step: () => Promise<boolean>) {
+  const again = () => {
+    const timer = setTimeout(() => {
+      step().then(
+        (more) => {
+          if (more) again();
+        },
+        () => undefined,
+      );
+    }, CRAWL_FOLLOW_MS);
+    timer.unref?.();
+  };
+  again();
+}
 
 export function walletRelayWebRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   const web = deps.services?.web;
   const http = deps.fetch ?? fetch;
+  const follow = web?.follow ?? followOnTimer;
   // Pages already charged per crawl, so a poll inserts only the new ones (their keys keep a retry from charging twice).
   const crawlCharged = new Map<string, { pages: number; at: number }>();
 
   app.use("/web/*", requireOrg);
   app.use("/places/*", requireOrg);
 
-  /** The house key for a service, the per-installation limit, and the wallet able to pay `costNanoUsd`. */
-  async function gate(c: Ctx, service: WalletServiceId, key: string | null | undefined, costNanoUsd: number) {
+  /**
+   * The house key for a service, the per-installation limit, and `costNanoUsd` held against the wallet before the
+   * provider is asked (§6), so calls at once never spend the same credits: the refusal, or the hold to let go once the
+   * call's charge is written (or there was nothing to charge).
+   */
+  async function gate(
+    c: Ctx,
+    service: WalletServiceId,
+    key: string | null | undefined,
+    costNanoUsd: number,
+    ttlMs = HOLD_MS,
+  ): Promise<Response | Held> {
     if (!key) return relayError(c, 404, "service_off", "This relay doesn't serve this service");
     const limit = await deps.rateLimiter.consume(
       `wallet-relay:${service}:${c.get("installation").id}`,
       WALLET_WEB_LIMITS[service as keyof typeof WALLET_WEB_LIMITS],
     );
     if (!limit.allowed) return limited(c, limit.resetAt);
-    return payable(c, Math.max(1, Math.ceil(await deps.charges.creditsFor(costNanoUsd))));
+    const wallet = c.get("wallet");
+    const id = randomUUID();
+    const credits = Math.max(1, Math.ceil(await deps.charges.creditsFor(costNanoUsd)));
+    const held = await deps.charges.hold({ id, wallet, credits, ttlMs });
+    if (held === "unknown") return walletUnknown(c);
+    if (held === "short") {
+      const left = await deps.charges.available(wallet);
+      return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this", {
+        balance: Math.max(0, Math.floor(left ?? 0)),
+      });
+    }
+    return { id, release: () => deps.charges.release(id).catch(() => undefined) };
   }
 
   /** The provider's JSON answer, or null when it failed (an outage, a refused key): never charged. */
@@ -140,8 +196,13 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
       retryable: true,
     });
 
-  const charge = (c: Ctx, service: WalletServiceId, costNanoUsd: number, key: string = randomUUID(), calls = 1) =>
-    deps.charges.charge({ wallet: c.get("wallet"), service, costNanoUsd, key: `${service}:${key}`, calls });
+  const charge = (
+    wallet: string,
+    service: WalletServiceId,
+    costNanoUsd: number,
+    key: string = randomUUID(),
+    calls = 1,
+  ) => deps.charges.charge({ wallet, service, costNanoUsd, key: `${service}:${key}`, calls });
 
   /**
    * Why an address is never sent to the provider, or null for a public one: the tools' own guard, run here again (an
@@ -183,35 +244,43 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     if (!query || query.length > CAPS.query || !kind) {
       return relayError(c, 400, "invalid_request", "query (at most 400 characters) and kind (web or images)");
     }
-    const refused = await gate(c, "web-search", web?.braveKey, BRAVE_SEARCH_NANO_USD);
-    if (refused) return refused;
-    const count = bounded(body.count, kind === "web" ? CAPS.webCount : CAPS.imageCount, 8);
-    const url =
-      kind === "web"
-        ? `${BRAVE_API}/web/search?q=${encodeURIComponent(query)}&count=${count}`
-        : `${BRAVE_API}/images/search?q=${encodeURIComponent(query)}&count=${count}&safesearch=strict`;
-    const answer = await ask(url, {
-      headers: { accept: "application/json", "x-subscription-token": web?.braveKey as string },
-      timeoutMs: CALL_MS,
-    });
-    if (!answer) return unavailable(c, "web-search");
-    await charge(c, "web-search", BRAVE_SEARCH_NANO_USD);
-    return c.json(answer, 200);
+    const held = await gate(c, "web-search", web?.braveKey, BRAVE_SEARCH_NANO_USD);
+    if (held instanceof Response) return held;
+    try {
+      const count = bounded(body.count, kind === "web" ? CAPS.webCount : CAPS.imageCount, 8);
+      const url =
+        kind === "web"
+          ? `${BRAVE_API}/web/search?q=${encodeURIComponent(query)}&count=${count}`
+          : `${BRAVE_API}/images/search?q=${encodeURIComponent(query)}&count=${count}&safesearch=strict`;
+      const answer = await ask(url, {
+        headers: { accept: "application/json", "x-subscription-token": web?.braveKey as string },
+        timeoutMs: CALL_MS,
+      });
+      if (!answer) return unavailable(c, "web-search");
+      await charge(c.get("wallet"), "web-search", BRAVE_SEARCH_NANO_USD);
+      return c.json(answer, 200);
+    } finally {
+      await held.release();
+    }
   });
 
   app.post("/web/scrape", async (c) => {
     const body = await jsonOf(c);
     const url = await siteOf(c, body);
     if (typeof url !== "string") return url;
-    const refused = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD);
-    if (refused) return refused;
-    const answer = await firecrawl("/v2/scrape", {
-      body: { url, ...SCRAPE_OPTIONS, timeout: SCRAPE_TIMEOUT_MS - 5000 },
-      timeoutMs: SCRAPE_TIMEOUT_MS,
-    });
-    if (!answer) return unavailable(c, "web-scrape");
-    await charge(c, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD);
-    return c.json(answer, 200);
+    const held = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD);
+    if (held instanceof Response) return held;
+    try {
+      const answer = await firecrawl("/v2/scrape", {
+        body: { url, ...SCRAPE_OPTIONS, timeout: SCRAPE_TIMEOUT_MS - 5000 },
+        timeoutMs: SCRAPE_TIMEOUT_MS,
+      });
+      if (!answer) return unavailable(c, "web-scrape");
+      await charge(c.get("wallet"), "web-scrape", FIRECRAWL_SCRAPE_NANO_USD);
+      return c.json(answer, 200);
+    } finally {
+      await held.release();
+    }
   });
 
   app.post("/web/map", async (c) => {
@@ -219,15 +288,19 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const url = await siteOf(c, body);
     if (typeof url !== "string") return url;
     const search = typeof body.search === "string" ? body.search.trim().slice(0, CAPS.mapSearch) : "";
-    const refused = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD);
-    if (refused) return refused;
-    const answer = await firecrawl("/v2/map", {
-      body: { url, limit: bounded(body.limit, CAPS.mapLimit, 40), ...(search ? { search } : {}) },
-      timeoutMs: SCRAPE_TIMEOUT_MS,
-    });
-    if (!answer) return unavailable(c, "web-scrape");
-    await charge(c, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD);
-    return c.json(answer, 200);
+    const held = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD);
+    if (held instanceof Response) return held;
+    try {
+      const answer = await firecrawl("/v2/map", {
+        body: { url, limit: bounded(body.limit, CAPS.mapLimit, 40), ...(search ? { search } : {}) },
+        timeoutMs: SCRAPE_TIMEOUT_MS,
+      });
+      if (!answer) return unavailable(c, "web-scrape");
+      await charge(c.get("wallet"), "web-scrape", FIRECRAWL_SCRAPE_NANO_USD);
+      return c.json(answer, 200);
+    } finally {
+      await held.release();
+    }
   });
 
   app.post("/web/crawl", async (c) => {
@@ -235,9 +308,9 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const url = await siteOf(c, body);
     if (typeof url !== "string") return url;
     const limit = bounded(body.limit, CAPS.crawlLimit, 5);
-    // The wallet must pay for every page the crawl may read.
-    const refused = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD * limit);
-    if (refused) return refused;
+    // Every page the crawl may read is held from before it starts until the relay has charged what it read.
+    const held = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD * limit, CRAWL_MS + HOLD_MS);
+    if (held instanceof Response) return held;
     const includePaths = pathsOf(body.includePaths);
     const excludePaths = pathsOf(body.excludePaths);
     const answer = await firecrawl("/v2/crawl", {
@@ -251,10 +324,48 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
       },
     });
     const id = typeof answer?.id === "string" ? answer.id : "";
-    if (!answer || !CRAWL_ID.test(id)) return unavailable(c, "web-scrape");
-    // Its pages are charged as it reads them; starting costs nothing.
+    if (!answer || !CRAWL_ID.test(id)) {
+      await held.release();
+      return unavailable(c, "web-scrape");
+    }
+    // Starting costs nothing: its pages are charged as it reads them, by the installation's reads and by the relay's own.
+    followCrawl(c.get("wallet"), id, limit, held);
     return c.json({ success: true, id: signCrawl(c, id) }, 200);
   });
+
+  /**
+   * The relay follows a crawl it started to its end, so its pages are charged whatever the installation does (asks for
+   * them, stops it, or never comes back): every few seconds it asks Firecrawl how far the crawl got, charges the pages
+   * read so far (by the keys the installation's own reads charge by, so never twice) and keeps held only the pages
+   * still to read. Once the crawl is over the hold is let go. A crawl still running past its time is stopped at
+   * Firecrawl, so it never reads pages nothing holds.
+   */
+  function followCrawl(wallet: string, id: string, limit: number, held: Held) {
+    const until = Date.now() + CRAWL_MS;
+    const at = `/v2/crawl/${encodeURIComponent(id)}`;
+    const look = async () => {
+      const answer = await firecrawl(at, { method: "GET" });
+      if (!answer) return false;
+      const pages = Array.isArray(answer.data) ? answer.data.length : 0;
+      const read = Math.min(limit, Math.max(wholeOf(answer.creditsUsed), pages));
+      await chargePages(wallet, id, read);
+      const left = Math.ceil(await deps.charges.creditsFor(FIRECRAWL_SCRAPE_NANO_USD * (limit - read)));
+      await deps.charges.setHold(held.id, left);
+      return CRAWL_OVER.has(String(answer.status));
+    };
+    follow(async () => {
+      if (await look()) {
+        await held.release();
+        return false;
+      }
+      if (Date.now() < until) return true;
+      await firecrawl(at, { method: "DELETE", timeoutMs: 5000 });
+      // What it read before it was stopped is still charged.
+      await look();
+      await held.release();
+      return false;
+    });
+  }
 
   /** One read of a crawl this installation and workspace started: its pages so far, charged by the page. */
   app.get("/web/crawl/:id", async (c) => {
@@ -274,7 +385,7 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     if (!answer) return unavailable(c, "web-scrape");
     const pages = Array.isArray(answer.data) ? answer.data : [];
     const read = Math.min(CAPS.crawlLimit, Math.max(wholeOf(answer.creditsUsed), skip ? 0 : pages.length));
-    await chargePages(c, id, read);
+    await chargePages(c.get("wallet"), id, read);
     // The pages Firecrawl read past a redirect to an address the guard refuses are left out, as the tools leave them.
     const kept = [];
     for (const page of pages) {
@@ -302,36 +413,40 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
       return relayError(c, 400, "invalid_request", "query (2 to 300 characters)");
     }
     const language = /^[a-z]{2}(-[A-Z]{2})?$/.test(String(body.language ?? "")) ? String(body.language) : "pt-BR";
-    const refused = await gate(c, "places", web?.googlePlacesKey, GOOGLE_TEXT_SEARCH_NANO_USD);
-    if (refused) return refused;
-    const answer = await ask(PLACES_API, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": web?.googlePlacesKey as string,
-        "x-goog-fieldmask": PLACES_FIELDS,
-      },
-      body: JSON.stringify({
-        textQuery: query,
-        pageSize: bounded(body.limit, CAPS.placesLimit, 6),
-        languageCode: language,
-      }),
-      timeoutMs: CALL_MS,
-    });
-    if (!answer) return unavailable(c, "places");
-    await charge(c, "places", GOOGLE_TEXT_SEARCH_NANO_USD);
-    return c.json(answer, 200);
+    const held = await gate(c, "places", web?.googlePlacesKey, GOOGLE_TEXT_SEARCH_NANO_USD);
+    if (held instanceof Response) return held;
+    try {
+      const answer = await ask(PLACES_API, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": web?.googlePlacesKey as string,
+          "x-goog-fieldmask": PLACES_FIELDS,
+        },
+        body: JSON.stringify({
+          textQuery: query,
+          pageSize: bounded(body.limit, CAPS.placesLimit, 6),
+          languageCode: language,
+        }),
+        timeoutMs: CALL_MS,
+      });
+      if (!answer) return unavailable(c, "places");
+      await charge(c.get("wallet"), "places", GOOGLE_TEXT_SEARCH_NANO_USD);
+      return c.json(answer, 200);
+    } finally {
+      await held.release();
+    }
   });
 
   /**
    * A crawl's pages, each charged once under the crawl's id and its number, from the first not yet charged up to what
    * Firecrawl says it read: whenever it ends or is last asked, its whole is what it read.
    */
-  async function chargePages(c: Ctx, id: string, read: number) {
+  async function chargePages(wallet: string, id: string, read: number) {
     const seen = crawlCharged.get(id);
     const from = seen?.pages ?? 0;
     for (let page = from + 1; page <= read; page++) {
-      await charge(c, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD, `crawl:${id}:${page}`);
+      await charge(wallet, "web-scrape", FIRECRAWL_SCRAPE_NANO_USD, `crawl:${id}:${page}`);
     }
     crawlCharged.set(id, { pages: Math.max(from, read), at: Date.now() });
     if (crawlCharged.size > 5000) {

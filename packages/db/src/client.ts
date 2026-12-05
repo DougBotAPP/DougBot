@@ -2071,6 +2071,17 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
     "blocked_at" timestamp with time zone
   )`,
+  // When an installation first called the relay (docs/adr/doug-0135-doug-wallet.md §5): a registration never used is
+  // forgotten after a day. Installations there before the column count as used, so none is lost when it comes.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'wallet_relay_installations' AND column_name = 'used_at'
+    ) THEN
+      ALTER TABLE "wallet_relay_installations" ADD COLUMN "used_at" timestamp with time zone;
+      UPDATE "wallet_relay_installations" SET "used_at" = "last_seen_at";
+    END IF;
+  END $$`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,
@@ -2133,6 +2144,10 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
+  // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
+  // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "watched_at" timestamp with time zone DEFAULT now()`,
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

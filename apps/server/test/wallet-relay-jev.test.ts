@@ -11,7 +11,13 @@ import {
   registerWalletRelay,
   relayWalletKey,
 } from "@dougbot/engine";
-import { WALLET_RELAY_JEV_LIMITS } from "../src/routes/wallet-relay/jev";
+import {
+  imageSizeOf,
+  JEV_HOLD_RULES,
+  jevRequestMostTokens,
+  WALLET_RELAY_JEV_BODY_BYTES,
+  WALLET_RELAY_JEV_LIMITS,
+} from "../src/routes/wallet-relay/jev";
 import { createWalletRelayPair, type WalletRelayPair } from "./wallet-relay-harness";
 
 // Jev at DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.4): an installation's workspace pays its Jev from
@@ -49,7 +55,13 @@ function houseKey(db: WalletRelayPair["relay"]["db"], fetch: typeof globalThis.f
   return createJevKey({ db, keyWrapper, keyWrappers: [keyWrapper], envKey, fetch });
 }
 
-async function pairWith(o: { credits?: number; answer?: () => { status: number; body?: unknown }; own?: boolean }) {
+async function pairWith(o: {
+  credits?: number;
+  answer?: () => { status: number; body?: unknown };
+  own?: boolean;
+  /** The relay's TypeSafe, in place of the fake's (its own key still reads the fake). */
+  relayFetch?: typeof globalThis.fetch;
+}) {
   const ts = typesafe(o.answer);
   let key: JevKey | null = null;
   pair = await createWalletRelayPair({
@@ -63,7 +75,7 @@ async function pairWith(o: { credits?: number; answer?: () => { status: number; 
           usable: () => key?.usable() ?? false,
           own: () => key?.own() ?? false,
         },
-        fetch: ts.fetch,
+        fetch: o.relayFetch ?? ts.fetch,
       },
     },
   });
@@ -249,10 +261,43 @@ describe("one installation never turns Jev off for the others", () => {
     });
   }
 
-  test("an outage for everyone is still the key's", async () => {
-    const { pair: p, key } = await pairWith({ credits: 100, answer: () => ({ status: 503 }) });
+  test("a relayed 5xx never turns Jev off for DougBot's own workspaces", async () => {
+    let fail = true;
+    const { ts, pair: p, key } = await pairWith({ credits: 100, answer: () => ({ status: fail ? 503 : 200 }) });
     for (let i = 0; i < 3; i++) expect((await systemOne(p)).status).toBe(503);
-    expect(key.usable()).toBe(false);
+    // The server's own calls find a real outage by themselves: an installation's request that fails never says so.
+    expect(key.usable()).toBe(true);
+    fail = false;
+    const judge = createJevJudge({ key, fetch: ts.fetch, gateway: { recordExternalUsage: async () => null } });
+    const answers = await judge.ask({
+      orgId: "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c",
+      kind: "stop_request",
+      state: { message: "para" },
+      questions: { stop: { type: "noul", instructions: "Stop?", criteria: { true: "yes", false: "no" } } },
+    });
+    expect(answers.stop?.noul).toBe(0.8);
+  });
+
+  test("every installation together stays under the relay's own budget a minute", async () => {
+    const { ts, pair: p } = await pairWith({ credits: 100 });
+    for (let i = 1; i < WALLET_RELAY_JEV_LIMITS.relayPerMinute.limit; i++) {
+      await p.relay.rateLimiter.consume("wallet-relay:jev:all", WALLET_RELAY_JEV_LIMITS.relayPerMinute);
+    }
+    expect((await systemOne(p)).status).toBe(200);
+    // Another installation, under its own limit, finds the relay's budget spent.
+    const them = await registerWalletRelay(p.relay.db, { publicUrl: "https://other.example", version: "test" });
+    const res = await p.relay.app.request("/jev/systemone", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${them.id}.${them.secret}`,
+        "x-dougbot-org": ORG,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(REQUEST),
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBeTruthy();
+    expect(ts.calls).toHaveLength(1);
   });
 
   test("only the models DougBot's features send are relayed", async () => {
@@ -301,5 +346,95 @@ describe("end to end", () => {
     expect(await charges(p)).toMatchObject([{ wallet: relayWalletKey(id, ORG), service: "jev" }]);
     // The installation itself charges nothing.
     expect(await p.installation.db.select().from(schema.walletCharges)).toEqual([]);
+  });
+});
+
+/** A JPEG's first bytes, up to its start of frame: what `imageSizeOf` reads. */
+function jpegHeader(width: number, height: number): Buffer {
+  const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, ...Buffer.from("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  const sof = Buffer.alloc(19);
+  sof.writeUInt16BE(0xffc0, 0);
+  sof.writeUInt16BE(17, 2);
+  sof[4] = 8;
+  sof.writeUInt16BE(height, 5);
+  sof.writeUInt16BE(width, 7);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, sof]);
+}
+
+function pngHeader(width: number, height: number): Buffer {
+  const b = Buffer.alloc(24);
+  b.writeUInt32BE(0x89504e47, 0);
+  b.writeUInt32BE(0x0d0a1a0a, 4);
+  b.writeUInt32BE(13, 8);
+  b.write("IHDR", 12, "latin1");
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b;
+}
+
+describe("a Jev call holds the most it can cost (§8.4)", () => {
+  test("text counts a token per UTF-8 byte, whatever the script", () => {
+    const latin = jevRequestMostTokens({ ...REQUEST, state: { message: "a".repeat(3000) } });
+    const cjk = jevRequestMostTokens({ ...REQUEST, state: { message: "語".repeat(3000) } });
+    // Three bytes a character: never fewer tokens than characters.
+    expect(cjk - latin).toBe(6000);
+    expect(cjk).toBeGreaterThan(9000);
+  });
+
+  test("an image counts by its own dimensions, and only JPEGs and PNGs a DougBot feature sends pass", () => {
+    const base = jevRequestMostTokens(REQUEST);
+    const image = jpegHeader(3840, 2160).toString("base64");
+    const one = jevRequestMostTokens({ ...REQUEST, assets: { s: { data_base64: image, format: "jpeg" } } });
+    expect(one - base).toBeGreaterThanOrEqual((3840 * 2160) / JEV_HOLD_RULES.pixelsPerImageToken);
+    expect(imageSizeOf(pngHeader(800, 600), "png")).toEqual({ width: 800, height: 600 });
+    const refused = [
+      { s: { url: "https://example.com/a.png", format: "png" } },
+      { s: { data_base64: image, format: "gif" } },
+      { s: { data_base64: "bm90IGFuIGltYWdl", format: "jpeg" } },
+      { s: { data_base64: jpegHeader(9000, 100).toString("base64"), format: "jpeg" } },
+      Object.fromEntries(
+        Array.from({ length: JEV_HOLD_RULES.imagesMax + 1 }, (_, i) => [
+          `s${i}`,
+          { data_base64: image, format: "jpeg" },
+        ]),
+      ),
+    ];
+    for (const assets of refused) expect(() => jevRequestMostTokens({ ...REQUEST, assets })).toThrow();
+  });
+
+  test("a burst of large requests on a small wallet is refused once the holds reach what it can spend", async () => {
+    // About three credits each: 60,000 bytes of state at a token a byte, Jev's price and the default pricing.
+    const big = { ...REQUEST, state: { message: "x".repeat(60_000) } };
+    let arrived = 0;
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+      setTimeout(resolve, 3000);
+    });
+    const calls: unknown[] = [];
+    const slow = (async (_url: string, init: RequestInit) => {
+      calls.push(init.body);
+      if (++arrived >= 3) open();
+      await gate;
+      return Response.json({ ...ANSWER, usage: { input_tokens: 15_000 } }, { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const { pair: p } = await pairWith({ credits: 10, relayFetch: slow });
+    const answers = await Promise.all(Array.from({ length: 12 }, () => systemOne(p, big)));
+    const statuses = answers.map((r) => r.status);
+    const served = statuses.filter((s) => s === 200).length;
+    expect(served).toBe(3);
+    expect(statuses.filter((s) => s === 402)).toHaveLength(9);
+    expect(calls).toHaveLength(3);
+    // Each served call is charged once, and no hold is left behind.
+    const rows = await charges(p);
+    expect(rows.reduce((n, r) => n + r.calls, 0)).toBe(3);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toEqual([]);
+  });
+
+  test("a request past the body cap is refused before anything", async () => {
+    const { ts, pair: p } = await pairWith({ credits: 1000 });
+    const res = await systemOne(p, { ...REQUEST, state: { message: "x".repeat(WALLET_RELAY_JEV_BODY_BYTES) } });
+    expect(res.status).toBe(413);
+    expect(ts.calls).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import {
   createDougWallet,
   createLocalKeyWrapper,
   createWalletCharges,
+  forgetUnusedWalletRelayRegistrations,
   isWalletService,
   platformSpendThisMonth,
   reattachWalletRelay,
@@ -21,7 +22,9 @@ import {
   relayWalletKey,
   setWalletRelayBlocked,
   setWalletService,
+  usedEarlierAt,
   WALLET_RELAY_LIMITS,
+  WALLET_RELAY_UNUSED_MS,
   WALLET_SERVICES,
   type WalletServiceId,
   walletHistory,
@@ -240,11 +243,62 @@ describe("the relay's identity (§5)", () => {
   test("the operator attaches an installation to its identity again: a new secret, the old one stops", async () => {
     f = await setup();
     const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
-    const again = await reattachWalletRelay(f.db, made.id);
-    expect(again?.id).toBe(made.id);
+    const again = await reattachWalletRelay(f.db, made.id, "https://self.example/");
+    if (!again.ok) throw new Error(again.why);
+    expect(again.id).toBe(made.id);
+    expect(again.facts).toMatchObject({ publicUrl: "https://self.example", usedAt: null, walletsCharged: 0 });
     expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toBe("unauthorized");
-    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${again?.secret}`)).toMatchObject({ id: made.id });
-    expect(await reattachWalletRelay(f.db, OTHER)).toBeNull();
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${again.secret}`)).toMatchObject({ id: made.id });
+    expect(await reattachWalletRelay(f.db, OTHER, "https://self.example")).toEqual({ ok: false, why: "unknown" });
+  });
+
+  test("the id alone is never enough: a wrong address re-attaches nothing", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`);
+    const charges = createWalletCharges({ db: f.db, media: createFakeZimMedia({ credits: 10 }) });
+    await charges.charge({ wallet: relayWalletKey(made.id, ORG), service: "jev", costNanoUsd: 1, key: "a" });
+    await charges.charge({ wallet: relayWalletKey(made.id, OTHER), service: "jev", costNanoUsd: 1, key: "b" });
+    for (const address of ["https://evil.example", "http://self.example", "self.example", ""]) {
+      const refused = await reattachWalletRelay(f.db, made.id, address);
+      expect(refused).toMatchObject({ ok: false, why: "address" });
+      // What the operator checks against comes back even when refused.
+      expect(refused.ok === false && refused.why === "address" && refused.facts.walletsCharged).toBe(2);
+    }
+    // The old secret still works: nothing changed.
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toMatchObject({ id: made.id });
+  });
+
+  test("a registration never used is forgotten after a day; a used one stays", async () => {
+    f = await setup();
+    const unused = await registerWalletRelay(f.db, { publicUrl: "https://a.example", version: "1" });
+    const used = await registerWalletRelay(f.db, { publicUrl: "https://b.example", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${used.id}.${used.secret}`);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db)).toBe(0);
+    const tomorrow = new Date(Date.now() + WALLET_RELAY_UNUSED_MS + 60_000);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db, tomorrow)).toBe(1);
+    const left = await f.db.select().from(schema.walletRelayInstallations);
+    expect(left.map((r) => r.id)).toEqual([used.id]);
+    expect(await authenticateWalletRelay(f.db, `Bearer ${unused.id}.${unused.secret}`)).toBe("unauthorized");
+  });
+
+  test("known: only an https address that already has a used installation, never the reverse", async () => {
+    f = await setup();
+    const first = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    expect(first.known).toBe(false);
+    // Registered but never used: nothing to tell.
+    expect((await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" })).known).toBe(false);
+    await authenticateWalletRelay(f.db, `Bearer ${first.id}.${first.secret}`);
+    const second = await registerWalletRelay(f.db, { publicUrl: "https://self.example/", version: "1" });
+    expect(second.known).toBe(true);
+    expect(await usedEarlierAt(f.db, "https://self.example", second.id)).toBe(true);
+    // The older one, attached again by the operator, is never told about the newer one.
+    await authenticateWalletRelay(f.db, `Bearer ${second.id}.${second.secret}`);
+    expect(await usedEarlierAt(f.db, "https://self.example", first.id)).toBe(false);
+    // A local or made-up http address says nothing.
+    const local = await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${local.id}.${local.secret}`);
+    expect((await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" })).known).toBe(false);
   });
 });
 

@@ -495,7 +495,7 @@ test("both routes take streamed calls only: a non-streamed one is refused before
 test("an installation that hangs up before the provider's headers pays for the answer the provider gave", async () => {
   // Was (the second review's proof): the relay's call to the provider was tied to the installation's connection, so
   // hanging up before the headers aborted it, released the hold and charged nothing for a prompt the provider billed.
-  let aborted: boolean | null = null;
+  let aborted = null as boolean | null;
   const fetch = (async (_url: unknown, init?: RequestInit) => {
     await new Promise((done) => setTimeout(done, 300));
     aborted = init?.signal?.aborted ?? false;
@@ -511,14 +511,14 @@ test("an installation that hangs up before the provider's headers pays for the a
   const key = await walletRelayModelAccess(p.installation.client).key();
   const wallet = relayWalletKey(key.split(".")[0] as string, ORG);
   const gone = new AbortController();
-  const asked = p.relay.app
-    .request(`/ai/house/${ORG}/v1/messages`, {
+  const asked = Promise.resolve(
+    p.relay.app.request(`/ai/house/${ORG}/v1/messages`, {
       method: "POST",
       headers: { "x-api-key": key, "content-type": "application/json" },
       body: JSON.stringify(ask),
       signal: gone.signal,
-    })
-    .catch(() => null);
+    }),
+  ).catch(() => null);
   await new Promise((done) => setTimeout(done, 100));
   gone.abort();
   await asked;

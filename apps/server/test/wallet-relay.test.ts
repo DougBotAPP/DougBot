@@ -109,7 +109,33 @@ describe("the relay's identity", () => {
         body: JSON.stringify({ publicUrl: "https://a.example", version: "1" }),
       });
     for (let i = 0; i < WALLET_RELAY_LIMITS.registerPerIp.limit; i++) expect((await register())?.status).toBe(201);
-    expect((await register())?.status).toBe(429);
+    const refused = await register();
+    expect(refused?.status).toBe(429);
+    // A time the client honours before it asks again.
+    expect(Number(refused?.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  test("an address with a used installation: said to a new registration there, and to it in GET services", async () => {
+    pair = await createWalletRelayPair();
+    const { relay } = pair;
+    // The pair's installation has registered and called: it is used.
+    const register = async () =>
+      (await (
+        await relay.app.request("/instances", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
+        })
+      ).json()) as { id: string; secret: string; known: boolean };
+    const restored = await register();
+    expect(restored.known).toBe(true);
+    const services = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${restored.id}.${restored.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    });
+    expect(((await services.json()) as { known?: boolean }).known).toBe(true);
+    // The pair's own, the older one, is never told.
+    const listed = await pair.installation.client.services();
+    expect(listed?.known).toBeUndefined();
   });
 });
 

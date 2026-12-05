@@ -1341,7 +1341,7 @@ export function buildEngine(o: EngineOptions) {
   const relayVoice = dougWallet?.mode === "relay" && dougWallet.relay ? createRelayVoiceClient(dougWallet.relay) : null;
   const houseVoice: HouseVoiceDeps | null =
     config.EMPIRIO_API_KEY && directWallet
-      ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket }
+      ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket, charges: walletCharges }
       : relayVoice && dougWallet
         ? {
             apiKey: "",

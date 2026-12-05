@@ -24,6 +24,8 @@ export const walletRelayInstallations = pgTable("wallet_relay_installations", {
   lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
   blockedAt: timestamp({ withTimezone: true }),
+  /** Its first authenticated call; null: never used, forgotten a day after it registered (§5). */
+  usedAt: timestamp({ withTimezone: true }),
 });
 
 /** This installation's identity at the wallet relay it uses (`WALLET_RELAY_URL`): one row, made on first use. */
@@ -118,6 +120,13 @@ export const walletRelaySessions = pgTable(
      * seconds at the price once it ended, so sessions open at once never share the same credits.
      */
     heldCredits: integer().notNull().default(0),
+    /**
+     * The process watching it renews this while the session runs (§8.2, §8.3): a row nobody renewed for a minute was
+     * lost by a restart, and the sweep picks it up at its next tick, not at its limit.
+     */
+    watchedAt: timestamp({ withTimezone: true }).defaultNow(),
+    /** The wallet service refused its charge for good: parked, never tried again, holding nothing (§6). */
+    failedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique("wallet_relay_sessions_installation_key").on(t.installationId, t.key),

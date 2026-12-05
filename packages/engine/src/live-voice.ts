@@ -49,6 +49,7 @@ import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
 import { monthStartUtc } from "./usage";
+import type { WalletCharges } from "./wallet/charges";
 import type { DougWallet } from "./wallet/doug-wallet";
 
 type LiveRoomLine = schema.LiveRoomLine;
@@ -80,7 +81,8 @@ export interface SidebandSocket {
 export type OpenSideband = (
   url: string,
   apiKey: string,
-  on: { message(data: string): void; close(): void },
+  /** `open`, when the socket says so: the wallet relay tells a session it reached from one OpenAI no longer has. */
+  on: { open?(): void; message(data: string): void; close(): void },
 ) => SidebandSocket;
 /** The session a house voice socket is for: through DougBot's wallet relay it names the workspace and its limit. */
 export interface HouseSocketSession {
@@ -110,6 +112,12 @@ export interface HouseVoiceDeps {
   charge?: (session: { orgId: string; id: string }, seconds: number) => Promise<{ credits: number }>;
   /** Whether it is served now (a relay server: the relay lists it). Absent: always. */
   served?: () => Promise<boolean>;
+  /**
+   * On a server that reaches the wallet itself: what each session reserves against the wallet while it runs, so
+   * sessions at once never spend the same credits (docs/adr/doug-0135-doug-wallet.md §6, §8.2). Absent: through the
+   * relay, which reserves them itself.
+   */
+  charges?: WalletCharges | null;
 }
 
 /**
@@ -530,9 +538,19 @@ export async function openKey(deps: LiveVoiceDeps, orgId: string): Promise<GptLi
 
 /**
  * A wallet-paid voice session may start: credits for a minute and room under the month's limit. Answers the seconds the
- * wallet (and the limit) pays for.
+ * wallet (and the limit) pays for, up to `cap`. With `hold` (a server that reaches the wallet itself), the session
+ * reserves them as the wallet relay's do (docs/adr/doug-0135-doug-wallet.md §6): sized against what the wallet can still
+ * spend beyond everything owed and held, one at a time per wallet under its lock, and its limit at its price held by
+ * the session's own id until its charge is written (`releaseWalletHold`), so calls at once never take the same credits.
  */
-async function walletSeconds(deps: LiveVoiceDeps, orgId: string, perMinute: number, balance: number | null) {
+async function walletSeconds(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  perMinute: number,
+  balance: number | null,
+  cap: number,
+  hold?: { charges: WalletCharges; id: string },
+) {
   const [spent, [settings]] = await Promise.all([
     houseSpentThisMonth(deps, orgId),
     deps.db
@@ -540,22 +558,59 @@ async function walletSeconds(deps: LiveVoiceDeps, orgId: string, perMinute: numb
       .from(schema.organizationSettings)
       .where(eq(schema.organizationSettings.orgId, orgId)),
   ]);
-  if (balance === null) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
   const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
-  if (monthLeft < perMinute)
-    throw new ValidationError("The voices reached this month's limit here", "live_voice.month_limit");
-  if (balance < perMinute)
-    throw new ValidationError(
-      `Not enough credits: a minute costs ${perMinute} and the workspace has ${balance}`,
-      "live_voice.no_credits",
-    );
-  return Math.floor((Math.min(balance, monthLeft) / perMinute) * 60);
+  const decide = (available: number) => {
+    if (monthLeft < perMinute)
+      throw new ValidationError("The voices reached this month's limit here", "live_voice.month_limit");
+    if (available < perMinute)
+      throw new ValidationError(
+        `Not enough credits: a minute costs ${perMinute} and the workspace has ${Math.max(0, Math.floor(available))}`,
+        "live_voice.no_credits",
+      );
+    return Math.min(cap, Math.floor((Math.min(available, monthLeft) / perMinute) * 60));
+  };
+  if (!hold) {
+    if (balance === null)
+      throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+    return decide(balance);
+  }
+  const seconds = await hold.charges.reserve(orgId, async (available, tx) => {
+    const paid = decide(available);
+    await tx.insert(schema.walletRelayHolds).values({
+      id: hold.id,
+      wallet: orgId,
+      credits: Math.ceil((paid * perMinute) / 60),
+      // A little past its limit: a session that is never settled (a crash) holds nothing for good.
+      expiresAt: new Date(now(deps).getTime() + (paid + WALLET_HOLD_SLACK_SECONDS) * 1000),
+    });
+    return paid;
+  });
+  if (seconds === null) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+  return seconds;
 }
 
-/** The seconds a wallet-paid GPT-Live session may run (throws without a minute's credits or past the month's limit). */
-async function gptLiveWalletSeconds(deps: LiveVoiceDeps, orgId: string, w: GptLiveWalletDeps) {
-  const [perMinute, balance] = await Promise.all([gptLivePerMinute(w), w.wallet.balance(orgId)]);
-  return walletSeconds(deps, orgId, perMinute, balance);
+/** How long a wallet-paid session's hold outlives its limit, for its charge to be written. */
+const WALLET_HOLD_SLACK_SECONDS = 10 * 60;
+
+/** A wallet-paid session's hold is over: its charge is written, or there was nothing to charge. */
+const releaseWalletHold = (charges: WalletCharges | null | undefined, id: string) =>
+  charges?.release(id).catch(() => {});
+
+/**
+ * The seconds a wallet-paid GPT-Live session may run, up to `cap` (throws without a minute's credits or past the month's
+ * limit). With `holdId` on a server that reaches the wallet itself, they are held by that id (`walletSeconds`).
+ */
+async function gptLiveWalletSeconds(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  w: GptLiveWalletDeps,
+  cap: number,
+  holdId?: string,
+) {
+  const perMinute = await gptLivePerMinute(w);
+  const charges = !w.relay ? w.wallet.charges : null;
+  if (holdId && charges) return walletSeconds(deps, orgId, perMinute, null, cap, { charges, id: holdId });
+  return walletSeconds(deps, orgId, perMinute, await w.wallet.balance(orgId), cap);
 }
 
 // ─── Sessions ────────────────────────────────────────────────────────────────
@@ -639,7 +694,10 @@ async function settleHouse(
     .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
     .returning({ id: liveVoiceSessions.id });
   const house = deps.house;
-  if (!ended || billed === 0 || !house) return;
+  if (!ended) return;
+  // Its hold (a server that reaches the wallet itself) goes once the wallet took its charge; a charge it never takes
+  // leaves the hold to expire a little past the session's limit.
+  if (billed === 0 || !house) return releaseWalletHold(house?.charges, row.id);
   const charge =
     house.charge ??
     (async (s: { orgId: string; id: string }, seconds: number) =>
@@ -657,6 +715,8 @@ async function settleHouse(
       });
     }
   }
+  if (credits === null) return;
+  await house.charges?.takeHold(row.id, credits).catch(() => {}); // taken: counts against balances read before it (§6)
   if (!credits) return;
   const cost = credits * CREDIT_NANO_USD;
   await deps.db.update(liveVoiceSessions).set({ credits, costNanoUsd: cost }).where(eq(liveVoiceSessions.id, row.id));
@@ -695,7 +755,10 @@ async function settleWalletGptLive(
     .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
     .returning({ id: liveVoiceSessions.id });
   const w = deps.gptLiveWallet;
-  if (!ended || !row.providerSessionId || !w) return;
+  if (!ended) return;
+  // What it held is over once its charge is written (below), or now when nothing opened at OpenAI.
+  const holds = w && !w.relay ? w.wallet.charges : null;
+  if (!row.providerSessionId || !w) return releaseWalletHold(holds, row.id);
   let credits: number | null = null;
   if (w.relay) {
     const relay = w.relay;
@@ -718,6 +781,8 @@ async function settleWalletGptLive(
   } else if (w.wallet.charges) {
     const costNanoUsd = liveVoiceCost(billed);
     await w.wallet.charges.charge({ wallet: row.orgId, service: "gpt-live", costNanoUsd, key: row.id });
+    // Its unsent charge counts against the wallet from now on, in place of the hold.
+    await releaseWalletHold(holds, row.id);
     credits = Math.ceil(await w.wallet.creditsFor(costNanoUsd));
   }
   if (credits === null) return;
@@ -820,6 +885,7 @@ function watchSession(
 /** A Bun WebSocket with the key in its headers (Bun's own option): the sideband. */
 export const bunSideband: OpenSideband = (url, apiKey, on) => {
   const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[]);
+  ws.onopen = () => on.open?.();
   ws.onmessage = (e) =>
     on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
   ws.onclose = () => on.close();
@@ -1205,11 +1271,14 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
   if (!payer) throw new Error("GPT-Live without a payer");
   // A wallet-paid session lasts what the wallet (and the month's limit) pays for, up to the kind's own limit.
   const kindMax = LIVE_VOICE_MAX_SECONDS[input.kind];
+  const sessionId = Bun.randomUUIDv7();
   const askedMax =
-    payer.paidBy === "wallet" ? Math.min(kindMax, await gptLiveWalletSeconds(deps, orgId, payer.wallet)) : kindMax;
+    payer.paidBy === "wallet" ? await gptLiveWalletSeconds(deps, orgId, payer.wallet, kindMax, sessionId) : kindMax;
+  const holds = payer.paidBy === "wallet" && !payer.wallet.relay ? payer.wallet.wallet.charges : null;
   const [row] = await deps.db
     .insert(liveVoiceSessions)
     .values({
+      id: sessionId,
       orgId,
       userId,
       kind: input.kind,
@@ -1221,7 +1290,11 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       paidBy: payer.paidBy,
       startedAt: now(deps),
     })
-    .returning();
+    .returning()
+    .catch(async (error) => {
+      await releaseWalletHold(holds, sessionId);
+      throw error;
+    });
   if (!row) throw new Error("live voice session not stored");
   let made: Awaited<ReturnType<typeof createAtOpenAI>>;
   try {
@@ -1496,7 +1569,7 @@ async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
     return;
   }
   const payer = await openKey(deps, orgId);
-  if (payer.paidBy === "wallet") await gptLiveWalletSeconds(deps, orgId, payer.wallet);
+  if (payer.paidBy === "wallet") await gptLiveWalletSeconds(deps, orgId, payer.wallet, Number.POSITIVE_INFINITY);
 }
 
 /** Starts the conversation's room, or joins it when one is live (its agents stay as they are). */
@@ -2356,27 +2429,20 @@ async function startHouseSession(
 ) {
   const house = await houseHere(deps);
   if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
-  const [perMinute, wallet, spent, [settings]] = await Promise.all([
-    housePerMinute(deps),
-    house.media.balance(orgId).catch(() => null),
-    houseSpentThisMonth(deps, orgId),
-    deps.db
-      .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId)),
-  ]);
-  if (!wallet) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
-  const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
-  if (monthLeft < perMinute)
-    throw new ValidationError("The house voice reached this month's limit here", "live_voice.month_limit");
-  if (wallet.balance < perMinute)
-    throw new ValidationError(
-      `Not enough credits: a minute costs ${perMinute} and the workspace has ${wallet.balance}`,
-      "live_voice.no_credits",
-    );
-  // It lasts what the wallet (and the month's limit) pays for, up to the kind's own limit.
-  const paid = Math.floor((Math.min(wallet.balance, monthLeft) / perMinute) * 60);
-  const maxSeconds = Math.min(LIVE_VOICE_MAX_SECONDS[input.kind], paid);
+  const perMinute = await housePerMinute(deps);
+  // It lasts what the wallet (and the month's limit) pays for, up to the kind's own limit; on a server that reaches the
+  // wallet itself it holds that limit until it is charged (`walletSeconds`), through the relay the relay holds it.
+  const sessionId = Bun.randomUUIDv7();
+  const kindMax = LIVE_VOICE_MAX_SECONDS[input.kind];
+  const maxSeconds = house.charges
+    ? await walletSeconds(deps, orgId, perMinute, null, kindMax, { charges: house.charges, id: sessionId })
+    : await walletSeconds(
+        deps,
+        orgId,
+        perMinute,
+        (await house.media.balance(orgId).catch(() => null))?.balance ?? null,
+        kindMax,
+      );
   for (const [hash, p] of pendingRelays) if (p.expires < Date.now()) pendingRelays.delete(hash);
   const [row] = await deps.db
     .insert(liveVoiceSessions)
@@ -2388,12 +2454,17 @@ async function startHouseSession(
       channelId: input.channelId,
       messageId: input.messageId,
       callId: input.callId,
+      id: sessionId,
       voice: input.voice,
       engine: "house",
       paidBy: "wallet",
       startedAt: now(deps),
     })
-    .returning();
+    .returning()
+    .catch(async (error) => {
+      await releaseWalletHold(house.charges, sessionId);
+      throw error;
+    });
   if (!row) throw new Error("live voice session not stored");
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {

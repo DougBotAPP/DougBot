@@ -1,23 +1,40 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
- * How long a recording is, measured by this server from its bytes (docs/adr/doug-0135-doug-wallet.md §8.6): what the
- * wallet relay charges a transcription by, never a length the sender states. ffmpeg decodes the sound to 16 kHz mono
- * samples, as a transcription engine hears it, and the samples are counted (`decoded`): timestamps the sender wrote
- * can't shrink it. The length billed is the larger of that and the container's own `Duration:`. When nothing decodes,
- * the container's duration (`container`); when neither can be read, or the decoding ran past its deadline, a bound
- * from the size at a low bitrate (`AUDIO_FLOOR_BYTES_PER_SECOND`), which never charges less than the sound can hold.
+ * A recording as the wallet relay bills and sends it (docs/adr/doug-0135-doug-wallet.md §8.6): one pass of ffmpeg
+ * decodes one audio stream, chosen explicitly (the file's first, `0:a:0`, whatever its disposition says), to 16 kHz
+ * mono samples with timestamps rewritten from the sample count, counts those samples (what the wallet pays by), and
+ * encodes the same samples as Ogg/Opus (what the engine hears). The original never reaches an engine, so what is
+ * measured and what is heard are the same samples by construction: another stream, a container that says less, or
+ * timestamps that squeeze the sound can't make an engine hear more than was billed. A recording that can't be decoded
+ * and encoded within the deadline is refused (`unreadable`, `late`), never sent unmeasured.
+ *
+ * Ogg/Opus rather than FLAC: at `SPEECH_OPUS_BITRATE` an hour is about 11 MB, under every engine's upload limit
+ * (OpenAI's and Groq's 25 MB the smallest), while 16 kHz FLAC runs near 60 MB an hour; Opus at 24 kbit/s keeps
+ * wideband speech (8 kHz of audio bandwidth, all the 16 kHz samples hold) with no loss transcription notices. Every
+ * engine in `speech.ts` takes `audio/ogg`.
  */
-export type AudioLength = (audio: Uint8Array) => Promise<{ seconds: number; by: "decoded" | "container" | "size" }>;
+export type SpeechAudio = (audio: Uint8Array) => Promise<SpeechAudioResult>;
 
-/** 16 kbit/s: below what any voice recording the apps make uses, so a size-based length is an upper bound. */
-export const AUDIO_FLOOR_BYTES_PER_SECOND = 2000;
+export type SpeechAudioResult =
+  | {
+      ok: true;
+      /** The samples counted: what is billed. */
+      seconds: number;
+      /** Those samples as Ogg/Opus: what the engine is sent. */
+      audio: Uint8Array;
+      contentType: "audio/ogg";
+    }
+  /** `unreadable`: nothing decoded; `late`: past the deadline; `unavailable`: no ffmpeg on this server. */
+  | { ok: false; why: "unreadable" | "late" | "unavailable" };
 
-/** What the decoder writes: 16 kHz, one channel, 16-bit samples. */
-const SAMPLE_RATE = 16_000;
-const BYTES_PER_SECOND = SAMPLE_RATE * 2;
+/** What the decoder writes for counting: 16 kHz, one channel, 16-bit samples. */
+export const SPEECH_SAMPLE_RATE = 16_000;
+const BYTES_PER_SECOND = SPEECH_SAMPLE_RATE * 2;
+/** Opus's speech bitrate for the engine's copy. */
+export const SPEECH_OPUS_BITRATE = "24k";
 
 /**
  * The containers ffmpeg may read here: the recordings the relay takes. Never a playlist or a list of other files
@@ -25,34 +42,11 @@ const BYTES_PER_SECOND = SAMPLE_RATE * 2;
  */
 const DEMUXERS = "mov,matroska,ogg,mp3,wav,flac,aac,amr,amrnb,amrwb,caf,aiff,w64,asf,mpegts";
 
-const clock = (h: string, m: string, s: string) => Number(h) * 3600 + Number(m) * 60 + Number(s);
-
-/** The container's own duration in ffmpeg's output (`Duration:`); null when it says none. */
-export function containerDurationOf(out: string): number | null {
-  const duration = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(out);
-  if (!duration) return null;
-  const seconds = clock(duration[1] as string, duration[2] as string, duration[3] as string);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
-}
-
-/**
- * The length billed from what was measured: the larger of the samples decoded and the container's duration
- * (`decoded` whenever samples were); the container's alone when nothing decoded; null when neither.
- */
-export function audioLengthOf(
-  decodedBytes: number,
-  container: number | null,
-): { seconds: number; by: "decoded" | "container" } | null {
-  const decoded = decodedBytes / BYTES_PER_SECOND;
-  if (decoded > 0) return { seconds: Math.max(decoded, container ?? 0), by: "decoded" };
-  if (container !== null) return { seconds: container, by: "container" };
-  return null;
-}
-
-/** The size-based bound: what the bytes can hold at the floor bitrate, at least a second. */
-export const sizeBoundSeconds = (bytes: number) => Math.max(1, Math.ceil(bytes / AUDIO_FLOOR_BYTES_PER_SECOND));
-
+/** The longest a recording may take to decode and encode: one of the longest voice clips, on a busy server. */
 const DECODE_MS = 60_000;
+
+/** Seconds from the bytes of 16 kHz mono 16-bit samples. */
+export const secondsOfSamples = (bytes: number) => bytes / BYTES_PER_SECOND;
 
 /** Counts the bytes of a stream without keeping them. */
 async function countBytes(stream: ReadableStream<Uint8Array>): Promise<number> {
@@ -61,42 +55,55 @@ async function countBytes(stream: ReadableStream<Uint8Array>): Promise<number> {
   return total;
 }
 
-/** ffmpeg on this server's path (the image has it); without it, every length is the size bound. */
-export function createFfmpegAudioLength(
+/** ffmpeg on this server's path (the image has it, with libopus); without it nothing can be measured or sent. */
+export function createFfmpegSpeechAudio(
   binary: string | null = Bun.which("ffmpeg"),
   o: { deadlineMs?: number } = {},
-): AudioLength {
+): SpeechAudio {
   return async (audio) => {
-    const bound = { seconds: sizeBoundSeconds(audio.byteLength), by: "size" as const };
-    if (!binary) return bound;
-    const dir = await mkdtemp(join(tmpdir(), "audio-length-"));
+    if (!binary) return { ok: false, why: "unavailable" };
+    // On disk, never the decoded sound in memory: the input, and the Opus copy (about 3 KB a second).
+    const dir = await mkdtemp(join(tmpdir(), "speech-audio-"));
     try {
-      const path = join(dir, "in");
-      await writeFile(path, audio);
+      const input = join(dir, "in");
+      const output = join(dir, "out.ogg");
+      await writeFile(input, audio);
       const proc = Bun.spawn(
         [
           binary,
           "-hide_banner",
           "-nostdin",
           "-nostats",
+          "-loglevel",
+          "error",
           "-protocol_whitelist",
           "file",
           "-format_whitelist",
           DEMUXERS,
           "-i",
-          path,
-          "-vn",
-          "-sn",
-          "-dn",
-          // Timestamps rewritten from the sample count before anything reads them: the sender's can't drop or squeeze
-          // samples on the way.
-          "-af",
-          `asetpts=N/SR/TB,aresample=${SAMPLE_RATE}`,
-          "-ac",
-          "1",
+          input,
+          // One stream, chosen here: the first audio stream, never ffmpeg's own pick by disposition. Timestamps
+          // rewritten from the sample count before anything reads them; then the same samples go twice.
+          "-filter_complex",
+          `[0:a:0]asetpts=N/SR/TB,aresample=${SPEECH_SAMPLE_RATE},aformat=sample_fmts=s16:channel_layouts=mono,asplit=2[count][heard]`,
+          "-map",
+          "[count]",
           "-f",
           "s16le",
           "pipe:1",
+          "-map",
+          "[heard]",
+          "-c:a",
+          "libopus",
+          "-b:a",
+          SPEECH_OPUS_BITRATE,
+          "-application",
+          "voip",
+          "-map_metadata",
+          "-1",
+          "-f",
+          "ogg",
+          output,
         ],
         { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
       );
@@ -105,18 +112,19 @@ export function createFfmpegAudioLength(
         late = true;
         proc.kill();
       }, o.deadlineMs ?? DECODE_MS);
-      const [decodedBytes, err] = await Promise.all([
+      const [decodedBytes, , code] = await Promise.all([
         countBytes(proc.stdout),
         new Response(proc.stderr).text(),
         proc.exited,
       ]);
       clearTimeout(timer);
-      const read = audioLengthOf(decodedBytes, containerDurationOf(err));
-      // A decoding cut short counted only part of the sound: the size bound may say more.
-      if (late) return read && read.seconds > bound.seconds ? read : bound;
-      return read ?? bound;
+      if (late) return { ok: false, why: "late" };
+      if (code !== 0 || decodedBytes === 0) return { ok: false, why: "unreadable" };
+      const heard = new Uint8Array(await readFile(output));
+      if (heard.byteLength === 0) return { ok: false, why: "unreadable" };
+      return { ok: true, seconds: secondsOfSamples(decodedBytes), audio: heard, contentType: "audio/ogg" };
     } catch {
-      return bound;
+      return { ok: false, why: "unreadable" };
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
