@@ -1,5 +1,5 @@
-import type { ServerUpdate, ServerUpdateNotice } from "@dougbot/client";
-import { latestLabel } from "@dougbot/client/lib/server-outdated";
+import type { ServerUpdate, ServerUpdateNotice, UpdateHowTo } from "@dougbot/client";
+import { howToUpdate, latestLabel } from "@dougbot/client/lib/server-outdated";
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 
 /**
@@ -74,10 +74,8 @@ export interface UpdateHeroModel {
   notes: readonly string[];
   canOneClick: boolean;
   state: "idle" | "requested" | "updating" | "failed";
-  guideUrl: string | null;
-  command: string | null;
-  /** `DOUGBOT_IMAGE` holds the server on a version: the words over the command say so. */
-  pinned?: boolean;
+  /** What "Atualizar" shows where no updater can do it: the command for this install and the guide. Never empty. */
+  howTo: UpdateHowTo;
 }
 
 /**
@@ -121,9 +119,7 @@ export function resolveUpdateHero(input: {
     notes,
     canOneClick: Boolean(serverUpdate?.updater && (serverUpdate.available || state !== "idle")),
     state,
-    guideUrl: notice?.howTo.guideUrl ?? null,
-    command: notice?.howTo.command ?? null,
-    ...(notice?.howTo.pinned ? { pinned: true } : {}),
+    howTo: howToUpdate(notice, serverUpdate),
   };
 }
 

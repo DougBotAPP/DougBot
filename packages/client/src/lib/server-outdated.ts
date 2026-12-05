@@ -1,4 +1,5 @@
-import type { ServerUpdateNotice } from "../api/types";
+import { appDocsUrl } from "@dougbot/i18n/docs";
+import type { ServerUpdate, ServerUpdateNotice, UpdateHowTo } from "../api/types";
 
 /**
  * The outdated server's notice (docs/adr/doug-0071-outdated-server-notice.md), the same in every app: shown to who
@@ -27,3 +28,32 @@ export function hiddenKey(notice: ServerUpdateNotice) {
 
 /** The words over the command as plain text, for a phone's system alert, which draws no code (the web draws it). */
 export const plainRunWords = (words: string) => words.replaceAll("`", "");
+
+/** A docker-compose install updated as DougBot's guide says: for a server too old to say how itself. */
+export const COMPOSE_HOW_TO: UpdateHowTo = {
+  command: "docker compose pull && docker compose up -d",
+  guideUrl: appDocsUrl("install-on-a-server", "upgrades"),
+};
+
+/**
+ * How to update this server by hand: as the daily notice says it, else as the answer about the published image does
+ * (that one reaches the app first), else the guide's: the app is often newer than the server it asks.
+ */
+export function howToUpdate(
+  notice: ServerUpdateNotice | null | undefined,
+  update: ServerUpdate | null | undefined,
+): UpdateHowTo {
+  return notice?.howTo ?? update?.howTo ?? COMPOSE_HOW_TO;
+}
+
+type HowToKey = "serverOutdated.dialogTitle" | "serverOutdated.run" | "serverOutdated.runPinned" | "serverOutdated.kept";
+
+/** "Como atualizar" as a phone's system alert: the web dialog's words, command and guide. */
+export function howToAlert(t: (key: HowToKey) => string, howTo: UpdateHowTo) {
+  const run = plainRunWords(t(howTo.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"));
+  return {
+    title: t("serverOutdated.dialogTitle"),
+    message: [run, howTo.command, t("serverOutdated.kept")].join("\n\n"),
+    guideUrl: howTo.guideUrl || null,
+  };
+}
