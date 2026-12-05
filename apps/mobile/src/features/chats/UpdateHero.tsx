@@ -149,6 +149,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
             accessibilityRole="button"
             accessibilityLabel={updating ? w.updating : w.update}
             hitSlop={4}
+            contentStyle={styles.btnIn}
             style={[
               styles.primaryBtn,
               specularGlassBox(scheme, "green", 999),
@@ -169,6 +170,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
             accessibilityRole="button"
             accessibilityLabel={w.later}
             hitSlop={4}
+            contentStyle={styles.btnIn}
             style={[styles.secondaryBtn, specularGlassBox(scheme, "plate", 999)]}
           >
             <Text variant="footnote" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>
@@ -291,9 +293,11 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     minHeight: 36,
-    paddingHorizontal: 16,
+  },
+  btnIn: {
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 16,
   },
   primaryText: {
     fontFamily: DB_FONTES.texto700,
@@ -301,9 +305,6 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     minHeight: 36,
-    paddingHorizontal: 14,
-    justifyContent: "center",
-    alignItems: "center",
   },
   secondaryText: {
     fontFamily: DB_FONTES.texto600,

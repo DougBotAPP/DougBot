@@ -689,6 +689,7 @@ function PenBar({ pen, onPen }: { pen: PenStyle; onPen: (next: PenStyle) => void
             accessibilityLabel={t(`live.canvas.pen.${tool}`)}
             accessibilityState={{ selected: pen.tool === tool }}
             style={[styles.penTool, pen.tool === tool && { backgroundColor: c.plate }]}
+            contentStyle={styles.centered}
           >
             <Icon name={tool === "pen" ? "pen" : "marker"} size={20} color={c.ink} />
           </PressScale>
@@ -706,6 +707,7 @@ function PenBar({ pen, onPen }: { pen: PenStyle; onPen: (next: PenStyle) => void
               accessibilityLabel={t(`live.canvas.inks.${ink.key}`)}
               accessibilityState={{ checked: on }}
               style={styles.penSwatchAt}
+              contentStyle={styles.centered}
             >
               <View
                 style={[styles.penSwatch, { backgroundColor: shown }, on && [styles.penOn, { borderColor: c.ink }]]}
@@ -723,6 +725,7 @@ function PenBar({ pen, onPen }: { pen: PenStyle; onPen: (next: PenStyle) => void
             accessibilityLabel={t(`live.canvas.pen.sizes.${size}`)}
             accessibilityState={{ checked: pen.size === size }}
             style={[styles.penSize, pen.size === size && { backgroundColor: c.plate }]}
+            contentStyle={styles.centered}
           >
             <Text variant="footnote" style={styles.penSizeWord}>
               {t(`live.canvas.pen.short.${size}`)}
@@ -798,6 +801,7 @@ function DockButton({
       accessibilityLabel={label}
       accessibilityState={{ selected: on, disabled }}
       style={[styles.dockButton, on && { backgroundColor: c.ink }, disabled && styles.off]}
+      contentStyle={styles.centered}
     >
       <Icon name={icon} size={22} color={on ? c.bg : c.ink} />
     </PressScale>
@@ -837,7 +841,8 @@ function BarButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.barButton, iconOnly && styles.barIcon]}
+      style={styles.barButton}
+      contentStyle={[styles.barIn, iconOnly && styles.barIcon]}
     >
       {face ? <Face who={{ type: "agent", id: face }} size={20} live={false} /> : null}
       {icon ? <Icon name={icon} size={18} color={c.ink} /> : null}
@@ -900,8 +905,6 @@ const styles = StyleSheet.create({
     width: DOCK_BUTTON,
     height: DOCK_BUTTON,
     borderRadius: DOCK_BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
   },
   off: { opacity: 0.4 },
   barAt: { position: "absolute", top: 12, left: 12, right: 12, alignItems: "flex-start" },
@@ -915,24 +918,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  barButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 40,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-  },
+  barButton: { minHeight: 40, minWidth: 44, borderRadius: 12 },
+  barIn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10 },
   barIcon: { paddingHorizontal: 0, justifyContent: "center" },
   barWords: { fontWeight: "600" },
   hint: { paddingHorizontal: 10, paddingVertical: 8 },
   penRow: { flexDirection: "row", alignItems: "center" },
-  penTool: { width: 40, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  penSwatchAt: { width: 30, height: 44, alignItems: "center", justifyContent: "center" },
+  penTool: { width: 40, height: 44, borderRadius: 12 },
+  penSwatchAt: { width: 30, height: 44 },
   penSwatch: { width: 22, height: 22, borderRadius: 11 },
   penOn: { borderWidth: 2 },
-  penSize: { width: 30, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  penSize: { width: 30, height: 44, borderRadius: 10 },
+  centered: { alignItems: "center", justifyContent: "center" },
   penSizeWord: { fontWeight: "600" },
   divider: { width: StyleSheet.hairlineWidth, height: 24, marginHorizontal: 4 },
   swatch: { width: 24, height: 24, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },

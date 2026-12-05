@@ -471,6 +471,7 @@ export function LookPickers({
                   onPick({ color });
                 }}
                 style={[styles.swatchRing, { borderColor: selected ? c.ink : "transparent" }]}
+                contentStyle={styles.centered}
               >
                 <View style={[styles.swatchDot, { backgroundColor: swatch }]}>
                   {selected ? <Icon name="check" size={16} color={swatchInk(swatch)} /> : null}
@@ -493,6 +494,7 @@ export function LookPickers({
                 }
               }}
               style={[styles.swatchRing, { borderColor: isCustom || customOpen ? c.ink : "transparent" }]}
+              contentStyle={styles.centered}
             >
               {(() => {
                 const customSwatch = isCustom ? gradientOf(look.color)[1] : null;
@@ -668,13 +670,12 @@ const styles = StyleSheet.create({
   readOnly: { paddingVertical: GROUPED_ROW.tallPadY },
   card: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
   swatchGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  centered: { alignItems: "center", justifyContent: "center" },
   swatchRing: {
     width: 42,
     height: 42,
     borderRadius: 21,
     borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
   },
   swatchDot: {
     width: 34,
