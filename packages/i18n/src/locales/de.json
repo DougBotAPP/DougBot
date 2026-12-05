@@ -738,6 +738,7 @@
       "notOwner": "Nicht das Konto der Person, die es installiert hat? Bitte einen Inhaber deines Workspace um einen Link für ein neues Passwort.",
       "title": "Dieser Server verschickt keine E-Mails.",
       "lead": "Bitte einen Inhaber deines Workspace um einen Link für ein neues Passwort. Er erstellt ihn unter Mitglieder, und der Link gilt 1 Stunde.",
+      "server": "Gehört dir dieser Server? Führe darauf im Installationsordner aus:",
       "back": "Zurück zum Passwort"
     },
     "reset": {
@@ -2511,6 +2512,7 @@
     "dialogTitle": "Diesen Server aktualisieren",
     "fromTo": "Von {{from}} auf {{to}}",
     "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) aus:",
+    "runPinned": "Dieser Server ist auf eine Version festgesetzt (DOUGBOT_IMAGE in .env). Im DougBot-Ordner entfernt dies die Zeile und aktualisiert:",
     "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
     "news": "Neuerungen",
     "guide": "Vollständige Anleitung"
@@ -7887,6 +7889,7 @@
         "done_other": "{{count}} Personen hier",
         "doneNone": "Vorerst nur du",
         "invited": "{{names}} eingeladen · ausstehend",
+        "notSent": "E-Mail an {{names}} nicht rausgegangen · Link unter Einladungen kopieren",
         "email": "name@firma.de",
         "send": "Senden",
         "more": "Weitere Optionen"
@@ -8592,6 +8595,10 @@
       "send_other": "{{count}} Personen einladen",
       "sent": "Einladung an {{email}} gesendet.",
       "sentMany": "{{count}} Einladungen gesendet.",
+      "sendingMany_one": "{{count}} Einladungs-E-Mail ist noch unterwegs.",
+      "sendingMany_other": "{{count}} Einladungs-E-Mails sind noch unterwegs.",
+      "notSentMany_one": "{{count}} Einladungs-E-Mail ist nicht rausgegangen. Kopiere die Links unter Einladungen.",
+      "notSentMany_other": "{{count}} Einladungs-E-Mails sind nicht rausgegangen. Kopiere die Links unter Einladungen.",
       "alsoIn": "Sie treten auch {{channels}} bei.",
       "orLink": {
         "title": "Lieber einen Link schicken?",
@@ -8643,6 +8650,10 @@
       "sentWhen": "gesendet {{when}}",
       "expires": "Läuft ab in {{left}}",
       "expired": "Abgelaufen {{when}}",
+      "renewedState": "Verlängert · gilt bis {{date}}",
+      "mailFailed": "E-Mail nicht rausgegangen",
+      "notSent": "E-Mail an {{email}} nicht rausgegangen. Kopiere den Link.",
+      "sending": "Die E-Mail an {{email}} ist noch unterwegs.",
       "resentState": "Erneut gesendet · gilt bis {{date}}",
       "copied": "Link zur Einladung von {{email}} kopiert. Es ist derselbe wie in der E-Mail.",
       "copiedNoEmail": "Link zur Einladung von {{email}} kopiert.",

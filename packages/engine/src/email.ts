@@ -12,6 +12,7 @@ import { z } from "zod";
 import { notifiedIds } from "./approvals";
 import { isComputerBrain, planName } from "./brains/types";
 import { invitationMailProof } from "./crypto";
+import { invitationEmailKey } from "./email/delivery";
 import { inertLines, inertText } from "./email/inert";
 import {
   type Block,
@@ -1810,8 +1811,9 @@ export async function queueInvitationEmail(
     .where(eq(organizations.id, input.orgId));
   await queueEmail(db, {
     orgId: input.orgId,
-    // One per sending: the link stays the same when sent again (ADR 0090), its expiry doesn't.
-    key: `invite:${input.invitationId}:${invitation?.expiresAt.getTime() ?? input.url.slice(-16)}`,
+    key: invitation
+      ? invitationEmailKey(input.invitationId, invitation.expiresAt)
+      : `invite:${input.invitationId}:${input.url.slice(-16)}`,
     to: [input.email],
     template: {
       kind: "invitation",

@@ -738,6 +738,7 @@
       "notOwner": "Niet het account van wie het installeerde? Vraag een eigenaar van je workspace om een link voor een nieuw wachtwoord.",
       "title": "Deze server verstuurt geen e-mail.",
       "lead": "Vraag een eigenaar van je workspace om een link voor een nieuw wachtwoord. Die maakt hem bij Leden, en de link werkt 1 uur.",
+      "server": "Is deze server van jou? Voer er in de installatiemap dit uit:",
       "back": "Terug naar het wachtwoord"
     },
     "reset": {
@@ -2511,6 +2512,7 @@
     "dialogTitle": "Deze server bijwerken",
     "fromTo": "Van {{from}} naar {{to}}",
     "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), uit:",
+    "runPinned": "Deze server staat vast op een versie (DOUGBOT_IMAGE in .env). In de map van DougBot haalt dit die regel weg en werkt bij:",
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
     "guide": "Volledige handleiding"
@@ -7926,6 +7928,7 @@
         "done_other": "{{count}} mensen hier",
         "doneNone": "Voorlopig alleen jij",
         "invited": "{{names}} uitgenodigd · wacht",
+        "notSent": "De e-mail aan {{names}} is niet verstuurd · kopieer de link bij Uitnodigingen",
         "email": "naam@bedrijf.nl",
         "send": "Versturen",
         "more": "Meer opties"
@@ -8631,6 +8634,10 @@
       "send_other": "{{count}} mensen uitnodigen",
       "sent": "Uitnodiging verstuurd naar {{email}}.",
       "sentMany": "{{count}} uitnodigingen verstuurd.",
+      "sendingMany_one": "{{count}} uitnodigingsmail is nog onderweg.",
+      "sendingMany_other": "{{count}} uitnodigingsmails zijn nog onderweg.",
+      "notSentMany_one": "{{count}} uitnodigingsmail is niet verstuurd. Kopieer de links bij Uitnodigingen.",
+      "notSentMany_other": "{{count}} uitnodigingsmails zijn niet verstuurd. Kopieer de links bij Uitnodigingen.",
       "alsoIn": "Ze komen ook in {{channels}}.",
       "orLink": {
         "title": "Liever een link sturen?",
@@ -8682,6 +8689,10 @@
       "sentWhen": "verstuurd {{when}}",
       "expires": "Verloopt over {{left}}",
       "expired": "Verlopen {{when}}",
+      "renewedState": "Verlengd · geldig tot {{date}}",
+      "mailFailed": "De e-mail is niet verstuurd",
+      "notSent": "De e-mail aan {{email}} is niet verstuurd. Kopieer de link.",
+      "sending": "De e-mail aan {{email}} is nog onderweg.",
       "resentState": "Opnieuw verstuurd · geldig tot {{date}}",
       "copied": "Link naar de uitnodiging van {{email}} gekopieerd. Het is dezelfde als in de e-mail.",
       "copiedNoEmail": "Link naar de uitnodiging van {{email}} gekopieerd.",

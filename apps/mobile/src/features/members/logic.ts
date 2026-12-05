@@ -32,7 +32,7 @@ import {
   inviteStart,
   type LinkChoices,
 } from "@dougbot/client/lib/invite-start";
-import { askedLabel } from "@dougbot/client/lib/join-requests";
+import { askedLabel, emailNotOut, sendingNews } from "@dougbot/client/lib/join-requests";
 import { personalHelperRole, personalRoleKey } from "@dougbot/client/lib/personal-view";
 import { everyoneOf, grants, isEveryone, rolesOf, sortRoles } from "@dougbot/client/lib/roles";
 import { addressesIn } from "@dougbot/client/lib/text";
@@ -193,18 +193,23 @@ export const invitationExpired = (
 export function invitationLine(
   t: TFunction,
   locale: string,
-  invitation: Pick<InvitationWithStatus, "role" | "roleIds" | "expiresAt"> & {
+  invitation: Pick<InvitationWithStatus, "role" | "roleIds" | "expiresAt" | "delivery"> & {
     status?: InvitationWithStatus["status"];
   },
   roles: readonly OrgRole[],
-  extra: { resentUntil?: string | undefined; sender?: string | null | undefined } = {},
+  /** `emails`: whether the server sends email; without it nothing was "sent again", only renewed. */
+  extra: { resentUntil?: string | undefined; sender?: string | null | undefined; emails?: boolean } = {},
   now = new Date(),
 ) {
   const state = extra.resentUntil
-    ? t("members.invitations.resentState", { date: formatShortDate(locale, extra.resentUntil) })
+    ? t(`members.invitations.${extra.emails === false ? "renewedState" : "resentState"}`, {
+        date: formatShortDate(locale, extra.resentUntil),
+      })
     : invitationExpired(invitation, now)
       ? t("members.invitations.expired", { when: whenWords(t, locale, invitation.expiresAt, now) })
-      : t("members.invitations.expires", { left: timeLeft(t, invitation.expiresAt, now) ?? "" });
+      : emailNotOut(invitation.delivery)
+        ? t("members.invitations.mailFailed")
+        : t("members.invitations.expires", { left: timeLeft(t, invitation.expiresAt, now) ?? "" });
   return [invitationRoles(t, invitation, roles), extra.sender, lowerFirst(state, locale)].filter(Boolean).join(" · ");
 }
 
@@ -668,18 +673,18 @@ export function batchNews(
     .map((r) => t(`members.batch.${r.status}`, { email: r.email }));
   const names = namesText(t, [...channels], channels.length);
   const also = channels.length > 0 ? t("members.dialog.alsoIn", { channels: names }) : null;
-  const first = sent[0];
-  const [title, ...rest] = first
-    ? [
-        sent.length === 1
-          ? t("members.dialog.sent", { email: first.email })
-          : t("members.dialog.sentMany", { count: sent.length }),
-        ...(also ? [also] : []),
-        ...refused,
-      ]
-    : refused;
+  // What the mail server took first; then what is still going, and what didn't go.
+  const news = sendingNews(t, sent);
+  const mail = [news.notSent, news.sending].filter((line) => line !== null);
+  const [title, ...rest] = news.sent
+    ? [news.sent, ...mail, ...(also ? [also] : []), ...refused]
+    : [...mail, ...(mail.length > 0 && also ? [also] : []), ...refused];
   if (!title) return null;
-  return { title, ...(rest.length > 0 ? { subtitle: rest.join(" ") } : {}), failed: !first };
+  return {
+    title,
+    ...(rest.length > 0 ? { subtitle: rest.join(" ") } : {}),
+    failed: sent.length === 0 || title === news.notSent,
+  };
 }
 
 /** The channels they can be added to, as on the web: the public ones and the private ones I'm in; #general always. */

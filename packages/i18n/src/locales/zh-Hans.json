@@ -722,6 +722,7 @@
       "notOwner": "不是安装者的账号？请向你的 workspace 所有者要一个新密码链接。",
       "title": "这台服务器不发送邮件。",
       "lead": "请向你的 workspace 所有者要一个新密码链接。所有者在「成员」中生成，链接 1 小时内有效。",
+      "server": "你是这台服务器的所有者吗？请在服务器的安装目录中运行：",
       "back": "返回密码"
     },
     "reset": {
@@ -2452,6 +2453,7 @@
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
     "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "runPinned": "这台服务器固定在某个版本上（.env 中的 DOUGBOT_IMAGE）。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
     "guide": "完整指南"
@@ -7659,6 +7661,7 @@
         "done_other": "这里有 {{count}} 个人",
         "doneNone": "暂时只有你",
         "invited": "已邀请 {{names}} · 等待中",
+        "notSent": "发给 {{names}} 的邮件没有发出 · 请在“邀请”里复制链接",
         "email": "name@company.com",
         "send": "发送",
         "more": "更多选项"
@@ -8337,6 +8340,8 @@
       "send_other": "邀请 {{count}} 人",
       "sent": "已向 {{email}} 发送邀请。",
       "sentMany": "已发送 {{count}} 份邀请。",
+      "sendingMany_other": "还有 {{count}} 封邀请邮件正在发送。",
+      "notSentMany_other": "{{count}} 封邀请邮件没有发出。请在“邀请”里复制链接。",
       "alsoIn": "他们也会加入 {{channels}}。",
       "orLink": {
         "title": "想改发链接？",
@@ -8386,6 +8391,10 @@
       "sentWhen": "{{when}}发送",
       "expires": "{{left}}后过期",
       "expired": "{{when}}已过期",
+      "renewedState": "已续期 · 有效期至 {{date}}",
+      "mailFailed": "邮件没有发出",
+      "notSent": "发给 {{email}} 的邮件没有发出。请复制链接。",
+      "sending": "发给 {{email}} 的邮件仍在发送。",
       "resentState": "已重新发送 · 有效期至 {{date}}",
       "copied": "已复制 {{email}} 的邀请链接。与邮件中的链接相同。",
       "copiedNoEmail": "已复制 {{email}} 的邀请链接。",

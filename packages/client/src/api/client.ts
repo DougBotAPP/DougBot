@@ -258,6 +258,7 @@ import type {
   IntegrationAppInput,
   IntegrationAppSecrets,
   Invitation,
+  InvitationEmailState,
   InvitationPreview,
   InvitationState,
   InvitationWithStatus,
@@ -1292,7 +1293,10 @@ export interface ApiClient {
     allInvitations(orgId: string): Promise<InvitationWithStatus[]>;
     inviteMany(orgId: string, input: InviteBatch): Promise<BatchInviteResult[]>;
     /** The same link (ADR 0090; a new one for an invitation sent before that), 7 more days. */
-    resendInvitation(orgId: string, invitationId: string): Promise<{ url: string; expiresAt: string }>;
+    resendInvitation(
+      orgId: string,
+      invitationId: string,
+    ): Promise<{ url: string; expiresAt: string; delivery?: InvitationEmailState }>;
     /**
      * What a pending invitation gives (ADR 0090, 0184): its cargos, channels and agents, an omitted one kept. The same
      * link, nothing is sent.

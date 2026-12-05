@@ -44,7 +44,7 @@
     },
     "apps/extension": {
       "name": "@dougbot/extension",
-      "version": "0.2.0",
+      "version": "0.2.1",
     },
     "apps/mobile": {
       "name": "@dougbot/mobile",
@@ -368,6 +368,7 @@
         "agentes-setup": "dist/index.js",
       },
       "dependencies": {
+        "nodemailer": "^10.1.7",
         "uqr": "0.1.3",
       },
     },

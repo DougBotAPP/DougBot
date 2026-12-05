@@ -27,8 +27,8 @@ export const askBack = (step: AskStep) => ASK_BACK[step];
 export const askAction = (step: AskStep): HumanAction | null =>
   step === "email" || step === "code" ? "ask-code" : null;
 
-/** An email invitation, signed out: what its address is missing (ADR 0090 §6), and the reset's two screens. */
-export type EmailStep = "name" | "newPassword" | "password" | "social" | "forgot" | "sent";
+/** An email invitation, signed out: what its address is missing (ADR 0090 §6), and the reset's screens. */
+export type EmailStep = "name" | "newPassword" | "password" | "social" | "forgot" | "forgotHere" | "sent";
 
 type InvitedAccount = NonNullable<InvitationPreview["account"]>;
 
@@ -44,7 +44,7 @@ export function emailStart(account: InvitedAccount = NO_ACCOUNT): EmailStep {
 /** Where Back goes from each step, given the first one; null leaves the screen. */
 export function emailBack(step: EmailStep, start: EmailStep): EmailStep | null {
   if (step === "newPassword") return "name";
-  return step === "forgot" || step === "sent" ? start : null;
+  return step === "forgot" || step === "forgotHere" || step === "sent" ? start : null;
 }
 
 /** What each step's bot check is for (ADR 0075). The name leads to the sign-up, so its token is ready by then. */

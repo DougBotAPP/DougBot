@@ -38,6 +38,7 @@ import {
   inviteMany,
   LEGACY_AGENT_SORT,
   listAgentChannels,
+  listInvitations,
   listInvitationsWithStatus,
   listMembers,
   listRuns,
@@ -113,6 +114,7 @@ import {
   security,
 } from "./context";
 import { credentialOut } from "./credential-view";
+import { emailStates, emailStatesAfterSending, InvitationEmail } from "./email-delivery";
 import {
   AgentAppearance,
   AgentAudience,
@@ -355,6 +357,7 @@ const InvitationWithStatus = z
           "Its link, the same one the email carries, to copy at any time (ADR 0090). Null for an invitation sent " +
           "before links could be shown again: sending it again gives it one.",
       }),
+    delivery: InvitationEmail.optional(),
   })
   .openapi("InvitationWithStatus");
 
@@ -1282,6 +1285,7 @@ export function managementRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const rows = await listInvitationsWithStatus(db, c.get("user").id, orgId, new Date(), config.AGENTES_SECRET);
+      const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
           invitations: rows.map((i) => ({
@@ -1296,6 +1300,7 @@ export function managementRoutes(deps: AppDeps) {
             createdAt: i.createdAt.toISOString(),
             invitedBy: i.invitedBy,
             url: i.token ? inviteUrl(i.token) : null,
+            ...(delivery.has(i.id) ? { delivery: delivery.get(i.id) } : {}),
           })),
         },
         200,
@@ -1377,6 +1382,7 @@ export function managementRoutes(deps: AppDeps) {
                 status: z.enum(["invited", "already_member", "invalid_email", "already_invited"]),
                 invitationId: z.uuid().optional(),
                 url: z.string().optional(),
+                delivery: InvitationEmail.optional(),
               }),
             ),
           }),
@@ -1402,12 +1408,20 @@ export function managementRoutes(deps: AppDeps) {
           secret: config.AGENTES_SECRET,
         });
       }
-      deps.wakeWorkers?.();
+      const invited = new Set(results.flatMap((r) => (r.status === "invited" ? [r.invitationId] : [])));
+      const queued = (await listInvitations(db, orgId)).filter((i) => invited.has(i.id));
+      const delivery = await emailStatesAfterSending(deps, orgId, queued);
       return c.json(
         {
           results: results.map((r) =>
             r.status === "invited"
-              ? { email: r.email, status: r.status, invitationId: r.invitationId, url: inviteUrl(r.token) }
+              ? {
+                  email: r.email,
+                  status: r.status,
+                  invitationId: r.invitationId,
+                  url: inviteUrl(r.token),
+                  ...(delivery.has(r.invitationId) ? { delivery: delivery.get(r.invitationId) } : {}),
+                }
               : { email: r.email, status: r.status, ...(r.invitationId ? { invitationId: r.invitationId } : {}) },
           ),
         },
@@ -1425,7 +1439,10 @@ export function managementRoutes(deps: AppDeps) {
       summary: "Resend: the same link, a new 7-day expiry (ADR 0090)",
       description: "An invitation sent before links could be shown again gets a new link: the old one stops working.",
       request: { params: OrgParams.extend({ invitationId: z.uuid() }), body: body(z.object({})) },
-      responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
+      responses: {
+        200: json(z.object({ url: z.string(), expiresAt: z.string(), delivery: InvitationEmail.optional() })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
@@ -1446,8 +1463,11 @@ export function managementRoutes(deps: AppDeps) {
         inviterId: c.get("user").id,
         secret: config.AGENTES_SECRET,
       });
-      deps.wakeWorkers?.();
-      return c.json({ url: inviteUrl(token), expiresAt: invitation.expiresAt.toISOString() }, 200);
+      const delivery = (await emailStatesAfterSending(deps, orgId, [invitation])).get(invitationId);
+      return c.json(
+        { url: inviteUrl(token), expiresAt: invitation.expiresAt.toISOString(), ...(delivery ? { delivery } : {}) },
+        200,
+      );
     },
   );
 

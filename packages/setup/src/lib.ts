@@ -2,8 +2,10 @@
  * The pure parts of the setup: options, .env editing, what Tailscale's status and Docker's errors mean,
  * the plan and the next steps. Everything that touches the disk, Docker or the terminal is in cli.ts.
  */
+
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
@@ -314,6 +316,10 @@ export const normalizeDomain = (input: string) =>
     .replace(/[/?#].*$/, "");
 
 export function domainProblem(domain: string): string | null {
+  // An address, with or without its port: no certificate comes for one, so it says what to do instead.
+  if (isIP(domain.replace(/^\[(.*)\](:\d+)?$/, "$1")) || isIP(domain.replace(/:\d+$/, ""))) {
+    return t().answers.domainAddress(t().ui.reachLocal);
+  }
   if (domain.endsWith(".ts.net")) return t().answers.domainTailnet;
   if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/.test(domain)) {
     return t().answers.domain;
@@ -428,6 +434,15 @@ export function unquoteEnvValue(raw: string): string {
   }
   // Unquoted, " #" starts a comment.
   return raw.replace(/\s+#.*$/, "");
+}
+
+/**
+ * Takes the folder's .env out of `env`: Bun loads it into the setup's own environment as it starts, and Compose lets a
+ * variable of the environment win over the same line of .env. Left there, the values from before a run undid what it
+ * wrote, and choosing another way in changed nothing. The .env is what the setup writes and Compose is to read.
+ */
+export function forgetDotEnv(env: Record<string, string | undefined>, content: string | null): void {
+  for (const key of envEntries(content ?? "").keys()) delete env[key];
 }
 
 const list = (value: string | null) =>
@@ -751,11 +766,65 @@ export function diagnoseDocker(output: string, platform: Platform): Problem {
   return /permission denied/i.test(output) ? problems.permission : problems.down;
 }
 
-export const domainDnsProblem = (domain: string): Problem => ({
+export const domainDnsProblem = (domain: string, address: string | null = null): Problem => ({
   check: "domain.dns",
   error: t().domain.dnsError(domain),
-  fix: t().domain.dnsFix,
+  fix: address ? t().domain.dnsFixAt(domain, address.includes(":") ? "AAAA" : "A", address) : t().domain.dnsFix(domain),
 });
+
+// ── A domain's certificate ──────────────────────────────────────────────────
+
+/** Why Let's Encrypt's certificate didn't come, from Caddy's log; "unknown" when it doesn't say. */
+export type CertificateFailure = "dns" | "ports" | "elsewhere" | "ratelimit" | "refused" | "caa" | "unknown";
+
+const ACME_ERRORS: Record<string, CertificateFailure> = {
+  dns: "dns",
+  connection: "ports",
+  tls: "ports",
+  unauthorized: "elsewhere",
+  incorrectResponse: "elsewhere",
+  rejectedIdentifier: "refused",
+  caa: "caa",
+};
+
+/**
+ * What stopped the certificate, read in Caddy's log (its last ACME answer; a rate limit anywhere, since nothing after
+ * it is tried), or "obtained" when Caddy has it and only this server couldn't open its own address.
+ */
+export function certificateOutcome(logs: string, domain: string): CertificateFailure | "obtained" {
+  if (logs.split("\n").some((line) => line.includes("certificate obtained successfully") && line.includes(domain))) {
+    return "obtained";
+  }
+  if (/acme:error:rateLimited|too many (certificates|failed authorizations|requests)|HTTP 429/i.test(logs)) {
+    return "ratelimit";
+  }
+  const types = [...logs.matchAll(/acme:error:(\w+)/g)].map((m) => m[1] ?? "");
+  return ACME_ERRORS[types.pop() ?? ""] ?? "unknown";
+}
+
+/** The certificate's failure as a person reads it: the real reason, what to do, and the way out without the domain. */
+export function certificateProblem(domain: string, why: CertificateFailure, address: string | null = null): Problem {
+  const words = t().certificate;
+  const said = words[why];
+  return {
+    check: why === "unknown" ? "domain.https" : `domain.${why}`,
+    error: words.error(domain, said.reason),
+    fix: words.fix(said.fix(words.thisAddress(address)), t().ui.reachLocal),
+  };
+}
+
+/** The .env lines of a way in. */
+const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES"] as const;
+
+/**
+ * The way people reached this server before a run, to put back when a new one doesn't come up: the .env lines about
+ * it. Null where there was none from outside (a new folder, or this machine only): nothing to lose.
+ */
+export function wayBefore(content: string | null): Record<string, string> | null {
+  const url = envValue(content, "PUBLIC_URL");
+  if (!url || isLocalUrl(url)) return null;
+  return Object.fromEntries(WAY_KEYS.map((key) => [key, envValue(content, key) ?? ""]));
+}
 
 /** A port another program already listens on, and what to do about it. */
 export function portBusy(port: string, platform: Platform): Problem {
@@ -1594,6 +1663,31 @@ export interface SshTarget {
 /** RFC 1918, Tailscale's 100.64.0.0/10, and IPv6 unique local and link-local addresses. */
 const PRIVATE_ADDRESS =
   /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
+
+/** An address the rest of the internet can reach: not this machine's own, a private network's or a tailnet's. */
+export const isPublicAddress = (address: string) => {
+  const family = isIP(address);
+  // IPv6's public addresses are 2000::/3; the rest (local, unique local, the old site local) reach nobody outside.
+  if (family === 6) return /^[23][0-9a-f]{3}:/i.test(address);
+  return family === 4 && !PRIVATE_ADDRESS.test(address) && !/^(0\.|127\.|169\.254\.)/.test(address);
+};
+
+/**
+ * This server's public address as the machine itself shows it, where nothing outside could be asked: the one the SSH
+ * session came in on, else a public one on an interface. Null behind NAT, where neither knows it.
+ */
+export function localPublicAddress(
+  env: Record<string, string | undefined>,
+  interfaces: Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>,
+): string | null {
+  const ssh = env.SSH_CONNECTION?.trim().split(/\s+/)[2];
+  if (ssh && isPublicAddress(ssh)) return ssh;
+  const reachable = Object.values(interfaces)
+    .flatMap((list) => list ?? [])
+    .filter((i) => !i.internal && isPublicAddress(i.address));
+  // IPv4 first: the record most providers ask for.
+  return (reachable.find((i) => isIP(i.address) === 4) ?? reachable[0])?.address ?? null;
+}
 
 /**
  * The tunnel's login, from the setup's environment. The user: the person behind sudo, else this user; a

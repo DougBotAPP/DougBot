@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { homedir, totalmem } from "node:os";
+import { homedir, networkInterfaces, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { currentLang, detectLang, setLang, t } from "./lang";
@@ -34,6 +34,8 @@ import {
   COMPUTER_PROBLEMS,
   COMPUTER_WAIT_S,
   type ComputerPlan,
+  certificateOutcome,
+  certificateProblem,
   checkJevKey,
   checkRequirements,
   computerFiles,
@@ -59,6 +61,7 @@ import {
   emailFromProblem,
   envHeader,
   envValue,
+  forgetDotEnv,
   GUIDE_URL,
   gigabytes,
   HOST_LAUNCHD_LABEL,
@@ -66,9 +69,11 @@ import {
   hostState,
   httpUrlProblem,
   IMAGE,
+  INSTALL_URL,
   ISSUES_URL,
   installedCommands,
   isComposeFile,
+  isPublicAddress,
   isTailnetUrl,
   type JevChoice,
   jevStep,
@@ -76,6 +81,7 @@ import {
   lastLine,
   legacyEntries,
   linkEntries,
+  localPublicAddress,
   MIN_COMPOSE,
   managedEntries,
   memoryEntries,
@@ -135,9 +141,11 @@ import {
   theEnd,
   upsertEnv,
   versionAtLeast,
+  wayBefore,
   wayIn,
   withNetworkProfile,
 } from "./lib";
+import { checkSmtp } from "./smtp";
 import { createTerm, type ListStyle, type Spinner } from "./term";
 
 const help = () =>
@@ -166,6 +174,8 @@ type Result = { ok: boolean } & Record<string, unknown>;
 type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
+  // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
+  forgetDotEnv(process.env, readOrNull(join(process.cwd(), ".env")));
   // Before anything is read or said, a refused option included.
   setLang(detectLang(argv, process.env));
   const parsed = parseOptions(argv, process.env);
@@ -601,8 +611,8 @@ async function checkDiskSpace(ui: Ui) {
   if (free !== null) ui.ok(t().disk.free(gigabytes(free)));
 }
 
-const logsOf = async (service: string) =>
-  (await exec("docker", ["compose", "logs", "--no-color", "--no-log-prefix", "--tail", "80", service])).stdout;
+const logsOf = async (service: string, lines = 80) =>
+  (await exec("docker", ["compose", "logs", "--no-color", "--no-log-prefix", "--tail", String(lines), service])).stdout;
 
 const inTailscale = (args: string[], timeoutMs = 20_000) =>
   exec("docker", ["compose", "exec", "-T", "tailscale", "tailscale", ...args], timeoutMs);
@@ -780,7 +790,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
       const answer = await ui.ask(t().ui.domainAsk, {
         label: t().ui.domainLabel,
         placeholder: "chat.example.com",
-        description: [t().ui.domainRecord, t().ui.domainPorts],
+        description: [t().ui.domainRecord(t().certificate.thisAddress(await publicAddress())), t().ui.domainPorts],
         missing,
         validate: (v) => domainProblem(normalizeDomain(v)),
       });
@@ -789,6 +799,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     if (!domain && listQuestions) questions.push(t().plan.domain);
     if (!domain && !opts.dryRun) throw new SetupError(missing);
   }
+  // What people reach it by now, put back if a domain's certificate doesn't come.
+  const before = wayBefore(content);
   const way = wayIn(content, network, domain);
   Object.assign(entries, way.entries);
   const stop = stopCommand(content, way.profile);
@@ -890,6 +902,15 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (image || !opts.start) return printCommands(opts, ui, image, network, domain, content, stop, choices);
   ui.gap();
   await checkDiskSpace(ui);
+  if (network === "domain") {
+    // Before anything is taken down: a domain that can't go live leaves the way in of before untouched.
+    try {
+      await checkDomain(ui, domain as string);
+    } catch (error) {
+      if (before) env.save(upsertEnv(env.read() ?? "", before));
+      throw error;
+    }
+  }
   if (stop) {
     const command = stop.join(" ");
     ui.wait(t().ui.removing(command));
@@ -904,7 +925,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     ui.ok(t().ui.removed(command));
   }
   if (network === "tailscale") return startTailscale(opts, ui, env, choices);
-  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices);
+  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before);
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
@@ -1109,6 +1130,12 @@ async function emailEntries(
           "skip",
         )
       : "skip");
+  // One kept in .env is only said: a run that updates the server never stops on it.
+  const kept = choice === "set" ? envValue(content, "SMTP_URL") : null;
+  if (kept && !opts.dryRun && smtpUrlProblem(kept) === null) {
+    const problem = await testSmtp(ui, kept);
+    if (problem) ui.warn(t().smtp.kept(problem.error, problem.fix));
+  }
   if (choice === "skip" || choice === "set" || opts.dryRun) return choice;
   const value = (given: string | undefined, flag: string, question: string, o: AskOptions) => {
     const missing = { check: "email", error: t().ui.emailMissing(question, choice), fix: t().ui.pass(flag) };
@@ -1117,10 +1144,20 @@ async function emailEntries(
     return ui.ask(question, { ...o, missing });
   };
   if (choice === "smtp") {
-    entries.SMTP_URL = await value(opts.smtpUrl, "--smtp-url", t().ui.smtpUrl, {
+    let url = await value(opts.smtpUrl, "--smtp-url", t().ui.smtpUrl, {
       secret: true,
       validate: smtpUrlProblem,
     });
+    // Taken only once the server answers and takes the sign-in; asked again, or left for later, where someone can answer.
+    for (;;) {
+      const problem = await testSmtp(ui, url);
+      if (!problem) break;
+      if (!ui.interactive) throw new SetupError({ ...problem, fix: `${problem.fix} ${t().smtp.skipFix}` });
+      ui.fail(problem);
+      url = await ui.ask(t().smtp.again, { secret: true, optional: t().smtp.skipped, validate: smtpUrlProblem });
+      if (!url) return "skip";
+    }
+    entries.SMTP_URL = url;
   } else {
     entries.MILLIONSEND_API_KEY = await value(opts.emailApiKey, "--email-api-key", t().ui.apiKey, { secret: true });
     const url =
@@ -1146,6 +1183,13 @@ async function emailEntries(
     );
   }
   return choice;
+}
+
+async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
+  ui.wait(t().smtp.testing);
+  const problem = await checkSmtp(url);
+  if (!problem) ui.ok(t().smtp.passed);
+  return problem;
 }
 
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
@@ -1456,6 +1500,26 @@ const portTaken = (port: number) =>
     probe.listen(port, () => probe.close(() => resolve(false)));
   });
 
+let known: Promise<string | null> | undefined;
+
+/**
+ * This server's public address, to point a domain at: as dougbot.app, which the installer already downloads from,
+ * sees it (the only way behind NAT), else what the machine itself shows. Asked once a run, only for a domain.
+ */
+const publicAddress = () => {
+  known ??= (async () => {
+    try {
+      const response = await fetch(`${INSTALL_URL}/ip`, { signal: AbortSignal.timeout(4000) });
+      const body = (await response.text()).trim();
+      if (response.ok && isPublicAddress(body)) return body;
+    } catch {
+      // Offline, or an older dougbot.app: what the machine shows.
+    }
+    return localPublicAddress(process.env, networkInterfaces());
+  })();
+  return known;
+};
+
 /**
  * What stops a domain from ever going live, said before the person is sent to make the account through a tunnel to
  * it: a name that doesn't resolve, and ports 80 and 443 another program holds. Without a person, only said.
@@ -1463,7 +1527,7 @@ const portTaken = (port: number) =>
 async function checkDomain(ui: Ui, domain: string) {
   const problems: Problem[] = [];
   const addresses = await lookup(domain, { all: true }).catch(() => []);
-  if (addresses.length === 0) problems.push(domainDnsProblem(domain));
+  if (addresses.length === 0) problems.push(domainDnsProblem(domain, await publicAddress()));
   const ours = await exec("docker", ["compose", "ps", "-q", "caddy"], 20_000);
   if (!ours.stdout.trim()) {
     for (const port of [80, 443]) {
@@ -1479,9 +1543,15 @@ async function checkDomain(ui: Ui, domain: string) {
   for (const problem of problems) ui.warn(`${problem.error} ${problem.fix}`);
 }
 
-async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choices: Choices): Promise<Result> {
+async function startDomain(
+  opts: Options,
+  ui: Ui,
+  domain: string,
+  env: Env,
+  choices: Choices,
+  before: Record<string, string> | null,
+): Promise<Result> {
   const url = `https://${domain}`;
-  await checkDomain(ui, domain);
   if (startsPrivately(env.read(), domain)) {
     const port = envValue(env.read(), "HOST_PORT") || "3000";
     const { steps } = privateStart({ domain, port, ssh: sshTarget(process.env) });
@@ -1516,38 +1586,92 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
       ui.ok(t().domain.accountCreated);
     }
   }
-  if (envValue(env.read(), "PUBLIC_URL") !== url) {
+  // The certificate first, the address after: PUBLIC_URL is the only origin the app accepts, so a domain written
+  // before it answers would close the tunnel too, and leave nobody a way in.
+  const live = envValue(env.read(), "PUBLIC_URL") === url;
+  ui.wait(t().domain.waiting(url));
+  try {
+    await composeUp(ui);
+    if (!live) await composeUp(ui, ["caddy"]);
+    await waitForApp(opts.timeout);
+    await waitForCaddy(opts, ui, domain);
+  } catch (error) {
+    // A domain that was already live stays as it was: there is nothing earlier to go back to.
+    if (!(error instanceof SetupError) || live) throw error;
+    return withoutDomain(opts, ui, env, choices, before, error.problem);
+  }
+  if (!live) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
     ui.ok(t().domain.live(url));
+    ui.wait(t().app.starting);
+    await composeUp(ui);
   }
-  ui.wait(t().domain.waiting(url));
-  await composeUp(ui);
   const app = await waitForApp(opts.timeout);
+  return finish(ui, "domain", url, app, null, choices);
+}
+
+/** Waits for https://<domain> to answer with its certificate; the failure says why, from Caddy's own log. */
+async function waitForCaddy(opts: Options, ui: Ui, domain: string) {
+  const url = `https://${domain}`;
   const deadline = Date.now() + opts.timeout * 1000;
   for (;;) {
-    let failure: unknown = null;
+    let failure = "";
     try {
       const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(10_000) });
       if (response.ok) break;
-      failure = `HTTP ${response.status}`;
     } catch (error) {
-      failure = (error as { cause?: unknown }).cause ?? error;
+      failure = String((error as { cause?: unknown }).cause ?? error);
     }
     if (Date.now() > deadline) {
-      throw new SetupError(
-        /ENOTFOUND|EAI_AGAIN/.test(String(failure))
-          ? domainDnsProblem(domain)
-          : {
-              check: "domain.https",
-              error: t().domain.notAnswering(url, String(failure)),
-              fix: t().domain.notAnsweringFix,
-            },
-      );
+      const outcome = certificateOutcome(await logsOf("caddy", 400), domain);
+      // Behind some routers a server can't open its own public address: Caddy's certificate is the proof, got now
+      // or kept from before (then its log says nothing of it).
+      if (outcome === "obtained" || (outcome === "unknown" && (await caddyHolds(domain)))) {
+        ui.warn(t().domain.notFromHere(url));
+        return;
+      }
+      const why = outcome === "unknown" && /ENOTFOUND|EAI_AGAIN/.test(failure) ? "dns" : outcome;
+      throw new SetupError(certificateProblem(domain, why, await publicAddress()));
     }
     await sleep(3000);
   }
   ui.ok(t().domain.answers(url));
-  return finish(ui, "domain", url, app, null, choices);
+}
+
+/** Whether Caddy's own storage has a certificate of this domain. */
+async function caddyHolds(domain: string) {
+  const file = `${domain}.crt`;
+  const found = await exec(
+    "docker",
+    ["compose", "exec", "-T", "caddy", "sh", "-c", 'ls /data/caddy/certificates/*/"$1"/"$1".crt', "sh", domain],
+    20_000,
+  );
+  return found.code === 0 && found.stdout.includes(file);
+}
+
+/**
+ * A domain that didn't go live: Caddy goes, the way in of before comes back (or this machine alone, where there was
+ * none), the agents' computer is still set up, and the reason is the last thing on the screen.
+ */
+async function withoutDomain(
+  opts: Options,
+  ui: Ui,
+  env: Env,
+  choices: Choices,
+  before: Record<string, string> | null,
+  problem: Problem,
+): Promise<Result> {
+  ui.warn(t().domain.goingBack);
+  await exec("docker", ["compose", "--profile", "https", "rm", "-sf", "caddy"], 120_000);
+  if (before) env.save(upsertEnv(env.read() ?? "", before));
+  await composeUp(ui);
+  const app = await waitForApp(opts.timeout);
+  const port = envValue(env.read(), "HOST_PORT") || "3000";
+  const url = before?.PUBLIC_URL ?? `http://localhost:${port}`;
+  const network: Network = before ? (networkOf(env.read()) ?? "local") : "local";
+  const result = await finish(ui, network, url, app, null, choices);
+  ui.fail(problem);
+  return { ...result, ok: false, ...problem };
 }
 
 /** Inside the image: `tailscale status --json` on stdin (or in a file) gives the address for .env. */

@@ -103,6 +103,8 @@ Guia: ${guide}`,
     tag: "uma tag é escrita assim: tag:dougbot.",
     hostname: "o nome do aparelho só tem letras minúsculas, números e hífens, como dougbot.",
     domainTailnet: "um nome ts.net vem do Tailscale: escolha Tailscale.",
+    domainAddress: (localChoice) =>
+      `um endereço IP não consegue certificado HTTPS, e o DougBot não abre sem ele. Use um domínio (um subdomínio de um que você já tem serve), ou pare aqui (Ctrl-C), rode a instalação de novo e escolha o Tailscale (HTTPS privado, sem precisar de domínio) ou "${localChoice}", que você acessa do seu computador por um túnel SSH.`,
     domain: "isso não é um domínio como chat.exemplo.com.",
     smtpUrl:
       "isso não é um endereço SMTP como smtps://usuario:senha@smtp.exemplo.com:465 (caracteres especiais no usuário e na senha vão codificados, com %).",
@@ -538,8 +540,8 @@ Guia: ${guide}`,
     domainMissingFix: "Passe --domain chat.exemplo.com.",
     domainAsk: "Qual é o domínio público?",
     domainLabel: "Domínio",
-    domainRecord:
-      "No painel do seu domínio, crie um registro DNS do tipo A (e AAAA, se o servidor tiver IPv6) apontando para o IP público deste servidor.",
+    domainRecord: (address) =>
+      `Aponte um registro DNS do tipo A dele (e AAAA, se este servidor tem IPv6) para ${address}.`,
     domainPorts:
       "Abra as portas 80 e 443 no firewall do servidor: é por elas que o Caddy consegue o certificado gratuito do Let's Encrypt.",
     removing: (command) => `Removendo o jeito de acesso que o .env não usa mais (docker ${command})`,
@@ -590,8 +592,10 @@ Guia: ${guide}`,
 
   domain: {
     dnsError: (domain) => `O domínio ${domain} ainda não aponta para nenhum endereço.`,
-    dnsFix:
-      "Crie um registro DNS do tipo A apontando para o IP público deste servidor (AAAA para IPv6), espere alguns minutos e rode a instalação de novo.",
+    dnsFix: (domain) =>
+      `No provedor do seu domínio, crie um registro DNS do tipo A para ${domain} apontando para o IP público deste servidor (a sua hospedagem mostra qual é; AAAA para IPv6), espere alguns minutos e rode a instalação de novo.`,
+    dnsFixAt: (domain, record, address) =>
+      `No provedor do seu domínio, crie um registro DNS: tipo ${record}, nome ${domain}, valor ${address} (o IP público deste servidor). Espere alguns minutos e rode a instalação de novo.`,
     points: (domain, addresses) => `${domain} aponta para ${addresses}: precisa ser o IP público deste servidor`,
     againComputer: (domain) =>
       `Rode a instalação de novo: ela liga o HTTPS de ${domain} e transforma esta máquina no computador dos agentes.`,
@@ -605,9 +609,95 @@ Guia: ${guide}`,
     accountCreated: "Conta criada",
     live: (url) => `.env: PUBLIC_URL=${url}, https em COMPOSE_PROFILES`,
     waiting: (url) => `Esperando ${url} (o Caddy está conseguindo o certificado)`,
-    notAnswering: (url, why) => `${url} ainda não responde (${why}).`,
-    notAnsweringFix:
-      "As portas 80 e 443 precisam estar abertas para a internet, e o DNS precisa apontar para cá. Para ver por que o certificado falhou, rode docker compose logs caddy. Depois rode a instalação de novo.",
     answers: (url) => `${url} responde com um certificado válido`,
+    notFromHere: (url) =>
+      `O Caddy já tem o certificado, mas este servidor não consegue abrir ${url} sozinho (alguns roteadores não deixam). Abra de outro aparelho.`,
+    goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
+  },
+
+  smtp: {
+    error: (server, reason) => `O servidor de e-mail ${server} não passou no teste: ${reason}`,
+    host: {
+      reason: (_said) => "não existe servidor com esse nome.",
+      fix: (_host) => "Confira o nome do servidor nas configurações de SMTP do seu provedor de e-mail.",
+    },
+    connect: {
+      reason: (_said) => "nada respondeu nesse endereço.",
+      fix: (_host) =>
+        "Confira o nome e a porta nas configurações de SMTP do provedor. Muitas hospedagens bloqueiam a porta 25: use a 465 (smtps://) ou a 587 (smtp://).",
+    },
+    useTls: {
+      reason: (_said) => "a porta 465 usa TLS desde o começo, e smtp:// não.",
+      fix: (host) => `Escreva com smtps://: smtps://usuario:senha@${host}:465`,
+    },
+    useStarttls: {
+      reason: (_said) => "essa porta começa sem TLS, e smtps:// espera TLS desde o começo.",
+      fix: (host) => `Escreva com smtp:// (STARTTLS): smtp://usuario:senha@${host}:587`,
+    },
+    noStarttls: {
+      reason: (_said) => "smtp:// exige STARTTLS, e esse servidor não oferece.",
+      fix: (host) =>
+        `Use smtps://usuario:senha@${host}:465. Só para um servidor dentro da sua própria rede, acrescente ?requireTLS=false no final: aí o e-mail viaja sem criptografia.`,
+    },
+    certificate: {
+      reason: (said) => `o certificado dele não é válido (${said}).`,
+      fix: (_host) =>
+        "Use o nome do servidor exatamente como está no certificado, como mostram as configurações de SMTP do provedor.",
+    },
+    auth: {
+      reason: (_said) => "ele recusou o usuário ou a senha.",
+      fix: (_host) =>
+        "Use o usuário e a senha de SMTP que o provedor fornece (muitas vezes uma senha de app ou uma chave de API), codificando os caracteres especiais: @ vira %40.",
+    },
+    refused: {
+      reason: (said) => `ele respondeu: ${said}`,
+      fix: (_host) => "Confira as configurações de SMTP que o provedor fornece.",
+    },
+    testing: "Testando o servidor de e-mail",
+    passed: "O servidor de e-mail respondeu e aceitou o acesso",
+    again: "Digite outro endereço SMTP, ou só Enter para configurar o e-mail depois",
+    skipped: "sem e-mail por enquanto",
+    skipFix: "Ou deixe o e-mail de fora com --email skip e preencha SMTP_URL no .env depois.",
+    kept: (error, fix) => `${error} ${fix} Convites e e-mails de senha não chegam até o SMTP_URL do .env estar certo.`,
+  },
+
+  certificate: {
+    thisAddress: (address) => (address ? `o IP público deste servidor (${address})` : "o IP público deste servidor"),
+    error: (domain, reason) => `O HTTPS de ${domain} não ligou: ${reason}`,
+    fix: (fix, localChoice) =>
+      `${fix} Depois rode a instalação de novo. Ou rode de novo e escolha "${localChoice}": o domínio pode esperar, e o DougBot continua funcionando enquanto isso.`,
+    dns: {
+      reason: "o registro DNS dele ainda não aponta para este servidor.",
+      fix: (address) => `Crie um registro DNS do tipo A (AAAA para IPv6) com ${address}, e espere alguns minutos.`,
+    },
+    ports: {
+      reason: "o Let's Encrypt, que emite o certificado, não conseguiu chegar neste servidor pela porta 80 ou 443.",
+      fix: (address) =>
+        `Abra as portas TCP 80 e 443 no firewall da sua hospedagem (e no deste servidor, como o ufw) e confira se o registro DNS aponta para ${address}.`,
+    },
+    elsewhere: {
+      reason: "outro servidor respondeu ao Let's Encrypt no lugar deste.",
+      fix: (address) =>
+        `Aponte o registro DNS para ${address}. Atrás de um proxy como o da Cloudflare, deixe o registro em "Somente DNS".`,
+    },
+    ratelimit: {
+      reason:
+        "o Let's Encrypt está recusando certificados novos para ele por um tempo, depois de tentativas demais (limite de uso, rate limit).",
+      fix: (_address) =>
+        "Espere antes de tentar de novo (uma hora depois de tentativas que falharam, até uma semana depois de certificados demais), ou use outro nome, como um subdomínio novo.",
+    },
+    refused: {
+      reason: "o Let's Encrypt não emite certificado para este nome.",
+      fix: (_address) => "Use um domínio registrado por você, como chat.suaempresa.com.br.",
+    },
+    caa: {
+      reason: "um registro CAA do domínio não permite o Let's Encrypt.",
+      fix: (_address) => 'Crie o registro DNS CAA 0 issue "letsencrypt.org", ou apague os registros CAA do domínio.',
+    },
+    unknown: {
+      reason: "o certificado não chegou a tempo.",
+      fix: (address) =>
+        `Confira se o registro DNS aponta para ${address}, e se as portas TCP 80 e 443 estão abertas para a internet (docker compose logs caddy mostra o que o Let's Encrypt respondeu).`,
+    },
   },
 };
