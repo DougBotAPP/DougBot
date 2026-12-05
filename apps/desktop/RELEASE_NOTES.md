@@ -32,6 +32,10 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 - A smaller unread badge on the faces in the conversation list.
 - Motion is quicker and smoother across the app, and respects Reduce Motion.
 
+## 0.8.22
+
+- Mac: the offer to move DougBot into Applications reaches the Mac (0.8.21 went out for Windows and Linux only).
+
 ## 0.8.21
 
 - Mac: if DougBot runs from outside the Applications folder, where macOS won't let it update itself, it offers to move there and opens again by itself.
