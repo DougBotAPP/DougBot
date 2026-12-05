@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createZimMediaOver, WalletRelayError, type ZimMedia, ZimMediaError } from "@dougbot/adapters";
-import { testConfig } from "@dougbot/config";
+import { loadConfig, testConfig } from "@dougbot/config";
 import { schema } from "@dougbot/db";
 import { createWalletCharges, relayWalletKey, setWalletRelayBlocked, WALLET_RELAY_LIMITS } from "@dougbot/engine";
 import { walletModeOf } from "../src/start";
@@ -18,8 +18,12 @@ afterEach(async () => {
 const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
 const OTHER_ORG = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
 
+// A real installation, which reaches DougBot's relay without being told to.
+const installed = (env: Record<string, string> = {}) =>
+  testConfig({ NODE_ENV: "production", PUBLIC_URL: "https://self.example", ...env });
+
 describe("walletModeOf", () => {
-  const config = (env: Record<string, string>) => testConfig({ PUBLIC_URL: "https://self.example", ...env });
+  const config = installed;
   test("direct with the wallet service, relay by default, off when turned off or when the relay is itself", () => {
     expect(walletModeOf(config({ ZIM_MEDIA_URL: "https://w.example", ZIM_MEDIA_SECRET: "s".repeat(32) }))).toBe(
       "direct",
@@ -28,6 +32,43 @@ describe("walletModeOf", () => {
     expect(walletModeOf(config({ WALLET_RELAY_URL: "off" }))).toBe("off");
     expect(walletModeOf(config({ PUBLIC_URL: "https://dougbot.app" }))).toBe("off");
     expect(walletModeOf(config({ WALLET_RELAY_URL: "https://relay.example/api/wallet-relay/v1" }))).toBe("relay");
+  });
+});
+
+// Test and development servers on this machine had registered themselves on DougBot's production relay
+// (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-05).
+describe("the relay's default by mode", () => {
+  const RELAY = "https://dougbot.app/api/wallet-relay/v1";
+  const env = { DATABASE_URL: "postgres://unused/dev", DOUGBOT_SECRET: "dev-secret-".padEnd(48, "x") };
+
+  test("a test, a harness or `bun run dev` that doesn't ask for it reaches no relay: nothing registers", () => {
+    for (const config of [
+      testConfig(),
+      testConfig({ PUBLIC_URL: "http://127.0.0.1:4310" }),
+      // `bun run dev`: no NODE_ENV, or the one .env.example shows; an empty line asks for nothing either.
+      loadConfig({ ...env }),
+      loadConfig({ ...env, NODE_ENV: "development", PUBLIC_URL: "http://localhost:3000" }),
+      loadConfig({ ...env, WALLET_RELAY_URL: "" }),
+    ]) {
+      expect(config.WALLET_RELAY_URL).toBe("off");
+      expect(walletModeOf(config)).toBe("off");
+    }
+  });
+
+  test("asked for by its address, a test or a development server reaches it", () => {
+    for (const config of [
+      testConfig({ WALLET_RELAY_URL: RELAY }),
+      loadConfig({ ...env, WALLET_RELAY_URL: "https://relay.example/api/wallet-relay/v1" }),
+    ])
+      expect(walletModeOf(config)).toBe("relay");
+  });
+
+  test("a real installation reaches DougBot's relay without a word, one for this machine only too", () => {
+    for (const PUBLIC_URL of ["https://chat.acme.com", "http://localhost:3000"]) {
+      const config = loadConfig({ ...env, NODE_ENV: "production", PUBLIC_URL });
+      expect(config.WALLET_RELAY_URL).toBe(RELAY);
+      expect(walletModeOf(config)).toBe("relay");
+    }
   });
 });
 
