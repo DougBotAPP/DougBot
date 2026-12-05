@@ -41,8 +41,9 @@ test("an attach for a session this replica doesn't hold is no_sideband, never an
   } as unknown as Bun.Server<never>;
   const res = await sockets.upgrade(new Request(`https://relay.example${path}`, { headers: where.headers }), server);
   expect(upgraded).toBe(false);
-  expect(res?.status).toBe(404);
-  expect(((await res?.json()) as { error: { code: string } }).error.code).toBe("no_sideband");
+  if (!res) throw new Error("upgraded");
+  expect(res.status).toBe(404);
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe("no_sideband");
 });
 
 test("the installation reads a refused attach as no sideband: it closes, nothing throws", async () => {
