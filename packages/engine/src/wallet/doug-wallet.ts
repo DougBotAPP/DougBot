@@ -76,10 +76,11 @@ export function createDougWallet(deps: {
   async function balance(orgId: string): Promise<number | null> {
     const seen = balances.get(orgId);
     if (seen && now() - seen.at < BALANCE_TTL_MS) return seen.balance;
+    const asked = now();
     const read = await deps.media.balance(orgId).catch(() => null);
     if (!read) return null;
     balances.set(orgId, { balance: read.balance, at: now() });
-    charges?.noteBalance(orgId, read.balance);
+    charges?.noteBalance(orgId, read.balance, { asked });
     return read.balance;
   }
 

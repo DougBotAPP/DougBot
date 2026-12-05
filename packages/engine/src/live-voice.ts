@@ -716,7 +716,7 @@ async function settleHouse(
     }
   }
   if (credits === null) return;
-  await releaseWalletHold(house.charges, row.id);
+  await house.charges?.takeHold(row.id, credits).catch(() => {}); // taken: counts against balances read before it (§6)
   if (!credits) return;
   const cost = credits * CREDIT_NANO_USD;
   await deps.db.update(liveVoiceSessions).set({ credits, costNanoUsd: cost }).where(eq(liveVoiceSessions.id, row.id));

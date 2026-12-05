@@ -74,7 +74,11 @@ export const walletCharges = pgTable(
      */
     failedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`)],
+  (t) => [
+    index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`),
+    // What a wallet was charged after a balance was read (§6).
+    index("wallet_charges_sent_index").on(t.wallet, t.sentAt),
+  ],
 );
 
 /**
@@ -134,7 +138,9 @@ export const walletRelaySessions = pgTable(
  * Credits the wallet relay holds against a wallet while an AI call it serves runs (docs/adr/doug-0135-doug-wallet.md §6):
  * the most the call can cost, from before the provider is called until its charge is written (then the charge's own row
  * counts). A reserve AI call whose charge the wallet service didn't take keeps its hold, at what it cost, until it is
- * taken (`settleRelayHouseAiCharges`). Expires on its own, so a crash never holds credits for good.
+ * taken (`settleRelayHouseAiCharges`). A spending write through the passthrough holds its price while it runs and, once
+ * the wallet service took it, is marked `taken_at`: from then it counts only against balances read before it. Expires
+ * on its own, so a crash never holds credits for good.
  */
 export const walletRelayHolds = pgTable(
   "wallet_relay_holds",
@@ -145,6 +151,8 @@ export const walletRelayHolds = pgTable(
     credits: integer().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** When the wallet service took what it holds (a passthrough write); null while the call runs. */
+    takenAt: timestamp({ withTimezone: true }),
   },
   (t) => [index("wallet_relay_holds_wallet_index").on(t.wallet)],
 );

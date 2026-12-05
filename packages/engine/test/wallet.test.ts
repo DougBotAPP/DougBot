@@ -458,6 +458,77 @@ describe("charges (§6)", () => {
   });
 });
 
+describe("two processes on one database (§6)", () => {
+  test("a charge taken on one counts on the other until it reads a balance after it", async () => {
+    // Was (the second review's proof): B read 100, A sent a 90-credit batch, and B went on believing 100 for 15 s
+    // and held 90 again.
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const clock = { at: Date.now() };
+    const a = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    const b = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await b.available(ORG)).toBe(100);
+    await a.charge({ wallet: ORG, service: "navigator", costNanoUsd: 78_260_870, key: "k1" });
+    await a.settle();
+    expect(media.balanceOf(ORG)).toBe(10);
+    // A noted the balance its charge answered, which holds it: counted once.
+    expect(await a.available(ORG)).toBe(10);
+    // B's balance is from before it: the batch sent after it still counts.
+    expect(await b.available(ORG)).toBe(10);
+    expect(await b.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 90, ttlMs: 60_000 })).toBe("short");
+    // Read again past the clock margin, the balance holds the batch, and it isn't counted twice.
+    clock.at += 20_000;
+    expect(await b.available(ORG)).toBe(10);
+  });
+
+  test("a reserve AI charge, a voice session and a passthrough write taken on one count on the other", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 1000 });
+    const clock = { at: Date.now() };
+    const b = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await b.available(ORG)).toBe(1000);
+    // What another process took at the wallet service after B read, each by its own row (stamped by its clock).
+    const taken = new Date(clock.at + 1000);
+    await media.chargeAi(ORG, {
+      idempotencyKey: "ai-1",
+      model: "deepseek-flash",
+      inputTokens: 1_000_000,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+    });
+    await f.db.insert(schema.walletRelayAiCharges).values({
+      id: crypto.randomUUID(),
+      wallet: ORG,
+      model: "deepseek-flash",
+      inputTokens: 1_000_000,
+      credits: 400,
+      chargedAt: taken,
+    });
+    await f.db.insert(schema.walletRelaySessions).values({
+      installationId: INSTALLATION,
+      wallet: ORG,
+      key: crypto.randomUUID(),
+      service: "house-voice",
+      maxSeconds: 60,
+      credits: 100,
+      chargedAt: taken,
+    });
+    await f.db.insert(schema.walletRelayHolds).values({
+      id: crypto.randomUUID(),
+      wallet: ORG,
+      credits: 200,
+      takenAt: taken,
+      expiresAt: new Date(clock.at + 600_000),
+    });
+    expect(await b.available(ORG)).toBe(300);
+    // A charge stamped a moment before B's read (another clock) still counts; one well before it doesn't.
+    const c = createWalletCharges({ db: f.db, media, now: () => clock.at + 3000 });
+    expect(await c.available(ORG)).toBeLessThanOrEqual(media.balanceOf(ORG) - 700);
+    clock.at += 20_000;
+    expect(await b.available(ORG)).toBe(media.balanceOf(ORG));
+  });
+});
+
 describe("DougWallet.ready (§7)", () => {
   test("a direct server: unserved, off, empty, unavailable, ready", async () => {
     f = await setup();

@@ -1,5 +1,6 @@
 import { chargeRelayHouseAi, HOUSE_AI_MODEL, isUuid, relayWalletKey } from "@dougbot/engine";
 import {
+  contextWindowOf,
   costNanoUsd,
   isKnownModel,
   OPENROUTER_API,
@@ -15,14 +16,16 @@ import { relayError, type WalletRelayDeps, type WalletRelayEnv, type WalletRelay
  * `POST ai/navigator/…`. An installation's Model Gateway sends here what the provider's own adapter sends (DeepSeek's
  * Anthropic-style messages, OpenRouter's chat completions), with the relay as the adapter's address and the
  * installation's credentials as its API key. An adapter can't add a header, so the workspace that pays rides in the
- * path (`ai/house/<orgId>/v1/messages`). The relay checks the request's shape, pins its model and caps its size, holds
- * the most the call can cost against the wallet (`charges.hold`: its prompt and its `max_tokens`), calls the provider
- * with the house key, passes its answer on as it comes (streaming included) and, once the answer ended, however it
- * ended, charges it: the provider's final count, else (an answer cut off before it) what OpenRouter recorded for the
- * generation, else an estimate that never favours whoever hung up (the prompt from the request, the output as the
- * larger of what was reported and what crossed). The reserve AI at its list price (`chargeRelayHouseAi`), the navigator
- * at what OpenRouter said, else the price above every navigator model's (`charges.charge`). Nothing of a request or an
- * answer is logged or stored.
+ * path (`ai/house/<orgId>/v1/messages`). The relay takes streamed calls only, checks the request's shape, pins its
+ * model and caps its size, holds the most the call can cost against the wallet (`charges.hold`: its prompt and its
+ * `max_tokens`), and calls the provider with the house key on a call of its own, never tied to the installation's
+ * connection and with its own deadline: it reads the provider's answer to its end whatever the installation does
+ * (passing it on while the installation is there and keeps up) and charges it when the provider is done: the
+ * provider's final count, else (an answer the provider broke off, or the relay's deadline) what OpenRouter recorded
+ * for the generation, else an estimate that never favours the sender (`estimatedTokens`). An installation that hangs
+ * up therefore pays for the answer it asked for. The reserve AI at its list price (`chargeRelayHouseAi`), the
+ * navigator at what OpenRouter said, else the price above every navigator model's (`charges.charge`). Nothing of a
+ * request or an answer is logged or stored.
  */
 export interface WalletRelayAiDeps {
   /** The reserve AI's DeepSeek key (`HOUSE_AI_DEEPSEEK_KEY`); absent: `ai/house` serves nothing. */
@@ -54,8 +57,19 @@ export const WALLET_RELAY_AI_LIMITS = {
  */
 const UNPRICED_NAVIGATOR_NANO_PER_TOKEN = { input: 2_000, output: 8_000 } as const;
 
-/** How long an AI call's hold lasts at most: the longest answer the relay passes on. */
+/**
+ * How long the relay waits for the provider's whole answer (its own deadline, whatever the installation does); past it
+ * the call is cut and charged by its estimate. Shorter than the hold's life, so a call is always charged before its
+ * hold could expire.
+ */
+const PROVIDER_DEADLINE_MS = 20 * 60_000;
+/** How long an AI call's hold lasts at most: the provider's deadline, plus the time to charge it. */
 const HOLD_MS = 30 * 60_000;
+/**
+ * What the relay keeps for an installation that reads slower than the provider answers: past this much waiting to be
+ * read, the installation's side is closed and the relay goes on reading the provider's answer for its charge alone.
+ */
+export const SLOW_READER_BYTES = 1024 * 1024;
 /**
  * A reserve AI call whose charge the wallet service didn't take keeps its hold, at what it cost, until it is taken
  * (`settleRelayHouseAiCharges` tries for 30 days).
@@ -67,10 +81,15 @@ const OWED_HOLD_MS = 30 * 24 * 3600_000;
  */
 const HOUSE_AI_FALLBACK_PRICE = { input: 1000, cachedInput: 1000, output: 3000 } as const;
 /**
- * Tokens estimated from text that crossed the relay, for an answer that ended without the provider's count: three
- * characters a token, more than models produce on any language, so an estimate never favours whoever hung up.
+ * Tokens estimated from text, where an estimate is a hold or a charge (docs/adr/doug-0135-doug-wallet.md §6): one
+ * token per UTF-8 byte. The providers' tokenizers are byte-level (byte-pair encoding over bytes, or byte fallback),
+ * so no text, in any script or of any density, makes more tokens than it has bytes: Chinese or Japanese runs about one
+ * token per character (three bytes), base64 and random symbols up to one per byte. A request's JSON has at least a byte
+ * for every token of the prompt the provider builds from it (its punctuation outweighs the template's few tokens per
+ * message). The prompt's part is capped at the model's context window: a longer prompt is refused and costs nothing.
  */
-const CHARS_PER_TOKEN = 3;
+export const estimatedTokens = (text: string, cap = Number.POSITIVE_INFINITY) =>
+  Math.min(cap, Buffer.byteLength(text, "utf8"));
 const DEFAULT_GENERATION_LOOKUP_MS = [2_000, 6_000, 15_000] as const;
 
 /** What OpenRouter answers with that the navigator never needs and could spend more: refused. */
@@ -123,12 +142,13 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     if (body instanceof Response) return body;
     if (body.model !== HOUSE_AI_MODEL) return relayError(c, 400, "model", `Only ${HOUSE_AI_MODEL} answers here`);
     if (!Array.isArray(body.messages)) return relayError(c, 400, "invalid_request", "messages is required");
+    if (body.stream !== true) return streamRequired(c);
     capTokens(body, "max_tokens", limits.maxTokens);
     const wallet = c.get("wallet");
     const id = crypto.randomUUID();
     const maxOut = body.max_tokens as number;
-    // The request's size bounds its prompt: never fewer tokens than a third of its characters are billed below.
-    const promptEstimate = Math.ceil(JSON.stringify(body).length / CHARS_PER_TOKEN);
+    // The request's bytes bound its prompt, up to the model's window (`estimatedTokens`).
+    const promptEstimate = estimatedTokens(JSON.stringify(body), contextWindowOf(HOUSE_AI_MODEL));
     const price = await houseAiPrice(deps);
     const creditsOf = (t: { input: number; cached: number; output: number }) =>
       (t.input * price.input + t.cached * price.cachedInput + t.output * price.output) / 1_000_000;
@@ -144,33 +164,8 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
         retryable: true,
       });
     if (held === "short") return noCredit(c, deps);
-    const release = () => track(deps.charges.release(id));
-
-    const query = new URL(c.req.url).searchParams.get("beta") === "true" ? "?beta=true" : "";
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-      accept: body.stream ? "text/event-stream" : "application/json",
-      "x-api-key": slot.houseKey,
-      "anthropic-version": c.req.header("anthropic-version") ?? "2023-06-01",
-    };
-    const beta = c.req.header("anthropic-beta");
-    if (beta) headers["anthropic-beta"] = beta;
-    const upstream = await reach(
-      http,
-      `${(slot.houseBaseUrl ?? DEEPSEEK_BASE).replace(/\/+$/, "")}/v1/messages${query}`,
-      headers,
-      body,
-      c.req.raw.signal,
-    );
-    if (!upstream?.body || unavailable(upstream.status)) {
-      await upstream?.body?.cancel().catch(() => undefined);
-      release();
-      return relayError(c, 503, "house_ai_unavailable", "The reserve AI can't answer now", { retryable: true });
-    }
-    if (!upstream.ok) {
-      release();
-      return passOn(upstream, upstream.body);
-    }
+    // From here the call lives on its own: whatever the installation does, it ends charged or released.
+    const life = lifetime();
 
     const tokens = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
     let inputReported = false;
@@ -191,34 +186,67 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
       tokens.output = output ?? tokens.output;
       return output !== null;
     };
-    const streamed = isStream(upstream);
+    // Set from the provider's answer below: the estimate reads a whole JSON answer's bytes too.
+    let streamed = true;
     // A cache write is priced as input, as DeepSeek bills it (`chargeHouseAi`).
     const settle = async (bytes: number) => {
       // Without the final count: the prompt as reported (or from the request), the output as the larger of what was
       // reported and what crossed, never past what was allowed (docs/adr/doug-0135-doug-wallet.md §8.5).
       const crossed = streamed ? text : Math.max(text, bytes);
-      const output = final
-        ? tokens.output
-        : Math.min(maxOut, Math.max(tokens.output, Math.ceil(crossed / CHARS_PER_TOKEN)));
+      const output = final ? tokens.output : Math.min(maxOut, Math.max(tokens.output, crossed));
       const input = final || inputReported ? tokens.input + tokens.cacheWrite : Math.max(tokens.input, promptEstimate);
       const call = { input, cached: tokens.cacheRead, output };
       if (!call.input && !call.cached && !call.output) return deps.charges.release(id);
+      const asked = Date.now();
       const charged = await chargeRelayHouseAi(
         deps.db,
         deps.media,
         { id, wallet, inputTokens: call.input, cachedInputTokens: call.cached, outputTokens: call.output },
         deps.log,
       );
-      if (charged) {
-        deps.charges.noteBalance(wallet, charged.balance);
-        return deps.charges.release(id);
+      if (charged === "owed") {
+        // Its row is written but the wallet didn't take it now: held at what it cost until it is taken or parked
+        // (`settleRelayHouseAiCharges` releases it either way).
+        return deps.charges.setHold(id, creditsOf(call), OWED_HOLD_MS);
       }
-      // Not taken now: held at what it cost until it is (`settleRelayHouseAiCharges` releases it).
-      return deps.charges.setHold(id, creditsOf(call), OWED_HOLD_MS);
+      // Taken (its balance noted, with this charge in it), or not even written: nothing will take it, so nothing holds.
+      if (charged) deps.charges.noteBalance(wallet, charged.balance, { asked, includes: [id] });
+      return deps.charges.release(id);
     };
+    const query = new URL(c.req.url).searchParams.get("beta") === "true" ? "?beta=true" : "";
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      accept: "text/event-stream",
+      "x-api-key": slot.houseKey,
+      "anthropic-version": c.req.header("anthropic-version") ?? "2023-06-01",
+    };
+    const beta = c.req.header("anthropic-beta");
+    if (beta) headers["anthropic-beta"] = beta;
+    const upstream = await reach(
+      http,
+      `${(slot.houseBaseUrl ?? DEEPSEEK_BASE).replace(/\/+$/, "")}/v1/messages${query}`,
+      headers,
+      body,
+    );
+    // Past the relay's deadline before any header: the provider had the prompt, so it is charged as sent.
+    if (upstream === "timeout") {
+      life.end(settle(0));
+      return relayError(c, 503, "house_ai_unavailable", "The reserve AI can't answer now", { retryable: true });
+    }
+    if (!upstream?.body || unavailable(upstream.status)) {
+      // Not reached, or the house key can't answer: the provider took nothing to bill.
+      await upstream?.body?.cancel().catch(() => undefined);
+      life.end(deps.charges.release(id));
+      return relayError(c, 503, "house_ai_unavailable", "The reserve AI can't answer now", { retryable: true });
+    }
+    if (!upstream.ok) {
+      life.end(deps.charges.release(id));
+      return passOn(upstream, upstream.body);
+    }
+    streamed = isStream(upstream);
     return passOn(
       upstream,
-      observe(
+      relayAnswer(
         upstream.body,
         streamed,
         (event) => {
@@ -237,7 +265,7 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
             final = read(e.usage) || final;
           }
         },
-        (bytes) => track(settle(bytes)),
+        (bytes) => life.end(settle(bytes)),
       ),
     );
   });
@@ -258,6 +286,7 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     if (!Array.isArray(body.messages)) return relayError(c, 400, "invalid_request", "messages is required");
     if (NAVIGATOR_REFUSED_FIELDS.some((f) => f in body))
       return relayError(c, 400, "invalid_request", "The navigator's calls take no routing or plugins");
+    if (body.stream !== true) return streamRequired(c);
     capTokens(body, "max_tokens", limits.maxTokens);
     delete body.max_completion_tokens;
     // OpenRouter says what the call cost in its usage, which the charge reads.
@@ -265,7 +294,11 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
     const wallet = c.get("wallet");
     const id = crypto.randomUUID();
     const maxOut = body.max_tokens as number;
-    const promptEstimate = Math.ceil(JSON.stringify(body).length / CHARS_PER_TOKEN);
+    // A model this server knows is capped at its window; any other only by the request's own size limit.
+    const promptEstimate = estimatedTokens(
+      JSON.stringify(body),
+      isKnownModel(model) ? contextWindowOf(model) : Number.POSITIVE_INFINITY,
+    );
     // The most it can cost, at the price above every navigator model's, held while it runs (§6).
     const held = await deps.charges.hold({
       id,
@@ -278,37 +311,14 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
         retryable: true,
       });
     if (held === "short") return noCredit(c, deps);
-    const release = () => track(deps.charges.release(id));
+    const life = lifetime();
 
     const base = (slot.navigatorBaseUrl ?? OPENROUTER_API).replace(/\/+$/, "");
-    const upstream = await reach(
-      http,
-      `${base}/chat/completions`,
-      {
-        "content-type": "application/json",
-        accept: body.stream ? "text/event-stream" : "application/json",
-        authorization: `Bearer ${slot.navigatorKey}`,
-        "HTTP-Referer": "https://dougbot.app",
-        "X-OpenRouter-Title": "DougBot",
-      },
-      body,
-      c.req.raw.signal,
-    );
-    if (!upstream?.body || unavailable(upstream.status)) {
-      await upstream?.body?.cancel().catch(() => undefined);
-      release();
-      return relayError(c, 503, "navigator_unavailable", "The navigator can't answer now", { retryable: true });
-    }
-    if (!upstream.ok) {
-      release();
-      return passOn(upstream, upstream.body);
-    }
-
     let usage: Record<string, unknown> | null = null;
     let answeredBy = model;
     let generation: string | null = null;
     let text = 0;
-    const streamed = isStream(upstream);
+    let streamed = true;
     const settle = async (bytes: number) => {
       let cost = usage ? navigatorCost(answeredBy, model, usage) : null;
       if (cost === null && generation)
@@ -316,14 +326,40 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
       if (cost === null) {
         // Ended without its usage and OpenRouter didn't say: the estimate at the ceiling price, never zero.
         const crossed = streamed ? text : Math.max(text, bytes);
-        cost = ceilingCost(promptEstimate, Math.min(maxOut, Math.ceil(crossed / CHARS_PER_TOKEN)));
+        cost = ceilingCost(promptEstimate, Math.min(maxOut, crossed));
       }
       if (cost > 0) await deps.charges.charge({ wallet, service: "navigator", costNanoUsd: cost, key: id });
       await deps.charges.release(id);
     };
+    const upstream = await reach(
+      http,
+      `${base}/chat/completions`,
+      {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        authorization: `Bearer ${slot.navigatorKey}`,
+        "HTTP-Referer": "https://dougbot.app",
+        "X-OpenRouter-Title": "DougBot",
+      },
+      body,
+    );
+    if (upstream === "timeout") {
+      life.end(settle(0));
+      return relayError(c, 503, "navigator_unavailable", "The navigator can't answer now", { retryable: true });
+    }
+    if (!upstream?.body || unavailable(upstream.status)) {
+      await upstream?.body?.cancel().catch(() => undefined);
+      life.end(deps.charges.release(id));
+      return relayError(c, 503, "navigator_unavailable", "The navigator can't answer now", { retryable: true });
+    }
+    if (!upstream.ok) {
+      life.end(deps.charges.release(id));
+      return passOn(upstream, upstream.body);
+    }
+    streamed = isStream(upstream);
     return passOn(
       upstream,
-      observe(
+      relayAnswer(
         upstream.body,
         streamed,
         (event) => {
@@ -335,12 +371,39 @@ export function walletRelayAiRoutes(deps: WalletRelayDeps) {
             for (const choice of e.choices as { delta?: Record<string, unknown>; message?: Record<string, unknown> }[])
               text += chatLength(choice?.delta) + chatLength(choice?.message);
         },
-        (bytes) => track(settle(bytes)),
+        (bytes) => life.end(settle(bytes)),
       ),
     );
   });
 
   return app;
+}
+
+/**
+ * Both routes take streamed calls only (every call DougBot's own adapters send them streams): a whole answer has no
+ * headers until the provider is done, and a stream's bytes are what lets the relay read the provider's answer to its
+ * end on its own.
+ */
+const streamRequired = (c: Context<WalletRelayEnv>) =>
+  relayError(c, 400, "stream_required", "Only streamed calls (stream: true) answer here");
+
+/**
+ * A call's life after its hold: tracked from the moment it holds credits until it was charged or released, so nothing
+ * ends it but the provider (tests wait for it with `walletRelayAiSettled`).
+ */
+function lifetime() {
+  let done: () => void = () => {};
+  track(
+    new Promise<void>((resolve) => {
+      done = resolve;
+    }),
+  );
+  return {
+    end(p: Promise<unknown>) {
+      track(p);
+      void p.catch(() => undefined).finally(done);
+    },
+  };
 }
 
 /** 402 `no_credit`, with what the wallet can still spend. */
@@ -368,24 +431,25 @@ async function houseAiPrice(deps: WalletRelayDeps) {
 const ceilingCost = (input: number, output: number) =>
   input * UNPRICED_NAVIGATOR_NANO_PER_TOKEN.input + output * UNPRICED_NAVIGATOR_NANO_PER_TOKEN.output;
 
-const strLength = (v: unknown) => (typeof v === "string" ? v.length : 0);
+/** A text's tokens as `estimatedTokens` counts them: its UTF-8 bytes. */
+const strLength = (v: unknown) => (typeof v === "string" ? estimatedTokens(v) : 0);
 
-/** Characters of an Anthropic-style delta: text, thinking or a tool's input. */
+/** Tokens (estimated) of an Anthropic-style delta: text, thinking or a tool's input. */
 const textLength = (delta: Record<string, unknown> | undefined) =>
   strLength(delta?.text) + strLength(delta?.thinking) + strLength(delta?.partial_json);
 
-/** Characters of an Anthropic-style whole answer's content blocks. */
+/** Tokens (estimated) of an Anthropic-style whole answer's content blocks. */
 function contentLength(content: unknown) {
   if (!Array.isArray(content)) return 0;
   let n = 0;
   for (const block of content as Record<string, unknown>[]) {
     n += strLength(block?.text) + strLength(block?.thinking);
-    if (block?.input !== undefined) n += JSON.stringify(block.input).length;
+    if (block?.input !== undefined) n += estimatedTokens(JSON.stringify(block.input));
   }
   return n;
 }
 
-/** Characters of a chat completion's delta or message: its content, reasoning and tools' arguments. */
+/** Tokens (estimated) of a chat completion's delta or message: its content, reasoning and tools' arguments. */
 function chatLength(part: Record<string, unknown> | undefined) {
   if (!part) return 0;
   let n = strLength(part.content) + strLength(part.reasoning) + strLength(part.reasoning_content);
@@ -485,18 +549,26 @@ function capTokens(body: Record<string, unknown>, field: string, cap: number) {
     typeof asked === "number" && Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), cap) : cap;
 }
 
-/** The provider called with the house key; null when it couldn't be reached. */
+/**
+ * The provider called with the house key, on the relay's own deadline and never on the installation's connection: an
+ * installation that hangs up doesn't stop a call the provider already bills. Null when it couldn't be reached;
+ * `timeout` when the relay's deadline passed before the provider's headers (it had the prompt: charged as sent).
+ */
 async function reach(
   http: typeof fetch,
   url: string,
   headers: Record<string, string>,
   body: Record<string, unknown>,
-  signal: AbortSignal,
-): Promise<Response | null> {
+): Promise<Response | "timeout" | null> {
   try {
-    return await http(url, { method: "POST", headers, body: JSON.stringify(body), signal });
-  } catch {
-    return null;
+    return await http(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PROVIDER_DEADLINE_MS),
+    });
+  } catch (error) {
+    return error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : null;
   }
 }
 
@@ -521,23 +593,34 @@ function passOn(upstream: Response, body: ReadableStream<Uint8Array>): Response 
 const MAX_LINE = 1024 * 1024;
 
 /**
- * The provider's answer, passed on byte for byte, read as it goes: each event of a stream (`data:` lines) or the
- * whole JSON body goes to `onEvent`, and `onEnd` runs once when the answer ended, however it ended (done, broken off,
- * or the installation went away), with the bytes passed on, so the call is charged: its final usage, or an estimate
- * from what crossed when the answer ended before it.
+ * The provider's answer, read by the relay to its end on its own (docs/adr/doug-0135-doug-wallet.md §8.5): each event
+ * of a stream (`data:` lines) or a whole JSON body goes to `onEvent`, and `onEnd` runs once when the provider is done
+ * (finished, broke off, or past the relay's deadline), with the bytes it sent, so the call is charged from the
+ * provider's own count, or estimated when it ended before it. The installation gets the bytes as they come, while it
+ * is there: one that hangs up, or lets more than `SLOW_READER_BYTES` wait unread, has its side closed, and the relay
+ * goes on reading for the charge alone.
  */
-function observe(
+function relayAnswer(
   body: ReadableStream<Uint8Array>,
   streamed: boolean,
   onEvent: (event: unknown) => void,
   onEnd: (bytes: number) => void,
 ): ReadableStream<Uint8Array> {
-  const reader = body.getReader();
-  let bytes = 0;
+  let gone = false;
+  let out = null as ReadableStreamDefaultController<Uint8Array> | null;
+  const leave = (error?: Error) => {
+    if (gone) return;
+    gone = true;
+    try {
+      if (error) out?.error(error);
+      else out?.close();
+    } catch {
+      // Already closed by the installation.
+    }
+  };
   const decoder = new TextDecoder();
   let pending = "";
   let whole = "";
-  let ended = false;
   const parse = (text: string) => {
     try {
       onEvent(JSON.parse(text));
@@ -560,36 +643,42 @@ function observe(
     }
     if (pending.length > MAX_LINE) pending = "";
   };
-  const end = () => {
-    if (ended) return;
-    ended = true;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        out = controller;
+      },
+      cancel() {
+        // The installation hung up: its side is over, the provider's answer is still read for the charge.
+        gone = true;
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: SLOW_READER_BYTES }),
+  );
+  void (async () => {
+    const reader = body.getReader();
+    let bytes = 0;
+    let broken: Error | undefined;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        take(decoder.decode(value, { stream: true }));
+        if (gone || !out) continue;
+        out.enqueue(value);
+        if ((out.desiredSize ?? 0) < 0) leave(new Error("The installation read the answer too slowly"));
+      }
+    } catch (error) {
+      broken = error instanceof Error ? error : new Error(String(error));
+    }
     take(decoder.decode());
     if (streamed && pending.trim().startsWith("data:")) parse(pending.trim().slice(5).trim());
     if (!streamed) parse(whole);
+    leave(broken);
     onEnd(bytes);
-  };
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          end();
-          controller.close();
-          return;
-        }
-        bytes += value.byteLength;
-        take(decoder.decode(value, { stream: true }));
-        controller.enqueue(value);
-      } catch (error) {
-        end();
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason).catch(() => undefined);
-      end();
-    },
-  });
+  })();
+  return stream;
 }
 
 /**
