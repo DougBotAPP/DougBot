@@ -970,7 +970,7 @@ export function createSetupToolSource(deps: {
           });
           if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
           return {
-            content: `Posted the invite card for ${emails.join(", ")}: nobody is invited until a person sends it from the dialog.${acts === "person" ? "" : " The person who asked can't invite: someone who may does it from the card. Say so."}`,
+            content: `Posted the invite card for ${emails.join(", ")}, above the reply you are writing: nobody is invited until a person sends it from the dialog.${acts === "person" ? "" : " The person who asked can't invite: someone who may does it from the card. Say so."}`,
             data: { actionCard: { messageId: message.id } },
           };
         } catch (error) {

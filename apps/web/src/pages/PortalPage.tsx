@@ -9,7 +9,7 @@ import {
 } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { can } from "@dougbot/client/lib/permissions";
-import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { portalClientName, portalCountWords, portalTotals } from "@dougbot/client/lib/portal";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Button,
@@ -259,7 +259,7 @@ function PortalHere() {
                 ? t("portal.open", { count: summary.open })
                 : false
             : clients.length > 0
-              ? `${t("portal.clients", { count: clients.length })} · ${t("portal.open", { count: totals.open })}`
+              ? `${portalCountWords(t, clients)} · ${t("portal.open", { count: totals.open })}`
               : t("portal.subtitle")
         }
         // The client's logo before its name, as the mock; the way back to every client shows on a phone (on a wide

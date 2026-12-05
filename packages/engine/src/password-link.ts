@@ -112,13 +112,33 @@ export async function memberPasswordLink(
   });
 }
 
+/**
+ * What the command line says under a link it printed, in the account's language (Portuguese, else English). The time is
+ * said in UTC, which is what a container's clock reads.
+ */
+export function passwordLinkNote(link: Pick<PasswordLink, "expiresAt">, locale: string | null) {
+  const pt = locale?.startsWith("pt") ?? false;
+  const until = link.expiresAt.toLocaleString(pt ? "pt-BR" : "en-US", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
+  return pt ? `Funciona uma vez, até ${until} (UTC).` : `Works once, until ${until} (UTC).`;
+}
+
+/** What it says where no account uses that address: in both languages, as there is no account to take one from. */
+export const passwordLinkNobody = (email: string) => `Nenhuma conta aqui usa ${email}.\nNo account here uses ${email}.`;
+
 /** The command line's link (`password-link <email>`): whoever runs the server can already read its database. */
 export async function passwordLinkByEmail(
   db: Database,
   publicUrl: string,
   email: string,
   now = new Date(),
-): Promise<PasswordLink | null> {
-  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email.trim().toLowerCase()));
-  return user ? issuePasswordLink(db, publicUrl, user.id, now) : null;
+): Promise<(PasswordLink & { locale: string | null }) | null> {
+  const [user] = await db
+    .select({ id: users.id, locale: users.locale })
+    .from(users)
+    .where(eq(users.email, email.trim().toLowerCase()));
+  return user ? { ...(await issuePasswordLink(db, publicUrl, user.id, now)), locale: user.locale } : null;
 }

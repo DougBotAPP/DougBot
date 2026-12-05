@@ -137,6 +137,11 @@ export type ActivityKind =
   | "joiningMeeting"
   | "followingMeeting"
   | "leavingMeeting"
+  | "checkingMeetings"
+  | "schedulingMeeting"
+  | "reschedulingMeeting"
+  | "cancelingMeeting"
+  | "searchingMeetings"
   | "retryingThread"
   | "readingBoards"
   | "updatingBoard"
@@ -416,6 +421,12 @@ const BUILTIN: Record<string, ActivityKind> = {
   meeting_read_live: "followingMeeting",
   meeting_status: "followingMeeting",
   meeting_leave: "leavingMeeting",
+  // The Meetings hub's calendar and past meetings (ADR doug-0127).
+  meeting_list_upcoming: "checkingMeetings",
+  meeting_schedule: "schedulingMeeting",
+  meeting_reschedule: "reschedulingMeeting",
+  meeting_cancel: "cancelingMeeting",
+  meeting_search_history: "searchingMeetings",
   add_agent_to_channel: "addingAgent",
   publish_bot_to_marketplace: "publishingMarketplace",
   publish_skill_to_marketplace: "publishingMarketplace",

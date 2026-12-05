@@ -2,6 +2,7 @@ import type { PortalClientSummary, PortalPipelineEntry } from "@dougbot/client";
 import { isPortalOff, usePortalOverview, usePortalPipeline } from "@dougbot/client";
 import { lowerFirst } from "@dougbot/client/lib/format";
 import {
+  isPortalProject,
   type PortalClientStatus,
   pipelineClients,
   pipelineNextPost,
@@ -282,7 +283,9 @@ const ClientCard = memo(function ClientCard({
   const name = summary?.name || portalClientName(client);
   const waits = portalStatusWaits(status);
   // One short line (the owner's call): "3 com o cliente · próximo 21/11 10h".
-  const line = [statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
+  // A project says so, first: it is no client (docs/adr/doug-0111).
+  const project = summary && isPortalProject(summary) ? t("portalHome.project") : null;
+  const line = [project, statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
   const share = approvedShare(summary);
   const asked = summary?.counts.adjusting ?? 0;
   return (

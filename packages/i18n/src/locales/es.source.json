@@ -1799,6 +1799,9 @@
   "auth.forgotHere.server": {
     "value": "Do you own this server? On it, in the installation folder, run:"
   },
+  "auth.forgotHere.sudo": {
+    "value": "If it answers \"permission denied\", start the command with sudo."
+  },
   "auth.forgotHere.which": {
     "value": "Use the command with the name your docker-compose.yml has: {{current}} on today's installs, {{old}} on ones from before the DougBot name."
   },
@@ -6090,7 +6093,7 @@
     "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
   },
   "serverOutdated.runPinned": {
-    "value": "This server is held on a version (DOUGBOT_IMAGE in .env). In DougBot's folder, this takes that line out and updates:"
+    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). In DougBot's folder, this takes that line out and updates:"
   },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
@@ -16305,6 +16308,9 @@
   },
   "lab.portal.clients": {
     "value": "Clients"
+  },
+  "lab.portal.projects": {
+    "value": "Projects"
   },
   "lab.portal.waiting": {
     "value": "Waiting on the client: {{count}}"
@@ -27887,6 +27893,9 @@
   "threads.toast.close": {
     "value": "Thread closed. It shows as one line in #{{channel}} and reopens if someone replies."
   },
+  "threads.toast.closeDm": {
+    "value": "Thread closed. It shows as one line in the conversation and reopens if someone replies."
+  },
   "threads.toast.closeMany": {
     "value": {
       "one": "{{count}} thread closed",
@@ -27923,6 +27932,9 @@
   "threads.toast.move": {
     "value": "The messages left #{{channel}}. A notice with the link stays there."
   },
+  "threads.toast.moveDm": {
+    "value": "The messages left the conversation. A notice with the link stays there."
+  },
   "threads.toast.moveMany": {
     "value": {
       "one": "{{count}} range taken out of the channel",
@@ -27931,6 +27943,9 @@
   },
   "threads.toast.return": {
     "value": "Returned to the channel: the messages are back in #{{channel}}."
+  },
+  "threads.toast.returnDm": {
+    "value": "Returned: the messages are back in the conversation."
   },
   "threads.toast.returnMany": {
     "value": {
@@ -28085,6 +28100,9 @@
   "threads.view.seeInChannel": {
     "value": "See in #{{channel}}"
   },
+  "threads.view.seeInDm": {
+    "value": "See in the conversation"
+  },
   "threads.view.composer": {
     "value": "Reply in the thread"
   },
@@ -28092,6 +28110,12 @@
     "value": {
       "one": "{{name}} created the thread from {{count}} message in #{{channel}} · {{time}}",
       "other": "{{name}} created the thread from {{count}} messages in #{{channel}} · {{time}}"
+    }
+  },
+  "threads.view.originDm": {
+    "value": {
+      "one": "{{name}} created the thread from {{count}} message of this conversation · {{time}}",
+      "other": "{{name}} created the thread from {{count}} messages of this conversation · {{time}}"
     }
   },
   "threads.view.archivedTitle": {
@@ -28121,6 +28145,18 @@
       "other": "Context: {{count}} messages from #{{channel}}"
     }
   },
+  "threads.context.titleDm": {
+    "value": {
+      "one": "Context: {{count}} message from this conversation, {{span}}",
+      "other": "Context: {{count}} messages from this conversation, {{span}}"
+    }
+  },
+  "threads.context.titleNoSpanDm": {
+    "value": {
+      "one": "Context: {{count}} message from this conversation",
+      "other": "Context: {{count}} messages from this conversation"
+    }
+  },
   "threads.context.otherChannel": {
     "value": "another channel"
   },
@@ -28147,6 +28183,12 @@
   },
   "threads.context.movedNote": {
     "value": "These messages left #{{channel}} and live here now. A notice with the link stayed in the channel."
+  },
+  "threads.context.referenceNoteDm": {
+    "value": "Nothing was copied: if someone edits one of these messages in the conversation, the thread sees the new version."
+  },
+  "threads.context.movedNoteDm": {
+    "value": "These messages left the conversation and live here now. A notice with the link stayed there."
   },
   "threads.adjust.region": {
     "value": "Selected range"
@@ -42891,6 +42933,24 @@
   "errors.replyGone": {
     "value": "The message you were replying to isn't here anymore."
   },
+  "errors.wallet.off": {
+    "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
+  },
+  "errors.wallet.unavailable": {
+    "value": "Doug Wallet didn't answer just now. Try again in a moment."
+  },
+  "errors.wallet.noCredits": {
+    "value": "There aren't enough credits for this. Add credits in Doug Wallet and try again."
+  },
+  "errors.wallet.refused": {
+    "value": "The service refused this request. Check what was asked and try again."
+  },
+  "errors.wallet.serviceUnavailable": {
+    "value": "The credit service didn't answer just now. Try again in a moment."
+  },
+  "errors.wallet.unknownService": {
+    "value": "That isn't a service the wallet pays for."
+  },
   "errors.media.off": {
     "value": "GIFs and stickers are off in this workspace."
   },
@@ -42908,12 +42968,6 @@
   },
   "errors.media.refType": {
     "value": "Use a picture, a video or an audio file as a reference."
-  },
-  "errors.wallet.unavailable": {
-    "value": "Doug Wallet didn't answer just now. Try again in a moment."
-  },
-  "errors.wallet.unknownService": {
-    "value": "That isn't a service the wallet pays for."
   },
   "errors.meetingHub.attendeeInvalid": {
     "value": "One of the guest emails isn't valid."
@@ -50509,6 +50563,21 @@
   "chat.work.step.leavingMeeting": {
     "value": "Left the meeting"
   },
+  "chat.work.step.checkingMeetings": {
+    "value": "Looked at upcoming meetings"
+  },
+  "chat.work.step.schedulingMeeting": {
+    "value": "Scheduled a meeting"
+  },
+  "chat.work.step.reschedulingMeeting": {
+    "value": "Rescheduled a meeting"
+  },
+  "chat.work.step.cancelingMeeting": {
+    "value": "Canceled a meeting"
+  },
+  "chat.work.step.searchingMeetings": {
+    "value": "Searched past meetings"
+  },
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
@@ -50910,6 +50979,21 @@
   },
   "chat.activity.leavingMeeting": {
     "value": "leaving the meeting"
+  },
+  "chat.activity.checkingMeetings": {
+    "value": "checking upcoming meetings"
+  },
+  "chat.activity.schedulingMeeting": {
+    "value": "scheduling a meeting"
+  },
+  "chat.activity.reschedulingMeeting": {
+    "value": "rescheduling a meeting"
+  },
+  "chat.activity.cancelingMeeting": {
+    "value": "canceling a meeting"
+  },
+  "chat.activity.searchingMeetings": {
+    "value": "searching past meetings"
   },
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
@@ -51507,6 +51591,12 @@
   },
   "chat.body.file_saved": {
     "value": "File saved."
+  },
+  "chat.body.card_question": {
+    "value": "A question for you: {{title}}"
+  },
+  "chat.body.card_poll": {
+    "value": "A vote: {{title}}"
   },
   "chat.body.issue_work_start": {
     "value": "Please do task #{{number}}."
@@ -58111,6 +58201,12 @@
     "value": {
       "one": "{{count}} client",
       "other": "{{count}} clients"
+    }
+  },
+  "portal.projects": {
+    "value": {
+      "one": "{{count}} project",
+      "other": "{{count}} projects"
     }
   },
   "portal.adjustments": {
@@ -65082,18 +65178,6 @@
       "one": "{{count}} meeting",
       "other": "{{count}} meetings"
     }
-  },
-  "errors.wallet.off": {
-    "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
-  },
-  "errors.wallet.noCredits": {
-    "value": "There aren't enough credits for this. Add credits in Doug Wallet and try again."
-  },
-  "errors.wallet.refused": {
-    "value": "The service refused this request. Check what was asked and try again."
-  },
-  "errors.wallet.serviceUnavailable": {
-    "value": "The credit service didn't answer just now. Try again in a moment."
   },
   "wallet.title": {
     "value": "Doug Wallet"

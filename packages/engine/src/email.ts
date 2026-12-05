@@ -1,7 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { EmailError, type EmailSender, type PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  ne,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import { BRAND_NAME, brandText } from "@dougbot/i18n/brand";
 import { formatMoneyUsd } from "@dougbot/i18n/format";
@@ -1812,6 +1826,21 @@ export async function queueInvitationEmail(
   const key = invitation
     ? invitationEmailKey(input.invitationId, invitation.expiresAt)
     : `invite:${input.invitationId}:${input.url.slice(-16)}`;
+  // This sending takes the place of an earlier one of the same invitation that failed and waits to be tried again
+  // (the one the sender was told didn't go): once the mail server is back, the person gets one invitation, not the old
+  // one and the new. A sending not tried yet is its own email (ADR 0090).
+  await db
+    .delete(schema.outbox)
+    .where(
+      and(
+        eq(schema.outbox.orgId, input.orgId),
+        eq(schema.outbox.kind, "email.send"),
+        eq(schema.outbox.status, "pending"),
+        isNotNull(schema.outbox.lastError),
+        like(schema.outbox.dedupeKey, `email:invite:${input.invitationId}:%`),
+        ne(schema.outbox.dedupeKey, `email:${key}`),
+      ),
+    );
   await queueEmail(db, {
     orgId: input.orgId,
     key,

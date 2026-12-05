@@ -663,10 +663,6 @@ html:not([data-pointer]) .mh-row:focus-visible {
 }
 
 /* The schedule dialog's fields. */
-.mh-form {
-  display: grid;
-  gap: var(--space-3);
-}
 .mh-form__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 140px;

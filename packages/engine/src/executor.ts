@@ -80,7 +80,7 @@ import {
 } from "./auto-model";
 import { AUTOMATIC_PICK } from "./automatic-pick";
 import type { BlockSpecReader } from "./block-state";
-import { ASK_CHOICES_TOOL, SHOW_BLOCK_TOOL, someoneAnswers } from "./blocks";
+import { ASK_CHOICES_TOOL, cardOrFileLine, SHOW_BLOCK_TOOL, someoneAnswers } from "./blocks";
 import { brainOf } from "./brain-settings";
 import {
   type ApiPlanStandIn,
@@ -7934,7 +7934,8 @@ async function executeRunInner(
       if (await workWaitsInLine()) return parkQueuedWork();
       if (run.workId) await dropWorkNotices(db, run.id);
       const updates = transcript.memoryUpdates ?? [];
-      const saved = (transcript.artifacts ?? []).some((a) => !a.app) ? "File saved." : "";
+      const attached = await cardOrFileLine(db, run.orgId, transcript.artifacts);
+      const saved = attached.body;
       // System wait/outage notices (`waitNoteCount`) are not answers: never let them mask an empty turn after errors.
       const anythingPosted = transcript.postedCount > (transcript.waitNoteCount ?? 0);
       // The silence word (NO_REPLY) is never posted, on any run (reply-policy.ts): what it really wrote, without the line
@@ -8114,7 +8115,7 @@ async function executeRunInner(
           : updates.length > 0
             ? bodyCode("memory")
             : text === saved
-              ? bodyCode("file_saved")
+              ? attached.code && bodyCode(attached.code.code, attached.code.params)
               : text === DONE_TEXT
                 ? bodyCode("done")
                 : undefined;

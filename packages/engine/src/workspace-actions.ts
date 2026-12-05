@@ -2512,7 +2512,8 @@ export async function offerWorkspaceAction(
       (a.id === "decide_join_request" && card.params.input.approve === true) ||
       a.id === "resend_invitation");
   return {
-    content: `Posted a card to ${a.id} (${describe(resolved.words)}). ${
+    // The card goes out now and the reply after it: said so, or the reply points the wrong way ("below").
+    content: `Posted a card to ${a.id} (${describe(resolved.words)}), above the reply you are writing: if you point at it, say it is above, never below. ${
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`

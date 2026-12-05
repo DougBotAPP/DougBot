@@ -55,7 +55,7 @@ const waitCauseOf = (code: unknown) =>
 
 /**
  * The text of an agent message the server wrote itself (approval and secret
- * cards, "Done.", "File saved.", memory lines, a run cut by a deploy), in the
+ * cards, "Done.", "File saved.", a question's or a vote's line, memory lines, a run cut by a deploy), in the
  * person's language: `meta.bodyCode` + `meta.bodyParams` → `chat.body.*`, and
  * `meta.interrupted` / `meta.brainInterrupted` → what the agent wrote plus the notice. Anything else (the
  * model's own text) is shown as is; the server's English body is the fallback. A body that says where something ran
@@ -174,8 +174,8 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     const window = typeof params.window === "string" && params.window ? usageWindowText(t, params.window) : "";
     return t(`chat.body.${code}`, { ...params, window, defaultValue: body });
   }
-  // Lodi's weekly card (ADR 0137 §9): its week in the reader's words; a list without the locale keeps the body, which
-  // the server wrote in the person's language.
+  // Lodi's weekly card (ADR 0137 §9): its week in the reader's words; without a locale it keeps the body, which the
+  // server wrote in the person's language.
   if (code === "team_week")
     return locale && typeof params.from === "string" && typeof params.to === "string"
       ? params.period === "day"
@@ -247,6 +247,17 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
 }
 
 /**
+ * The language a reader's `t` speaks, for the dates and times inside a line a list formats without being told it: the
+ * language its words come from. Undefined for a plain `t` that can't say (one a test made).
+ */
+function readerLocale(t: TFunction): string | undefined {
+  const line = (t as unknown as (key: string, o: object) => string | { usedLng?: string })("common.close", {
+    returnDetails: true,
+  });
+  return typeof line === "string" ? undefined : line.usedLng;
+}
+
+/**
  * A conversation list's last-message line: a body the server wrote (`meta` from the list, same keys as
  * the message's) in the reader's language, as the chat shows it, on one plain line, never naming a computer; a GIF
  * or a sticker with no text as its word (ADR 0091: the list's `mediaKind`, or a kind its meta carries).
@@ -272,7 +283,7 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
     const kind = mediaKindOf(mediaKind) ?? mediaKindOf(meta?.mediaKind) ?? mediaKindOf(meta?.media);
     if (kind) return mediaWord(t, kind);
   }
-  return previewOf(meta ? serverBody(t, text, meta) : text);
+  return previewOf(meta ? serverBody(t, text, meta, readerLocale(t)) : text);
 }
 
 /**

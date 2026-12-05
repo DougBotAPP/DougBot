@@ -24,3 +24,6 @@ export function latestLabel(notice: ServerUpdateNotice, locale: string): string 
 export function hiddenKey(notice: ServerUpdateNotice) {
   return `doug.serverOutdated.hidden.${notice.latest.commit}`;
 }
+
+/** The words over the command as plain text, for a phone's system alert, which draws no code (the web draws it). */
+export const plainRunWords = (words: string) => words.replaceAll("`", "");

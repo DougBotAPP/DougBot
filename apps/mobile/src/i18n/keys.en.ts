@@ -81,7 +81,7 @@ export const mobileEn = {
       title: "Connect to this server?",
       titleSignIn: "Sign in with the computer's account?",
       on: "Server: {{host}}",
-      leave: "You'll be signed out of the current account on this phone.",
+      leave: "The code signs in to this server again: if it's another account's, it takes the place of the one here.",
       confirm: "Connect",
       notNow: "Not now",
       checking: "Checking the server…",

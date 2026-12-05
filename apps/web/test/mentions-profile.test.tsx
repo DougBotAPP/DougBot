@@ -239,13 +239,14 @@ describe("profile card", () => {
     expect(await model({ [ADA_ID]: { kind: "claude_code", model: "Opus", computer: "MacBook" } })).toBe(
       "Claude · Opus",
     );
-    // Nobody chose Ada's model: the maker alone. DougBot's line names no computer, even beside an agent on another.
+    // Nobody chose Ada's model: "Automático" with the maker, naming no model (ADR doug-0122, addendum of 2026-12-04).
+    // DougBot's line names no computer, even beside an agent on another.
     expect(
       await model({
         [ADA_ID]: { kind: "claude_code", model: "auto", computer: "MacBook" },
         [ATLAS_ID]: { kind: "codex", model: "GPT-6 Sol", computer: "Servidor" },
       }),
-    ).toBe("Claude");
+    ).toBe("Automático · Claude");
   });
 
   test("agent on a plan: its plan's limits and no budget until it spends through the API, then the budget after them", async () => {

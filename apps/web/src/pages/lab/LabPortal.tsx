@@ -8,7 +8,7 @@
 import { usePortalOverview } from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { isPortalProject, portalClientName, portalCountWords, portalTotals } from "@dougbot/client/lib/portal";
 import { Button, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -55,7 +55,7 @@ function LabPortalHere() {
           <h1 className="lab-page__title">{t("portal.title")}</h1>
           <p className="lab-page__subtitle">
             {clients.length > 0
-              ? `${t("portal.clients", { count: clients.length })} · ${t("portal.open", { count: totals.open })}`
+              ? `${portalCountWords(t, clients)} · ${t("portal.open", { count: totals.open })}`
               : t("portal.subtitle")}
           </p>
         </div>
@@ -87,59 +87,72 @@ function LabPortalHere() {
       ) : clients.length === 0 ? (
         <NoClients changes={changes} />
       ) : (
-        <section className="lab-page__section" aria-label={t("lab.portal.clients")}>
-          <h2 className="lab-page__section-title">
-            {t("lab.portal.clients")}
-            <span className="lab-page__count">{clients.length}</span>
-          </h2>
-          <ul className="lab-rows lab-page__card">
-            {clients.map((c) => {
-              const name = c.name || portalClientName(c.client);
-              const waiting = c.counts.approval;
-              const link = linkOf(c.client);
-              return (
-                <li key={c.client} className="lab-rows__item">
-                  <Link
-                    to="/org/$orgId/portal"
-                    params={{ orgId: org.id }}
-                    search={{ client: c.client }}
-                    className="lab-rows__row"
-                  >
-                    <ClientMark client={c.client} logo={c.logo ?? undefined} color={c.color ?? undefined} size={32} />
-                    <span className="lab-rows__text">
-                      <span className="lab-rows__title">{name}</span>
-                      <span className="lab-rows__detail">
-                        {[
-                          `${t("portal.columns.approval")} ${c.counts.approval}`,
-                          `${t("portal.columns.adjusting")} ${c.counts.adjusting}`,
-                          c.next ? t("portal.next", { when: formatShortDate(i18n.language, c.next) }) : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </span>
-                    {waiting > 0 && (
-                      <span className="lab-rows__badge" data-tone="waiting">
-                        {t("lab.portal.waiting", { count: waiting })}
-                      </span>
-                    )}
-                  </Link>
-                  {link && (
-                    <button
-                      type="button"
-                      className="lab-rows__action"
-                      aria-label={t("lab.portal.copyLink", { name })}
-                      title={t("lab.portal.copyLink", { name })}
-                      onClick={() => copy(link)}
-                    >
-                      <Icon name="link" size={16} />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        // Clients and projects each under their own name: a project is no client (docs/adr/doug-0111).
+        [
+          { key: "clients", title: t("lab.portal.clients"), boards: clients.filter((c) => !isPortalProject(c)) },
+          { key: "projects", title: t("lab.portal.projects"), boards: clients.filter(isPortalProject) },
+        ]
+          .filter((kind) => kind.boards.length > 0)
+          .map((kind) => (
+            <section key={kind.key} className="lab-page__section" aria-label={kind.title}>
+              <h2 className="lab-page__section-title">
+                {kind.title}
+                <span className="lab-page__count">{kind.boards.length}</span>
+              </h2>
+              <ul className="lab-rows lab-page__card">
+                {kind.boards.map((c) => {
+                  const name = c.name || portalClientName(c.client);
+                  const waiting = c.counts.approval;
+                  const link = linkOf(c.client);
+                  return (
+                    <li key={c.client} className="lab-rows__item">
+                      <Link
+                        to="/org/$orgId/portal"
+                        params={{ orgId: org.id }}
+                        search={{ client: c.client }}
+                        className="lab-rows__row"
+                      >
+                        <ClientMark
+                          client={c.client}
+                          logo={c.logo ?? undefined}
+                          color={c.color ?? undefined}
+                          size={32}
+                        />
+                        <span className="lab-rows__text">
+                          <span className="lab-rows__title">{name}</span>
+                          <span className="lab-rows__detail">
+                            {[
+                              `${t("portal.columns.approval")} ${c.counts.approval}`,
+                              `${t("portal.columns.adjusting")} ${c.counts.adjusting}`,
+                              c.next ? t("portal.next", { when: formatShortDate(i18n.language, c.next) }) : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </span>
+                        {waiting > 0 && (
+                          <span className="lab-rows__badge" data-tone="waiting">
+                            {t("lab.portal.waiting", { count: waiting })}
+                          </span>
+                        )}
+                      </Link>
+                      {link && (
+                        <button
+                          type="button"
+                          className="lab-rows__action"
+                          aria-label={t("lab.portal.copyLink", { name })}
+                          title={t("lab.portal.copyLink", { name })}
+                          onClick={() => copy(link)}
+                        >
+                          <Icon name="link" size={16} />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
       )}
       {changes && <HiddenClients hidden={overview.data?.hidden ?? []} />}
     </div>

@@ -33,7 +33,11 @@ export function everyMinutes(cron: string): number | null {
 }
 
 /** When a routine kept as `cron` runs, in the reader's words. */
-export function cronSentence(t: TFunction, cron: string): string {
+export const cronSentence = (t: TFunction, cron: string): string =>
+  cronSaid(t, cron) ?? t("recurrence.s.custom", { cron: cron.trim() });
+
+/** The same, or null for a cron no sentence here says. */
+export function cronSaid(t: TFunction, cron: string): string | null {
   const c = cron.trim();
   const minutes = everyMinutes(c);
   if (minutes) return t("recurrence.s.minutely", { count: minutes });
@@ -64,5 +68,5 @@ export function cronSentence(t: TFunction, cron: string): string {
       return n === 2 ? t("recurrence.s.oddDays", { time }) : t("recurrence.s.monthStep", { n, time });
     }
   }
-  return t("recurrence.s.custom", { cron: c });
+  return null;
 }
