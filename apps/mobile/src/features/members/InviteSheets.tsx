@@ -1,7 +1,7 @@
 import { type InvitationWithStatus, useAuthConfig, useResendInvitation, useRevokeInvitation } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate } from "@dougbot/client/lib/format";
-import { sendsEmail } from "@dougbot/client/lib/join-requests";
+import { sendingNews, sendsEmail } from "@dougbot/client/lib/join-requests";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -56,13 +56,18 @@ export function InvitationSheet({
     sheet.close();
     try {
       const res = await resend.mutateAsync(inv.id);
+      const news = sendingNews(t, [{ email, delivery: res.delivery }]);
+      // Nothing reads as sent again that the mail server didn't take.
+      if (news.notSent) return toast({ title: news.notSent, icon: "x" });
       onResent(inv.id, res.expiresAt);
       successHaptic();
       const date = formatShortDate(i18n.language, res.expiresAt);
       toast({
-        title: expired
-          ? t(emails ? "members.invitations.renewed" : "members.invitations.renewedNoEmail", { email })
-          : t(`members.invitations.${url ? words.resent : words.newLink}`, { email, date }),
+        title:
+          news.sending ??
+          (expired
+            ? t(emails ? "members.invitations.renewed" : "members.invitations.renewedNoEmail", { email })
+            : t(`members.invitations.${url ? words.resent : words.newLink}`, { email, date })),
       });
     } catch (e) {
       failed(e);
@@ -128,13 +133,18 @@ export function InvitationSheet({
           },
         ]
       : []),
-    {
-      key: "again",
-      icon: "send",
-      label: emails ? t("mobile.invitePeople.sendAgain") : t("members.invitations.renew"),
-      disabled: resent || resend.isPending,
-      onPress: () => void sendAgain(),
-    },
+    // Without email there is nothing to send again: the link above is how it goes (an older one gets a link this way).
+    ...(emails || !url
+      ? [
+          {
+            key: "again",
+            icon: emails ? ("send" as const) : ("replay" as const),
+            label: emails ? t("mobile.invitePeople.sendAgain") : t("members.invitations.renew"),
+            disabled: resent || resend.isPending,
+            onPress: () => void sendAgain(),
+          },
+        ]
+      : []),
     {
       key: "edit",
       icon: "pen",
@@ -159,7 +169,7 @@ export function InvitationSheet({
         ]}
       />
       {/* Sending again keeps a lasting link: one that reached the wrong person stops only here. */}
-      {url ? (
+      {emails && url ? (
         <Text variant="footnote" tone="faint">
           {t("members.invitations.linkStays")}
         </Text>

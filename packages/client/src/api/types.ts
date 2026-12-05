@@ -758,8 +758,11 @@ export interface ServerUpdateNotice {
   latest: { version: string | null; commit: string; date: string | null };
   /** What it brings, newest first. */
   notes: string[];
-  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
-  howTo: { guideUrl: string; command: string };
+  /**
+   * The guide, and the one command that updates a docker-compose install, run in its folder. `pinned`: `DOUGBOT_IMAGE`
+   * holds it on a version, and the command takes that out first.
+   */
+  howTo: { guideUrl: string; command: string; pinned?: boolean };
 }
 
 /**
@@ -815,6 +818,7 @@ export interface Invitation {
   /** Roles they get on accepting. */
   roleIds?: string[];
   expiresAt: string;
+  delivery?: InvitationEmailState;
 }
 
 /** One of a workspace's roles (ADR 0085, `GET …/roles`). */
@@ -3653,7 +3657,12 @@ export interface InvitationWithStatus {
   invitedBy?: string | null;
   /** Its link, the same as the email's, to copy at any time (ADR 0090); null for one sent before that. */
   url?: string | null;
+  /** What became of its last email; absent where the server sends none. */
+  delivery?: InvitationEmailState;
 }
+
+/** What became of an invitation's email: on its way, taken by the mail server, trying again, or not going. */
+export type InvitationEmailState = "sending" | "sent" | "retrying" | "failed";
 
 /** What the invite dialog sends (ADR 0090, 0184): the addresses, and the cargos, channels, agents and note for all. */
 export interface InviteBatch {
@@ -3670,6 +3679,7 @@ export interface BatchInviteResult {
   status: "invited" | "already_member" | "invalid_email" | "already_invited";
   invitationId?: string;
   url?: string;
+  delivery?: InvitationEmailState;
 }
 
 export interface AgentChannel {

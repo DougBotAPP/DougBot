@@ -754,6 +754,7 @@
       "notOwner": "Non è l’account di chi l’ha installato? Chiedi a un proprietario del tuo workspace un link per una nuova password.",
       "title": "Questo server non invia email.",
       "lead": "Chiedi a un proprietario del tuo workspace un link per una nuova password. Lo crea in Membri, e il link vale 1 ora.",
+      "server": "Sei il proprietario del server? Sul server, nella cartella di installazione, esegui:",
       "back": "Torna alla password"
     },
     "reset": {
@@ -2572,6 +2573,7 @@
     "dialogTitle": "Aggiorna questo server",
     "fromTo": "Da {{from}} a {{to}}",
     "run": "Sul server, nella cartella di DougBot (quella con docker-compose.yml e .env), esegui:",
+    "runPinned": "Questo server è bloccato su una versione (DOUGBOT_IMAGE in .env). Nella cartella di DougBot, questo toglie la riga e aggiorna:",
     "kept": "Le tue impostazioni restano in .env, non si perde nulla.",
     "news": "Novità",
     "guide": "Guida completa"
@@ -8159,6 +8161,7 @@
         "done_other": "{{count}} persone qui",
         "doneNone": "Solo tu per ora",
         "invited": "Ho invitato {{names}} · in attesa",
+        "notSent": "L'email a {{names}} non è partita · copia il link in Inviti",
         "email": "nome@azienda.com",
         "send": "Invia",
         "more": "Altre opzioni"
@@ -8882,6 +8885,12 @@
       "send_other": "Invita {{count}} persone",
       "sent": "Invito inviato a {{email}}.",
       "sentMany": "{{count}} inviti inviati.",
+      "sendingMany_one": "{{count}} email di invito è ancora in invio.",
+      "sendingMany_many": "{{count}} di email di invito sono ancora in invio.",
+      "sendingMany_other": "{{count}} email di invito sono ancora in invio.",
+      "notSentMany_one": "{{count}} email di invito non è partita. Copia i link in Inviti.",
+      "notSentMany_many": "{{count}} di email di invito non sono partite. Copia i link in Inviti.",
+      "notSentMany_other": "{{count}} email di invito non sono partite. Copia i link in Inviti.",
       "alsoIn": "Entrano anche in {{channels}}.",
       "orLink": {
         "title": "Preferisci mandare un link?",
@@ -8935,6 +8944,10 @@
       "sentWhen": "inviato {{when}}",
       "expires": "Scade tra {{left}}",
       "expired": "Scaduto {{when}}",
+      "renewedState": "Rinnovato · vale fino al {{date}}",
+      "mailFailed": "L'email non è partita",
+      "notSent": "L'email a {{email}} non è partita. Copia il link.",
+      "sending": "L'email a {{email}} è ancora in invio.",
       "resentState": "Inviato di nuovo · valido fino al {{date}}",
       "copied": "Link dell'invito di {{email}} copiato. È lo stesso dell'email.",
       "copiedNoEmail": "Link dell'invito di {{email}} copiato.",

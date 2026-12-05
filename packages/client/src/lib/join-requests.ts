@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { AuthConfig, InvitationPreview, JoinApproval } from "../api/types";
+import type { AuthConfig, InvitationEmailState, InvitationPreview, JoinApproval } from "../api/types";
 import { daysBetween, formatShortDate, relativeTime } from "./format";
 
 /**
@@ -7,6 +7,42 @@ import { daysBetween, formatShortDate, relativeTime } from "./format";
  * email. Strictly false: until `auth-config` answers, and on an older server that doesn't say, yes.
  */
 export const sendsEmail = (config: Pick<AuthConfig, "passwordReset"> | undefined) => config?.passwordReset !== false;
+
+/** An invitation email that didn't go, or hasn't after an attempt that failed: its link is handed over instead. */
+export const emailNotOut = (delivery: InvitationEmailState | undefined) =>
+  delivery === "failed" || delivery === "retrying";
+
+/**
+ * What to say after sending invitations, by what their emails did: `sent` for those the mail server took (or where
+ * none goes out), `sending` for those still without an answer, `notSent` for those that didn't go. Null: none such.
+ */
+export function sendingNews(t: TFunction, invited: readonly { email: string; delivery?: InvitationEmailState }[]) {
+  const went = invited.filter((r) => !r.delivery || r.delivery === "sent");
+  const going = invited.filter((r) => r.delivery === "sending");
+  const stuck = invited.filter((r) => emailNotOut(r.delivery));
+  const of = <T extends { email: string }>(
+    list: T[],
+    one: (email: string) => string,
+    many: (count: number) => string,
+  ) => (list.length === 0 ? null : list.length === 1 ? one((list[0] as T).email) : many(list.length));
+  return {
+    sent: of(
+      went,
+      (email) => t("members.dialog.sent", { email }),
+      (count) => t("members.dialog.sentMany", { count }),
+    ),
+    sending: of(
+      going,
+      (email) => t("members.invitations.sending", { email }),
+      (count) => t("members.dialog.sendingMany", { count }),
+    ),
+    notSent: of(
+      stuck,
+      (email) => t("members.invitations.notSent", { email }),
+      (count) => t("members.dialog.notSentMany", { count }),
+    ),
+  };
+}
 
 /** The server's limits on what a person types (mirrors packages/engine/src/invite-requests.ts). */
 export const JOIN_NAME_MAX = 80;

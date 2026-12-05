@@ -773,7 +773,8 @@ export function createTerm(o: TermOptions = {}) {
       const room = width - 3 - visible(label) - 2;
       const render = () => {
         const shown = cut(a.secret ? S.mask.repeat([...value].length) : value, room, S.more, true);
-        const hint = value ? "" : dim(a.placeholder ?? a.initial ?? "");
+        // What an empty Enter writes, where it writes something; else what an answer looks like.
+        const hint = value ? "" : dim(a.initial ?? a.placeholder ?? "");
         return [
           ...asking(title),
           ...described(a.description ?? []),

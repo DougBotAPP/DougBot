@@ -11,6 +11,20 @@ import { changesBetween } from "./server-update";
 
 /** The one command that updates a docker-compose install, run in its folder (SELF_HOSTING.md, "Updating"). */
 export const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
+
+/** On a server held on a version, the same after taking its pin out of .env (`-i.bak` works on Linux and a Mac). */
+export const UNPIN_COMMAND = `sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && ${UPDATE_COMMAND}`;
+
+/**
+ * Whether `DOUGBOT_IMAGE` holds a version: a digest, a version tag or an image of this machine, which the updater
+ * leaves alone (`held` in deploy/updater/update.sh) and `docker compose pull` brings nothing new of.
+ */
+export function holdsVersion(image: string | undefined) {
+  if (!image) return false;
+  if (image.includes("@") || !image.includes("/")) return true;
+  const tag = image.slice(image.lastIndexOf("/") + 1).split(":")[1];
+  return tag !== undefined && tag !== "latest" && tag !== "edge";
+}
 /** How often a server asks. */
 export const SERVER_CHECK_EVERY_MS = 24 * 60 * 60_000;
 /** How many changes the answer lists. */
@@ -154,7 +168,7 @@ export type ServerUpdateNotice = {
   current: { version: string | null; commit: string | null };
   latest: { version: string | null; commit: string; date: string | null };
   notes: string[];
-  howTo: { guideUrl: string; command: string };
+  howTo: { guideUrl: string; command: string; pinned?: true };
 };
 
 /**
@@ -164,7 +178,14 @@ export type ServerUpdateNotice = {
  */
 export async function serverUpdateNotice(
   db: Database,
-  current: { commit: string | undefined; version: string | null; sourceUrl: string; builtAt?: string | undefined },
+  current: {
+    commit: string | undefined;
+    version: string | null;
+    sourceUrl: string;
+    builtAt?: string | undefined;
+    /** `DOUGBOT_IMAGE`, which a docker-compose install passes to the app with the rest of .env. */
+    image?: string | undefined;
+  },
 ): Promise<ServerUpdateNotice | null> {
   const row = await storedRow(db);
   if (!row?.latestCommit) return null;
@@ -182,7 +203,9 @@ export async function serverUpdateNotice(
     notes,
     howTo: {
       guideUrl: row.guideUrl ?? updateGuideUrl(current.sourceUrl),
-      command: row.command ?? UPDATE_COMMAND,
+      ...(holdsVersion(current.image)
+        ? { command: UNPIN_COMMAND, pinned: true as const }
+        : { command: row.command ?? UPDATE_COMMAND }),
     },
   };
 }

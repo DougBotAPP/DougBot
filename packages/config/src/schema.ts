@@ -169,6 +169,13 @@ export const envVars = {
     section: "Server",
     example: "2026-11-27T12:00:00Z",
   },
+  DOUGBOT_IMAGE: {
+    schema: z.string().optional(),
+    description:
+      "The image the compose file runs (`ghcr.io/dougbotapp/dougbot:latest` unset), which it also passes to the app with the rest of `.env`. A version tag, a digest or an image of this machine holds that version: the updater leaves it, and the notice of a newer server takes this line out in its command.",
+    section: "Server",
+    example: "ghcr.io/dougbotapp/dougbot:1.2.3",
+  },
   SERVER_UPDATE_CHECK: {
     schema: z
       .stringbool()

@@ -140,6 +140,11 @@ export const STORAGE_KEYS = {
    * name and email as JSON, so a reload keeps waiting for the answer (ADR 0090).
    */
   joinAsked: "agentes.join.asked",
+  /**
+   * Prefix (`.<invitation token>`, in `sessionStore`): where this tab is in a link's questions and what it answered,
+   * the password left out, so a reload doesn't start them over.
+   */
+  joinDraft: "agentes.join.draft",
   /** Prefix (`.<user id>.<org id>`): "1" once a newcomer closed their welcome in #general (ADR 0090). */
   arrivalClosed: "agentes.arrival.closed",
   /** Prefix (`.<user id>.<org id>`): that person's recent searches there, newest first (JSON array, ADR 0123). */

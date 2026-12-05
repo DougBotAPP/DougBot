@@ -72,6 +72,8 @@ export interface UpdateHeroModel {
   state: "idle" | "requested" | "updating" | "failed";
   guideUrl: string | null;
   command: string | null;
+  /** `DOUGBOT_IMAGE` holds the server on a version: the words over the command say so. */
+  pinned?: boolean;
 }
 
 /**
@@ -117,6 +119,7 @@ export function resolveUpdateHero(input: {
     state,
     guideUrl: notice?.howTo.guideUrl ?? null,
     command: notice?.howTo.command ?? null,
+    ...(notice?.howTo.pinned ? { pinned: true } : {}),
   };
 }
 

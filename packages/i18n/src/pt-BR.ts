@@ -777,6 +777,7 @@ export const ptBR = {
       notOwner: "Não é a conta de quem instalou? Peça a um dono do seu workspace um link de senha nova.",
       title: "Este servidor não manda e-mail.",
       lead: "Peça a um dono do seu workspace um link de senha nova. Ele gera em Membros, e o link vale por 1 hora.",
+      server: "É o dono do servidor? Nele, na pasta da instalação, rode:",
       back: "Voltar para a senha",
     },
     reset: {
@@ -2565,6 +2566,8 @@ export const ptBR = {
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
     run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
+    runPinned:
+      "Este servidor está preso numa versão (DOUGBOT_IMAGE no .env). Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
@@ -8350,6 +8353,7 @@ export const ptBR = {
         doneNone: "Só você por enquanto",
         /** Invited, not in yet: the row is done, saying who. */
         invited: "Convidei {{names}} · aguardando",
+        notSent: "O e-mail para {{names}} não saiu · copie o link em Convites",
         email: "nome@empresa.com",
         send: "Enviar",
         more: "Mais opções",
@@ -9092,6 +9096,10 @@ export const ptBR = {
       send_other: "Convidar {{count}} pessoas",
       sent: "Convite enviado para {{email}}.",
       sentMany: "{{count}} convites enviados.",
+      sendingMany_one: "{{count}} e-mail de convite ainda está saindo.",
+      sendingMany_other: "{{count}} e-mails de convite ainda estão saindo.",
+      notSentMany_one: "{{count}} e-mail de convite não saiu. Copie os links em Convites.",
+      notSentMany_other: "{{count}} e-mails de convite não saíram. Copie os links em Convites.",
       alsoIn: "Entram também em {{channels}}.",
       orLink: {
         title: "Prefere mandar um link?",
@@ -9145,6 +9153,10 @@ export const ptBR = {
       sentWhen: "enviado {{when}}",
       expires: "Expira em {{left}}",
       expired: "Expirou {{when}}",
+      renewedState: "Renovado · vale até {{date}}",
+      mailFailed: "O e-mail não saiu",
+      notSent: "O e-mail para {{email}} não saiu. Copie o link.",
+      sending: "O e-mail para {{email}} ainda está saindo.",
       resentState: "Mandado de novo · vale até {{date}}",
       copied: "Link do convite de {{email}} copiado. É o mesmo do e-mail.",
       copiedNoEmail: "Link do convite de {{email}} copiado.",

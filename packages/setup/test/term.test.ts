@@ -484,6 +484,18 @@ describe("questions", () => {
     expect(screen()).toBe("◇  Email API\n│  API address: https://api.millionsend.com\n");
   });
 
+  test("the dim hint is what an empty Enter writes, over an example", async () => {
+    const { term, keys, screen } = capture({ depth: 1 });
+    const answer = term.ask("Sender", {
+      placeholder: "DougBot <ping@example.com>",
+      initial: "DougBot <ping@chat.acme.com>",
+    });
+    expect(screen()).toContain("DougBot <ping@chat.acme.com>");
+    expect(screen()).not.toContain("example.com");
+    keys.press("return");
+    expect(await answer).toBe("DougBot <ping@chat.acme.com>");
+  });
+
   test("a long answer shows its end on one line, so the question redraws in place", async () => {
     const { term, keys, screen } = capture({ depth: 1 });
     const answer = term.ask("SMTP URL", { label: "URL" });

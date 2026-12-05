@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { MisconfiguredError } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
@@ -12,7 +13,7 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
-import { requestLimitIp } from "./http/client-ip";
+import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
@@ -195,6 +196,7 @@ export interface AppOptions {
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
+ * - `/install/ip`         the caller's public address, which the setup shows to point a domain at
  * - `/install/doug-update.sh` the machine updater script for docker-compose installs (ADR doug-0063)
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
@@ -575,6 +577,13 @@ export function createApp(options: AppOptions) {
       ipOf: (c) => requestLimitIp(c.req.raw.headers, services.config.TRUSTED_PROXIES),
     },
   );
+  // The caller's own public address, as this server sees it: the setup shows it to point a domain at, which a server
+  // behind NAT can't tell by itself.
+  app.get("/install/ip", (c) => {
+    const ip = requestIp(c.req.raw.headers, services?.config.TRUSTED_PROXIES).replace(/^::ffff:/, "");
+    c.header("cache-control", "no-store");
+    return isIP(ip) && !isInternal(ip) ? c.text(ip) : c.text("Not found", 404);
+  });
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),

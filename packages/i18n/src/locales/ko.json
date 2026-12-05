@@ -722,6 +722,7 @@
       "notOwner": "설치한 사람의 계정이 아닌가요? workspace 소유자에게 새 비밀번호 링크를 요청하세요.",
       "title": "이 서버는 이메일을 보내지 않아요.",
       "lead": "workspace 소유자에게 새 비밀번호 링크를 요청하세요. 소유자가 멤버에서 만들고, 링크는 1시간 동안 유효해요.",
+      "server": "이 서버의 주인인가요? 서버의 설치 폴더에서 다음을 실행하세요:",
       "back": "비밀번호로 돌아가기"
     },
     "reset": {
@@ -2452,6 +2453,7 @@
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
     "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 DOUGBOT_IMAGE). DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
     "guide": "전체 가이드"
@@ -7619,6 +7621,7 @@
         "done_other": "여기 {{count}}명",
         "doneNone": "아직은 나 혼자",
         "invited": "{{names}}님을 초대했어요 · 대기 중",
+        "notSent": "{{names}}님에게 이메일이 가지 않았어요 · 초대에서 링크를 복사하세요",
         "email": "name@company.com",
         "send": "보내기",
         "more": "더 보기"
@@ -8296,6 +8299,8 @@
       "send_other": "{{count}}명 초대",
       "sent": "{{email}}에게 초대를 보냈어요.",
       "sentMany": "초대 {{count}}개를 보냈어요.",
+      "sendingMany_other": "초대 이메일 {{count}}건을 아직 보내는 중이에요.",
+      "notSentMany_other": "초대 이메일 {{count}}건이 가지 않았어요. 초대에서 링크를 복사하세요.",
       "alsoIn": "{{channels}}에도 참여해요.",
       "orLink": {
         "title": "링크를 보내는 게 좋을까요?",
@@ -8345,6 +8350,10 @@
       "sentWhen": "{{when}} 보냄",
       "expires": "{{left}} 후 만료",
       "expired": "{{when}} 만료됨",
+      "renewedState": "갱신됨 · {{date}}까지 유효",
+      "mailFailed": "이메일이 가지 않았어요",
+      "notSent": "{{email}}에게 이메일이 가지 않았어요. 링크를 복사하세요.",
+      "sending": "{{email}}에게 이메일을 아직 보내는 중이에요.",
       "resentState": "다시 보냄 · {{date}}까지 유효",
       "copied": "{{email}} 초대 링크를 복사했어요. 이메일에 있는 링크와 같아요.",
       "copiedNoEmail": "{{email}} 초대 링크를 복사했어요.",

@@ -722,6 +722,7 @@
       "notOwner": "インストールした人のアカウントではありませんか？ workspace のオーナーに新しいパスワードのリンクを頼んでください。",
       "title": "このサーバーはメールを送りません。",
       "lead": "workspace のオーナーに新しいパスワードのリンクを頼んでください。オーナーがメンバーで作成し、リンクは1時間有効です。",
+      "server": "このサーバーの管理者ですか？サーバーのインストールフォルダーで次を実行してください:",
       "back": "パスワードに戻る"
     },
     "reset": {
@@ -2452,6 +2453,7 @@
     "dialogTitle": "このサーバーを更新",
     "fromTo": "{{from}} から {{to}} へ",
     "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で実行してください:",
+    "runPinned": "このサーバーは特定のバージョンに固定されています（.env の DOUGBOT_IMAGE）。DougBot のフォルダーで次を実行すると、その行を削除して更新します:",
     "kept": "設定は .env に残り、何も失われません。",
     "news": "新機能",
     "guide": "詳しいガイド"
@@ -7621,6 +7623,7 @@
         "done_other": "ここに{{count}}人",
         "doneNone": "今はあなただけ",
         "invited": "{{names}}を招待しました · 返事待ち",
+        "notSent": "{{names}}へのメールは送れませんでした · 招待でリンクをコピー",
         "email": "name@company.com",
         "send": "送信",
         "more": "その他のオプション"
@@ -8299,6 +8302,8 @@
       "send_other": "{{count}}人を招待",
       "sent": "{{email}}に招待を送信しました。",
       "sentMany": "{{count}}件の招待を送信しました。",
+      "sendingMany_other": "招待メール{{count}}件はまだ送信中です。",
+      "notSentMany_other": "招待メール{{count}}件が送れませんでした。招待でリンクをコピーしてください。",
       "alsoIn": "{{channels}}にもあわせて参加します。",
       "orLink": {
         "title": "リンクを送りますか？",
@@ -8348,6 +8353,10 @@
       "sentWhen": "{{when}}に送信",
       "expires": "あと{{left}}で期限切れ",
       "expired": "{{when}}に期限切れ",
+      "renewedState": "更新済み · {{date}}まで有効",
+      "mailFailed": "メールが送れませんでした",
+      "notSent": "{{email}}へのメールは送れませんでした。リンクをコピーしてください。",
+      "sending": "{{email}}へのメールはまだ送信中です。",
       "resentState": "再送信済み · {{date}}まで有効",
       "copied": "{{email}}への招待リンクをコピーしました。メールに記載されたものと同じです。",
       "copiedNoEmail": "{{email}}への招待リンクをコピーしました。",

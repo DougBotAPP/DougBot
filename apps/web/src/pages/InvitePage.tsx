@@ -44,6 +44,7 @@ import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
+import { OwnerPasswordCommand } from "@/components/OwnerPasswordCommand";
 import { OrgMark } from "@/components/ProfilePhoto";
 import { prepareBurst } from "@/components/Sky";
 import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
@@ -453,7 +454,7 @@ function useSignOutHere(token: string) {
 
 /* ---------- An email invitation ---------- */
 
-type EmailStep = "accept" | "other" | "name" | "newPassword" | "password" | "social" | "forgot" | "sent";
+type EmailStep = "accept" | "other" | "name" | "newPassword" | "password" | "social" | "forgot" | "forgotHere" | "sent";
 
 /** The steps that send something a bot could flood, and what their bot check is for (ADR 0075). */
 const EMAIL_CHECKS: Partial<Record<EmailStep, HumanAction>> = {
@@ -700,6 +701,7 @@ function EmailInvitation({
       providers.length > 0 ? t("invite.socialLead", { providers: providerNames }) : t("auth.flow.socialLead"),
     ],
     forgot: [t("auth.flow.forgot"), t("auth.flow.forgotLead")],
+    forgotHere: [t("auth.forgotHere.title"), t("auth.forgotHere.lead")],
     sent: [t("auth.flow.sent", { email: invited }), t("auth.flow.sentLead")],
   };
   const [title, lead] = bubble[step];
@@ -792,11 +794,9 @@ function EmailInvitation({
           <Button type="submit" variant="primary" size="lg" block kbd={["↵"]} loading={pending} disabled={!ready}>
             {enterLabel}
           </Button>
-          {canReset && (
-            <button type="button" className="auth__quiet" onClick={() => go("forgot")}>
-              {t("auth.forgotPassword")}
-            </button>
-          )}
+          <button type="button" className="auth__quiet" onClick={() => go(canReset ? "forgot" : "forgotHere")}>
+            {t("auth.forgotPassword")}
+          </button>
           {providers.length > 0 && (
             <>
               <div className="auth__or">{t("common.or")}</div>
@@ -811,11 +811,9 @@ function EmailInvitation({
         <>
           {locked}
           <SocialButtons callbackURL={back} providers={providers} />
-          {canReset && (
-            <button type="button" className="auth__quiet" onClick={() => go("forgot")}>
-              {t("auth.flow.createPassword")}
-            </button>
-          )}
+          <button type="button" className="auth__quiet" onClick={() => go(canReset ? "forgot" : "forgotHere")}>
+            {t("auth.flow.createPassword")}
+          </button>
         </>
       );
       break;
@@ -831,6 +829,17 @@ function EmailInvitation({
           <button type="button" className="auth__quiet" onClick={() => go(signInStep)}>
             {t("auth.flow.back")}
           </button>
+        </>
+      );
+      break;
+    case "forgotHere":
+      body = (
+        <>
+          {locked}
+          <OwnerPasswordCommand email={invited} />
+          <Button size="lg" block onClick={() => go(signInStep)}>
+            {t("auth.forgotHere.back")}
+          </Button>
         </>
       );
       break;
@@ -1224,6 +1233,44 @@ type AskStep = "email" | "code" | "name" | "password" | "note";
 const ASK_STEPS: readonly AskStep[] = ["email", "code", "name", "password", "note"];
 
 /**
+ * What a link's questions keep through a reload, in this tab only (`sessionStorage`): where they were, the address and
+ * its proven code, the name and the note. Never the password: a reload past it asks for it again.
+ */
+interface AskDraft {
+  step: AskStep;
+  email: string;
+  name: string;
+  note: string;
+  proof: { email: string; code: string } | null;
+}
+
+const draftAt = (token: string) => `${STORAGE_KEYS.joinDraft}.${token}`;
+const NEW_DRAFT: AskDraft = { step: "email", email: "", name: "", note: "", proof: null };
+
+function readDraft(token: string): AskDraft {
+  try {
+    const saved = JSON.parse(sessionStore.get(draftAt(token)) ?? "null") as Partial<AskDraft> | null;
+    if (!saved || typeof saved.email !== "string" || !ASK_STEPS.includes(saved.step as AskStep)) return NEW_DRAFT;
+    const email = saved.email;
+    const proof =
+      saved.proof?.email === email.trim().toLowerCase() && typeof saved.proof.code === "string" ? saved.proof : null;
+    const name = String(saved.name ?? "");
+    // As far as what was kept goes: past the code only with its proof, past the name only up to the password.
+    const step: AskStep =
+      saved.step === "email" || !isEmail(email)
+        ? "email"
+        : !proof
+          ? "code"
+          : saved.step === "name" || !name.trim()
+            ? "name"
+            : "password";
+    return { step, email, name, note: String(saved.note ?? "").slice(0, JOIN_NOTE_MAX), proof };
+  } catch {
+    return NEW_DRAFT;
+  }
+}
+
+/**
  * Asking through a link, signed out, where email goes out (ADR 0090): the email, the code from it on its own screen,
  * a name, a password and an optional note, one per screen. No account exists until an admin approves; the ask
  * answers the key this tab keeps to sign in then.
@@ -1239,14 +1286,15 @@ function AskSteps({
 }) {
   const { t } = useTranslation();
   const api = useApi();
-  const [step, setStep] = useState<AskStep>("email");
-  const [email, setEmail] = useState("");
-  const [name, setName] = useState("");
+  const [kept] = useState(() => readDraft(token));
+  const [step, setStep] = useState<AskStep>(kept.step);
+  const [email, setEmail] = useState(kept.email);
+  const [name, setName] = useState(kept.name);
   const [password, setPassword] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(kept.note);
   const noteLimit = useTextLimit(JOIN_NOTE_MAX);
   // A code proves one address: another address starts over.
-  const [proof, setProof] = useState<{ email: string; code: string } | null>(null);
+  const [proof, setProof] = useState<{ email: string; code: string } | null>(kept.proof);
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
@@ -1264,6 +1312,9 @@ function AskSteps({
     setWrong(false);
     setStep(next);
   };
+  useEffect(() => {
+    if (!sent) sessionStore.set(draftAt(token), JSON.stringify({ step, email, name, note, proof } satisfies AskDraft));
+  }, [token, step, email, name, note, proof, sent]);
 
   /** The email's Continue: a code to it, unless it's proven already or one went out a moment ago. */
   const toCode = async () => {
@@ -1287,6 +1338,7 @@ function AskSteps({
         code: proof.code,
         password,
       });
+      sessionStore.remove(draftAt(token));
       if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
       else {
         setPending(false);

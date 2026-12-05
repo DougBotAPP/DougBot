@@ -770,6 +770,7 @@
       "notOwner": "To nie konto osoby, która go zainstalowała? Poproś właściciela swojego workspace o link do nowego hasła.",
       "title": "Ten serwer nie wysyła e-maili.",
       "lead": "Poproś właściciela swojego workspace o link do nowego hasła. Tworzy go w Członkach, a link działa 1 godzinę.",
+      "server": "To Twój serwer? Uruchom na nim, w folderze instalacji:",
       "back": "Wróć do hasła"
     },
     "reset": {
@@ -2632,6 +2633,7 @@
     "dialogTitle": "Zaktualizuj ten serwer",
     "fromTo": "Z {{from}} do {{to}}",
     "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom:",
+    "runPinned": "Ten serwer jest przypięty do wersji (DOUGBOT_IMAGE w .env). W folderze DougBot to polecenie usuwa tę linię i aktualizuje:",
     "kept": "Ustawienia zostają w .env, nic nie przepada.",
     "news": "Nowości",
     "guide": "Pełny przewodnik"
@@ -8414,6 +8416,7 @@
         "done_other": "{{count}} osoby tutaj",
         "doneNone": "Na razie tylko ty",
         "invited": "Zaproszono: {{names}} · czeka",
+        "notSent": "E-mail do {{names}} nie wyszedł · skopiuj link w Zaproszeniach",
         "email": "imie@firma.pl",
         "send": "Wyślij",
         "more": "Więcej opcji"
@@ -9144,6 +9147,14 @@
       "send_other": "Zaproś {{count}} osoby",
       "sent": "Wysłano zaproszenie do {{email}}.",
       "sentMany": "Wysłane zaproszenia: {{count}}.",
+      "sendingMany_one": "{{count}} e-mail z zaproszeniem jeszcze wychodzi.",
+      "sendingMany_few": "{{count}} e-maile z zaproszeniem jeszcze wychodzą.",
+      "sendingMany_many": "{{count}} e-maili z zaproszeniem jeszcze wychodzi.",
+      "sendingMany_other": "{{count}} e-maila z zaproszeniem jeszcze wychodzi.",
+      "notSentMany_one": "{{count}} e-mail z zaproszeniem nie wyszedł. Skopiuj linki w Zaproszeniach.",
+      "notSentMany_few": "{{count}} e-maile z zaproszeniem nie wyszły. Skopiuj linki w Zaproszeniach.",
+      "notSentMany_many": "{{count}} e-maili z zaproszeniem nie wyszło. Skopiuj linki w Zaproszeniach.",
+      "notSentMany_other": "{{count}} e-maila z zaproszeniem nie wyszło. Skopiuj linki w Zaproszeniach.",
       "alsoIn": "Dołączą też do: {{channels}}.",
       "orLink": {
         "title": "Wolisz wysłać link?",
@@ -9199,6 +9210,10 @@
       "sentWhen": "wysłano {{when}}",
       "expires": "Wygasa za {{left}}",
       "expired": "Wygasło {{when}}",
+      "renewedState": "Odnowione · działa do {{date}}",
+      "mailFailed": "E-mail nie wyszedł",
+      "notSent": "E-mail do {{email}} nie wyszedł. Skopiuj link.",
+      "sending": "E-mail do {{email}} jeszcze wychodzi.",
       "resentState": "Wysłano ponownie · działa do {{date}}",
       "copied": "Skopiowano link do zaproszenia dla {{email}}. Jest taki sam jak w e-mailu.",
       "copiedNoEmail": "Skopiowano link do zaproszenia dla {{email}}.",

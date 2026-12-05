@@ -353,6 +353,11 @@ describe("Entrar (e-mail primeiro)", () => {
     expect(heading()).toBe("Este servidor não manda e-mail.");
     expect(lead()).toContain("Peça a um dono do seu workspace um link de senha nova.");
     expect(calls.some((c) => c.method === "requestPasswordReset")).toBe(false);
+    // The server's only owner has no owner to ask: the command that makes the link there, for this address.
+    expect(document.body.textContent).toContain("É o dono do servidor? Nele, na pasta da instalação, rode:");
+    expect(document.querySelector(".machine-command__code")?.textContent).toBe(
+      "docker compose run --rm dougbot password-link marina@acme.com.br",
+    );
     await press("Voltar para a senha", 2);
     expect(heading()).toBe("Bom te ver de novo.");
   });
@@ -1087,6 +1092,20 @@ describe("Aceitar convite", () => {
     ]);
     expect(state.calls.filter((c) => c.method === "orgs.acceptInvitation")).toHaveLength(1);
     expect(router.state.location.pathname.startsWith(`/org/${ORG_ID}`)).toBe(true);
+  });
+
+  test("an invited account on a server without e-mail: Esqueci a senha says the way back in", async () => {
+    await openInvite(
+      { account: { exists: true, password: true, providers: [] } },
+      { seed: { authConfig: { passwordReset: false } } },
+    );
+    await press("Esqueci a senha", 2);
+    expect(heading()).toBe("Este servidor não manda e-mail.");
+    expect(document.querySelector(".machine-command__code")?.textContent).toBe(
+      "docker compose run --rm dougbot password-link rafael@acme.com.br",
+    );
+    await press("Voltar para a senha", 2);
+    expect(screen().getByLabelText("Senha")).toBeTruthy();
   });
 
   test("a provider signs in or up and comes back here to accept; an account with no password gets only its own", async () => {

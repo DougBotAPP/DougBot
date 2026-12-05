@@ -754,6 +754,7 @@
       "notOwner": "¿No es la cuenta de quien lo instaló? Pide a un propietario de tu workspace un enlace de contraseña nueva.",
       "title": "Este servidor no envía correos.",
       "lead": "Pide a un propietario de tu workspace un enlace de contraseña nueva. Lo genera en Miembros y el enlace vale 1 hora.",
+      "server": "¿Eres el dueño del servidor? En él, en la carpeta de instalación, ejecuta:",
       "back": "Volver a la contraseña"
     },
     "reset": {
@@ -2571,6 +2572,7 @@
     "dialogTitle": "Actualizar este servidor",
     "fromTo": "De {{from}} a {{to}}",
     "run": "En el servidor, en la carpeta de DougBot (la que tiene docker-compose.yml y .env), ejecuta:",
+    "runPinned": "Este servidor está fijado en una versión (DOUGBOT_IMAGE en .env). En la carpeta de DougBot, esto quita esa línea y actualiza:",
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
     "guide": "Guía completa"
@@ -8109,6 +8111,7 @@
         "done_other": "{{count}} personas aquí",
         "doneNone": "Solo tú por ahora",
         "invited": "Invité a {{names}} · esperando",
+        "notSent": "El correo a {{names}} no salió · copia el enlace en Invitaciones",
         "email": "nombre@empresa.com",
         "send": "Enviar",
         "more": "Más opciones"
@@ -8822,6 +8825,12 @@
       "send_other": "Invitar a {{count}} personas",
       "sent": "Invitación enviada a {{email}}.",
       "sentMany": "{{count}} invitaciones enviadas.",
+      "sendingMany_one": "{{count}} correo de invitación sigue saliendo.",
+      "sendingMany_many": "{{count}} de correos de invitación siguen saliendo.",
+      "sendingMany_other": "{{count}} correos de invitación siguen saliendo.",
+      "notSentMany_one": "{{count}} correo de invitación no salió. Copia los enlaces en Invitaciones.",
+      "notSentMany_many": "{{count}} de correos de invitación no salieron. Copia los enlaces en Invitaciones.",
+      "notSentMany_other": "{{count}} correos de invitación no salieron. Copia los enlaces en Invitaciones.",
       "alsoIn": "También entran en {{channels}}.",
       "orLink": {
         "title": "¿Prefieres enviar un enlace?",
@@ -8875,6 +8884,10 @@
       "sentWhen": "enviada {{when}}",
       "expires": "Vence en {{left}}",
       "expired": "Venció {{when}}",
+      "renewedState": "Renovada · vale hasta el {{date}}",
+      "mailFailed": "El correo no salió",
+      "notSent": "El correo a {{email}} no salió. Copia el enlace.",
+      "sending": "El correo a {{email}} todavía está saliendo.",
       "resentState": "Reenviada · vale hasta el {{date}}",
       "copied": "Enlace de la invitación de {{email}} copiado. Es el mismo del correo.",
       "copiedNoEmail": "Enlace de la invitación de {{email}} copiado.",

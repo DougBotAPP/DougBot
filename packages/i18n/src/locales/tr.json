@@ -738,6 +738,7 @@
       "notOwner": "Kuran kişinin hesabı değil mi? Çalışma alanının bir sahibinden yeni şifre bağlantısı iste.",
       "title": "Bu sunucu e-posta göndermiyor.",
       "lead": "Çalışma alanının bir sahibinden yeni şifre bağlantısı iste. Üyeler bölümünde oluşturur ve bağlantı 1 saat geçerlidir.",
+      "server": "Bu sunucunun sahibi sen misin? Sunucuda, kurulum klasöründe şunu çalıştır:",
       "back": "Şifreye dön"
     },
     "reset": {
@@ -2511,6 +2512,7 @@
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
     "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
+    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki DOUGBOT_IMAGE). DougBot klasöründe bu komut o satırı kaldırıp günceller:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"
@@ -7857,6 +7859,7 @@
         "done_other": "Burada {{count}} kişi",
         "doneNone": "Şimdilik sadece sen",
         "invited": "{{names}} davet edildi · bekleniyor",
+        "notSent": "{{names}} için e-posta gitmedi · bağlantıyı Davetler'den kopyala",
         "email": "ad@sirket.com",
         "send": "Gönder",
         "more": "Diğer seçenekler"
@@ -8552,6 +8555,10 @@
       "send_other": "{{count}} kişiyi davet et",
       "sent": "Davet gönderildi: {{email}}.",
       "sentMany": "{{count}} davet gönderildi.",
+      "sendingMany_one": "{{count}} davet e-postası hâlâ gönderiliyor.",
+      "sendingMany_other": "{{count}} davet e-postası hâlâ gönderiliyor.",
+      "notSentMany_one": "{{count}} davet e-postası gitmedi. Bağlantıları Davetler'den kopyala.",
+      "notSentMany_other": "{{count}} davet e-postası gitmedi. Bağlantıları Davetler'den kopyala.",
       "alsoIn": "Ayrıca şunlara katılırlar: {{channels}}.",
       "orLink": {
         "title": "Bağlantı göndermeyi mi tercih edersiniz?",
@@ -8603,6 +8610,10 @@
       "sentWhen": "gönderildi: {{when}}",
       "expires": "{{left}} içinde sona eriyor",
       "expired": "Süresi doldu: {{when}}",
+      "renewedState": "Yenilendi · {{date}} tarihine kadar geçerli",
+      "mailFailed": "E-posta gitmedi",
+      "notSent": "{{email}} adresine e-posta gitmedi. Bağlantıyı kopyala.",
+      "sending": "{{email}} adresine e-posta hâlâ gönderiliyor.",
       "resentState": "Tekrar gönderildi · {{date}} tarihine kadar geçerli",
       "copied": "{{email}} davetinin bağlantısı kopyalandı. E-postadakiyle aynı.",
       "copiedNoEmail": "{{email}} davetinin bağlantısı kopyalandı.",

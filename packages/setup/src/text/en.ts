@@ -109,6 +109,8 @@ Guide: ${guide}`,
     tag: "a tag looks like tag:dougbot.",
     hostname: "a device name has lowercase letters, digits and dashes, like dougbot.",
     domainTailnet: "a ts.net name comes from Tailscale: choose Tailscale instead.",
+    domainAddress: (localChoice: string) =>
+      `an IP address can't get an HTTPS certificate, and DougBot isn't opened without one. Use a domain (a subdomain of one you have works), or stop here (Ctrl-C), run the setup again and choose Tailscale (private HTTPS, no domain needed) or "${localChoice}", which you reach from your computer through an SSH tunnel.`,
     domain: "that isn't a domain name like chat.example.com.",
     smtpUrl:
       "that isn't an SMTP URL like smtps://user:password@smtp.example.com:465 (percent-encode special characters in the user and password).",
@@ -553,7 +555,7 @@ Guide: ${guide}`,
     domainMissingFix: "Pass --domain chat.example.com.",
     domainAsk: "A public domain",
     domainLabel: "Domain",
-    domainRecord: "Point a DNS A record for it (and AAAA if this server has IPv6) at this server's public IP.",
+    domainRecord: (address: string) => `Point a DNS A record for it (and AAAA if this server has IPv6) at ${address}.`,
     domainPorts: "Open ports 80 and 443 in the server's firewall: Caddy gets a Let's Encrypt certificate on them.",
     removing: (command: string) => `Removing the way in .env no longer uses (docker ${command})`,
     removed: (command: string) => `Removed the way in .env no longer uses (docker ${command})`,
@@ -604,8 +606,10 @@ Guide: ${guide}`,
 
   domain: {
     dnsError: (domain: string) => `${domain} doesn't resolve to an address yet.`,
-    dnsFix:
-      "Add a DNS A record for it pointing at this server's public IP (AAAA for IPv6), wait a few minutes, then run the setup again.",
+    dnsFix: (domain: string) =>
+      `At your domain's provider, add a DNS A record for ${domain} pointing at this server's public IP (your hosting provider shows it; AAAA for IPv6), wait a few minutes, then run the setup again.`,
+    dnsFixAt: (domain: string, record: string, address: string) =>
+      `At your domain's provider, add a DNS record: type ${record}, name ${domain}, value ${address} (this server's public IP). Wait a few minutes, then run the setup again.`,
     points: (domain: string, addresses: string) =>
       `${domain} points at ${addresses}: it has to be this server's public IP`,
     againComputer: (domain: string) =>
@@ -620,10 +624,99 @@ Guide: ${guide}`,
     accountCreated: "Account created",
     live: (url: string) => `.env: PUBLIC_URL=${url}, https in COMPOSE_PROFILES`,
     waiting: (url: string) => `Waiting for ${url} (Caddy gets its certificate)`,
-    notAnswering: (url: string, why: string) => `${url} doesn't answer yet (${why}).`,
-    notAnsweringFix:
-      "Ports 80 and 443 must be open to the internet, and the DNS record must point here. To see why the certificate failed, run docker compose logs caddy. Then run the setup again.",
     answers: (url: string) => `${url} answers with a valid certificate`,
+    notFromHere: (url: string) =>
+      `Caddy has the certificate, but this server can't open ${url} itself (some routers don't let it). Open it from another device.`,
+    goingBack: "The domain didn't go live: going back to the way in from before",
+  },
+
+  /** Why the SMTP server given wasn't taken (`smtpProblem`). */
+  smtp: {
+    error: (server: string, reason: string) => `The email server ${server} didn't pass the test: ${reason}`,
+    host: {
+      reason: (_said: string) => "there is no server by that name.",
+      fix: (_host: string) => "Check the server's name in your email provider's SMTP settings.",
+    },
+    connect: {
+      reason: (_said: string) => "nothing answered there.",
+      fix: (_host: string) =>
+        "Check the name and the port in your provider's SMTP settings. Many hosting providers block port 25: use 465 (smtps://) or 587 (smtp://).",
+    },
+    useTls: {
+      reason: (_said: string) => "port 465 speaks TLS from the start, and smtp:// doesn't.",
+      fix: (host: string) => `Write it with smtps://: smtps://user:password@${host}:465`,
+    },
+    useStarttls: {
+      reason: (_said: string) => "this port starts without TLS, and smtps:// expects it from the start.",
+      fix: (host: string) => `Write it with smtp:// (STARTTLS): smtp://user:password@${host}:587`,
+    },
+    noStarttls: {
+      reason: (_said: string) => "smtp:// requires STARTTLS, and this server doesn't offer it.",
+      fix: (host: string) =>
+        `Use smtps://user:password@${host}:465. Only for a server inside your own network, add ?requireTLS=false at the end: mail then travels unencrypted.`,
+    },
+    certificate: {
+      reason: (said: string) => `its certificate isn't valid (${said}).`,
+      fix: (_host: string) =>
+        "Use the server's name exactly as its certificate has it, as your provider's SMTP settings say.",
+    },
+    auth: {
+      reason: (_said: string) => "it refused the user or the password.",
+      fix: (_host: string) =>
+        "Use the SMTP user and password your provider gives (often an app password or an API key), percent-encoding special characters: @ is %40.",
+    },
+    refused: {
+      reason: (said: string) => `it answered: ${said}`,
+      fix: (_host: string) => "Check the SMTP settings your provider gives.",
+    },
+    testing: "Testing the email server",
+    passed: "The email server answered and took the sign-in",
+    again: "Enter another SMTP URL, or Enter alone to set up email later",
+    skipped: "no email for now",
+    skipFix: "Or leave email out with --email skip, and set SMTP_URL in .env later.",
+    kept: (error: string, fix: string) =>
+      `${error} ${fix} Invitations and password emails won't arrive until SMTP_URL in .env is right.`,
+  },
+
+  /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
+  certificate: {
+    thisAddress: (address: string | null) =>
+      address ? `this server's public IP (${address})` : "this server's public IP",
+    error: (domain: string, reason: string) => `HTTPS for ${domain} didn't come on: ${reason}`,
+    fix: (fix: string, localChoice: string) =>
+      `${fix} Then run the setup again. Or run it again and choose "${localChoice}": the domain can wait, and DougBot keeps working meanwhile.`,
+    dns: {
+      reason: "its DNS record doesn't point at this server yet.",
+      fix: (address: string) => `Create a DNS A record for it (AAAA for IPv6) with ${address}, and wait a few minutes.`,
+    },
+    ports: {
+      reason: "Let's Encrypt, which gives the certificate, couldn't reach this server on port 80 or 443.",
+      fix: (address: string) =>
+        `Open TCP ports 80 and 443 in your hosting provider's firewall (and in this server's, such as ufw), and check that the DNS record points at ${address}.`,
+    },
+    elsewhere: {
+      reason: "another server answered Let's Encrypt in its place.",
+      fix: (address: string) =>
+        `Point the DNS record at ${address}. Behind a proxy such as Cloudflare's, set the record to "DNS only".`,
+    },
+    ratelimit: {
+      reason: "Let's Encrypt is refusing new certificates for it for a while, after too many tries (rate limit).",
+      fix: (_address: string) =>
+        "Wait before trying again (an hour after failed tries, up to a week after too many certificates), or use another name, such as a new subdomain.",
+    },
+    refused: {
+      reason: "Let's Encrypt doesn't give certificates for this name.",
+      fix: (_address: string) => "Use a domain you registered, such as chat.yourcompany.com.",
+    },
+    caa: {
+      reason: "a CAA record of the domain doesn't allow Let's Encrypt.",
+      fix: (_address: string) => 'Add a DNS record CAA 0 issue "letsencrypt.org", or remove the domain\'s CAA records.',
+    },
+    unknown: {
+      reason: "the certificate didn't arrive in time.",
+      fix: (address: string) =>
+        `Check that its DNS record points at ${address} and that TCP ports 80 and 443 are open to the internet (docker compose logs caddy says what Let's Encrypt answered).`,
+    },
   },
 };
 
