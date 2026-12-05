@@ -1,4 +1,5 @@
 import type { ApiRule, ProposedRoutine } from "@dougbot/client";
+import { cronSaid } from "@dougbot/client/lib/cron-words";
 import { clockHour, joinNames, toYmd } from "@dougbot/client/lib/format";
 import { timezoneName } from "@dougbot/client/lib/routines";
 import {
@@ -232,6 +233,9 @@ export function toApiRule(rule: RecurrenceRule): ApiRule {
   };
 }
 
-/** When a proposed agent's routine runs, in the reader's words; a schedule no rule holds, as the agent wrote it. */
+/**
+ * When a proposed agent's routine runs, in the reader's words: its rule, else its cron said in words where a sentence
+ * says it (`cronSaid`: an hour range, a step of the month's days), else the schedule as the agent wrote it.
+ */
 export const proposedRoutineWhen = (t: TFunction, locale: string, r: ProposedRoutine, now = new Date()) =>
-  r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : r.schedule;
+  r.rule ? ruleSentence(t, locale, fromApiRule(r.rule, toYmd(now)), now) : (cronSaid(t, r.cron) ?? r.schedule);
