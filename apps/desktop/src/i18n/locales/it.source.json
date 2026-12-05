@@ -506,47 +506,26 @@
   "first.addCloud": {
     "value": "Create a workspace on DougBot"
   },
-  "first.addNew": {
-    "value": "Want a new workspace?"
-  },
-  "first.addNewLink": {
-    "value": "Create one"
-  },
   "place.title": {
     "value": "Where is your DougBot?"
   },
   "place.lead": {
     "value": "Your agents work wherever it is. You can change it later."
   },
-  "place.recommended": {
-    "value": "Recommended"
-  },
-  "place.cloud": {
-    "value": "On Doug's server"
-  },
-  "place.cloudText": {
-    "value": "Always on. We take care of everything, you just use it."
-  },
   "place.own": {
-    "value": "I have my own server"
+    "value": "My server"
   },
   "place.ownText": {
     "value": "Your company's, or one you already installed."
   },
-  "place.here": {
-    "value": "On this {{device}}"
+  "place.install": {
+    "value": "Install my own, free"
   },
-  "place.hereText": {
-    "value": "Your agents work while the app is open."
+  "place.installHereText": {
+    "value": "On this {{device}}, or on a computer that's always on."
   },
-  "place.box": {
-    "value": "On a computer that's always on"
-  },
-  "place.boxText": {
-    "value": "A Mac mini or an office computer, installed once."
-  },
-  "place.goCloud": {
-    "value": "Continue"
+  "place.installText": {
+    "value": "On a computer that's always on, with one command."
   },
   "place.goHere": {
     "value": "Get this {{device}} ready"
@@ -554,11 +533,17 @@
   "place.goBox": {
     "value": "See how to install"
   },
+  "place.boxAsk": {
+    "value": "On a computer that's always on?"
+  },
   "place.haveOne": {
     "value": "Have one already?"
   },
   "place.haveOneLink": {
     "value": "Sign in by its address"
+  },
+  "place.haveAccount": {
+    "value": "I already have an account on dougbot.app"
   },
   "install.title": {
     "value": "Install on a computer that's always on"

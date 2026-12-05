@@ -192,27 +192,22 @@
   "first": {
     "addTitle": "Workspace hinzufügen",
     "addLead": "Die du schon hast, bleiben hier, jeder mit seiner eigenen Anmeldung.",
-    "addCloud": "Workspace bei DougBot erstellen",
-    "addNew": "Möchtest du einen neuen Workspace?",
-    "addNewLink": "Einen erstellen"
+    "addCloud": "Workspace bei DougBot erstellen"
   },
   "place": {
     "title": "Wo ist dein DougBot?",
     "lead": "Deine Agenten arbeiten dort, wo er ist. Du kannst es später ändern.",
-    "recommended": "Empfohlen",
-    "cloud": "Auf Dougs Server",
-    "cloudText": "Immer an. Wir kümmern uns um alles, du nutzt ihn einfach.",
-    "own": "Ich habe meinen eigenen Server",
+    "own": "Mein Server",
     "ownText": "Der deiner Firma oder einer, den du schon installiert hast.",
-    "here": "Auf diesem {{device}}",
-    "hereText": "Deine Agenten arbeiten, solange die App offen ist.",
-    "box": "Auf einem Computer, der immer an ist",
-    "boxText": "Ein Mac mini oder ein Bürocomputer, einmal installiert.",
-    "goCloud": "Weiter",
+    "install": "Meinen eigenen installieren, kostenlos",
+    "installHereText": "Auf diesem {{device}} oder auf einem Computer, der immer an ist.",
+    "installText": "Auf einem Computer, der immer an ist, mit einem Befehl.",
     "goHere": "Diesen {{device}} vorbereiten",
     "goBox": "Ansehen, wie man ihn installiert",
+    "boxAsk": "Auf einem Computer, der immer an ist?",
     "haveOne": "Hast du schon einen?",
-    "haveOneLink": "Über seine Adresse anmelden"
+    "haveOneLink": "Über seine Adresse anmelden",
+    "haveAccount": "Ich habe schon ein Konto auf dougbot.app"
   },
   "install": {
     "title": "Auf einem Computer installieren, der immer an ist",
