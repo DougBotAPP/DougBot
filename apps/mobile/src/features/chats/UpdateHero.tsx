@@ -13,7 +13,7 @@ import { type DougDrive, DougFace } from "@/ui/motion/DougFace";
 import { PressScale } from "@/ui/PressScale";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { heroOverscroll, type UpdateHeroModel, updateHeroWords } from "./update-hero";
+import { heroOverscroll, heroSubtitle, type UpdateHeroModel, updateHeroWords } from "./update-hero";
 
 const HERO_GLOW = {
   dark: ["rgba(184, 255, 51, 0.24)", "rgba(184, 255, 51, 0.05)", "rgba(184, 255, 51, 0)"] as const,
@@ -56,7 +56,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
   const updating = model.state === "requested" || model.state === "updating" || requestUpdate.isPending;
   const failed = model.state === "failed" || requestUpdate.isError;
   const title = w.title(model.version);
-  const subtitle = updating ? w.subtitleUpdating : failed ? w.subtitleFailed : w.subtitleDefault;
+  const subtitle = heroSubtitle(w, { updating, failed, ...(model.pinned ? { pinned: true } : {}) });
 
   const onUpdate = () => {
     haptics.light();
@@ -81,9 +81,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
       openLink(model.guideUrl);
       return;
     }
-    Alert.alert(t("serverOutdated.dialogTitle"), w.subtitleDefault, [
-      { text: t("common.close"), style: "cancel" as const },
-    ]);
+    Alert.alert(t("serverOutdated.dialogTitle"), subtitle, [{ text: t("common.close"), style: "cancel" as const }]);
   };
 
   const onLater = () => {
