@@ -1,7 +1,5 @@
 import {
   findPullRequestUrl,
-  MCP_ALWAYS_LOAD,
-  MCP_TOOLS_MAX,
   type McpToolInfo,
   MISSION_MCP_TOOLS,
   PERMISSION_TOOL,
@@ -12,6 +10,7 @@ import { eq, schema } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
+import { mcpListing, recordToolsList } from "./cli-session/weight";
 import { getContextItems, personMayRead } from "./context/items";
 import { ValidationError } from "./errors";
 import { cutText } from "./format";
@@ -55,7 +54,6 @@ import { standingRefusal } from "./standing";
 import { maskSecrets } from "./tool-detail";
 import { createToolGateway, type ToolGateway } from "./tools/gateway";
 import { approvalsLevelOf } from "./tools/run-policy";
-import { toBrainSchema } from "./tools/schema-compat";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { createUpload, failUpload, uploadedFile, waitForUpload } from "./uploads";
@@ -419,15 +417,9 @@ export async function handleMissionMcpList(
       { db: deps.db, tools: id.taskId ? taskGatewayOf(deps) : (deps.tools ?? null) },
       id,
     );
-    return {
-      ok: true,
-      tools: tools.slice(0, MCP_TOOLS_MAX).map((t) => ({
-        name: t.name,
-        description: cutText(t.description, 4000),
-        inputSchema: toBrainSchema(t.inputSchema),
-        ...(t.upFront ? { _meta: { [MCP_ALWAYS_LOAD]: true } } : {}),
-      })),
-    };
+    const listed = mcpListing(tools);
+    if (!id.taskId) recordToolsList(deps.db, id, listed);
+    return { ok: true, tools: listed };
   } catch (error) {
     return { ok: false, error: { code: "internal", message: error instanceof Error ? error.message : String(error) } };
   }

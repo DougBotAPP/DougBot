@@ -105,6 +105,7 @@ export * from "./cli-session/review";
 export * from "./cli-session/switch";
 export * from "./cli-session/tool-catalog";
 export * from "./cli-session/turn-context";
+export * from "./cli-session/weight";
 export * from "./common-instructions";
 export * from "./company-requests";
 export * from "./composio-relay";
