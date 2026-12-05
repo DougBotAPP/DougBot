@@ -1090,6 +1090,28 @@
         out.push({ rule: "hollowhead", node: head, el: sig(head), box: placeOf(head), text: words(head) });
       }
     },
+    /**
+     * A face beside a message's bubble (a `.ac-msg__text` with a surface, first in its body): the face's top on the
+     * bubble's top within 1px, never lowered to the words' first line inside it (the owner's report of 5 December 2026).
+     * A row with a line over its bubble (a name, a card's head) leads with that line instead.
+     */
+    bubbletop(out) {
+      for (const row of document.querySelectorAll(".ac-msg")) {
+        const face = row.querySelector(":scope > .ac-msg__avatar");
+        const body = row.querySelector(":scope > .ac-msg__body");
+        const bubble = body?.querySelector(":scope > .ac-msg__text");
+        if (!face || !bubble || !seen(face) || !seen(bubble) || !hasSurface(style(bubble))) continue;
+        const kids = [...body.children];
+        const over = kids
+          .slice(0, kids.indexOf(bubble))
+          .some((c) => seen(c) && style(c).position !== "absolute" && c.getBoundingClientRect().height > 1);
+        if (over) continue;
+        const pic = face.querySelector(".ac-avatar") ?? face;
+        const px = pic.getBoundingClientRect().top - bubble.getBoundingClientRect().top;
+        if (Math.abs(px) > 1)
+          out.push({ rule: "bubbletop", node: face, el: sig(face), box: sig(row), px: +px.toFixed(1) });
+      }
+    },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
     nameless(out) {
       for (const head of document.querySelectorAll(".ac-msg__head")) {
@@ -1518,6 +1540,9 @@
         const risen = text.parentElement.closest(".ac-captop");
         if (row.matches(".ac-faceline") || (risen && risen !== row && row.contains(risen))) continue;
         if (row.matches(".ac-option") && lead.matches(FACE)) continue;
+        // A face beside a message's bubble stands on the bubble's top: `bubbletop`'s.
+        const bubble = text.parentElement.closest(".ac-msg__text");
+        if (row.matches(".ac-msg") && bubble && row.contains(bubble) && hasSurface(style(bubble))) continue;
         if (centeredOnTitles(row, lead, box)) continue;
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];

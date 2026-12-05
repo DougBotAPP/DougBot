@@ -144,7 +144,13 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
 .routines-horizon__next {
   position: absolute;
   top: 50%;
-  transform: translate(20px, -50%);
+  right: 0;
+  margin-left: 20px;
+  margin-right: auto;
+  width: fit-content;
+  transform: translateY(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 650;
   color: var(--ink2);
@@ -163,6 +169,10 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
 }
 /* Near the right edge the words go before the sprite, so they stay in the card. */
 .routines-horizon__next.is-before {
+  right: auto;
+  margin-left: 0;
+  margin-right: 0;
+  max-width: max(0px, calc(var(--next-x, 60%) - 14px));
   transform: translate(calc(-100% - 14px), -50%);
 }
 /* Under the lanes: the agents that have none here, and the way to all of them. */
