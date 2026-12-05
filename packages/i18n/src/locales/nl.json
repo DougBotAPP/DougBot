@@ -17878,7 +17878,8 @@
       "none": "Vink minstens één agent aan om in het team te komen.",
       "unknown": "Het Doug-team heeft geen {{handles}}.",
       "unavailable": "Het Doug-team is hier niet beschikbaar.",
-      "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze."
+      "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze.",
+      "away": "Het Doug-team is er nog niet. Probeer het zo opnieuw of kies een basisversie."
     },
     "brand": {
       "pending": "Leer het team voor het einde jouw merk: de bedrijfsnaam en de toon van stem.",
@@ -23995,6 +23996,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "We konden dougbot.app niet bereiken",
+      "text": "Afbeeldingen en video's maken loopt via dougbot.app. Controleer of deze server https://dougbot.app (poort 443) kan bereiken en probeer het opnieuw."
+    },
     "off": {
       "title": "Media is hier niet ingesteld",
       "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."
@@ -24639,10 +24644,23 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug-team zonder het materiaal van het huis",
+      "row": "Van het Doug-team, nu niet beschikbaar",
+      "opening": "Het Doug-team mist de instructies en vaardigheden van het huis terwijl deze server het team opent.",
+      "relayUnreachable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server dougbot.app niet bereikt. Hij blijft proberen.",
+      "relayRefused": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. De reden staat in het logboek van de server.",
+      "relayRefusedRetrying": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. Hij blijft proberen.",
+      "relayOff": "Het Doug-team mist de instructies en vaardigheden van het huis omdat de verbinding met dougbot.app op deze server uit staat.",
+      "unreadable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server de teksten van het team niet kon lezen. De reden staat in het logboek van de server."
+    },
     "unavailable": {
       "title": "Het Doug-team is nu niet beschikbaar",
-      "opening": "Deze server is het team nog aan het openen. Probeer het zo opnieuw.",
-      "relayUnreachable": "Deze server kon dougbot.app niet bereiken. Probeer het over een paar minuten opnieuw.",
+      "waiting": "Het Doug-team is er nog niet",
+      "relayRefusedRetrying": "dougbot.app gaf het team niet vrij aan deze server. Hij blijft proberen.",
+      "basic": "Basisversie, zonder het Doug-team",
+      "opening": "Deze server opent het team nog. Hij blijft proberen.",
+      "relayUnreachable": "Deze server kon dougbot.app niet bereiken. Hij blijft proberen.",
       "relayRefused": "dougbot.app heeft het team niet vrijgegeven voor deze server. De reden staat in het logboek van de server.",
       "relayOff": "Het team heeft dougbot.app nodig, en die verbinding staat uit op deze server.",
       "unreadable": "Deze server kon de teksten van het team niet lezen. De reden staat in het logboek van de server."
@@ -27043,7 +27061,19 @@
     },
     "empty": {
       "lead": "Voeg credits toe om aan te zetten wat bij DougBot hoort.",
-      "text": "Stem in gesprekken, transcriptie, webzoeken, afbeeldingen en video's, zonder een sleutel te plakken."
+      "text": "{{list}}, zonder een sleutel te plakken.",
+      "textNone": "Zonder een sleutel te plakken."
+    },
+    "offers": {
+      "media": "afbeeldingen en video's",
+      "calls": "spraak in gesprekken",
+      "speech": "transcriptie",
+      "voiceNotes": "spraak op WhatsApp",
+      "search": "zoeken op het web",
+      "pages": "pagina's lezen",
+      "places": "plaatsen op de kaart",
+      "reserve": "reserve-AI",
+      "fixedIp": "een vast Braziliaans IP-adres"
     },
     "readOnly": "Wie hier de facturatie beheert, voegt de credits toe.",
     "unavailable": "De portemonnee antwoordde nu niet. Probeer het zo opnieuw.",
@@ -27175,7 +27205,8 @@
     "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
     "brainsLink": "AI-accounts",
     "entry": {
-      "text": "Betaalt de stem, Jev, de transcriptie, het zoeken, de afbeeldingen en alles wat niet het brein van de agenten is.",
+      "text": "Betaalt wat niet het brein van de agents is: {{list}}.",
+      "textNone": "Betaalt diensten die niet het brein van de agents zijn.",
       "open": "Doug Wallet openen"
     },
     "rail": "Doug Wallet · {{credits}} credits",

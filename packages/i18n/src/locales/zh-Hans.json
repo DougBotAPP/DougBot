@@ -17284,7 +17284,8 @@
       "none": "至少勾选一个 智能体 加入团队。",
       "unknown": "Doug 团队没有 {{handles}}。",
       "unavailable": "此处无法使用 Doug 团队。",
-      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。"
+      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。",
+      "away": "Doug 团队还没有到。请稍后再试，或选择基础版。"
     },
     "brand": {
       "pending": "结束之前，把品牌教给团队：公司名称和语气。",
@@ -23319,6 +23320,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "无法连接 dougbot.app",
+      "text": "生成图片和视频要经过 dougbot.app。请检查这台服务器能否访问 https://dougbot.app（443 端口），然后重试。"
+    },
     "off": {
       "title": "这里还没有设置媒体",
       "text": "生成图片和视频需要媒体服务，而它还没有设置。"
@@ -23942,10 +23947,23 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug 团队缺少内置资料",
+      "row": "来自 Doug 团队，暂时不可用",
+      "opening": "这台服务器正在打开团队，Doug 团队暂时没有内置指令和技能。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayOff": "这台服务器关闭了与 dougbot.app 的连接，所以 Doug 团队没有内置指令和技能。",
+      "unreadable": "这台服务器读不出团队的文本，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。"
+    },
     "unavailable": {
       "title": "Doug 团队暂时无法使用",
-      "opening": "这台服务器还在打开团队。请稍后再试。",
-      "relayUnreachable": "这台服务器连不上 dougbot.app。请几分钟后再试。",
+      "waiting": "Doug 团队还没有到",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队。服务器会继续尝试。",
+      "basic": "基础版，不含 Doug 团队",
+      "opening": "这台服务器还在打开团队。它会继续尝试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。它会继续尝试。",
       "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
       "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
       "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"
@@ -26285,7 +26303,19 @@
     },
     "empty": {
       "lead": "添加积分，开启 DougBot 自带的功能。",
-      "text": "通话语音、转写、网页搜索、图片和视频，无需粘贴任何密钥。"
+      "text": "{{list}}，不用粘贴任何密钥。",
+      "textNone": "不用粘贴任何密钥。"
+    },
+    "offers": {
+      "media": "图片和视频",
+      "calls": "通话语音",
+      "speech": "语音转写",
+      "voiceNotes": "WhatsApp 语音",
+      "search": "网页搜索",
+      "pages": "网页读取",
+      "places": "地图地点",
+      "reserve": "备用 AI",
+      "fixedIp": "巴西固定 IP"
     },
     "readOnly": "这里负责账单的人会添加积分。",
     "unavailable": "钱包现在没有响应。请稍后再试。",
@@ -26410,7 +26440,8 @@
     "brains": "智能体的大脑（Claude、ChatGPT、Gemini…）需另外连接。",
     "brainsLink": "AI 账户",
     "entry": {
-      "text": "支付语音、Jev、转写、搜索、图片，以及所有不属于智能体大脑的部分。",
+      "text": "支付智能体大脑以外的服务：{{list}}。",
+      "textNone": "支付智能体大脑以外的服务。",
       "open": "打开 Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} 积分",

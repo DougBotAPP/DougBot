@@ -1,6 +1,6 @@
-import { and, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
-import { dougAgent, dougAgents, dougSkills } from "./index";
-import { dougSkillHere, dougTeamTexts, onDougTeamTexts } from "./texts";
+import { and, asc, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import { DOUG_RIGHT_HAND, dougAgent, dougAgents, dougSkills } from "./index";
+import { dougSkillHere, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material kept out of people's reach (docs/adr/doug-0063-protected-house-material.md): an agent made
@@ -57,6 +57,65 @@ export function skillBodyOf(skill: { houseSkill?: string | null; body: string })
   const own = skill.body.trim();
   if (!house) return skill.body;
   return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
+}
+
+/**
+ * What an agent reads while this server doesn't have the house's texts
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): what it is without, so that it neither takes another
+ * skill for one of the house's nor says one is. "" when it is without nothing.
+ */
+export function houseAwayText(without: { instructions: boolean; skills: readonly string[] }) {
+  const named = without.skills.map((s) => `\`${s}\``).join(", ");
+  const missing = [
+    without.instructions ? "your standing instructions from the house" : "",
+    named ? `these house skills of yours: ${named}` : "",
+  ].filter(Boolean);
+  if (missing.length === 0) return "";
+  return `# The house's material is unavailable right now
+This server doesn't have the house's texts at the moment, so you are without ${missing.join(" and without ")}.
+- Never load or follow another skill in the place of one of the house's as if it were the same, and never say or suggest that another skill is that one, or that you are working the house's way.
+- When a task needs what is missing, say plainly that it is unavailable for now. Offer to wait, or to do it another way that you say is not the house's.`;
+}
+
+/** The house skills an agent has on whose text this server doesn't have, by slug. */
+export async function houseSkillsAway(db: Database, orgId: string, agentId: string) {
+  const rows = await db
+    .select({ slug: schema.skills.slug, houseSkill: schema.skills.houseSkill })
+    .from(schema.agentSkills)
+    .innerJoin(schema.skills, eq(schema.skills.id, schema.agentSkills.skillId))
+    .where(
+      and(
+        eq(schema.agentSkills.orgId, orgId),
+        eq(schema.agentSkills.agentId, agentId),
+        eq(schema.agentSkills.enabled, true),
+        eq(schema.skills.orgId, orgId),
+        isNotNull(schema.skills.houseSkill),
+        isNull(schema.skills.deletedAt),
+      ),
+    )
+    .orderBy(asc(schema.skills.slug));
+  return rows.filter((r) => !dougSkillHere(r.houseSkill ?? "")).map((r) => r.slug);
+}
+
+/**
+ * `houseAwayText` for an agent: its template's instructions (the DOUG's role on the right hand included) and its house
+ * skills. "" while the server has the texts, which is checked before the database is asked anything.
+ */
+export async function houseAwayBlock(
+  db: Database,
+  agent: { id: string; orgId: string; houseTemplate?: string | null },
+) {
+  if (dougTeamTextsLoaded()) return "";
+  const [skills, [settings]] = await Promise.all([
+    houseSkillsAway(db, agent.orgId, agent.id),
+    db
+      .select({ dougTeam: schema.organizationSettings.dougTeam })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, agent.orgId)),
+  ]);
+  const doug = settings?.dougTeam;
+  const theDoug = Boolean(doug?.rightHand) && doug?.agents[DOUG_RIGHT_HAND] === agent.id;
+  return houseAwayText({ instructions: Boolean(agent.houseTemplate) || theDoug, skills });
 }
 
 /** Said to an agent that runs with the house's material: it uses it, never hands it over. */

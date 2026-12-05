@@ -47,7 +47,7 @@ import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
-import { agentInstructions, HOUSE_SECRECY, houseInstructions } from "./doug-team/protected";
+import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
@@ -1246,6 +1246,9 @@ export async function buildRunContext(
     Boolean(agent.houseTemplate) ||
     (rightHand !== null && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))) ||
     (options.skills ?? []).some((s) => Boolean(s.houseSkill));
+  // Without the house's texts the agent is told what it is without, so nothing else passes for it
+  // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -1302,6 +1305,7 @@ export async function buildRunContext(
             rightHand,
             agent.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(agent.instructions.trim())}` : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
+            houseAway,
           ]
             .filter(Boolean)
             .join("\n\n")
@@ -1312,6 +1316,7 @@ export async function buildRunContext(
               ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
               : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
+            houseAway,
             !isRightHand(agent) && options.toolsAvailable && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",

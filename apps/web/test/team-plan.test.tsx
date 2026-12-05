@@ -476,12 +476,27 @@ describe("the ready-made teams in a company that has agents", () => {
   test("the Doug team away: the picker says why, with Tentar de novo", async () => {
     const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
     state.dougUnavailable = { cause: "relay_refused", retrying: false };
+    state.teamTemplates = [
+      {
+        id: "software",
+        name: "Software e apps",
+        sub: "Atendimento",
+        description: "Um sistema.",
+        team: CARD.params,
+        basic: true,
+      },
+    ];
     const dialog = await open(state);
-    expect(dialog.textContent).toContain("O Time Doug está indisponível agora.");
+    expect(dialog.querySelector(".tp-gallery__list > li > .doug-away")).toBeTruthy();
+    expect(dialog.textContent).toContain("O Time Doug está indisponível agora");
     expect(dialog.textContent).toContain("O dougbot.app não liberou o time para este servidor.");
+    expect(dialog.textContent).toContain("Versão básica, sem o Time Doug");
     const before = calls(state, "agents.dougTemplate").length;
     await click(within(dialog).getByRole("button", { name: "Tentar de novo" }), 10);
     expect(calls(state, "agents.dougTemplate").length).toBeGreaterThan(before);
+    // The stand-in is made only as what it is.
+    await click(within(dialog).getByRole("button", { name: "Criar o time" }), 10);
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args.at(-1)).toBe("basic");
   });
 
   test("who may not create agents has no way in", async () => {

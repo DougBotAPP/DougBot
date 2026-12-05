@@ -1,4 +1,4 @@
-import { useMediaGenerations, useMediaOverview } from "@dougbot/client";
+import { mediaUnreached, useMediaGenerations, useMediaOverview } from "@dougbot/client";
 import { isGone } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,22 @@ export function MediaScreen() {
       <View style={styles.in}>
         {overview.isLoading ? (
           <SkeletonList rows={2} />
+        ) : !data && mediaUnreached(overview.error) ? (
+          <EmptyState
+            size="panel"
+            icon="image"
+            title={t("mediaGen.unreached.title")}
+            subtitle={t("mediaGen.unreached.text")}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("common.retry")}
+                loading={overview.isFetching}
+                onPress={() => void overview.refetch()}
+              />
+            }
+          />
         ) : !data && isGone(overview.error) ? (
           // A server with no media generation says so: there is nothing to try again.
           <EmptyState size="panel" icon="image" title={t("mediaGen.off.title")} subtitle={t("mediaGen.off.text")} />

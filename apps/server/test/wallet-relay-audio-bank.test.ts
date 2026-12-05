@@ -2,8 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { WalletRelayError } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
 import { setWalletRelayBlocked } from "@dougbot/engine";
-import { WALLET_RELAY_AUDIO_BANK_LIMIT } from "../src/routes/wallet-relay/audio-bank";
+import {
+  AUDIO_BANK_SIGNED_URL_TTL_SEC,
+  WALLET_RELAY_AUDIO_BANK_DAILY,
+  WALLET_RELAY_AUDIO_BANK_LIMIT,
+} from "../src/routes/wallet-relay/audio-bank";
 import { createWalletRelayPair, type WalletRelayPair } from "./wallet-relay-harness";
+
+const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
 
 let pair: WalletRelayPair | null = null;
 afterEach(async () => {
@@ -22,6 +28,7 @@ describe("POST audio-bank/search", () => {
     pair = await createWalletRelayPair();
     const res = await pair.installation.client.request("audio-bank/search", {
       method: "POST",
+      org: ORG,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ kind: "sfx", query: "whoosh" }),
     });
@@ -60,6 +67,7 @@ describe("POST audio-bank/search", () => {
     });
     const res = await pair.installation.client.request("audio-bank/search", {
       method: "POST",
+      org: ORG,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ kind: "sfx", query: "whoosh", limit: 2 }),
     });
@@ -80,6 +88,7 @@ describe("POST audio-bank/search", () => {
     await setWalletRelayBlocked(pair.relay.db, row?.id ?? "", true);
     const res = await pair.installation.client.request("audio-bank/search", {
       method: "POST",
+      org: ORG,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ kind: "sfx" }),
     });
@@ -96,11 +105,68 @@ describe("POST audio-bank/search", () => {
       last = (
         await pair.installation.client.request("audio-bank/search", {
           method: "POST",
+          org: ORG,
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ kind: "sfx" }),
         })
       ).status;
     }
     expect(last).toBe(429);
+  });
+
+  test("R4: an anonymous registration with no workspace can't page through the bank", async () => {
+    // Was: a bare `POST instances` paged through the whole bank, with signed URLs, free, in three searches.
+    const entries = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, url: `https://bank.example/t${i}.wav` }));
+    let asked = 0;
+    pair = await createWalletRelayPair({
+      services: {
+        audioBank: {
+          search: async (q) => {
+            asked++;
+            const ex = new Set(q.excludeIds ?? []);
+            return { hits: entries.filter((e) => !ex.has(e.id)).slice(0, q.limit ?? 10) as never, total: 60 };
+          },
+        },
+      },
+    });
+    const reg = await pair.relay.app.request("/instances", { method: "POST", body: "{}" });
+    const { id, secret } = (await reg.json()) as { id: string; secret: string };
+    const res = await pair.relay.app.request("/audio-bank/search", {
+      method: "POST",
+      headers: { authorization: `Bearer ${id}.${secret}`, "content-type": "application/json" },
+      body: JSON.stringify({ limit: 25 }),
+    });
+    expect(res.status).toBe(400);
+    expect(asked).toBe(0);
+  });
+
+  test("an installation gets at most its day's sounds, and a signed address lasts minutes", async () => {
+    expect(AUDIO_BANK_SIGNED_URL_TTL_SEC).toBeLessThanOrEqual(15 * 60);
+    const entries = Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}`, url: `https://bank.example/t${i}.wav` }));
+    pair = await createWalletRelayPair({
+      services: {
+        audioBank: {
+          search: async (q) => {
+            const ex = new Set(q.excludeIds ?? []);
+            return { hits: entries.filter((e) => !ex.has(e.id)).slice(0, q.limit ?? 10) as never, total: 1000 };
+          },
+        },
+      },
+    });
+    const [row] = await pair.relay.db.select().from(schema.walletRelayInstallations);
+    // Most of the day already handed out: the next search answers only what is left.
+    for (let i = 0; i < WALLET_RELAY_AUDIO_BANK_DAILY.limit - 5; i++)
+      await pair.relay.rateLimiter.consume(`wallet-relay:audio-bank:day:${row?.id}`, WALLET_RELAY_AUDIO_BANK_DAILY);
+    const search = () =>
+      pair?.installation.client.request("audio-bank/search", {
+        method: "POST",
+        org: ORG,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ limit: 25 }),
+      }) as Promise<Response>;
+    const last = await search();
+    expect(last.status).toBe(200);
+    expect(((await last.json()) as { hits: unknown[] }).hits).toHaveLength(5);
+    expect((await search()).status).toBe(429);
   });
 });

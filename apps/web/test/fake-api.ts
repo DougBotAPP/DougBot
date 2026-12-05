@@ -3077,8 +3077,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return { ...(doug ? { doug } : {}), ...(state.dougUnavailable ? { unavailable: state.dougUnavailable } : {}) };
       },
       // As the server: the template's team is made at once (ADR 0155 §6).
-      applyTeamTemplate: async (orgId, templateId, locale, handles) => {
-        log("agents.applyTeamTemplate", orgId, templateId, locale, ...(handles ? [handles] : []));
+      applyTeamTemplate: async (orgId, templateId, locale, handles, basic) => {
+        log(
+          "agents.applyTeamTemplate",
+          orgId,
+          templateId,
+          locale,
+          ...(handles ? [handles] : []),
+          ...(basic ? ["basic"] : []),
+        );
         // Already made in this workspace (another tab, a reload): the server refuses with 409 `doug_team.made`. It is
         // made all the same, so its brand step waits, as `GET /me` reads once this page asks again.
         if (templateId === "doug" && state.dougMade) {

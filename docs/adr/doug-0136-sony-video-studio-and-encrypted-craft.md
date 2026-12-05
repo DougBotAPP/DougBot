@@ -78,9 +78,13 @@ from an `https://` address or a file the same way, and opens it in memory with:
    (`unlockDougTextsThroughRelay` in `apps/server/src/start.ts`), once a minute while the relay is away, at most ten
    times, and never again after a refusal. Once the texts are in memory, the rows made before the material was kept by
    reference are turned into references (`protectHouseMaterial`), as the boot does for readable texts.
+   It asks for one of its workspaces (the oldest, `x-dougbot-org`), and waits while it has none: the relay unlocks
+   only for an installation with a workspace, a limited number of times an hour, and counts each unlock for its
+   operator (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-05).
 3. Else the team is not offered, and the log says the bundle needs `DOUG_TEAM_TEXTS_KEY` or a relay unlock key.
 
-Nothing opened is written to disk, and the key is never logged.
+Nothing opened is written to disk, and the key is never logged. (The key itself is kept sealed since the second
+addendum of 2026-12-05, below, which also replaces this section's rule for asking again.)
 
 ### 5. The relay's unlock
 
@@ -129,3 +133,44 @@ word, and gave up asking after ten tries until the next restart.
 - `GET …/team-templates?with=doug` answers `dougUnavailable { cause, retrying }`: the first run and the team picker,
   web and phone, show the team with why and "Tentar de novo", over the other teams and Pular, asking again by
   themselves while the server does. `GET /api/instance` carries `dougTeamUnavailable`, and the installer's end says it.
+
+## Addendum 2026-12-05 (second): an outage neither loses the team nor passes unsaid
+
+A second self-hosted test showed that a server that had made the team and restarted with dougbot.app out of reach ran
+its agents without their instructions and house skills, said nothing on their pages, and let one agent open another
+skill and call it the missing one.
+
+### Asking the relay
+
+- Only two answers end the asking: the relay itself, in its own words, answering 401 or 403 (an installation it doesn't
+  know, or cut off), and a key that doesn't open the image's bundle. No answer, a 5xx, a 429, a page from something in
+  front of the relay and a relay that releases no key today are asked again for as long as the server runs, waiting 15 s
+  and then twice as long each time up to 5 minutes. Every try says so in the log. A person's "try again" dials at once,
+  even while the wallet remembers the relay as away.
+- While the server has no workspace (the relay hands the key for one, doug-0135), it only checks that the relay answers
+  (cause `no_workspace`, which the installer says as good news).
+
+### The key kept sealed
+
+- The key that opened the texts is kept in `instance_house_key` (one row), sealed with the installation's key like its
+  other secrets (ADR 0007's envelope). It travels with backups and opens only with the same `AGENTES_SECRET`.
+- A try that brings no key opens the texts with the kept one, and the relay goes on being asked until it answers.
+- The relay turning the installation away drops the kept key and takes the texts out of memory at once.
+
+### What people and agents are told
+
+- `GET /api/instance` carries `houseTexts`: `ready`, `waiting` (why, and when it asks next) or `refused`.
+- Without the texts, the pages of agents and skills made from them say so, web and phone, and who manages agents sees
+  a notice on top. The agent itself reads which instructions and house skills it is without, that no other skill is
+  one of them, and to say so (`houseAwayBlock`); `load_skill` on one of them answers the same.
+- In the team pickers the Doug team is a card that can't be picked, with why and "Tentar de novo". The business teams
+  kept in code are marked as basic versions, and while the team is on its way `use` makes one only with `basic: true`.
+- The installer ends with the team ready, ready to come with the first account, or not open yet and what to check.
+
+### What this changes of the sealing
+
+- The operator of a self-hosted server can now open the key from their own database as well as read it from memory.
+  §Consequences already gives the operator the texts in memory; this adds that a server cut off from the relay keeps
+  opening its image's texts until it next reaches the relay and is refused. A revocation reaches an installation only
+  when it talks to the relay.
+- Rotating the key is unchanged: a new image doesn't open with the kept key, and the relay's new one replaces it.

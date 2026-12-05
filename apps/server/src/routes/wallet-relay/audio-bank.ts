@@ -10,13 +10,19 @@ import {
 } from "@dougbot/engine";
 import type { Context } from "hono";
 import { z } from "zod";
-import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
+import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
 
-/** How often one installation may search the relayed audio bank. */
-export const WALLET_RELAY_AUDIO_BANK_LIMIT = { limit: 60, windowMs: 60_000 };
+/**
+ * The relayed audio bank is free for self-hosted servers (docs/adr/doug-0135-doug-wallet.md addendum 2026-12-05): no
+ * credit, but never the whole bank to one caller. Searches per installation per minute (an agent's video asks a handful),
+ * and sounds handed out per installation per day (a long day of editing uses a few dozen).
+ */
+export const WALLET_RELAY_AUDIO_BANK_LIMIT = { limit: 20, windowMs: 60_000 };
+export const WALLET_RELAY_AUDIO_BANK_DAILY = { limit: 300, windowMs: 86_400_000 };
 
 const INDEX_TTL_MS = 5 * 60 * 1000;
-const SIGNED_URL_TTL_SEC = 7200;
+/** A found sound's signed address lasts this long: enough to download it now, never a link that lasts the day. */
+export const AUDIO_BANK_SIGNED_URL_TTL_SEC = 900;
 
 export interface WalletRelayAudioBankDeps {
   search: (query: AudioBankQuery) => Promise<{ hits: AudioBankHit[]; total: number }>;
@@ -91,7 +97,7 @@ export function createS3AudioBankSearcher(
         matched.map(async (entry) => {
           const url = entry.url?.startsWith("https://")
             ? entry.url
-            : ((await store.signedUrl(entry.path, { expiresInSeconds: SIGNED_URL_TTL_SEC })) ?? undefined);
+            : ((await store.signedUrl(entry.path, { expiresInSeconds: AUDIO_BANK_SIGNED_URL_TTL_SEC })) ?? undefined);
           return toAudioBankHit(entry, url ? { url } : {});
         }),
       );
@@ -102,10 +108,14 @@ export function createS3AudioBankSearcher(
 
 /**
  * Doug Audio Bank at the wallet relay (`POST /api/wallet-relay/v1/audio-bank/search`): registered installations
- * that aren't blocked search recorded SFX and tracks and receive presigned URLs for direct download.
+ * that aren't blocked search recorded SFX and tracks for one of their workspaces (`requireOrg`, as every paid route)
+ * and receive presigned URLs, good for `AUDIO_BANK_SIGNED_URL_TTL_SEC`, for direct download. Free, and bounded per
+ * installation: `WALLET_RELAY_AUDIO_BANK_LIMIT` searches a minute and `WALLET_RELAY_AUDIO_BANK_DAILY` sounds a day;
+ * past the day's sounds a search answers what is left of them, then 429.
  */
 export function walletRelayAudioBankRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
+  app.use("/audio-bank/*", requireOrg);
 
   app.post("/audio-bank/search", async (c) => {
     const taken = await deps.rateLimiter.consume(
@@ -120,8 +130,23 @@ export function walletRelayAudioBankRoutes(deps: WalletRelayDeps) {
     if (!parsed.success) return relayError(c, 400, "invalid_request", "Invalid audio bank query");
     try {
       const result = await bank.search(parsed.data);
+      // Each sound handed out takes one of the installation's day; what is past it is never sent.
+      const hits: AudioBankHit[] = [];
+      let resetAt: Date | null = null;
+      for (const hit of result.hits) {
+        const day = await deps.rateLimiter.consume(
+          `wallet-relay:audio-bank:day:${c.get("installation").id}`,
+          WALLET_RELAY_AUDIO_BANK_DAILY,
+        );
+        if (!day.allowed) {
+          resetAt = day.resetAt;
+          break;
+        }
+        hits.push(hit);
+      }
+      if (resetAt && hits.length === 0 && result.hits.length > 0) return limited(c, resetAt);
       c.header("cache-control", "no-store");
-      return c.json(result, 200);
+      return c.json({ ...result, hits }, 200);
     } catch {
       return relayError(c, 503, "audio_bank_unavailable", "The audio bank could not be reached", { retryable: true });
     }

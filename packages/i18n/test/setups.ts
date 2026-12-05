@@ -101,6 +101,10 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
   selfhost: [
     // Only a server that runs the team from its own image and can't open it shows this (doug-0136).
     "dougTeam.unavailable.",
+    // The same server's agents and their owner, while the house's texts are away (`houseTexts`, doug-0136).
+    "dougTeam.away.",
+    // Only a server whose Mídia goes through dougbot.app and couldn't reach it (`media.off` with `unreached`).
+    "mediaGen.unreached.",
     // A connector of ours whose developer app this server lacks: the listing marks it off the Cloud only (`needsApp`).
     "connectors.needsApp",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).

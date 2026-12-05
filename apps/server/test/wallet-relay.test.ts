@@ -154,29 +154,44 @@ describe("the relay's identity", () => {
     expect(refused?.status).toBe(429);
     // A time the client honours before it asks again.
     expect(Number(refused?.headers.get("retry-after"))).toBeGreaterThan(0);
+    // Per source address only: one address held never keeps another out (R4: the global ceiling was a lockout).
+    const elsewhere = await pair.relay.app.request("/instances", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.4" },
+      body: JSON.stringify({ publicUrl: "https://b.example", version: "1" }),
+    });
+    expect(elsewhere.status).toBe(201);
   });
 
-  test("an address with a used installation: said to a new registration there, and to it in GET services", async () => {
+  test("known is never told, at registration or in GET services: an address is anyone's to claim", async () => {
     pair = await createWalletRelayPair();
     const { relay } = pair;
-    // The pair's installation has registered and called: it is used.
-    const register = async () =>
-      (await (
-        await relay.app.request("/instances", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
-        })
-      ).json()) as { id: string; secret: string; known: boolean };
-    const restored = await register();
-    expect(restored.known).toBe(true);
-    const services = await relay.app.request("/services", {
-      headers: { authorization: `Bearer ${restored.id}.${restored.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    // The pair's installation, made used by a call for one of its workspaces.
+    await pair.installation.client.request("wallet/v1/wallets/0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b/balance", {
+      org: "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
     });
-    expect(((await services.json()) as { known?: boolean }).known).toBe(true);
-    // The pair's own, the older one, is never told.
-    const listed = await pair.installation.client.services();
-    expect(listed?.known).toBeUndefined();
+    const [used] = await relay.db.select().from(schema.walletRelayInstallations);
+    expect(used?.usedAt).not.toBeNull();
+    const again = (await (
+      await relay.app.request("/instances", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
+      })
+    ).json()) as { id: string; secret: string; known: boolean };
+    expect(again.known).toBe(false);
+    expect(Object.keys(again).sort()).toEqual(["id", "known", "secret"]);
+    const services = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${again.id}.${again.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    });
+    expect(((await services.json()) as { known?: boolean }).known).toBeUndefined();
+  });
+
+  test("only a call for one of its workspaces makes a registration used", async () => {
+    pair = await createWalletRelayPair();
+    await pair.installation.client.request("services");
+    const [row] = await pair.relay.db.select().from(schema.walletRelayInstallations);
+    expect(row?.usedAt).toBeNull();
   });
 });
 

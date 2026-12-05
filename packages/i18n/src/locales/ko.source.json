@@ -43350,6 +43350,9 @@
   "errors.dougTeam.unavailable": {
     "value": "The Doug team isn't available here."
   },
+  "errors.dougTeam.away": {
+    "value": "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version."
+  },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."
   },
@@ -57780,6 +57783,12 @@
   "feedback.offer.askFirst": {
     "value": "Ask before sending"
   },
+  "mediaGen.unreached.title": {
+    "value": "We couldn't talk to dougbot.app"
+  },
+  "mediaGen.unreached.text": {
+    "value": "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again."
+  },
   "mediaGen.off.title": {
     "value": "Media isn't set up here"
   },
@@ -59374,14 +59383,47 @@
       "other": "Add {{count}} files"
     }
   },
+  "dougTeam.away.title": {
+    "value": "Doug Team without the house material"
+  },
+  "dougTeam.away.row": {
+    "value": "From the Doug Team, unavailable right now"
+  },
+  "dougTeam.away.opening": {
+    "value": "The Doug Team is without the house instructions and skills while this server opens the team."
+  },
+  "dougTeam.away.relayUnreachable": {
+    "value": "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying."
+  },
+  "dougTeam.away.relayRefused": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.away.relayRefusedRetrying": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.away.relayOff": {
+    "value": "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server."
+  },
+  "dougTeam.away.unreadable": {
+    "value": "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log."
+  },
   "dougTeam.unavailable.title": {
     "value": "The Doug team is unavailable right now"
   },
+  "dougTeam.unavailable.waiting": {
+    "value": "The Doug team hasn't arrived yet"
+  },
+  "dougTeam.unavailable.relayRefusedRetrying": {
+    "value": "dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.unavailable.basic": {
+    "value": "Basic version, without the Doug team"
+  },
   "dougTeam.unavailable.opening": {
-    "value": "This server is still opening the team. Try again in a moment."
+    "value": "This server is still opening the team. It keeps trying."
   },
   "dougTeam.unavailable.relayUnreachable": {
-    "value": "This server couldn't reach dougbot.app. Try again in a few minutes."
+    "value": "This server couldn't reach dougbot.app. It keeps trying."
   },
   "dougTeam.unavailable.relayRefused": {
     "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."
@@ -65441,7 +65483,37 @@
     "value": "Add credits to turn on what comes with DougBot."
   },
   "wallet.empty.text": {
-    "value": "Voice on calls, transcription, web search, images and videos, with no key to paste."
+    "value": "{{list}}, with no key to paste."
+  },
+  "wallet.empty.textNone": {
+    "value": "No key to paste."
+  },
+  "wallet.offers.media": {
+    "value": "images and videos"
+  },
+  "wallet.offers.calls": {
+    "value": "voice on calls"
+  },
+  "wallet.offers.speech": {
+    "value": "transcription"
+  },
+  "wallet.offers.voiceNotes": {
+    "value": "voice on WhatsApp"
+  },
+  "wallet.offers.search": {
+    "value": "web search"
+  },
+  "wallet.offers.pages": {
+    "value": "page reading"
+  },
+  "wallet.offers.places": {
+    "value": "places on the map"
+  },
+  "wallet.offers.reserve": {
+    "value": "reserve AI"
+  },
+  "wallet.offers.fixedIp": {
+    "value": "a fixed Brazilian IP"
   },
   "wallet.readOnly": {
     "value": "Whoever handles billing here adds credits."
@@ -65693,7 +65765,10 @@
     "value": "AI accounts"
   },
   "wallet.entry.text": {
-    "value": "Pays for the voice, Jev, transcription, search, images and everything else that isn't the agents' brain."
+    "value": "Pays what isn't the agents' brain: {{list}}."
+  },
+  "wallet.entry.textNone": {
+    "value": "Pays for services that aren't the agents' brain."
   },
   "wallet.entry.open": {
     "value": "Open Doug Wallet"

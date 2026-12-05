@@ -16,7 +16,7 @@ import { join } from "node:path";
  * wideband speech (8 kHz of audio bandwidth, all the 16 kHz samples hold) with no loss transcription notices. Every
  * engine in `speech.ts` takes `audio/ogg`.
  */
-export type SpeechAudio = (audio: Uint8Array) => Promise<SpeechAudioResult>;
+export type SpeechAudio = (audio: Uint8Array, o?: { maxSeconds?: number }) => Promise<SpeechAudioResult>;
 
 export type SpeechAudioResult =
   | {
@@ -45,6 +45,17 @@ const DEMUXERS = "mov,matroska,ogg,mp3,wav,flac,aac,amr,amrnb,amrwb,caf,aiff,w64
 /** The longest a recording may take to decode and encode: one of the longest voice clips, on a busy server. */
 const DECODE_MS = 60_000;
 
+/**
+ * The lowest bitrate a recording is taken at: 6 kbit/s, under any voice codec a phone or browser records with (Opus
+ * voice notes run 12 to 32 kbit/s, AMR-NB's lowest mode 4.75 plus its framing). It bounds what a file can hold before
+ * it is decoded: the relay holds the price of that many seconds first, and stops reading there
+ * (docs/adr/doug-0135-doug-wallet.md §8.6, addendum 2026-12-05).
+ */
+export const SPEECH_MIN_BYTES_PER_SECOND = 750;
+
+/** The longest a recording of `bytes` can be, at `SPEECH_MIN_BYTES_PER_SECOND`; at least a second. */
+export const maxSecondsOfBytes = (bytes: number) => Math.max(1, Math.ceil(bytes / SPEECH_MIN_BYTES_PER_SECOND));
+
 /** Seconds from the bytes of 16 kHz mono 16-bit samples. */
 export const secondsOfSamples = (bytes: number) => bytes / BYTES_PER_SECOND;
 
@@ -60,7 +71,10 @@ export function createFfmpegSpeechAudio(
   binary: string | null = Bun.which("ffmpeg"),
   o: { deadlineMs?: number } = {},
 ): SpeechAudio {
-  return async (audio) => {
+  return async (audio, limits) => {
+    // Past the most the caller paid for, decoding stops a second later: what reads longer is refused by its caller,
+    // and never decoded to the end (a file made to unpack into hours).
+    const cut = limits?.maxSeconds ? ["-t", String(limits.maxSeconds + 1)] : [];
     if (!binary) return { ok: false, why: "unavailable" };
     // On disk, never the decoded sound in memory: the input, and the Opus copy (about 3 KB a second).
     const dir = await mkdtemp(join(tmpdir(), "speech-audio-"));
@@ -96,6 +110,7 @@ export function createFfmpegSpeechAudio(
           "[count]",
           "-threads",
           "1",
+          ...cut,
           "-f",
           "s16le",
           "pipe:1",
@@ -111,6 +126,7 @@ export function createFfmpegSpeechAudio(
           "voip",
           "-map_metadata",
           "-1",
+          ...cut,
           "-f",
           "ogg",
           output,

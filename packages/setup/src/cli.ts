@@ -61,7 +61,7 @@ import {
   dockerProblems,
   domainDnsProblem,
   domainProblem,
-  dougTeamAway,
+  dougTeamEnd,
   type EmailChoice,
   emailFromProblem,
   envEntries,
@@ -189,6 +189,8 @@ type App = {
   firstRun: boolean;
   /** Why the server can't offer the Doug team for now (`GET /api/instance`'s `dougTeamUnavailable`). */
   dougTeam?: string;
+  /** Where its texts stand (`houseTexts.state`); absent: a server never given the team, or an older one. */
+  house?: string;
 };
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
@@ -689,7 +691,7 @@ const APP_PROBE = `const p = process.env.PORT || 3000;
 const get = (path) => fetch("http://127.0.0.1:" + p + path).then((r) => r.json());
 Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance").catch(() => ({}))]).then(
   ([health, auth, instance]) =>
-    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable })),
+    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable, house: instance.houseTexts?.state })),
   () => process.exit(1),
 );`;
 
@@ -1035,18 +1037,21 @@ function putBack(ui: Ui, env: Env, before: Record<string, string> | null, sender
   if (senderWas?.EMAIL_FROM && senderWas.EMAIL_FROM !== from) ui.note(t().ui.senderBack(senderWas.EMAIL_FROM));
 }
 
-/** How long the end waits for a server still opening the Doug team before saying it is away. */
-const DOUG_TEAM_WAIT_S = 15;
+/**
+ * How long the end waits for a server still opening the Doug team before saying it didn't: past the half minute a
+ * registration at dougbot.app may take where a firewall swallows it.
+ */
+const DOUG_TEAM_WAIT_S = 35;
 
-/** Why the server can't offer the Doug team, once it is done opening it, or waited for long enough; null: it can. */
-async function dougTeamNow(app: App): Promise<string | null> {
+/** The app once it is done opening the Doug team, or waited for long enough. */
+async function dougTeamNow(app: App): Promise<App> {
   let now = app;
   const deadline = Date.now() + DOUG_TEAM_WAIT_S * 1000;
   while (now.dougTeam === "opening" && Date.now() < deadline) {
     await sleep(2000);
     now = await waitForApp(DOUG_TEAM_WAIT_S).catch(() => now);
   }
-  return now.dougTeam ?? null;
+  return now;
 }
 
 /** What this run decided beyond the way in, carried to the end. */
@@ -2265,11 +2270,12 @@ async function finish(
     }
   }
   const envNow = readOrNull(join(process.cwd(), ".env"));
-  const dougTeam = app ? await dougTeamNow(app) : null;
+  const opened = app ? await dougTeamNow(app) : null;
+  const dougTeam = dougTeamEnd(opened?.house, opened?.dougTeam);
   const end = theEnd({
     network,
     url,
-    app: app ? { ...app, dougTeam: dougTeam ?? undefined } : null,
+    app: app ? { ...app, dougTeam: opened?.dougTeam } : null,
     keyExpiry,
     choices: choices ? results(choices) : null,
     first,
@@ -2283,7 +2289,7 @@ async function finish(
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);
-  if (dougTeam) ui.warn(dougTeamAway(dougTeam));
+  if (dougTeam) ui[dougTeam.tone](dougTeam.text);
   if (end.link) {
     ui.gap();
     ui.command(end.link, t().ui.appLabel);

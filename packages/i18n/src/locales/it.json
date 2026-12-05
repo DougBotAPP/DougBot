@@ -18378,7 +18378,8 @@
       "none": "Seleziona almeno un agente per entrare nel team.",
       "unknown": "La Squadra Doug non ha {{handles}}.",
       "unavailable": "Il team Doug non è disponibile qui.",
-      "ownPath": "La Squadra Doug si crea dalla sua scheda, durante l’onboarding, non da questa."
+      "ownPath": "La Squadra Doug si crea dalla sua scheda, durante l’onboarding, non da questa.",
+      "away": "La Squadra Doug non è ancora arrivata. Riprova tra poco o scegli una versione base."
     },
     "brand": {
       "pending": "Prima di finire, insegna il tuo marchio al team: il nome dell'azienda e il tono di voce.",
@@ -24573,6 +24574,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "Non siamo riusciti a contattare dougbot.app",
+      "text": "La creazione di immagini e video passa da dougbot.app. Controlla che questo server raggiunga https://dougbot.app (porta 443) e riprova."
+    },
     "off": {
       "title": "I media non sono configurati qui",
       "text": "Creare immagini e video richiede il servizio media, che non è ancora configurato."
@@ -25238,10 +25243,23 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Squadra Doug senza il materiale della casa",
+      "row": "Della Squadra Doug, non disponibile ora",
+      "opening": "La Squadra Doug è senza le istruzioni e le abilità della casa mentre questo server apre la squadra.",
+      "relayUnreachable": "La Squadra Doug è senza le istruzioni e le abilità della casa perché questo server non raggiunge dougbot.app. Continua a provare.",
+      "relayRefused": "La Squadra Doug è senza le istruzioni e le abilità della casa perché dougbot.app non ha rilasciato la squadra a questo server. Il motivo è nel registro del server.",
+      "relayRefusedRetrying": "La Squadra Doug è senza le istruzioni e le abilità della casa perché dougbot.app non ha rilasciato la squadra a questo server. Continua a provare.",
+      "relayOff": "La Squadra Doug è senza le istruzioni e le abilità della casa perché la connessione a dougbot.app è spenta su questo server.",
+      "unreadable": "La Squadra Doug è senza le istruzioni e le abilità della casa perché questo server non è riuscito a leggere i testi della squadra. Il motivo è nel registro del server."
+    },
     "unavailable": {
       "title": "Il team Doug non è disponibile in questo momento",
-      "opening": "Questo server sta ancora aprendo il team. Riprova tra un momento.",
-      "relayUnreachable": "Questo server non è riuscito a raggiungere dougbot.app. Riprova tra qualche minuto.",
+      "waiting": "La Squadra Doug non è ancora arrivata",
+      "relayRefusedRetrying": "dougbot.app non ha rilasciato la squadra a questo server. Continua a provare.",
+      "basic": "Versione base, senza la Squadra Doug",
+      "opening": "Questo server sta ancora aprendo la squadra. Continua a provare.",
+      "relayUnreachable": "Questo server non è riuscito a raggiungere dougbot.app. Continua a provare.",
       "relayRefused": "dougbot.app non ha sbloccato il team per questo server. Il motivo è nel registro del server.",
       "relayOff": "Il team ha bisogno di dougbot.app, e questa connessione è disattivata su questo server.",
       "unreadable": "Questo server non è riuscito a leggere i testi del team. Il motivo è nel registro del server."
@@ -27698,7 +27716,19 @@
     },
     "empty": {
       "lead": "Aggiungi crediti per attivare ciò che arriva con DougBot.",
-      "text": "Voce nelle chiamate, trascrizione, ricerca web, immagini e video, senza incollare nessuna chiave."
+      "text": "{{list}}, senza incollare nessuna chiave.",
+      "textNone": "Senza incollare nessuna chiave."
+    },
+    "offers": {
+      "media": "immagini e video",
+      "calls": "voce nelle chiamate",
+      "speech": "trascrizione",
+      "voiceNotes": "voce su WhatsApp",
+      "search": "ricerca sul web",
+      "pages": "lettura delle pagine",
+      "places": "luoghi sulla mappa",
+      "reserve": "IA di riserva",
+      "fixedIp": "un IP fisso brasiliano"
     },
     "readOnly": "Chi gestisce la fatturazione qui aggiunge i crediti.",
     "unavailable": "Il portafoglio non ha risposto ora. Riprova tra un momento.",
@@ -27837,7 +27867,8 @@
     "brains": "I cervelli degli agenti (Claude, ChatGPT, Gemini…) si collegano a parte.",
     "brainsLink": "Account IA",
     "entry": {
-      "text": "Paga la voce, Jev, la trascrizione, la ricerca, le immagini e tutto ciò che non è il cervello degli agenti.",
+      "text": "Paga ciò che non è il cervello degli agenti: {{list}}.",
+      "textNone": "Paga i servizi che non sono il cervello degli agenti.",
       "open": "Apri Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} crediti",

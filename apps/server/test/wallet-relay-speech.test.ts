@@ -132,7 +132,9 @@ async function transcribeBody(o: { bytes?: Uint8Array; type?: string; terms?: un
   const form = new FormData();
   form.set(
     "audio",
-    new Blob([(o.bytes ?? new Uint8Array([1, 2, 3])) as Uint8Array<ArrayBuffer>], { type: o.type ?? "audio/ogg" }),
+    new Blob([(o.bytes ?? new Uint8Array(32 * 1024).fill(1)) as Uint8Array<ArrayBuffer>], {
+      type: o.type ?? "audio/ogg",
+    }),
     "audio",
   );
   form.set("type", o.type ?? "audio/ogg");
@@ -222,8 +224,9 @@ describe("POST speech/transcribe", () => {
       ...(await transcribeBody()),
     });
     expect(res.status).toBe(200);
-    // 30 s at US$ 3.60 an hour is 30 credits of cost, 35 with the margin (34.5 rounded up).
-    expect(heldMeanwhile).toBe(35);
+    // Held before the decode, by the longest 32 KB can be (`maxSecondsOfBytes`: 44 s): 44 credits of cost, 51 with
+    // the margin (50.6 rounded up). Charged later by the 30 s measured.
+    expect(heldMeanwhile).toBe(51);
     expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
     expect(await charges(p)).toHaveLength(1);
   });
@@ -356,7 +359,8 @@ describe("POST speech/transcribe", () => {
     try {
       const note = await made(dir, "note.m4a", ["-f", "lavfi", "-i", "sine=d=12:r=48000", "-c:a", "aac"]);
       const engine = relayEngine("olá");
-      const { pair: p } = await relayPair({ credits: 100, engines: [engine], ffmpeg: true });
+      // Its size, not its length, is held first: about 200 KB of AAC is ~270 s at the floor's bitrate.
+      const { pair: p } = await relayPair({ credits: 1000, engines: [engine], ffmpeg: true });
       const res = await p.installation.client.request("speech/transcribe", {
         method: "POST",
         org: ORG,
@@ -398,7 +402,7 @@ describe("POST speech/transcribe", () => {
     let decoding = 0;
     const { pair: p } = await relayPair({
       credits: 1000,
-      decodes: { decodes: 2, waitMs: 300 },
+      decodes: { decodes: 2, perInstallation: 4, waitMs: 300 },
       prepare: async (audio) => {
         decoding++;
         await new Promise<void>((done) => gates.push(done));
@@ -643,7 +647,7 @@ describe("the wallet's speech engine", () => {
     expect((refused as SpeechError).reason).toBe("unavailable");
 
     const heard = await engine.file({
-      audio: new Uint8Array([1]),
+      audio: new Uint8Array(32 * 1024).fill(1),
       contentType: "audio/ogg",
       language: "pt",
       terms: ["Ada", "x".repeat(80)],
@@ -712,7 +716,7 @@ describe("end to end", () => {
       retentionDays: 90,
     };
     const { clipId } = await acceptVoiceClip(deps, owner.id, org.id, general.id, {
-      audio: new Uint8Array([1, 2, 3, 4]),
+      audio: new Uint8Array(32 * 1024).fill(1),
       contentType: "audio/mp4",
       durationMs: 20_000,
       peaks: [],
@@ -749,3 +753,80 @@ async function speechSettings(p: WalletRelayPair, envEngines: SpeechEngine[], wa
   await settings.ready();
   return settings;
 }
+
+describe("decoding is never free (R4, addendum 2026-12-05)", () => {
+  test("R4: a recording the wallet can't cover by its size is refused before ffmpeg, and the 402s are counted", async () => {
+    // Was: one credit passed `payable`, the whole recording was decoded on DougBot's host, then refused 402 uncounted,
+    // twenty times over, never a 429.
+    let decodes = 0;
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({
+      credits: 1,
+      engines: [engine],
+      decodes: { refused: 3 },
+      prepare: async (audio) => {
+        decodes++;
+        return { ok: true, seconds: 3 * 3600, audio, contentType: "audio/ogg" };
+      },
+    });
+    const send = async () =>
+      p.installation.client.request("speech/transcribe", { method: "POST", org: ORG, ...(await transcribeBody()) });
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) statuses.push((await send()).status);
+    expect(statuses.slice(0, 3)).toEqual([402, 402, 402]);
+    expect(statuses.slice(3).every((s) => s === 429)).toBe(true);
+    expect(decodes).toBe(0);
+    expect(engine.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("a recording that decodes longer than its size can hold is refused, heard by no engine, and counted", async () => {
+    let asked: number | undefined;
+    const engine = relayEngine("olá");
+    const { pair: p } = await relayPair({
+      credits: 1000,
+      engines: [engine],
+      prepare: async (audio, o) => {
+        asked = o?.maxSeconds;
+        return { ok: true, seconds: 3 * 3600, audio, contentType: "audio/ogg" };
+      },
+    });
+    const res = await p.installation.client.request("speech/transcribe", {
+      method: "POST",
+      org: ORG,
+      ...(await transcribeBody()),
+    });
+    expect(res.status).toBe(400);
+    expect((await WalletRelayError.from(res)).code).toBe("unreadable_recording");
+    // The decoder was told where to stop: 32 KB at the floor's 750 bytes a second.
+    expect(asked).toBe(44);
+    expect(engine.calls).toBe(0);
+    expect(await charges(p)).toHaveLength(0);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+
+  test("one installation never holds every decode: past its share it is refused 429 at once", async () => {
+    const gates: (() => void)[] = [];
+    const { pair: p } = await relayPair({
+      credits: 1000,
+      decodes: { decodes: 4, perInstallation: 2, waitMs: 300 },
+      prepare: async (audio) => {
+        await new Promise<void>((done) => gates.push(done));
+        return { ok: true, seconds: 30, audio, contentType: "audio/ogg" };
+      },
+    });
+    const send = async () =>
+      p.installation.client.request("speech/transcribe", { method: "POST", org: ORG, ...(await transcribeBody()) });
+    const first = send();
+    const second = send();
+    while (gates.length < 2) await Bun.sleep(10);
+    const third = await send();
+    expect(third.status).toBe(429);
+    // Its share's place freed nothing held: the hold of the refused one is gone.
+    for (const gate of gates.splice(0)) gate();
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  });
+});

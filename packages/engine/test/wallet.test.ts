@@ -15,6 +15,7 @@ import {
   createWalletCharges,
   forgetUnusedWalletRelayRegistrations,
   isWalletService,
+  noteCraftUnlock,
   platformSpendThisMonth,
   reattachWalletRelay,
   registerWalletRelay,
@@ -25,10 +26,12 @@ import {
   usedEarlierAt,
   WALLET_RELAY_LIMITS,
   WALLET_RELAY_UNUSED_MS,
+  WALLET_RELAY_UNUSED_QUIET_MS,
   WALLET_SERVICES,
   type WalletServiceId,
   walletHistory,
   walletRelayCredentials,
+  walletRelayInstallationFacts,
   walletRelayRequestAllowed,
   walletView,
 } from "../src";
@@ -255,7 +258,7 @@ describe("the relay's identity (§5)", () => {
   test("the id alone is never enough: a wrong address re-attaches nothing", async () => {
     f = await setup();
     const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
-    await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`);
+    await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`, null, new Date(), true);
     const charges = createWalletCharges({ db: f.db, media: createFakeZimMedia({ credits: 10 }) });
     await charges.charge({ wallet: relayWalletKey(made.id, ORG), service: "jev", costNanoUsd: 1, key: "a" });
     await charges.charge({ wallet: relayWalletKey(made.id, OTHER), service: "jev", costNanoUsd: 1, key: "b" });
@@ -269,36 +272,57 @@ describe("the relay's identity (§5)", () => {
     expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toMatchObject({ id: made.id });
   });
 
-  test("a registration never used is forgotten after a day; a used one stays", async () => {
+  test("a registration no workspace used is forgotten once old and quiet; a used one stays", async () => {
     f = await setup();
     const unused = await registerWalletRelay(f.db, { publicUrl: "https://a.example", version: "1" });
     const used = await registerWalletRelay(f.db, { publicUrl: "https://b.example", version: "1" });
-    await authenticateWalletRelay(f.db, `Bearer ${used.id}.${used.secret}`);
+    // A call that names no workspace (`GET services`) never makes a registration used (addendum 2026-12-05).
+    await authenticateWalletRelay(f.db, `Bearer ${unused.id}.${unused.secret}`);
+    await authenticateWalletRelay(f.db, `Bearer ${used.id}.${used.secret}`, null, new Date(), true);
+    const rows = await f.db.select().from(schema.walletRelayInstallations);
+    expect(rows.find((r) => r.id === unused.id)?.usedAt).toBeNull();
+    expect(rows.find((r) => r.id === used.id)?.usedAt).not.toBeNull();
     expect(await forgetUnusedWalletRelayRegistrations(f.db)).toBe(0);
+    // A day old but still calling: kept.
     const tomorrow = new Date(Date.now() + WALLET_RELAY_UNUSED_MS + 60_000);
-    expect(await forgetUnusedWalletRelayRegistrations(f.db, tomorrow)).toBe(1);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db, tomorrow)).toBe(0);
+    const quiet = new Date(Date.now() + WALLET_RELAY_UNUSED_QUIET_MS + 60_000);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db, quiet)).toBe(1);
     const left = await f.db.select().from(schema.walletRelayInstallations);
     expect(left.map((r) => r.id)).toEqual([used.id]);
     expect(await authenticateWalletRelay(f.db, `Bearer ${unused.id}.${unused.secret}`)).toBe("unauthorized");
   });
 
-  test("known: only an https address that already has a used installation, never the reverse", async () => {
+  test("a craft unlock is counted on the installation, for the operator", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    await noteCraftUnlock(f.db, made.id);
+    await noteCraftUnlock(f.db, made.id);
+    const facts = await walletRelayInstallationFacts(f.db, made.id);
+    expect(facts?.craftUnlocks).toBe(2);
+    expect(facts?.craftUnlockedAt).toBeInstanceOf(Date);
+  });
+
+  test("known is never told: whether an address had a used installation is the operator's alone", async () => {
     f = await setup();
     const first = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
     expect(first.known).toBe(false);
-    // Registered but never used: nothing to tell.
-    expect((await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" })).known).toBe(false);
-    await authenticateWalletRelay(f.db, `Bearer ${first.id}.${first.secret}`);
+    expect(first.usedBefore).toBeUndefined();
+    await authenticateWalletRelay(f.db, `Bearer ${first.id}.${first.secret}`, null, new Date(), true);
     const second = await registerWalletRelay(f.db, { publicUrl: "https://self.example/", version: "1" });
-    expect(second.known).toBe(true);
+    // The caller is never told (addendum 2026-12-05); the relay's log is.
+    expect(second.known).toBe(false);
+    expect(second.usedBefore).toBe(true);
     expect(await usedEarlierAt(f.db, "https://self.example", second.id)).toBe(true);
-    // The older one, attached again by the operator, is never told about the newer one.
-    await authenticateWalletRelay(f.db, `Bearer ${second.id}.${second.secret}`);
+    // The older one, attached again by the operator, is never the newer one's.
+    await authenticateWalletRelay(f.db, `Bearer ${second.id}.${second.secret}`, null, new Date(), true);
     expect(await usedEarlierAt(f.db, "https://self.example", first.id)).toBe(false);
     // A local or made-up http address says nothing.
     const local = await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" });
-    await authenticateWalletRelay(f.db, `Bearer ${local.id}.${local.secret}`);
-    expect((await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" })).known).toBe(false);
+    await authenticateWalletRelay(f.db, `Bearer ${local.id}.${local.secret}`, null, new Date(), true);
+    expect(
+      (await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" })).usedBefore,
+    ).toBeUndefined();
   });
 });
 

@@ -42,10 +42,10 @@ import {
   deleteCredential,
   denyAgentProposal,
   denyTeam,
-  dougTeamRetries,
   dougTeamTextsLoaded,
   dougTeamTrouble,
   dougTemplateView,
+  dougTextsState,
   type EndpointNet,
   editAgent,
   editorsOf,
@@ -1557,6 +1557,10 @@ export function agentRoutes(deps: AppDeps) {
       sub: z.string(),
       description: z.string(),
       team: TeamProposalCard.shape.params,
+      basic: z.boolean().optional().openapi({
+        description:
+          "A business's team kept in code, on a server that should make it of the Doug team and can't for now (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Shown as a basic version; `use` takes `basic: true` for it.",
+      }),
     })
     .openapi("TeamTemplate");
 
@@ -1610,6 +1614,7 @@ export function agentRoutes(deps: AppDeps) {
               .object({
                 cause: z.enum(DOUG_TEAM_TROUBLES),
                 retrying: z.boolean().openapi({ description: "The server keeps asking by itself." }),
+                nextTryAt: z.iso.datetime().optional().openapi({ description: "When it asks next, while it does." }),
               })
               .optional()
               .openapi({
@@ -1635,8 +1640,16 @@ export function agentRoutes(deps: AppDeps) {
       if (ask !== "doug") return c.json({ templates }, 200);
       // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered,
       // and a server that should have them says why (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
-      const away = dougTeamTrouble();
-      if (away) return c.json({ templates, dougUnavailable: { cause: away, retrying: dougTeamRetries(away) } }, 200);
+      const house = dougTextsState();
+      if (house && house.state !== "ready") {
+        const next = house.state === "waiting" ? house.nextTryAt : null;
+        const dougUnavailable = {
+          cause: house.cause,
+          retrying: house.state === "waiting",
+          ...(next ? { nextTryAt: next.toISOString() } : {}),
+        };
+        return c.json({ templates, dougUnavailable }, 200);
+      }
       if (!dougTeamTextsLoaded()) return c.json({ templates }, 200);
       return c.json({ templates, doug: await dougTemplateView({ db, context }, userId, orgId, locale) }, 200);
     },
@@ -1664,6 +1677,10 @@ export function agentRoutes(deps: AppDeps) {
                 .openapi({ description: "The Doug team only: the templates' handles chosen (`members[].handle`)." }),
               activateProactive: z.boolean().optional().openapi({
                 description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
+              }),
+              basic: z.boolean().optional().openapi({
+                description:
+                  "A business template only: make the basic version while the Doug team is on its way (409 `doug_team.away` without it).",
               }),
             }),
           ),
@@ -1712,7 +1729,16 @@ export function agentRoutes(deps: AppDeps) {
         });
         return c.json(out, 200);
       }
-      const out = await useTeamTemplate({ ...teamDeps(), context }, c.get("user").id, orgId, templateId, input?.locale);
+      const out = await useTeamTemplate(
+        { ...teamDeps(), context },
+        c.get("user").id,
+        orgId,
+        templateId,
+        input?.locale,
+        {
+          basic: input?.basic,
+        },
+      );
       return c.json(out, 200);
     },
   );

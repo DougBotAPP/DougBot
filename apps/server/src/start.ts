@@ -85,6 +85,7 @@ import {
   ensureRightHands,
   type GifKey,
   holdRunsForRestart,
+  houseKeyStore,
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
@@ -496,6 +497,8 @@ async function boot(
         relay: walletRelay,
         token: config.DOUG_TEAM_TEXTS_TOKEN,
         db: database.db,
+        // The key is kept sealed, so a restart with the relay out of reach keeps the team (doug-0136).
+        kept: houseKeyStore(database.db, keyWrappers),
         log,
       });
     else {

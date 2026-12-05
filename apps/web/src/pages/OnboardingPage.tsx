@@ -346,7 +346,7 @@ export function OnboardingPage() {
     if (!orgId || applying) return;
     setApplying(id);
     apply.mutate(
-      { templateId: id, locale: i18n.language },
+      { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
       {
         onSuccess: (out) => {
           setApplying(null);
@@ -643,17 +643,21 @@ export function OnboardingPage() {
                 </div>
               </>
             ) : (
-              <>
-                {dougAway.unavailable && (
-                  <DougUnavailable
-                    unavailable={dougAway.unavailable}
-                    asking={dougAway.asking}
-                    onRetry={dougAway.retry}
-                    block
-                  />
-                )}
-                <TemplateGrid choices={choices} pending={applying} disabled={busy} onPick={pickTemplate} />
-              </>
+              <TemplateGrid
+                choices={choices}
+                pending={applying}
+                disabled={busy}
+                onPick={pickTemplate}
+                away={
+                  dougAway.unavailable && (
+                    <DougUnavailable
+                      unavailable={dougAway.unavailable}
+                      asking={dougAway.asking}
+                      onRetry={dougAway.retry}
+                    />
+                  )
+                }
+              />
             )}
             <div className="frun__actions">
               <Button

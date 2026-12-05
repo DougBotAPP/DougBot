@@ -7,6 +7,7 @@ import { Button, Card, Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AgentSetupCard } from "@/components/AgentSetup";
+import { HouseLine } from "@/components/HouseTexts";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { ownsOrManages } from "@/lib/agent-edit";
@@ -111,7 +112,7 @@ export function OverviewTab() {
               </Button>
             }
           />
-          {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
+          <HouseLine house={agent.houseInstructions} here={t("agent.houseInstructions")} />
           {agent.instructions.trim() ? (
             <p className="agp-prose">{excerpt(agent.instructions, DOES_PREVIEW)}</p>
           ) : agent.houseInstructions ? null : (

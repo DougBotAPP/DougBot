@@ -18105,6 +18105,7 @@ export const ptBR = {
       unknown: "O Time Doug não tem {{handles}}.",
       unavailable: "O time Doug não está disponível aqui.",
       ownPath: "O Time Doug é feito pelo cartão dele, passo a passo do onboarding, não por este.",
+      away: "O Time Doug ainda não chegou. Tente de novo em instantes ou escolha uma versão básica.",
     },
     brand: {
       /** `onboarding.brand_pending`: o passo "Sua marca" ainda estava aberto ao tentar terminar. */
@@ -24514,6 +24515,11 @@ export const ptBR = {
     },
   },
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "Não conseguimos falar com o dougbot.app",
+      text: "Gerar imagens e vídeos passa pelo dougbot.app. Confira o acesso deste servidor a https://dougbot.app (porta 443) e tente de novo.",
+    },
     off: {
       title: "A Mídia não está configurada aqui",
       text: "Gerar imagens e vídeos precisa do serviço de mídia, e ele ainda não foi configurado.",
@@ -25139,11 +25145,30 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Time Doug sem o material da casa",
+      row: "Do Time Doug, indisponível agora",
+      opening: "O Time Doug está sem as instruções e habilidades da casa enquanto este servidor abre o time.",
+      relayUnreachable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",
+      relayRefused:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayRefusedRetrying:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      relayOff:
+        "O Time Doug está sem as instruções e habilidades da casa porque a conexão com o dougbot.app está desligada neste servidor.",
+      unreadable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "O Time Doug está indisponível agora",
-      opening: "Este servidor ainda está abrindo o time. Tente de novo em instantes.",
-      relayUnreachable: "Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.",
+      waiting: "O Time Doug ainda não chegou",
+      opening: "Este servidor ainda está abrindo o time. Ele continua tentando.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Ele continua tentando.",
+      relayRefusedRetrying: "O dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      basic: "Versão básica, sem o Time Doug",
       relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
       relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
       unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
@@ -27567,7 +27592,21 @@ export const ptBR = {
     },
     empty: {
       lead: "Adicione créditos para ligar o que vem com o DougBot.",
-      text: "Voz nas chamadas, transcrição, busca na web, imagens e vídeos, sem colar nenhuma chave.",
+      /** `{{list}}`: só o que este servidor serve (`wallet.offers`). */
+      text: "{{list}}, sem colar nenhuma chave.",
+      textNone: "Sem colar nenhuma chave.",
+    },
+    /** O que a carteira paga, nas frases que o listam: cada um só onde o serviço existe. */
+    offers: {
+      media: "imagens e vídeos",
+      calls: "voz nas chamadas",
+      speech: "transcrição",
+      voiceNotes: "voz no WhatsApp",
+      search: "busca na web",
+      pages: "leitura de páginas",
+      places: "lugares no mapa",
+      reserve: "IA reserva",
+      fixedIp: "IP fixo brasileiro",
     },
     readOnly: "Quem cuida da cobrança aqui adiciona os créditos.",
     unavailable: "A carteira não respondeu agora. Tente de novo em instantes.",
@@ -27660,7 +27699,8 @@ export const ptBR = {
     brains: "Os cérebros dos agentes (Claude, ChatGPT, Gemini…) se conectam à parte.",
     brainsLink: "Contas de IA",
     entry: {
-      text: "Paga a voz, o Jev, a transcrição, a busca, as imagens e tudo o que não é o cérebro dos agentes.",
+      text: "Paga o que não é o cérebro dos agentes: {{list}}.",
+      textNone: "Paga serviços que não são o cérebro dos agentes.",
       open: "Abrir a Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} créditos",

@@ -118,6 +118,11 @@ export interface WalletRelayRequest {
   body?: Uint8Array | string;
   contentType?: string;
   timeoutMs?: number;
+  /**
+   * Dials even while the relay is remembered as away, for a caller that paces its own tries (the house craft's
+   * unlock). A wait the relay itself asked for (`retry-after`) still holds.
+   */
+  evenIfAway?: boolean;
 }
 
 export interface WalletRelayClient {
@@ -180,6 +185,8 @@ export function createWalletRelayClient(o: {
   let answered = false;
   /** Until when nothing dials: the relay didn't answer, a registration failed or the identity was refused. */
   let awayUntil = 0;
+  /** Until when nothing dials at all: the wait the relay asked for. */
+  let heldUntil = 0;
   /** Whether an identity at the relay is known to exist for this installation (stored or just made). */
   let identified = false;
   let probing = false;
@@ -221,8 +228,9 @@ export function createWalletRelayClient(o: {
     awayUntil = 0;
   };
   /** Refuses at once while the relay was away less than a minute ago: nothing waits on it more than once a minute. */
-  const guard = () => {
-    if (now() < awayUntil) throw new WalletRelayUnreachableError("away less than a minute ago");
+  const guard = (evenIfAway = false) => {
+    if (now() < (evenIfAway ? heldUntil : awayUntil))
+      throw new WalletRelayUnreachableError("away less than a minute ago");
   };
   /** A stored identity this server can't use: said in the log, the wallet unavailable for a minute, then read again. */
   const identityTrouble = (error: WalletRelayIdentityError) => {
@@ -255,7 +263,8 @@ export function createWalletRelayClient(o: {
         const refused = await WalletRelayError.from(res);
         // A failed registration is kept a minute, as an answer that never came, or as long as the relay asks.
         away(`registration refused (${res.status} ${refused.code})`);
-        awayUntil = Math.max(awayUntil, now() + retryAfterMs(res));
+        heldUntil = now() + retryAfterMs(res);
+        awayUntil = Math.max(awayUntil, heldUntil);
         throw refused;
       }
       const body = (await res.json().catch(() => ({}))) as Partial<{ id: string; secret: string; known: boolean }>;
@@ -283,8 +292,8 @@ export function createWalletRelayClient(o: {
     return pending;
   }
 
-  async function current(): Promise<WalletRelayIdentity> {
-    guard();
+  async function current(evenIfAway = false): Promise<WalletRelayIdentity> {
+    guard(evenIfAway);
     let stored: WalletRelayIdentity | null;
     try {
       stored = await o.credentials.get();
@@ -309,7 +318,7 @@ export function createWalletRelayClient(o: {
   });
 
   async function request(path: string, init: WalletRelayRequest = {}): Promise<Response> {
-    const who = await current();
+    const who = await current(init.evenIfAway);
     let res: Response;
     try {
       res = await http(`${base}/${path.replace(/^\/+/, "")}`, {

@@ -17744,7 +17744,8 @@
       "none": "Ekibe katılması için en az bir ajanı işaretle.",
       "unknown": "Doug Ekibi'nde {{handles}} yok.",
       "unavailable": "Doug ekibi burada kullanılamıyor.",
-      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur."
+      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur.",
+      "away": "Doug Ekibi henüz gelmedi. Birazdan tekrar deneyin ya da temel sürümü seçin."
     },
     "brand": {
       "pending": "Bitirmeden önce ekibine markanı öğret: şirket adı ve konuşma tonu.",
@@ -23740,6 +23741,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "dougbot.app ile iletişim kuramadık",
+      "text": "Görsel ve video üretimi dougbot.app üzerinden yapılır. Bu sunucunun https://dougbot.app adresine (443 numaralı port) erişimini kontrol edip tekrar deneyin."
+    },
     "off": {
       "title": "Medya burada kurulu değil",
       "text": "Görsel ve video üretmek için medya hizmeti gerekir ve o henüz kurulmadı."
@@ -24384,10 +24389,23 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug Ekibi kurum malzemesi olmadan",
+      "row": "Doug Ekibi'nden, şu an kullanılamıyor",
+      "opening": "Bu sunucu ekibi açarken Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayRefused": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde.",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayOff": "Bu sunucuda dougbot.app bağlantısı kapalı olduğu için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "unreadable": "Bu sunucu ekibin metinlerini okuyamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde."
+    },
     "unavailable": {
       "title": "Doug ekibi şu anda kullanılamıyor",
-      "opening": "Bu sunucu ekibi hâlâ açıyor. Birazdan yeniden deneyin.",
-      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Birkaç dakika sonra yeniden deneyin.",
+      "waiting": "Doug Ekibi henüz gelmedi",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadı. Sunucu denemeye devam ediyor.",
+      "basic": "Temel sürüm, Doug Ekibi olmadan",
+      "opening": "Bu sunucu ekibi hâlâ açıyor. Denemeye devam ediyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Denemeye devam ediyor.",
       "relayRefused": "dougbot.app ekibi bu sunucuya açmadı. Nedeni sunucunun günlüğünde.",
       "relayOff": "Ekibin dougbot.app'e ihtiyacı var ve bu sunucuda o bağlantı kapalı.",
       "unreadable": "Bu sunucu ekibin metinlerini okuyamadı. Nedeni sunucunun günlüğünde."
@@ -26787,7 +26805,19 @@
     },
     "empty": {
       "lead": "DougBot ile gelenleri açmak için kredi ekle.",
-      "text": "Aramalarda ses, döküm, web araması, görseller ve videolar, hiçbir anahtar yapıştırmadan."
+      "text": "{{list}}, hiçbir anahtar yapıştırmadan.",
+      "textNone": "Hiçbir anahtar yapıştırmadan."
+    },
+    "offers": {
+      "media": "görseller ve videolar",
+      "calls": "aramalarda ses",
+      "speech": "yazıya dökme",
+      "voiceNotes": "WhatsApp'ta ses",
+      "search": "web araması",
+      "pages": "sayfa okuma",
+      "places": "haritadaki yerler",
+      "reserve": "yedek yapay zekâ",
+      "fixedIp": "sabit Brezilya IP'si"
     },
     "readOnly": "Burada faturalandırmayı yöneten kişi kredileri ekler.",
     "unavailable": "Cüzdan şu an yanıt vermedi. Biraz sonra yeniden dene.",
@@ -26919,7 +26949,8 @@
     "brains": "Ajanların beyinleri (Claude, ChatGPT, Gemini…) ayrıca bağlanır.",
     "brainsLink": "Yapay zekâ hesapları",
     "entry": {
-      "text": "Sesi, Jev'i, dökümü, aramayı, görselleri ve ajanların beyni olmayan her şeyi öder.",
+      "text": "Ajanların beyni olmayanları öder: {{list}}.",
+      "textNone": "Ajanların beyni olmayan hizmetleri öder.",
       "open": "Doug Wallet'ı aç"
     },
     "rail": "Doug Wallet · {{credits}} kredi",
