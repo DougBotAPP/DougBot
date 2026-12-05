@@ -145,6 +145,7 @@ const SECRETS: readonly [string, RegExp][] = [
  * first 16 hex digits of its SHA-256. A new one fails until it is read and listed: never list a key that ever worked.
  */
 export const KNOWN_FIXTURES = new Set([
+  "25d8aa0b887cae71", // the made-up sk-ant- key of the T3 Code runner's redaction test
   "1a5d44a2dca19669", // AWS's documented example access key
   "3c4df0d01486f40e",
   "6d6f4cba8ce207fe",

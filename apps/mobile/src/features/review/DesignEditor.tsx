@@ -264,7 +264,11 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
         <PieceView ref={piece} html={source.data} width={width} slide={slide} mode="edit" onMessage={onMessage} />
       </ScrollView>
 
-      <Glass style={[styles.panel, { paddingBottom: insets.bottom + 8, borderColor: c.glassEdge }]}>
+      <Glass
+        liquid
+        interactive={false}
+        style={[styles.panel, { paddingBottom: insets.bottom + 8, borderColor: c.glassEdge }]}
+      >
         <View style={styles.line}>
           <Pressable
             onPress={() => send({ ed: "undo" })}

@@ -53,6 +53,17 @@ test("at rest the microphone is green only where it is asked to be", () => {
   expect(dictation).toContain("green: atRestGreen = false");
 });
 
+test("the green microphone is the field's solid circle, with no per-side rim or clip, held and grown too", () => {
+  const dictation = read("features/voice/useDictation.tsx");
+  const key = dictation.slice(dictation.indexOf("function MicKey("), dictation.indexOf("export function LockPill("));
+  expect(key).toContain("style={[styles.button, fill ? { backgroundColor: fill.solid } : null, style]}");
+  expect(key).not.toContain("glassBox(");
+  expect(key).not.toContain("<GlassFill");
+  expect(dictation).toContain(
+    'button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, borderCurve: "circular" },',
+  );
+});
+
 test("when files are attached without typed text, the microphone stays available beside Send and uploads them with the audio", () => {
   const composer = read("ui/Composer.tsx");
   const chat = read("features/chat/ChatScreen.tsx");

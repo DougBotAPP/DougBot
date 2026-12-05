@@ -16,7 +16,7 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
-import { glassInk } from "@/ui/glass-look";
+import { glassInk, headerCarbonLook } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { Thumb } from "../activity/DecisionRow";
 import { noticeThumbPath } from "../activity/decisions";
@@ -77,8 +77,13 @@ export const WidgetFrame = memo(function WidgetFrame({
   const mini = useContext(Mini);
   if (mini)
     return (
-      // A step under the strip's own glass (`plate`), so the small cards stand apart from it.
-      <GlassCard kind="plate" radius={MINI_RADIUS} style={styles.mini}>
+      // A step under the strip's own glass (`plate`), so the small cards stand apart from it while letting the top
+      // ambient glow read softly behind them.
+      <GlassCard
+        kind="plate"
+        radius={MINI_RADIUS}
+        style={[styles.mini, { backgroundColor: headerCarbonLook(scheme).miniCardFill }]}
+      >
         <View style={styles.head}>
           {hot ? <View style={[styles.hot, { backgroundColor: scheme === "dark" ? "#9CFA05" : "#7FD800" }]} /> : null}
           <RNText numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.miniLabel, { color: ink.label }]}>
@@ -560,10 +565,10 @@ const styles = StyleSheet.create({
   thumb: { width: 30, height: 30, borderRadius: 8, overflow: "hidden" },
   card: { height: WIDGET_H, paddingTop: 11, paddingHorizontal: 13, paddingBottom: 12 },
   // A small widget: wide enough for its label in capitals, low enough that the list stays in sight.
-  mini: { minWidth: 120, maxWidth: 176, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 12, gap: 2 },
+  mini: { minWidth: 100, maxWidth: 176, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 10, gap: 2 },
   miniLabel: { flexShrink: 1, fontFamily: DB_FONTES.texto500, fontSize: 9.5, letterSpacing: 1.1 },
   miniBig: { fontFamily: DB_FONTES.titulo800, fontSize: 24, lineHeight: 30, letterSpacing: -0.9 },
-  miniSmall: { fontFamily: DB_FONTES.texto600, fontSize: 12.5, letterSpacing: 0 },
+  miniSmall: { fontFamily: DB_FONTES.texto600, fontSize: 12, letterSpacing: 0 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   hot: { width: 5, height: 5, borderRadius: 3 },
   label: { fontFamily: DB_FONTES.texto500, fontSize: 8.5, letterSpacing: 1.2 },

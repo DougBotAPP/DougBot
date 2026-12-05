@@ -4,9 +4,18 @@ import { portalClientName, portalDayOf, portalOrderAt, portalPlaceAt, portalWhen
 import { outsideWeek, type WeekMove, weekMoveFor } from "@dougbot/client/lib/portal-week";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ComponentRef, memo, useEffect, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  Text as RNText,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
 import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,9 +46,11 @@ import {
   DragListHead,
   DragOverlay,
   useBoardDrag,
+  useBoardZoomStyle,
   useDragged,
   useDragListBox,
   useHeldCardOver,
+  useListHoleStyles,
   useListSlide,
   useOverTrash,
 } from "./BoardDrag";
@@ -91,11 +102,6 @@ const NO_LIST = "";
 const TRASH_H = 48;
 const TRASH_REACH = 40;
 /**
- * The place a held list leaves in the row (the redesign's `.lghost`): a whole slot of the row, as tall as the lists'
- * room allows up to this, whatever the list's own height.
- */
-const LIST_SLOT_H = 430;
-/**
  * The lists' first line on the board (`styles.lists`' top padding): a list's cards box starts this far down plus its
  * head. With the switches' own 10 above, the redesign's 14 from the switches to the lists.
  */
@@ -142,7 +148,7 @@ export function PlanBoard({
   const w = usePortalWords();
   const { colors: c, scheme } = useTheme();
   // The redesign's board (rule 14): no board color, the stage shows through; glass lists, solid cards on them.
-  const paint = glassBoardPaint(scheme === "dark");
+  const paint = useMemo(() => glassBoardPaint(scheme === "dark"), [scheme]);
   const orgId = useOrgId();
   const qc = useQueryClient();
   const toast = useToast();
@@ -164,7 +170,7 @@ export function PlanBoard({
   const [focus, setFocus] = useState<string | null>(null);
   const [boardScroll, setBoardScroll] = useState<NativeGesture | null>(null);
   const pager = useRef<ComponentRef<typeof FlatList<Column>>>(null);
-  const query = boardQuery(search);
+  const query = useMemo(() => boardQuery(search), [search]);
   const searching = query !== null;
   const lists0 = creating ? 1 : 0;
 
@@ -173,14 +179,18 @@ export function PlanBoard({
   const frozen = useRef<PortalPlan | null>(null);
   const heldNow = useRef(false);
   const plan = heldNow.current && frozen.current ? frozen.current : livePlan;
-  const all = planGroups(plan, section);
-  const ids = all.flatMap((g) => (g.id ? [g.id] : []));
-  const groups = searchGroups(all, query, numbers, plan.labels);
-  const columns: Column[] = [
-    ...(creating ? [{ kind: "new" as const }] : []),
-    ...groups.map((group) => ({ kind: "list" as const, group })),
-    ...(changes && !query ? [{ kind: "add" as const }] : []),
-  ];
+  const all = useMemo(() => planGroups(plan, section), [plan, section]);
+  const ids = useMemo(() => all.flatMap((g) => (g.id ? [g.id] : [])), [all]);
+  const groups = useMemo(() => searchGroups(all, query, numbers, plan.labels), [all, query, numbers, plan.labels]);
+  const columns = useMemo<Column[]>(
+    () => [
+      ...(creating ? [{ kind: "new" as const }] : []),
+      ...groups.map((group) => ({ kind: "list" as const, group })),
+      ...(changes && !query ? [{ kind: "add" as const }] : []),
+    ],
+    [creating, groups, changes, query],
+  );
+  const droppable = useMemo(() => columns.map((col) => col.kind === "list"), [columns]);
   const go = (index: number, animated = true) =>
     pager.current?.scrollToOffset({ offset: Math.max(0, index) * step, animated });
   const move = useMoveCard(client, plan);
@@ -190,11 +200,12 @@ export function PlanBoard({
 
   const drag = useBoardDrag({
     pager,
-    droppable: columns.map((col) => col.kind === "list"),
+    droppable,
     orderable: true,
     step,
     width: box.width,
     height: boardH,
+    boxHeight: box.height,
     lists0,
     listCount: ids.length,
     trashZone: insets.bottom + 8 + TRASH_H + TRASH_REACH,
@@ -234,7 +245,6 @@ export function PlanBoard({
       const next = orderAfterDrop(ids, id, slot);
       if (next.join() === ids.join()) return false;
       reorder(next);
-      go(slot + lists0);
       return true;
     },
   });
@@ -339,6 +349,104 @@ export function PlanBoard({
     ]);
   };
 
+  // The lists' box less the room over and under them: a list as tall as the box ran past its foot.
+  const listHeight = Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM);
+  const heldList = held?.kind === "list" ? all.find((g) => g.id === held.id) : undefined;
+  const heldCard = held?.kind === "card" ? all.flatMap((g) => g.cards).find((x) => x.id === held.id) : undefined;
+
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+  const addedRef = useRef(added);
+  addedRef.current = added;
+
+  const onMoveStable = useCallback((card: PlanCard) => moveRef.current(card), []);
+  const onMenuStable = useCallback((group: PlanGroup, rename: () => void) => menuRef.current(group, rename), []);
+  const onRefreshStable = useCallback(() => onRefreshRef.current(), []);
+  const onAddedStable = useCallback((list: PortalList) => addedRef.current(list), []);
+  const onCloseNew = useCallback(() => setCreating(false), []);
+  const onAddedNew = useCallback((list: PortalList) => {
+    setCreating(false);
+    addedRef.current(list);
+  }, []);
+
+  const listMove = changes ? onMoveStable : null;
+  const listMenu = changes ? onMenuStable : null;
+  const material = section === "materials";
+
+  const renderColumn = useCallback(
+    ({ item, index }: { item: Column; index: number }) =>
+      item.kind === "add" ? (
+        <AddList
+          w={w}
+          client={client}
+          section={section}
+          width={listWidth}
+          paint={paint}
+          first={false}
+          onAdded={onAddedStable}
+        />
+      ) : item.kind === "new" ? (
+        <AddList
+          w={w}
+          client={client}
+          section={section}
+          width={listWidth}
+          paint={paint}
+          first
+          onAdded={onAddedNew}
+          onClose={onCloseNew}
+        />
+      ) : (
+        <ListColumn
+          w={w}
+          client={client}
+          group={item.group}
+          width={listWidth}
+          maxHeight={listHeight}
+          step={step}
+          paint={paint}
+          numbers={numbers}
+          material={material}
+          labels={plan.labels}
+          onMove={listMove}
+          refreshing={refreshing}
+          onRefresh={onRefreshStable}
+          column={index}
+          listIndex={item.group.id ? ids.indexOf(item.group.id) : -1}
+          cardDrag={drags}
+          listDrag={drags && Boolean(item.group.id)}
+          boardScroll={boardScroll}
+          onMenu={item.group.id ? listMenu : null}
+        />
+      ),
+    [
+      w,
+      client,
+      section,
+      listWidth,
+      paint,
+      onAddedStable,
+      onAddedNew,
+      onCloseNew,
+      listHeight,
+      step,
+      numbers,
+      material,
+      plan.labels,
+      listMove,
+      refreshing,
+      onRefreshStable,
+      ids,
+      drags,
+      boardScroll,
+      listMenu,
+    ],
+  );
+
   const toolbar = showTools && (all.length > 0 || changes) && (
     <View style={styles.toolbar}>
       <View style={styles.searchBox}>
@@ -392,25 +500,7 @@ export function PlanBoard({
       <EmptyState size="page" icon="calendar" title={w.noLists} subtitle={w.noListsText} />
     );
   }
-  // The lists' box less the room over and under them: a list as tall as the box ran past its foot.
-  const listHeight = Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM);
-  const heldList = held?.kind === "list" ? all.find((g) => g.id === held.id) : undefined;
-  const heldCard = held?.kind === "card" ? all.flatMap((g) => g.cards).find((x) => x.id === held.id) : undefined;
-  const listProps = (group: PlanGroup) => ({
-    w,
-    client,
-    group,
-    width: listWidth,
-    maxHeight: listHeight,
-    step,
-    paint,
-    numbers,
-    material: section === "materials",
-    labels: plan.labels,
-    onMove: changes ? move : null,
-    refreshing,
-    onRefresh,
-  });
+
   return (
     <View style={styles.board}>
       {toolbar}
@@ -420,93 +510,67 @@ export function PlanBoard({
         onLayout={(e) => setBoardH(e.nativeEvent.layout.height)}
       >
         <View
-          style={styles.pager}
+          style={[styles.pager, styles.clip]}
           accessibilityLabel={searching ? w.found(groups.reduce((n, g) => n + g.cards.length, 0)) : undefined}
         >
-          <FlatList
-            ref={pager}
-            horizontal
-            data={columns}
-            keyExtractor={columnKey}
-            onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
-              setBoardScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
-            }
-            renderItem={({ item, index }) =>
-              item.kind === "add" ? (
-                <AddList
-                  w={w}
-                  client={client}
-                  section={section}
-                  width={listWidth}
-                  paint={paint}
-                  first={false}
-                  onAdded={added}
-                />
-              ) : item.kind === "new" ? (
-                <AddList
-                  w={w}
-                  client={client}
-                  section={section}
-                  width={listWidth}
-                  paint={paint}
-                  first
-                  onAdded={(list) => {
-                    setCreating(false);
-                    added(list);
-                  }}
-                  onClose={() => setCreating(false)}
-                />
-              ) : (
-                // The held list stays where it is in the tree (its gesture lives in its head), drawn as the hole
-                // where it would land.
-                <ListColumn
-                  {...listProps(item.group)}
-                  column={index}
-                  listIndex={item.group.id ? ids.indexOf(item.group.id) : -1}
-                  hole={item.group.id && held?.kind === "list" && item.group.id === held.id ? paint.hole : null}
-                  cardDrag={drags}
-                  listDrag={drags && Boolean(item.group.id)}
-                  boardScroll={boardScroll}
-                  held={Boolean(held)}
-                  onMenu={changes && item.group.id ? menu : null}
-                />
-              )
-            }
-            ItemSeparatorComponent={Gap}
-            contentContainerStyle={styles.lists}
-            style={styles.pager}
-            onLayout={(e) => {
-              const { width, height } = e.nativeEvent.layout;
-              setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
-            }}
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={step}
-            decelerationRate="fast"
-            disableIntervalMomentum
-            scrollEnabled={!held}
-            keyboardShouldPersistTaps="handled"
-            scrollEventThrottle={16}
-            onScroll={(e) => {
-              const x = e.nativeEvent.contentOffset.x;
-              drag.boardScrolled(x);
-            }}
-          />
+          <BoardZoomBox style={[styles.pager, styles.visible]}>
+            <FlatList
+              ref={pager}
+              horizontal
+              data={columns}
+              keyExtractor={columnKey}
+              onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
+                setBoardScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
+              }
+              renderItem={renderColumn}
+              ItemSeparatorComponent={Gap}
+              contentContainerStyle={styles.lists}
+              style={[styles.pager, styles.visible]}
+              removeClippedSubviews={false}
+              windowSize={21}
+              onContentSizeChange={(contentW) => drag.boardSized(contentW)}
+              onLayout={(e) => {
+                const { width, height } = e.nativeEvent.layout;
+                setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
+              }}
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={step}
+              decelerationRate="fast"
+              disableIntervalMomentum
+              keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                const x = e.nativeEvent.contentOffset.x;
+                drag.boardScrolled(x);
+              }}
+            />
+          </BoardZoomBox>
         </View>
         <DragOverlay
-          shadow={scheme === "dark" ? GHOST_SHADOW_DARK : GHOST_SHADOW_LIGHT}
+          rim={scheme === "dark" ? GHOST_RIM_DARK : GHOST_RIM_LIGHT}
           radius={held?.kind === "list" ? 20 : 14}
         >
           {heldList ? (
             <ListColumn
-              {...listProps(heldList)}
-              maxHeight={listHeight * 0.8}
+              w={w}
+              client={client}
+              group={heldList}
+              width={listWidth}
+              maxHeight={listHeight}
+              step={step}
+              paint={paint}
+              numbers={numbers}
+              material={material}
+              labels={plan.labels}
+              onMove={listMove}
+              refreshing={refreshing}
+              onRefresh={onRefreshStable}
               column={-1}
               listIndex={-1}
               cardDrag={false}
               listDrag={false}
               boardScroll={null}
-              held
-              onMenu={menu}
+              onMenu={listMenu}
             />
           ) : heldCard && held ? (
             <HeldCard
@@ -516,7 +580,7 @@ export function PlanBoard({
               columns={columns}
               paint={paint}
               task={numbers.get(heldCard.id)}
-              material={section === "materials"}
+              material={material}
               labels={plan.labels}
             />
           ) : null}
@@ -529,12 +593,16 @@ export function PlanBoard({
   );
 }
 
+function BoardZoomBox({ style, children }: { style: StyleProp<ViewStyle>; children: React.ReactNode }) {
+  const zoomStyle = useBoardZoomStyle();
+  return <Animated.View style={[style, zoomStyle]}>{children}</Animated.View>;
+}
+
 /**
- * The lifted card's or list's shadow and its green rim (the mockups' drag): the only shadow on the board, on the one
- * thing in the air.
+ * The lifted card's or list's crisp green rim (no blurred offscreen boxShadow per frame).
  */
-const GHOST_SHADOW_DARK = "0px 0px 0px 2px rgba(156, 250, 5, 0.55), 0px 26px 40px -14px rgba(0, 0, 0, 0.7)";
-const GHOST_SHADOW_LIGHT = "0px 0px 0px 2px rgba(62, 107, 0, 0.45), 0px 18px 30px -12px rgba(13, 14, 12, 0.24)";
+const GHOST_RIM_DARK = "rgba(156, 250, 5, 0.65)";
+const GHOST_RIM_LIGHT = "rgba(62, 107, 0, 0.5)";
 
 function Gap() {
   return <View style={styles.gap} />;
@@ -678,7 +746,7 @@ type ListMenu = (group: PlanGroup, rename: () => void) => void;
  * cards scrolling inside it (each one dragged by itself), and "Adicionar cartão" at its foot. `column` -1: the copy in
  * the air, which takes no part in the board's drag.
  */
-function ListColumn({
+const ListColumn = memo(function ListColumn({
   w,
   client,
   group,
@@ -697,9 +765,7 @@ function ListColumn({
   cardDrag,
   listDrag,
   boardScroll,
-  held,
   onMenu = null,
-  hole = null,
 }: {
   w: PortalWords;
   client: string;
@@ -720,11 +786,7 @@ function ListColumn({
   cardDrag: boolean;
   listDrag: boolean;
   boardScroll: NativeGesture | null;
-  /** Something on the board is held: the list keeps still. */
-  held: boolean;
   onMenu?: ListMenu | null;
-  /** Held: only its place shows, in this color. */
-  hole?: string | null;
 }) {
   const live = column >= 0;
   const { i18n } = useTranslation();
@@ -735,6 +797,7 @@ function ListColumn({
   const dates = material || !group.week ? null : spanWords(i18n.language, group.week.from, group.week.to);
   const listRef = useAnimatedRef<Animated.View>();
   const slid = useListSlide(live ? listIndex : -1, step);
+  const { holeStyle, contentStyle } = useListHoleStyles(live ? group.id : null);
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [listScroll, setListScroll] = useState<NativeGesture | null>(null);
@@ -755,7 +818,8 @@ function ListColumn({
   const box = useDragListBox(column, live, cardsView, { top: LISTS_TOP + headH, left: 0, padX: 8, padTop: 0 });
 
   const id = group.id;
-  const scrollGestures = [boardScroll, listScroll];
+  const headScrollGestures = useMemo(() => [boardScroll], [boardScroll]);
+  const scrollGestures = useMemo(() => [boardScroll, listScroll], [boardScroll, listScroll]);
   const head = (
     <View style={styles.listHead} onLayout={(e) => setHeadH(e.nativeEvent.layout.height)}>
       {renaming && id ? (
@@ -795,29 +859,28 @@ function ListColumn({
     </View>
   );
   return (
-    <Animated.View
-      ref={listRef}
-      collapsable={false}
-      style={[
-        styles.list,
-        { width, maxHeight },
-        hole
-          ? {
-              backgroundColor: hole,
-              borderWidth: 1.5,
-              borderColor: paint.holeEdge,
-              minHeight: Math.min(maxHeight, LIST_SLOT_H),
-            }
-          : {
-              ...glass.rim,
-              borderWidth: glass.rimWidth,
-              backgroundColor: scheme === "dark" ? "rgba(20, 21, 22, 0.5)" : "rgba(255, 255, 255, 0.35)",
-            },
-        live ? slid : null,
-      ]}
-    >
-      {hole ? null : <GlassFill look={glass} />}
-      <View style={[styles.listBody, hole ? styles.hidden : null]}>
+    <Animated.View ref={listRef} collapsable={false} style={[styles.list, { width, maxHeight }, live ? slid : null]}>
+      {live ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.listHole, { backgroundColor: paint.hole, borderColor: paint.holeEdge }, holeStyle]}
+        />
+      ) : null}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.listChrome,
+          glass.rim,
+          {
+            borderWidth: glass.rimWidth,
+            backgroundColor: scheme === "dark" ? "rgba(20, 21, 22, 0.5)" : "rgba(255, 255, 255, 0.35)",
+          },
+          live ? contentStyle : null,
+        ]}
+      >
+        <GlassFill look={glass} />
+      </Animated.View>
+      <View style={styles.listBody}>
         {live && listDrag && id ? (
           <DragListHead
             id={id}
@@ -825,84 +888,87 @@ function ListColumn({
             index={listIndex}
             enabled={!renaming}
             listRef={listRef}
-            scrollGestures={[boardScroll]}
+            scrollGestures={headScrollGestures}
           >
-            {head}
+            <View collapsable={false}>
+              <Animated.View style={contentStyle}>{head}</Animated.View>
+            </View>
           </DragListHead>
         ) : (
           head
         )}
-        <ScrollView
-          ref={cardsView}
-          style={styles.cardsScroll}
-          contentContainerStyle={styles.cards}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          scrollEnabled={!held}
-          scrollEventThrottle={16}
-          onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
-            setListScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
-          }
-          {...box}
-          refreshControl={live ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
-        >
-          {group.cards.map((card, k) =>
-            live ? (
-              <DragCard
-                key={card.id}
-                id={card.id}
-                L={column}
-                k={k}
-                enabled={cardDrag && !renaming}
-                scrollGestures={scrollGestures}
-              >
+        <Animated.View style={[styles.listCardsWrap, live ? contentStyle : null]}>
+          <ScrollView
+            ref={cardsView}
+            style={styles.cardsScroll}
+            contentContainerStyle={styles.cards}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
+              setListScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
+            }
+            {...box}
+            refreshControl={live ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+          >
+            {group.cards.map((card, k) =>
+              live ? (
+                <DragCard
+                  key={card.id}
+                  id={card.id}
+                  L={column}
+                  k={k}
+                  enabled={cardDrag && !renaming}
+                  scrollGestures={scrollGestures}
+                >
+                  <BoardCard
+                    w={w}
+                    card={card}
+                    paint={paint}
+                    task={numbers.get(card.id)}
+                    material={material}
+                    onMove={onMove}
+                    labels={labels}
+                    dragged={dragged}
+                    outside={outsideWeek(card, group.week)}
+                  />
+                </DragCard>
+              ) : (
                 <BoardCard
+                  key={card.id}
                   w={w}
                   card={card}
                   paint={paint}
                   task={numbers.get(card.id)}
                   material={material}
-                  onMove={onMove}
+                  onMove={null}
                   labels={labels}
-                  dragged={dragged}
                   outside={outsideWeek(card, group.week)}
                 />
-              </DragCard>
+              ),
+            )}
+            {live ? <DragListEnd L={column} color={paint.slot} radius={14} edge={paint.holeEdge} /> : null}
+          </ScrollView>
+          {onMove ? (
+            adding ? (
+              <AddCard w={w} client={client} group={group} paint={paint} onClose={() => setAdding(false)} />
             ) : (
-              <BoardCard
-                key={card.id}
-                w={w}
-                card={card}
-                paint={paint}
-                task={numbers.get(card.id)}
-                material={material}
-                onMove={null}
-                labels={labels}
-                outside={outsideWeek(card, group.week)}
-              />
-            ),
-          )}
-          {live ? <DragListEnd L={column} color={paint.slot} radius={14} edge={paint.holeEdge} /> : null}
-        </ScrollView>
-        {onMove ? (
-          adding ? (
-            <AddCard w={w} client={client} group={group} paint={paint} onClose={() => setAdding(false)} />
+              <Pressable
+                onPress={() => setAdding(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.addRow, pressed ? styles.pressed : null]}
+              >
+                <AddLabel label={w.addCard} />
+              </Pressable>
+            )
           ) : (
-            <Pressable
-              onPress={() => setAdding(true)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.addRow, pressed ? styles.pressed : null]}
-            >
-              <AddLabel label={w.addCard} />
-            </Pressable>
-          )
-        ) : (
-          <View style={styles.listFoot} />
-        )}
+            <View style={styles.listFoot} />
+          )}
+        </Animated.View>
       </View>
     </Animated.View>
   );
-}
+});
 
 /** A list's name in place, as Trello's: saved on return or when the field loses focus, an empty name changes nothing. */
 function RenameField({
@@ -1481,6 +1547,8 @@ function AddList({
 const styles = StyleSheet.create({
   board: { flex: 1 },
   pager: { flex: 1 },
+  clip: { overflow: "hidden" },
+  visible: { overflow: "visible" },
   // The search and "+" over the board: the screen's 16 at the sides, 12 to the board under them.
   toolbar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   searchBox: { flex: 1, minWidth: 160 },
@@ -1494,9 +1562,10 @@ const styles = StyleSheet.create({
   },
   gap: { width: BOARD.gap },
   list: { borderRadius: 20, overflow: "hidden", paddingTop: 4 },
+  listHole: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, borderWidth: 1.5 },
+  listChrome: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, overflow: "hidden" },
   listBody: { flexShrink: 1 },
-  hidden: { opacity: 0 },
-  ghost: { position: "absolute", top: LISTS_TOP, left: 0, borderRadius: 20 },
+  listCardsWrap: { flexShrink: 1 },
   // The name's line centred on the 32 "…" beside it: 6 above a 20 line.
   listHead: {
     flexDirection: "row",

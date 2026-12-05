@@ -54,4 +54,30 @@ describe("ADR 0273 decided request card folding and request-only bubble on phone
     expect(row).toContain("<BubbleHeadContext.Provider value={bubbleHead}>");
     expect(row).toContain("{foot}\n          </RowPartContext.Provider>");
   });
+
+  test("AskCard inner clip padding matches full-bleed edge negative margins and gives generous breathing room", () => {
+    const asks = src("features/chat/asks.tsx");
+    const clipMatch = asks.match(/\bclip:\s*\{[^}]*\}/);
+    const edgeMatch = asks.match(/\bedge:\s*\{[^}]*\}/);
+    expect(clipMatch).not.toBeNull();
+    expect(edgeMatch).not.toBeNull();
+    const clipRule = clipMatch?.[0] ?? "";
+    const edgeRule = edgeMatch?.[0] ?? "";
+
+    const padX = Number(clipRule.match(/paddingHorizontal:\s*(\d+)/)?.[1]);
+    const padY = Number(clipRule.match(/paddingVertical:\s*(\d+)/)?.[1]);
+    expect(clipRule).not.toMatch(/\bpadding:\s*12\b/);
+    expect(padX).toBe(16);
+    expect(padY).toBe(16);
+
+    const edgeNeg = Number(edgeRule.match(/marginHorizontal:\s*(-\d+)/)?.[1]);
+    const edgePad = Number(edgeRule.match(/paddingHorizontal:\s*(\d+)/)?.[1]);
+    expect(edgeNeg).toBe(-padX);
+    expect(edgePad).toBe(padX);
+
+    const cards = src("features/chat/cards.tsx");
+    expect(cards).toContain(`items: { marginTop: 2, marginHorizontal: -${padX} },`);
+    expect(cards).toContain(`nested: { marginHorizontal: -${padX} },`);
+    expect(cards).toContain(`divided: { paddingHorizontal: ${padX},`);
+  });
 });

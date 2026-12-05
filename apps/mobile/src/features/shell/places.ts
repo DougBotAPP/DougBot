@@ -90,19 +90,97 @@ const emsOf = (letter: string) => {
   return /\p{Lu}/u.test(letter) ? 0.72 : 0.6;
 };
 
+const labelEms = (label: string) => [...label].reduce((ems, letter) => ems + emsOf(letter), 0);
+
 /**
  * Android's tab bar grows its words with the phone's text size and then cuts them ("Conv…", "Ferra…" at 200%): four
  * places share the screen's width and a word has one line. So the words grow only as far as the longest one fits its
  * place, never less than a floor. The answer is the `fontSize` to give the bar, in sp (which the system scales by
  * `fontScale`), or undefined at the system's normal text size and under, where the bar keeps its own. iOS's bar doesn't
- * grow its words, so only Android asks.
+ * grow its words, so only Android asks here.
  */
 export function tabLabelSize(labels: readonly string[], width: number, fontScale: number): number | undefined {
   if (!(fontScale > 1) || !(width > 0) || labels.length === 0) return undefined;
   const room = width / labels.length - 2 * TAB_LABEL_SIDE;
-  const widest = Math.max(1, ...labels.map((label) => [...label].reduce((ems, letter) => ems + emsOf(letter), 0)));
+  const widest = Math.max(1, ...labels.map((label) => labelEms(label)));
   const drawn = Math.max(TAB_LABEL_FLOOR, Math.min(TAB_LABEL * fontScale, room / widest));
   return Math.floor((drawn / fontScale) * 100) / 100;
+}
+
+/** Default and minimum font sizes (in pt) for iOS 26 Liquid Glass tab labels beside the detached search button. */
+const IOS_TAB_LABEL = 10;
+const IOS_TAB_LABEL_FLOOR = 8;
+/** Horizontal space outside the floating tab pill's inner track (side margins + inner capsule insets, in pt). */
+const IOS_TAB_BAR_OUTER_INSET = 46;
+/** Horizontal width consumed by iOS 26's detached round search tab and its gap from the main pill, in pt. */
+const IOS_SEARCH_TAB_WIDTH = 70;
+/** Horizontal padding iOS 26's Liquid Glass active selection capsule adds around a tab's label (~21 pt per side). */
+const IOS_TAB_PILL_PAD = 42;
+/** Modest per-slot slack (in pt) so one slightly wider label does not over-shrink the bar when total width fits. */
+const IOS_TAB_SLOT_SLACK = 8;
+/** Minimum content footprint in ems (~26 pt SF Symbol icon width at 10 pt) so short labels still account for icons. */
+const IOS_TAB_MIN_CONTENT_EMS = 2.6;
+/** Width ceiling (in ems) above which the tools tab uses the localized compact label on iOS 26 beside Search. */
+const IOS_COMPACT_LABEL_MAX_EMS = 4.8;
+
+/**
+ * On iOS 26 beside the detached Search circle, UIKit sizes each tab's Liquid Glass active capsule to `label + ~42 pt`.
+ * Long words on the overflow tab ("Ferramentas", "Herramientas", "Инструменты") expand the capsule past adjacent tab
+ * slots and overlap red badges; swap only `tools` to the short localized word ("Mais", "Más", "Ещё") when narrower.
+ */
+export function iosCompactTabLabel(place: Place, label: string, compactMore: string): string {
+  if (place !== "tools") return label;
+  const compact = compactMore.trim();
+  if (labelEms(label) > IOS_COMPACT_LABEL_MAX_EMS && compact.length > 0 && labelEms(compact) < labelEms(label)) {
+    return compact;
+  }
+  return label;
+}
+
+/**
+ * Picks a compact label `fontSize` (in pt, within `[8, 10)`) for iOS 26 Liquid Glass tabs when default 10 pt labels
+ * would expand active selection capsules past adjacent tab slots and overlap badges. Returns `undefined` when 10 pt
+ * already fits cleanly.
+ */
+export function iosTabLabelSize(labels: readonly string[], width: number, withSearch: boolean): number | undefined {
+  if (!Number.isFinite(width) || !(width > 0) || labels.length === 0) return undefined;
+  const track = width - IOS_TAB_BAR_OUTER_INSET - (withSearch ? IOS_SEARCH_TAB_WIDTH : 0);
+  if (track <= 0) return IOS_TAB_LABEL_FLOOR;
+  const emsList = labels.map((label) => Math.max(IOS_TAB_MIN_CONTENT_EMS, labelEms(label)));
+  const totalEms = emsList.reduce((sum, ems) => sum + ems, 0);
+  const widestEms = Math.max(...emsList);
+  const byTotal = (track - labels.length * IOS_TAB_PILL_PAD) / totalEms;
+  const bySlot = (track / labels.length + IOS_TAB_SLOT_SLACK - IOS_TAB_PILL_PAD) / widestEms;
+  const fit = Math.min(byTotal, bySlot);
+  if (fit >= IOS_TAB_LABEL) return undefined;
+  return Math.floor(Math.max(IOS_TAB_LABEL_FLOOR, fit) * 100) / 100;
+}
+
+/**
+ * Native tab bar chrome props by platform: iOS 26 Liquid Glass owns its background and capsule selection material
+ * (`backgroundColor` and Android's `indicatorColor` stay `undefined`); older iOS and Android keep `stage`, and
+ * Android keeps its Material active indicator pill color.
+ */
+export function nativeTabBarChrome(
+  os: string,
+  liquid: boolean,
+  stage: string,
+  indicator: string,
+): { backgroundColor: string | undefined; indicatorColor: string | undefined } {
+  return {
+    backgroundColor: liquid ? undefined : stage,
+    indicatorColor: os === "android" ? indicator : undefined,
+  };
+}
+
+/**
+ * Screen-reader label for a native tab trigger: includes the waiting badge detail when present, or falls back to the
+ * full place label when the bar shows a compact label (so VoiceOver always reads "Ferramentas").
+ */
+export function tabTriggerAccessibilityLabel(fullLabel: string, barLabel: string, a11y?: string): string | undefined {
+  if (a11y) return `${fullLabel}, ${a11y}`;
+  if (barLabel !== fullLabel) return fullLabel;
+  return undefined;
 }
 
 /** The selected tab in the brand's lime, readable on each theme's bar. */

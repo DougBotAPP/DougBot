@@ -2,16 +2,17 @@ import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
-  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
-  useFrameCallback,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,7 +21,6 @@ import { DB_FONTES } from "@/brand/tokens";
 import { TAB_LOGO, TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
-import { PAGE_X } from "@/ui/rhythm";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { CURTAIN, curtainFrame } from "./curtain";
@@ -29,7 +29,8 @@ import { LAUNCH, waitLine } from "./logic";
 
 /** The header's logo the curtain glides toward (`TabTop`'s `TAB_LOGO` at the page's side, centered in `TOP_ROW`). */
 const HEADER_LOGO = TAB_LOGO;
-const SPLASH_HEAD = 88;
+const SPLASH_HEAD = CURTAIN.splashHead;
+const CURTAIN_EASE = Easing.bezier(0.4, 0, 0.2, 1);
 
 const CURTAIN_FILL = {
   darkLime: ["#D9FF7A", "#B8FA32", "#8CE606"] as const,
@@ -41,7 +42,7 @@ const CURTAIN_FILL = {
 export interface LaunchSplashProps {
   /** The session and the organization are known: it may leave once minimum curtain timing finishes. */
   ready: boolean;
-  /** The brand fonts are in (the name waits for them). */
+  /** The brand fonts are in (kept for callers). */
   fontsReady: boolean;
   /** Its first frame is up: the native launch image can go. */
   onShown: () => void;
@@ -53,7 +54,7 @@ export interface LaunchSplashProps {
   eyesClosed?: boolean;
   /** Kept for callers. */
   dusk?: boolean;
-  /** Signed in on a tab screen: Doug glides toward the header mark when there is no Update Hero. */
+  /** Signed in on a tab screen (kept for callers). */
   toHeader?: boolean;
   /** Current loading stage label while connecting. */
   phase?: LaunchPhase;
@@ -62,25 +63,24 @@ export interface LaunchSplashProps {
 }
 
 /**
- * Vidro Lima Curtain Morph entrance: starts full-screen with alive blinking Doug and progressive status
- * ("Carregando seus servidores" -> "Conectando ao servidor"), then retracts upward with rounded bottom corners
- * into the Update Hero or glides cleanly into the top header. Reduced motion uses a quiet cross-fade.
+ * Vidro Lima Curtain entrance: starts full-screen matching the native launch frame with alive blinking Doug
+ * and subtle bottom-pinned status ("Carregando seus servidores" -> "Conectando ao servidor"), then slides
+ * upward on the GPU via `translateY` with static rounded bottom corners — either off-screen with zero sliver
+ * under the status bar or cross-dissolving into the Update Hero. Reduced motion uses a quiet cross-fade.
  */
 export function LaunchSplash({
   ready,
-  fontsReady,
   onShown,
   onDone,
   waiting,
   eyesClosed,
-  toHeader = false,
   phase = "servers",
   hasUpdateHero = false,
 }: LaunchSplashProps) {
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const product = productName(useClientLook(), "DougBot");
   const network = useNetworkState();
@@ -94,102 +94,173 @@ export function LaunchSplash({
   }, []);
 
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    if (ready) setLeaving(true);
-  }, [ready]);
-
   const asking = Boolean(waiting) && !leaving;
   const lateLine = leaving || asking ? null : waitLine(late, offline);
   const statusText = lateLine
     ? t(`mobile.splash.${lateLine}`)
     : !leaving && !asking
-      ? phase === "connecting"
-        ? words.connecting
-        : words.servers
+      ? phase === "servers"
+        ? words.servers
+        : phase === "connecting"
+          ? words.connecting
+          : ""
       : "";
 
+  // Cache the last active status string so it fades smoothly during exit instead of snapping blank.
+  const [shownStatus, setShownStatus] = useState(statusText);
+  useEffect(() => {
+    if (asking) {
+      setShownStatus("");
+      return;
+    }
+    if (statusText) setShownStatus(statusText);
+  }, [asking, statusText]);
+
   const headerLogoY = insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2;
-  const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 216);
-  const logoCenterX = width / 2;
-  const logoCenterY = height / 2 - 22;
-  const targetCenterX = PAGE_X + HEADER_LOGO / 2;
-  const targetCenterY = headerLogoY + HEADER_LOGO / 2;
-  const glideToHeader = toHeader && !hasUpdateHero;
-  const logoDx = glideToHeader ? targetCenterX - logoCenterX : 0;
-  const logoDy = glideToHeader ? targetCenterY - logoCenterY : 0;
-  const logoScaleEnd = glideToHeader ? HEADER_LOGO / SPLASH_HEAD : 1;
+  const dougMinCenterY = headerLogoY + SPLASH_HEAD / 2;
+  const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 238);
+  const curtainTotalHeight = height + CURTAIN.heroRadius;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
-  const clock = useSharedValue(0);
-  const leave = useSharedValue(false);
-  const exitAt = useSharedValue(-1);
-  const sent = useSharedValue(false);
+  const mountedAtRef = useRef(Date.now());
+  const exitStarted = useRef(false);
+  const finishedRef = useRef(false);
+  const exitProgress = useSharedValue(0);
   const up = useSharedValue(0);
-  const lineIn = useSharedValue(1);
+  const lineIn = useSharedValue(0);
+  const gradientIn = useSharedValue(0);
+  const greetingBlink = useSharedValue(0);
+  const dougDrive = useMemo(() => ({ blink: greetingBlink }), [greetingBlink]);
+
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  const finish = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    doneRef.current();
+  }, []);
+
+  useEffect(
+    () => () => {
+      cancelAnimation(exitProgress);
+      cancelAnimation(up);
+      cancelAnimation(lineIn);
+    },
+    [exitProgress, up, lineIn],
+  );
 
   useEffect(() => {
-    leave.value = leaving;
-  }, [leaving, leave]);
+    if (reduced) {
+      gradientIn.value = 1;
+      return;
+    }
+    gradientIn.value = withTiming(1, { duration: CURTAIN.handoverMs });
+    return () => cancelAnimation(gradientIn);
+  }, [reduced, gradientIn]);
+
+  const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
 
   useEffect(() => {
-    lineIn.value = withTiming(statusText ? 1 : 0, { duration: reduced ? 0 : 220 });
-  }, [statusText, lineIn, reduced]);
+    if (reduced || asking || sleepyFace) return;
+    greetingBlink.value = withDelay(
+      CURTAIN.greetingBlinkDelayMs,
+      withSequence(withTiming(1, { duration: 70 }), withTiming(0, { duration: 85 })),
+    );
+    // Cut short (the server panel, no network), a cancelled blink would hold the eyes where it stopped.
+    return () => {
+      cancelAnimation(greetingBlink);
+      greetingBlink.value = 0;
+    };
+  }, [reduced, asking, sleepyFace, greetingBlink]);
 
   useEffect(() => {
     if (leaving) return;
+    lineIn.value = withTiming(statusText ? 1 : 0, { duration: reduced ? 0 : 260 });
+  }, [statusText, leaving, lineIn, reduced]);
+
+  useEffect(() => {
+    if (leaving || ready) return;
     up.value = withTiming(asking ? 1 : 0, {
       duration: reduced ? 0 : 420,
       easing: Easing.inOut(Easing.cubic),
     });
-  }, [asking, leaving, reduced, up]);
+  }, [asking, leaving, ready, reduced, up]);
 
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-  const finish = useCallback(() => doneRef.current(), []);
+  useEffect(() => {
+    if (!ready || exitStarted.current) return;
+    const readyAt = Date.now();
+    let cancelled = false;
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-  useFrameCallback((f) => {
-    const dt = f.timeSincePreviousFrame;
-    clock.value += typeof dt === "number" && Number.isFinite(dt) && dt > 0 ? dt : 16;
-    if (leave.value && exitAt.value < 0 && (reduced || clock.value >= CURTAIN.minMs)) {
-      exitAt.value = clock.value;
-    }
-  });
+    const startExit = () => {
+      if (cancelled || exitStarted.current) return;
+      exitStarted.current = true;
+      setLeaving(true);
+    };
+
+    // Let `(app)` commit two frames behind the opaque curtain before starting the GPU slide.
+    raf1 = requestAnimationFrame(() => {
+      if (cancelled) return;
+      raf2 = requestAnimationFrame(() => {
+        if (cancelled) return;
+        const sinceMount = Date.now() - mountedAtRef.current;
+        const sinceReady = Date.now() - readyAt;
+        const waitMs = reduced ? 0 : Math.max(0, CURTAIN.minMs - sinceMount, CURTAIN.settleMs - sinceReady);
+        if (waitMs <= 0) startExit();
+        else timer = setTimeout(startExit, waitMs);
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [ready, reduced]);
+
+  // The exit clock starts a frame after React commits `leaving`, so the easing is seen from its first frame. In an
+  // effect of its own: `ready` flipping back in that frame must not cancel it, as nothing would start it again and the
+  // curtain would stay up for good.
+  useEffect(() => {
+    if (!leaving) return;
+    const rafExit = requestAnimationFrame(() => {
+      exitProgress.value = withTiming(
+        1,
+        {
+          duration: reduced ? CURTAIN.reducedExitMs : CURTAIN.exitMs,
+          easing: reduced ? Easing.linear : CURTAIN_EASE,
+        },
+        (finished) => {
+          if (finished) scheduleOnRN(finish);
+        },
+      );
+    });
+    return () => cancelAnimationFrame(rafExit);
+  }, [leaving, reduced, exitProgress, finish]);
 
   const frame = useDerivedValue(() =>
-    curtainFrame(clock.value, exitAt.value, height, heroTargetH, logoDx, logoDy, logoScaleEnd, hasUpdateHero, reduced),
-  );
-
-  useAnimatedReaction(
-    () => frame.value.done,
-    (over) => {
-      if (!over || sent.value) return;
-      sent.value = true;
-      scheduleOnRN(finish);
-    },
+    curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY, raise * up.value),
   );
 
   const curtainStyle = useAnimatedStyle(() => ({
-    height: frame.value.curtainHeight,
-    borderBottomLeftRadius: frame.value.bottomRadius,
-    borderBottomRightRadius: frame.value.bottomRadius,
     opacity: frame.value.curtainOpacity,
+    transform: [{ translateY: frame.value.curtainTranslateY }],
+  }));
+
+  const gradientStyle = useAnimatedStyle(() => ({
+    opacity: gradientIn.value,
   }));
 
   const brandStackStyle = useAnimatedStyle(() => ({
     opacity: frame.value.contentOpacity,
-    transform: [{ translateY: -raise * up.value }],
-  }));
-
-  const logoGlideStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: frame.value.logoTranslateX },
-      { translateY: frame.value.logoTranslateY },
-      { scale: frame.value.logoScale },
-    ],
+    transform: [{ translateY: frame.value.dougTranslateY }, { scale: frame.value.dougScale }],
   }));
 
   const statusStyle = useAnimatedStyle(() => ({
-    opacity: lineIn.value * frame.value.contentOpacity,
+    opacity: lineIn.value * frame.value.statusOpacity,
   }));
 
   const panelStyle = useAnimatedStyle(() => ({
@@ -211,53 +282,56 @@ export function LaunchSplash({
       ? CURTAIN_FILL.darkLime
       : CURTAIN_FILL.lightLime;
 
-  const sleepyFace = Boolean(offline || eyesClosed) && !leaving;
-  const wordColor = asking ? c.ink : "#0A0A0A";
-  const statusColor = asking ? c.muted : "#214200";
+  const baseColor = asking ? (scheme === "dark" ? "#0B0D0B" : "#EEF0EC") : "#B8FA32";
+  const statusColor = asking ? c.muted : "rgba(33, 66, 0, 0.78)";
 
   return (
     <View
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, styles.root]}
       pointerEvents={leaving ? "none" : "auto"}
       onLayout={onLayout}
       accessible={!asking}
       accessibilityLabel={statusText ? `${product}. ${statusText}` : product}
       accessibilityLiveRegion="polite"
     >
-      <Animated.View style={[styles.curtain, curtainStyle]} pointerEvents="none">
-        <LinearGradient
-          colors={gradientColors}
-          locations={[0, 0.52, 1]}
-          start={{ x: 0.15, y: 0 }}
-          end={{ x: 0.85, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+      <Animated.View
+        style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
+        pointerEvents="none"
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={gradientColors}
+            locations={[0, 0.52, 1]}
+            start={{ x: 0.15, y: 0 }}
+            end={{ x: 0.85, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+        <View style={[styles.stage, { height }]}>
+          <Animated.View style={brandStackStyle}>
+            <SectionErrorBoundary component="DougWalkStage" silent>
+              <DougFace
+                art="head"
+                size={SPLASH_HEAD}
+                surface={asking ? "auto" : "light"}
+                alive={!reduced}
+                drive={dougDrive}
+                face={sleepyFace ? "sleeping" : "idle"}
+              />
+            </SectionErrorBoundary>
+          </Animated.View>
+          <Animated.View style={[styles.statusWrap, { bottom: insets.bottom + 28 }, statusStyle]} pointerEvents="none">
+            <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
+              {shownStatus}
+            </Text>
+          </Animated.View>
+        </View>
         <View
           style={[
             styles.specularRim,
             { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
           ]}
         />
-        <Animated.View style={[styles.centerWrap, brandStackStyle]}>
-          <Animated.View style={[styles.headWrap, logoGlideStyle]}>
-            <SectionErrorBoundary component="DougWalkStage" silent>
-              <DougFace art="head" size={SPLASH_HEAD} alive={!reduced} face={sleepyFace ? "sleeping" : "idle"} />
-            </SectionErrorBoundary>
-          </Animated.View>
-          {fontsReady ? (
-            <RNText allowFontScaling={false} style={[styles.word, { color: wordColor }]}>
-              <RNText allowFontScaling={false} style={styles.doug}>
-                Doug
-              </RNText>
-              Bot
-            </RNText>
-          ) : null}
-          <Animated.View style={[styles.lineWrap, statusStyle]}>
-            <Text variant="callout" style={[styles.statusLine, { color: statusColor }]}>
-              {statusText}
-            </Text>
-          </Animated.View>
-        </Animated.View>
       </Animated.View>
 
       {waiting ? (
@@ -273,14 +347,25 @@ export function LaunchSplash({
 }
 
 const styles = StyleSheet.create({
+  root: {
+    overflow: "hidden",
+  },
   curtain: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
+    borderBottomLeftRadius: CURTAIN.heroRadius,
+    borderBottomRightRadius: CURTAIN.heroRadius,
     overflow: "hidden",
-    justifyContent: "center",
+  },
+  stage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     alignItems: "center",
+    justifyContent: "center",
   },
   specularRim: {
     position: "absolute",
@@ -289,28 +374,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: 1.5,
   },
-  centerWrap: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-  headWrap: {
-    marginBottom: 14,
-  },
-  word: {
-    fontFamily: DB_FONTES.titulo500,
-    fontWeight: "500",
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -1.1,
-  },
-  doug: {
-    fontFamily: DB_FONTES.titulo800,
-    fontWeight: "800",
-  },
-  lineWrap: {
-    marginTop: 10,
-    minHeight: 22,
+  statusWrap: {
+    position: "absolute",
+    left: 24,
+    right: 24,
+    minHeight: 20,
     alignItems: "center",
   },
   statusLine: {
