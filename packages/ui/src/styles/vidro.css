@@ -3212,6 +3212,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 }
 .vd-wsmenu__plus {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -5726,6 +5727,7 @@ html[data-theme]
 /* Its separator is a straight hairline between the rows, 8 in from the sides: a border on the rounded row drew an arc. */
 .vd-wsmenu__add {
   position: relative;
+  align-items: flex-start;
   margin-top: 9px;
   padding-top: 8px;
   border-top: 0;
@@ -5743,6 +5745,14 @@ html[data-theme]
 }
 .vd-wsmenu__plus {
   border-radius: 8px;
+}
+.vd-wsmenu__add .vd-wsmenu__text b {
+  margin-block-start: calc(var(--cap-top) - 9px);
+}
+@supports (top: 1lh) {
+  .vd-wsmenu__add .vd-wsmenu__text b {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 
 /* A face's presence dot (online, busy, away): a little past the face's corner, never over the face or the Doug's logo,
