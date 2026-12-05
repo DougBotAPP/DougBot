@@ -1,0 +1,35 @@
+import { compactCredits, useWallet } from "@dougbot/client";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+import { useOrg } from "../org-context";
+import { useWalletOn } from "../wallet/wallet-links";
+
+/**
+ * Doug Wallet's balance on the rail (the owner, 4 December 2026, with a marked screenshot): right above the bottom
+ * pill and outside it, a coin and the number on one line. Short enough for the rail at any balance (the language's
+ * compact form), the whole number in its label and the rail's hover label; for every member where there is a wallet
+ * and it answered, `0` included (on a server with no credits yet it is the way in). A click opens the wallet's page.
+ * It follows the wallet's view, which a top-up and a generation refresh (docs/adr/doug-0135-doug-wallet.md §9).
+ */
+export function RailWallet({ inline = false }: { inline?: boolean }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const on = useWalletOn();
+  const view = useWallet(org.id, on).data;
+  if (!on || !view?.available || view.balance === null) return null;
+  const whole = view.balance.toLocaleString(i18n.language);
+  const label = t("wallet.rail", { credits: whole });
+  return (
+    <Link
+      to="/org/$orgId/wallet"
+      params={{ orgId: org.id }}
+      className="lab-rail__button lab-rail-wallet"
+      data-inline={inline || undefined}
+      aria-label={label}
+      data-rail-label={label}
+    >
+      <span className="lab-rail-wallet__coin" aria-hidden="true" />
+      <span className="lab-rail-wallet__count">{compactCredits(view.balance, i18n.language)}</span>
+    </Link>
+  );
+}

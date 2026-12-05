@@ -406,14 +406,42 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   (`organization_settings.wallet_off`, the ids), audited as `wallet.service_changed`. Media keeps its agent allowances,
   the house voice and the reserve AI their monthly limits.
 - `GET /api/app/organizations/{orgId}/wallet` (any member): `{ mode, available, balance, packs, canTopUp, editable,
-  pricing, month: { since, credits }, services: [{ id, served, on, paidBy: wallet | own | platform | none,
-  monthCredits, price: { unit, credits } | null }] }`. `PUT …/wallet/services/{id}` `{ on }` (`configure`).
+  pricing, month: { since, credits, other: [{ service, credits, calls }] }, services: [{ id, served, on, paidBy:
+  wallet | own | platform | none, monthCredits, monthCalls, price: { unit, credits } | null }] }`. `monthCalls` is the
+  wallet service's `calls` for the month (generations, calls, months: each service's own unit), and `month.other` what
+  it paid under ids the services don't list (phone calls on the house voice: `phone`), so a screen's rows sum to the
+  month's total. `PUT …/wallet/services/{id}` `{ on }` (`configure`).
   `GET …/wallet/history` (`manage_billing`): the ledger and the top-ups. Top-ups stay where they were
   (`POST …/media/topups`), which now takes the page to come back to (`returnTo`, a path of the workspace).
-- The apps show one place for it, **Doug Wallet**: the balance, the button that adds credits (the Mercado Pago
-  checkout), what the wallet pays here with each service's month and switch, and the history. Every "buy credits" in
-  the product leads there. Where a service has a key of one's own (GPT-Live, Jev, speech), its card says first that the
-  wallet pays it, and keeps the key as the advanced way.
+- The apps show one place for it, **Doug Wallet**, at `/org/{orgId}/wallet` (web: `apps/web/src/pages/WalletPage.tsx`;
+  no such page, and no link to it, where `GET /auth-config` says `wallet: null`). From the top: the page's title with
+  the workspace's name; the balance card (the balance as the page's largest number, what it is worth in reais at the
+  first pack's price, how long it lasts at the month's pace only with a week of the month gone and some spend, one
+  "Adicionar créditos" for who may `manage_billing`, and a row of facts: the month's credits, the last top-up, the
+  price rule read from `pricing`); "O que a carteira pagou em <mês>": one stacked bar in the brand's colours and a row
+  per service offered (or that spent this month), the most spent first, each with its mark, what it is in plain words
+  and its price where it has one, the month's credits and count, and its switch for who may `configure` (a key of
+  one's own says so, its switch off and still; what the server includes says so); `month.other` joins its home's row
+  (`phone` the house voice's, "Voz da casa e ligações") or one "Outros" row; the packs, side by side with their bonus
+  against the base price and "Mais escolhido" on the highlighted one, going straight to the checkout and back to the
+  page; the history (the ledger and the top-ups waiting on the payment) for who may `manage_billing`; a line that the
+  agents' brains connect apart. Its states: the wallet didn't answer (a retry), no credits yet (two lines on what
+  credits turn on, the packs right below), a month with nothing spent, a member who only reads.
+- **The balance on the web's right rail**, right above its bottom pill and outside it: a coin and the balance in the
+  language's compact form, the whole number in its labels, `0` included, opening the wallet; nothing without a wallet
+  or while it didn't answer (`RailWallet.tsx`). The rail's usage card names its credits Doug Wallet's, from the same
+  view. Configurações › IA e plano starts with the wallet's card and its way there (`WalletEntryCard.tsx`).
+- **One way to add credits**: the same pack picker on the wallet's page and in the Mídia page's dialog
+  (`components/wallet/PackPicker.tsx`, `useTopupReturn` for the return with `?topup=`). Every "buy credits" in the
+  product (the reserve AI's, the fixed IP's, the house voice's and the phone line's cards, the reserve AI's way out on
+  a wall) leads to the wallet's page (`CreditsLink`), the Mídia page's own button opening the shared dialog in place.
+- Where a service has a key of one's own (GPT-Live, Jev, speech) and the view says the wallet answers for it, its card
+  says first that the wallet pays it, with the price where there is one and the way there, and keeps the key behind a
+  quiet "Usar minha própria chave" that opens it in place; with a key of one's own set (`paidBy: own`) it says that key
+  is what is used and nothing is charged to the wallet (`WalletPays.tsx`). With no wallet, those cards are as before.
+- The numbers are pure and shared with the phone (`packages/client/src/wallet/logic.ts`: `walletRows`,
+  `walletWorthBrl`, `walletPace`, `packBonus`, `compactCredits`…), the words are `wallet.*` (and `errors.wallet.*` for
+  `wallet.off`, `wallet.unavailable`, `media.no_credits`, `media.refused` and `media.unavailable`).
 - The phone app shows the balance and the services, and adds credits through the checkout in the browser, as the
   Mídia screen does.
 

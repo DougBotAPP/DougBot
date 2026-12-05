@@ -129,6 +129,7 @@ import { VoiceSettingsSection } from "@/components/VoiceSettings";
 import { VaultSection } from "@/components/vault/VaultSection";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { WorkspaceToolsCard } from "@/components/WorkspaceTools";
+import { WalletEntryCard } from "@/components/wallet/WalletEntryCard";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useCentreCurrent } from "@/hooks/useCentreCurrent";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -1322,6 +1323,7 @@ function UsageSection() {
   const composio = useComposioUsage(org.id);
   return (
     <>
+      <WalletEntryCard />
       <PlanUsageCards />
       <StandInOrderCard />
       <WorkspaceUsageCapsCard />

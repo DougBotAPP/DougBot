@@ -16991,6 +16991,14 @@
       "lockAdminsOnly": "ページをロックできるのは管理者だけです。"
     },
     "replyGone": "返信先のメッセージはもうありません。",
+    "wallet": {
+      "off": "ここでは Doug Wallet を使えません。自分のキーがある場合は、そのまま使えます。",
+      "unavailable": "Doug Wallet が今は応答しませんでした。少ししてからもう一度お試しください。",
+      "noCredits": "クレジットが足りません。Doug Wallet でクレジットを追加して、もう一度お試しください。",
+      "refused": "サービスがリクエストを拒否しました。依頼内容を確認して、もう一度お試しください。",
+      "serviceUnavailable": "クレジットのサービスが今は応答しませんでした。少ししてからもう一度お試しください。",
+      "unknownService": "それはウォレットで支払うサービスではありません。"
+    },
     "media": {
       "off": "このワークスペースではGIFとステッカーがオフになっています。",
       "notFound": "そのGIFはもう利用できません。別のものを選んでください。",
@@ -16998,10 +17006,6 @@
       "gifsUnavailable": "GIF検索が応答しませんでした。少し待ってからお試しください。",
       "refTooLarge": "このファイルは参照に使うには大きすぎます。",
       "refType": "参照には画像、動画、または音声ファイルを使ってください。"
-    },
-    "wallet": {
-      "unavailable": "ウォレットが応答していません。少ししてからもう一度お試しください。",
-      "unknownService": "それはウォレットで支払うサービスではありません。"
     },
     "meetingHub": {
       "attendeeInvalid": "ゲストのメールアドレスに無効なものがあります。",
@@ -25936,6 +25940,165 @@
         "speakers": "話者ごとの参加",
         "meetings_other": "{{count}} 件の会議"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "利用可能な残高",
+    "credits_other": "クレジット",
+    "creditsCount_other": "{{formatted}} クレジット",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_other": "今のペースで約 {{count}} 日もちます",
+      "weeks_other": "今のペースで約 {{count}} 週間もちます",
+      "months_other": "今のペースで約 {{count}} か月もちます",
+      "year": "今のペースで1年以上もちます"
+    },
+    "add": "クレジットを追加",
+    "facts": {
+      "month": "今月",
+      "topup": "前回のチャージ",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "料金",
+      "priceValue": "原価 + {{percent}}%"
+    },
+    "empty": {
+      "lead": "クレジットを追加すると、DougBot に含まれる機能が使えるようになります。",
+      "text": "通話の音声、文字起こし、ウェブ検索、画像と動画。キーを貼り付ける必要はありません。"
+    },
+    "readOnly": "ここで請求を管理する人がクレジットを追加します。",
+    "unavailable": "ウォレットが今は応答しませんでした。少ししてからもう一度お試しください。",
+    "month": {
+      "title": "{{month}}にウォレットが支払ったもの",
+      "since": "{{date}} から",
+      "bar": "サービス別の今月",
+      "nothing": "今月はまだ何も使っていません。"
+    },
+    "count": {
+      "generations_other": "{{formatted}} 件の生成",
+      "monthly": "毎月",
+      "calls_other": "{{formatted}} 回の通話",
+      "uses_other": "{{formatted}} 回の利用",
+      "transcriptions_other": "{{formatted}} 件の文字起こし",
+      "voiceNotes_other": "{{formatted}} 件の音声メッセージ",
+      "searches_other": "{{formatted}} 回の検索",
+      "pages_other": "{{formatted}} ページ"
+    },
+    "paidBy": {
+      "own": "自分のキー",
+      "platform": "込み",
+      "off": "オフ"
+    },
+    "line": {
+      "own": "自分のキーを使用中",
+      "platform": "ここでは込み"
+    },
+    "price": {
+      "minute": "1分あたり {{credits}} クレジット",
+      "hour": "1時間あたり {{credits}} クレジット",
+      "month": "1か月あたり {{credits}} クレジット",
+      "call": "1通話あたり {{credits}} クレジット",
+      "query": "1検索あたり {{credits}} クレジット",
+      "page": "1ページあたり {{credits}} クレジット",
+      "generation": "1生成あたり {{credits}} クレジット"
+    },
+    "switchLabel": "{{name}}をウォレットで支払う",
+    "services": {
+      "media": {
+        "name": "画像と動画",
+        "line": "あなたとエージェントがメディアで生成するもの"
+      },
+      "fixed-ip": {
+        "name": "ブラジルの固定 IP",
+        "line": "コンピューター用のブラジルのアドレス"
+      },
+      "house-voice": {
+        "name": "ハウスボイスと電話",
+        "line": "アプリと電話での通話"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "通話での OpenAI の音声"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "誰が答えるか、判定、画面の読み取り"
+      },
+      "house-ai": {
+        "name": "予備の AI",
+        "line": "ワークスペースの AI が止まったときに答えます"
+      },
+      "navigator": {
+        "name": "ナビゲーター",
+        "line": "Doug のウェブ上のタスクを計画します"
+      },
+      "speech": {
+        "name": "文字起こし",
+        "line": "音声メッセージ、音声入力、動画、会議をテキストに"
+      },
+      "tts": {
+        "name": "WhatsApp の音声",
+        "line": "エージェントが WhatsApp で送る音声メッセージ"
+      },
+      "web-search": {
+        "name": "ウェブ検索",
+        "line": "ウェブの検索と画像"
+      },
+      "web-scrape": {
+        "name": "ページの読み取り",
+        "line": "通常の読み取りでは開けないページ"
+      },
+      "places": {
+        "name": "場所",
+        "line": "地図上の住所とお店"
+      },
+      "other": {
+        "name": "その他",
+        "line": "ウォレットのその他の利用"
+      }
+    },
+    "packs": {
+      "title": "クレジットを追加",
+      "pay": "Pix またはカード · Mercado Pago",
+      "trust": "支払いが確認されたらすぐに反映されます。",
+      "highlight": "いちばん人気",
+      "bonus": "+{{percent}}% ボーナス",
+      "label": "{{price}} で {{credits}} クレジット",
+      "labelBonus": "{{price}} で {{credits}} クレジット、{{percent}}% ボーナス"
+    },
+    "topup": {
+      "pending": "Mercado Pago が支払いを確認するのを待っています…",
+      "approved": "支払いが承認されました: +{{credits}} クレジット。",
+      "rejected": "支払いは承認されませんでした。料金は発生していません。"
+    },
+    "history": {
+      "title": "履歴",
+      "empty": "ウォレットにはまだ何もありません。",
+      "balance": "残高 {{balance}}",
+      "waiting": "{{amount}} のチャージが支払い待ちです",
+      "kinds": {
+        "topup": "チャージ",
+        "reserve": "画像または動画",
+        "release": "画像または動画の返金",
+        "adjust": "調整",
+        "call": "電話",
+        "ai": "予備の AI",
+        "usage": "サービス"
+      }
+    },
+    "brains": "エージェントの頭脳 (Claude、ChatGPT、Gemini…) は別に接続します。",
+    "brainsLink": "AI アカウント",
+    "entry": {
+      "text": "音声、Jev、文字起こし、検索、画像など、エージェントの頭脳以外のすべてを支払います。",
+      "open": "Doug Wallet を開く"
+    },
+    "rail": "Doug Wallet · {{credits}} クレジット",
+    "card": {
+      "pays": "ここでは Doug Wallet がこれを支払います。",
+      "paysPrice": "ここでは Doug Wallet がこれを支払います: {{price}}。",
+      "open": "Doug Wallet を開く",
+      "ownKey": "自分のキーを使う",
+      "ownKeyUsed": "使われているのはあなた自身のキーです。Doug Wallet には何も請求されません。"
     }
   }
 }

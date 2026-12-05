@@ -1359,6 +1359,39 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   padding: 0 4px;
   font-size: 10px;
 }
+/* Doug Wallet's balance right above the bottom pill and outside it (RailWallet.tsx, the owner's marked screenshot of
+   4 December 2026): a coin and the number on one line, the rail's own colours, hover and focus. The free space goes
+   above it, so the pill stays where it was, 8 under it. */
+.lab-rail__button.lab-rail-wallet {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+  margin-top: auto;
+  margin-bottom: var(--space-2);
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lab-rail-wallet__coin {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+}
+.lab-rail--inline .lab-rail__button.lab-rail-wallet {
+  margin: 0 0 0 auto;
+  align-self: center;
+}
+.lab-rail--inline .lab-rail-wallet + .lab-rail__end {
+  margin-left: 0;
+}
 /* Every AI connected, over the person's face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34
    ring, a window's arc (what is left) 4.5 inside the one around it, green while there is room, amber under 30% left,
    red under 10% left and at the limit; an AI that tells no windows, its logo in the bare track. */
@@ -1466,6 +1499,12 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 }
 .lab-usage__plan > :first-child {
   grid-column: 1;
+}
+/* Beside a name with a line under it (a key's, the wallet's credits), the mark sits on the name's line, not between
+   the two (rule 10). */
+.lab-usage__plan:has(> .lab-usage__copy) > :first-child {
+  align-self: start;
+  margin-top: 1px;
 }
 /* The bare mark, 16 across, as the lab's card draws it beside the name. */
 .lab-usage__plan > .ac-brand.lab-usage__mark,

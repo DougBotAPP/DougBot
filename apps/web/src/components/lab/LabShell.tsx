@@ -95,6 +95,7 @@ import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { RailUsage } from "./RailUsage";
+import { RailWallet } from "./RailWallet";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -1167,6 +1168,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           )}
         </Menu>
       </div>
+      {/* Doug Wallet's balance right above the bottom pill, outside it (the owner, 4 December 2026). */}
+      <RailWallet inline={inline} />
       <div
         ref={endGroupRef}
         className="lab-rail__group lab-rail__end"

@@ -424,11 +424,16 @@ const KNOWN = {
   "phone.takeover_unsupported": "errors.phone.takeoverUnsupported",
   "phone.call_ended": "errors.phone.callEnded",
   "phone.failed": "errors.phone.failed",
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md) and the credit service it pays from, each with what to do next.
+  "wallet.off": "errors.wallet.off",
+  "wallet.unavailable": "errors.wallet.unavailable",
+  "media.no_credits": "errors.wallet.noCredits",
+  "media.refused": "errors.wallet.refused",
+  "media.unavailable": "errors.wallet.serviceUnavailable",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",
-  // The Doug Wallet's service didn't answer (docs/adr/doug-0135-doug-wallet.md).
-  "wallet.unavailable": "errors.wallet.unavailable",
+  // A switch for something the wallet doesn't pay for (docs/adr/doug-0135-doug-wallet.md §9).
   "wallet.unknown_service": "errors.wallet.unknownService",
   // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): scheduling, calendars and the joining rule.
   "meeting_hub.attendee_invalid": "errors.meetingHub.attendeeInvalid",

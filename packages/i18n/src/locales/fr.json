@@ -18129,6 +18129,14 @@
       "lockAdminsOnly": "Seuls les admins verrouillent les pages."
     },
     "replyGone": "Le message auquel vous répondiez n'est plus là.",
+    "wallet": {
+      "off": "Doug Wallet n'est pas disponible ici. Les clés propres, là où il y en a, fonctionnent toujours.",
+      "unavailable": "Doug Wallet n'a pas répondu pour l'instant. Réessayez dans un moment.",
+      "noCredits": "Il n'y a pas assez de crédits pour cela. Ajoutez des crédits dans Doug Wallet et réessayez.",
+      "refused": "Le service a refusé la demande. Vérifiez ce qui a été demandé et réessayez.",
+      "serviceUnavailable": "Le service de crédits n'a pas répondu pour l'instant. Réessayez dans un moment.",
+      "unknownService": "Ce n'est pas un service que le portefeuille paie."
+    },
     "media": {
       "off": "Les GIF et les stickers sont désactivés dans cet espace de travail.",
       "notFound": "Ce GIF n'est plus disponible. Choisissez-en un autre.",
@@ -18136,10 +18144,6 @@
       "gifsUnavailable": "La recherche de GIF n'a pas répondu. Réessayez dans un instant.",
       "refTooLarge": "Ce fichier est trop volumineux pour servir de référence.",
       "refType": "Utilisez une image, une vidéo ou un fichier audio comme référence."
-    },
-    "wallet": {
-      "unavailable": "Le portefeuille ne répond pas. Réessaie dans un instant.",
-      "unknownService": "Ce n'est pas un service que le portefeuille paie."
     },
     "meetingHub": {
       "attendeeInvalid": "L’une des adresses e-mail des invités n’est pas valide.",
@@ -27502,6 +27506,189 @@
         "meetings_many": "{{count}} réunions",
         "meetings_other": "{{count}} réunions"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Solde disponible",
+    "credits_one": "crédit",
+    "credits_many": "crédits",
+    "credits_other": "crédits",
+    "creditsCount_one": "{{formatted}} crédit",
+    "creditsCount_many": "{{formatted}} crédits",
+    "creditsCount_other": "{{formatted}} crédits",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_one": "dure environ {{count}} jour au rythme actuel",
+      "days_many": "dure environ {{count}} jours au rythme actuel",
+      "days_other": "dure environ {{count}} jours au rythme actuel",
+      "weeks_one": "dure environ {{count}} semaine au rythme actuel",
+      "weeks_many": "dure environ {{count}} semaines au rythme actuel",
+      "weeks_other": "dure environ {{count}} semaines au rythme actuel",
+      "months_one": "dure environ {{count}} mois au rythme actuel",
+      "months_many": "dure environ {{count}} mois au rythme actuel",
+      "months_other": "dure environ {{count}} mois au rythme actuel",
+      "year": "dure plus d'un an au rythme actuel"
+    },
+    "add": "Ajouter des crédits",
+    "facts": {
+      "month": "Ce mois-ci",
+      "topup": "Dernière recharge",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Prix",
+      "priceValue": "coût + {{percent}} %"
+    },
+    "empty": {
+      "lead": "Ajoutez des crédits pour activer ce qui vient avec DougBot.",
+      "text": "La voix des appels, la transcription, la recherche web, les images et les vidéos, sans coller aucune clé."
+    },
+    "readOnly": "La personne qui gère la facturation ici ajoute les crédits.",
+    "unavailable": "Le portefeuille n'a pas répondu pour l'instant. Réessayez dans un moment.",
+    "month": {
+      "title": "Ce que le portefeuille a payé en {{month}}",
+      "since": "depuis le {{date}}",
+      "bar": "Le mois par service",
+      "nothing": "Rien de dépensé ce mois-ci pour l'instant."
+    },
+    "count": {
+      "generations_one": "{{formatted}} génération",
+      "generations_many": "{{formatted}} générations",
+      "generations_other": "{{formatted}} générations",
+      "monthly": "mensuel",
+      "calls_one": "{{formatted}} appel",
+      "calls_many": "{{formatted}} appels",
+      "calls_other": "{{formatted}} appels",
+      "uses_one": "{{formatted}} utilisation",
+      "uses_many": "{{formatted}} utilisations",
+      "uses_other": "{{formatted}} utilisations",
+      "transcriptions_one": "{{formatted}} transcription",
+      "transcriptions_many": "{{formatted}} transcriptions",
+      "transcriptions_other": "{{formatted}} transcriptions",
+      "voiceNotes_one": "{{formatted}} message vocal",
+      "voiceNotes_many": "{{formatted}} messages vocaux",
+      "voiceNotes_other": "{{formatted}} messages vocaux",
+      "searches_one": "{{formatted}} recherche",
+      "searches_many": "{{formatted}} recherches",
+      "searches_other": "{{formatted}} recherches",
+      "pages_one": "{{formatted}} page",
+      "pages_many": "{{formatted}} pages",
+      "pages_other": "{{formatted}} pages"
+    },
+    "paidBy": {
+      "own": "clé propre",
+      "platform": "inclus",
+      "off": "désactivé"
+    },
+    "line": {
+      "own": "avec votre propre clé",
+      "platform": "inclus ici"
+    },
+    "price": {
+      "minute": "{{credits}} crédits la minute",
+      "hour": "{{credits}} crédits l'heure",
+      "month": "{{credits}} crédits par mois",
+      "call": "{{credits}} crédits par appel",
+      "query": "{{credits}} crédits par recherche",
+      "page": "{{credits}} crédits par page",
+      "generation": "{{credits}} crédits par génération"
+    },
+    "switchLabel": "Payer {{name}} avec le portefeuille",
+    "services": {
+      "media": {
+        "name": "Images et vidéos",
+        "line": "ce que vous et les agents générez dans Médias"
+      },
+      "fixed-ip": {
+        "name": "IP fixe brésilienne",
+        "line": "une adresse brésilienne pour les ordinateurs"
+      },
+      "house-voice": {
+        "name": "Voix maison et appels",
+        "line": "appels dans l'app et par téléphone"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "la voix d'OpenAI dans les appels"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "qui répond, le juge, la lecture d'écran"
+      },
+      "house-ai": {
+        "name": "IA de réserve",
+        "line": "répond quand les IA de l'espace de travail tombent"
+      },
+      "navigator": {
+        "name": "Navigateur",
+        "line": "planifie les tâches du Doug sur le web"
+      },
+      "speech": {
+        "name": "Transcription",
+        "line": "messages vocaux, dictée, vidéos et réunions en texte"
+      },
+      "tts": {
+        "name": "Voix sur WhatsApp",
+        "line": "les messages vocaux que l'agent envoie sur WhatsApp"
+      },
+      "web-search": {
+        "name": "Recherche web",
+        "line": "recherches et images du web"
+      },
+      "web-scrape": {
+        "name": "Lecture de pages",
+        "line": "les pages qu'une lecture simple n'ouvre pas"
+      },
+      "places": {
+        "name": "Lieux",
+        "line": "adresses et commerces sur la carte"
+      },
+      "other": {
+        "name": "Autres",
+        "line": "autres usages du portefeuille"
+      }
+    },
+    "packs": {
+      "title": "Ajouter des crédits",
+      "pay": "Pix ou carte · Mercado Pago",
+      "trust": "Crédit dès que le paiement est confirmé.",
+      "highlight": "Le plus choisi",
+      "bonus": "+{{percent}} % de bonus",
+      "label": "{{credits}} crédits pour {{price}}",
+      "labelBonus": "{{credits}} crédits pour {{price}}, {{percent}} % de bonus"
+    },
+    "topup": {
+      "pending": "En attente de la confirmation du paiement par Mercado Pago…",
+      "approved": "Paiement approuvé : +{{credits}} crédits.",
+      "rejected": "Le paiement n'a pas été approuvé. Rien n'a été facturé."
+    },
+    "history": {
+      "title": "Historique",
+      "empty": "Rien dans le portefeuille pour l'instant.",
+      "balance": "solde {{balance}}",
+      "waiting": "Recharge de {{amount}} en attente du paiement",
+      "kinds": {
+        "topup": "Recharge",
+        "reserve": "Image ou vidéo",
+        "release": "Image ou vidéo rendue",
+        "adjust": "Ajustement",
+        "call": "Appel téléphonique",
+        "ai": "IA de réserve",
+        "usage": "Service"
+      }
+    },
+    "brains": "Les cerveaux des agents (Claude, ChatGPT, Gemini…) se connectent à part.",
+    "brainsLink": "Comptes d'IA",
+    "entry": {
+      "text": "Paie la voix, Jev, la transcription, la recherche, les images et tout ce qui n'est pas le cerveau des agents.",
+      "open": "Ouvrir Doug Wallet"
+    },
+    "rail": "Doug Wallet · {{credits}} crédits",
+    "card": {
+      "pays": "Doug Wallet paie ceci ici.",
+      "paysPrice": "Doug Wallet paie ceci ici : {{price}}.",
+      "open": "Ouvrir Doug Wallet",
+      "ownKey": "Utiliser ma propre clé",
+      "ownKeyUsed": "Votre propre clé est celle utilisée. Rien n'est facturé à Doug Wallet."
     }
   }
 }

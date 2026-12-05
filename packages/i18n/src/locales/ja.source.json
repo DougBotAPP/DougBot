@@ -42841,7 +42841,7 @@
     "value": "Use a picture, a video or an audio file as a reference."
   },
   "errors.wallet.unavailable": {
-    "value": "The wallet isn't answering. Try again shortly."
+    "value": "Doug Wallet didn't answer just now. Try again in a moment."
   },
   "errors.wallet.unknownService": {
     "value": "That isn't a service the wallet pays for."
@@ -65010,5 +65010,356 @@
       "one": "{{count}} meeting",
       "other": "{{count}} meetings"
     }
+  },
+  "errors.wallet.off": {
+    "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
+  },
+  "errors.wallet.noCredits": {
+    "value": "There aren't enough credits for this. Add credits in Doug Wallet and try again."
+  },
+  "errors.wallet.refused": {
+    "value": "The service refused this request. Check what was asked and try again."
+  },
+  "errors.wallet.serviceUnavailable": {
+    "value": "The credit service didn't answer just now. Try again in a moment."
+  },
+  "wallet.title": {
+    "value": "Doug Wallet"
+  },
+  "wallet.available": {
+    "value": "Available balance"
+  },
+  "wallet.credits": {
+    "value": {
+      "one": "credit",
+      "other": "credits"
+    }
+  },
+  "wallet.creditsCount": {
+    "value": {
+      "one": "{{formatted}} credit",
+      "other": "{{formatted}} credits"
+    }
+  },
+  "wallet.worth": {
+    "value": "≈ {{amount}}"
+  },
+  "wallet.pace.days": {
+    "value": {
+      "one": "lasts about {{count}} day at the current pace",
+      "other": "lasts about {{count}} days at the current pace"
+    }
+  },
+  "wallet.pace.weeks": {
+    "value": {
+      "one": "lasts about {{count}} week at the current pace",
+      "other": "lasts about {{count}} weeks at the current pace"
+    }
+  },
+  "wallet.pace.months": {
+    "value": {
+      "one": "lasts about {{count}} month at the current pace",
+      "other": "lasts about {{count}} months at the current pace"
+    }
+  },
+  "wallet.pace.year": {
+    "value": "lasts over a year at the current pace"
+  },
+  "wallet.add": {
+    "value": "Add credits"
+  },
+  "wallet.facts.month": {
+    "value": "This month"
+  },
+  "wallet.facts.topup": {
+    "value": "Last top-up"
+  },
+  "wallet.facts.topupValue": {
+    "value": "{{amount}} · {{date}}"
+  },
+  "wallet.facts.price": {
+    "value": "Price"
+  },
+  "wallet.facts.priceValue": {
+    "value": "cost + {{percent}}%"
+  },
+  "wallet.empty.lead": {
+    "value": "Add credits to turn on what comes with DougBot."
+  },
+  "wallet.empty.text": {
+    "value": "Voice on calls, transcription, web search, images and videos, with no key to paste."
+  },
+  "wallet.readOnly": {
+    "value": "Whoever handles billing here adds credits."
+  },
+  "wallet.unavailable": {
+    "value": "The wallet didn't answer just now. Try again in a moment."
+  },
+  "wallet.month.title": {
+    "value": "What the wallet paid in {{month}}"
+  },
+  "wallet.month.since": {
+    "value": "since {{date}}"
+  },
+  "wallet.month.bar": {
+    "value": "This month by service"
+  },
+  "wallet.month.nothing": {
+    "value": "Nothing spent this month yet."
+  },
+  "wallet.count.generations": {
+    "value": {
+      "one": "{{formatted}} generation",
+      "other": "{{formatted}} generations"
+    }
+  },
+  "wallet.count.monthly": {
+    "value": "monthly"
+  },
+  "wallet.count.calls": {
+    "value": {
+      "one": "{{formatted}} call",
+      "other": "{{formatted}} calls"
+    }
+  },
+  "wallet.count.uses": {
+    "value": {
+      "one": "{{formatted}} use",
+      "other": "{{formatted}} uses"
+    }
+  },
+  "wallet.count.transcriptions": {
+    "value": {
+      "one": "{{formatted}} transcription",
+      "other": "{{formatted}} transcriptions"
+    }
+  },
+  "wallet.count.voiceNotes": {
+    "value": {
+      "one": "{{formatted}} voice note",
+      "other": "{{formatted}} voice notes"
+    }
+  },
+  "wallet.count.searches": {
+    "value": {
+      "one": "{{formatted}} search",
+      "other": "{{formatted}} searches"
+    }
+  },
+  "wallet.count.pages": {
+    "value": {
+      "one": "{{formatted}} page",
+      "other": "{{formatted}} pages"
+    }
+  },
+  "wallet.paidBy.own": {
+    "value": "own key"
+  },
+  "wallet.paidBy.platform": {
+    "value": "included"
+  },
+  "wallet.paidBy.off": {
+    "value": "off"
+  },
+  "wallet.line.own": {
+    "value": "using your own key"
+  },
+  "wallet.line.platform": {
+    "value": "included here"
+  },
+  "wallet.price.minute": {
+    "value": "{{credits}} credits a minute"
+  },
+  "wallet.price.hour": {
+    "value": "{{credits}} credits an hour"
+  },
+  "wallet.price.month": {
+    "value": "{{credits}} credits a month"
+  },
+  "wallet.price.call": {
+    "value": "{{credits}} credits a call"
+  },
+  "wallet.price.query": {
+    "value": "{{credits}} credits a search"
+  },
+  "wallet.price.page": {
+    "value": "{{credits}} credits a page"
+  },
+  "wallet.price.generation": {
+    "value": "{{credits}} credits a generation"
+  },
+  "wallet.switchLabel": {
+    "value": "Pay {{name}} with the wallet"
+  },
+  "wallet.services.media.name": {
+    "value": "Images and videos"
+  },
+  "wallet.services.media.line": {
+    "value": "what you and the agents make in Media"
+  },
+  "wallet.services.fixed-ip.name": {
+    "value": "Fixed Brazilian IP"
+  },
+  "wallet.services.fixed-ip.line": {
+    "value": "a Brazilian address for the computers"
+  },
+  "wallet.services.house-voice.name": {
+    "value": "House voice and phone calls"
+  },
+  "wallet.services.house-voice.line": {
+    "value": "calls in the app and by phone"
+  },
+  "wallet.services.gpt-live.name": {
+    "value": "GPT-Live"
+  },
+  "wallet.services.gpt-live.line": {
+    "value": "OpenAI's voice on calls"
+  },
+  "wallet.services.jev.name": {
+    "value": "Jev"
+  },
+  "wallet.services.jev.line": {
+    "value": "who answers, the judge, reading a screen"
+  },
+  "wallet.services.house-ai.name": {
+    "value": "Reserve AI"
+  },
+  "wallet.services.house-ai.line": {
+    "value": "answers when the workspace's AIs are down"
+  },
+  "wallet.services.navigator.name": {
+    "value": "Web navigator"
+  },
+  "wallet.services.navigator.line": {
+    "value": "plans the Doug's tasks on the web"
+  },
+  "wallet.services.speech.name": {
+    "value": "Transcription"
+  },
+  "wallet.services.speech.line": {
+    "value": "voice messages, dictation, videos and meetings into text"
+  },
+  "wallet.services.tts.name": {
+    "value": "Voice on WhatsApp"
+  },
+  "wallet.services.tts.line": {
+    "value": "the voice notes the agent sends on WhatsApp"
+  },
+  "wallet.services.web-search.name": {
+    "value": "Web search"
+  },
+  "wallet.services.web-search.line": {
+    "value": "searches and pictures from the web"
+  },
+  "wallet.services.web-scrape.name": {
+    "value": "Page reading"
+  },
+  "wallet.services.web-scrape.line": {
+    "value": "pages a plain read can't open"
+  },
+  "wallet.services.places.name": {
+    "value": "Places"
+  },
+  "wallet.services.places.line": {
+    "value": "addresses and businesses on the map"
+  },
+  "wallet.services.other.name": {
+    "value": "Others"
+  },
+  "wallet.services.other.line": {
+    "value": "other uses of the wallet"
+  },
+  "wallet.packs.title": {
+    "value": "Add credits"
+  },
+  "wallet.packs.pay": {
+    "value": "Pix or card · Mercado Pago"
+  },
+  "wallet.packs.trust": {
+    "value": "Credited the moment the payment is confirmed."
+  },
+  "wallet.packs.highlight": {
+    "value": "Most chosen"
+  },
+  "wallet.packs.bonus": {
+    "value": "+{{percent}}% bonus"
+  },
+  "wallet.packs.label": {
+    "value": "{{credits}} credits for {{price}}"
+  },
+  "wallet.packs.labelBonus": {
+    "value": "{{credits}} credits for {{price}}, {{percent}}% bonus"
+  },
+  "wallet.topup.pending": {
+    "value": "Waiting for Mercado Pago to confirm the payment…"
+  },
+  "wallet.topup.approved": {
+    "value": "Payment approved: +{{credits}} credits."
+  },
+  "wallet.topup.rejected": {
+    "value": "The payment wasn't approved. Nothing was charged."
+  },
+  "wallet.history.title": {
+    "value": "History"
+  },
+  "wallet.history.empty": {
+    "value": "Nothing in the wallet yet."
+  },
+  "wallet.history.balance": {
+    "value": "balance {{balance}}"
+  },
+  "wallet.history.waiting": {
+    "value": "Top-up of {{amount}} waiting for the payment"
+  },
+  "wallet.history.kinds.topup": {
+    "value": "Top-up"
+  },
+  "wallet.history.kinds.reserve": {
+    "value": "Image or video"
+  },
+  "wallet.history.kinds.release": {
+    "value": "Image or video returned"
+  },
+  "wallet.history.kinds.adjust": {
+    "value": "Adjustment"
+  },
+  "wallet.history.kinds.call": {
+    "value": "Phone call"
+  },
+  "wallet.history.kinds.ai": {
+    "value": "Reserve AI"
+  },
+  "wallet.history.kinds.usage": {
+    "value": "Service"
+  },
+  "wallet.brains": {
+    "value": "The agents' brains (Claude, ChatGPT, Gemini…) are connected apart."
+  },
+  "wallet.brainsLink": {
+    "value": "AI accounts"
+  },
+  "wallet.entry.text": {
+    "value": "Pays for the voice, Jev, transcription, search, images and everything else that isn't the agents' brain."
+  },
+  "wallet.entry.open": {
+    "value": "Open Doug Wallet"
+  },
+  "wallet.rail": {
+    "value": "Doug Wallet · {{credits}} credits"
+  },
+  "wallet.card.pays": {
+    "value": "Doug Wallet pays for this here."
+  },
+  "wallet.card.paysPrice": {
+    "value": "Doug Wallet pays for this here: {{price}}."
+  },
+  "wallet.card.open": {
+    "value": "Open Doug Wallet"
+  },
+  "wallet.card.ownKey": {
+    "value": "Use my own key"
+  },
+  "wallet.card.ownKeyUsed": {
+    "value": "Your own key is the one used. Nothing is charged to Doug Wallet."
   }
 }

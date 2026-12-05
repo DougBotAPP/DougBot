@@ -20,6 +20,8 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
+import { OwnKeyNote, WalletPaysFold } from "@/components/wallet/WalletPays";
+import { useWalletService } from "@/components/wallet/wallet-links";
 
 /** Who can be chosen, in the order the list shows them. Their names are the providers' own. */
 const PROVIDERS: { id: SpeechProvider; name: string }[] = [
@@ -75,6 +77,9 @@ export function VoiceSettingsCard({
 }) {
   const { t } = useTranslation();
   const view = useSpeechKey().data;
+  // Where Doug Wallet transcribes, it says so first and the engine of one's own is the advanced way (doug-0135 §9).
+  const wallet = useWalletService("speech");
+  const walletPays = wallet?.paidBy === "wallet" && !view?.provider;
   return (
     <Card aria-label={t("voice.settings.title")}>
       <div className="settings-rows">
@@ -94,7 +99,18 @@ export function VoiceSettingsCard({
           }
         />
       </div>
-      {view && <SpeechProviderPicker view={view} />}
+      {walletPays && wallet ? (
+        <div className="voice-wallet">
+          <WalletPaysFold service={wallet}>{view && <SpeechProviderPicker view={view} />}</WalletPaysFold>
+        </div>
+      ) : (
+        view && (
+          <>
+            {wallet?.paidBy === "own" && view.provider && <OwnKeyNote />}
+            <SpeechProviderPicker view={view} />
+          </>
+        )
+      )}
     </Card>
   );
 }

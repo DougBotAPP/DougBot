@@ -437,6 +437,7 @@ const PLAIN_LINE = new Set([
   "invalid_status",
   "client_code_taken",
   "invalid_client_code",
+  // Doug Wallet's switches offer only the services the view lists: only an API client names another.
   // The Mídia page always sends its reference in the `file` field: only an API client meets this.
   "media.ref_file",
   // The phone line's card is only its owner's, and its voice picker offers only the voices there are.

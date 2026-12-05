@@ -49,6 +49,7 @@ export * from "./video-reviews/hooks";
 export * from "./video-reviews/tabs";
 export * from "./video-reviews/types";
 export * from "./video-reviews/words";
+export * from "./wallet/logic";
 export * from "./wallet/queries";
 export * from "./wallet/types";
 export * from "./whatsapp/hooks";

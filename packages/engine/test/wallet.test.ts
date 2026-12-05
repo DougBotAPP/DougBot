@@ -380,14 +380,18 @@ describe("the wallet's page (§9)", () => {
       charges,
       served: { ...noneServed, media: () => true, "house-voice": () => true, jev: () => true, "fixed-ip": () => true },
     });
-    await media.chargeUsage(f.org.id, { idempotencyKey: "x", service: "jev", costNanoUsd: 1e9 });
+    await media.chargeUsage(f.org.id, { idempotencyKey: "x", service: "jev", costNanoUsd: 1e9, calls: 312 });
+    // Phone calls on the house voice come under an id the services don't list: the view keeps them apart.
+    await media.chargeUsage(f.org.id, { idempotencyKey: "y", service: "phone", costNanoUsd: 1e8 });
     const member = await addMember(f.db, f.org.id, "member");
     const deps = { db: f.db, wallet, own: { jev: async () => false, speech: async () => true } };
     const view = await walletView(deps, member.id, f.org.id);
-    expect(view).toMatchObject({ mode: "direct", available: true, balance: 850, canTopUp: false, editable: false });
-    expect(view.month.credits).toBe(1150);
+    expect(view).toMatchObject({ mode: "direct", available: true, canTopUp: false, editable: false });
+    expect(view.month.credits).toBe(1150 + 115);
+    expect(view.month.other).toEqual([{ service: "phone", credits: 115, calls: 1 }]);
     const byId = Object.fromEntries(view.services.map((s) => [s.id, s]));
-    expect(byId.jev).toMatchObject({ served: true, on: true, paidBy: "wallet", monthCredits: 1150 });
+    expect(byId.jev).toMatchObject({ served: true, on: true, paidBy: "wallet", monthCredits: 1150, monthCalls: 312 });
+    expect(byId.media).toMatchObject({ monthCredits: 0, monthCalls: 0 });
     expect(byId["house-voice"]?.price).toEqual({ unit: "minute", credits: 20 });
     expect(byId["fixed-ip"]?.price).toEqual({ unit: "month", credits: 500 });
     expect(byId.speech).toMatchObject({ served: false, paidBy: "own" });

@@ -24,10 +24,10 @@ import {
   Segmented,
   Switch,
 } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { CreditsLink } from "@/components/wallet/wallet-links";
 
 /*
  * Configurações › Voz, phone calls (docs/adr/doug-0035-phone-calls.md): works plug-and-play when the server has a
@@ -212,9 +212,7 @@ export function PhoneLineCard() {
                     : t("liveVoice.phoneLine.gptLiveHint"))}
               </span>
               {view.engine === "qwen" && view.credits && (
-                <Link to="/org/$orgId/media" params={{ orgId: org.id }} className="small">
-                  {t("liveVoice.phoneLine.addCredits")}
-                </Link>
+                <CreditsLink className="small">{t("liveVoice.phoneLine.addCredits")}</CreditsLink>
               )}
             </div>
           </div>

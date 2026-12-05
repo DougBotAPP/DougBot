@@ -21,6 +21,9 @@ const Service = z.object({
       "Who pays it here: the wallet, a key of the workspace's own, the server's operator (under the platform cap), or nobody.",
   }),
   monthCredits: z.number().openapi({ description: "Credits the wallet paid for it this month (UTC)." }),
+  monthCalls: z.number().openapi({
+    description: "How many calls those credits summed (generations, minutes or months: the service's own unit).",
+  }),
   price: Price.nullable().openapi({ description: "What it costs, where it has a list price." }),
 });
 const Pack = z.object({ id: z.string(), brl: z.number(), credits: z.number(), highlight: z.boolean().optional() });
@@ -33,7 +36,14 @@ const View = z
     canTopUp: z.boolean(),
     editable: z.boolean().openapi({ description: "The person may switch services (`configure`)." }),
     pricing: z.object({ creditsPerUsd: z.number(), marginBps: z.number() }),
-    month: z.object({ since: z.string(), credits: z.number() }),
+    month: z.object({
+      since: z.string(),
+      credits: z.number(),
+      other: z.array(z.object({ service: z.string(), credits: z.number(), calls: z.number() })).openapi({
+        description:
+          "What the wallet paid this month under ids the services don't list (phone calls on the house voice: `phone`), so the rows sum to the total.",
+      }),
+    }),
     services: z.array(Service),
   })
   .openapi("Wallet");

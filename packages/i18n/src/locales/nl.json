@@ -17649,6 +17649,14 @@
       "lockAdminsOnly": "Alleen beheerders vergrendelen pagina's."
     },
     "replyGone": "Het bericht waarop je reageerde is er niet meer.",
+    "wallet": {
+      "off": "Doug Wallet is hier niet beschikbaar. Eigen sleutels, waar die er zijn, blijven werken.",
+      "unavailable": "Doug Wallet antwoordde nu niet. Probeer het zo opnieuw.",
+      "noCredits": "Er zijn niet genoeg credits hiervoor. Voeg credits toe in Doug Wallet en probeer het opnieuw.",
+      "refused": "De dienst weigerde het verzoek. Controleer wat er gevraagd werd en probeer het opnieuw.",
+      "serviceUnavailable": "De creditdienst antwoordde nu niet. Probeer het zo opnieuw.",
+      "unknownService": "Dat is geen dienst die de portemonnee betaalt."
+    },
     "media": {
       "off": "GIF's en stickers staan uit in deze werkruimte.",
       "notFound": "Die GIF is niet meer beschikbaar. Kies een andere.",
@@ -17656,10 +17664,6 @@
       "gifsUnavailable": "Zoeken naar GIF's gaf net geen antwoord. Probeer het zo opnieuw.",
       "refTooLarge": "Dat bestand is te groot om als referentie te gebruiken.",
       "refType": "Gebruik een afbeelding, een video of een audiobestand als referentie."
-    },
-    "wallet": {
-      "unavailable": "De portemonnee antwoordt niet. Probeer het zo opnieuw.",
-      "unknownService": "Dat is geen dienst die de portemonnee betaalt."
     },
     "meetingHub": {
       "attendeeInvalid": "Een van de e-mailadressen van gasten is ongeldig.",
@@ -26868,6 +26872,177 @@
         "meetings_one": "{{count}} vergadering",
         "meetings_other": "{{count}} vergaderingen"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Beschikbaar saldo",
+    "credits_one": "credit",
+    "credits_other": "credits",
+    "creditsCount_one": "{{formatted}} credit",
+    "creditsCount_other": "{{formatted}} credits",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_one": "gaat in het huidige tempo ongeveer {{count}} dag mee",
+      "days_other": "gaat in het huidige tempo ongeveer {{count}} dagen mee",
+      "weeks_one": "gaat in het huidige tempo ongeveer {{count}} week mee",
+      "weeks_other": "gaat in het huidige tempo ongeveer {{count}} weken mee",
+      "months_one": "gaat in het huidige tempo ongeveer {{count}} maand mee",
+      "months_other": "gaat in het huidige tempo ongeveer {{count}} maanden mee",
+      "year": "gaat in het huidige tempo meer dan een jaar mee"
+    },
+    "add": "Credits toevoegen",
+    "facts": {
+      "month": "Deze maand",
+      "topup": "Laatste opwaardering",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Prijs",
+      "priceValue": "kosten + {{percent}}%"
+    },
+    "empty": {
+      "lead": "Voeg credits toe om aan te zetten wat bij DougBot hoort.",
+      "text": "Stem in gesprekken, transcriptie, webzoeken, afbeeldingen en video's, zonder een sleutel te plakken."
+    },
+    "readOnly": "Wie hier de facturatie beheert, voegt de credits toe.",
+    "unavailable": "De portemonnee antwoordde nu niet. Probeer het zo opnieuw.",
+    "month": {
+      "title": "Wat de portemonnee in {{month}} betaalde",
+      "since": "sinds {{date}}",
+      "bar": "De maand per dienst",
+      "nothing": "Deze maand nog niets uitgegeven."
+    },
+    "count": {
+      "generations_one": "{{formatted}} generatie",
+      "generations_other": "{{formatted}} generaties",
+      "monthly": "maandelijks",
+      "calls_one": "{{formatted}} gesprek",
+      "calls_other": "{{formatted}} gesprekken",
+      "uses_one": "{{formatted}} keer",
+      "uses_other": "{{formatted}} keer",
+      "transcriptions_one": "{{formatted}} transcriptie",
+      "transcriptions_other": "{{formatted}} transcripties",
+      "voiceNotes_one": "{{formatted}} spraakbericht",
+      "voiceNotes_other": "{{formatted}} spraakberichten",
+      "searches_one": "{{formatted}} zoekopdracht",
+      "searches_other": "{{formatted}} zoekopdrachten",
+      "pages_one": "{{formatted}} pagina",
+      "pages_other": "{{formatted}} pagina's"
+    },
+    "paidBy": {
+      "own": "eigen sleutel",
+      "platform": "inbegrepen",
+      "off": "uit"
+    },
+    "line": {
+      "own": "met je eigen sleutel",
+      "platform": "hier inbegrepen"
+    },
+    "price": {
+      "minute": "{{credits}} credits per minuut",
+      "hour": "{{credits}} credits per uur",
+      "month": "{{credits}} credits per maand",
+      "call": "{{credits}} credits per gesprek",
+      "query": "{{credits}} credits per zoekopdracht",
+      "page": "{{credits}} credits per pagina",
+      "generation": "{{credits}} credits per generatie"
+    },
+    "switchLabel": "{{name}} met de portemonnee betalen",
+    "services": {
+      "media": {
+        "name": "Afbeeldingen en video's",
+        "line": "wat jij en de agenten in Media maken"
+      },
+      "fixed-ip": {
+        "name": "Vast Braziliaans IP",
+        "line": "een Braziliaans adres voor de computers"
+      },
+      "house-voice": {
+        "name": "Huisstem en telefoongesprekken",
+        "line": "gesprekken in de app en via de telefoon"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "de stem van OpenAI in gesprekken"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "wie antwoordt, de beoordelaar, het lezen van het scherm"
+      },
+      "house-ai": {
+        "name": "Reserve-AI",
+        "line": "antwoordt als de AI's van de workspace uitvallen"
+      },
+      "navigator": {
+        "name": "Navigator",
+        "line": "plant de taken van de Doug op het web"
+      },
+      "speech": {
+        "name": "Transcriptie",
+        "line": "spraakberichten, dicteren, video's en vergaderingen als tekst"
+      },
+      "tts": {
+        "name": "Stem op WhatsApp",
+        "line": "de spraakberichten die de agent op WhatsApp stuurt"
+      },
+      "web-search": {
+        "name": "Webzoeken",
+        "line": "zoekopdrachten en afbeeldingen van het web"
+      },
+      "web-scrape": {
+        "name": "Pagina's lezen",
+        "line": "pagina's die een gewone leesactie niet opent"
+      },
+      "places": {
+        "name": "Plaatsen",
+        "line": "adressen en bedrijven op de kaart"
+      },
+      "other": {
+        "name": "Overig",
+        "line": "ander gebruik van de portemonnee"
+      }
+    },
+    "packs": {
+      "title": "Credits toevoegen",
+      "pay": "Pix of kaart · Mercado Pago",
+      "trust": "Direct bijgeschreven zodra de betaling bevestigd is.",
+      "highlight": "Meest gekozen",
+      "bonus": "+{{percent}}% bonus",
+      "label": "{{credits}} credits voor {{price}}",
+      "labelBonus": "{{credits}} credits voor {{price}}, {{percent}}% bonus"
+    },
+    "topup": {
+      "pending": "Wachten tot Mercado Pago de betaling bevestigt…",
+      "approved": "Betaling goedgekeurd: +{{credits}} credits.",
+      "rejected": "De betaling werd niet goedgekeurd. Er is niets afgeschreven."
+    },
+    "history": {
+      "title": "Geschiedenis",
+      "empty": "Nog niets in de portemonnee.",
+      "balance": "saldo {{balance}}",
+      "waiting": "Opwaardering van {{amount}} wacht op de betaling",
+      "kinds": {
+        "topup": "Opwaardering",
+        "reserve": "Afbeelding of video",
+        "release": "Afbeelding of video teruggestort",
+        "adjust": "Correctie",
+        "call": "Telefoongesprek",
+        "ai": "Reserve-AI",
+        "usage": "Dienst"
+      }
+    },
+    "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
+    "brainsLink": "AI-accounts",
+    "entry": {
+      "text": "Betaalt de stem, Jev, de transcriptie, het zoeken, de afbeeldingen en alles wat niet het brein van de agenten is.",
+      "open": "Doug Wallet openen"
+    },
+    "rail": "Doug Wallet · {{credits}} credits",
+    "card": {
+      "pays": "Doug Wallet betaalt dit hier.",
+      "paysPrice": "Doug Wallet betaalt dit hier: {{price}}.",
+      "open": "Doug Wallet openen",
+      "ownKey": "Mijn eigen sleutel gebruiken",
+      "ownKeyUsed": "Je eigen sleutel wordt gebruikt. Er wordt niets van Doug Wallet afgeschreven."
     }
   }
 }
