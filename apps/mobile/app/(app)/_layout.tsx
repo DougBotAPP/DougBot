@@ -158,6 +158,7 @@ function AppStack() {
       <Stack.Screen name="account-delete" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="ai-accounts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="backup-accounts" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="key-for-all/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="usage" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wallet" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-usage/[id]" options={{ ...pushed, ...scrollUnder }} />
@@ -171,6 +172,7 @@ function AppStack() {
       <Stack.Screen name="agent-skills/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-editors/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />
@@ -211,6 +213,7 @@ function AppStack() {
       <Stack.Screen name="agents" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="calendar" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
       {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}
       <Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />

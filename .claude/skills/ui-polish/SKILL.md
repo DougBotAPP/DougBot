@@ -114,6 +114,10 @@ What floats (a self-hosted test of 5 December 2026)
     an opaque or frosted ground, at every width it floats. Inside a glass panel `--pane`, `--bg` and `--surface` are
     see-through: what floats from there restores `--vd-base` (vidro.css) or is drawn in `<body>`, outside the panel.
     Geometry rule `seethrough`, `apps/web/test/vidro-rules.test.ts` and `apps/web/test/header-search.test.tsx` hold it.
+59. Every screen of the phone app is declared in its stack (`apps/mobile/app/(app)/_layout.tsx`) with the system's bar
+    and back (`pushed`), a sheet or a modal. The stack's default shows no bar: one left out opens with its title under
+    the clock and no way back. A screen that draws its own bar is named with its way back in
+    `apps/mobile/test/app-routes.test.ts`, which holds it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
