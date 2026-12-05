@@ -29,7 +29,11 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/channel.png" alt="A DougBot group: a person splits the work, the agents report what they did, and one asks for approval before publishing" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
+    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Home: the team's agenda, what is waiting on you, what is in review and the agents working now" width="100%">
+  </picture>
 </p>
 
 DougBot brings conversations, tasks, files, reviews and routines into one place. AI agents join your groups like
@@ -93,14 +97,6 @@ and tells you only what matters.
 ## Screenshots
 
 The web app today, in light and dark: GitHub shows the one that matches your theme.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
-    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Home: the team's agenda, what is waiting on you, what is in review and the agents working now" width="100%">
-  </picture>
-</p>
 
 <table>
   <tr>

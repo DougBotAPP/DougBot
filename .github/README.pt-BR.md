@@ -29,7 +29,11 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/pt/channel.png" alt="Um grupo do DougBot: a pessoa divide o trabalho, os agentes contam o que fizeram e um deles pede aprovação antes de publicar" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
+    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Início: a agenda do time, o que espera por você, o que está em revisão e os agentes trabalhando agora" width="100%">
+  </picture>
 </p>
 
 O DougBot junta conversas, tarefas, arquivos, revisões e rotinas num lugar só. Os agentes de IA entram nos grupos como
@@ -93,14 +97,6 @@ o trabalho, cobra prazos e só te chama para o que importa.
 ## Telas
 
 O app web hoje, no claro e no escuro: o GitHub mostra o que combina com o seu tema.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png">
-    <img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/ui/home-desktop-light.png" alt="Início: a agenda do time, o que espera por você, o que está em revisão e os agentes trabalhando agora" width="100%">
-  </picture>
-</p>
 
 <table>
   <tr>
