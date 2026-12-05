@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeZimMedia, createMemoryRateLimiter, type WalletRelayClient, type ZimMedia } from "@dougbot/adapters";
+import {
+  createFakeZimMedia,
+  createMemoryRateLimiter,
+  createWalletRelayClient,
+  type WalletRelayClient,
+  WalletRelayIdentityError,
+  type ZimMedia,
+} from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   authenticateWalletRelay,
@@ -8,6 +15,7 @@ import {
   createWalletCharges,
   isWalletService,
   platformSpendThisMonth,
+  reattachWalletRelay,
   registerWalletRelay,
   relayPassthrough,
   relayWalletKey,
@@ -147,17 +155,96 @@ describe("the relay's identity (§5)", () => {
     expect((await walletRelayRequestAllowed(limiter, OTHER)).allowed).toBe(true);
   });
 
-  test("the installation's credentials, sealed, and none from another relay", async () => {
+  test("the installation's credentials, sealed; an identity it can't use is an error, never none", async () => {
     f = await setup();
     const key = createLocalKeyWrapper("wallet-test-".padEnd(48, "x"));
     const creds = walletRelayCredentials(f.db, () => [key], "https://relay.example/v1");
-    await creds.save({ instanceId: INSTALLATION, secret: "the-secret" });
+    expect(await creds.get()).toBeNull();
+    expect(await creds.save({ instanceId: INSTALLATION, secret: "the-secret" })).toEqual({
+      instanceId: INSTALLATION,
+      secret: "the-secret",
+    });
     const [row] = await f.db.select().from(schema.instanceWalletRelay);
     expect(row?.secret).not.toContain("the-secret");
     expect(await creds.get()).toEqual({ instanceId: INSTALLATION, secret: "the-secret" });
-    expect(await walletRelayCredentials(f.db, () => [key], "https://other.example/v1").get()).toBeNull();
-    await creds.clear();
-    expect(await creds.get()).toBeNull();
+    // The same relay spelled differently keeps the identity.
+    for (const spelled of [
+      "https://relay.example/v1/",
+      "https://RELAY.example:443/v1",
+      " https://relay.example/v1// ",
+    ]) {
+      expect(await walletRelayCredentials(f.db, () => [key], spelled).get()).toEqual({
+        instanceId: INSTALLATION,
+        secret: "the-secret",
+      });
+    }
+    // Another relay, or another key wrapper: an error, so nothing registers over it.
+    await expect(walletRelayCredentials(f.db, () => [key], "https://other.example/v1").get()).rejects.toBeInstanceOf(
+      WalletRelayIdentityError,
+    );
+    const otherKey = createLocalKeyWrapper("another-key-".padEnd(48, "y"));
+    await expect(
+      walletRelayCredentials(f.db, () => [otherKey], "https://relay.example/v1").get(),
+    ).rejects.toBeInstanceOf(WalletRelayIdentityError);
+    // A second save never replaces the first: it returns what is stored.
+    expect(await creds.save({ instanceId: OTHER, secret: "late" })).toEqual({
+      instanceId: INSTALLATION,
+      secret: "the-secret",
+    });
+    // Only the owner's attach replaces it.
+    await creds.attach({ instanceId: OTHER, secret: "given" });
+    expect(await creds.get()).toEqual({ instanceId: OTHER, secret: "given" });
+  });
+
+  test("two replicas registering at once end with one identity", async () => {
+    f = await setup();
+    const db = f.db;
+    const key = createLocalKeyWrapper("wallet-test-".padEnd(48, "x"));
+    let n = 0;
+    const replica = () => {
+      const seen: string[] = [];
+      const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/instances")) {
+          n++;
+          await Bun.sleep(5);
+          return Response.json(
+            { id: `0190a0a0-0000-7000-8000-00000000010${n}`, secret: `secret-${n}` },
+            { status: 201 },
+          );
+        }
+        seen.push(new Headers(init.headers).get("authorization") ?? "");
+        return Response.json({ pricing: null, services: [] });
+      }) as typeof globalThis.fetch;
+      return {
+        seen,
+        client: createWalletRelayClient({
+          url: "https://relay.example/v1",
+          credentials: walletRelayCredentials(db, () => [key], "https://relay.example/v1"),
+          publicUrl: "https://self.example",
+          version: "test",
+          fetch,
+        }),
+      };
+    };
+    const [a, b] = [replica(), replica()];
+    await Promise.all([a.client.request("services"), b.client.request("services")]);
+    expect(n).toBe(2);
+    const rows = await db.select().from(schema.instanceWalletRelay);
+    expect(rows).toHaveLength(1);
+    // Both replicas call with the identity stored.
+    expect(new Set([...a.seen, ...b.seen]).size).toBe(1);
+    expect(a.seen[0]).toContain(rows[0]?.instanceId ?? "missing");
+  });
+
+  test("the operator attaches an installation to its identity again: a new secret, the old one stops", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    const again = await reattachWalletRelay(f.db, made.id);
+    expect(again?.id).toBe(made.id);
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toBe("unauthorized");
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${again?.secret}`)).toMatchObject({ id: made.id });
+    expect(await reattachWalletRelay(f.db, OTHER)).toBeNull();
   });
 });
 
@@ -460,5 +547,58 @@ describe("usage billed to the wallet (§7)", () => {
     expect(await platformSpendThisMonth(f.db, f.org.id)).toBe(2);
     const rows = await f.db.select({ billedTo: schema.usageRecords.billedTo }).from(schema.usageRecords);
     expect(rows.map((r) => r.billedTo).sort()).toEqual(["platform", "wallet"]);
+  });
+});
+
+describe("a relay that can't be reached (§7)", () => {
+  test("is never dialled in a request's way: ready() reads unavailable at once, asked behind it once a minute", async () => {
+    let dials = 0;
+    let at = 1_000_000;
+    const fetch = (async () => {
+      dials++;
+      // A firewall that drops: the request ends only at the client's deadline (30 s to register; 200 ms here).
+      await Bun.sleep(200);
+      throw new Error("unreachable");
+    }) as unknown as typeof globalThis.fetch;
+    const client = createWalletRelayClient({
+      url: "https://relay.example/api/wallet-relay/v1",
+      credentials: {
+        get: async () => null,
+        save: async (c) => c,
+      },
+      publicUrl: "https://self.example",
+      version: "test",
+      fetch,
+      now: () => at,
+    });
+    const wallet = createDougWallet({
+      mode: "relay",
+      db: {} as never,
+      media: createFakeZimMedia({ credits: 100 }),
+      relay: client,
+      served: {},
+    });
+    const ask = async () => {
+      const started = Date.now();
+      expect(await wallet.ready("0193eeee-0000-4000-8000-00000000a1a1", "web-search")).toBe("unavailable");
+      return Date.now() - started;
+    };
+    // A relay that never answered isn't there; the first question starts one probe behind it.
+    const waits = [await ask(), await ask(), await ask()];
+    expect(waits.every((ms) => ms < 100)).toBe(true);
+    await Bun.sleep(260);
+    expect(dials).toBe(1);
+    // Its failure is kept a minute: more questions dial nothing.
+    await ask();
+    await ask();
+    await Bun.sleep(10);
+    expect(dials).toBe(1);
+    expect(await client.services()).toBeNull();
+    expect(dials).toBe(1);
+    // A minute later, one question asks again, behind the scenes.
+    at += 60_000;
+    expect(await ask()).toBeLessThan(100);
+    await Bun.sleep(260);
+    expect(dials).toBe(2);
   });
 });

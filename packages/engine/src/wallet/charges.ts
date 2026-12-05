@@ -76,7 +76,7 @@ type Log = {
  * A refusal the same batch would get again: a 4xx but 404 (no meter yet), 408 (timed out) and 429 (too many). 5xx,
  * those three and a network error go again with the same key.
  */
-const refusedForGood = (error: unknown): error is ZimMediaError =>
+export const refusedForGood = (error: unknown): error is ZimMediaError =>
   error instanceof ZimMediaError &&
   error.status >= 400 &&
   error.status < 500 &&

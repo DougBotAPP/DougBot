@@ -162,7 +162,12 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   return app;
 }
 
-/** A top-up's checkout comes back to the installation's own address, never anywhere else (§8.1). */
+/**
+ * A top-up's checkout comes back to the installation's own address (§5, §8.1): the one it registered with, moved
+ * only by its own authenticated calls (`x-dougbot-public-url`, kept by `authenticateWalletRelay`). This protects the
+ * buyer from a mistyped return address, not the relay from the installation, which chooses its own address and may
+ * send its buyers wherever it likes.
+ */
 function returnsHome(body: Uint8Array | undefined, publicUrl: string | null): boolean {
   if (!publicUrl || !body) return false;
   try {

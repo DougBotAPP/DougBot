@@ -5,6 +5,7 @@ import { isComputerBrain } from "../brains/types";
 import { ValidationError } from "../errors";
 import { requireActiveMembership } from "../organizations";
 import { orgModelProvider } from "../router";
+import { WORKSPACE_SPEND } from "../usage";
 import { requireReachableAgent } from "./service";
 import type { DashboardDeps, WidgetCostEstimate, WidgetSchedule } from "./types";
 
@@ -50,7 +51,8 @@ export async function averageRoutineRunCost(
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agentId),
-        eq(usageRecords.billedTo, "org"),
+        // What the workspace pays for a refresh: its keys and its Doug Wallet.
+        inArray(usageRecords.billedTo, [...WORKSPACE_SPEND]),
         gte(usageRecords.createdAt, since),
         inArray(usageRecords.runId, runs),
       ),

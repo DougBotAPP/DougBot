@@ -95,6 +95,14 @@ export async function workspaceBudgetPercent(db: Database, orgId: string, now = 
 }
 
 /** Start of the calendar month (UTC) containing `now`: budgets reset then. */
+/**
+ * The usage rows that are the workspace's own spend, for the sums a screen shows it (the Usage page, a widget's cost,
+ * a stretch's spend against an agent's budget): what its keys paid (`org`) and what its Doug Wallet paid (`wallet`,
+ * docs/adr/doug-0135-doug-wallet.md §7). Never what the server's own keys paid (`platform`, the only rows the platform
+ * cap counts, `limits.ts`), a plan (`plan`) or the reserve AI's own line (`house`, doug-0047).
+ */
+export const WORKSPACE_SPEND = ["org", "wallet"] as const;
+
 export const monthStartUtc = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
 /** What an agent's own calls spent this month, in nano-USD: what its budget pays (`agentBudgetsThisMonth`). */

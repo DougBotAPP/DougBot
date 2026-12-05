@@ -172,8 +172,10 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
         return new Response("WebSocket upgrade failed", { status: 400 });
       }
       const sessionId = ATTACH_PATH.exec(url.pathname)?.[1] ?? "";
+      // A session's sideband runs only on the replica that created it (§8.3): elsewhere, or after a restart, the
+      // installation reads `no_sideband` and its call goes on without it, settled by the clock.
       if (!voice.gptLiveAttachable(caller.installationId, sessionId))
-        return Response.json({ error: { code: "not_found", message: "No such session" } }, { status: 404 });
+        return Response.json({ error: { code: "no_sideband", message: "No sideband for it here" } }, { status: 404 });
       const data: WalletVoiceSocketData = {
         kind: "wallet.voice",
         mode: "attach",

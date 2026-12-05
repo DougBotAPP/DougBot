@@ -87,6 +87,25 @@ logic is `packages/engine/src/wallet/relay.ts`.
   `x-dougbot-public-url` (kept when it changes) and, where a workspace pays, `x-dougbot-org: <its uuid>`. 401
   `unauthorized`, 403 `blocked` (the operator set `blocked_at`). A separate registration from the other relays', so
   one can be cut off without the others.
+- **An identity is never replaced by accident.** Every credit a workspace bought hangs on its installation's id (the
+  wallet's key is built from it, below), so a new id would strand them all. The installation registers only while no
+  identity is stored: two replicas registering at first boot store one row (`insert … on conflict do nothing`, then
+  each reads the row back and uses it; the loser's registration at the relay is an empty orphan). A 401 is never a
+  reason to register again: the client logs that the relay refused its identity and that the workspaces' credits are
+  tied to it, reads as unavailable, and tries the same identity again a minute later. A stored identity it can't use is
+  an error, logged the same way, never "none": a row for another relay (the address compared in a normal form,
+  `walletRelayUrlForm`: scheme and host in lower case, no default port, no trailing slash, so `…/v1/` and `…/v1` are
+  one relay; a truly different relay address is an owner's decision, below) or a secret sealed with a key this server
+  doesn't have.
+- **Attaching an installation to its identity again.** When an installation lost its stored identity, or the relay
+  refuses it, DougBot's operator gives the existing installation row a new secret (`reattachWalletRelay`, run on
+  DougBot's site as `main.ts wallet-relay-reattach <installation id>`, which prints `<id>.<secret>` once and keeps
+  only its hash; the old secret stops working), after making sure who is asking, and the owner stores it on the
+  installation with `main.ts wallet-relay-attach <id>.<secret>` (sealed in place of whatever was stored). The same
+  command is how an owner moves a server to another relay address on purpose. No operator API route does this.
+- **What an owner backs up.** For the credits to survive a restore: the `instance_wallet_relay` row and the key that
+  seals it (`AGENTES_SECRET`, or the key wrapper a module gives). Without them, only the operator's re-attach above
+  reaches the old wallets again.
 - **Namespacing.** An installation's workspace has its own wallet at the wallet service, under a key only the relay
   builds: `r_<installation id>_<org id>`, both as 22 characters of base64url (`relayWalletKey`). An installation can
   never name another's wallet, nor one of DougBot's own workspaces (their key is the workspace's uuid).
@@ -102,7 +121,10 @@ logic is `packages/engine/src/wallet/relay.ts`.
   The allowlist is one pure function, `relayPassthrough(method, path, installationId)`: a workspace that isn't a uuid is
   400 `invalid_org` (so a relayed key, another installation's or one of the relay's own, can never be named), any
   other route 404 `not_found`, a reference upload with an empty wallet 402 `no_credit` (with `balance`), and a top-up
-  whose `returnUrl` isn't on the installation's own `PUBLIC_URL` 400 `return_url`.
+  whose `returnUrl` isn't on the installation's own address 400 `return_url`. That address is the one it registered
+  with, moved only by its own authenticated calls (`x-dougbot-public-url`): the check keeps a buyer's checkout from
+  coming back to a mistyped address, and protects nothing from the installation itself, which may name any address it
+  likes for its own buyers.
 - **Metered services** (§8). Each one: the wallet must be able to pay beyond what is owed and held against it (402
   `no_credit`, with what it can still spend as `balance`), the relay calls the provider with the house key, works out
   what the call cost and charges the workspace's wallet, then answers what the provider answered. 404 `service_off` for
@@ -155,15 +177,22 @@ for a search or a page, a recording's length for speech.
 - `ZimMedia` (`packages/adapters/src/zim-media.ts`) is the wallet on both kinds of server: `createZimMedia` signs its
   calls (`direct`), `createZimMediaOver(transport)` sends the same calls through the relay's passthrough (`relay`), so
   the Mídia page, `generate_image` and `generate_video`, top-ups and the fixed IP run unchanged on a self-hosted
-  server. It says its `mode`, and on a `relay` server whether the relay answered lately (`available()`), which is what
-  the apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
+  server. It says its `mode`, and on a `relay` server whether the relay answers (`available()`), which is what the
+  apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
   only), `usage`.
-- `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, keeps
-  its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), registers again once on a 401, and
-  gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`.
+- `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, only
+  while no identity is stored, keeps its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), and
+  gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`. A 401 or an
+  identity it can't use is reported, never registered over (§5).
+- **A relay that never answered isn't there.** `available()` is false until the relay has answered once, asked behind
+  the scenes at boot and whenever it is false (once at a time, never in a request's way). An answer in the relay's own
+  shape is the relay being there whatever its status (a service's 503 included); no answer, a proxy's non-JSON 5xx, a
+  failed registration or a refused identity is the relay away, remembered a minute (`WALLET_RELAY_AWAY_MS`): requests
+  and `services()` refuse at once until it passes, so nothing waits on an absent relay more than once a minute.
 - `DougWallet` (`packages/engine/src/wallet/`): `mode`, `media`, `relay` (relay servers), `charges` (direct servers),
   `balance(orgId)` (cached 15 seconds), `forget(orgId)` (after a switch changed),
-  and one question every feature asks before using a house service: `ready(orgId, service)` → `ready`, `off` (the
+  and one question every feature asks before using a house service: `ready(orgId, service)` (on a `relay` server it
+  asks `available()` first, from memory) → `ready`, `off` (the
   workspace switched it off), `empty` (no credits), `unserved` (this server or its relay doesn't offer it) or
   `unavailable` (the wallet didn't answer). A feature then goes one of two ways: on a `direct` server it calls the
   provider with the house key and charges (`charges.charge`); on a `relay` server it calls the relay.
@@ -171,6 +200,9 @@ for a search or a page, a recording's length for speech.
   which only the relay holds, and the server's `ZimMedia` refuses their charges (403 `relay_charges`) without a
   request, so the relay charges what it served and the installation charges nothing.
 - Usage rows of a wallet-paid call are `billed_to` `wallet` (never `platform`: the platform cap doesn't count them).
+  Every sum says on purpose whether they belong: a workspace's own spend on a screen counts them (`WORKSPACE_SPEND`,
+  `org` and `wallet`: the Usage page's totals, a widget's cost, a stretch's spend against an agent's budget), the
+  platform cap never does (`platform` alone), and Jev's month on the owner's card leaves them out (`jevMonth`).
 - A server says at every boot that the wallet's services go through DougBot's relay and how to stop it.
 
 ### 8. The services
@@ -253,7 +285,10 @@ answers OpenAI's answer with the seconds it may run in `x-dougbot-max-seconds` (
 OpenAI deletes the row (the installation may try again with the default voice under the same key); the house key's
 401/403 and OpenAI's 5xx read as 503 `gpt_live_unavailable`, as does a wallet whose balance can't be read (§5). The
 attach socket carries only the server's own sideband commands (`session.close`, `session.*.append`, mute and unmute).
-Its charge's key is `gpt-live:<row id>`.
+Its charge's key is `gpt-live:<row id>`. The relay runs a session's sideband on the replica that created it, in that
+process's memory: an attach that lands on another replica (or after a restart) is answered 404 `no_sideband` before
+any upgrade, and the installation reads it as no sideband (its socket closes) and goes on without it: the call is
+never ended by it, and the clock settles it.
 
 The installation talks to OpenAI straight over WebRTC, so only OpenAI can end a session, and only the relay's sideband
 sees its count. A session is charged the larger of OpenAI's last count and the wall-clock time it ran, never past its
@@ -287,9 +322,17 @@ for that workspace, with its own memory of an empty wallet (skipped for a minute
 - **Usage.** A wallet-paid call's row is `billed_to` `wallet` with Jev's cost; `jevMonth` (the owner's card) leaves
   those out. `JevKeyView.wallet` says when nothing of the installation's is set and the wallet answers.
 - **At the relay.** `POST jev/systemone` (`routes/wallet-relay/jev.ts`) checks the shape with `jevRelayRequest`
-  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on), 402 `no_credit` before Jev is called, calls with the relay
-  server's own key (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503
-  `jev_unavailable` charge nothing. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
+  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on) and takes only the models DougBot's own features send
+  (`walletRelayJevModels`: `jev-latest` for the judge and the router, `jev-preview` and the relay's `JEV_VISION_MODEL`
+  for screens; any other 400), 402 `no_credit` before Jev is called, calls with the relay server's own key
+  (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503 `jev_unavailable` charge
+  nothing.
+- **One installation never turns Jev off for the others.** A relayed call reports into the server's own key memory
+  (which every DougBot workspace and every installation reads) only what is truly the key's: an outage (5xx, no
+  answer) and the key answering again. A refusal of one installation's request (401, 403, credit words in an error) is
+  held for that installation alone for five minutes (`WALLET_RELAY_JEV_REFUSED_HOLD_MS`, answered 503 without calling),
+  and a 429 its burst hit for the `retry-after` time (answered 429). The memory is the relay process's own, per
+  installation. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
   Served only while the key is the server's own (`JevKey.own`: the environment's or a saved one), which is also its
   `served` line. `GET services` says `{ costNanoUsd: 42, unit: "input_token", model: "jev-latest" }`.
 - **The wallet's page.** `own`: a key or week of the installation's, on a server that isn't `direct` (there the key is
@@ -327,7 +370,8 @@ tokens. The navigator's models are the relay's own list.
   `max_tokens`; the navigator's at the price above every navigator model's. A call the provider answered is never
   charged zero. The reserve AI at its list price by `chargeAi`, by a key of the relay's, its tokens kept in
   `wallet_relay_ai_charges` (the relay's own, no `org_id`) until the wallet service took them, so the workers' house AI
-  tick (`settleHouseAiCharges`) sends again with the same key what it didn't take; its answer's balance is the relay's
+  tick (`settleHouseAiCharges`) sends again with the same key what it didn't take (one the wallet service refused for
+  good is parked, `failed_at`, by the rule of §6's batches); its answer's balance is the relay's
   at once. The navigator through `charges.charge` (§6): what OpenRouter said it cost (the relay asks for it,
   `usage.include`), else the catalog's price for its tokens, else the price above every navigator model's.
 - **On a `relay` server.** `HouseAi` exists while the relay lists `house-ai`, and its calls never charge: each row of
@@ -345,8 +389,12 @@ engines and charges the hour's price by the recording's length. The agent's What
 - **`POST speech/transcribe`**: a form with `audio` (at most a voice clip's 25 MiB), its `type` as a field of its own
   (a part's own type doesn't survive every multipart reader), an optional `language` code and `terms` (a JSON list of
   at most 100 names under 50 characters). The relay transcribes with the environment's engines only (never an owner's
-  saved key), measures the length itself (ffmpeg's decode, else the container's duration, else a bound from the size at
-  16 kbit/s: `createFfmpegAudioLength`), and charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
+  saved key), measures the length itself (`createFfmpegAudioLength`): ffmpeg decodes the sound to 16 kHz mono samples,
+  as an engine hears it, with the timestamps rewritten from the sample count, and the samples are counted, so
+  timestamps the sender wrote can't shrink it; the length billed is the larger of that and the container's own
+  duration; with nothing decoded, the container's duration; with neither, or a decoding past its minute, a bound from
+  the size at 16 kbit/s. ffmpeg reads only the file it is given (`-protocol_whitelist file`) and only recording
+  containers (`-format_whitelist`: never a playlist or a list of files). It charges `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the
   engine that answered. It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
   engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
   first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
