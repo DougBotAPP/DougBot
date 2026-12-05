@@ -836,6 +836,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Antwoordt een opdracht met “permission denied” (een installatie als beheerder houdt `.env` voor de beheerder), zet dan `sudo` voor `curl` en voor elke `docker compose`, hier en elders op deze pagina.",
           "De database werkt zichzelf bij als de nieuwe versie start. Houd je instellingen in `.env` en bewerk `docker-compose.yml` nooit, want elke update vervangt het. Maak een back-up vóór een grote sprong: een database die een nieuwere versie heeft bijgewerkt, opent niet in een oudere.",
         ],
       },

@@ -45,6 +45,15 @@ export interface ServerUpdate {
   state: "idle" | "requested" | "updating" | "done" | "failed";
   /** When the state last changed. */
   since: string | null;
+  /** How to update by hand; absent from a server built before it said so. */
+  howTo?: UpdateHowTo;
+}
+
+/** How a server is updated by hand. `pinned`: `DOUGBOT_IMAGE` holds a version, and the command takes that out first. */
+export interface UpdateHowTo {
+  guideUrl: string;
+  command: string;
+  pinned?: boolean;
 }
 
 /** The usage report's switch, for the installation's owner (`GET /api/app/telemetry`). */
@@ -763,11 +772,8 @@ export interface ServerUpdateNotice {
   latest: { version: string | null; commit: string; date: string | null };
   /** What it brings, newest first. */
   notes: string[];
-  /**
-   * The guide, and the one command that updates a docker-compose install, run in its folder. `pinned`: `DOUGBOT_IMAGE`
-   * holds it on a version, and the command takes that out first.
-   */
-  howTo: { guideUrl: string; command: string; pinned?: boolean };
+  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
+  howTo: UpdateHowTo;
 }
 
 /**
@@ -1632,6 +1638,21 @@ export interface TeamTemplate {
   sub: string;
   description: string;
   team: TeamPlan;
+}
+
+/**
+ * Why a server that should offer the Doug team can't for now (`dougUnavailable` of `?with=doug`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). `retrying`: it keeps asking by itself.
+ */
+export interface DougTeamUnavailable {
+  cause: "opening" | "relay_unreachable" | "relay_refused" | "relay_off" | "unreadable";
+  retrying: boolean;
+}
+
+/** What `?with=doug` answers about the Doug team: the team, why it is away, or neither (a server never given it). */
+export interface DougTeamAnswer {
+  doug?: DougTeamTemplate;
+  unavailable?: DougTeamUnavailable;
 }
 
 /**

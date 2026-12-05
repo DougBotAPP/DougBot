@@ -1,5 +1,5 @@
 import { useRequestServerUpdate } from "@dougbot/client";
-import { plainRunWords } from "@dougbot/client/lib/server-outdated";
+import { howToAlert } from "@dougbot/client/lib/server-outdated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,7 +56,7 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
   const updating = model.state === "requested" || model.state === "updating" || requestUpdate.isPending;
   const failed = model.state === "failed" || requestUpdate.isError;
   const title = w.title(model.version);
-  const subtitle = heroSubtitle(w, { updating, failed, ...(model.pinned ? { pinned: true } : {}) });
+  const subtitle = heroSubtitle(w, { updating, failed, ...(model.howTo.pinned ? { pinned: true } : {}) });
 
   const onUpdate = () => {
     haptics.light();
@@ -64,24 +64,12 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
       requestUpdate.mutate();
       return;
     }
-    if (model.command) {
-      Alert.alert(
-        t("serverOutdated.dialogTitle"),
-        `${plainRunWords(t(model.pinned ? "serverOutdated.runPinned" : "serverOutdated.run"))}\n\n${model.command}`,
-        [
-          ...(model.guideUrl
-            ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(model.guideUrl as string) }]
-            : []),
-          { text: t("common.close"), style: "cancel" as const },
-        ],
-      );
-      return;
-    }
-    if (model.guideUrl) {
-      openLink(model.guideUrl);
-      return;
-    }
-    Alert.alert(t("serverOutdated.dialogTitle"), subtitle, [{ text: t("common.close"), style: "cancel" as const }]);
+    const how = howToAlert(t, model.howTo);
+    const guide = how.guideUrl;
+    Alert.alert(how.title, how.message, [
+      ...(guide ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(guide) }] : []),
+      { text: t("common.close"), style: "cancel" as const },
+    ]);
   };
 
   const onLater = () => {

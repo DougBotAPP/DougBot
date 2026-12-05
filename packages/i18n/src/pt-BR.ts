@@ -2624,7 +2624,7 @@ export const ptBR = {
     hide: "Esconder por agora",
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
-    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
+    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode o comando abaixo. Se responder “permission denied”, ponha `sudo` antes de cada `docker compose`.",
     runPinned:
       "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
@@ -18081,6 +18081,7 @@ export const ptBR = {
     review: {
       badWidth: "Esse tamanho de imagem não é válido.",
       fileRemoved: "O arquivo desta versão foi removido.",
+      badTimeline: "Essa linha do tempo da edição não é válida.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -21186,6 +21187,9 @@ export const ptBR = {
         cancelingMeeting: "Cancelou uma reunião",
         searchingMeetings: "Procurou em reuniões passadas",
         retryingThread: "Tentou a conversa de novo",
+        showingVideoStyles: "Mostrou estilos de vídeo",
+        findingSounds: "Procurou sons",
+        settingTimeline: "Colocou a linha do tempo da edição",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
         usingCrm: "Mexeu nos contatos e empresas",
@@ -21328,6 +21332,9 @@ export const ptBR = {
       cancelingMeeting: "cancelando uma reunião",
       searchingMeetings: "procurando em reuniões passadas",
       retryingThread: "tentando a conversa de novo",
+      showingVideoStyles: "mostrando estilos de vídeo",
+      findingSounds: "procurando sons",
+      settingTimeline: "colocando a linha do tempo da edição",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
       usingCrm: "mexendo nos contatos e empresas",
@@ -21397,6 +21404,9 @@ export const ptBR = {
       cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
       cardDecided: "O cartão acima mostra como ficou.",
       emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "O e-mail para {{email}} ainda não saiu. O servidor tenta de novo sozinho. Para adiantar, copie o link do convite e mande por outro caminho.",
       emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
     body: {
@@ -25129,6 +25139,15 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "O Time Doug está indisponível agora",
+      opening: "Este servidor ainda está abrindo o time. Tente de novo em instantes.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.",
+      relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
+      unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     name: "Time Doug",
     sub: "Design, vídeo, tráfego, estratégia, social media, código e financeiro",
     desc: "O time inteiro da casa, cada agente com o seu ofício, as suas tarefas que se repetem e as suas habilidades, com um canal para cada QG.",

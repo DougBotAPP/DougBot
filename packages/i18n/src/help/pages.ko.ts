@@ -833,6 +833,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "명령이 “permission denied”라고 하면(관리자로 설치하면 `.env`는 관리자만 읽을 수 있어요) 여기와 이 페이지의 다른 곳에서 `curl`과 각 `docker compose` 앞에 `sudo`를 붙이세요.",
           "새 버전이 시작되면 데이터베이스는 알아서 업데이트됩니다. 설정은 `.env`에 두고 `docker-compose.yml`은 고치지 마세요. 업데이트할 때마다 바뀝니다. 크게 올리기 전에는 백업하세요. 새 버전이 업데이트한 데이터베이스는 이전 버전에서 열리지 않습니다.",
         ],
       },

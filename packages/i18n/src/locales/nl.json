@@ -2573,7 +2573,7 @@
     "hide": "Voorlopig verbergen",
     "dialogTitle": "Deze server bijwerken",
     "fromTo": "Van {{from}} naar {{to}}",
-    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), uit:",
+    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), de opdracht hieronder uit. Zegt hij “permission denied”, zet dan `sudo` voor elke `docker compose`.",
     "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). Zegt hij “permission denied”, zet dan `sudo` voor `sed` en voor elke `docker compose`. In de map van DougBot haalt dit die regel weg en werkt bij:",
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
@@ -17857,6 +17857,7 @@
     "review": {
       "badWidth": "Dat afbeeldingsformaat is niet geldig.",
       "fileRemoved": "Het bestand van deze versie is verwijderd.",
+      "badTimeline": "Die tijdlijn van de montage is niet geldig.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
@@ -20827,6 +20828,9 @@
         "cancelingMeeting": "Een vergadering geannuleerd",
         "searchingMeetings": "In eerdere vergaderingen gezocht",
         "retryingThread": "Het gesprek opnieuw geprobeerd",
+        "showingVideoStyles": "Videostijlen getoond",
+        "findingSounds": "Naar geluiden gezocht",
+        "settingTimeline": "De tijdlijn van de montage toegevoegd",
         "readingBoards": "De borden bekeken",
         "updatingBoard": "Aan een bord gewerkt",
         "usingCrm": "Met contacten en bedrijven gewerkt",
@@ -20969,6 +20973,9 @@
       "cancelingMeeting": "een vergadering aan het annuleren",
       "searchingMeetings": "in eerdere vergaderingen aan het zoeken",
       "retryingThread": "het gesprek opnieuw aan het proberen",
+      "showingVideoStyles": "videostijlen aan het tonen",
+      "findingSounds": "naar geluiden aan het zoeken",
+      "settingTimeline": "de tijdlijn van de montage aan het toevoegen",
       "readingBoards": "de borden aan het bekijken",
       "updatingBoard": "aan een bord aan het werken",
       "usingCrm": "met contacten en bedrijven aan het werk",
@@ -21035,6 +21042,7 @@
       "cardWaiting": "Nog niet gedaan: de kaart hierboven wacht op bevestiging.",
       "cardDecided": "De kaart hierboven laat zien hoe het is afgelopen.",
       "emailFailed": "De e-mail aan {{email}} is niet verstuurd. Kopieer de uitnodigingslink en stuur hem op een andere manier.",
+      "emailRetrying": "De e-mail naar {{email}} is nog niet verstuurd. De server probeert het vanzelf opnieuw. Wil je sneller, kopieer dan de uitnodigingslink en stuur die op een andere manier.",
       "emailNone": "Deze server verstuurt geen e-mail, dus er is niets naar {{email}} gegaan. Kopieer de uitnodigingslink en stuur hem zelf."
     },
     "body": {
@@ -24631,6 +24639,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Het Doug-team is nu niet beschikbaar",
+      "opening": "Deze server is het team nog aan het openen. Probeer het zo opnieuw.",
+      "relayUnreachable": "Deze server kon dougbot.app niet bereiken. Probeer het over een paar minuten opnieuw.",
+      "relayRefused": "dougbot.app heeft het team niet vrijgegeven voor deze server. De reden staat in het logboek van de server.",
+      "relayOff": "Het team heeft dougbot.app nodig, en die verbinding staat uit op deze server.",
+      "unreadable": "Deze server kon de teksten van het team niet lezen. De reden staat in het logboek van de server."
+    },
     "name": "Doug-team",
     "sub": "Design, video, advertenties, strategie, sociale media, code en financiën",
     "desc": "Het hele team van het huis, elke agent met zijn vak, zijn routines en zijn skills, met een kanaal voor elk hoofdkwartier.",

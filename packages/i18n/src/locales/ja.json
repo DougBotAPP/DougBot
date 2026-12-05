@@ -2514,7 +2514,7 @@
     "hide": "今は非表示",
     "dialogTitle": "このサーバーを更新",
     "fromTo": "{{from}} から {{to}} へ",
-    "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で実行してください:",
+    "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で、下のコマンドを実行してください。「permission denied」と出た場合は、各 `docker compose` の前に `sudo` を付けてください。",
     "runPinned": "このサーバーは特定のバージョンに固定されています（.env の `DOUGBOT_IMAGE`）。「permission denied」と出た場合は、`sed` と各 `docker compose` の前に `sudo` を付けてください。DougBot のフォルダーで次を実行すると、その行を削除して更新します:",
     "kept": "設定は .env に残り、何も失われません。",
     "news": "新機能",
@@ -17193,6 +17193,7 @@
     "review": {
       "badWidth": "その画像サイズは有効ではありません。",
       "fileRemoved": "このバージョンのファイルは削除されました。",
+      "badTimeline": "その編集のタイムラインは有効ではありません。",
       "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
@@ -20117,6 +20118,9 @@
         "cancelingMeeting": "会議をキャンセルしました",
         "searchingMeetings": "過去の会議を検索しました",
         "retryingThread": "会話を再試行しました",
+        "showingVideoStyles": "動画のスタイルを表示しました",
+        "findingSounds": "効果音や曲を探しました",
+        "settingTimeline": "編集のタイムラインを追加しました",
         "readingBoards": "ボードを確認しました",
         "updatingBoard": "ボードを更新しました",
         "usingCrm": "連絡先と会社で作業しました",
@@ -20259,6 +20263,9 @@
       "cancelingMeeting": "会議をキャンセル中",
       "searchingMeetings": "過去の会議を検索中",
       "retryingThread": "会話を再試行中",
+      "showingVideoStyles": "動画のスタイルを表示中",
+      "findingSounds": "効果音や曲を探し中",
+      "settingTimeline": "編集のタイムラインを追加中",
       "readingBoards": "ボードを確認中",
       "updatingBoard": "ボードを更新中",
       "usingCrm": "連絡先と会社で作業中",
@@ -20324,6 +20331,7 @@
       "cardWaiting": "まだ実行されていません。上のカードが確認を待っています。",
       "cardDecided": "結果は上のカードに表示されています。",
       "emailFailed": "{{email}} へのメールは送れませんでした。招待リンクをコピーして、別の方法で送ってください。",
+      "emailRetrying": "{{email}} へのメールはまだ送られていません。サーバーが自動でもう一度試します。急ぐ場合は招待リンクをコピーして別の方法で送ってください。",
       "emailNone": "このサーバーはメールを送らないため、{{email}} には何も届いていません。招待リンクをコピーして、ご自身で送ってください。"
     },
     "body": {
@@ -23749,6 +23757,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Doug チームは現在利用できません",
+      "opening": "このサーバーはまだチームを準備しています。少ししてからもう一度お試しください。",
+      "relayUnreachable": "このサーバーは dougbot.app に接続できませんでした。数分後にもう一度お試しください。",
+      "relayRefused": "dougbot.app はこのサーバーにチームを提供しませんでした。理由はサーバーのログにあります。",
+      "relayOff": "チームには dougbot.app が必要ですが、このサーバーではその接続がオフになっています。",
+      "unreadable": "このサーバーはチームのテキストを読み込めませんでした。理由はサーバーのログにあります。"
+    },
     "name": "Doug チーム",
     "sub": "デザイン、動画、広告、戦略、SNS、コード、経理",
     "desc": "ハウスのチーム全員です。各エージェントが自分の専門、ルーティン、スキルを持ち、本部ごとにチャンネルがあります。",

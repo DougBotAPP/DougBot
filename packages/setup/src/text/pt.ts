@@ -616,6 +616,10 @@ Guia: ${guide}`,
     apiKey: "Chave da API",
     apiAddress: "Endereço da API",
     sender: "Remetente",
+    senderMoved: (from: string, was: string) => `Os e-mails agora saem de ${from} (antes: ${was}), no domínio novo.`,
+    senderKept: (from: string, domain: string) =>
+      `Os e-mails continuam saindo de ${from}, que você escolheu. Para enviar de ${domain}, passe --email-from.`,
+    senderBack: (from: string) => `O remetente voltou a ser ${from}.`,
     outdatedError: (file, service) => `O arquivo ${file} não tem o serviço ${service}: ele é de uma versão antiga.`,
     outdatedFix: (url) =>
       `Baixe o atual (suas configurações ficam no .env): curl -fsSLO ${url} e rode a instalação de novo.`,
@@ -668,6 +672,14 @@ Guia: ${guide}`,
       `O Caddy já tem o certificado, mas este servidor não consegue abrir ${url} sozinho (alguns roteadores não deixam). Abra de outro aparelho.`,
     goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
     endsWithout: "O DougBot está no ar, sem o domínio",
+  },
+
+  /** O Time Doug num servidor que não consegue oferecê-lo agora (docs/adr/doug-0136). */
+  dougTeam: {
+    unreachable:
+      "O Time Doug está indisponível agora: este servidor não alcançou o dougbot.app. Ele segue tentando sozinho, então procure o time no app em alguns minutos. Detalhes: docker compose logs dougbot",
+    refused: "O Time Doug está indisponível neste servidor. O motivo está em: docker compose logs dougbot",
+    off: "O Time Doug precisa do dougbot.app, e essa conexão está desligada aqui (WALLET_RELAY_URL no .env). Tire essa linha, ou preencha DOUG_TEAM_TEXTS_KEY, e rode o instalador de novo.",
   },
 
   smtp: {

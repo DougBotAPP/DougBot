@@ -2694,7 +2694,7 @@
     "hide": "Ukryj na razie",
     "dialogTitle": "Zaktualizuj ten serwer",
     "fromTo": "Z {{from}} do {{to}}",
-    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom:",
+    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom poniższe polecenie. Jeśli pojawi się „permission denied”, dodaj `sudo` przed każdym `docker compose`.",
     "runPinned": "Ten serwer jest przypięty do wersji (`DOUGBOT_IMAGE` w .env). Jeśli pojawi się „permission denied”, dodaj `sudo` przed `sed` i przed każdym `docker compose`. W folderze DougBot to polecenie usuwa tę linię i aktualizuje:",
     "kept": "Ustawienia zostają w .env, nic nie przepada.",
     "news": "Nowości",
@@ -18918,6 +18918,7 @@
     "review": {
       "badWidth": "Ten rozmiar obrazu jest nieprawidłowy.",
       "fileRemoved": "Plik tej wersji został usunięty.",
+      "badTimeline": "Ta oś czasu montażu jest nieprawidłowa.",
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
     "role": {
@@ -21971,6 +21972,9 @@
         "cancelingMeeting": "Odwołano spotkanie",
         "searchingMeetings": "Przeszukano minione spotkania",
         "retryingThread": "Ponowiono rozmowę",
+        "showingVideoStyles": "Pokazano style wideo",
+        "findingSounds": "Wyszukano dźwięki",
+        "settingTimeline": "Dodano oś czasu montażu",
         "readingBoards": "Przejrzano tablice",
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
@@ -22113,6 +22117,9 @@
       "cancelingMeeting": "odwoływanie spotkania",
       "searchingMeetings": "przeszukiwanie minionych spotkań",
       "retryingThread": "ponawianie rozmowy",
+      "showingVideoStyles": "pokazywanie stylów wideo",
+      "findingSounds": "wyszukiwanie dźwięków",
+      "settingTimeline": "dodawanie osi czasu montażu",
       "readingBoards": "przeglądanie tablic",
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
@@ -22179,6 +22186,7 @@
       "cardWaiting": "Jeszcze niezrobione: karta powyżej czeka na potwierdzenie.",
       "cardDecided": "Karta powyżej pokazuje, jak to się skończyło.",
       "emailFailed": "E-mail do {{email}} nie wyszedł. Skopiuj link z zaproszeniem i wyślij go inną drogą.",
+      "emailRetrying": "E-mail do {{email}} jeszcze nie wyszedł. Serwer sam spróbuje ponownie. Żeby przyspieszyć, skopiuj link z zaproszeniem i wyślij go inną drogą.",
       "emailNone": "Ten serwer nie wysyła e-maili, więc do {{email}} nic nie poszło. Skopiuj link z zaproszeniem i wyślij go samodzielnie."
     },
     "body": {
@@ -25857,6 +25865,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Zespół Doug jest teraz niedostępny",
+      "opening": "Ten serwer jeszcze otwiera zespół. Spróbuj ponownie za chwilę.",
+      "relayUnreachable": "Ten serwer nie mógł połączyć się z dougbot.app. Spróbuj ponownie za kilka minut.",
+      "relayRefused": "dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",
+      "relayOff": "Zespół potrzebuje dougbot.app, a to połączenie jest wyłączone na tym serwerze.",
+      "unreadable": "Ten serwer nie mógł odczytać tekstów zespołu. Powód jest w dzienniku serwera."
+    },
     "name": "Zespół Douga",
     "sub": "Projekty, wideo, reklamy, strategia, media społecznościowe, kod i finanse",
     "desc": "Cały zespół domu, każdy agent ze swoim fachem, rutynami i umiejętnościami, z kanałem dla każdej centrali.",

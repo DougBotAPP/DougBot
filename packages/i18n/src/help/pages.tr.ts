@@ -839,6 +839,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Bir komut “permission denied” yanıtı verirse (yönetici olarak yapılan kurulumda `.env` yalnızca yöneticiye aittir), burada ve bu sayfanın geri kalanında `curl` ile her `docker compose` komutunun başına `sudo` ekleyin.",
           "Yeni sürüm başlarken veritabanı kendini günceller. Ayarlarınızı `.env` içinde tutun ve `docker-compose.yml` dosyasını asla düzenlemeyin, çünkü her güncelleme onu değiştirir. Büyük bir sıçramadan önce yedek alın: daha yeni bir sürümün güncellediği bir veritabanı eski bir sürümde açılmaz.",
         ],
       },

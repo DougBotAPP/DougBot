@@ -509,6 +509,7 @@ const KNOWN = {
   "validation.too_long": "errors.tooLongMax",
   "video_review.bad_width": "errors.review.badWidth",
   "video_review.file_removed": "errors.review.fileRemoved",
+  "video_review.bad_timeline": "errors.review.badTimeline",
   // A client's decision on the approval portal that came too late, or on a version they didn't see (doug-0031).
   "portal.already_answered": "errors.said.alreadyDone",
   "portal.version_changed": "errors.said.changed",

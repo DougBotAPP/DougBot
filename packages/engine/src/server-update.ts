@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { appDocsUrl } from "@dougbot/i18n/docs";
 
 /**
  * The owner's update button (docs/adr/doug-0063-update-from-the-app.md). The server can't replace its own container,
@@ -21,6 +22,48 @@ export const LATEST_TTL_MS = 3 * 60 * 60_000;
 /** How many changes the card lists. */
 export const CHANGES_SHOWN = 12;
 
+/** The one command that updates a docker-compose install, run in its folder (SELF_HOSTING.md, "Updating"). */
+export const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
+
+/** On a server held on a version, the same after taking its pin out of .env (`-i.bak` works on Linux and a Mac). */
+export const UNPIN_COMMAND = `sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && ${UPDATE_COMMAND}`;
+
+/**
+ * Whether `DOUGBOT_IMAGE` holds a version: a digest, a version tag or an image of this machine, which the updater
+ * leaves alone (`held` in deploy/updater/update.sh) and `docker compose pull` brings nothing new of.
+ */
+export function holdsVersion(image: string | undefined) {
+  if (!image) return false;
+  if (image.includes("@") || !image.includes("/")) return true;
+  const tag = image.slice(image.lastIndexOf("/") + 1).split(":")[1];
+  return tag !== undefined && tag !== "latest" && tag !== "edge";
+}
+
+/**
+ * The guide's address: the public install page's "Upgrades" section. The source repository can be private, where a
+ * link into it is a 404 for whoever isn't invited, so the guide lives on the site, which anyone can open.
+ */
+export function updateGuideUrl(_sourceUrl?: string) {
+  return appDocsUrl("install-on-a-server", "upgrades");
+}
+
+/** How this install is updated by hand: the guide and the command for it, its pin taken out first where it has one. */
+export type UpdateHowTo = { guideUrl: string; command: string; pinned?: true };
+
+export function updateHowTo(input: {
+  /** `DOUGBOT_IMAGE`, which a docker-compose install passes to the app with the rest of .env. */
+  image: string | undefined;
+  guideUrl?: string | null | undefined;
+  command?: string | null | undefined;
+}): UpdateHowTo {
+  return {
+    guideUrl: input.guideUrl ?? updateGuideUrl(),
+    ...(holdsVersion(input.image)
+      ? { command: UNPIN_COMMAND, pinned: true as const }
+      : { command: input.command ?? UPDATE_COMMAND }),
+  };
+}
+
 export type UpdateState = "idle" | "requested" | "updating" | "done" | "failed";
 
 export type ServerUpdateView = {
@@ -39,6 +82,8 @@ export type ServerUpdateView = {
   state: UpdateState;
   /** When the state last changed (ISO), null in `idle`. */
   since: string | null;
+  /** How to update by hand, for where the button can't (no updater on the machine). */
+  howTo: UpdateHowTo;
 };
 
 export type ServerUpdateDeps = {
@@ -46,6 +91,8 @@ export type ServerUpdateDeps = {
   filesDir: string | undefined;
   commit: string | undefined;
   image: string;
+  /** `DOUGBOT_IMAGE`: the version this install is held on, if any. */
+  pinnedImage?: string | undefined;
   /** `SOURCE_URL`: a GitHub repository lists the changes. */
   sourceUrl: string;
   fetch?: typeof fetch;
@@ -211,7 +258,8 @@ export async function serverUpdateView(deps: ServerUpdateDeps): Promise<ServerUp
       if (state !== "updating" && now - statusAt > 24 * 60 * 60_000) state = "idle";
     }
   }
-  return { current, latest, available, behind, changes, updater, state, since };
+  const howTo = updateHowTo({ image: deps.pinnedImage });
+  return { current, latest, available, behind, changes, updater, state, since, howTo };
 }
 
 /** The owner asked: leave the request where the updater looks. Refused without `FILES_DIR` or anything newer. */

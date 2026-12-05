@@ -2634,7 +2634,7 @@
     "hide": "Masquer pour l'instant",
     "dialogTitle": "Mettre à jour ce serveur",
     "fromTo": "De {{from}} à {{to}}",
-    "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez :",
+    "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez la commande ci-dessous. Si elle répond « permission denied », mettez `sudo` devant chaque `docker compose`.",
     "runPinned": "Ce serveur est figé sur une version (`DOUGBOT_IMAGE` dans .env). S’il répond « permission denied », mettez `sudo` devant `sed` et devant chaque `docker compose`. Dans le dossier de DougBot, ceci retire la ligne et met à jour :",
     "kept": "Vos réglages restent dans .env, rien n'est perdu.",
     "news": "Nouveautés",
@@ -18343,6 +18343,7 @@
     "review": {
       "badWidth": "Cette taille d'image n'est pas valide.",
       "fileRemoved": "Le fichier de cette version a été retiré.",
+      "badTimeline": "Cette timeline du montage n'est pas valide.",
       "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
     "role": {
@@ -21359,6 +21360,9 @@
         "cancelingMeeting": "A annulé une réunion",
         "searchingMeetings": "A cherché dans les réunions passées",
         "retryingThread": "A relancé la conversation",
+        "showingVideoStyles": "A montré des styles de vidéo",
+        "findingSounds": "A cherché des sons",
+        "settingTimeline": "A ajouté la timeline du montage",
         "readingBoards": "A consulté les tableaux",
         "updatingBoard": "A travaillé sur un tableau",
         "usingCrm": "A travaillé sur les contacts et entreprises",
@@ -21501,6 +21505,9 @@
       "cancelingMeeting": "annulation d’une réunion",
       "searchingMeetings": "recherche dans les réunions passées",
       "retryingThread": "nouvelle tentative de la conversation",
+      "showingVideoStyles": "affichage de styles de vidéo",
+      "findingSounds": "recherche de sons",
+      "settingTimeline": "ajout de la timeline du montage",
       "readingBoards": "consultation des tableaux",
       "updatingBoard": "travail sur un tableau",
       "usingCrm": "travail sur les contacts et entreprises",
@@ -21567,6 +21574,7 @@
       "cardWaiting": "Pas encore fait : la carte ci-dessus attend une confirmation.",
       "cardDecided": "La carte ci-dessus montre le résultat.",
       "emailFailed": "L’e-mail à {{email}} n’est pas parti. Copiez le lien d’invitation et envoyez-le autrement.",
+      "emailRetrying": "L'e-mail à {{email}} n'est pas encore parti. Le serveur réessaie tout seul. Pour aller plus vite, copiez le lien d'invitation et envoyez-le autrement.",
       "emailNone": "Ce serveur n’envoie pas d’e-mails : rien n’est parti vers {{email}}. Copiez le lien d’invitation et envoyez-le vous-même."
     },
     "body": {
@@ -25222,6 +25230,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "L'équipe Doug est indisponible pour l'instant",
+      "opening": "Ce serveur ouvre encore l'équipe. Réessayez dans un instant.",
+      "relayUnreachable": "Ce serveur n'a pas pu joindre dougbot.app. Réessayez dans quelques minutes.",
+      "relayRefused": "dougbot.app n'a pas débloqué l'équipe pour ce serveur. La raison est dans le journal du serveur.",
+      "relayOff": "L'équipe a besoin de dougbot.app, et cette connexion est désactivée sur ce serveur.",
+      "unreadable": "Ce serveur n'a pas pu lire les textes de l'équipe. La raison est dans le journal du serveur."
+    },
     "name": "Équipe Doug",
     "sub": "Design, vidéo, publicité, stratégie, réseaux sociaux, code et finances",
     "desc": "Toute l'équipe de la maison, chaque agent avec son métier, ses routines et ses skills, avec un canal pour chaque QG.",

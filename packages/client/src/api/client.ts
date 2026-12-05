@@ -222,7 +222,7 @@ import type {
   DirectMessage,
   DmRead,
   DmTarget,
-  DougTeamTemplate,
+  DougTeamAnswer,
   DriveFolder,
   DriveFolders,
   EmailChange,
@@ -1432,7 +1432,7 @@ export interface ApiClient {
     /** "Ver modelos de time": the templates in `locale`. */
     teamTemplates(orgId: string, locale?: string, withDoug?: boolean): Promise<TeamTemplate[]>;
     /** The Doug team apart (docs/adr/doug-0030-time-doug.md), or undefined from a server that doesn't have it. */
-    dougTemplate(orgId: string, locale?: string): Promise<DougTeamTemplate | undefined>;
+    dougTemplate(orgId: string, locale?: string): Promise<DougTeamAnswer>;
     /**
      * "Criar o time": the template's team, made at once; its card in the person's DM with the right hand. The Doug
      * team takes `handles` (every agent when absent; `members[].handle`), and answers with the agents that work on a

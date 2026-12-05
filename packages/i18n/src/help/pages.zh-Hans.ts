@@ -820,6 +820,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "如果命令返回“permission denied”（以管理员身份安装时，`.env` 只有管理员能读），请在本节和本页其他命令的 `curl` 和每条 `docker compose` 前加上 `sudo`。",
           "新版本启动时，数据库会自动更新。把设置放在 `.env` 里，不要修改 `docker-compose.yml`，每次升级都会替换它。大版本跨越前先备份：被新版本更新过的数据库，旧版本打不开。",
         ],
       },

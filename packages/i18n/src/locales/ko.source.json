@@ -6210,7 +6210,7 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
   },
   "serverOutdated.runPinned": {
     "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
@@ -43305,6 +43305,9 @@
   "errors.review.fileRemoved": {
     "value": "The file of this version was removed."
   },
+  "errors.review.badTimeline": {
+    "value": "That edit timeline isn't valid."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
@@ -50725,6 +50728,15 @@
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
+  "chat.work.step.showingVideoStyles": {
+    "value": "Showed video styles"
+  },
+  "chat.work.step.findingSounds": {
+    "value": "Looked for sounds"
+  },
+  "chat.work.step.settingTimeline": {
+    "value": "Added the edit's timeline"
+  },
   "chat.work.step.readingBoards": {
     "value": "Looked at the boards"
   },
@@ -51142,6 +51154,15 @@
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
   },
+  "chat.activity.showingVideoStyles": {
+    "value": "showing video styles"
+  },
+  "chat.activity.findingSounds": {
+    "value": "looking for sounds"
+  },
+  "chat.activity.settingTimeline": {
+    "value": "adding the edit's timeline"
+  },
   "chat.activity.readingBoards": {
     "value": "looking at the boards"
   },
@@ -51318,6 +51339,9 @@
   },
   "chat.held.emailFailed": {
     "value": "The email to {{email}} didn't go out. Copy the invitation link and send it another way."
+  },
+  "chat.held.emailRetrying": {
+    "value": "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way."
   },
   "chat.held.emailNone": {
     "value": "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself."
@@ -59349,6 +59373,24 @@
       "one": "Add {{count}} file",
       "other": "Add {{count}} files"
     }
+  },
+  "dougTeam.unavailable.title": {
+    "value": "The Doug team is unavailable right now"
+  },
+  "dougTeam.unavailable.opening": {
+    "value": "This server is still opening the team. Try again in a moment."
+  },
+  "dougTeam.unavailable.relayUnreachable": {
+    "value": "This server couldn't reach dougbot.app. Try again in a few minutes."
+  },
+  "dougTeam.unavailable.relayRefused": {
+    "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.unavailable.relayOff": {
+    "value": "The team needs dougbot.app, and that connection is turned off on this server."
+  },
+  "dougTeam.unavailable.unreadable": {
+    "value": "This server couldn't read the team's texts. The reason is in the server's log."
   },
   "dougTeam.name": {
     "value": "Doug Team"

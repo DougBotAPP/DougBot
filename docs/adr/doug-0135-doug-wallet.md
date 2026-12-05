@@ -758,3 +758,12 @@ leaves the server.
   secret), but many installations have an address the relay can't or mustn't call (a private network, a made-up name,
   `localhost`), and a call from the relay to any address an installation names is a new way in (a request forger's)
   that deserves its own design. Until then ownership is the payment id above, checked by a person.
+
+## Addendum 2026-12-05: only a real installation goes to the relay on its own
+
+Test and development servers on a developer's machine (`http://127.0.0.1:4310` and the like) had registered
+themselves at DougBot's production relay, each one a new installation. A loopback address can't be the rule: an install
+for this machine only runs at `http://localhost:3000` too. The default of `WALLET_RELAY_URL` therefore follows
+`NODE_ENV`, decided where the configuration is read (`loadConfig`): DougBot's relay with `production` (the image, the
+installer's compose file, the desktop app), `off` otherwise (`test`, `development`, which `bun run dev` and the test
+harnesses are). Setting the address asks for it in any mode. CI's boot of the production image sets it `off`.

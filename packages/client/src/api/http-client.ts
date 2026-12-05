@@ -167,6 +167,7 @@ import type {
   DirectMessage,
   DmRead,
   DougTeamTemplate,
+  DougTeamUnavailable,
   DriveFolder,
   DriveFolders,
   EmailChange,
@@ -1471,12 +1472,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
               : {}),
           })
         ).templates,
-      dougTemplate: async (orgId, locale) =>
-        (
-          await request<{ templates: TeamTemplate[]; doug?: DougTeamTemplate }>(`${org(orgId)}/team-templates`, {
-            query: { with: "doug", ...(locale ? { locale } : {}) },
-          })
-        ).doug,
+      dougTemplate: async (orgId, locale) => {
+        const { doug, dougUnavailable } = await request<{
+          templates: TeamTemplate[];
+          doug?: DougTeamTemplate;
+          dougUnavailable?: DougTeamUnavailable;
+        }>(`${org(orgId)}/team-templates`, { query: { with: "doug", ...(locale ? { locale } : {}) } });
+        return { ...(doug ? { doug } : {}), ...(dougUnavailable ? { unavailable: dougUnavailable } : {}) };
+      },
       applyTeamTemplate: (orgId, templateId, locale, handles) =>
         request<{
           channelId: string;

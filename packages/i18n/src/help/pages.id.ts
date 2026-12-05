@@ -837,6 +837,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Jika sebuah perintah menjawab “permission denied” (pemasangan sebagai administrator menyimpan `.env` hanya untuknya), tambahkan `sudo` sebelum `curl` dan setiap `docker compose`, di sini dan di bagian lain halaman ini.",
           "Database memperbarui dirinya sendiri saat versi baru menyala. Simpan pengaturanmu di `.env` dan jangan pernah mengubah `docker-compose.yml`, karena setiap pembaruan menggantinya. Buat cadangan sebelum lompatan besar: database yang diperbarui versi lebih baru tidak bisa dibuka di versi lebih lama.",
         ],
       },

@@ -59,3 +59,18 @@ A self-hosted test saw the server call itself "0.1.2" (its package's version) wh
 "2026.12.04-…". Where a deploy sets no `APP_VERSION`, a built image now names itself from `DOUG_BUILT_AT` and
 `DOUG_COMMIT` as releases are named (`2026.12.04-132086b`): in `GET /api/instance`, `/api/health` (the installer's "up"
 line), About, error reports and the notice's current version. An image without them keeps the package's version.
+
+## Addendum 2026-12-05: "Atualizar" always says what to do
+
+The app learns of a newer image from the registry (`GET /api/app/server-update`, doug-0063) before the daily check
+fills `GET /me`'s notice. In that window, with no updater on the machine, the phone's "Atualizar" opened a window that
+repeated the card's sentence over "Fechar". `GET /api/app/server-update` now carries the same `howTo` as the notice
+(the command for this install, its version's pin taken out first where it holds one, and the guide), and the phone
+takes it from the notice, else from that answer, else DougBot's guide's compose command: the app is often newer than
+the server it asks.
+
+## Addendum 2026-12-05: the commands as the person runs them
+
+An install made with sudo (`/opt/dougbot`) keeps its folder and `.env` to the administrator, so the plain command
+answered "permission denied" with no word of why. The words over every command that updates a server (held on a
+version or not) and the guide's "Upgrades" now say to put `sudo` before each `docker compose`.

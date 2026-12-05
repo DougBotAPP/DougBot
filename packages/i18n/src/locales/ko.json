@@ -2514,7 +2514,7 @@
     "hide": "지금은 숨기기",
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
-    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 아래 명령을 실행하세요. “permission denied”가 나오면 각 `docker compose` 앞에 `sudo`를 붙이세요.",
     "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). “permission denied”가 나오면 `sed`와 각 `docker compose` 앞에 `sudo`를 붙이세요. DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
@@ -17187,6 +17187,7 @@
     "review": {
       "badWidth": "올바른 이미지 크기가 아니에요.",
       "fileRemoved": "이 버전의 파일이 삭제됐어요.",
+      "badTimeline": "올바른 편집 타임라인이 아니에요.",
       "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
     "role": {
@@ -20109,6 +20110,9 @@
         "cancelingMeeting": "회의를 취소했어요",
         "searchingMeetings": "지난 회의를 검색했어요",
         "retryingThread": "대화를 다시 시도했어요",
+        "showingVideoStyles": "영상 스타일을 보여줬어요",
+        "findingSounds": "사운드를 찾았어요",
+        "settingTimeline": "편집 타임라인을 추가했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -20251,6 +20255,9 @@
       "cancelingMeeting": "회의를 취소하는 중",
       "searchingMeetings": "지난 회의를 검색하는 중",
       "retryingThread": "대화를 다시 시도하는 중",
+      "showingVideoStyles": "영상 스타일 보여주는 중",
+      "findingSounds": "사운드 찾는 중",
+      "settingTimeline": "편집 타임라인 추가 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",
@@ -20316,6 +20323,7 @@
       "cardWaiting": "아직 처리되지 않았습니다. 위의 카드가 확인을 기다리고 있습니다.",
       "cardDecided": "결과는 위 카드에 나와 있습니다.",
       "emailFailed": "{{email}}에게 보내는 이메일이 발송되지 않았습니다. 초대 링크를 복사해 다른 방법으로 보내세요.",
+      "emailRetrying": "{{email}}(으)로 가는 이메일은 아직 나가지 않았어요. 서버가 알아서 다시 시도해요. 서두르려면 초대 링크를 복사해서 다른 방법으로 보내세요.",
       "emailNone": "이 서버는 이메일을 보내지 않아 {{email}}에게는 아무것도 가지 않았습니다. 초대 링크를 복사해 직접 보내세요."
     },
     "body": {
@@ -23741,6 +23749,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "지금은 Doug 팀을 사용할 수 없어요",
+      "opening": "이 서버가 아직 팀을 여는 중이에요. 잠시 후 다시 시도하세요.",
+      "relayUnreachable": "이 서버가 dougbot.app에 연결하지 못했어요. 몇 분 후 다시 시도하세요.",
+      "relayRefused": "dougbot.app이 이 서버에 팀을 열어 주지 않았어요. 이유는 서버 로그에 있어요.",
+      "relayOff": "팀에는 dougbot.app이 필요한데, 이 서버에서는 그 연결이 꺼져 있어요.",
+      "unreadable": "이 서버가 팀의 텍스트를 읽지 못했어요. 이유는 서버 로그에 있어요."
+    },
     "name": "Doug 팀",
     "sub": "디자인, 영상, 광고, 전략, 소셜 미디어, 코드, 재무",
     "desc": "하우스의 팀 전체예요. 에이전트마다 자기 전문 분야, 루틴, 스킬이 있고 본부마다 채널이 있어요.",

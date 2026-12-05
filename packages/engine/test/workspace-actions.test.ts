@@ -1665,7 +1665,7 @@ describe("cards that must be read: inviting people and removing an API key", () 
 
 describe("what the Doug says of an invitation's email: the truth, on the card, the receipt and to itself", () => {
   /** A server whose workers answer each email at once with `answer`; "none": it sends no email. */
-  const mailing = (fx: Fixture, answer: "sent" | "failed" | "none") => ({
+  const mailing = (fx: Fixture, answer: "sent" | "failed" | "retrying" | "none") => ({
     ...SERVER,
     email: {
       delivers: answer !== "none",
@@ -1673,7 +1673,17 @@ describe("what the Doug says of an invitation's email: the truth, on the card, t
       wake: () =>
         void fx.db
           .update(schema.outbox)
-          .set(answer === "sent" ? { status: "done" } : { status: "failed", lastError: "SMTP send failed: 535" })
+          .set(
+            answer === "sent"
+              ? { status: "done" }
+              : answer === "retrying"
+                ? {
+                    attempts: 1,
+                    lastError: "SMTP send failed: ECONNREFUSED",
+                    nextAttemptAt: new Date(Date.now() + 5000),
+                  }
+                : { status: "failed", lastError: "SMTP send failed: 535" },
+          )
           .where(eq(schema.outbox.kind, "email.send"))
           .then(() => {}),
     },
@@ -1699,7 +1709,16 @@ describe("what the Doug says of an invitation's email: the truth, on the card, t
     );
 
   for (const [answer, read, never] of [
-    ["failed", "The email to convidada@example.com did NOT go", "Say it is done."],
+    [
+      "failed",
+      "The email to convidada@example.com did NOT go: the mail server didn't take it, and the server will NOT try it again by itself.",
+      "Say it is done.",
+    ],
+    [
+      "retrying",
+      "The email to convidada@example.com has NOT gone yet: the mail server didn't take it, and the server is trying again by itself (up to 5 more tries over about 43 min)",
+      "will NOT try",
+    ],
     ["none", "This server sends no email: nothing was emailed to convidada@example.com", "Say it is done."],
     ["sent", "Say it is done.", "did NOT go"],
   ] as const) {
@@ -1715,6 +1734,13 @@ describe("what the Doug says of an invitation's email: the truth, on the card, t
       expect(out.content).not.toContain(never);
       const [receipt] = await receipts(f);
       if (answer === "sent") expect(receipt).not.toHaveProperty("mail");
+      else if (answer === "retrying")
+        // The card still says it didn't go; the receipt keeps that the server goes on trying.
+        expect(receipt).toMatchObject({
+          mail: "failed",
+          mail_failed: "convidada@example.com",
+          mail_retrying: "convidada@example.com",
+        });
       else expect(receipt).toMatchObject({ mail: answer, [`mail_${answer}`]: "convidada@example.com" });
     });
   }

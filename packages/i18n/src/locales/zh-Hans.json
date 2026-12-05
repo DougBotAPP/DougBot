@@ -2514,7 +2514,7 @@
     "hide": "暂时隐藏",
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
-    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行下面的命令。如果提示“permission denied”，请在每条 `docker compose` 前加上 `sudo`。",
     "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。如果提示“permission denied”，请在 `sed` 和每条 `docker compose` 前加上 `sudo`。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
@@ -17263,6 +17263,7 @@
     "review": {
       "badWidth": "该图片尺寸无效。",
       "fileRemoved": "此版本的文件已被移除。",
+      "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
@@ -20192,6 +20193,9 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "showingVideoStyles": "展示了视频风格",
+        "findingSounds": "查找了音效",
+        "settingTimeline": "添加了剪辑时间线",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
@@ -20334,6 +20338,9 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "showingVideoStyles": "展示视频风格",
+      "findingSounds": "查找音效",
+      "settingTimeline": "添加剪辑时间线",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",
@@ -20400,6 +20407,7 @@
       "cardWaiting": "尚未执行：上面的卡片正在等待确认。",
       "cardDecided": "结果见上方卡片。",
       "emailFailed": "发给 {{email}} 的邮件没有发出。请复制邀请链接，用其他方式发送。",
+      "emailRetrying": "发给 {{email}} 的邮件还没有发出。服务器会自动重试。如果着急，请复制邀请链接，用其他方式发给对方。",
       "emailNone": "此服务器不发送邮件，因此没有任何内容发给 {{email}}。请复制邀请链接自行发送。"
     },
     "body": {
@@ -23934,6 +23942,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Doug 团队暂时无法使用",
+      "opening": "这台服务器还在打开团队。请稍后再试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。请几分钟后再试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
+      "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
+      "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"
+    },
     "name": "Doug 团队",
     "sub": "设计、视频、广告、策略、社交媒体、代码和财务",
     "desc": "整个团队都在这里，每个智能体有自己的专长、例行任务和技能，每个总部有一个频道。",

@@ -2514,7 +2514,7 @@
     "hide": "Sembunyikan dulu",
     "dialogTitle": "Perbarui server ini",
     "fromTo": "Dari {{from}} ke {{to}}",
-    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan:",
+    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan perintah di bawah. Jika muncul “permission denied”, tambahkan `sudo` sebelum setiap `docker compose`.",
     "runPinned": "Server ini dikunci pada satu versi (`DOUGBOT_IMAGE` di .env). Jika muncul “permission denied”, tambahkan `sudo` sebelum `sed` dan setiap `docker compose`. Di folder DougBot, ini menghapus baris itu lalu memperbarui:",
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
@@ -17247,6 +17247,7 @@
     "review": {
       "badWidth": "Ukuran gambar itu tidak valid.",
       "fileRemoved": "File untuk versi ini telah dihapus.",
+      "badTimeline": "Linimasa editan itu tidak valid.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
@@ -20171,6 +20172,9 @@
         "cancelingMeeting": "Membatalkan rapat",
         "searchingMeetings": "Mencari di rapat sebelumnya",
         "retryingThread": "Mencoba ulang percakapan",
+        "showingVideoStyles": "Menampilkan gaya video",
+        "findingSounds": "Mencari suara",
+        "settingTimeline": "Menambahkan linimasa editan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20313,6 +20317,9 @@
       "cancelingMeeting": "membatalkan rapat",
       "searchingMeetings": "mencari di rapat sebelumnya",
       "retryingThread": "mencoba ulang percakapan",
+      "showingVideoStyles": "menampilkan gaya video",
+      "findingSounds": "mencari suara",
+      "settingTimeline": "menambahkan linimasa editan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
@@ -20378,6 +20385,7 @@
       "cardWaiting": "Belum dilakukan: kartu di atas masih menunggu konfirmasi.",
       "cardDecided": "Kartu di atas menunjukkan hasilnya.",
       "emailFailed": "Email ke {{email}} tidak terkirim. Salin tautan undangan dan kirim lewat cara lain.",
+      "emailRetrying": "Email ke {{email}} belum terkirim. Server akan mencoba lagi sendiri. Agar lebih cepat, salin tautan undangan dan kirim lewat jalur lain.",
       "emailNone": "Server ini tidak mengirim email, jadi tidak ada yang dikirim ke {{email}}. Salin tautan undangan dan kirim sendiri."
     },
     "body": {
@@ -23851,6 +23859,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Tim Doug sedang tidak tersedia",
+      "opening": "Server ini masih membuka tim. Coba lagi sebentar lagi.",
+      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Coba lagi dalam beberapa menit.",
+      "relayRefused": "dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayOff": "Tim membutuhkan dougbot.app, dan sambungan itu dimatikan di server ini.",
+      "unreadable": "Server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
     "name": "Tim Doug",
     "sub": "Desain, video, iklan, strategi, media sosial, kode, dan keuangan",
     "desc": "Seluruh tim rumah, setiap agen dengan keahlian, rutinitas, dan skill-nya sendiri, dengan satu kanal untuk setiap markas.",

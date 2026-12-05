@@ -2727,7 +2727,7 @@ export const en = {
     hide: "Hide for now",
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
-    run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    run: 'On the server, in DougBot\'s folder (the one with docker-compose.yml and .env), run the command below. If it answers "permission denied", put `sudo` before each `docker compose`.',
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
       'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',
@@ -18159,6 +18159,7 @@ export const en = {
     review: {
       badWidth: "That picture size isn't valid.",
       fileRemoved: "The file of this version was removed.",
+      badTimeline: "That edit timeline isn't valid.",
       noConversation: "The conversation this work came from was archived.",
     },
     role: {
@@ -21353,6 +21354,9 @@ export const en = {
         cancelingMeeting: "Canceled a meeting",
         searchingMeetings: "Searched past meetings",
         retryingThread: "Tried the conversation again",
+        showingVideoStyles: "Showed video styles",
+        findingSounds: "Looked for sounds",
+        settingTimeline: "Added the edit's timeline",
         readingBoards: "Looked at the boards",
         updatingBoard: "Worked on a board",
         usingCrm: "Worked with contacts and companies",
@@ -21496,6 +21500,9 @@ export const en = {
       cancelingMeeting: "canceling a meeting",
       searchingMeetings: "searching past meetings",
       retryingThread: "trying the conversation again",
+      showingVideoStyles: "showing video styles",
+      findingSounds: "looking for sounds",
+      settingTimeline: "adding the edit's timeline",
       readingBoards: "looking at the boards",
       updatingBoard: "working on a board",
       usingCrm: "working with contacts and companies",
@@ -21565,6 +21572,9 @@ export const en = {
       /** Where that line stood alone and the card has since been decided. */
       cardDecided: "The card above shows how it went.",
       emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way.",
       emailNone:
         "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
     },
@@ -25312,6 +25322,15 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "The Doug team is unavailable right now",
+      opening: "This server is still opening the team. Try again in a moment.",
+      relayUnreachable: "This server couldn't reach dougbot.app. Try again in a few minutes.",
+      relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
+      unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",
+    },
     name: "Doug Team",
     sub: "Design, video, ads, strategy, social media, code and finance",
     desc: "The house's whole team, each agent with its craft, its recurring tasks and its skills, with a channel for each HQ.",
