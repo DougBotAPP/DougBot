@@ -182,3 +182,16 @@ Without a terminal (cloud-init, a CI job) the default stopped at once for want o
   the service the attempt started, restores `.env`'s way in and says how to install without Tailscale. Every run also
   removes a sign-in container left behind: its link would still add the server to a tailnet.
 - **Not done:** leaving the wait for the sign-in without Ctrl-C (an Enter that goes on without Tailscale).
+
+## Addendum 2026-12-05: the default sender follows the domain
+
+A self-hosted test changed domains by running the installer again and invitations kept going out from the one before:
+`EMAIL_FROM` was written once and never looked at again, and a run whose email is already set up asked nothing about it.
+
+- **Whose sender it is, noted.** Beside `EMAIL_FROM` the setup writes `EMAIL_FROM_DOMAIN`: the domain whose default
+  sender (`ping@` it) it put there, empty for one the person chose. On an install from before the note, a sender in
+  the default's shape at `.env`'s `DOMAIN` counts as the default, and is noted before a way in without a domain takes
+  `DOMAIN` out.
+- **A default follows a new public domain**, and the setup says so. A chosen sender stays; where it isn't at the new
+  domain the setup says that too, and `--email-from` changes it, now also over one `.env` already has.
+- **A domain that doesn't go live** puts back the sender of before with the way in.

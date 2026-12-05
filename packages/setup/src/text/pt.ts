@@ -616,6 +616,10 @@ Guia: ${guide}`,
     apiKey: "Chave da API",
     apiAddress: "Endereço da API",
     sender: "Remetente",
+    senderMoved: (from: string, was: string) => `Os e-mails agora saem de ${from} (antes: ${was}), no domínio novo.`,
+    senderKept: (from: string, domain: string) =>
+      `Os e-mails continuam saindo de ${from}, que você escolheu. Para enviar de ${domain}, passe --email-from.`,
+    senderBack: (from: string) => `O remetente voltou a ser ${from}.`,
     outdatedError: (file, service) => `O arquivo ${file} não tem o serviço ${service}: ele é de uma versão antiga.`,
     outdatedFix: (url) =>
       `Baixe o atual (suas configurações ficam no .env): curl -fsSLO ${url} e rode a instalação de novo.`,

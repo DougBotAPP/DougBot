@@ -492,6 +492,46 @@ test("a certificate Caddy got goes live even where this server can't open its ow
   expect(run.env).toContain("COMPOSE_PROFILES=https");
 }, 60_000);
 
+// Another domain by running the setup again: invitations kept going out from the one before.
+const AT_OLD = "DOMAIN=chat.old.invalid\nEMAIL_FROM='DougBot <ping@chat.old.invalid>'\n";
+const NEW_SENDER = "EMAIL_FROM='DougBot <ping@chat.example.invalid>'";
+
+test("another domain takes the sender the setup derived from the one before, and says so", async () => {
+  for (const env of [
+    `PUBLIC_URL=http://localhost:3000\n${AT_OLD}`,
+    // The old domain is gone from .env (this machine only, since): what the setup noted still finds it.
+    "PUBLIC_URL=http://localhost:3000\nDOMAIN=\nEMAIL_FROM='DougBot <ping@chat.old.invalid>'\nEMAIL_FROM_DOMAIN=chat.old.invalid\n",
+  ]) {
+    const run = await runAgain(env, TO_DOMAIN);
+    expect(run.code).toBe(0);
+    expect(run.env).toContain(NEW_SENDER);
+    expect(run.env).toContain("EMAIL_FROM_DOMAIN=chat.example.invalid");
+    expect(run.env).not.toContain("ping@chat.old.invalid");
+    expect(run.out.replace(/[│\s]+/g, " ")).toContain("Emails now go out from DougBot <ping@chat.example.invalid>");
+  }
+}, 60_000);
+
+test("a sender the person chose stays under another domain, and --email-from changes it", async () => {
+  const chosen = "EMAIL_FROM='Ana <oi@empresa.invalid>'";
+  const env = `PUBLIC_URL=http://localhost:3000\nDOMAIN=chat.old.invalid\n${chosen}\n`;
+  const kept = await runAgain(env, TO_DOMAIN);
+  expect(kept.env).toContain(chosen);
+  expect(kept.out.replace(/[│\s]+/g, " ")).toContain("which you chose");
+
+  const changed = await runAgain(env, [...TO_DOMAIN, "--email-from", "Ana <oi@chat.example.invalid>"]);
+  expect(changed.env).toContain("EMAIL_FROM='Ana <oi@chat.example.invalid>'");
+}, 60_000);
+
+test("a new domain whose certificate never comes keeps the sender of before", async () => {
+  const run = await runAgain(`PUBLIC_URL=https://chat.old.invalid\nCOMPOSE_PROFILES=https\n${AT_OLD}`, TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("rateLimited"),
+  });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.old.invalid");
+  expect(run.env).toContain("EMAIL_FROM='DougBot <ping@chat.old.invalid>'");
+}, 60_000);
+
 const WITH_SMTP = [
   "--network",
   "local",

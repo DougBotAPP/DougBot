@@ -122,6 +122,7 @@ import {
   requirementsMissingText,
   requirementsOutcome,
   resolveChoice,
+  SENDER_DOMAIN_KEY,
   SIMPLE_HOME,
   SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
@@ -129,6 +130,8 @@ import {
   SYSTEM_RUNNER_HOME,
   secretEntries,
   senderAt,
+  senderBefore,
+  senderFollows,
   senderFor,
   sentence,
   shortName,
@@ -880,6 +883,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const preset = emailPreset(opts, content);
   if (listQuestions && preset === null) questions.push(t().plan.email);
   const email = await emailEntries(opts, ui, preset, content, network, domain, entries);
+  const sender = senderFollows({ content, network, domain, given: opts.emailFrom, asked: entries.EMAIL_FROM });
+  Object.assign(entries, sender.entries);
+  // Put back with the way in where this run's domain doesn't go live: nobody verified a sender at it.
+  const senderWas = senderBefore(content);
 
   const files = computerFiles(mac, homedir(), RUNNER_HOME, !("problem" in offer) && offer.simple);
   const asked = listQuestions ? questions : null;
@@ -957,9 +964,11 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (newTailscale && opts.start && !image) trial = tailscaleTrial(env, wanted);
   else env.save(wanted);
   const written = Object.keys(entries).filter(
-    (key) => key !== "TS_EXTRA_ARGS" && !(trial && TAILSCALE_WAY.includes(key)),
+    (key) => key !== "TS_EXTRA_ARGS" && key !== SENDER_DOMAIN_KEY && !(trial && TAILSCALE_WAY.includes(key)),
   );
   ui.ok(written.length ? t().ui.envWritten(written.join(", ")) : t().ui.envKept);
+  if (sender.moved) ui.ok(t().ui.senderMoved(String(entries.EMAIL_FROM), sender.moved));
+  else if (sender.kept) ui.note(t().ui.senderKept(sender.kept, String(domain)));
   const tokenFile = join(dir, HOST_TOKEN_FILE);
   if (computer.state === "on") {
     // Written again each run, from .env: the server reads the token there, the agents' computer here.
@@ -985,7 +994,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     try {
       await checkDomain(ui, domain as string);
     } catch (error) {
-      if (before) env.save(upsertEnv(env.read() ?? "", before));
+      putBack(ui, env, before, senderWas);
       throw error;
     }
   }
@@ -1003,12 +1012,20 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     ui.ok(t().ui.removed(command));
   }
   if (network === "tailscale") return startTailscale(opts, ui, env, choices, trial, before, settled);
-  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before);
+  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before, senderWas);
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, network, envValue(env.read(), "PUBLIC_URL") ?? `http://localhost:${port}`, app, null, choices);
+}
+
+/** The way in and the sender of before a run whose domain didn't go live, where there were any. */
+function putBack(ui: Ui, env: Env, before: Record<string, string> | null, senderWas: Record<string, string> | null) {
+  if (!before && !senderWas) return;
+  const from = envValue(env.read(), "EMAIL_FROM");
+  env.save(upsertEnv(env.read() ?? "", { ...before, ...senderWas }));
+  if (senderWas?.EMAIL_FROM && senderWas.EMAIL_FROM !== from) ui.note(t().ui.senderBack(senderWas.EMAIL_FROM));
 }
 
 /** What this run decided beyond the way in, carried to the end. */
@@ -1778,6 +1795,7 @@ async function startDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
 ): Promise<Result> {
   const url = `https://${domain}`;
   if (startsPrivately(env.read(), domain)) {
@@ -1826,7 +1844,7 @@ async function startDomain(
   } catch (error) {
     // A domain that was already live stays as it was: there is nothing earlier to go back to.
     if (!(error instanceof SetupError) || live) throw error;
-    return withoutDomain(opts, ui, env, choices, before, error.problem);
+    return withoutDomain(opts, ui, env, choices, before, senderWas, error.problem);
   }
   if (!live) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
@@ -1887,11 +1905,12 @@ async function withoutDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
   problem: Problem,
 ): Promise<Result> {
   ui.warn(t().domain.goingBack);
   await exec("docker", ["compose", "--profile", "https", "rm", "-sf", "caddy"], 120_000);
-  if (before) env.save(upsertEnv(env.read() ?? "", before));
+  putBack(ui, env, before, senderWas);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   const port = envValue(env.read(), "HOST_PORT") || "3000";

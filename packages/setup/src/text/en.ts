@@ -637,6 +637,10 @@ Guide: ${guide}`,
     apiKey: "API key",
     apiAddress: "API address",
     sender: "Sender",
+    senderMoved: (from: string, was: string) => `Emails now go out from ${from} (before: ${was}), at the new domain.`,
+    senderKept: (from: string, domain: string) =>
+      `Emails keep going out from ${from}, which you chose. To send from ${domain}, pass --email-from.`,
+    senderBack: (from: string) => `The sender is back to ${from}.`,
     outdatedError: (file: string, service: string) => `${file} has no ${service} service: it's from an older release.`,
     outdatedFix: (url: string) =>
       `Download the current one (your settings live in .env): curl -fsSLO ${url}, then run the setup again.`,
