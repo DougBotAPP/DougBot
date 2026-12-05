@@ -17857,6 +17857,7 @@
     "review": {
       "badWidth": "Dat afbeeldingsformaat is niet geldig.",
       "fileRemoved": "Het bestand van deze versie is verwijderd.",
+      "badTimeline": "Die tijdlijn van de montage is niet geldig.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
@@ -20827,6 +20828,9 @@
         "cancelingMeeting": "Een vergadering geannuleerd",
         "searchingMeetings": "In eerdere vergaderingen gezocht",
         "retryingThread": "Het gesprek opnieuw geprobeerd",
+        "showingVideoStyles": "Videostijlen getoond",
+        "findingSounds": "Naar geluiden gezocht",
+        "settingTimeline": "De tijdlijn van de montage toegevoegd",
         "readingBoards": "De borden bekeken",
         "updatingBoard": "Aan een bord gewerkt",
         "usingCrm": "Met contacten en bedrijven gewerkt",
@@ -20969,6 +20973,9 @@
       "cancelingMeeting": "een vergadering aan het annuleren",
       "searchingMeetings": "in eerdere vergaderingen aan het zoeken",
       "retryingThread": "het gesprek opnieuw aan het proberen",
+      "showingVideoStyles": "videostijlen aan het tonen",
+      "findingSounds": "naar geluiden aan het zoeken",
+      "settingTimeline": "de tijdlijn van de montage aan het toevoegen",
       "readingBoards": "de borden aan het bekijken",
       "updatingBoard": "aan een bord aan het werken",
       "usingCrm": "met contacten en bedrijven aan het werk",

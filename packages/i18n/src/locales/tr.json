@@ -17723,6 +17723,7 @@
     "review": {
       "badWidth": "Bu görsel boyutu geçerli değil.",
       "fileRemoved": "Bu sürümün dosyası kaldırıldı.",
+      "badTimeline": "Bu kurgu zaman çizelgesi geçerli değil.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "role": {
@@ -20682,6 +20683,9 @@
         "cancelingMeeting": "Toplantıyı iptal etti",
         "searchingMeetings": "Geçmiş toplantılarda arama yaptı",
         "retryingThread": "Konuşmayı yeniden denedi",
+        "showingVideoStyles": "Video stillerini gösterdi",
+        "findingSounds": "Ses aradı",
+        "settingTimeline": "Kurgunun zaman çizelgesini ekledi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
@@ -20824,6 +20828,9 @@
       "cancelingMeeting": "toplantıyı iptal ediyor",
       "searchingMeetings": "geçmiş toplantılarda arıyor",
       "retryingThread": "konuşmayı yeniden deniyor",
+      "showingVideoStyles": "video stilleri gösteriliyor",
+      "findingSounds": "ses aranıyor",
+      "settingTimeline": "kurgunun zaman çizelgesi ekleniyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",

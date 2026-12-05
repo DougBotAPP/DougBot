@@ -17193,6 +17193,7 @@
     "review": {
       "badWidth": "その画像サイズは有効ではありません。",
       "fileRemoved": "このバージョンのファイルは削除されました。",
+      "badTimeline": "その編集のタイムラインは有効ではありません。",
       "noConversation": "この作業の元になった会話はアーカイブされました。"
     },
     "role": {
@@ -20117,6 +20118,9 @@
         "cancelingMeeting": "会議をキャンセルしました",
         "searchingMeetings": "過去の会議を検索しました",
         "retryingThread": "会話を再試行しました",
+        "showingVideoStyles": "動画のスタイルを表示しました",
+        "findingSounds": "効果音や曲を探しました",
+        "settingTimeline": "編集のタイムラインを追加しました",
         "readingBoards": "ボードを確認しました",
         "updatingBoard": "ボードを更新しました",
         "usingCrm": "連絡先と会社で作業しました",
@@ -20259,6 +20263,9 @@
       "cancelingMeeting": "会議をキャンセル中",
       "searchingMeetings": "過去の会議を検索中",
       "retryingThread": "会話を再試行中",
+      "showingVideoStyles": "動画のスタイルを表示中",
+      "findingSounds": "効果音や曲を探し中",
+      "settingTimeline": "編集のタイムラインを追加中",
       "readingBoards": "ボードを確認中",
       "updatingBoard": "ボードを更新中",
       "usingCrm": "連絡先と会社で作業中",

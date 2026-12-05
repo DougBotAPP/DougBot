@@ -18267,6 +18267,7 @@
     "review": {
       "badWidth": "Ese tamaño de imagen no es válido.",
       "fileRemoved": "Se quitó el archivo de esta versión.",
+      "badTimeline": "Esa línea de tiempo de la edición no es válida.",
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "role": {
@@ -21272,6 +21273,9 @@
         "cancelingMeeting": "Canceló una reunión",
         "searchingMeetings": "Buscó en reuniones pasadas",
         "retryingThread": "Reintentó la conversación",
+        "showingVideoStyles": "Mostró estilos de video",
+        "findingSounds": "Buscó sonidos",
+        "settingTimeline": "Agregó la línea de tiempo de la edición",
         "readingBoards": "Miró los tableros",
         "updatingBoard": "Trabajó en un tablero",
         "usingCrm": "Trabajó con contactos y empresas",
@@ -21414,6 +21418,9 @@
       "cancelingMeeting": "cancelando una reunión",
       "searchingMeetings": "buscando en reuniones pasadas",
       "retryingThread": "reintentando la conversación",
+      "showingVideoStyles": "mostrando estilos de video",
+      "findingSounds": "buscando sonidos",
+      "settingTimeline": "agregando la línea de tiempo de la edición",
       "readingBoards": "mirando los tableros",
       "updatingBoard": "trabajando en un tablero",
       "usingCrm": "trabajando con contactos y empresas",
