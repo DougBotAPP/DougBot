@@ -422,6 +422,13 @@ export const OPERATOR_TRACE_ASKS = 100;
 
 const DATA = agentRunSteps.data;
 const KIND = agentRunSteps.kind;
+/**
+ * A tool result's whole length: the step keeps 4,000 characters of it and, since it began to, the whole length
+ * beside them (`resultSize` in the Tool Gateway); an older step has only what it kept.
+ */
+const resultCharsSql = (data: SQL | typeof DATA) =>
+  sql`case when jsonb_typeof(${data}->'contentChars') = 'number' then (${data}->>'contentChars')::bigint
+    else length(${data}->>'content') end`;
 
 /** A tool call's step says its tool is the server's own (the Tool Gateway's mark): absent, it isn't known to be. */
 const builtInSql = (data: SQL) => sql<boolean>`coalesce(${data}->'builtIn' = 'true'::jsonb, false)`;
@@ -542,7 +549,7 @@ const stepColumns = {
   stopReason: sql<string | null>`case when ${KIND} = 'model_call' then ${DATA}->>'stopReason' end`,
   // Sizes are measured in the database: the text itself is never read out.
   chars: sql<number | null>`case when ${KIND} = 'tool_call' then length(${DATA}->>'input')
-    when ${KIND} = 'tool_result' then length(${DATA}->>'content') end`.mapWith(Number),
+    when ${KIND} = 'tool_result' then ${resultCharsSql(DATA)} end`.mapWith(Number),
   inputHash: sql<string | null>`case when ${KIND} = 'tool_call' then ${inputHashSql(sql`${DATA}`)} end`,
   // How long nothing came from the computer's CLI before a stall.
   keptMs: sql<number | null>`case
@@ -738,7 +745,7 @@ const toolCallColumns = {
   resultAt: ms(sql`res.created_at`) as SQL<Date | null>,
   inputChars: sql<number>`coalesce(length(${DATA}->>'input'), 0)`.mapWith(Number),
   inputHash: inputHashSql(sql`${DATA}`),
-  resultChars: sql<number | null>`length(res.data->>'content')`.mapWith(Number),
+  resultChars: sql<number | null>`${resultCharsSql(sql`res.data`)}`.mapWith(Number),
 };
 
 const TOOL_CALL_GROUPS: Record<(typeof OPERATOR_TOOL_CALL_GROUPS)[number], SQL<string | null>> = {

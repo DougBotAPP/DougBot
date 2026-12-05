@@ -54,6 +54,7 @@ import {
   createCalendarToolSource,
   createChatToolSource,
   createClaudeCodeBrain,
+  createCliPrewarm,
   createCoAuthorToolSource,
   createConnectionRequestToolSource,
   createConnectorToolSource,
@@ -1652,6 +1653,8 @@ export function buildEngine(o: EngineOptions) {
   };
   return {
     gateway,
+    /** A person typing where an agent thinks as a Claude Code session: its process starts ahead of the turn. */
+    cliPrewarm: createCliPrewarm({ db, hub: machineHub }),
     /** The search index's vectors (undefined: words alone), for the boot backfill (`queueEmbeddingBackfill`). */
     embeddings,
     tools,

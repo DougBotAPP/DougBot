@@ -118,6 +118,8 @@ export interface RealtimeDeps {
   walletRelayVoice?: WalletRelayVoiceSockets;
   /** How often an open socket checks its session and channels again (`SESSION_RECHECK_MS`; tests go faster). */
   sessionRecheckMs?: number;
+  /** A person typing in a conversation they may read (`cliPrewarm`: the agents' processes start ahead). */
+  typing?: (where: { orgId: string; channelId: string; threadId: string | null }) => void;
 }
 
 /** A browser tab of the web app. */
@@ -1036,6 +1038,7 @@ export function createRealtime(deps: RealtimeDeps) {
             userId: ws.data.user.id,
             kind: frame.kind,
           });
+          deps.typing?.({ orgId: ws.data.orgId, channelId, threadId: frame.threadId });
           return;
         }
         if (frame.type === "unsubscribe") {
