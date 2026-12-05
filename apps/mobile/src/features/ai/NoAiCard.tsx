@@ -282,7 +282,8 @@ function HouseWay({
       ),
     });
   return children({
-    pill: <EventPillAction key="house" label={t("noAi.house.buy")} onPress={openCredits} />,
+    // No "buy credits" where this phone adds none (the iPhone app, `lib/store-rules.ts`): the line says why alone.
+    pill: openCredits ? <EventPillAction key="house" label={t("noAi.house.buy")} onPress={openCredits} /> : null,
     line: (
       <EventPillText>
         <Text variant="footnote" tone="muted">

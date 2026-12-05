@@ -143,6 +143,12 @@ export interface WalletRelayClient {
    * for a minute after it stopped. While false it asks the relay behind the scenes (at most once a minute).
    */
   available(): boolean;
+  /**
+   * Whether this installation has an identity at the relay, from memory, never waiting: one it registered now or in an
+   * earlier life (stored, even one it can't use at the moment). False on a server that never reached a relay, which
+   * therefore has no wallet to show anyone (§7); true keeps the wallet's page there while the relay is merely away.
+   */
+  registered(): boolean;
 }
 
 /** How long `services()` keeps the relay's answer. */
@@ -174,6 +180,8 @@ export function createWalletRelayClient(o: {
   let answered = false;
   /** Until when nothing dials: the relay didn't answer, a registration failed or the identity was refused. */
   let awayUntil = 0;
+  /** Whether an identity at the relay is known to exist for this installation (stored or just made). */
+  let identified = false;
   let probing = false;
   let services: { at: number; value: WalletRelayServices } | null = null;
   /** Whether this process already said its identity is a newer one at an address with earlier credits. */
@@ -261,6 +269,7 @@ export function createWalletRelayClient(o: {
       }
       // Another replica may have registered first: the identity stored is the one every replica uses.
       const stored = await o.credentials.save({ instanceId: body.id, secret: body.secret });
+      identified = true;
       o.log?.warn("Doug Wallet: this installation registered at DougBot's wallet relay", {
         instanceId: stored.instanceId,
         note: "Back up the instance_wallet_relay row and the key that seals it: the workspaces' credits are tied to this identity.",
@@ -280,9 +289,14 @@ export function createWalletRelayClient(o: {
     try {
       stored = await o.credentials.get();
     } catch (error) {
-      if (error instanceof WalletRelayIdentityError) throw identityTrouble(error);
+      // An identity is stored, though this server can't use it now: the workspaces' credits are tied to it.
+      if (error instanceof WalletRelayIdentityError) {
+        identified = true;
+        throw identityTrouble(error);
+      }
       throw error;
     }
+    if (stored) identified = true;
     return stored ?? (await register());
   }
 
@@ -361,6 +375,10 @@ export function createWalletRelayClient(o: {
       if (answered) return true;
       probe();
       return false;
+    },
+    registered: () => {
+      if (!identified) probe();
+      return identified;
     },
 
     async socket(path, { org, query }) {

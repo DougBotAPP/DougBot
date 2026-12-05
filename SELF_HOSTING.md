@@ -1163,8 +1163,13 @@ back, write to DougBot with the server's address and the Mercado Pago payment id
 you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot wallet-relay-attach
 <id>.<secret>` (the same command moves a server to another relay address on purpose).
 
-**On the phone.** The phone app shows Doug Wallet wherever the server has one. Credits are added through Mercado
-Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the app.
+**On the phone.** The phone app shows Doug Wallet wherever the server has one. On Android, credits are added through
+Mercado Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the
+app. The iPhone app shows the balance alone: credits are added on the website, mobile Safari included.
+
+**Until the relay answers.** A server that never reached DougBot's wallet relay shows no wallet at all (no balance, no
+page, no Mídia): nothing is promised that isn't there. The wallet appears by itself once the relay answers the
+server's first registration; from then on its page stays, and says so when the relay is away.
 
 **Your own wallet service (optional).** A server that runs a wallet service of its own sets `ZIM_MEDIA_URL` and
 `ZIM_MEDIA_SECRET` instead and reaches no relay: its house services are the keys in its own environment

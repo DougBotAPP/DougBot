@@ -137,6 +137,8 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/about")).toBe("/me/about");
     expect(to("/task-manager")).toBe("/task-manager");
     expect(to("/task-manager?task=r1")).toBe("/task-manager/r1");
+    // Doug Wallet's page is the app's own screen: the website's, where credits are added, never opens inside the app.
+    expect(to("/wallet")).toBe("/wallet");
   });
 
   test("an Abrir card opens the app's own screen wherever the app has the page, the website only for billing", () => {

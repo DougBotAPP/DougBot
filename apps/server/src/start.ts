@@ -536,7 +536,11 @@ async function boot(
       walletMode === "direct"
         ? createZimMedia({ url: config.ZIM_MEDIA_URL as string, secret: config.ZIM_MEDIA_SECRET as string })
         : walletRelay
-          ? createZimMediaOver(walletRelay.transport(), { mode: "relay", available: () => walletRelay.available() })
+          ? createZimMediaOver(walletRelay.transport(), {
+              mode: "relay",
+              available: () => walletRelay.available(),
+              known: () => walletRelay.registered(),
+            })
           : null,
     walletRelay,
     // The approval portal (ADR 9001): through the installation's bridge when it has one, else the portal kept in this

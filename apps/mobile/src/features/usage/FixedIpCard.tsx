@@ -43,18 +43,22 @@ export function FixedIpCard() {
         <Text variant="small" tone="muted">
           {t("fixedIp.price")}
         </Text>
-        <View style={styles.actions}>
-          <Button size="sm" variant="secondary" label={t("fixedIp.buy")} onPress={openCredits} />
-          {stuck && view.editable ? (
-            <Button
-              size="sm"
-              variant="primary"
-              label={t("fixedIp.retry")}
-              disabled={set.isPending}
-              onPress={() => set.mutate(true, { onError: failed })}
-            />
-          ) : null}
-        </View>
+        {openCredits || (stuck && view.editable) ? (
+          <View style={styles.actions}>
+            {openCredits ? (
+              <Button size="sm" variant="secondary" label={t("fixedIp.buy")} onPress={openCredits} />
+            ) : null}
+            {stuck && view.editable ? (
+              <Button
+                size="sm"
+                variant="primary"
+                label={t("fixedIp.retry")}
+                disabled={set.isPending}
+                onPress={() => set.mutate(true, { onError: failed })}
+              />
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </UsageCard>
   );

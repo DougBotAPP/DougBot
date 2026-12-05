@@ -49,9 +49,11 @@ export function HouseAiCard() {
         <Text variant="small" tone="muted">
           {t("houseAi.price")}
         </Text>
-        <View style={styles.start}>
-          <Button size="sm" variant="secondary" label={t("houseAi.buy")} onPress={openCredits} />
-        </View>
+        {openCredits ? (
+          <View style={styles.start}>
+            <Button size="sm" variant="secondary" label={t("houseAi.buy")} onPress={openCredits} />
+          </View>
+        ) : null}
       </View>
     </UsageCard>
   );

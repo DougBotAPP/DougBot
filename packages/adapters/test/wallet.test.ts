@@ -324,6 +324,45 @@ describe("the wallet relay's client (§7)", () => {
     expect(r.client.available()).toBe(true);
   });
 
+  test("registered: false on a server that never reached a relay, true once it has an identity, away or not", async () => {
+    // DougBot's relay is off: the registration is refused (no such route), again and again.
+    const off = relayed(() => Response.json({ ok: true }), {
+      register: () => Response.json({ error: { code: "not_found", message: "Route not found" } }, { status: 404 }),
+    });
+    expect(off.client.registered()).toBe(false);
+    await Bun.sleep(0);
+    await Bun.sleep(0);
+    expect(off.registrations()).toBe(1);
+    expect(off.client.registered()).toBe(false);
+    expect(off.client.available()).toBe(false);
+
+    // A relay that answers: registered on the first call, and still so while the relay is away afterwards.
+    const on = relayed(() => Response.json({ ok: true }));
+    expect(on.client.registered()).toBe(false);
+    await on.client.request("services");
+    expect(on.client.registered()).toBe(true);
+    on.down(true);
+    await expect(on.client.request("services")).rejects.toThrow("could not reach");
+    expect(on.client.available()).toBe(false);
+    expect(on.client.registered()).toBe(true);
+
+    // An identity stored in an earlier life is known from the first read, with the relay down.
+    const before = relayed(() => Response.json({ ok: true }));
+    before.store({ instanceId: "0b0b0b0b-0b0b-4b0b-8b0b-000000000009", secret: "kept" });
+    before.down(true);
+    expect(before.client.registered()).toBe(false);
+    await Bun.sleep(0);
+    await Bun.sleep(0);
+    expect(before.client.registered()).toBe(true);
+    expect(before.registrations()).toBe(0);
+
+    // One this server can't use now is still an identity: the wallet's page stays, saying it is unavailable.
+    const stuck = relayed(() => Response.json({ ok: true }));
+    stuck.unusable("sealed with a key this server doesn't have");
+    await expect(stuck.client.request("services")).rejects.toThrow();
+    expect(stuck.client.registered()).toBe(true);
+  });
+
   test("a proxy's 5xx in front of the relay is a relay away", async () => {
     const r = relayed(() => new Response("bad gateway", { status: 502 }));
     await r.client.request("services");

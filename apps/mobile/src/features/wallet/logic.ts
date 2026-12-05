@@ -28,8 +28,12 @@ import type { IconName } from "@/ui";
 /** The wallet's push target. */
 export const WALLET_HREF = "/wallet";
 
-/** Where a "buy credits" goes: Doug Wallet's screen, or Mídia (which keeps its own top-up) on a server without one. */
-export const creditsHref = (walletOn: boolean) => (walletOn ? WALLET_HREF : "/media");
+/**
+ * Where a "buy credits" goes: Doug Wallet's screen, or Mídia (which keeps its own top-up) on a server without one.
+ * Null where this phone adds no credits (`addable` false, the iPhone app): the button isn't there at all.
+ */
+export const creditsHref = (walletOn: boolean, addable = true) =>
+  addable ? (walletOn ? WALLET_HREF : "/media") : null;
 
 /** Each service's mark in the phone's icon set (the web's marks where the phone has them). */
 export const WALLET_MARK: Readonly<Record<WalletServiceId | "other", IconName>> = {
@@ -60,15 +64,19 @@ export function walletState(view: WalletView | undefined, loading: boolean): Wal
 /**
  * What a person sees beside the numbers: "Adicionar créditos" and the packs for who may `manage_billing` (the view's
  * `canTopUp`, which also needs packs), the switches for who may `configure` (`editable`), the history for who may
- * `manage_billing` while the wallet answers, and the read-only line for a member who may not add credits.
+ * `manage_billing` while the wallet answers, and the read-only line for a member who may not add credits. `addable`
+ * is whether this phone adds credits at all (`addsCredits` in `lib/store-rules.ts`): where it doesn't (the iPhone
+ * app), the balance shows alone: no "Adicionar créditos", no packs, and no words about adding them (the empty
+ * wallet's invitation, the line about who adds).
  */
-export function walletShows(view: WalletView, billing: boolean) {
+export function walletShows(view: WalletView, billing: boolean, addable = true) {
   const answered = view.available && view.balance !== null;
   return {
-    topUp: answered && view.canTopUp,
+    topUp: addable && answered && view.canTopUp,
     switches: view.editable,
     history: billing && view.available,
-    readOnly: answered && !billing,
+    readOnly: addable && answered && !billing,
+    invites: addable,
   };
 }
 

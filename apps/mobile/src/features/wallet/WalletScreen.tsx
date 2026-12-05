@@ -12,6 +12,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
+import { addsCreditsHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -48,6 +49,8 @@ import {
  * what it is worth and how long it lasts, "Adicionar créditos" for who manages billing and the month's facts; what the
  * wallet paid this month as one bar and a row per service with its switch for who configures; the packs; the history
  * for who manages billing; the line that the agents' brains connect apart. The checkout opens in the in-app browser.
+ * On the iPhone the app adds no credits (`addsCredits` in `lib/store-rules.ts`): the balance shows alone, with no
+ * "Adicionar créditos", no packs and no words about adding them.
  */
 export function WalletScreen() {
   const { t } = useTranslation();
@@ -60,6 +63,7 @@ export function WalletScreen() {
   const pull = usePullRefresh(() => Promise.all([wallet.refetch(), billing ? history.refetch() : null]));
   const state = on ? walletState(view, wallet.isLoading) : "failed";
   const topUp = useTopUp(orgId, view?.packs ?? [], `/org/${orgId}/wallet`);
+  const addable = addsCreditsHere();
   return (
     <PushedLargeTitle
       title={t("wallet.title")}
@@ -89,6 +93,7 @@ export function WalletScreen() {
               view={view}
               history={history.data}
               billing={billing}
+              addable={addable}
               onAdd={() => topUp.start()}
               adding={topUp.busy}
               onRetry={() => void wallet.refetch()}
@@ -100,10 +105,12 @@ export function WalletScreen() {
               </Text>
             ) : null}
             <MonthSection view={view} />
-            {walletShows(view, billing).topUp ? (
+            {walletShows(view, billing, addable).topUp ? (
               <PacksSection view={view} busyPack={topUp.busyPack} onPick={(id) => topUp.start(id)} />
             ) : null}
-            {walletShows(view, billing).history && history.data ? <HistorySection history={history.data} /> : null}
+            {walletShows(view, billing, addable).history && history.data ? (
+              <HistorySection history={history.data} />
+            ) : null}
             <View style={styles.brains}>
               <Text variant="footnote" tone="faint">
                 {t("wallet.brains")}
@@ -127,6 +134,7 @@ function BalanceCard({
   view,
   history,
   billing,
+  addable,
   onAdd,
   adding,
   onRetry,
@@ -135,6 +143,8 @@ function BalanceCard({
   view: WalletView;
   history: WalletHistory | undefined;
   billing: boolean;
+  /** Whether this phone adds credits at all (`lib/store-rules.ts`): the iPhone app shows the balance alone. */
+  addable: boolean;
   onAdd: () => void;
   adding: boolean;
   onRetry: () => void;
@@ -144,7 +154,7 @@ function BalanceCard({
   const { colors: c } = useTheme();
   const lang = i18n.language;
   const state = walletState(view, false);
-  const shows = walletShows(view, billing);
+  const shows = walletShows(view, billing, addable);
   if (state === "unavailable")
     return (
       <GlassCard style={styles.hero}>
@@ -190,7 +200,7 @@ function BalanceCard({
           {t("wallet.credits", { count: balance })}
         </Text>
       </View>
-      {state === "empty" ? (
+      {state === "empty" && shows.invites ? (
         <View style={styles.lines}>
           <Text variant="callout" tone="ink">
             {t("wallet.empty.lead")}
@@ -199,7 +209,7 @@ function BalanceCard({
             {t("wallet.empty.text")}
           </Text>
         </View>
-      ) : sub ? (
+      ) : state !== "empty" && sub ? (
         <Text variant="small" tone="muted">
           {sub}
         </Text>

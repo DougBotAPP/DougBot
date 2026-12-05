@@ -12,6 +12,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openLinkAsync } from "@/lib/open-link";
+import { addsCreditsHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -21,16 +22,19 @@ import { creditsHref, packOptions } from "./logic";
 
 /*
  * Doug Wallet's ways in on the phone (docs/adr/doug-0135-doug-wallet.md §9): whether the server has one, where every
- * "buy credits" leads, one service as the view says it, and the one way to add credits.
+ * "buy credits" leads, one service as the view says it, and the one way to add credits. The iPhone app adds none
+ * (`addsCredits` in `lib/store-rules.ts`): it shows the balance alone, so there every "buy credits" is absent and the
+ * checkout never opens.
  */
 
 /** This server has Doug Wallet (`AuthConfig.wallet`): its screen exists and the credits' buttons lead there. */
 export const useWalletOn = () => hasWallet(useAuthConfig().data);
 
-/** A "buy credits" button's press. */
-export function useOpenCredits() {
+/** A "buy credits" button's press; null where this phone adds no credits (the iPhone app): the button isn't drawn. */
+export function useOpenCredits(): (() => void) | null {
   const on = useWalletOn();
-  return () => router.push(creditsHref(on) as never);
+  const href = creditsHref(on, addsCreditsHere());
+  return href ? () => router.push(href as never) : null;
 }
 
 /**
@@ -84,6 +88,8 @@ export function useTopUp(orgId: string, packs: readonly Pack[], returnTo?: strin
   };
 
   const start = async (packId?: string) => {
+    // Never from the iPhone app, whatever called it: the checkout is the website's there (`lib/store-rules.ts`).
+    if (!addsCreditsHere()) return;
     if (buy.isPending) return;
     if (packId) return checkout(packId);
     if (packs.length === 0) {

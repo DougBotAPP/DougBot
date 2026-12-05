@@ -68,6 +68,7 @@ function fakeRelay(answer: (org: string) => Response | Promise<Response>) {
       throw new Error("not used");
     },
     available: () => true,
+    registered: () => true,
   };
   return { relay, asked };
 }

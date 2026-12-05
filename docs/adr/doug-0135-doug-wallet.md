@@ -249,8 +249,12 @@ monthly renewal can take credits the relay holds for a call that is running: "No
   calls (`direct`), `createZimMediaOver(transport)` sends the same calls through the relay's passthrough (`relay`), so
   the Mídia page, `generate_image` and `generate_video`, top-ups and the fixed IP run unchanged on a self-hosted
   server. It says its `mode`, and on a `relay` server whether the relay answers (`available()`), which is what the
-  apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. New methods: `chargeUsage` (direct
-  only), `usage`.
+  apps' `zimMedia` flag follows: a relay that isn't there shows nothing new. It also says whether this server ever
+  reached its relay (`known()`, the client's `registered()`: it has an identity there, stored in an earlier life
+  included), which is what the apps' `wallet` follows (`GET /api/app/auth-config`): a server that never did, such as
+  a new installation while DougBot's relay is off, is told of no wallet at all (no balance on the rail, no page, no
+  "buy credits"), rather than shown one that never answers; a server that did keeps its page, which says so itself
+  when the relay is away. New methods: `chargeUsage` (direct only), `usage`.
 - `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, only
   while no identity is stored, keeps its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), and
   gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`. A 401 or an
@@ -685,7 +689,15 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   `walletWorthBrl`, `walletPace`, `packBonus`, `compactCredits`…), the words are `wallet.*` (and `errors.wallet.*` for
   `wallet.off`, `wallet.unavailable`, `media.no_credits`, `media.refused` and `media.unavailable`).
 - The phone app shows the balance and the services, and adds credits through the checkout in the browser, as the
-  Mídia screen does.
+  Mídia screen does (`apps/mobile/src/features/wallet/*`). **Not on the iPhone**: there the app shows the balance
+  alone (the owner's rule, 2026-12-05; `addsCredits` in `apps/mobile/src/lib/store-rules.ts`, beside what the iPhone
+  app already leaves out for the App Store). No "Adicionar créditos", no packs, no words about adding credits (the
+  empty wallet's invitation, the line about who adds them), no top-up row on Mídia, no "buy credits" button on the
+  reserve AI, the fixed IP or a conversation's no-AI card, and the checkout itself refuses to open whatever called it
+  (`useTopUp`). The month's spend, the switches and the history stay: they buy nothing. A link to the wallet's page
+  tapped inside the app opens the app's own screen (`app-links.ts`), never the website's page in the app's browser.
+  Credits are added on the website, mobile Safari included; a link to the wallet's page opened in Safari stays in
+  Safari (the page is not among the addresses that open the app).
 
 ### 10. Privacy
 

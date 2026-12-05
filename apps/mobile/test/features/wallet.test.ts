@@ -16,6 +16,7 @@ import {
   walletShows,
   walletState,
 } from "../../src/features/wallet/logic";
+import { addsCredits } from "../../src/lib/store-rules";
 import { translator } from "./fixtures";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
@@ -72,19 +73,79 @@ describe("Doug Wallet's screen on the phone: its states", () => {
   });
 
   test("the top-up and the history only for who manages billing, the switches only for who configures", () => {
-    expect(walletShows(view(), true)).toEqual({ topUp: true, switches: true, history: true, readOnly: false });
+    expect(walletShows(view(), true)).toEqual({
+      topUp: true,
+      switches: true,
+      history: true,
+      readOnly: false,
+      invites: true,
+    });
     // A member who only reads: no top-up, no history, no switches, and the line that says who adds credits.
     expect(walletShows(view({ canTopUp: false, editable: false }), false)).toEqual({
       topUp: false,
       switches: false,
       history: false,
       readOnly: true,
+      invites: true,
     });
     // The wallet away: nothing to buy and no history to read.
     const away = view({ available: false, balance: null });
     expect(walletShows(away, true).topUp).toBe(false);
     expect(walletShows(away, true).history).toBe(false);
     expect(walletShows(away, false).readOnly).toBe(false);
+  });
+
+  test("the iPhone app shows the balance alone: no way to add credits and no words about adding them", () => {
+    // The owner's rule (2026-12-05): on the website, mobile Safari included, credits are added; never in the iPhone app.
+    expect(addsCredits("ios")).toBe(false);
+    expect(addsCredits("android")).toBe(true);
+    expect(addsCredits("web")).toBe(true);
+    // Who manages billing, with packs to buy: still nothing to add there. The switches and the history are no purchase.
+    expect(walletShows(view(), true, false)).toEqual({
+      topUp: false,
+      switches: true,
+      history: true,
+      readOnly: false,
+      invites: false,
+    });
+    // A member who only reads isn't told who adds credits, and an empty wallet doesn't invite anyone to add them.
+    expect(walletShows(view({ canTopUp: false, editable: false }), false, false).readOnly).toBe(false);
+    expect(walletShows(view({ balance: 0 }), true, false).invites).toBe(false);
+    // No "buy credits" button anywhere: it has nowhere to lead.
+    expect(creditsHref(true, false)).toBeNull();
+    expect(creditsHref(false, false)).toBeNull();
+    // The screens ask the one rule, and the checkout itself refuses whatever called it.
+    const hooks = src("features/wallet/hooks.ts");
+    expect(hooks).toContain("creditsHref(on, addsCreditsHere())");
+    expect(hooks.indexOf("if (!addsCreditsHere()) return;")).toBeGreaterThan(-1);
+    expect(hooks.indexOf("if (!addsCreditsHere()) return;")).toBeLessThan(hooks.indexOf("await checkout("));
+    expect(src("features/wallet/WalletScreen.tsx")).toContain("walletShows(view, billing, addable)");
+    expect(src("features/media-gen/MediaScreen.tsx")).toContain("data.canTopUp && addsCreditsHere()");
+    expect(src("lib/store.ts")).toContain("addsCredits(Platform.OS)");
+    // A button that leads nowhere isn't drawn.
+    for (const file of [
+      "features/usage/HouseAiCard.tsx",
+      "features/usage/FixedIpCard.tsx",
+      "features/ai/NoAiCard.tsx",
+    ]) {
+      expect(src(file)).toMatch(/openCredits \?/);
+    }
+  });
+
+  test("nothing else in the app opens the checkout: one hook, behind the rule", () => {
+    const { readdirSync, statSync } = require("node:fs") as typeof import("node:fs");
+    const root = join(import.meta.dir, "../../src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const at = join(dir, name);
+        if (statSync(at).isDirectory()) walk(at);
+        else if (/\.tsx?$/.test(name)) files.push(at);
+      }
+    };
+    walk(root);
+    const users = files.filter((f) => /useMediaTopup\(|checkoutUrl/.test(readFileSync(f, "utf8")));
+    expect(users.map((f) => f.slice(root.length + 1))).toEqual(["features/wallet/hooks.ts"]);
   });
 
   test("the balance's line: its worth in reais and the pace, only from a week of the month with spend", () => {
