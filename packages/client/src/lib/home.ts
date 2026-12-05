@@ -1,4 +1,4 @@
-import type { AppNotification, Routine, StartChoice } from "../api/types";
+import type { AppNotification, Routine, StartChoice, WaitingItem } from "../api/types";
 import { isVisible, sortWaiting } from "./notifications";
 import { can } from "./permissions";
 
@@ -90,3 +90,17 @@ export const stepPermissions = (
   routines: can(org, "manage_routines"),
   pay: can(org, "manage_billing"),
 });
+
+/**
+ * Whether an ask waiting on me already stands for an unread conversation, so "Esperando você" lists it once, as the ask:
+ * the same conversation, asked at its top level, or in a thread whose asked message is the conversation's latest.
+ * An ask in a thread leaves the conversation's other unread words on their own row.
+ */
+export const askStandsFor = (
+  ask: Pick<WaitingItem, "source">,
+  conversation: { channelId: string; lastMessageId?: string | null | undefined },
+) => {
+  const { channelId, dmId, threadId, messageId } = ask.source;
+  if ((dmId ?? channelId) !== conversation.channelId) return false;
+  return !threadId || (messageId !== undefined && messageId === conversation.lastMessageId);
+};

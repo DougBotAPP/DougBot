@@ -754,6 +754,7 @@
       "notOwner": "Ce n’est pas le compte de la personne qui l’a installé ? Demandez à un propriétaire de votre workspace un lien de nouveau mot de passe.",
       "title": "Ce serveur n’envoie pas d’e-mails.",
       "lead": "Demandez à un propriétaire de votre workspace un lien de nouveau mot de passe. Il le crée dans Membres, et le lien est valable 1 heure.",
+      "server": "Ce serveur est à toi ? Dessus, dans le dossier d'installation, lance :",
       "back": "Retour au mot de passe"
     },
     "reset": {
@@ -2572,6 +2573,7 @@
     "dialogTitle": "Mettre à jour ce serveur",
     "fromTo": "De {{from}} à {{to}}",
     "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez :",
+    "runPinned": "Ce serveur est figé sur une version (DOUGBOT_IMAGE dans .env). Dans le dossier de DougBot, ceci retire la ligne et met à jour :",
     "kept": "Vos réglages restent dans .env, rien n'est perdu.",
     "news": "Nouveautés",
     "guide": "Guide complet"
@@ -7662,6 +7664,7 @@
         "provider_down": "L'IA de {{provider}} est en panne ou surchargée. Redemandez dans un moment.",
         "provider_timeout": "Pas de réponse de {{provider}} à temps. Redemandez dans un moment.",
         "provider_unreachable": "La connexion de notre serveur à {{provider}} a échoué. Redemandez dans un moment.",
+        "provider_failed": "{{provider}} a répondu par une erreur. Redemandez dans un moment.",
         "provider_said": "La réponse de {{provider}} : {{detail}}",
         "canceled": "Quelqu'un a arrêté la tâche.",
         "interrupted": "Interrompue par un redémarrage du serveur.",
@@ -8159,6 +8162,7 @@
         "done_other": "{{count}} personnes ici",
         "doneNone": "Juste vous pour l'instant",
         "invited": "J'ai invité {{names}} · en attente",
+        "notSent": "L'e-mail à {{names}} n'est pas parti · copie le lien dans Invitations",
         "email": "nom@entreprise.com",
         "send": "Envoyer",
         "more": "Plus d'options"
@@ -8872,6 +8876,12 @@
       "send_other": "Inviter {{count}} personnes",
       "sent": "Invitation envoyée à {{email}}.",
       "sentMany": "{{count}} invitations envoyées.",
+      "sendingMany_one": "{{count}} e-mail d'invitation est encore en cours d'envoi.",
+      "sendingMany_many": "{{count}} d'e-mails d'invitation sont encore en cours d'envoi.",
+      "sendingMany_other": "{{count}} e-mails d'invitation sont encore en cours d'envoi.",
+      "notSentMany_one": "{{count}} e-mail d'invitation n'est pas parti. Copie les liens dans Invitations.",
+      "notSentMany_many": "{{count}} d'e-mails d'invitation ne sont pas partis. Copie les liens dans Invitations.",
+      "notSentMany_other": "{{count}} e-mails d'invitation ne sont pas partis. Copie les liens dans Invitations.",
       "alsoIn": "Ils rejoignent aussi {{channels}}.",
       "orLink": {
         "title": "Vous préférez envoyer un lien ?",
@@ -8925,6 +8935,10 @@
       "sentWhen": "envoyée {{when}}",
       "expires": "Expire dans {{left}}",
       "expired": "Expirée {{when}}",
+      "renewedState": "Renouvelée · valable jusqu'au {{date}}",
+      "mailFailed": "L'e-mail n'est pas parti",
+      "notSent": "L'e-mail à {{email}} n'est pas parti. Copie le lien.",
+      "sending": "L'e-mail à {{email}} est encore en cours d'envoi.",
       "resentState": "Renvoyée · valable jusqu'au {{date}}",
       "copied": "Lien de l'invitation de {{email}} copié. C'est le même que dans l'e-mail.",
       "copiedNoEmail": "Lien de l'invitation de {{email}} copié.",
@@ -12452,7 +12466,8 @@
       "github": "GitHub",
       "url": "Lien",
       "upload": "Importée",
-      "manual": "Créée ici"
+      "manual": "Créée ici",
+      "house": "De l'équipe de Doug"
     },
     "defaultChip": "Activée pour les nouveaux agents",
     "defaultForNew": "Activer pour les nouveaux agents",
@@ -21488,6 +21503,7 @@
       "provider_wait_timeout": "{{provider}} met trop de temps à répondre. Je répondrai dès qu'il aura répondu.",
       "provider_wait_unreachable": "La connexion de notre serveur à {{provider}} a échoué. Je répondrai dès son retour.",
       "provider_wait_said": "{{provider}} a répondu par une erreur ({{detail}}). Je réessaie et je répondrai dès que cela fonctionnera.",
+      "provider_wait_failed": "{{provider}} a répondu par une erreur. Je réessaie et je répondrai dès que cela fonctionnera.",
       "provider_wait_ours": "Un problème de notre côté bloque mon IA, pas votre compte. Je répondrai dès qu'il sera résolu.",
       "provider_wait_daily_quota": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Elle se renouvelle {{when}} et je répondrai alors. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",
       "provider_wait_daily_quota_unknown": "La limite quotidienne de {{model}} chez {{provider}} est atteinte. Je répondrai quand elle se renouvellera. Pour une réponse maintenant, changez mon modèle ou mon IA dans les réglages, ou connectez un forfait.",

@@ -1,9 +1,12 @@
-import { expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, expect, test } from "bun:test";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeSmtp } from "./fake-smtp";
 
 const CLI = join(import.meta.dir, "../src/cli.ts");
+const mail = fakeSmtp();
+afterAll(() => mail.stop());
 const COMPOSE = join(import.meta.dir, "../../../docker-compose.yml");
 
 /** The setup as inside the app image (no Docker to drive), in an empty folder, its answers piped in. */
@@ -56,6 +59,60 @@ esac
 }
 
 /**
+ * A second run of the installer, started as it starts the setup (Bun in the folder, which loads its .env), with a
+ * `docker` that reads the way in as Compose does: a variable of its environment wins over the line of .env. Nothing
+ * answers outside: `fetch` stands in for the domain's certificate, and Caddy counts as already holding 80 and 443.
+ */
+async function runAgain(env: string, args: string[], o: { fetch?: string; docker?: string; lang?: string } = {}) {
+  const box = sandbox();
+  try {
+    copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
+    writeFileSync(join(box.dir, ".env"), `DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);
+    const log = join(box.bin, "docker.log");
+    writeFileSync(log, "");
+    writeFileSync(
+      join(box.bin, "docker"),
+      `#!/bin/sh
+line() { sed -n "s/^$1=//p" .env | tail -1; }
+case "$*" in
+  "version --format"*) echo 27.0.0 ;;
+  "compose version --short") echo 2.30.0 ;;
+  "compose ps -q caddy") echo caddy-id ;;
+  "compose exec -T dougbot bun -e"*) echo '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}' ;;
+  "compose up"* | "compose --profile"*)
+    echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
+${o.docker ?? ""}
+esac
+`,
+      { mode: 0o755 },
+    );
+    const script = `globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
+const { main } = await import(${JSON.stringify(CLI)});
+process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--email", "skip", "--telemetry", "off"])});`;
+    const child = Bun.spawn([process.execPath, "-e", script], {
+      cwd: box.dir,
+      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" },
+      stdin: new Blob([""]),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [out, err, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return {
+      out: out + err,
+      code,
+      env: readFileSync(join(box.dir, ".env"), "utf8"),
+      docker: readFileSync(log, "utf8").trim().split("\n"),
+    };
+  } finally {
+    box.remove();
+  }
+}
+
+/**
  * Every question, answered on a pseudo-terminal as a person would, on a Mac whatever machine runs this (it is asked
  * about the agents' computer and about commands there): a public domain with SMTP email, and nothing started.
  */
@@ -64,6 +121,8 @@ async function everyQuestion(LANG: string, script: [string, string][]) {
   try {
     copyFileSync(COMPOSE, join(box.dir, "docker-compose.yml"));
     const code = `Object.defineProperty(process, "platform", { value: "darwin" });
+// The server's public address, which the domain question shows: never asked over the network here.
+globalThis.fetch = async () => new Response("203.0.113.9");
 const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(["--no-start"]);`;
     let raw = "";
@@ -108,7 +167,7 @@ process.exitCode = await main(["--no-start"]);`;
 }
 
 const ENTER = "\r";
-const SMTP = "smtps://u:p@smtp.exemplo.com:465\r";
+const SMTP = `${mail.url()}\r`;
 
 test("a secret answer piped to the setup leaves only marks in its output", async () => {
   // The second answer is no choice at all: the setup stops there, before it writes anything.
@@ -224,3 +283,167 @@ test("--help, --lang and --json: the language asked for wins, and a script's che
   const image = await setup(["--lang", "en", "--network", "local", "--dry-run"], [], {});
   expect(image.out).toContain("The plan (--dry-run: nothing is written or started)");
 }, 90_000);
+
+test("running the installer again from this machine only to a domain starts Caddy on it", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", [
+    "--network",
+    "domain",
+    "--domain",
+    "chat.example.invalid",
+  ]);
+  expect(run.out).toContain("https://chat.example.invalid");
+  expect(run.code).toBe(0);
+  expect(run.docker.at(-1)).toEndWith("| profiles=https domain=chat.example.invalid url=https://chat.example.invalid");
+}, 60_000);
+
+test("running the installer again from a domain to this machine only removes Caddy and keeps it off", async () => {
+  const run = await runAgain(
+    "DOMAIN=chat.example.invalid\nPUBLIC_URL=https://chat.example.invalid\nCOMPOSE_PROFILES=https\n",
+    ["--network", "local"],
+  );
+  expect(run.code).toBe(0);
+  expect(run.docker[0]).toStartWith("compose --profile https rm -sf caddy |");
+  const ups = run.docker.filter((call) => call.startsWith("compose up"));
+  expect(ups.length).toBeGreaterThan(0);
+  for (const up of ups) expect(up).toEndWith("| profiles= domain= url=http://localhost:3000");
+}, 60_000);
+
+/** What `fetch` of a domain with no certificate throws, and what Caddy's log says about why. */
+const NO_CERTIFICATE = {
+  fetch: `async () => { throw new TypeError("fetch failed", { cause: new Error("write EPROTO") }) }`,
+  docker: (acme: string) =>
+    `  "compose logs"*caddy) echo '{"level":"error","msg":"could not get certificate from issuer","error":"HTTP 400 urn:ietf:params:acme:error:${acme} - no"}' ;;`,
+};
+const TO_DOMAIN = ["--network", "domain", "--domain", "chat.example.invalid", "--timeout", "1"];
+
+test("a domain whose certificate never comes leaves the tunnel working and says the real reason", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("rateLimited"),
+  });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=http://localhost:3000");
+  expect(run.env).not.toContain("https://chat.example.invalid");
+  // The app never ran on the domain's address, which would have closed the tunnel.
+  expect(run.docker.filter((call) => call.includes("url=https://chat.example.invalid"))).toEqual([]);
+  expect(run.docker.some((call) => call.startsWith("compose --profile https rm -sf caddy"))).toBe(true);
+  expect(run.docker.at(-1)).toEndWith("| profiles= domain=chat.example.invalid url=http://localhost:3000");
+  const said = run.out.replace(/\s+/g, " ");
+  expect(said).toContain("rate limit");
+  expect(said).toContain("This machine only");
+  expect(said).toContain("-L 3000:localhost:3000");
+  expect(said).not.toMatch(/TypeError|EPROTO|ECONNREFUSED/);
+}, 60_000);
+
+test("a domain that doesn't go live puts back the way in of before, in the person's language", async () => {
+  const run = await runAgain("PUBLIC_URL=https://dougbot.tail-scale.ts.net\nCOMPOSE_PROFILES=tailscale\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("connection"),
+    lang: "pt_BR.UTF-8",
+  });
+  expect(run.code).toBe(1);
+  expect(run.env).toContain("PUBLIC_URL=https://dougbot.tail-scale.ts.net");
+  expect(run.env).toContain("COMPOSE_PROFILES=tailscale");
+  expect(run.docker.at(-1)).toContain("profiles=tailscale domain= url=https://dougbot.tail-scale.ts.net");
+  const said = run.out.replace(/[│\s]+/g, " ");
+  expect(said).toContain("portas TCP 80 e 443");
+  expect(said).toContain("Só nesta máquina");
+  expect(said).not.toMatch(/TypeError|EPROTO/);
+}, 60_000);
+
+test("a certificate Caddy kept from before goes live too, though its log says nothing of it", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: `  "compose exec -T caddy sh"*) echo /data/caddy/certificates/acme/chat.example.invalid/chat.example.invalid.crt ;;`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.example.invalid");
+}, 60_000);
+
+test("a certificate Caddy got goes live even where this server can't open its own address", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: `  "compose logs"*caddy) echo '{"msg":"certificate obtained successfully","identifier":"chat.example.invalid"}' ;;`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).toContain("PUBLIC_URL=https://chat.example.invalid");
+  expect(run.env).toContain("COMPOSE_PROFILES=https");
+}, 60_000);
+
+const WITH_SMTP = [
+  "--network",
+  "local",
+  "--computer",
+  "no",
+  "--telemetry",
+  "off",
+  "--email",
+  "smtp",
+  "--email-from",
+  "a@example.com",
+];
+/** The setup's SMTP question answered by a flag, as inside the image: no terminal, so a server that fails stops it. */
+const withSmtp = (url: string, lang = "en_US.UTF-8") =>
+  setup([...WITH_SMTP, "--smtp-url", url], [], {
+    LANG: lang,
+  });
+
+test("an SMTP server is tried before its address is taken, and a good one is written", async () => {
+  const good = await withSmtp(mail.url());
+  expect(good.out).toContain("The email server answered and took the sign-in");
+  expect(good.code).toBe(0);
+  expect(good.written).toContain(".env");
+}, 60_000);
+
+test("a wrong SMTP password, STARTTLS missing and a closed port stop the setup, saying what to do", async () => {
+  const refused = await withSmtp(mail.url("wr0ng-secret"));
+  expect(refused.code).toBe(1);
+  expect(refused.written).not.toContain(".env");
+  expect(refused.out).toContain("refused the user or the password");
+  expect(refused.out).not.toContain("wr0ng-secret");
+
+  const plain = await withSmtp(mail.url("right", ""));
+  expect(plain.code).toBe(1);
+  expect(plain.out.replace(/\s+/g, " ")).toContain("smtp:// requires STARTTLS");
+  expect(plain.out).toContain("?requireTLS=false");
+
+  // TLS from the start on a port that begins without it: the real error, as Bun words it.
+  const early = await withSmtp(mail.url().replace("smtp://", "smtps://"));
+  expect(early.code).toBe(1);
+  expect(early.out.replace(/\s+/g, " ")).toContain("this port starts without TLS");
+
+  const closed = await withSmtp("smtps://ana:x@127.0.0.1:1", "pt_BR.UTF-8");
+  expect(closed.code).toBe(1);
+  expect(closed.written).not.toContain(".env");
+  expect(closed.out.replace(/\s+/g, " ")).toContain("nada respondeu nesse endereço");
+}, 60_000);
+
+test("a domain with no DNS record says so in the person's language, with this server's address to point it at", async () => {
+  const fetch = `async (url) => new Response(String(url).endsWith("/install/ip") ? "203.0.113.9\\n" : "{}")`;
+  for (const [lang, said, value] of [
+    ["pt_BR.UTF-8", "ainda não aponta para nenhum endereço", "tipo A, nome chat.example.invalid, valor 203.0.113.9"],
+    ["en_US.UTF-8", "doesn't resolve to an address yet", "type A, name chat.example.invalid, value 203.0.113.9"],
+  ] as const) {
+    const run = await runAgain(
+      "PUBLIC_URL=http://localhost:3000\n",
+      ["--network", "domain", "--domain", "chat.example.invalid"],
+      { fetch, lang },
+    );
+    const out = run.out.replace(/[│\s]+/g, " ");
+    expect(out).toContain(said);
+    expect(out).toContain(value);
+  }
+}, 60_000);
+
+test("--domain with an IP address says in Portuguese what to do instead", async () => {
+  const { out, code, written } = await setup(["--network", "domain", "--domain", "203.0.113.9"], [], {
+    LANG: "pt_BR.UTF-8",
+  });
+  expect(code).toBe(2);
+  expect(written).not.toContain(".env");
+  const said = out.replace(/[│\s]+/g, " ");
+  expect(said).toContain("um endereço IP não consegue certificado HTTPS");
+  expect(said).toContain("Tailscale");
+  expect(said).toContain("Só nesta máquina (http://localhost)");
+  expect(said).toContain("túnel SSH");
+}, 60_000);

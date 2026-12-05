@@ -785,6 +785,8 @@ export const en = {
       notOwner: "Not the account of whoever set it up? Ask an owner of your workspace for a new-password link.",
       title: "This server doesn't send email.",
       lead: "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour.",
+      /** Over the command that makes a link on the server, for its owner, who has nobody to ask. */
+      server: "Do you own this server? On it, in the installation folder, run:",
       back: "Back to the password",
     },
     reset: {
@@ -2665,6 +2667,9 @@ export const en = {
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
     run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
+    runPinned:
+      "This server is held on a version (DOUGBOT_IMAGE in .env). In DougBot's folder, this takes that line out and updates:",
     kept: "Your settings stay in .env, and nothing is lost.",
     news: "What's new",
     guide: "Full guide",
@@ -7980,6 +7985,7 @@ export const en = {
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
+        provider_failed: "{{provider}} answered with an error. Ask again in a little while.",
         provider_said: "The answer from {{provider}}: {{detail}}",
         canceled: "Someone stopped the task.",
         interrupted: "Interrupted by a server restart.",
@@ -8453,6 +8459,7 @@ export const en = {
         doneNone: "Just you for now",
         /** Invited, not in yet: the row is done, saying who. */
         invited: "Invited {{names}} · waiting",
+        notSent: "The email to {{names}} didn’t go · copy the link under Invitations",
         email: "name@company.com",
         send: "Send",
         more: "More options",
@@ -9162,6 +9169,11 @@ export const en = {
       send_other: "Invite {{count}} people",
       sent: "Invitation sent to {{email}}.",
       sentMany: "{{count}} invitations sent.",
+      /** Several invitations whose emails have no answer yet, and several whose emails didn't go. */
+      sendingMany_one: "{{count}} invitation email is still going out.",
+      sendingMany_other: "{{count}} invitation emails are still going out.",
+      notSentMany_one: "{{count}} invitation email didn’t go. Copy the links under Invitations.",
+      notSentMany_other: "{{count}} invitation emails didn’t go. Copy the links under Invitations.",
       alsoIn: "They also join {{channels}}.",
       orLink: {
         title: "Rather send a link?",
@@ -9220,6 +9232,11 @@ export const en = {
       sentWhen: "sent {{when}}",
       expires: "Expires in {{left}}",
       expired: "Expired {{when}}",
+      renewedState: "Renewed · works until {{date}}",
+      /** An invitation's row when its email didn't go (a mail server that refuses or can't be reached). */
+      mailFailed: "The email didn’t go",
+      notSent: "The email to {{email}} didn’t go. Copy the link.",
+      sending: "The email to {{email}} is still going out.",
       resentState: "Sent again · works until {{date}}",
       copied: "Link to {{email}}'s invitation copied. It's the same as in the email.",
       copiedNoEmail: "Link to {{email}}'s invitation copied.",
@@ -12467,7 +12484,7 @@ export const en = {
     usedBy_one: "{{count}} agent uses it",
     usedBy_other: "{{count}} agents use it",
     updated: "updated {{when}}",
-    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here" },
+    source: { github: "GitHub", url: "Link", upload: "Uploaded", manual: "Made here", house: "From the Doug team" },
     defaultChip: "On for new agents",
     defaultForNew: "Turn on for new agents",
     editLinkNote: "This skill came from a link: “Update from link” replaces what you change here.",
@@ -21495,6 +21512,7 @@ export const en = {
         "The connection from our server to {{provider}} failed. I'll answer as soon as it's back.",
       provider_wait_said:
         "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
+      provider_wait_failed: "{{provider}} answered with an error. I'll try again and answer as soon as it works.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
       provider_wait_daily_quota:

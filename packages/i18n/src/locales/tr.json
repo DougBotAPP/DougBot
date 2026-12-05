@@ -738,6 +738,7 @@
       "notOwner": "Kuran kişinin hesabı değil mi? Çalışma alanının bir sahibinden yeni şifre bağlantısı iste.",
       "title": "Bu sunucu e-posta göndermiyor.",
       "lead": "Çalışma alanının bir sahibinden yeni şifre bağlantısı iste. Üyeler bölümünde oluşturur ve bağlantı 1 saat geçerlidir.",
+      "server": "Bu sunucunun sahibi sen misin? Sunucuda, kurulum klasöründe şunu çalıştır:",
       "back": "Şifreye dön"
     },
     "reset": {
@@ -2511,6 +2512,7 @@
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
     "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
+    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki DOUGBOT_IMAGE). DougBot klasöründe bu komut o satırı kaldırıp günceller:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"
@@ -7394,6 +7396,7 @@
         "provider_down": "{{provider}} yapay zekası çalışmıyor veya aşırı yüklü. Birazdan yeniden isteyin.",
         "provider_timeout": "{{provider}} zamanında yanıt vermedi. Birazdan yeniden isteyin.",
         "provider_unreachable": "Sunucumuzun {{provider}} bağlantısı başarısız oldu. Birazdan yeniden isteyin.",
+        "provider_failed": "{{provider}} bir hatayla yanıt verdi. Birazdan yeniden isteyin.",
         "provider_said": "{{provider}} yanıtı: {{detail}}",
         "canceled": "Biri görevi durdurdu.",
         "interrupted": "Sunucu yeniden başlatıldığı için kesildi.",
@@ -7856,6 +7859,7 @@
         "done_other": "Burada {{count}} kişi",
         "doneNone": "Şimdilik sadece sen",
         "invited": "{{names}} davet edildi · bekleniyor",
+        "notSent": "{{names}} için e-posta gitmedi · bağlantıyı Davetler'den kopyala",
         "email": "ad@sirket.com",
         "send": "Gönder",
         "more": "Diğer seçenekler"
@@ -8551,6 +8555,10 @@
       "send_other": "{{count}} kişiyi davet et",
       "sent": "Davet gönderildi: {{email}}.",
       "sentMany": "{{count}} davet gönderildi.",
+      "sendingMany_one": "{{count}} davet e-postası hâlâ gönderiliyor.",
+      "sendingMany_other": "{{count}} davet e-postası hâlâ gönderiliyor.",
+      "notSentMany_one": "{{count}} davet e-postası gitmedi. Bağlantıları Davetler'den kopyala.",
+      "notSentMany_other": "{{count}} davet e-postası gitmedi. Bağlantıları Davetler'den kopyala.",
       "alsoIn": "Ayrıca şunlara katılırlar: {{channels}}.",
       "orLink": {
         "title": "Bağlantı göndermeyi mi tercih edersiniz?",
@@ -8602,6 +8610,10 @@
       "sentWhen": "gönderildi: {{when}}",
       "expires": "{{left}} içinde sona eriyor",
       "expired": "Süresi doldu: {{when}}",
+      "renewedState": "Yenilendi · {{date}} tarihine kadar geçerli",
+      "mailFailed": "E-posta gitmedi",
+      "notSent": "{{email}} adresine e-posta gitmedi. Bağlantıyı kopyala.",
+      "sending": "{{email}} adresine e-posta hâlâ gönderiliyor.",
       "resentState": "Tekrar gönderildi · {{date}} tarihine kadar geçerli",
       "copied": "{{email}} davetinin bağlantısı kopyalandı. E-postadakiyle aynı.",
       "copiedNoEmail": "{{email}} davetinin bağlantısı kopyalandı.",
@@ -11990,7 +12002,8 @@
       "github": "GitHub",
       "url": "Bağlantı",
       "upload": "Yüklendi",
-      "manual": "Burada oluşturuldu"
+      "manual": "Burada oluşturuldu",
+      "house": "Doug’un ekibinden"
     },
     "defaultChip": "Yeni ajanlarda açık",
     "defaultForNew": "Yeni ajanlar için aç",
@@ -20815,6 +20828,7 @@
       "provider_wait_timeout": "{{provider}} yanıt vermekte çok gecikiyor. Yanıt gelir gelmez cevap vereceğim.",
       "provider_wait_unreachable": "Sunucumuzun {{provider}} bağlantısı başarısız oldu. Bağlantı gelir gelmez yanıt vereceğim.",
       "provider_wait_said": "{{provider}} bir hatayla yanıt verdi ({{detail}}). Yeniden deneyip çalışır çalışmaz yanıt vereceğim.",
+      "provider_wait_failed": "{{provider}} bir hatayla yanıt verdi. Yeniden deneyip çalışır çalışmaz yanıt vereceğim.",
       "provider_wait_ours": "Hesabınız değil, bizim tarafımızdaki bir sorun yapay zekamı engelliyor. Çözülür çözülmez yanıt vereceğim.",
       "provider_wait_daily_quota": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. {{when}} yenilenecek ve o zaman yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",
       "provider_wait_daily_quota_unknown": "{{provider}} üzerindeki {{model}} modelinin günlük sınırı doldu. Yenilendiğinde yanıt vereceğim. Hemen yanıt almak için ayarlardan modelimi veya yapay zekâmı değiştirin ya da bir plan bağlayın.",

@@ -17,6 +17,7 @@ import { brainLine } from "@dougbot/client/lib/brain";
 import { emailName, firstName, joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { stepPermissions } from "@dougbot/client/lib/home";
+import { emailNotOut } from "@dougbot/client/lib/join-requests";
 import { aiStateOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { apiProviderOf, isAuto } from "@dougbot/client/lib/providers";
@@ -137,6 +138,7 @@ export function useFirstRun(agent: Agent | undefined, channelId: string | null =
     ready: status.isSuccess && members.isSuccess && (!steps.includes("about") || settings.isSuccess),
     members: members.data?.length ?? 1,
     invited: waiting.map((i) => emailName(i.email)),
+    unsent: waiting.filter((i) => emailNotOut(i.delivery)).map((i) => emailName(i.email)),
     connections: live,
     typed: answerAfter(messages, null),
   };
@@ -175,7 +177,10 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     firstRunBeats(doneHere, { members: run.members, invited: run.invited.length }),
     (beat) =>
       beat === "invited"
-        ? t("agentSetup.firstRun.say.invited")
+        ? // "Invitation sent" only where one did go.
+          run.unsent.length < run.invited.length
+          ? t("agentSetup.firstRun.say.invited")
+          : ""
         : firstRunFact(facts, beat)
           ? t(firstRunSayKey(beat, personal), agentGrammar(agent.name))
           : "",
@@ -223,6 +228,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
         apps: appNames,
         members: run.members,
         invited: run.invited.length ? joinNames(run.invited, t) : null,
+        unsent: run.unsent.length ? joinNames(run.unsent, t) : null,
         personal,
       },
       s !== "plan" && (agent.setup?.done.includes(s) ?? false),

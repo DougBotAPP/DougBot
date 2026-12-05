@@ -224,6 +224,39 @@ describe("an invitation link asks to join", () => {
     expect(state.calls.some((c) => c.method === "invites.ask")).toBe(false);
   });
 
+  test("a reload on the last step keeps the answers: only the password, never stored, is asked again", async () => {
+    await openLink(LINK);
+    await type(screen().getByLabelText("Seu e-mail"), "ana@acme.com");
+    await click(next());
+    await settle(4);
+    await type(codeField() as HTMLInputElement, "123456");
+    await settle(4);
+    await type(screen().getByLabelText("Seu nome"), "Ana Souza");
+    await click(next());
+    await type(screen().getByLabelText("Crie uma senha"), "senha-longa");
+    await click(next());
+    await type(screen().getByLabelText("Recado"), "Designer nova");
+    expect(steps()).toBe("Passo 5 de 5");
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("senha-longa");
+    cleanup();
+
+    const { state } = await openLink(LINK, { reload: true, claims: [{ status: "pending" }] });
+    expect(steps()).toBe("Passo 4 de 5");
+    expect(heading()).toBe("Boa, Ana. Agora uma senha.");
+    await type(screen().getByLabelText("Crie uma senha"), "senha-longa");
+    await click(next());
+    expect((screen().getByLabelText("Recado") as HTMLTextAreaElement).value).toBe("Designer nova");
+    await click(button("Pedir para entrar"));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "invites.ask")?.args).toEqual([
+      "lnk",
+      { name: "Ana Souza", email: "ana@acme.com", note: "Designer nova", code: "123456", password: "senha-longa" },
+    ]);
+    // Asked: the questions are forgotten, the wait kept in their place.
+    expect(sessionStorage.getItem("agentes.join.draft.lnk")).toBeNull();
+    expect(sessionStorage.getItem(ASKED)).not.toBeNull();
+  });
+
   test("the wait survives a reload; approved, the page signs in with its one-time sign-in and opens the workspace", async () => {
     await openLink(LINK, { claims: [{ status: "pending" }] });
     await askThrough();

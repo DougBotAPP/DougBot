@@ -268,7 +268,9 @@ main() {
     run mkdir -p "$DIR/.runtime"
     fetch "$INSTALL_URL/setup.js" "$SETUP" "$(pick "Downloading the setup" "Baixando o assistente de instalação")"
   fi
-  set -- "$BUN" "$SETUP" "$@"
+  # --no-env-file: Bun would load the folder's .env into the setup's environment, which Compose reads over the file
+  # itself, so what a second run writes there (another way in) would change nothing.
+  set -- "$BUN" --no-env-file "$SETUP" "$@"
   if [ "$PLAN" = 1 ]; then
     t_step "$(pick "The setup, in $DIR:" "O assistente de instalação, em $DIR:")"
     t_shell "mkdir -p $DIR"

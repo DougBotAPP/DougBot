@@ -52,3 +52,10 @@ workspace. Members who can't act see nothing.
 - The desktop app's Preferences don't show the server's state: they read only the public `GET /api/instance`, and the
   notice is not public. The window's own banner says it.
 - doug-0063's update button stays as it is; where it works, the owner can update in one click from the sidebar.
+
+## Addendum 2026-12-04: one name for a version
+
+A self-hosted test saw the server call itself "0.1.2" (its package's version) while the notice of a newer one read
+"2026.12.04-…". Where a deploy sets no `APP_VERSION`, a built image now names itself from `DOUG_BUILT_AT` and
+`DOUG_COMMIT` as releases are named (`2026.12.04-132086b`): in `GET /api/instance`, `/api/health` (the installer's "up"
+line), About, error reports and the notice's current version. An image without them keeps the package's version.

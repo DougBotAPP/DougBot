@@ -361,6 +361,8 @@ export interface FirstRunRowFacts {
   members: number;
   /** Who was invited and hasn't answered yet ("João e Ana"); null when nobody. */
   invited: string | null;
+  /** Of those, whose invitation email didn't go; null when none. */
+  unsent?: string | null;
   /** A personal workspace (ADR 0159): rows in its words (`PERSONAL_ROW_WORDS`). */
   personal?: boolean;
 }
@@ -415,11 +417,13 @@ export function firstRunRow(
       case "people":
         return {
           title:
-            f.members <= 1 && f.invited
-              ? t(k("invited"), { names: f.invited })
-              : skipped && f.members <= 1
-                ? t(k("doneNone"))
-                : t(k("done"), { count: f.members }),
+            f.members <= 1 && f.unsent
+              ? t(k("notSent"), { names: f.unsent })
+              : f.members <= 1 && f.invited
+                ? t(k("invited"), { names: f.invited })
+                : skipped && f.members <= 1
+                  ? t(k("doneNone"))
+                  : t(k("done"), { count: f.members }),
           action: t(k("action")),
         };
     }

@@ -777,6 +777,7 @@ export const ptBR = {
       notOwner: "Não é a conta de quem instalou? Peça a um dono do seu workspace um link de senha nova.",
       title: "Este servidor não manda e-mail.",
       lead: "Peça a um dono do seu workspace um link de senha nova. Ele gera em Membros, e o link vale por 1 hora.",
+      server: "É o dono do servidor? Nele, na pasta da instalação, rode:",
       back: "Voltar para a senha",
     },
     reset: {
@@ -2565,6 +2566,8 @@ export const ptBR = {
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
     run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
+    runPinned:
+      "Este servidor está preso numa versão (DOUGBOT_IMAGE no .env). Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
     news: "Novidades",
     guide: "Guia completo",
@@ -7850,6 +7853,7 @@ export const ptBR = {
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
+        provider_failed: "{{provider}} respondeu com um erro. Peça de novo daqui a pouco.",
         provider_said: "A resposta de {{provider}}: {{detail}}",
         canceled: "Alguém parou a tarefa.",
         interrupted: "Interrompida porque o servidor reiniciou.",
@@ -8349,6 +8353,7 @@ export const ptBR = {
         doneNone: "Só você por enquanto",
         /** Invited, not in yet: the row is done, saying who. */
         invited: "Convidei {{names}} · aguardando",
+        notSent: "O e-mail para {{names}} não saiu · copie o link em Convites",
         email: "nome@empresa.com",
         send: "Enviar",
         more: "Mais opções",
@@ -9091,6 +9096,10 @@ export const ptBR = {
       send_other: "Convidar {{count}} pessoas",
       sent: "Convite enviado para {{email}}.",
       sentMany: "{{count}} convites enviados.",
+      sendingMany_one: "{{count}} e-mail de convite ainda está saindo.",
+      sendingMany_other: "{{count}} e-mails de convite ainda estão saindo.",
+      notSentMany_one: "{{count}} e-mail de convite não saiu. Copie os links em Convites.",
+      notSentMany_other: "{{count}} e-mails de convite não saíram. Copie os links em Convites.",
       alsoIn: "Entram também em {{channels}}.",
       orLink: {
         title: "Prefere mandar um link?",
@@ -9144,6 +9153,10 @@ export const ptBR = {
       sentWhen: "enviado {{when}}",
       expires: "Expira em {{left}}",
       expired: "Expirou {{when}}",
+      renewedState: "Renovado · vale até {{date}}",
+      mailFailed: "O e-mail não saiu",
+      notSent: "O e-mail para {{email}} não saiu. Copie o link.",
+      sending: "O e-mail para {{email}} ainda está saindo.",
       resentState: "Mandado de novo · vale até {{date}}",
       copied: "Link do convite de {{email}} copiado. É o mesmo do e-mail.",
       copiedNoEmail: "Link do convite de {{email}} copiado.",
@@ -12410,7 +12423,7 @@ export const ptBR = {
     usedBy_one: "{{count}} agente usa",
     usedBy_other: "{{count}} agentes usam",
     updated: "atualizada {{when}}",
-    source: { github: "GitHub", url: "Link", upload: "Enviada", manual: "Criada aqui" },
+    source: { github: "GitHub", url: "Link", upload: "Enviada", manual: "Criada aqui", house: "Do Time Doug" },
     defaultChip: "Em agentes novos",
     defaultForNew: "Ligar em agentes novos",
     editLinkNote: "Esta habilidade veio de um link: “Atualizar do link” substitui o que você mudar aqui.",
@@ -21333,6 +21346,7 @@ export const ptBR = {
       provider_wait_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Respondo assim que ela voltar.",
       provider_wait_said:
         "{{provider}} respondeu com um erro ({{detail}}). Tento de novo e respondo assim que funcionar.",
+      provider_wait_failed: "{{provider}} respondeu com um erro. Tento de novo e respondo assim que funcionar.",
       provider_wait_ours: "Algo do nosso lado está travando minha IA, não a sua conta. Respondo assim que resolver.",
       provider_wait_daily_quota:
         "O limite diário do {{model}} no {{provider}} acabou. Ele renova {{when}} e eu respondo. Para responder já, troque meu modelo ou minha IA nos ajustes, ou conecte um plano.",

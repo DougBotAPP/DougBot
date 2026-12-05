@@ -744,6 +744,54 @@ describe("People › Convites", () => {
     expect(state.calls.filter((c) => c.method === "orgs.revokeInvitation").at(-1)?.args).toEqual([ORG_ID, "inv-old"]);
   });
 
+  test("e-mails: one that didn't go says so in its row and on Reenviar, never that it was sent again", async () => {
+    const state = withSupport();
+    state.invitations.push(invitation({ id: "inv-rafa", email: "rafael@acme.com", delivery: "failed" }));
+    const api = createFakeApi(state);
+    const resend = api.orgs.resendInvitation;
+    api.orgs.resendInvitation = async (...args) => ({ ...(await resend(...args)), delivery: "failed" as const });
+    await members(state, "invites", api);
+    const rafael = () =>
+      within(screen().getByRole("region", { name: "Convites por e-mail" })).getByRole("group", {
+        name: "Convite para rafael@acme.com",
+      });
+    expect(rafael().querySelector(".members-row__state")?.textContent).toBe("O e-mail não saiu");
+    // A failure reads as one, never in the attention colour, which this look draws as the lime of "done".
+    expect(rafael().querySelector(".members-row__state")?.getAttribute("data-tone")).toBe("bad");
+    await click(within(rafael()).getByRole("button", { name: "Reenviar" }));
+    await settle(4);
+    expect(text()).toContain("O e-mail para rafael@acme.com não saiu. Copie o link.");
+    expect(text()).not.toContain("Mandei de novo");
+    expect(text()).not.toContain("Mandado de novo");
+    // Still there to try again, once the mail server is right.
+    expect((within(rafael()).getByRole("button", { name: "Reenviar" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test("e-mails on a server that sends none: the link to copy, no Reenviar, and a renewal never reads as sent", async () => {
+    const state = withSupport();
+    state.authConfig = { passwordReset: false };
+    state.invitations.push(
+      invitation({ id: "inv-rafa", email: "rafael@acme.com" }),
+      invitation({
+        id: "inv-old",
+        email: "old@acme.com",
+        status: "expired",
+        expiresAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      }),
+    );
+    await members(state, "invites");
+    const row = (email: string) =>
+      within(screen().getByRole("region", { name: "Convites por e-mail" })).getByRole("group", {
+        name: `Convite para ${email}`,
+      });
+    expect(within(row("rafael@acme.com")).getByRole("button", { name: "Copiar link" })).toBeTruthy();
+    expect(within(row("rafael@acme.com")).queryByRole("button", { name: "Reenviar" })).toBeNull();
+    await click(within(row("old@acme.com")).getByRole("button", { name: "Renovar" }));
+    await settle(4);
+    expect(row("old@acme.com").querySelector(".members-row__state")?.textContent).toMatch(/^Renovado · vale até /);
+    expect(text()).not.toContain("Mandado de novo");
+  });
+
   test("pending: while a row's call runs its other actions wait; Desativar's dialog holds until the link is off", async () => {
     const state = withSupport();
     state.invitations.push(

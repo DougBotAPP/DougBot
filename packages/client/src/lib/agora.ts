@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AgentStatus, AgentWorkState, ManagedTask, PendingReturn, TaskManagerView } from "../api/types";
-import { returnWhen, WAIT_WORDS, workTime } from "./agent-work";
+import { returnWhen, WAIT_WORDS, waitWordKey, workTime } from "./agent-work";
 import { agentGrammar } from "./grammar";
 import { returnPlace, taskSince, taskTitle, taskWhere } from "./task-manager";
 
@@ -88,6 +88,7 @@ export function agoraPhrase(
     }
     return t(item.task.background ? "agentWork.routine" : "agentWork.working");
   }
+  if (item.state === "outage") return t(waitWordKey(item.state, item.task.work?.quota));
   return t(PHRASE[item.state]);
 }
 

@@ -13,6 +13,7 @@ import {
   MOBILE_TABS,
   mobilePlaceOfPath,
   mobileTabBadge,
+  phoneNotices,
 } from "@/components/Places";
 import { PRIMARY_TOOLS, toolsPageTiles } from "@/pages/ToolsPage";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
@@ -102,16 +103,32 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
 
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/home`, true)).toBe("conversations");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/portal`, true)).toBe("portal");
-    expect(mobilePlaceOfPath(`/org/${ORG_ID}/notifications`, true)).toBe("decisions");
+    // What waits on the person is the top bar's bell, as in the app: its page marks no tab.
+    expect(mobilePlaceOfPath(`/org/${ORG_ID}/notifications`, true)).toBeNull();
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/notifications`, false)).toBe("tools");
-    expect(mobilePlaceOfPath(`/org/${ORG_ID}/waiting`, false)).toBe("decisions");
+    expect(mobilePlaceOfPath(`/org/${ORG_ID}/waiting`, false)).toBeNull();
+    const t = ((key: string, o?: { count?: number }) =>
+      key === "notifications.summaryWaiting" ? `${o?.count} esperando` : key) as never;
+    expect(phoneNotices(t, ORG_ID, `/org/${ORG_ID}/home`, 2, true)).toEqual({
+      href: `/org/${ORG_ID}/notifications`,
+      icon: "bell",
+      label: "notifications.title, 2 esperando",
+      badge: "2",
+      active: false,
+    });
+    expect(phoneNotices(t, ORG_ID, `/org/${ORG_ID}/waiting`, 0, false)).toEqual({
+      href: `/org/${ORG_ID}/waiting`,
+      icon: "decide",
+      label: "places.decisions",
+      active: true,
+    });
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/review`, true)).toBe("review");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/tools`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/vault`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/devices`, true)).toBe("tools");
   });
 
-  test("navigates between all five tabs, updates active pill, and shows counts from @dougbot/client", async () => {
+  test("navigates the four tabs and the top bar's bell, updates the active pill, and shows counts from @dougbot/client", async () => {
     onPhone();
     const now = new Date().toISOString();
     const state = withChatPrefs(
@@ -179,7 +196,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     const bar = () => document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
     const labels = () => [...bar().querySelectorAll(".ac-tabbar__label")].map((el) => el.textContent?.trim() ?? "");
 
-    expect(labels()).toEqual(["Conversas", "Gestão", "Notificações", "Revisão", "Ferramentas"]);
+    expect(labels()).toEqual(["Conversas", "Gestão", "Revisão", "Ferramentas"]);
     expect(
       within(bar())
         .getByRole("link", { name: /^Conversas/ })
@@ -190,11 +207,10 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
         .getByRole("link", { name: /^Conversas/ })
         .querySelector(".ac-tabbar__badge")?.textContent,
     ).toBe("1");
-    expect(
-      within(bar())
-        .getByRole("link", { name: /^Notificações/ })
-        .querySelector(".ac-tabbar__badge")?.textContent,
-    ).toBe("2");
+    // What waits on the person: the bell at the top with its count, as the app's (never a fifth tab).
+    const top = () => document.querySelector(".shell__bar") as HTMLElement;
+    const bell = () => within(top()).getByRole("link", { name: /^Notificações/ });
+    expect(bell().querySelector(".shell__bar-count")?.textContent).toBe("2");
     expect(
       within(bar())
         .getByRole("link", { name: /^Revisão/ })
@@ -213,14 +229,11 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
         .getAttribute("aria-current"),
     ).toBe("page");
 
-    await click(within(bar()).getByRole("link", { name: /^Notificações/ }));
+    await click(bell());
     await settle(8);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
-    expect(
-      within(bar())
-        .getByRole("link", { name: /^Notificações/ })
-        .getAttribute("aria-current"),
-    ).toBe("page");
+    expect(bell().getAttribute("aria-current")).toBe("page");
+    expect(bar().querySelector('[aria-current="page"]')).toBeNull();
 
     await click(within(bar()).getByRole("link", { name: /^Revisão/ }));
     await settle(8);

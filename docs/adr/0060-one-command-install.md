@@ -185,3 +185,16 @@ The terminal and the card stay short, and the full explanation lives in one publ
 - **A container as the server's computer:** Chrome's sandbox needs seccomp and AppArmor exceptions there, and per-agent users, slices and desktops don't fit in it.
 - **Embedded Postgres binaries, Homebrew or Postgres.app for native mode:** no pgvector, or one more install.
 - **The server's computer for every organization, with the server refusing to start while sign-up is open:** invitations and creating an organization still let other people's agents onto the operator's machine.
+
+## Addendum (2026-12-04): a step that fails leaves a way in
+
+- **.env governs a second run.** The setup takes the folder's `.env` out of its own environment (Bun loads it there,
+  and Compose reads the environment over the file), and `install.sh` starts Bun with `--no-env-file`.
+- **A domain's address after its certificate.** `PUBLIC_URL` is the only origin the app accepts, so Caddy starts first
+  and the domain is written once it answers with its certificate (or Caddy holds it, where a server can't open its own
+  address). Without it, Caddy goes, the way in of before comes back, the agents' computer is still set up, and the
+  reason is read from Caddy's log.
+- **The mail server is tried** (connect, STARTTLS, sign-in; nothing sent) before `SMTP_URL` is written. One already in
+  `.env` that fails is only said.
+- **The server's public address** shown for a domain's DNS record comes from `GET /install/ip` on dougbot.app, which
+  answers the caller's own address and keeps nothing; out of reach, from the machine's interfaces.

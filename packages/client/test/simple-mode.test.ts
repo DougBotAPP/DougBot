@@ -125,12 +125,16 @@ describe("an agent's page in simple mode", () => {
     );
   });
 
-  test("on a plan with no model chosen: the one that answered, and no effort (Automático picks it)", () => {
-    const ai = exactAi(agent({ brain: { kind: "claude_code", model: "auto", answered: "Sonnet 5.5" } }), {
+  test("on a plan or a key with no model chosen: no model named, and no effort (Automático picks both)", () => {
+    // `answered` as an older server still sends it: what Automático picked is never read.
+    const older = (brain: Record<string, unknown>) => agent({ brain } as unknown as Parameters<typeof agent>[0]);
+    const plan = exactAi(older({ kind: "claude_code", model: "auto", answered: "Sonnet 5.5" }), { t, effort: "high" });
+    expect(plan).toMatchObject({ model: null, effort: null });
+    const key = exactAi(older({ kind: "model", model: null, maker: "gemini", answered: "Gemini 3.5 Flash-Lite" }), {
       t,
-      effort: "high",
     });
-    expect(ai).toMatchObject({ model: "Sonnet 5.5", effort: null });
+    expect(key).toEqual({ ai: "Gemini", model: null, effort: null });
+    expect(exactAiLine(t, key)).toBe("simpleMode.ai.ai(Gemini) · simpleMode.ai.model(brain.auto.label)");
   });
 
   test("on a key: the maker and the model's label without it; a stored xhigh reads as high", () => {

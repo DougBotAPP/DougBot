@@ -3,6 +3,7 @@ import {
   type InviteLink,
   type JoinRequest,
   useAllInvitations,
+  useAuthConfig,
   useChannels,
   useInviteLinks,
   useJoinRequests,
@@ -15,6 +16,7 @@ import { settingsFrozen } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatInt } from "@dougbot/client/lib/format";
 import { linkNeedsAttention } from "@dougbot/client/lib/invite-start";
+import { sendsEmail } from "@dougbot/client/lib/join-requests";
 import { can } from "@dougbot/client/lib/permissions";
 import { everyoneOf, sortRoles } from "@dougbot/client/lib/roles";
 import { useState } from "react";
@@ -70,6 +72,7 @@ function Invites() {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const sheet = useSheet();
+  const emails = sendsEmail(useAuthConfig().data);
   const toast = useToast();
   const me = useMe().data?.user.name;
   const dir = useDirectory();
@@ -122,6 +125,7 @@ function Invites() {
         line={invitationLine(t, i18n.language, inv, roles, {
           resentUntil: resent[inv.id],
           sender: invitationSender(t, inv, me),
+          emails,
         })}
         resent={Boolean(resent[inv.id])}
         onResent={(id, until) => setResent((all) => ({ ...all, [id]: until }))}
@@ -216,7 +220,7 @@ function Invites() {
                       leading={<PersonAvatar name={inv.email} size={30} />}
                       label={inv.email}
                       labelLines={3}
-                      sub={invitationLine(t, i18n.language, inv, roles, { resentUntil: resent[inv.id] })}
+                      sub={invitationLine(t, i18n.language, inv, roles, { resentUntil: resent[inv.id], emails })}
                       subLines={0}
                       media
                       chevron

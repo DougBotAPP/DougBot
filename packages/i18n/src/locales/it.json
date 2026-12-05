@@ -754,6 +754,7 @@
       "notOwner": "Non è l’account di chi l’ha installato? Chiedi a un proprietario del tuo workspace un link per una nuova password.",
       "title": "Questo server non invia email.",
       "lead": "Chiedi a un proprietario del tuo workspace un link per una nuova password. Lo crea in Membri, e il link vale 1 ora.",
+      "server": "Sei il proprietario del server? Sul server, nella cartella di installazione, esegui:",
       "back": "Torna alla password"
     },
     "reset": {
@@ -2572,6 +2573,7 @@
     "dialogTitle": "Aggiorna questo server",
     "fromTo": "Da {{from}} a {{to}}",
     "run": "Sul server, nella cartella di DougBot (quella con docker-compose.yml e .env), esegui:",
+    "runPinned": "Questo server è bloccato su una versione (DOUGBOT_IMAGE in .env). Nella cartella di DougBot, questo toglie la riga e aggiorna:",
     "kept": "Le tue impostazioni restano in .env, non si perde nulla.",
     "news": "Novità",
     "guide": "Guida completa"
@@ -7666,6 +7668,7 @@
         "provider_down": "L'IA di {{provider}} è fuori servizio o sovraccarica. Richiedilo tra poco.",
         "provider_timeout": "Nessuna risposta in tempo da {{provider}}. Richiedilo tra poco.",
         "provider_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Richiedilo tra poco.",
+        "provider_failed": "{{provider}} ha risposto con un errore. Richiedilo tra poco.",
         "provider_said": "La risposta di {{provider}}: {{detail}}",
         "canceled": "Qualcuno ha interrotto l'attività.",
         "interrupted": "Interrotta da un riavvio del server.",
@@ -8158,6 +8161,7 @@
         "done_other": "{{count}} persone qui",
         "doneNone": "Solo tu per ora",
         "invited": "Ho invitato {{names}} · in attesa",
+        "notSent": "L'email a {{names}} non è partita · copia il link in Inviti",
         "email": "nome@azienda.com",
         "send": "Invia",
         "more": "Altre opzioni"
@@ -8881,6 +8885,12 @@
       "send_other": "Invita {{count}} persone",
       "sent": "Invito inviato a {{email}}.",
       "sentMany": "{{count}} inviti inviati.",
+      "sendingMany_one": "{{count}} email di invito è ancora in invio.",
+      "sendingMany_many": "{{count}} di email di invito sono ancora in invio.",
+      "sendingMany_other": "{{count}} email di invito sono ancora in invio.",
+      "notSentMany_one": "{{count}} email di invito non è partita. Copia i link in Inviti.",
+      "notSentMany_many": "{{count}} di email di invito non sono partite. Copia i link in Inviti.",
+      "notSentMany_other": "{{count}} email di invito non sono partite. Copia i link in Inviti.",
       "alsoIn": "Entrano anche in {{channels}}.",
       "orLink": {
         "title": "Preferisci mandare un link?",
@@ -8934,6 +8944,10 @@
       "sentWhen": "inviato {{when}}",
       "expires": "Scade tra {{left}}",
       "expired": "Scaduto {{when}}",
+      "renewedState": "Rinnovato · vale fino al {{date}}",
+      "mailFailed": "L'email non è partita",
+      "notSent": "L'email a {{email}} non è partita. Copia il link.",
+      "sending": "L'email a {{email}} è ancora in invio.",
       "resentState": "Inviato di nuovo · valido fino al {{date}}",
       "copied": "Link dell'invito di {{email}} copiato. È lo stesso dell'email.",
       "copiedNoEmail": "Link dell'invito di {{email}} copiato.",
@@ -12470,7 +12484,8 @@
       "github": "GitHub",
       "url": "Link",
       "upload": "Caricata",
-      "manual": "Creata qui"
+      "manual": "Creata qui",
+      "house": "Del team di Doug"
     },
     "defaultChip": "Attiva per i nuovi agenti",
     "defaultForNew": "Attiva per i nuovi agenti",
@@ -21496,6 +21511,7 @@
       "provider_wait_timeout": "{{provider}} sta impiegando troppo tempo a rispondere. Risponderò appena lo farà.",
       "provider_wait_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Risponderò appena tornerà.",
       "provider_wait_said": "{{provider}} ha risposto con un errore ({{detail}}). Riprovo e risponderò appena funziona.",
+      "provider_wait_failed": "{{provider}} ha risposto con un errore. Riprovo e risponderò appena funziona.",
       "provider_wait_ours": "Qualcosa da parte nostra sta bloccando la mia IA, non il tuo account. Risponderò appena sarà risolto.",
       "provider_wait_daily_quota": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Si rinnova {{when}} e risponderò allora. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",
       "provider_wait_daily_quota_unknown": "Il limite giornaliero di {{model}} su {{provider}} è esaurito. Risponderò quando si rinnova. Per una risposta subito, cambia il mio modello o la mia IA nelle impostazioni, oppure collega un piano.",

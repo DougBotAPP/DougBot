@@ -13,7 +13,7 @@ import {
   plainLink,
   sameChoices,
 } from "@dougbot/client/lib/invite-start";
-import { INVITE_NOTE_MAX, sendsEmail } from "@dougbot/client/lib/join-requests";
+import { INVITE_NOTE_MAX, sendingNews, sendsEmail } from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { can } from "@dougbot/client/lib/permissions";
 import { playSound } from "@dougbot/client/lib/sounds";
@@ -258,17 +258,17 @@ function InviteDialog({ request, open, onClose }: { request: InviteRequest; open
     const sent = results.filter((r) => r.status === "invited");
     // An address the server reads as none stays, marked, to fix or take out; the rest went.
     const fix = new Set(results.filter((r) => r.status === "invalid_email").map((r) => r.email));
-    const words =
-      sent.length === 1
-        ? t("members.dialog.sent", { email: sent[0]?.email })
-        : t("members.dialog.sentMany", { count: sent.length });
-    if (sent.length > 0) {
+    // Only what the mail server took reads as sent: one still on its way, or that didn't go, says so.
+    const news = sendingNews(t, sent);
+    if (news.sent) {
       playSound("approved");
-      toast.show(words, "info", {
+      toast.show(news.sent, "info", {
         label: t("members.dialog.again"),
         run: () => again?.open({ ...sending, exact: true }),
       });
     }
+    if (news.sending) toast.show(news.sending);
+    if (news.notSent) toast.show(news.notSent, "error");
     if (fix.size > 0) {
       for (const email of fix) toast.show(t("members.batch.invalid_email", { email }), "error");
       setChips((list) =>

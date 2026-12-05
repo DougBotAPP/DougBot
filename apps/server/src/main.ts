@@ -40,10 +40,15 @@ if (process.argv[2] === "migrate") {
   process.exit(0);
 }
 
-// `main.ts password-link <email>` (`docker compose run --rm agentes password-link ana@example.com`, ADR 0158): a
-// new-password link for that account, for a server that sends no email.
+// `main.ts password-link <email>` (`docker compose run --rm dougbot password-link ana@example.com`, ADR 0158): a
+// new-password link for that account, for a server that sends no email. The sign-in screen shows this command to
+// its owner, who has nobody to ask.
 if (process.argv[2] === "password-link") {
   const email = process.argv[3] ?? "";
+  if (!email.includes("@")) {
+    process.stderr.write("Say whose: password-link <email>\n");
+    process.exit(1);
+  }
   const config = loadConfig();
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
   const link = await passwordLinkByEmail(database.db, config.PUBLIC_URL, email);

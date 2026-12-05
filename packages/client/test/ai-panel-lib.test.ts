@@ -477,13 +477,12 @@ describe("who uses what, the reserve and the prices", () => {
     expect(agentModelChip({ model: AUTO, brain: { kind: "model", model: null } }, MODELS, "Automático")).toBe(
       "Automático",
     );
-    expect(
-      agentModelChip(
-        { model: AUTO, brain: { kind: "antigravity", model: null, answered: "Gemini 4 Hydrogen" } },
-        MODELS,
-        "Auto",
-      ),
-    ).toBe("Gemini 4 Hydrogen");
+    // Nobody chose it: the word, never a model that answered (which an older server may still send).
+    const older = { kind: "antigravity", model: null, answered: "Gemini 4 Hydrogen" };
+    expect(agentModelChip({ model: AUTO, brain: older }, MODELS, "Auto")).toBe("Auto");
+    const key = { kind: "model", model: null, answered: "Gemini 4 Hydrogen" };
+    expect(agentModelChip({ model: AUTO, brain: key }, MODELS, "Auto")).toBe("Auto");
+    expect(agentModelChip({ model: AUTO, brain: { kind: "claude_code", model: "auto" } }, MODELS, "Auto")).toBe("Auto");
   });
 
   test("the stand-in is the first of the person's order that isn't the agent's own account", () => {

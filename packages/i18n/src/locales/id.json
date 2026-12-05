@@ -722,6 +722,7 @@
       "notOwner": "Bukan akun orang yang memasangnya? Minta tautan kata sandi baru kepada pemilik workspace kamu.",
       "title": "Server ini tidak mengirim email.",
       "lead": "Minta tautan kata sandi baru kepada pemilik workspace kamu. Ia membuatnya di Anggota, dan tautannya berlaku 1 jam.",
+      "server": "Apakah Anda pemilik server ini? Di server, dalam folder instalasi, jalankan:",
       "back": "Kembali ke kata sandi"
     },
     "reset": {
@@ -2452,6 +2453,7 @@
     "dialogTitle": "Perbarui server ini",
     "fromTo": "Dari {{from}} ke {{to}}",
     "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan:",
+    "runPinned": "Server ini dikunci pada satu versi (DOUGBOT_IMAGE di .env). Di folder DougBot, ini menghapus baris itu lalu memperbarui:",
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
     "guide": "Panduan lengkap"
@@ -7179,6 +7181,7 @@
         "provider_down": "AI di {{provider}} sedang mati atau kelebihan beban. Minta lagi sebentar lagi.",
         "provider_timeout": "Tidak ada jawaban dari {{provider}} tepat waktu. Minta lagi sebentar lagi.",
         "provider_unreachable": "Koneksi dari server kami ke {{provider}} gagal. Minta lagi sebentar lagi.",
+        "provider_failed": "{{provider}} menjawab dengan galat. Minta lagi sebentar lagi.",
         "provider_said": "Jawaban dari {{provider}}: {{detail}}",
         "canceled": "Seseorang menghentikan tugas.",
         "interrupted": "Terputus karena server dimulai ulang.",
@@ -7638,6 +7641,7 @@
         "done_other": "{{count}} orang di sini",
         "doneNone": "Baru kamu saja",
         "invited": "Mengundang {{names}} · menunggu",
+        "notSent": "Email ke {{names}} tidak terkirim · salin tautannya di Undangan",
         "email": "nama@perusahaan.com",
         "send": "Kirim",
         "more": "Opsi lainnya"
@@ -8326,6 +8330,8 @@
       "send_other": "Undang {{count}} orang",
       "sent": "Undangan terkirim ke {{email}}.",
       "sentMany": "{{count}} undangan terkirim.",
+      "sendingMany_other": "{{count}} email undangan masih dikirim.",
+      "notSentMany_other": "{{count}} email undangan tidak terkirim. Salin tautannya di Undangan.",
       "alsoIn": "Mereka juga bergabung ke {{channels}}.",
       "orLink": {
         "title": "Lebih suka kirim tautan?",
@@ -8375,6 +8381,10 @@
       "sentWhen": "dikirim {{when}}",
       "expires": "Berakhir dalam {{left}}",
       "expired": "Berakhir {{when}}",
+      "renewedState": "Diperpanjang · berlaku sampai {{date}}",
+      "mailFailed": "Email tidak terkirim",
+      "notSent": "Email ke {{email}} tidak terkirim. Salin tautannya.",
+      "sending": "Email ke {{email}} masih dikirim.",
       "resentState": "Dikirim ulang · berlaku sampai {{date}}",
       "copied": "Tautan undangan {{email}} disalin. Sama dengan yang ada di email.",
       "copiedNoEmail": "Tautan undangan {{email}} disalin.",
@@ -11657,7 +11667,8 @@
       "github": "GitHub",
       "url": "Tautan",
       "upload": "Diunggah",
-      "manual": "Dibuat di sini"
+      "manual": "Dibuat di sini",
+      "house": "Dari Tim Doug"
     },
     "defaultChip": "Aktif untuk agen baru",
     "defaultForNew": "Aktifkan untuk agen baru",
@@ -20309,6 +20320,7 @@
       "provider_wait_timeout": "{{provider}} terlalu lama merespons. Aku akan menjawab begitu ia merespons.",
       "provider_wait_unreachable": "Koneksi dari server kami ke {{provider}} gagal. Aku akan menjawab begitu koneksinya kembali.",
       "provider_wait_said": "{{provider}} menjawab dengan galat ({{detail}}). Aku coba lagi dan menjawab begitu berhasil.",
+      "provider_wait_failed": "{{provider}} menjawab dengan galat. Aku coba lagi dan menjawab begitu berhasil.",
       "provider_wait_ours": "Ada masalah di pihak kami yang menghambat AI-ku, bukan akunmu. Aku akan menjawab begitu selesai.",
       "provider_wait_daily_quota": "Batas harian {{model}} di {{provider}} sudah habis. Batas diatur ulang {{when}} dan saya akan menjawab saat itu. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",
       "provider_wait_daily_quota_unknown": "Batas harian {{model}} di {{provider}} sudah habis. Saya akan menjawab setelah diatur ulang. Untuk jawaban sekarang, ganti model atau AI saya di pengaturan, atau hubungkan paket.",

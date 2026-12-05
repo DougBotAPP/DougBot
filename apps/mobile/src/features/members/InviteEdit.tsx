@@ -11,7 +11,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { changedLists, inviteRefusal, inviteRefusalText, type RefusedPick } from "@dougbot/client/lib/invite-start";
-import { sendsEmail } from "@dougbot/client/lib/join-requests";
+import { sendingNews, sendsEmail } from "@dougbot/client/lib/join-requests";
 import { can } from "@dougbot/client/lib/permissions";
 import { useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -259,11 +259,16 @@ export function EditInvitationScreen() {
   const renew = async () => {
     if (!inv) return;
     try {
-      await resend.mutateAsync(id);
+      const res = await resend.mutateAsync(id);
       setRenewed(true);
       successHaptic();
+      const news = sendingNews(t, [{ email: inv.email, delivery: res.delivery }]);
       toast({
-        title: t(emails ? "members.invitations.renewed" : "members.invitations.renewedNoEmail", { email: inv.email }),
+        title:
+          news.notSent ??
+          news.sending ??
+          t(emails ? "members.invitations.renewed" : "members.invitations.renewedNoEmail", { email: inv.email }),
+        ...(news.notSent ? { icon: "x" as const } : {}),
       });
     } catch (e) {
       failed(e);

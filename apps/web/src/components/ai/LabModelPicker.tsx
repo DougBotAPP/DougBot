@@ -42,7 +42,7 @@ import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { useToast } from "@/lib/toast";
-import { type BrainTarget, usePicker } from "./ModelPicker";
+import { type BrainTarget, useOpenTile, usePicker } from "./ModelPicker";
 import "./lab-model-picker.css";
 
 /**
@@ -168,8 +168,7 @@ function LabPickerBody({
   const busy = picker.busy || Boolean(mine?.busy);
   // The right hand's own AI is one of the person's plans: an API key is the workspace's AI, gone back to from the foot.
   const tiles = mine ? picker.tiles.filter((x) => x.kind !== "model") : picker.tiles;
-  const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
-  const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
+  const [tile, setTileKey] = useOpenTile(tiles);
   const [q, setQ] = useState("");
   const meterText = planMeterText(t, i18n.language);
 

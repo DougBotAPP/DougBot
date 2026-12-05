@@ -74,6 +74,18 @@ describe("Configurações → Skills", () => {
     }
   });
 
+  test("a Doug team house skill says whose it is, never that it was written here", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const list = api.skills.list;
+    api.skills.list = async (orgId) =>
+      (await list(orgId)).map((s) => (s.name === "Relatório semanal" ? { ...s, house: true } : s));
+    const { section } = await settings(state, api);
+    const row = within(section()).getByRole("button", { name: "Relatório semanal" }).closest(".skill-row");
+    expect(row?.textContent).toContain("Do Time Doug");
+    expect(row?.textContent).not.toContain("Criada aqui");
+  });
+
   test("a row stacks the name, its source line and what it is for, so the description runs the row's width", async () => {
     const { section } = await settings();
     const row = within(section()).getByRole("button", { name: "Relatório semanal" }).closest(".skill-row");

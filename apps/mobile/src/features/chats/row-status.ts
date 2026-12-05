@@ -54,7 +54,7 @@ export function rowStatus(input: {
   /** It is among the agents an AI limit alert says stopped. */
   limited: boolean;
   /** Its line now (ADR 0084): its own words, or one the server picked. */
-  line: { by: "self" | "auto" | "wait"; kind: AgentStatusKind | null; text: string | null } | null;
+  line: { by: "self" | "auto" | "wait"; kind: AgentStatusKind | null; text: string | null; quota?: object } | null;
   /** Something of its own thinks now. */
   working: boolean;
 }): RowStatus {
@@ -68,7 +68,8 @@ export function rowStatus(input: {
       href: state.href ?? null,
     };
   }
-  const reason = limited ? "limit" : line?.kind ? PAUSED_KINDS[line.kind] : undefined;
+  // A spent quota is a limit, never a provider that is down.
+  const reason = limited || line?.quota ? "limit" : line?.kind ? PAUSED_KINDS[line.kind] : undefined;
   if (reason) return { kind: "paused", reason };
   if (state?.kind === "computer") return { kind: "paused", reason: "computer", computer: state.computer };
   if (state?.kind === "working") {

@@ -21,7 +21,7 @@ import { type ModeSwitchLine, personalSettingsHost, personalSettingsNav } from "
 import { zoneDisplayName } from "@dougbot/client/lib/routines";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
 import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
-import { skillWaitingChip } from "@dougbot/client/lib/skills";
+import { skillSourceKey, skillWaitingChip } from "@dougbot/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -300,9 +300,7 @@ export const AREA_ICON: Record<string, IconName> = {
 /** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
 export const SKILLS_INLINE = 6;
 
-/** "GitHub" for github.com links, "Link" for other addresses, "Enviada", "Criada aqui" (`skills.source.*`). */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
+export { skillSourceKey };
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -318,7 +316,7 @@ export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s
 /** "GitHub · Em agentes novos · v3 · 2 agentes usam": a skill's facts in the list. */
 export function skillLine(
   t: TFunction,
-  s: Pick<Skill, "source" | "sourceUrl" | "version" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
+  s: Pick<Skill, "source" | "sourceUrl" | "house" | "version" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
   users: number | null,
 ): string {
   return [

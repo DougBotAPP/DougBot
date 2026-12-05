@@ -1131,6 +1131,24 @@ html:not([data-pointer]) .thread-line:focus-visible {
 .thread-panel--wide .ac-pagehead__title {
   padding-inline-end: calc(var(--control-h-sm) + var(--space-2));
 }
+/* A page whose head carries controls of its own at the top right (the lab's profile, the lean front: their "…") puts
+   them on the ×'s line, 8 before it: never under it. They keep that line whatever the head's height, and a long name
+   wraps beside them. */
+.thread-panel--wide > .thread-panel__page > :is(.lab-prof, .agf) {
+  padding-top: 14px;
+}
+.thread-panel--wide .lab-prof__head {
+  flex-wrap: nowrap;
+}
+.thread-panel--wide .lab-prof__acts {
+  align-self: flex-start;
+}
+.thread-panel--wide :is(.lab-prof__acts, .agf-top) {
+  margin-inline-end: calc(14px + var(--control-h-sm) + var(--space-2) - var(--page-x));
+}
+.thread-panel--wide .agf-top {
+  min-height: var(--control-h-sm);
+}
 /* Under the panel the whole window dims like under a dialog (`--scrim`, so both read the same in each theme), the
    sidebar too, and a click there closes the panel. */
 .thread-panel__scrim {

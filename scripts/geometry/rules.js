@@ -2353,6 +2353,25 @@
       }
     },
     /**
+     * A side panel's × covers none of the page under it: what the page puts at its top (its "…", a switch) keeps clear
+     * of it (rule 54).
+     */
+    paneclose(out) {
+      for (const close of document.querySelectorAll(".thread-panel__close")) {
+        const page = close.parentElement?.querySelector(":scope > .thread-panel__page");
+        if (!page || !seen(close)) continue;
+        const x = close.getBoundingClientRect();
+        for (const el of page.querySelectorAll('button, a[href], input, [role="switch"]')) {
+          if (!seen(el)) continue;
+          const r = el.getBoundingClientRect();
+          const ox = Math.min(x.right, r.right) - Math.max(x.left, r.left);
+          const oy = Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top);
+          if (ox > 1 && oy > 1)
+            out.push({ rule: "paneclose", node: el, el: sig(el), box: sig(close), px: Math.round(Math.min(ox, oy)) });
+        }
+      }
+    },
+    /**
      * The working line's own controls (the globe, Ver, the stop) end it at its end from the first frame: one beside
      * words that grow nothing would jump to the end once the time comes in before it.
      */

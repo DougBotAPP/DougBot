@@ -135,7 +135,7 @@ describe("provider marks where a provider is named", () => {
     const ada = auto.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.model = "auto";
     await open(`dm/agent/${ADA_ID}`, auto);
-    expect(brainLine().textContent).toBe("Automático");
+    expect(brainLine().textContent).toBe("Automático · OpenAI");
     expect(marks(brainLine())).toEqual(["openai"]);
   });
 
