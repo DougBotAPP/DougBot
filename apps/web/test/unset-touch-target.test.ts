@@ -94,10 +94,7 @@ function weight(selector: string): Weight {
   ];
   for (const f of found) {
     if (f.name === "where") continue;
-    const most = split(f.inner, /,/)
-      .map(weight)
-      .sort(heavier)
-      .at(-1) as Weight;
+    const most = split(f.inner, /,/).map(weight).sort(heavier).at(-1) as Weight;
     for (const i of [0, 1, 2] as const) total[i] += most[i];
   }
   return total;
