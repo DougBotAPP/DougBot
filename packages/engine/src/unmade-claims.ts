@@ -1,6 +1,8 @@
-import { and, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import { lostInvitationEmails } from "./email/delivery";
+import { can, getMembership } from "./organizations";
 import { lineLocale } from "./requester";
 
 /**
@@ -641,6 +643,11 @@ export interface Unmade {
   failed: string[];
   /** Addresses nothing was emailed to: this server sends none. */
   unsent: string[];
+  /**
+   * Of `failed`, those whose earlier email didn't go and a card of the run offers to send again: the reply says so, or
+   * the server does, even with no claim to take out.
+   */
+  lost?: string[];
 }
 
 const NOTHING: Unmade = { waiting: new Set(), applies: false, failed: [], unsent: [] };
@@ -649,8 +656,25 @@ const MAIL_WORDS =
   /convite|invit|e-?mail|\bmail\b|link|einladung|uitnodiging|zaproszen|приглашени|письм|davet|undangan|招待|メール|초대|메일|邀请|邮件|链接/iu;
 const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
-/** Whether `sentence` says an email that didn't go was sent. */
+/** "O sistema entrega automaticamente": a promise that an email goes by itself, never true of one that was refused. */
+const SENDING =
+  "entreg|envi|dispar|manda|deliver|send|sent|goes|env[ií]|invi|zustell|verschick|verzend|verstuur|wys[yłl]|отправ|доставл|gönder|kirim";
+const BY_ITSELF = "automa|automá|otomat|otomatis|автомат";
+const GOES_BY_ITSELF = new RegExp(
+  `(?:${SENDING})\\p{L}*[^.!?]{0,40}(?<![\\p{L}])(?:${BY_ITSELF})|(?<![\\p{L}])(?:${BY_ITSELF})\\p{L}*[^.!?]{0,40}(?:${SENDING})`,
+  "iu",
+);
+const DENIED = new RegExp(
+  `${word("não|nao|nem|not|never|no|nicht|kein\\p{L}*|pas|non|niet|geen|nie|не|değil|tidak")}|n't`,
+  "iu",
+);
+/** The reply already says the email didn't go. */
+const SAYS_LOST =
+  /n[ãa]o (?:saiu|foi|chegou|enviad)|falh|didn['’]t (?:go|send|leave|arrive)|did not (?:go|send|arrive)|wasn['’]t (?:sent|delivered)|fail|no (?:salió|se envió|llegó)/iu;
+
+/** Whether `sentence` says an email that didn't go was sent, or will go by itself. */
 function claimsMail(sentence: string, gaps: readonly string[]): boolean {
+  if (GOES_BY_ITSELF.test(sentence) && MAIL_WORDS.test(sentence) && !DENIED.test(sentence)) return true;
   if (!claims(sentence, new Set<Family>(["send"]))) return false;
   const named = sentence.match(ADDRESS)?.map((a) => a.toLowerCase().replace(/\.$/, "")) ?? [];
   if (named.length > 0) return named.some((a) => gaps.includes(a));
@@ -682,12 +706,13 @@ export function heldToTruth(body: string, unmade: Unmade, locale: AppLocale): st
       if (!there) lines.push(line);
     }
   }
-  if (mailDropped) {
-    if (unmade.failed.length > 0)
-      lines.push(serverText(locale, "chat.held.emailFailed", { email: unmade.failed.join(", ") }));
-    if (unmade.unsent.length > 0)
-      lines.push(serverText(locale, "chat.held.emailNone", { email: unmade.unsent.join(", ") }));
-  }
+  const untold = (unmade.lost?.length ?? 0) > 0 && !SAYS_LOST.test(out);
+  const say = (key: "emailFailed" | "emailNone", emails: readonly string[]) => {
+    const line = emails.length > 0 ? serverText(locale, `chat.held.${key}`, { email: emails.join(", ") }) : null;
+    if (line && !out.includes(line)) lines.push(line);
+  };
+  if (mailDropped || untold) say("emailFailed", unmade.failed);
+  if (mailDropped) say("emailNone", unmade.unsent);
   return lines.length === 0 ? out : [out, ...lines].filter(Boolean).join("\n\n");
 }
 
@@ -723,8 +748,11 @@ const APPLIES = new Set(["workspace_action", "invite_people"]);
 type Card = {
   kind?: string;
   state?: string;
+  forUserId?: string | null;
   params?: {
     action?: string;
+    input?: { email?: string };
+    refused?: boolean;
     words?: Record<string, string>;
     /** A Connect card the agent waits on (`request_connection`): `waiting`, then `connected` or `expired`. */
     request?: { state?: string };
@@ -791,6 +819,8 @@ export async function unmadeOf(db: Executor, orgId: string, runId: string): Prom
   const open = new Set(undecided.map((a) => a.id));
   const waiting = new Set<Family>();
   let applies = false;
+  /** Invitations a pending card offers to send again, to whoever may invite. */
+  const resending: string[] = [];
   const failed = new Set<string>();
   const unsent = new Set<string>();
   const mail = (words: Record<string, string> | undefined) => {
@@ -805,11 +835,18 @@ export async function unmadeOf(db: Executor, orgId: string, runId: string): Prom
     if (!families) continue;
     for (const f of families) waiting.add(f);
     if (APPLIES.has(card.kind ?? "")) applies = true;
+    const email = card.params?.action === "resend_invitation" ? card.params.input?.email : undefined;
+    // Told only to who may invite: anyone else learns nothing of who was invited.
+    if (email && card.forUserId && !card.params?.refused) {
+      if (can(await getMembership(db as Database, card.forUserId, orgId), "invite_people")) resending.push(email);
+    }
   }
   for (const r of receipts) mail(r.params as Record<string, string>);
+  const lost = await lostInvitationEmails(db as Database, orgId, resending);
+  for (const a of lost) failed.add(a);
   return waiting.size === 0 && failed.size === 0 && unsent.size === 0
     ? NOTHING
-    : { waiting, applies, failed: [...failed], unsent: [...unsent] };
+    : { waiting, applies, failed: [...failed], unsent: [...unsent], ...(lost.length > 0 ? { lost } : {}) };
 }
 
 /** `heldToTruth` for a run's reply, read from the database; `body` unchanged where nothing is unmade. */

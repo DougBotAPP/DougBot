@@ -30,7 +30,7 @@ import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
-import { type MailOut, mailWords, type QueuedEmail } from "./email/delivery";
+import { lostInvitationEmails, type MailOut, mailWords, type QueuedEmail } from "./email/delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
@@ -2507,6 +2507,11 @@ export async function offerWorkspaceAction(
     decidedAt: null,
   };
   const message = await postActionCard(deps, ctx, at, card);
+  // Sending again: what became of the last one, so the reply never takes it as on its way.
+  const lost =
+    may && a.id === "resend_invitation"
+      ? await lostInvitationEmails(ctx.db, ctx.orgId, [str(resolved.input.email)])
+      : [];
   const noEmail =
     deps.server?.email?.delivers === false &&
     (a.id === INVITE_ACTION ||
@@ -2518,7 +2523,7 @@ export async function offerWorkspaceAction(
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}`,
+    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}${lost.length > 0 ? ` The last email to ${lost.join(", ")} did NOT go: the mail server didn't take it, so nothing has reached that address. Say so, never that it was sent or that it arrives by itself; its invitation link is in People › Invitations.` : ""}`,
     data: { actionCard: { messageId: message } },
   };
 }

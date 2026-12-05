@@ -15,6 +15,7 @@ import {
 } from "../src";
 import { insertMessage } from "../src/messages";
 import { heldToTruth, holdUnmadeClaims, type Unmade, unmadeOf } from "../src/unmade-claims";
+import { offerWorkspaceAction, workspaceAction } from "../src/workspace-actions";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -103,6 +104,89 @@ describe("a reply under a card that still waits never says it was done", () => {
     const truth = "Deixei o cartão acima para você. O convite só é enviado depois que você tocar em Aplicar.";
     const d = await doug("Convide diego@prova15.test", INVITE, truth);
     expect((await d.run()).reply).toBe(truth);
+  });
+});
+
+describe("an email that failed before is said again under the card that resends it", () => {
+  const EMAIL = "diego@prova15.test";
+  /** An invitation whose email the mail server refused, then a later run of @dev with a card that sends it again. */
+  async function later() {
+    const d = await doug("Convide diego@prova15.test", INVITE, "ok");
+    const first = await d.run();
+    if (!first.card) throw new Error("no card");
+    await decideWorkspaceAction(
+      { db: f.db, pubsub: f.pubsub, server: server("failed") },
+      f.owner.id,
+      f.org.id,
+      first.card.id,
+      "apply",
+      "invite_people",
+    );
+    const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev o e-mail do convite chegou pro Diego?",
+    });
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+    if (!run) throw new Error("no run");
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: 1 },
+      body: "card",
+      meta: {
+        actionCard: {
+          kind: "workspace_action",
+          forUserId: f.owner.id,
+          state: "pending",
+          params: { action: "resend_invitation", input: { email: EMAIL }, words: { email: EMAIL } },
+        },
+      },
+    });
+    return { run, trigger };
+  }
+  const FAILED = serverText("pt-BR", "chat.held.emailFailed", { email: EMAIL });
+
+  test("neither the 'sent' nor 'the e-mail system delivers by itself' goes out, and the failure is said", async () => {
+    const { run } = await later();
+    const said = await holdUnmadeClaims(
+      f.db,
+      f.org.id,
+      run.id,
+      `O convite para o Diego foi gerado e enviado para \`${EMAIL}\`. Como o sistema de e-mails faz a entrega automaticamente, deixei também um cartão de reenvio caso precise reenviar.`,
+    );
+    expect(said).toBe(`${WAITING}\n\n${FAILED}`);
+  });
+
+  test("a reply with no claim still gets the failure said, once; one that says it is left alone", async () => {
+    const { run } = await later();
+    const quiet = "Deixei um cartão de reenvio acima.";
+    const held = await holdUnmadeClaims(f.db, f.org.id, run.id, quiet);
+    expect(held).toBe(`${quiet}\n\n${FAILED}`);
+    expect(await holdUnmadeClaims(f.db, f.org.id, run.id, held)).toBe(held);
+    const told = "O e-mail não saiu. Deixei um cartão de reenvio acima.";
+    expect(await holdUnmadeClaims(f.db, f.org.id, run.id, told)).toBe(told);
+  });
+
+  test("the tool that leaves the resend card tells the agent the last one didn't go", async () => {
+    const { run, trigger } = await later();
+    const action = workspaceAction("resend_invitation");
+    if (!action) throw new Error("no action");
+    const out = await offerWorkspaceAction(
+      { pubsub: f.pubsub, server: server("failed"), cardsLeft: async () => null, hopOf: async () => 1 },
+      {
+        db: f.db,
+        orgId: f.org.id,
+        runId: run.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: null,
+        triggerMessageId: trigger.id,
+      } as never,
+      f.owner.id,
+      action,
+      { input: { email: EMAIL }, words: { email: EMAIL } },
+      "Reenviar",
+    );
+    expect(out.content).toContain(`The last email to ${EMAIL} did NOT go`);
   });
 });
 
