@@ -25231,6 +25231,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Il team Doug non è disponibile in questo momento",
+      "opening": "Questo server sta ancora aprendo il team. Riprova tra un momento.",
+      "relayUnreachable": "Questo server non è riuscito a raggiungere dougbot.app. Riprova tra qualche minuto.",
+      "relayRefused": "dougbot.app non ha sbloccato il team per questo server. Il motivo è nel registro del server.",
+      "relayOff": "Il team ha bisogno di dougbot.app, e questa connessione è disattivata su questo server.",
+      "unreadable": "Questo server non è riuscito a leggere i testi del team. Il motivo è nel registro del server."
+    },
     "name": "Squadra Doug",
     "sub": "Design, video, annunci, strategia, social media, codice e finanza",
     "desc": "Tutta la squadra della casa, ogni agente con il suo mestiere, le sue routine e le sue skill, con un canale per ogni quartier generale.",

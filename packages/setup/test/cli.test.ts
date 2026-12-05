@@ -74,6 +74,8 @@ async function runAgain(
     terminal?: boolean;
     /** On a terminal: what to type, each once its words are on the screen. */
     type?: [string, string][];
+    /** What the app answers the setup's probe (`APP_PROBE`). */
+    app?: string;
     /** Run first in the setup's process. */
     first?: string;
     /** The agents' computer asked for, on a Mac whatever machine runs this; else answered no. */
@@ -101,7 +103,7 @@ case "$*" in
   "version --format"*) echo 27.0.0 ;;
   "compose version --short") echo 2.30.0 ;;
   "compose ps -q caddy") echo caddy-id ;;
-  "compose exec -T dougbot bun -e"*) echo '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}' ;;
+  "compose exec -T dougbot bun -e"*) echo '${o.app ?? '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false}'}' ;;
   "compose up"* | "compose --profile"*)
     echo "$* | profiles=\${COMPOSE_PROFILES-$(line COMPOSE_PROFILES)} domain=\${DOMAIN-$(line DOMAIN)} url=\${PUBLIC_URL-$(line PUBLIC_URL)}" >>"${log}" ;;
 ${o.docker ?? ""}
@@ -530,6 +532,14 @@ test("a new domain whose certificate never comes keeps the sender of before", as
   expect(run.code).toBe(1);
   expect(run.env).toContain("PUBLIC_URL=https://chat.old.invalid");
   expect(run.env).toContain("EMAIL_FROM='DougBot <ping@chat.old.invalid>'");
+}, 60_000);
+
+test("the end says the Doug team is away where the server can't offer it", async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\n", ["--network", "local"], {
+    app: '{"health":{"status":"ok","version":"1.0.0"},"firstRun":false,"dougTeam":"relay_unreachable"}',
+  });
+  expect(run.out.replace(/[│\s]+/g, " ")).toContain("couldn't reach dougbot.app");
+  expect(run.code).toBe(0);
 }, 60_000);
 
 const WITH_SMTP = [

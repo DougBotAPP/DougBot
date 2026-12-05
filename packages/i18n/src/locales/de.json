@@ -24448,6 +24448,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Das Doug-Team ist gerade nicht verfügbar",
+      "opening": "Dieser Server öffnet das Team noch. Versuche es gleich noch einmal.",
+      "relayUnreachable": "Dieser Server hat dougbot.app nicht erreicht. Versuche es in ein paar Minuten noch einmal.",
+      "relayRefused": "dougbot.app hat das Team für diesen Server nicht freigegeben. Der Grund steht im Protokoll des Servers.",
+      "relayOff": "Das Team braucht dougbot.app, und diese Verbindung ist auf diesem Server ausgeschaltet.",
+      "unreadable": "Dieser Server konnte die Texte des Teams nicht lesen. Der Grund steht im Protokoll des Servers."
+    },
     "name": "Doug-Team",
     "sub": "Design, Video, Anzeigen, Strategie, Social Media, Code und Finanzen",
     "desc": "Das ganze Team des Hauses, jeder Agent mit seinem Handwerk, seinen Routinen und seinen Skills, mit einem Kanal für jede Zentrale.",

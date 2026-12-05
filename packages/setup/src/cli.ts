@@ -61,6 +61,7 @@ import {
   dockerProblems,
   domainDnsProblem,
   domainProblem,
+  dougTeamAway,
   type EmailChoice,
   emailFromProblem,
   envEntries,
@@ -183,7 +184,12 @@ class SetupError extends Error {
 
 type Result = { ok: boolean } & Record<string, unknown>;
 
-type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
+type App = {
+  health: { status?: string; version?: string } & Record<string, unknown>;
+  firstRun: boolean;
+  /** Why the server can't offer the Doug team for now (`GET /api/instance`'s `dougTeamUnavailable`). */
+  dougTeam?: string;
+};
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
@@ -681,8 +687,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Health, and whether an account exists yet, asked inside the app's container whatever port it's published on. */
 const APP_PROBE = `const p = process.env.PORT || 3000;
 const get = (path) => fetch("http://127.0.0.1:" + p + path).then((r) => r.json());
-Promise.all([get("/api/health"), get("/api/app/auth-config")]).then(
-  ([health, auth]) => console.log(JSON.stringify({ health, firstRun: auth.firstRun })),
+Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance").catch(() => ({}))]).then(
+  ([health, auth, instance]) =>
+    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable })),
   () => process.exit(1),
 );`;
 
@@ -1026,6 +1033,20 @@ function putBack(ui: Ui, env: Env, before: Record<string, string> | null, sender
   const from = envValue(env.read(), "EMAIL_FROM");
   env.save(upsertEnv(env.read() ?? "", { ...before, ...senderWas }));
   if (senderWas?.EMAIL_FROM && senderWas.EMAIL_FROM !== from) ui.note(t().ui.senderBack(senderWas.EMAIL_FROM));
+}
+
+/** How long the end waits for a server still opening the Doug team before saying it is away. */
+const DOUG_TEAM_WAIT_S = 15;
+
+/** Why the server can't offer the Doug team, once it is done opening it, or waited for long enough; null: it can. */
+async function dougTeamNow(app: App): Promise<string | null> {
+  let now = app;
+  const deadline = Date.now() + DOUG_TEAM_WAIT_S * 1000;
+  while (now.dougTeam === "opening" && Date.now() < deadline) {
+    await sleep(2000);
+    now = await waitForApp(DOUG_TEAM_WAIT_S).catch(() => now);
+  }
+  return now.dougTeam ?? null;
 }
 
 /** What this run decided beyond the way in, carried to the end. */
@@ -2244,10 +2265,11 @@ async function finish(
     }
   }
   const envNow = readOrNull(join(process.cwd(), ".env"));
+  const dougTeam = app ? await dougTeamNow(app) : null;
   const end = theEnd({
     network,
     url,
-    app,
+    app: app ? { ...app, dougTeam: dougTeam ?? undefined } : null,
     keyExpiry,
     choices: choices ? results(choices) : null,
     first,
@@ -2261,6 +2283,7 @@ async function finish(
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);
+  if (dougTeam) ui.warn(dougTeamAway(dougTeam));
   if (end.link) {
     ui.gap();
     ui.command(end.link, t().ui.appLabel);

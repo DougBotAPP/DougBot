@@ -25315,6 +25315,15 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "The Doug team is unavailable right now",
+      opening: "This server is still opening the team. Try again in a moment.",
+      relayUnreachable: "This server couldn't reach dougbot.app. Try again in a few minutes.",
+      relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
+      unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",
+    },
     name: "Doug Team",
     sub: "Design, video, ads, strategy, social media, code and finance",
     desc: "The house's whole team, each agent with its craft, its recurring tasks and its skills, with a channel for each HQ.",

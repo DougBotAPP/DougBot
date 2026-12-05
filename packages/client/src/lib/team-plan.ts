@@ -1,6 +1,14 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
-import type { Agent, FormerAgent, Message, ReplyChips, TeamPlan, TeamProposalCard } from "../api/types";
+import type {
+  Agent,
+  DougTeamUnavailable,
+  FormerAgent,
+  Message,
+  ReplyChips,
+  TeamPlan,
+  TeamProposalCard,
+} from "../api/types";
 import { errorText } from "./errors";
 import { can } from "./permissions";
 
@@ -44,6 +52,23 @@ export function renamedHandles(agents: readonly { handle: string }[]): string {
   const more = taken.length - 3;
   return [taken.slice(0, 3).join(", "), more > 0 ? `+${more}` : ""].filter(Boolean).join(" ");
 }
+
+/**
+ * The words for why the Doug team is away on a server that should offer it
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), under `dougTeam.unavailable.title`.
+ */
+export const dougUnavailableKey = (cause: DougTeamUnavailable["cause"]) =>
+  `dougTeam.unavailable.${
+    (
+      {
+        opening: "opening",
+        relay_unreachable: "relayUnreachable",
+        relay_refused: "relayRefused",
+        relay_off: "relayOff",
+        unreadable: "unreadable",
+      } as const
+    )[cause]
+  }` as const;
 
 /** The faces a picker's row draws: all of a small team, else two and how many more, so its name keeps its room. */
 export function pickerFaces<T>(agents: readonly T[]) {

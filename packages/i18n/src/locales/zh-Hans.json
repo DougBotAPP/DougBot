@@ -23935,6 +23935,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Doug 团队暂时无法使用",
+      "opening": "这台服务器还在打开团队。请稍后再试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。请几分钟后再试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
+      "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
+      "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"
+    },
     "name": "Doug 团队",
     "sub": "设计、视频、广告、策略、社交媒体、代码和财务",
     "desc": "整个团队都在这里，每个智能体有自己的专长、例行任务和技能，每个总部有一个频道。",

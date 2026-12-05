@@ -1641,6 +1641,21 @@ export interface TeamTemplate {
 }
 
 /**
+ * Why a server that should offer the Doug team can't for now (`dougUnavailable` of `?with=doug`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). `retrying`: it keeps asking by itself.
+ */
+export interface DougTeamUnavailable {
+  cause: "opening" | "relay_unreachable" | "relay_refused" | "relay_off" | "unreadable";
+  retrying: boolean;
+}
+
+/** What `?with=doug` answers about the Doug team: the team, why it is away, or neither (a server never given it). */
+export interface DougTeamAnswer {
+  doug?: DougTeamTemplate;
+  unavailable?: DougTeamUnavailable;
+}
+
+/**
  * The Doug team (docs/adr/doug-0030-time-doug.md): not a team template's card, which it outgrew, so the gallery gives
  * it apart, only to an app that asks (`?with=doug`). Every agent is listed, checked by default; `team` lists those that
  * become agents with every one checked.

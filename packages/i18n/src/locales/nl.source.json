@@ -59353,6 +59353,24 @@
       "other": "Add {{count}} files"
     }
   },
+  "dougTeam.unavailable.title": {
+    "value": "The Doug team is unavailable right now"
+  },
+  "dougTeam.unavailable.opening": {
+    "value": "This server is still opening the team. Try again in a moment."
+  },
+  "dougTeam.unavailable.relayUnreachable": {
+    "value": "This server couldn't reach dougbot.app. Try again in a few minutes."
+  },
+  "dougTeam.unavailable.relayRefused": {
+    "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.unavailable.relayOff": {
+    "value": "The team needs dougbot.app, and that connection is turned off on this server."
+  },
+  "dougTeam.unavailable.unreadable": {
+    "value": "This server couldn't read the team's texts. The reason is in the server's log."
+  },
   "dougTeam.name": {
     "value": "Doug Team"
   },

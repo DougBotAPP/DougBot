@@ -34,6 +34,7 @@ import {
   createProposedRoutine,
   createTeam,
   DOUG_QGS,
+  DOUG_TEAM_TROUBLES,
   DOUG_TEMPLATE,
   decideCostlyProposal,
   deleteAgent,
@@ -41,7 +42,9 @@ import {
   deleteCredential,
   denyAgentProposal,
   denyTeam,
+  dougTeamRetries,
   dougTeamTextsLoaded,
+  dougTeamTrouble,
   dougTemplateView,
   type EndpointNet,
   editAgent,
@@ -91,6 +94,7 @@ import {
   removeCredentialCopies,
   requireAgentManager,
   requirePermission,
+  retryDougTeam,
   reviewAgentMemory,
   revokeCredential,
   rightHandWidgetsReady,
@@ -176,6 +180,9 @@ import {
 } from "./schemas";
 
 const tags = ["Agents"];
+
+/** How long a "try again" waits for the Doug team before the answer goes out saying it is still away. */
+const DOUG_RETRY_WAIT_MS = 4000;
 
 const RondaSourcesSchema = z
   .object({
@@ -1599,6 +1606,16 @@ export function agentRoutes(deps: AppDeps) {
           z.object({
             templates: z.array(TemplateView),
             doug: DougView.optional().openapi({ description: "With `?with=doug` only: the Doug team." }),
+            dougUnavailable: z
+              .object({
+                cause: z.enum(DOUG_TEAM_TROUBLES),
+                retrying: z.boolean().openapi({ description: "The server keeps asking by itself." }),
+              })
+              .optional()
+              .openapi({
+                description:
+                  "With `?with=doug` only, on a server that should offer the Doug team and can't for now: why. `doug` is then absent.",
+              }),
           }),
         ),
         ...errors,
@@ -1609,9 +1626,18 @@ export function agentRoutes(deps: AppDeps) {
       const { locale, with: ask } = c.req.valid("query");
       const userId = c.get("user").id;
       const context = deps.extras?.context;
+      // Asked for while the team is away: asked after again now, for whoever tries again, without holding them long.
+      if (ask === "doug" && dougTeamTrouble()) {
+        await requirePermission(db, userId, orgId, "create_agents");
+        await Promise.race([retryDougTeam(), Bun.sleep(DOUG_RETRY_WAIT_MS)]);
+      }
       const templates = await listTeamTemplates({ db, context }, userId, orgId, locale);
-      // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered.
-      if (ask !== "doug" || !dougTeamTextsLoaded()) return c.json({ templates }, 200);
+      if (ask !== "doug") return c.json({ templates }, 200);
+      // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered,
+      // and a server that should have them says why (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+      const away = dougTeamTrouble();
+      if (away) return c.json({ templates, dougUnavailable: { cause: away, retrying: dougTeamRetries(away) } }, 200);
+      if (!dougTeamTextsLoaded()) return c.json({ templates }, 200);
       return c.json({ templates, doug: await dougTemplateView({ db, context }, userId, orgId, locale) }, 200);
     },
   );

@@ -25132,6 +25132,15 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "O Time Doug está indisponível agora",
+      opening: "Este servidor ainda está abrindo o time. Tente de novo em instantes.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.",
+      relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
+      unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     name: "Time Doug",
     sub: "Design, vídeo, tráfego, estratégia, social media, código e financeiro",
     desc: "O time inteiro da casa, cada agente com o seu ofício, as suas tarefas que se repetem e as suas habilidades, com um canal para cada QG.",

@@ -2,7 +2,8 @@
  * The Doug team's texts (docs/adr/doug-0063-protected-house-material.md §5): each template's instructions and each house
  * skill's body. They are not in this repository: the roster (names, roles, routines, which skills, descriptions) is, in
  * `agents/*.md` and `skills/<slug>/SKILL.md` with no body, and the server gets the texts at boot from where
- * `DOUG_TEAM_TEXTS` says (`loadDougTeamTexts`). Without them the Doug team is not offered. No imports: the tests'
+ * `DOUG_TEAM_TEXTS` says (`loadDougTeamTexts`). Without them the Doug team is not offered, and the apps say why
+ * (`dougTeamTrouble`). No imports: the tests'
  * preload sets them too.
  */
 
@@ -40,7 +41,36 @@ export const dougSkillHere = (slug: string) => Boolean(current?.skills[slug]?.tr
 /** Sets the texts (at boot, or a test's preload); null takes them away. */
 export function setDougTeamTexts(texts: DougTeamTexts | null) {
   current = texts;
+  if (texts) trouble = null;
   for (const l of listeners) l();
+}
+
+/**
+ * Why a server that should have the team can't offer it, said to people instead of leaving the team out in silence
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05). `opening`: the relay is being
+ * asked for the key. `relay_unreachable`: it gave no answer, and is asked again. `relay_refused`: it answered
+ * without releasing the key. `relay_off`: the texts are sealed and neither a key nor the relay is here. `unreadable`:
+ * they couldn't be read or opened.
+ */
+export const DOUG_TEAM_TROUBLES = ["opening", "relay_unreachable", "relay_refused", "relay_off", "unreadable"] as const;
+export type DougTeamTrouble = (typeof DOUG_TEAM_TROUBLES)[number];
+
+let trouble: { cause: DougTeamTrouble; retry?: () => Promise<void> } | null = null;
+
+/** Said at boot; `retry` asks again now, for a person who tries again. Null: nothing to say. */
+export function setDougTeamTrouble(cause: DougTeamTrouble | null, retry?: () => Promise<void>) {
+  trouble = cause ? { cause, ...(retry ? { retry } : {}) } : null;
+}
+
+/** Why the team isn't offered, or null: it is, or this server was never given it. */
+export const dougTeamTrouble = () => (dougTeamTextsLoaded() ? null : (trouble?.cause ?? null));
+
+/** Whether the server will go on asking by itself, so waiting may be enough. */
+export const dougTeamRetries = (cause: DougTeamTrouble) => cause === "opening" || cause === "relay_unreachable";
+
+/** Asks again now where that can change anything; resolves once the answer is in. */
+export async function retryDougTeam() {
+  if (!dougTeamTextsLoaded()) await trouble?.retry?.();
 }
 
 /** Called whenever the texts change: what read them (the parsed templates, the fingerprints) reads them again. */

@@ -236,6 +236,26 @@ describe("Pessoal or Profissional", () => {
     expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
   });
 
+  test("the Doug team away: the team step says why instead of leaving it out, with Tentar de novo and Pular", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    state.dougTemplate = undefined;
+    state.dougUnavailable = { cause: "relay_unreachable", retrying: true };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(20);
+    expect(heading()).toBe(TEMPLATES);
+    const away = document.querySelector(".doug-away");
+    expect(away?.textContent).toContain("O Time Doug está indisponível agora.");
+    expect(away?.textContent).toContain("Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.");
+    expect(button("Pular")).toBeTruthy();
+    snapshot();
+    // The relay is back: the team takes the notice's place.
+    state.dougTemplate = DOUG;
+    state.dougUnavailable = undefined;
+    await click(button("Tentar de novo"), 20);
+    expect(document.querySelector(".doug-away")).toBeNull();
+    expect([...document.querySelectorAll(".frun__tpl b")].map((b) => b.textContent)).toContain("Time Doug");
+  });
+
   test("a workspace that thinks already never asks for an AI", async () => {
     const state = newcomer({ thinks: true });
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });

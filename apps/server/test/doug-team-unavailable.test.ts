@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WalletRelayUnreachableError } from "@dougbot/adapters";
+import {
+  type DougTeamTexts,
+  dougTeamTexts,
+  dougTeamTrouble,
+  sealHouseBundle,
+  setDougTeamTexts,
+  setDougTeamTrouble,
+} from "@dougbot/engine";
+import { unlockDougTextsThroughRelay } from "../src/doug-texts-unlock";
+import { createLogger } from "../src/logger";
+import { browser, createTestServer, signUp, type TestServer } from "./harness";
+
+// A server whose image carries the Doug team sealed, with DougBot's wallet relay away: the team used to be left out of
+// every screen with no word (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05).
+
+const KEY = "k".repeat(64);
+let t: TestServer | undefined;
+let texts: DougTeamTexts;
+let dir: string;
+let source: string;
+let unlock: ReturnType<typeof unlockDougTextsThroughRelay> | undefined;
+
+beforeEach(async () => {
+  // The preload's stand-ins, sealed as an image carries them, then taken from memory as on a server that just booted.
+  texts = dougTeamTexts() as DougTeamTexts;
+  dir = await mkdtemp(join(tmpdir(), "doug-away-"));
+  source = join(dir, "doug-team-texts.enc");
+  await writeFile(source, sealHouseBundle(texts, KEY));
+  setDougTeamTexts(null);
+});
+afterEach(async () => {
+  unlock?.stop();
+  setDougTeamTrouble(null);
+  setDougTeamTexts(texts);
+  await t?.close();
+  t = undefined;
+  await rm(dir, { recursive: true, force: true });
+});
+
+type Relay = "down" | "up" | number;
+
+/** DougBot's wallet relay as the unlock meets it, in the state `now` says; every call counted. */
+function relay(start: Relay) {
+  const at = { now: start, calls: 0 };
+  return {
+    at,
+    request: async () => {
+      at.calls++;
+      if (at.now === "down") throw new WalletRelayUnreachableError("ECONNREFUSED");
+      if (at.now === "up") return new Response(JSON.stringify({ key: KEY }), { status: 200 });
+      return new Response(JSON.stringify({ error: { code: "x" } }), { status: at.now });
+    },
+  };
+}
+
+const quiet = createLogger("error");
+
+async function workspace() {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const made = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
+    organization: { id: string };
+  };
+  const team = async () =>
+    (await (await owner(`/api/app/organizations/${made.organization.id}/team-templates?with=doug`)).json()) as {
+      templates: { id: string }[];
+      doug?: { id: string };
+      dougUnavailable?: { cause: string; retrying: boolean };
+    };
+  const instance = async () => (await (await owner("/api/instance")).json()) as { dougTeamUnavailable?: string };
+  return { team, instance };
+}
+
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 400 && !done(); i++) await Bun.sleep(5);
+  expect(done()).toBe(true);
+};
+
+test("with the relay away the API says the team is unavailable and why, and trying again brings it", async () => {
+  const { team, instance } = await workspace();
+  const r = relay("down");
+  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, askNowMs: 0 });
+  await unlock.first;
+
+  const away = await team();
+  expect(away.dougUnavailable).toEqual({ cause: "relay_unreachable", retrying: true });
+  expect(away.doug).toBeUndefined();
+  // The other teams are still listed.
+  expect(away.templates.length).toBeGreaterThan(0);
+  expect((await instance()).dougTeamUnavailable).toBe("relay_unreachable");
+
+  r.at.now = "up";
+  const back = await team();
+  expect(back.dougUnavailable).toBeUndefined();
+  expect(back.doug?.id).toBe("doug");
+  expect((await instance()).dougTeamUnavailable).toBeUndefined();
+});
+
+test("a 503 on the way is the relay away, not a refusal: it is asked again by itself, past ten times", async () => {
+  const { team } = await workspace();
+  const r = relay(503);
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    db: t?.db as never,
+    log: quiet,
+    retryMs: 1,
+    slowRetryMs: 1,
+    askNowMs: 60_000,
+  });
+  await until(() => r.at.calls > 12);
+  expect(dougTeamTrouble()).toBe("relay_unreachable");
+  r.at.now = "up";
+  await until(() => dougTeamTrouble() === null);
+  expect((await team()).doug?.id).toBe("doug");
+});
+
+test("a refusal is said as one and not asked again", async () => {
+  const { team } = await workspace();
+  const r = relay(403);
+  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, retryMs: 1, askNowMs: 0 });
+  await unlock.first;
+  await Bun.sleep(20);
+  expect((await team()).dougUnavailable).toEqual({ cause: "relay_refused", retrying: false });
+  expect(r.at.calls).toBe(1);
+});
+
+test("a server never given the team says nothing of it", async () => {
+  const { team } = await workspace();
+  const none = await team();
+  expect(none.doug).toBeUndefined();
+  expect(none.dougUnavailable).toBeUndefined();
+});

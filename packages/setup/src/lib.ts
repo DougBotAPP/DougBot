@@ -1839,7 +1839,7 @@ export const hasAppLink = (url: string) => url.startsWith("https://");
 export function theEnd(p: {
   network: Network;
   url: string;
-  app: { health: Record<string, unknown>; firstRun: boolean } | null;
+  app: { health: Record<string, unknown>; firstRun: boolean; dougTeam?: string | undefined } | null;
   keyExpiry: string | null;
   choices: { computer: ComputerPlan["state"]; telemetry: OnOff; jev: JevChoice } | null;
   first?: string[];
@@ -1879,6 +1879,7 @@ export function theEnd(p: {
       network: p.network,
       url: p.url,
       health: p.app?.health ?? null,
+      ...(p.app?.dougTeam ? { dougTeam: p.app.dougTeam } : {}),
       ownerExists: p.app ? !p.app.firstRun : null,
       appLink: link,
       phoneLink: link,
@@ -1890,6 +1891,14 @@ export function theEnd(p: {
       nextSteps: steps,
     },
   };
+}
+
+/** What the end says where the server can't offer the Doug team for now, by the cause the server gives. */
+export function dougTeamAway(cause: string): string {
+  const words = t().dougTeam;
+  if (cause === "relay_off") return words.off;
+  if (cause === "relay_refused" || cause === "unreadable") return words.refused;
+  return words.unreachable;
 }
 
 /** A QR code in half blocks, light modules drawn: on a terminal it needs light on dark (cli.ts sets the colors). */

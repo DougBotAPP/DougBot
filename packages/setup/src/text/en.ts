@@ -745,6 +745,14 @@ Guide: ${guide}`,
       `${error} ${fix} Invitations and password emails won't arrive until SMTP_URL in .env is right.`,
   },
 
+  /** The Doug team on a server that can't offer it for now (docs/adr/doug-0136). */
+  dougTeam: {
+    unreachable:
+      "The Doug team is unavailable right now: this server couldn't reach dougbot.app. It keeps trying by itself, so look for the team in the app in a few minutes. Details: docker compose logs dougbot",
+    refused: "The Doug team is unavailable on this server. The reason is in: docker compose logs dougbot",
+    off: "The Doug team needs dougbot.app, and that connection is off here (WALLET_RELAY_URL in .env). Take that line out, or set DOUG_TEAM_TEXTS_KEY, and run the setup again.",
+  },
+
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */
   certificate: {
     thisAddress: (address: string | null) =>

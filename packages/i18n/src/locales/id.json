@@ -23852,6 +23852,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Tim Doug sedang tidak tersedia",
+      "opening": "Server ini masih membuka tim. Coba lagi sebentar lagi.",
+      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Coba lagi dalam beberapa menit.",
+      "relayRefused": "dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayOff": "Tim membutuhkan dougbot.app, dan sambungan itu dimatikan di server ini.",
+      "unreadable": "Server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
     "name": "Tim Doug",
     "sub": "Desain, video, iklan, strategi, media sosial, kode, dan keuangan",
     "desc": "Seluruh tim rumah, setiap agen dengan keahlian, rutinitas, dan skill-nya sendiri, dengan satu kanal untuk setiap markas.",

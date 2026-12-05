@@ -1,4 +1,4 @@
-import { countUsers, isAgentesCloud, serverLatest } from "@dougbot/engine";
+import { countUsers, DOUG_TEAM_TROUBLES, dougTeamTrouble, isAgentesCloud, serverLatest } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { authUiConfig, signupOpen } from "../auth";
 import type { AppDeps } from "./app/context";
@@ -55,6 +55,10 @@ const InstanceResponse = z
       description:
         "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
     }),
+    dougTeamUnavailable: z.enum(DOUG_TEAM_TROUBLES).optional().openapi({
+      description:
+        "Why this server can't offer the Doug team for now, read by the installer (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Absent: it can, or it was never given the team.",
+    }),
     firecrawlLocal: z.boolean().openapi({
       description:
         "Agents here read, map and crawl the public web with Firecrawl Local, built into this server at no credits (docs/adr/doug-0113-firecrawl-local.md).",
@@ -99,6 +103,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
     const { config } = deps;
     const users = await countUsers(deps.db);
     const open = await signupOpen(deps.db, config, users);
+    const dougAway = dougTeamTrouble();
     return c.json(
       {
         name: INSTANCE_NAME,
@@ -114,6 +119,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         cloud: isAgentesCloud(config.PUBLIC_URL),
         testflight: testflightOf(config.IOS_TESTFLIGHT_URL),
         androidApk: config.ANDROID_APK_URL === "off" ? null : config.ANDROID_APK_URL,
+        ...(dougAway ? { dougTeamUnavailable: dougAway } : {}),
         firecrawlLocal: Boolean(deps.firecrawlLocal),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),

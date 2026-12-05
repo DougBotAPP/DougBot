@@ -147,6 +147,7 @@ import type {
   DirectMessage,
   DmRead,
   DmTarget,
+  DougTeamAnswer,
   EndpointModel,
   FileConversation,
   FileConversationRef,
@@ -1539,13 +1540,44 @@ export function useBrand(orgId: string, locale: string, enabled = true) {
 export function useDougTemplate(orgId: string, locale: string, enabled = true) {
   const api = useApi();
   return useQuery({
-    queryKey: keys.dougTemplate(orgId, locale),
-    // A server from before the Doug team sends none: `null`, never `undefined` (which the query reads as an error).
-    queryFn: async () => (await api.agents.dougTemplate(orgId, locale)) ?? null,
-    enabled,
-    staleTime: 60_000,
+    ...dougAnswerQuery(api, orgId, locale, enabled),
+    // A server from before the Doug team sends none: `null`, never `undefined` (which a screen reads as loading).
+    select: (answer: DougTeamAnswer) => answer.doug ?? null,
   });
 }
+
+/**
+ * Why the Doug team is away on a server that should offer it, for the screens that list it: `unavailable` null when it
+ * isn't. While the server keeps asking, the screen asks again by itself; `retry` asks now, and once the team is back
+ * the gallery is read again too.
+ */
+export function useDougUnavailable(orgId: string, locale: string, enabled = true) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const query = useQuery({
+    ...dougAnswerQuery(api, orgId, locale, enabled),
+    select: (answer: DougTeamAnswer) => answer.unavailable ?? null,
+    refetchInterval: (q) => (q.state.data?.unavailable?.retrying ? DOUG_ASK_AGAIN_MS : false),
+  });
+  const away = Boolean(query.data);
+  const wasAway = useRef(false);
+  useEffect(() => {
+    if (wasAway.current && !away)
+      void qc.invalidateQueries({ queryKey: keys.teamTemplates(orgId, locale), exact: true });
+    wasAway.current = away;
+  }, [away, qc, orgId, locale]);
+  return { unavailable: query.data ?? null, retry: () => void query.refetch(), asking: query.isFetching };
+}
+
+/** How often a screen asks whether the Doug team is back while the server is still trying. */
+const DOUG_ASK_AGAIN_MS = 30_000;
+
+const dougAnswerQuery = (api: ApiClient, orgId: string, locale: string, enabled: boolean) => ({
+  queryKey: keys.dougTemplate(orgId, locale),
+  queryFn: () => api.agents.dougTemplate(orgId, locale),
+  enabled,
+  staleTime: 60_000,
+});
 
 /**
  * "Usar este modelo": its card and the right hand's first question land in the person's DM with it. Made, it stays

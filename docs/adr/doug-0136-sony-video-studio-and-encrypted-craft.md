@@ -114,3 +114,18 @@ its blocklist (doug-0135 §5): a registered installation that isn't cut off gets
   readable can't be taken back.
 - Rotating the key is a new sealed image and a new `DOUG_CRAFT_RELAY_KEY` together; an older image then fails to open
   and goes without the team until it updates.
+
+## Addendum 2026-12-05: a team that is away says so
+
+A self-hosted test showed that a server whose relay was off or away left the Doug team out of every screen with no
+word, and gave up asking after ten tries until the next restart.
+
+- The server keeps why (`dougTeamTrouble`): `opening`, `relay_unreachable`, `relay_refused`, `relay_off` or
+  `unreadable`, and says it in its log. A server never given the texts (`DOUG_TEAM_TEXTS=off`, an image without them)
+  says nothing: it was never offered.
+- A relay away is asked again every minute, then every ten, for as long as the server runs; a 5xx or 429 on the way
+  is the relay away, not a refusal. A person who tries again has it asked at once. A refusal, and a key that doesn't
+  open the bundle, stay so until a restart.
+- `GET …/team-templates?with=doug` answers `dougUnavailable { cause, retrying }`: the first run and the team picker,
+  web and phone, show the team with why and "Tentar de novo", over the other teams and Pular, asking again by
+  themselves while the server does. `GET /api/instance` carries `dougTeamUnavailable`, and the installer's end says it.

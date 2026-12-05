@@ -24632,6 +24632,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Het Doug-team is nu niet beschikbaar",
+      "opening": "Deze server is het team nog aan het openen. Probeer het zo opnieuw.",
+      "relayUnreachable": "Deze server kon dougbot.app niet bereiken. Probeer het over een paar minuten opnieuw.",
+      "relayRefused": "dougbot.app heeft het team niet vrijgegeven voor deze server. De reden staat in het logboek van de server.",
+      "relayOff": "Het team heeft dougbot.app nodig, en die verbinding staat uit op deze server.",
+      "unreadable": "Deze server kon de teksten van het team niet lezen. De reden staat in het logboek van de server."
+    },
     "name": "Doug-team",
     "sub": "Design, video, advertenties, strategie, sociale media, code en financiën",
     "desc": "Het hele team van het huis, elke agent met zijn vak, zijn routines en zijn skills, met een kanaal voor elk hoofdkwartier.",

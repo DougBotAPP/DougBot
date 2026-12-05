@@ -25074,6 +25074,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "El equipo Doug no está disponible ahora",
+      "opening": "Este servidor todavía está abriendo el equipo. Vuelve a intentarlo en un momento.",
+      "relayUnreachable": "Este servidor no pudo llegar a dougbot.app. Vuelve a intentarlo en unos minutos.",
+      "relayRefused": "dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
+      "relayOff": "El equipo necesita dougbot.app, y esa conexión está desactivada en este servidor.",
+      "unreadable": "Este servidor no pudo leer los textos del equipo. El motivo está en el registro del servidor."
+    },
     "name": "Equipo Doug",
     "sub": "Diseño, video, anuncios, estrategia, redes sociales, código y finanzas",
     "desc": "Todo el equipo de la casa, cada agente con su oficio, sus rutinas y sus skills, con un canal para cada cuartel.",

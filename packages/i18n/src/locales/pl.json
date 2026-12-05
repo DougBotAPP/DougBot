@@ -25858,6 +25858,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Zespół Doug jest teraz niedostępny",
+      "opening": "Ten serwer jeszcze otwiera zespół. Spróbuj ponownie za chwilę.",
+      "relayUnreachable": "Ten serwer nie mógł połączyć się z dougbot.app. Spróbuj ponownie za kilka minut.",
+      "relayRefused": "dougbot.app nie udostępnił zespołu temu serwerowi. Powód jest w dzienniku serwera.",
+      "relayOff": "Zespół potrzebuje dougbot.app, a to połączenie jest wyłączone na tym serwerze.",
+      "unreadable": "Ten serwer nie mógł odczytać tekstów zespołu. Powód jest w dzienniku serwera."
+    },
     "name": "Zespół Douga",
     "sub": "Projekty, wideo, reklamy, strategia, media społecznościowe, kod i finanse",
     "desc": "Cały zespół domu, każdy agent ze swoim fachem, rutynami i umiejętnościami, z kanałem dla każdej centrali.",

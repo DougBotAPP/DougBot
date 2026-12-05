@@ -24377,6 +24377,14 @@
     }
   },
   "dougTeam": {
+    "unavailable": {
+      "title": "Doug ekibi şu anda kullanılamıyor",
+      "opening": "Bu sunucu ekibi hâlâ açıyor. Birazdan yeniden deneyin.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Birkaç dakika sonra yeniden deneyin.",
+      "relayRefused": "dougbot.app ekibi bu sunucuya açmadı. Nedeni sunucunun günlüğünde.",
+      "relayOff": "Ekibin dougbot.app'e ihtiyacı var ve bu sunucuda o bağlantı kapalı.",
+      "unreadable": "Bu sunucu ekibin metinlerini okuyamadı. Nedeni sunucunun günlüğünde."
+    },
     "name": "Doug Ekibi",
     "sub": "Tasarım, video, reklam, strateji, sosyal medya, kod ve finans",
     "desc": "Evin bütün ekibi, her ajan kendi zanaatı, rutinleri ve becerileriyle, her merkez için bir kanalla.",
