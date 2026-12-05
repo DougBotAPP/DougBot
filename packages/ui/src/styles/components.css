@@ -501,6 +501,7 @@ html:not([data-pointer]) .ac-btn:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   white-space: nowrap;
 }
 .ac-link--action > .ac-icon {
@@ -612,6 +613,7 @@ html:not([data-pointer]) .ac-link:focus-visible {
   text-wrap: pretty;
 }
 .ac-field__error {
+  margin: 0;
   font-size: 13px;
   line-height: 18px;
   color: var(--danger);
@@ -6481,6 +6483,7 @@ canvas.ac-searchpx {
   align-self: center;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   margin-left: auto;
 }
 /* Under a title too long to share its line, the action starts where the title's words do, past the key and its gap. */
@@ -10916,6 +10919,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-empty--page .ac-empty__actions {
     margin-top: var(--space-4);
   }
+  .ac-link--action {
+    min-width: 0;
+    white-space: normal;
+    text-align: start;
+  }
 }
 .ac-empty--inline .ac-empty__title {
   font-size: 13px;
@@ -11020,8 +11028,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     height: var(--touch-target);
   }
   /* A dialog's scroll area ends past that target too: a small button at its end would make it scroll by a sliver. */
-  :is(.ac-dialog__body, .ac-dialog__list) {
+  :is(.ac-dialog__body, .ac-dialog__list, .ac-menu.ac-date) {
     padding-bottom: calc((var(--touch-target) - var(--control-h-sm)) / 2);
+  }
+  :is(.ac-dialog__body, .ac-dialog__list):not(:last-child):not(:has(+ .ac-dialog__foot--bar)):has(.ac-hint) {
+    padding-bottom: 14px;
   }
   /* The message bar's 26px plates grow to the 32 of every small one here, 8px apart: their targets touch, never
      overlap. */
@@ -11849,6 +11860,8 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 /* Effort as a bar (EffortSlider.tsx): "Esforço  Médio" on top, the two ends' words, a 14 bar with a brain to drag
    (its fill drawn on a canvas that spills 28 past it for the top step's glow), "Recomendado" under its level. */
 .ac-effortbar {
+  overflow-x: clip;
+  overflow-y: visible;
   --effortbar-track: color-mix(in srgb, var(--ink) 7%, transparent);
   --effortbar-fill: #6fd14f;
   --effortbar-dot: var(--faint);

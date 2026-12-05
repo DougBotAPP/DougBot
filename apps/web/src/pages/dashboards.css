@@ -51,6 +51,7 @@ html:not([data-pointer]) .db-card:focus-visible {
   height: 96px;
   padding: 12px;
   box-sizing: border-box;
+  border-radius: calc(var(--r-outer, 24px) - 1px) calc(var(--r-outer, 24px) - 1px) 0 0;
   overflow: hidden;
   background: var(--sunken);
 }

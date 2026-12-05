@@ -371,7 +371,7 @@
 /* The rows of the list: the mock's 30 faces and 6 px rows, one name line and one muted line. */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item {
   min-height: 0;
-  padding: 6px 10px;
+  padding: 8px 10px;
   gap: 10px;
   border-radius: 12px;
 }
@@ -391,12 +391,21 @@
 [data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__item-spin, .sidebar__trail, .sidebar__glow) {
   display: none;
 }
-/* Counts: the brand's lime pill, never red. */
+/* Counts: the brand's lime pill, never red (with fallback background-color and accessible contrast in light mode). */
 [data-theme] .sidebar .sidebar__unread:not(.sidebar__unread--quiet),
 [data-theme] .sidebar .ac-count {
   background: var(--vd-green);
+  background-color: #9cfa05;
   color: var(--vd-on-green);
   box-shadow: var(--vd-green-shadow);
+}
+[data-theme="light"] .sidebar .sidebar__unread:not(.sidebar__unread--quiet),
+[data-theme="light"] .sidebar .ac-count {
+  background: linear-gradient(160deg, #4b9600, #367300) #367300;
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 14px -8px rgba(54, 115, 0, 0.55);
 }
 [data-theme] .sidebar__person .sidebar__user {
   background: none;
@@ -1279,9 +1288,10 @@ button.vd-fold {
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
-  /* Room for the "−" above the cards, so it is never clipped. */
-  padding-top: 10px;
-  margin-top: -10px;
+  /* Bleed to the page's outer edges while aligning inner content, and leave room above for the "−" badge. */
+  padding: 10px var(--page-x) 0;
+  margin: -10px calc(-1 * var(--page-x)) 0;
+  scroll-padding-inline: var(--page-x);
   /* A card the row cuts while it moves fades out at the edge; the widths come from the scroll (HomeWidgets.tsx), 0 at
      rest. */
   --fade-start: 0px;
@@ -1445,6 +1455,7 @@ button.vd-fold {
   place-items: center;
   width: 22px;
   height: 22px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: var(--vd-base);
@@ -1527,7 +1538,6 @@ button.vd-fold {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 10px;
 }
 .vd-pick {
   position: relative;
@@ -3833,6 +3843,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   padding: 0 10px;
   border-radius: 12px;
   background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
   color: var(--vd-ink);
   font-weight: 600;
   line-height: 24px;
@@ -4426,7 +4437,7 @@ html[data-theme="light"]
      options become 44 px boxes that overflow the 36 px track evenly. */
   [data-theme] .page.portal .portal-tabs .ac-seg > .ac-seg__item {
     height: 44px;
-    margin-block: -6px;
+    margin-block: -8px;
   }
   /* The lists' week dots: the dot in a 44 px box, the boxes overlapping so the dots stay close. */
   [data-theme] .portal-dots__dot {
@@ -4450,6 +4461,10 @@ html[data-theme="light"]
     padding: 12px 4px;
     margin: -12px -4px;
     background-clip: content-box;
+  }
+  /* The date picker footer's clear button reaches 6px below its 32px box: give the calendar popover bottom room past its default 4px pad. */
+  [data-theme] .ac-menu.ac-date {
+    padding-bottom: calc((var(--touch-target) - var(--control-h-sm)) / 2);
   }
 }
 
@@ -5391,7 +5406,7 @@ html[data-theme]
     .sidebar__scroll
     .sidebar__item:has(> .ac-avatar):not([data-right-hand]) {
     min-height: 0;
-    padding-block: 6px;
+    padding-block: 8px;
   }
   [data-theme] .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
     margin-top: 4px;
@@ -5514,6 +5529,7 @@ html[data-theme]
    card's base, the ⋯ a glass pill. */
 [data-theme] .mcard__banner {
   flex-basis: 72px;
+  border-radius: calc(var(--radius-xl, 18px) - 1px) calc(var(--radius-xl, 18px) - 1px) 0 0;
   background:
     radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--vd-accent) 14%, transparent), transparent 60%),
     var(--vd-glass);

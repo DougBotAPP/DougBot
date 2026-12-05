@@ -377,12 +377,13 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--line);
 }
 .tm-panel__foot > .tm-panel__stop {
-  margin-left: auto;
+  margin-left: 0;
 }
 .tm-panel__note {
   flex-basis: 100%;

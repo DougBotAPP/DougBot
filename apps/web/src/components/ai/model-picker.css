@@ -47,6 +47,7 @@
   background: var(--plate);
 }
 .mp-label__text {
+  align-self: baseline;
   min-width: 0;
   overflow-wrap: anywhere;
   text-align: left;

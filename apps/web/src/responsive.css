@@ -382,7 +382,7 @@
   }
   .agp-savebar {
     bottom: 10px;
-    width: 100%;
+    width: calc(100% - 2 * var(--agp-gutter, 16px));
     padding: 8px 8px 8px 12px;
   }
   .agp-savebar__where {
@@ -475,7 +475,7 @@
   }
   .agp-savebar {
     bottom: 10px;
-    width: 100%;
+    width: calc(100% - 2 * var(--agp-gutter, 16px));
     padding: 8px 8px 8px 12px;
   }
   .agp-savebar__where {

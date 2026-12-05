@@ -2444,6 +2444,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: var(--space-1) var(--space-3);
 }
 .cl-crew__name {
@@ -2466,7 +2467,6 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
   padding: 3px 10px;
   border-radius: 999px;
   background: rgb(156 250 5 / 0.12);
@@ -2513,6 +2513,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+    margin-top: -4px;
+    padding-top: 4px;
     padding-bottom: var(--space-4);
   }
   .cl-crew__view::-webkit-scrollbar {

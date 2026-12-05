@@ -711,6 +711,7 @@ a.wa-bubble__file {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-height: var(--control-h-md);
   gap: var(--space-2);
 }
 .wa-ai__which {

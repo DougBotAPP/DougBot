@@ -161,6 +161,9 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   object-fit: cover;
 }
 /* An agent's own face is the lead itself, at the tile's size. */
+.dc-row__lead:has(> .ac-avatar) {
+  overflow: visible;
+}
 .dc-row__lead:has(> .ac-avatar--lg) {
   background: none;
   box-shadow: none;

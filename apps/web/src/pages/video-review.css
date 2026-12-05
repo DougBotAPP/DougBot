@@ -194,6 +194,12 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
     width: auto;
     translate: none;
   }
+  .vr-pop.dr-pop {
+    inset-inline-start: 50%;
+    inset-inline-end: auto;
+    translate: -50% 0;
+    width: min(360px, calc(100vw - 32px));
+  }
 }
 .vr-pop__head {
   display: flex;
@@ -794,6 +800,7 @@ html:not([data-pointer]) .vr-ask:focus-visible {
 /* Selecting: a box on each piece, the bar with the count and the action. */
 .vr-pickbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

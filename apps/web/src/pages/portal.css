@@ -1666,6 +1666,9 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   align-items: center;
   gap: var(--space-2);
 }
+.home-tasks__chips:empty {
+  display: none;
+}
 .home-tasks__review,
 .team-agenda__review {
   margin-top: var(--space-3);
@@ -2574,8 +2577,9 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   box-shadow: none;
 }
 [data-theme] .page.portal .portal-canvas > .issues-boardwrap {
-  padding: 0 0 12px;
-  scroll-padding-inline: 0;
+  margin-inline: calc(-1 * var(--page-x));
+  padding: 0 var(--page-x) 12px;
+  scroll-padding-inline: var(--page-x);
 }
 [data-theme] .page.portal .portal-canvas .issues-col:not(.plan-col) {
   border: 1.5px solid transparent;
@@ -2945,6 +2949,9 @@ button.portal-card__link {
   font-size: 13px;
   line-height: 18px;
   color: var(--ink);
+}
+li.portal-history__event {
+  padding-inline: var(--space-3);
 }
 .portal-history__by,
 .portal-history__when,

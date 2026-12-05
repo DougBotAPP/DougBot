@@ -277,14 +277,14 @@
  * least as wide as it, so a stamp wider than the words never hangs past the bubble's left edge.
  */
 .ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child),
-.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md)):has(> .ac-msg__stamp),
+.ac-msg[data-look="bubbles"] .ac-msg__text:is(:not(:has(> .md)), :has(> .md:empty)):has(> .ac-msg__stamp),
 .ac-msg--streaming[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp),
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status:not(:empty)),
 .ac-msg--own[data-look="bubbles"] .ac-msg__text:has(> .ac-msg__stamp .ac-msg__status > :not(.ac-visually-hidden)) {
   padding-bottom: 4px;
 }
 .ac-msg[data-look="bubbles"] .ac-msg__text:has(> .md > :not(p, ul, ol):last-child) > .ac-msg__stamp,
-.ac-msg[data-look="bubbles"] .ac-msg__text:not(:has(> .md)) > .ac-msg__stamp,
+.ac-msg[data-look="bubbles"] .ac-msg__text:is(:not(:has(> .md)), :has(> .md:empty)) > .ac-msg__stamp,
 .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp,
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status:not(:empty)),
 .ac-msg--own[data-look="bubbles"] .ac-msg__text > .ac-msg__stamp:has(.ac-msg__status > :not(.ac-visually-hidden)) {

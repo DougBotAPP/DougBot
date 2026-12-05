@@ -1025,7 +1025,8 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
 /* The update's dialog: what it brings as a plain list, the setup command under its sentence. */
 .server-update__changes ul {
   margin: 0;
-  padding-left: var(--space-4);
+  padding-left: 0;
+  list-style-position: inside;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1184,10 +1185,12 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
    name), never next to the name. */
 .channel__header > .channel__line {
   flex: 1 1 0%;
+  justify-content: space-between;
 }
-/* The name keeps its own width (the glass header sets it), so the buttons take the spare room before them. */
+/* The name keeps its own width (the glass header sets it): space-between places the buttons at the end of a single
+   line while wrapped actions start from the line's left edge instead of floating with auto margin. */
 .channel__header > .channel__line > .channel__acts {
-  margin-inline-start: auto;
+  margin-inline-start: 0;
 }
 /* Its reset at no weight, so a rise to the face's top (`.ac-captop`) wins it. */
 :where(.channel__title) {
@@ -4137,9 +4140,9 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 }
 .folded-body__text[data-folded] {
   max-height: 9em;
-  overflow: hidden;
 }
 .folded-body__text[data-cut] {
+  overflow: hidden;
   mask-image: linear-gradient(#000 60%, transparent);
 }
 .folded-body__more {
@@ -10130,6 +10133,7 @@ html:not([data-pointer]) .onb__step:focus-visible {
 .newag {
   flex: 1 1 auto;
   grid-template-columns: 260px minmax(0, 1fr);
+  --onb-h: 100%;
   height: 100%;
   min-height: 0;
   min-width: 0;
@@ -11619,6 +11623,11 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   --agp-card-py: 12px;
   gap: 12px;
   padding-block: var(--agp-card-py);
+}
+.agp-card .ac-acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  min-width: 0;
 }
 .agp-card > .ac-card__head:first-child:has(.ac-card__action :is(.ac-btn, .ac-seg)) {
   margin-block: calc(var(--action-clear) - var(--agp-card-py)) calc(-1 * var(--space-1));
@@ -15396,9 +15405,14 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .settings-row--acts {
   row-gap: var(--space-2);
 }
-/* Several controls in that group (a button beside its switch) keep a gap between them. */
+/* Several controls in that group (a button beside its switch) keep a gap between them and wrap before crushing selects. */
 .settings-row--acts > .settings-row__end {
+  flex-wrap: wrap;
   gap: var(--space-2);
+  max-width: 100%;
+}
+.settings-row--acts > .settings-row__end > .ac-select__trigger {
+  flex: 0 1 auto;
 }
 .settings-row__lead {
   display: flex;

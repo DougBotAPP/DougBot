@@ -980,8 +980,13 @@ html:not([data-pointer]) .ap-li:focus-visible {
 }
 
 /* A failed action's ways out, side by side at the end of its outcome's head. */
+.ap-outcome .ac-card__action {
+  max-width: calc(100% - 22px - 10px);
+}
 .ap-outcome__acts {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  max-width: 100%;
 }

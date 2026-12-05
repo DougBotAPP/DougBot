@@ -1448,11 +1448,11 @@ img.ac-logo__mark {
   display: flex;
   align-items: center;
 }
-[data-theme] .dm-who__text {
+[data-theme] .dm-who__text:not(.lab-head__pill) {
   column-gap: var(--dg-s3);
   row-gap: 2px;
 }
-[data-theme] .dm-who__text > .ac-avatar {
+[data-theme] .dm-who__text:not(.lab-head__pill) > .ac-avatar {
   width: calc(2 * var(--r-inner));
   height: calc(2 * var(--r-inner));
 }
@@ -1494,6 +1494,14 @@ img.ac-logo__mark {
 [data-theme] .ac-msg[data-look="bubbles"] .ac-msg__stamp {
   right: var(--dg-s3);
   bottom: var(--dg-s3);
+}
+[data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+  top: -6px;
+}
+@media (hover: none), (pointer: coarse) {
+  [data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+    top: -14px;
+  }
 }
 
 /* ── The composer: a 64 pill (24 from the sheet's corner), its buttons 32 circles 16 in (16 = 32 less 16) ── */

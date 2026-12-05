@@ -499,6 +499,16 @@
   };
   /** A label drawn as a pill beside a name: a chip, a tag, a badge. */
   const PILL_LABEL = ".ac-chip,.agp-tag,[class*='pill'],[class*='badge']";
+  /** True when an element or an ancestor has a 2D rotation/skew or 3D transform (axis-aligned rects overlap on screen). */
+  const rotated = (el) => {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const t = style(p).transform;
+      if (!t || t === "none") continue;
+      const m = new DOMMatrixReadOnly(t);
+      if (!m.is2D || Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
+    }
+    return false;
+  };
 
   const rules = {
     edge(out) {
@@ -521,6 +531,7 @@
           Right: b.right - a.right - parseFloat(s.borderRightWidth),
         };
         for (const side of row.sides) {
+          if (side === "Bottom" && cut && row.box.contains(cut) && cut.scrollHeight > cut.clientHeight + 1) continue;
           if (inset[side] < EDGE_MIN - 0.25)
             out.push({
               rule: "edge",
@@ -690,7 +701,7 @@
               });
           }
         }
-        if (el.children.length > 1 && s.display !== "inline") {
+        if (el.children.length > 1 && s.display !== "inline" && !rotated(el)) {
           // An inline box's rectangle spans every line it wraps on, and a float's words flow around it: neither overlaps.
           const kids = flow(el).filter((k) => {
             const ks = style(k);
@@ -972,7 +983,7 @@
     quiet(out) {
       const layer = (el) => el.closest("[role=dialog],[role=alertdialog]");
       const bubbles = [...document.querySelectorAll(".ac-msg__text")].filter(
-        (b) => seen(b) && painted(style(b).backgroundColor),
+        (b) => seen(b) && painted(style(b).backgroundColor) && b.checkVisibility({ contentVisibilityAuto: true }),
       );
       for (const line of document.querySelectorAll(".consult-pair,.ac-divider,.channel__unread")) {
         if (!seen(line)) continue;
@@ -1705,6 +1716,8 @@
           if (flow(host)[0]?.contains(head)) continue;
         }
         const h = head.getBoundingClientRect();
+        // A list beside its heading (e.g. a horizontal legend row) is not stacked beneath the heading.
+        if (l.top < h.bottom - 1) continue;
         const base = { rule: "groupedge", node: head, el: sig(head), box: sig(list) };
         if (Math.abs(ink.left - edge) > 0.5) out.push({ ...base, side: "Left", px: +(ink.left - edge).toFixed(1) });
         if (Math.abs(l.top - h.bottom - 8) > 1)
@@ -2199,15 +2212,6 @@
       };
       // The canvas's tool strips and the spreadsheet's, the document's and the slides' toolbars (ADR 0196) are drawn
       // as one too, like the format bars.
-      const rotated = (el) => {
-        for (let p = el; p && p !== document.body; p = p.parentElement) {
-          const t = style(p).transform;
-          if (!t || t === "none") continue;
-          const m = new DOMMatrixReadOnly(t);
-          if (Math.abs(m.b) > 1e-3 || Math.abs(m.c) > 1e-3) return true;
-        }
-        return false;
-      };
       const ONE =
         ".ac-split,.ac-seg,.ac-token,.ac-eventpill,.ac-msg__actions,.ac-formatbar,.wiki-bar,.cnv-bar,.cnv-dock,.cnv-zoom,.sheet-tools,.sl-tools,.titlebar__nav,[role=menu],[role=menubar],svg";
       for (const row of document.body.querySelectorAll("*")) {

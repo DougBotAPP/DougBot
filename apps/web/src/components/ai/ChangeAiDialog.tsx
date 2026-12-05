@@ -216,8 +216,7 @@ function Choices({
           {signInLinks}
           {connectLink}
         </DialogBody>
-        <DialogFooter>
-          {more}
+        <DialogFooter note={more}>
           <Button onClick={onClose}>{t("common.close")}</Button>
         </DialogFooter>
       </>
@@ -321,8 +320,7 @@ function Choices({
         {signInLinks}
         {connectLink}
       </DialogBody>
-      <DialogFooter>
-        {more}
+      <DialogFooter note={more}>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!changes} loading={busy} onClick={() => void save()}>
           {chosen && changes ? t("aiPanel.dialog.switchTo", { model: target }) : t("aiPanel.dialog.keep")}

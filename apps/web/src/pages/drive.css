@@ -296,7 +296,7 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   font-size: 13.5px;
   color: var(--ink2);
 }
-.drive-row__who span,
+.drive-row__who > span:not(.ac-avatar),
 .drive-row__where,
 .drive-row__when {
   white-space: nowrap;

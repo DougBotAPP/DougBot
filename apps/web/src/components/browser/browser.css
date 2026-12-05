@@ -513,7 +513,7 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
   font-size: 12.5px;
   white-space: nowrap;
 }
-.brw-ac__tx small span {
+.brw-ac__tx small span:not(.ac-avatar, .ac-avatar *) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
