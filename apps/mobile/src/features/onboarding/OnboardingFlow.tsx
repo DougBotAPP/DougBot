@@ -246,7 +246,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     if (!orgId || pending || apply.isPending) return;
     setError(null);
     apply.mutate(
-      { templateId: id, locale: i18n.language },
+      { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
       {
         onSuccess: (out) => {
           if (out.state !== "created")
@@ -512,7 +512,9 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                 <OptionTile
                   key={choice.id}
                   pressed={apply.isPending && apply.variables?.templateId === choice.id}
-                  label={`${choice.name}. ${choice.sub}`}
+                  label={[choice.name, choice.sub, choice.basic ? t("dougTeam.unavailable.basic") : ""]
+                    .filter(Boolean)
+                    .join(". ")}
                   onPress={() => pick(choice.id)}
                 >
                   <View style={styles.choice}>
@@ -525,6 +527,11 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                     {choice.sub ? (
                       <Text variant="small" tone="muted">
                         {choice.sub}
+                      </Text>
+                    ) : null}
+                    {choice.basic ? (
+                      <Text variant="small" tone="ink">
+                        {t("dougTeam.unavailable.basic")}
                       </Text>
                     ) : null}
                     <Text variant="caption" tone="faint">

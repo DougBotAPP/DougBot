@@ -18364,7 +18364,8 @@
       "none": "Cochez au moins un agent pour rejoindre l'équipe.",
       "unknown": "L'Équipe Doug n'a pas {{handles}}.",
       "unavailable": "L'équipe Doug n'est pas disponible ici.",
-      "ownPath": "L'Équipe Doug se crée depuis sa propre carte, dans l'intégration, pas depuis celle-ci."
+      "ownPath": "L'Équipe Doug se crée depuis sa propre carte, dans l'intégration, pas depuis celle-ci.",
+      "away": "L'équipe Doug n'est pas encore arrivée. Réessayez dans un instant ou choisissez une version de base."
     },
     "brand": {
       "pending": "Avant de terminer, apprenez votre marque à l'équipe : le nom de l'entreprise et le ton de voix.",
@@ -25242,8 +25243,11 @@
     },
     "unavailable": {
       "title": "L'équipe Doug est indisponible pour l'instant",
-      "opening": "Ce serveur ouvre encore l'équipe. Réessayez dans un instant.",
-      "relayUnreachable": "Ce serveur n'a pas pu joindre dougbot.app. Réessayez dans quelques minutes.",
+      "waiting": "L'équipe Doug n'est pas encore arrivée",
+      "relayRefusedRetrying": "dougbot.app n'a pas ouvert l'équipe à ce serveur. Il continue d'essayer.",
+      "basic": "Version de base, sans l'équipe Doug",
+      "opening": "Ce serveur ouvre encore l'équipe. Il continue d'essayer.",
+      "relayUnreachable": "Ce serveur n'a pas pu joindre dougbot.app. Il continue d'essayer.",
       "relayRefused": "dougbot.app n'a pas débloqué l'équipe pour ce serveur. La raison est dans le journal du serveur.",
       "relayOff": "L'équipe a besoin de dougbot.app, et cette connexion est désactivée sur ce serveur.",
       "unreadable": "Ce serveur n'a pas pu lire les textes de l'équipe. La raison est dans le journal du serveur."

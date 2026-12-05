@@ -17208,7 +17208,8 @@
       "none": "팀에 들어갈 에이전트를 하나 이상 선택하세요.",
       "unknown": "Doug 팀에는 {{handles}}이(가) 없어요.",
       "unavailable": "여기서는 Doug 팀을 사용할 수 없습니다.",
-      "ownPath": "Doug 팀은 온보딩의 전용 카드에서 만들며, 이 카드에서는 만들지 않아요."
+      "ownPath": "Doug 팀은 온보딩의 전용 카드에서 만들며, 이 카드에서는 만들지 않아요.",
+      "away": "Doug 팀이 아직 도착하지 않았어요. 잠시 후 다시 시도하거나 기본 버전을 선택하세요."
     },
     "brand": {
       "pending": "끝내기 전에 팀에게 당신의 브랜드를 가르치세요: 회사 이름과 말투.",
@@ -23761,8 +23762,11 @@
     },
     "unavailable": {
       "title": "지금은 Doug 팀을 사용할 수 없어요",
-      "opening": "이 서버가 아직 팀을 여는 중이에요. 잠시 후 다시 시도하세요.",
-      "relayUnreachable": "이 서버가 dougbot.app에 연결하지 못했어요. 몇 분 후 다시 시도하세요.",
+      "waiting": "Doug 팀이 아직 도착하지 않았어요",
+      "relayRefusedRetrying": "dougbot.app이 이 서버에 팀을 제공하지 않았어요. 계속 시도하고 있어요.",
+      "basic": "기본 버전, Doug 팀 제외",
+      "opening": "이 서버가 아직 팀을 여는 중이에요. 계속 시도하고 있어요.",
+      "relayUnreachable": "이 서버가 dougbot.app에 연결하지 못했어요. 계속 시도하고 있어요.",
       "relayRefused": "dougbot.app이 이 서버에 팀을 열어 주지 않았어요. 이유는 서버 로그에 있어요.",
       "relayOff": "팀에는 dougbot.app이 필요한데, 이 서버에서는 그 연결이 꺼져 있어요.",
       "unreadable": "이 서버가 팀의 텍스트를 읽지 못했어요. 이유는 서버 로그에 있어요."

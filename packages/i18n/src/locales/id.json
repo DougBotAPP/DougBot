@@ -17268,7 +17268,8 @@
       "none": "Centang setidaknya satu agen untuk masuk ke tim.",
       "unknown": "Tim Doug tidak punya {{handles}}.",
       "unavailable": "Tim Doug tidak tersedia di sini.",
-      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini."
+      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini.",
+      "away": "Tim Doug belum tiba. Coba lagi sebentar lagi atau pilih versi dasar."
     },
     "brand": {
       "pending": "Sebelum selesai, ajarkan merek Anda ke tim: nama perusahaan dan nada bicara.",
@@ -23871,8 +23872,11 @@
     },
     "unavailable": {
       "title": "Tim Doug sedang tidak tersedia",
-      "opening": "Server ini masih membuka tim. Coba lagi sebentar lagi.",
-      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Coba lagi dalam beberapa menit.",
+      "waiting": "Tim Doug belum tiba",
+      "relayRefusedRetrying": "dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "basic": "Versi dasar, tanpa Tim Doug",
+      "opening": "Server ini masih membuka tim. Server terus mencoba.",
+      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
       "relayRefused": "dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
       "relayOff": "Tim membutuhkan dougbot.app, dan sambungan itu dimatikan di server ini.",
       "unreadable": "Server ini tidak dapat membaca teks tim. Alasannya ada di log server."

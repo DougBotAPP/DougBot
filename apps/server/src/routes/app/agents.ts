@@ -1557,6 +1557,10 @@ export function agentRoutes(deps: AppDeps) {
       sub: z.string(),
       description: z.string(),
       team: TeamProposalCard.shape.params,
+      basic: z.boolean().optional().openapi({
+        description:
+          "A business's team kept in code, on a server that should make it of the Doug team and can't for now (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Shown as a basic version; `use` takes `basic: true` for it.",
+      }),
     })
     .openapi("TeamTemplate");
 
@@ -1674,6 +1678,10 @@ export function agentRoutes(deps: AppDeps) {
               activateProactive: z.boolean().optional().openapi({
                 description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
               }),
+              basic: z.boolean().optional().openapi({
+                description:
+                  "A business template only: make the basic version while the Doug team is on its way (409 `doug_team.away` without it).",
+              }),
             }),
           ),
           required: false,
@@ -1721,7 +1729,16 @@ export function agentRoutes(deps: AppDeps) {
         });
         return c.json(out, 200);
       }
-      const out = await useTeamTemplate({ ...teamDeps(), context }, c.get("user").id, orgId, templateId, input?.locale);
+      const out = await useTeamTemplate(
+        { ...teamDeps(), context },
+        c.get("user").id,
+        orgId,
+        templateId,
+        input?.locale,
+        {
+          basic: input?.basic,
+        },
+      );
       return c.json(out, 200);
     },
   );

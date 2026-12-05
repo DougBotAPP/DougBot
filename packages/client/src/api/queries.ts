@@ -1619,11 +1619,13 @@ export function useApplyTeamTemplate(orgId: string) {
       templateId,
       locale,
       handles,
+      basic,
     }: {
       templateId: string;
       locale?: string;
       handles?: readonly string[];
-    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles),
+      basic?: boolean | undefined;
+    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic),
     onSuccess: async ({ channelId, state }) => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       if (state === "created")

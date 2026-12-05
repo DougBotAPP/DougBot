@@ -17744,7 +17744,8 @@
       "none": "Ekibe katılması için en az bir ajanı işaretle.",
       "unknown": "Doug Ekibi'nde {{handles}} yok.",
       "unavailable": "Doug ekibi burada kullanılamıyor.",
-      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur."
+      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur.",
+      "away": "Doug Ekibi henüz gelmedi. Birazdan tekrar deneyin ya da temel sürümü seçin."
     },
     "brand": {
       "pending": "Bitirmeden önce ekibine markanı öğret: şirket adı ve konuşma tonu.",
@@ -24396,8 +24397,11 @@
     },
     "unavailable": {
       "title": "Doug ekibi şu anda kullanılamıyor",
-      "opening": "Bu sunucu ekibi hâlâ açıyor. Birazdan yeniden deneyin.",
-      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Birkaç dakika sonra yeniden deneyin.",
+      "waiting": "Doug Ekibi henüz gelmedi",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadı. Sunucu denemeye devam ediyor.",
+      "basic": "Temel sürüm, Doug Ekibi olmadan",
+      "opening": "Bu sunucu ekibi hâlâ açıyor. Denemeye devam ediyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Denemeye devam ediyor.",
       "relayRefused": "dougbot.app ekibi bu sunucuya açmadı. Nedeni sunucunun günlüğünde.",
       "relayOff": "Ekibin dougbot.app'e ihtiyacı var ve bu sunucuda o bağlantı kapalı.",
       "unreadable": "Bu sunucu ekibin metinlerini okuyamadı. Nedeni sunucunun günlüğünde."

@@ -194,3 +194,33 @@ test("the key is asked for one of the server's workspaces; with none yet the tea
   await until(() => dougTeamTrouble() === null);
   expect(asked).toEqual([org]);
 });
+
+test("while the team is away a business team is offered as basic, and made only for who asks for that", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const made = (await (await owner("/api/app/organizations", { json: { name: "Acme" } })).json()) as {
+    organization: { id: string };
+  };
+  const at = `/api/app/organizations/${made.organization.id}/team-templates`;
+  const gallery = async () =>
+    ((await (await owner(at)).json()) as { templates: { id: string; basic?: boolean }[] }).templates;
+  unlock = unlockDougTextsThroughRelay({ source, relay: relay("down"), db: t.db, log: quiet, askNowMs: 60_000 });
+  await unlock.first;
+  const away = await gallery();
+  expect(away.length).toBeGreaterThan(0);
+  expect(away.every((x) => x.basic === true)).toBe(true);
+
+  const id = away[0]?.id as string;
+  const unsaid = await owner(`${at}/${id}/use`, { json: {} });
+  expect(unsaid.status).toBe(409);
+  expect(((await unsaid.json()) as { error: { code: string } }).error.code).toBe("doug_team.away");
+  const asked = await owner(`${at}/${id}/use`, { json: { basic: true } });
+  expect(asked.status).toBe(200);
+  expect(((await asked.json()) as { state: string }).state).toBe("created");
+
+  // With the texts, a business is the Doug team again and nothing is called basic.
+  unlock.stop();
+  setDougTeamTexts(texts);
+  expect((await gallery()).some((x) => x.basic)).toBe(false);
+});

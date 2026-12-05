@@ -281,20 +281,38 @@ html:not([data-pointer]) .tp-gallery__item:focus-visible {
   color: var(--danger);
 }
 
-/* The Doug team on a server that can't offer it for now (`DougUnavailable`): why, and its way to try again under the
-   words (doug-0136), in the picker and the first run. */
+/* The Doug team on a server that can't offer it for now (`DougUnavailable`): its card where the team would be, a quiet
+   plate that isn't picked, its face dimmed, why and "Tentar de novo" (doug-0136). In the picker's list and the first
+   run's grid alike. */
 .doug-away {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
   width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+  padding: var(--space-4);
+  background: var(--sunken);
   text-align: start;
 }
-.doug-away > .ac-btn--block {
-  justify-self: stretch;
+.doug-away__face {
+  display: flex;
+  opacity: 0.45;
+  filter: grayscale(1);
 }
-/* On the first run: the width of its notes, over the teams' grid. */
-.frun .doug-away {
-  max-width: 520px;
-  margin: var(--space-6) auto 0;
+.doug-away__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.4;
+}
+.doug-away__text b {
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+.doug-away > .ac-btn {
+  margin-top: auto;
 }

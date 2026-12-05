@@ -18105,6 +18105,7 @@ export const ptBR = {
       unknown: "O Time Doug não tem {{handles}}.",
       unavailable: "O time Doug não está disponível aqui.",
       ownPath: "O Time Doug é feito pelo cartão dele, passo a passo do onboarding, não por este.",
+      away: "O Time Doug ainda não chegou. Tente de novo em instantes ou escolha uma versão básica.",
     },
     brand: {
       /** `onboarding.brand_pending`: o passo "Sua marca" ainda estava aberto ao tentar terminar. */
@@ -25144,17 +25145,25 @@ export const ptBR = {
       title: "Time Doug sem o material da casa",
       row: "Do Time Doug, indisponível agora",
       opening: "O Time Doug está sem as instruções e habilidades da casa enquanto este servidor abre o time.",
-      relayUnreachable: "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",
-      relayRefused: "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
-      relayRefusedRetrying: "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. Ele continua tentando.",
-      relayOff: "O Time Doug está sem as instruções e habilidades da casa porque a conexão com o dougbot.app está desligada neste servidor.",
-      unreadable: "O Time Doug está sem as instruções e habilidades da casa porque este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+      relayUnreachable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",
+      relayRefused:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayRefusedRetrying:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      relayOff:
+        "O Time Doug está sem as instruções e habilidades da casa porque a conexão com o dougbot.app está desligada neste servidor.",
+      unreadable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
     },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "O Time Doug está indisponível agora",
-      opening: "Este servidor ainda está abrindo o time. Tente de novo em instantes.",
-      relayUnreachable: "Este servidor não alcançou o dougbot.app. Tente de novo em alguns minutos.",
+      waiting: "O Time Doug ainda não chegou",
+      opening: "Este servidor ainda está abrindo o time. Ele continua tentando.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Ele continua tentando.",
+      relayRefusedRetrying: "O dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      basic: "Versão básica, sem o Time Doug",
       relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
       relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
       unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",

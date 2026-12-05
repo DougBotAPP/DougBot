@@ -816,6 +816,7 @@ export function TeamTemplatesSheet({
         ) : null}
         {chosen ? (
           <>
+            {chosen.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
             {renamed ? <Text variant="small">{t("teamPlan.templates.renamed", { handles: renamed })}</Text> : null}
             <TeamRows plan={chosen.team} reviewer={name} personal={personal} />
             {held ? null : (
@@ -834,7 +835,7 @@ export function TeamTemplatesSheet({
               loading={use.isPending}
               onPress={() =>
                 use.mutate(
-                  { templateId: chosen.id, locale: i18n.language },
+                  { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
                   {
                     // A step that failed: its reason, and the card stays open in the right hand's DM.
                     onSuccess: (out) => {
@@ -897,6 +898,7 @@ export function TeamTemplatesSheet({
                   <Text variant="small" tone="muted">
                     {x.sub}
                   </Text>
+                  {x.basic ? <Text variant="small">{t("dougTeam.unavailable.basic")}</Text> : null}
                 </View>
               </Pressable>
             ))}

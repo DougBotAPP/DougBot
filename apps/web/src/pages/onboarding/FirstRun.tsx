@@ -227,6 +227,8 @@ export interface TemplateChoice {
   sub: string;
   agents: { name: string; handle: string; role: string }[];
   recommended: boolean;
+  /** Kept in code, shown as such: the Doug team that should make it is away on this server. */
+  basic?: boolean;
 }
 
 /** The Doug team whole first (a company's), then the gallery's (a business's, or a personal workspace's own). */
@@ -242,7 +244,9 @@ export function templateChoices(
       name: x.name,
       sub: x.sub,
       agents: x.team.agents.map((a) => ({ name: a.name, handle: a.handle, role: a.role })),
-      recommended: business !== null && x.id === business,
+      // A stand-in is nobody's recommendation.
+      recommended: !x.basic && business !== null && x.id === business,
+      ...(x.basic ? { basic: true } : {}),
     }));
   const whole = doug?.members.length
     ? [
@@ -272,18 +276,22 @@ export function TemplateGrid({
   pending,
   disabled,
   onPick,
+  away,
 }: {
   choices: readonly TemplateChoice[];
   pending: string | null;
   disabled: boolean;
   onPick: (id: string) => void;
+  /** The Doug team's card while it can't be picked (`DougUnavailable`): first, where the team would be. */
+  away?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const shown = all ? choices : choices.slice(0, FIRST_TEAMS);
+  const shown = all ? choices : choices.slice(0, away ? FIRST_TEAMS - 1 : FIRST_TEAMS);
   return (
     <>
       <div className="frun__grid">
+        {away}
         {shown.map((c) => (
           <button
             key={c.id}
@@ -303,6 +311,7 @@ export function TemplateGrid({
             <span className="frun__tpl-text">
               <b>{c.name}</b>
               <span>{c.sub}</span>
+              {c.basic && <span className="frun__tpl-basic">{t("dougTeam.unavailable.basic")}</span>}
             </span>
             <span className="frun__tpl-foot">
               <span className="muted">{t("onboarding.first.agents", { count: c.agents.length })}</span>

@@ -260,7 +260,7 @@ export function TeamStep({
   const create = () =>
     chosen &&
     use.mutate(
-      { templateId: chosen.id, locale: i18n.language },
+      { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
       {
         onSuccess: (out) => {
           // A step that failed: its reason here, and the same button tries again.

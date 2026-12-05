@@ -17284,7 +17284,8 @@
       "none": "至少勾选一个 智能体 加入团队。",
       "unknown": "Doug 团队没有 {{handles}}。",
       "unavailable": "此处无法使用 Doug 团队。",
-      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。"
+      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。",
+      "away": "Doug 团队还没有到。请稍后再试，或选择基础版。"
     },
     "brand": {
       "pending": "结束之前，把品牌教给团队：公司名称和语气。",
@@ -23954,8 +23955,11 @@
     },
     "unavailable": {
       "title": "Doug 团队暂时无法使用",
-      "opening": "这台服务器还在打开团队。请稍后再试。",
-      "relayUnreachable": "这台服务器连不上 dougbot.app。请几分钟后再试。",
+      "waiting": "Doug 团队还没有到",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队。服务器会继续尝试。",
+      "basic": "基础版，不含 Doug 团队",
+      "opening": "这台服务器还在打开团队。它会继续尝试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。它会继续尝试。",
       "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
       "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
       "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"

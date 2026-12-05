@@ -17809,7 +17809,8 @@
       "none": "Hake mindestens einen Agenten für das Team an.",
       "unknown": "Das Doug-Team hat {{handles}} nicht.",
       "unavailable": "Das Doug-Team ist hier nicht verfügbar.",
-      "ownPath": "Das Doug-Team entsteht über seine eigene Karte, im Onboarding, nicht über diese."
+      "ownPath": "Das Doug-Team entsteht über seine eigene Karte, im Onboarding, nicht über diese.",
+      "away": "Das Doug-Team ist noch nicht angekommen. Versuche es gleich noch einmal oder wähle eine Basisversion."
     },
     "brand": {
       "pending": "Bring dem Team vor dem Abschluss deine Marke bei: den Firmennamen und die Tonalität.",
@@ -24467,8 +24468,11 @@
     },
     "unavailable": {
       "title": "Das Doug-Team ist gerade nicht verfügbar",
-      "opening": "Dieser Server öffnet das Team noch. Versuche es gleich noch einmal.",
-      "relayUnreachable": "Dieser Server hat dougbot.app nicht erreicht. Versuche es in ein paar Minuten noch einmal.",
+      "waiting": "Das Doug-Team ist noch nicht angekommen",
+      "relayRefusedRetrying": "dougbot.app hat das Team für diesen Server nicht freigegeben. Er versucht es weiter.",
+      "basic": "Basisversion, ohne das Doug-Team",
+      "opening": "Dieser Server öffnet das Team noch. Er versucht es weiter.",
+      "relayUnreachable": "Dieser Server hat dougbot.app nicht erreicht. Er versucht es weiter.",
       "relayRefused": "dougbot.app hat das Team für diesen Server nicht freigegeben. Der Grund steht im Protokoll des Servers.",
       "relayOff": "Das Team braucht dougbot.app, und diese Verbindung ist auf diesem Server ausgeschaltet.",
       "unreadable": "Dieser Server konnte die Texte des Teams nicht lesen. Der Grund steht im Protokoll des Servers."

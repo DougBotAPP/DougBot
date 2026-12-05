@@ -18183,6 +18183,7 @@ export const en = {
       unknown: "The Doug team has no {{handles}}.",
       unavailable: "The Doug team isn't available here.",
       ownPath: "The Doug team is made from its own card, in the onboarding, not this one.",
+      away: "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version.",
     },
     brand: {
       /** `onboarding.brand_pending`: the onboarding's "Sua marca" was still open when it tried to finish. */
@@ -25327,17 +25328,25 @@ export const en = {
       title: "Doug Team without the house material",
       row: "From the Doug Team, unavailable right now",
       opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
-      relayUnreachable: "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
-      relayRefused: "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log.",
-      relayRefusedRetrying: "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying.",
-      relayOff: "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server.",
-      unreadable: "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log.",
+      relayUnreachable:
+        "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
+      relayRefused:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayRefusedRetrying:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying.",
+      relayOff:
+        "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server.",
+      unreadable:
+        "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log.",
     },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "The Doug team is unavailable right now",
-      opening: "This server is still opening the team. Try again in a moment.",
-      relayUnreachable: "This server couldn't reach dougbot.app. Try again in a few minutes.",
+      waiting: "The Doug team hasn't arrived yet",
+      relayRefusedRetrying: "dougbot.app didn't release the team to this server. It keeps trying.",
+      basic: "Basic version, without the Doug team",
+      opening: "This server is still opening the team. It keeps trying.",
+      relayUnreachable: "This server couldn't reach dougbot.app. It keeps trying.",
       relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
       relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
       unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",

@@ -43326,6 +43326,9 @@
   "errors.dougTeam.unavailable": {
     "value": "The Doug team isn't available here."
   },
+  "errors.dougTeam.away": {
+    "value": "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version."
+  },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."
   },
@@ -59377,11 +59380,20 @@
   "dougTeam.unavailable.title": {
     "value": "The Doug team is unavailable right now"
   },
+  "dougTeam.unavailable.waiting": {
+    "value": "The Doug team hasn't arrived yet"
+  },
+  "dougTeam.unavailable.relayRefusedRetrying": {
+    "value": "dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.unavailable.basic": {
+    "value": "Basic version, without the Doug team"
+  },
   "dougTeam.unavailable.opening": {
-    "value": "This server is still opening the team. Try again in a moment."
+    "value": "This server is still opening the team. It keeps trying."
   },
   "dougTeam.unavailable.relayUnreachable": {
-    "value": "This server couldn't reach dougbot.app. Try again in a few minutes."
+    "value": "This server couldn't reach dougbot.app. It keeps trying."
   },
   "dougTeam.unavailable.relayRefused": {
     "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."

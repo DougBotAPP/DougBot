@@ -1640,6 +1640,8 @@ export interface TeamTemplate {
   sub: string;
   description: string;
   team: TeamPlan;
+  /** A business's team kept in code while the Doug team is away on a server that should offer it: said as basic. */
+  basic?: boolean;
 }
 
 /**

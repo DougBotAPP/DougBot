@@ -18378,7 +18378,8 @@
       "none": "Seleziona almeno un agente per entrare nel team.",
       "unknown": "La Squadra Doug non ha {{handles}}.",
       "unavailable": "Il team Doug non è disponibile qui.",
-      "ownPath": "La Squadra Doug si crea dalla sua scheda, durante l’onboarding, non da questa."
+      "ownPath": "La Squadra Doug si crea dalla sua scheda, durante l’onboarding, non da questa.",
+      "away": "La Squadra Doug non è ancora arrivata. Riprova tra poco o scegli una versione base."
     },
     "brand": {
       "pending": "Prima di finire, insegna il tuo marchio al team: il nome dell'azienda e il tono di voce.",
@@ -25250,8 +25251,11 @@
     },
     "unavailable": {
       "title": "Il team Doug non è disponibile in questo momento",
-      "opening": "Questo server sta ancora aprendo il team. Riprova tra un momento.",
-      "relayUnreachable": "Questo server non è riuscito a raggiungere dougbot.app. Riprova tra qualche minuto.",
+      "waiting": "La Squadra Doug non è ancora arrivata",
+      "relayRefusedRetrying": "dougbot.app non ha rilasciato la squadra a questo server. Continua a provare.",
+      "basic": "Versione base, senza la Squadra Doug",
+      "opening": "Questo server sta ancora aprendo la squadra. Continua a provare.",
+      "relayUnreachable": "Questo server non è riuscito a raggiungere dougbot.app. Continua a provare.",
       "relayRefused": "dougbot.app non ha sbloccato il team per questo server. Il motivo è nel registro del server.",
       "relayOff": "Il team ha bisogno di dougbot.app, e questa connessione è disattivata su questo server.",
       "unreadable": "Questo server non è riuscito a leggere i testi del team. Il motivo è nel registro del server."

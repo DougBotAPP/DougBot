@@ -737,6 +737,7 @@ export function TeamTemplatesDialog({
       <>
         <h3 className="tp-gallery__title">{chosen.name}</h3>
         <p className="muted">{chosen.description}</p>
+        {chosen.basic && <p className="muted">{t("dougTeam.unavailable.basic")}</p>}
         <TeamPlanBody plan={chosen.team} reviewer={name} personal={personal} />
         {!held && (
           <p className={lodi ? "small muted ac-iconline" : "small muted"}>
@@ -760,11 +761,17 @@ export function TeamTemplatesDialog({
     >
       <Locked when={use.isPending}>
         <DialogBody>
-          {dougAway.unavailable && (
-            <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
-          )}
           <div className="tp-gallery">
             <ul className="tp-gallery__list">
+              {dougAway.unavailable && (
+                <li>
+                  <DougUnavailable
+                    unavailable={dougAway.unavailable}
+                    asking={dougAway.asking}
+                    onRetry={dougAway.retry}
+                  />
+                </li>
+              )}
               {templates.map((x) => (
                 <li key={x.id}>
                   <button
@@ -777,6 +784,7 @@ export function TeamTemplatesDialog({
                     <span className="tp-gallery__text">
                       <b>{x.name}</b>
                       <small>{x.sub}</small>
+                      {x.basic && <small>{t("dougTeam.unavailable.basic")}</small>}
                     </span>
                   </button>
                 </li>
@@ -856,7 +864,7 @@ export function TeamTemplatesDialog({
           onClick={() =>
             chosen &&
             use.mutate(
-              { templateId: chosen.id, locale: i18n.language },
+              { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
               {
                 onSuccess: (out) => {
                   // A step that failed: its reason here, the card stays open in the right hand's DM.
