@@ -21094,6 +21094,8 @@
       "desktop_handoff": "Ik heb hulp nodig op mijn computer.",
       "browser_restarted": "{{agent}} heeft de browser herstart. De controle van {{person}} is beëindigd.",
       "file_saved": "Bestand opgeslagen.",
+      "card_question": "Een vraag voor je: {{title}}",
+      "card_poll": "Een stemming: {{title}}",
       "issue_work_start": "Wil je taak #{{number}} doen?",
       "issue_taken": "Taak #{{number}} opgepakt.",
       "done": "Klaar.",

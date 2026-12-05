@@ -21684,6 +21684,8 @@ export const en = {
       desktop_handoff: "I need help on my computer.",
       browser_restarted: "{{agent}} restarted its browser. {{person}}'s control ended.",
       file_saved: "File saved.",
+      card_question: "A question for you: {{title}}",
+      card_poll: "A vote: {{title}}",
       issue_work_start: "Please do task #{{number}}.",
       issue_taken: "Took task #{{number}}.",
       done: "Done.",

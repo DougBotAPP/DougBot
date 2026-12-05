@@ -21019,6 +21019,8 @@
       "desktop_handoff": "Ich brauche Hilfe auf meinem Computer.",
       "browser_restarted": "{{agent}} hat seinen Browser neu gestartet. Die Steuerung durch {{person}} ist beendet.",
       "file_saved": "Datei gespeichert.",
+      "card_question": "Eine Frage an dich: {{title}}",
+      "card_poll": "Eine Abstimmung: {{title}}",
       "issue_work_start": "Bitte erledige Aufgabe #{{number}}.",
       "issue_taken": "Aufgabe #{{number}} übernommen.",
       "done": "Fertig.",

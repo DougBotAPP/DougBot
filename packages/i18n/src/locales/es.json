@@ -21536,6 +21536,8 @@
       "desktop_handoff": "Necesito ayuda en mi computadora.",
       "browser_restarted": "{{agent}} reinició su navegador. Terminó el control de {{person}}.",
       "file_saved": "Archivo guardado.",
+      "card_question": "Una pregunta para ti: {{title}}",
+      "card_poll": "Una votación: {{title}}",
       "issue_work_start": "Por favor, haz la tarea #{{number}}.",
       "issue_taken": "Tomé la tarea #{{number}}.",
       "done": "Listo.",

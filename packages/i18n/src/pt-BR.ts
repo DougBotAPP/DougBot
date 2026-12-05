@@ -21506,6 +21506,8 @@ export const ptBR = {
       desktop_handoff: "Preciso de ajuda no meu computador.",
       browser_restarted: "{{agent}} reiniciou o navegador. O controle de {{person}} terminou.",
       file_saved: "Arquivo salvo.",
+      card_question: "Uma pergunta para você: {{title}}",
+      card_poll: "Votação: {{title}}",
       issue_work_start: "Pode fazer a tarefa #{{number}}.",
       issue_taken: "Peguei a tarefa #{{number}}.",
       done: "Pronto.",

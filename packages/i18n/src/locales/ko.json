@@ -20377,6 +20377,8 @@
       "desktop_handoff": "제 컴퓨터에서 도움이 필요해요.",
       "browser_restarted": "{{agent}}이(가) 브라우저를 다시 시작했어요. {{person}}님의 제어가 끝났어요.",
       "file_saved": "파일을 저장했어요.",
+      "card_question": "질문이 있어요: {{title}}",
+      "card_poll": "투표: {{title}}",
       "issue_work_start": "작업 #{{number}}을(를) 진행해 주세요.",
       "issue_taken": "작업 #{{number}}을(를) 맡았어요.",
       "done": "완료했어요.",

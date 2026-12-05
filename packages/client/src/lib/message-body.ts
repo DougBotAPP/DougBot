@@ -55,7 +55,7 @@ const waitCauseOf = (code: unknown) =>
 
 /**
  * The text of an agent message the server wrote itself (approval and secret
- * cards, "Done.", "File saved.", memory lines, a run cut by a deploy), in the
+ * cards, "Done.", "File saved.", a question's or a vote's line, memory lines, a run cut by a deploy), in the
  * person's language: `meta.bodyCode` + `meta.bodyParams` → `chat.body.*`, and
  * `meta.interrupted` / `meta.brainInterrupted` → what the agent wrote plus the notice. Anything else (the
  * model's own text) is shown as is; the server's English body is the fallback. A body that says where something ran

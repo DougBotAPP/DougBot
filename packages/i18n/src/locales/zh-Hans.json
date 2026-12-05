@@ -20461,6 +20461,8 @@
       "desktop_handoff": "我需要你在我的电脑上帮个忙。",
       "browser_restarted": "{{agent}} 重启了它的浏览器。{{person}} 的控制已结束。",
       "file_saved": "文件已保存。",
+      "card_question": "有一个问题需要你回答：{{title}}",
+      "card_poll": "投票：{{title}}",
       "issue_work_start": "请完成任务 #{{number}}。",
       "issue_taken": "接手了任务 #{{number}}。",
       "done": "完成。",

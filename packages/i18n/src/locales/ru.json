@@ -22164,6 +22164,8 @@
       "desktop_handoff": "Мне нужна помощь на моём компьютере.",
       "browser_restarted": "{{agent}} перезапустил свой браузер. Управление {{person}} завершено.",
       "file_saved": "Файл сохранён.",
+      "card_question": "Вопрос для вас: {{title}}",
+      "card_poll": "Голосование: {{title}}",
       "issue_work_start": "Возьми, пожалуйста, задачу #{{number}}.",
       "issue_taken": "Взял задачу #{{number}}.",
       "done": "Готово.",

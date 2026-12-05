@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, count, type Database, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
+import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
 import { type BlockSpec, parseBlockSpec, specActs } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
 import {
@@ -672,6 +672,44 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What the apps draw as a card in the conversation rather than a file's tile: its height depends on what it holds. */
 const CARD_KINDS = ["block", "poll", "choices"] as const;
+/**
+ * The line a reply posts for what it carries when it wrote no words of its own: "File saved." only where a file is
+ * among it. A card an agent put in the conversation (a question, a vote, a live block) is no file saved: a question and
+ * a vote are said as what they are, with the card's own title, and a block by its title. A connected app's view
+ * (`app`) says nothing. Empty when there is nothing to say.
+ */
+export async function cardOrFileLine(
+  db: Executor,
+  orgId: string,
+  attached: { id: string; title: string; app?: true }[] | undefined,
+): Promise<{ body: string; code?: { code: string; params?: Record<string, string> } }> {
+  const own = (attached ?? []).filter((a) => !a.app);
+  if (own.length === 0) return { body: "" };
+  const rows = await db
+    .select({ id: artifacts.id, kind: artifacts.kind })
+    .from(artifacts)
+    .where(
+      and(
+        eq(artifacts.orgId, orgId),
+        inArray(
+          artifacts.id,
+          own.map((a) => a.id),
+        ),
+      ),
+    );
+  const kinds = new Map(rows.map((r) => [r.id, r.kind]));
+  const isCard = (id: string) => (CARD_KINDS as readonly string[]).includes(kinds.get(id) ?? "");
+  if (!own.every((a) => isCard(a.id))) return { body: "File saved.", code: { code: "file_saved" } };
+  // A question first: it is what waits on the person.
+  const card = own.find((a) => kinds.get(a.id) === "choices") ?? own.find((a) => kinds.get(a.id) === "poll") ?? own[0];
+  const title = card?.title.trim() ?? "";
+  const kind = card ? kinds.get(card.id) : undefined;
+  if (kind === "choices")
+    return { body: `A question for you: ${title}`, code: { code: "card_question", params: { title } } };
+  if (kind === "poll") return { body: `A vote: ${title}`, code: { code: "card_poll", params: { title } } };
+  return { body: title };
+}
+
 /** The most cards one page brings: a page of messages carries a few. */
 const MAX_PAGE_CARDS = 40;
 /** The most attached files (pictures, PDFs…) one page brings the details of, the newest first. */

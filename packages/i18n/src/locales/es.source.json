@@ -51508,6 +51508,12 @@
   "chat.body.file_saved": {
     "value": "File saved."
   },
+  "chat.body.card_question": {
+    "value": "A question for you: {{title}}"
+  },
+  "chat.body.card_poll": {
+    "value": "A vote: {{title}}"
+  },
   "chat.body.issue_work_start": {
     "value": "Please do task #{{number}}."
   },

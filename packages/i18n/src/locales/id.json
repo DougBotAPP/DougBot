@@ -20439,6 +20439,8 @@
       "desktop_handoff": "Aku butuh bantuan di komputerku.",
       "browser_restarted": "{{agent}} memulai ulang browsernya. Kendali {{person}} berakhir.",
       "file_saved": "File tersimpan.",
+      "card_question": "Pertanyaan untuk Anda: {{title}}",
+      "card_poll": "Pemungutan suara: {{title}}",
       "issue_work_start": "Tolong kerjakan tugas #{{number}}.",
       "issue_taken": "Mengambil tugas #{{number}}.",
       "done": "Selesai.",

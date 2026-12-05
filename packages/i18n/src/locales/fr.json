@@ -21624,6 +21624,8 @@
       "desktop_handoff": "J'ai besoin d'aide sur mon ordinateur.",
       "browser_restarted": "{{agent}} a redémarré son navigateur. La prise en main de {{person}} est terminée.",
       "file_saved": "Fichier enregistré.",
+      "card_question": "Une question pour vous : {{title}}",
+      "card_poll": "Un vote : {{title}}",
       "issue_work_start": "Merci de faire la tâche #{{number}}.",
       "issue_taken": "A pris la tâche #{{number}}.",
       "done": "C'est fait.",

@@ -20948,6 +20948,8 @@
       "desktop_handoff": "Bilgisayarımda yardıma ihtiyacım var.",
       "browser_restarted": "{{agent}} tarayıcısını yeniden başlattı. {{person}} kişisinin kontrolü sona erdi.",
       "file_saved": "Dosya kaydedildi.",
+      "card_question": "Sana bir soru: {{title}}",
+      "card_poll": "Oylama: {{title}}",
       "issue_work_start": "Lütfen #{{number}} görevini yap.",
       "issue_taken": "#{{number}} görevini aldım.",
       "done": "Bitti.",

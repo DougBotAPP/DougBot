@@ -20385,6 +20385,8 @@
       "desktop_handoff": "コンピューターで手伝ってほしいことがあります。",
       "browser_restarted": "{{agent}}がブラウザを再起動しました。{{person}}の操作は終了しました。",
       "file_saved": "ファイルを保存しました。",
+      "card_question": "あなたへの質問: {{title}}",
+      "card_poll": "投票: {{title}}",
       "issue_work_start": "タスク#{{number}}をお願いします。",
       "issue_taken": "タスク#{{number}}を引き受けました。",
       "done": "完了しました。",

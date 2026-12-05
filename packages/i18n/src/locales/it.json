@@ -21632,6 +21632,8 @@
       "desktop_handoff": "Ho bisogno di aiuto sul mio computer.",
       "browser_restarted": "{{agent}} ha riavviato il suo browser. Il controllo di {{person}} è terminato.",
       "file_saved": "File salvato.",
+      "card_question": "Una domanda per te: {{title}}",
+      "card_poll": "Una votazione: {{title}}",
       "issue_work_start": "Per favore, fai l'attività #{{number}}.",
       "issue_taken": "Ho preso l'attività #{{number}}.",
       "done": "Fatto.",

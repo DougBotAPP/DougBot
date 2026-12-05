@@ -22234,6 +22234,8 @@
       "desktop_handoff": "Potrzebuję pomocy na moim komputerze.",
       "browser_restarted": "{{agent}}: przeglądarka uruchomiona ponownie. Kontrola użytkownika {{person}} się zakończyła.",
       "file_saved": "Zapisano plik.",
+      "card_question": "Pytanie do ciebie: {{title}}",
+      "card_poll": "Głosowanie: {{title}}",
       "issue_work_start": "Zrób proszę zadanie #{{number}}.",
       "issue_taken": "Biorę zadanie #{{number}}.",
       "done": "Gotowe.",
