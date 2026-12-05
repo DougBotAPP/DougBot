@@ -787,6 +787,8 @@ export const en = {
       lead: "Ask an owner of your workspace for a new-password link. They make it in Members, and it works for 1 hour.",
       /** Over the command that makes a link on the server, for its owner, who has nobody to ask. */
       server: "Do you own this server? On it, in the installation folder, run:",
+      /** Under the command: an install made as the administrator keeps its .env to root. */
+      sudo: 'If it answers "permission denied", start the command with sudo.',
       /** Under the two commands, where the server doesn't say its service's name: which one to run. */
       which:
         "Use the command with the name your docker-compose.yml has: {{current}} on today's installs, {{old}} on ones from before the DougBot name.",

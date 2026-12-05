@@ -231,6 +231,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
   // or the receipt of a message a rule sent to its one candidate.
   routing: ["channelMembers.replyAloneHelp", "routing.by.jev", "routing.by.model", "receipts.by.only_agent"],
   system: [
+    // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
+    // where that server's shell answers "permission denied", said as that condition.
+    "auth.forgotHere.sudo",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",

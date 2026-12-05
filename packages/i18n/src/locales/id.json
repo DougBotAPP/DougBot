@@ -723,6 +723,7 @@
       "title": "Server ini tidak mengirim email.",
       "lead": "Minta tautan kata sandi baru kepada pemilik workspace kamu. Ia membuatnya di Anggota, dan tautannya berlaku 1 jam.",
       "server": "Apakah Anda pemilik server ini? Di server, dalam folder instalasi, jalankan:",
+      "sudo": "Kalau jawabannya \"permission denied\", awali perintahnya dengan sudo.",
       "which": "Pakai perintah dengan nama yang ada di docker-compose.yml Anda: {{current}} pada instalasi sekarang, {{old}} pada instalasi sebelum nama DougBot.",
       "back": "Kembali ke kata sandi"
     },

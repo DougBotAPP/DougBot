@@ -15,6 +15,8 @@ import {
   bugReportDesk,
   createBugInvites,
   passwordLinkByEmail,
+  passwordLinkNobody,
+  passwordLinkNote,
   reattachWalletRelay,
   revokeBugInvites,
   walletRelayCredentials,
@@ -45,7 +47,7 @@ if (process.argv[2] === "migrate") {
 if (process.argv[2] === "password-link") {
   const email = process.argv[3] ?? "";
   if (!email.includes("@")) {
-    process.stderr.write("Say whose: password-link <email>\n");
+    process.stderr.write("Diga de quem / Say whose: password-link <email>\n");
     process.exit(1);
   }
   const config = loadConfig();
@@ -53,11 +55,11 @@ if (process.argv[2] === "password-link") {
   const link = await passwordLinkByEmail(database.db, config.PUBLIC_URL, email);
   await database.close();
   if (!link) {
-    process.stderr.write(`No account here uses ${email}.\n`);
+    process.stderr.write(`${passwordLinkNobody(email)}\n`);
     process.exit(1);
   }
   process.stdout.write(`${link.url}\n`);
-  process.stderr.write(`Works once, until ${link.expiresAt.toLocaleString()}.\n`);
+  process.stderr.write(`${passwordLinkNote(link, link.locale)}\n`);
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);
 }

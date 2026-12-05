@@ -755,6 +755,7 @@
       "title": "Este servidor no envía correos.",
       "lead": "Pide a un propietario de tu workspace un enlace de contraseña nueva. Lo genera en Miembros y el enlace vale 1 hora.",
       "server": "¿Eres el dueño del servidor? En él, en la carpeta de instalación, ejecuta:",
+      "sudo": "Si responde «permission denied», empieza el comando con sudo.",
       "which": "Usa el comando con el nombre que está en tu docker-compose.yml: {{current}} en las instalaciones actuales, {{old}} en las de antes del nombre DougBot.",
       "back": "Volver a la contraseña"
     },

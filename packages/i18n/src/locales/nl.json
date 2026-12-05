@@ -739,6 +739,7 @@
       "title": "Deze server verstuurt geen e-mail.",
       "lead": "Vraag een eigenaar van je workspace om een link voor een nieuw wachtwoord. Die maakt hem bij Leden, en de link werkt 1 uur.",
       "server": "Is deze server van jou? Voer er in de installatiemap dit uit:",
+      "sudo": "Antwoordt hij met ‘permission denied’, zet dan sudo voor de opdracht.",
       "which": "Gebruik de opdracht met de naam die in je docker-compose.yml staat: {{current}} bij installaties van nu, {{old}} bij die van vóór de naam DougBot.",
       "back": "Terug naar het wachtwoord"
     },

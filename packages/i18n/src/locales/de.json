@@ -739,6 +739,7 @@
       "title": "Dieser Server verschickt keine E-Mails.",
       "lead": "Bitte einen Inhaber deines Workspace um einen Link für ein neues Passwort. Er erstellt ihn unter Mitglieder, und der Link gilt 1 Stunde.",
       "server": "Gehört dir dieser Server? Führe darauf im Installationsordner aus:",
+      "sudo": "Antwortet er mit „permission denied“, stelle sudo vor den Befehl.",
       "which": "Nimm den Befehl mit dem Namen, der in deiner docker-compose.yml steht: {{current}} bei heutigen Installationen, {{old}} bei solchen aus der Zeit vor dem Namen DougBot.",
       "back": "Zurück zum Passwort"
     },

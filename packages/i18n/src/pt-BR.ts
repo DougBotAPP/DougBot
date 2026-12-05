@@ -778,6 +778,7 @@ export const ptBR = {
       title: "Este servidor não manda e-mail.",
       lead: "Peça a um dono do seu workspace um link de senha nova. Ele gera em Membros, e o link vale por 1 hora.",
       server: "É o dono do servidor? Nele, na pasta da instalação, rode:",
+      sudo: "Se ele responder “permission denied”, comece o comando com sudo.",
       which:
         "Use o comando com o nome que está no seu docker-compose.yml: {{current}} nas instalações atuais, {{old}} nas de antes do nome DougBot.",
       back: "Voltar para a senha",
