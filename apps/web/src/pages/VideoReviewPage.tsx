@@ -41,7 +41,7 @@ import {
   Tip,
   Toolbar,
 } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -54,6 +54,8 @@ import { ChangesBox } from "@/components/video-review/ChangesBox";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
+import { TemplateGalleryDialog } from "@/components/video-review/TemplateGalleryDialog";
+import { TimelineStudio } from "@/components/video-review/TimelineStudio";
 import { frameCode, type ReviewWords, timecode, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
 import { ReviewHome } from "./ReviewHome";
@@ -153,6 +155,7 @@ function ReviewList() {
   );
   const open = filterReviews(all, { who, person: shownPerson, medium: "all", status: "open" }, me.user.id).length;
   const [sending, setSending] = useState(false);
+  const [showStyles, setShowStyles] = useState(false);
   // A task that asked for several videos (doug-0012 §13) shows them together, under the task, in their order.
   // What can be approved from here: what is still waiting, and only what is on screen.
   const pickable = (r: VideoReviewSummary) => r.status !== "approved";
@@ -280,9 +283,14 @@ function ReviewList() {
         title={w.title}
         meta={w.meta}
         actions={
-          <Button variant="primary" size="sm" icon="upload" onClick={() => setSending(true)}>
-            {w.team.send}
-          </Button>
+          <>
+            <Button size="sm" variant="ghost" icon="sparkle" onClick={() => setShowStyles(true)}>
+              {w.templates.button}
+            </Button>
+            <Button variant="primary" size="sm" icon="upload" onClick={() => setSending(true)}>
+              {w.team.send}
+            </Button>
+          </>
         }
       />
       <div className="tabs-bar">
@@ -403,6 +411,7 @@ function ReviewList() {
         <WhatsAppNotice person={people.find((p) => p.id === shownPerson) ?? { id: shownPerson, name: "" }} />
       )}
       {sending && <SendWorkDialog onClose={() => setSending(false)} />}
+      <TemplateGalleryDialog open={showStyles} onClose={() => setShowStyles(false)} />
       {reviews.isError && <ErrorState error={reviews.error} onRetry={() => void reviews.refetch()} />}
       {reviews.isPending && <Spinner />}
       {reviews.isSuccess && list.length === 0 && (
@@ -1600,10 +1609,29 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   );
 }
 
-export function VideoReviewDetailPage({ reviewId }: { reviewId: string }) {
+/** Which view of a video opens: the review (notes and decision) or the editor's timeline. */
+export type ReviewTab = "review" | "timeline";
+
+export function VideoReviewDetailPage({ reviewId, initialTab }: { reviewId: string; initialTab?: ReviewTab }) {
   const { org } = useOrg();
   const w = useReviewWords();
   const review = useVideoReview(org.id, reviewId);
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<ReviewTab>(initialTab ?? "review");
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
+  const chooseTab = (next: ReviewTab) => {
+    setTab(next);
+    void navigate({
+      to: "/org/$orgId/review/$reviewId",
+      params: { orgId: org.id, reviewId },
+      search: next === "timeline" ? { tab: "timeline" } : {},
+      replace: true,
+    });
+  };
+  const video = review.data?.medium === "video";
+  const latest = review.data?.versions.find((v) => v.version === review.data?.version);
   return (
     <div className="page page--full vr-page">
       <Link to="/org/$orgId/review" params={{ orgId: org.id }} className="ac-back">
@@ -1619,10 +1647,32 @@ export function VideoReviewDetailPage({ reviewId }: { reviewId: string }) {
             meta={[review.data.client, review.data.agent ? w.by(review.data.agent.name) : ""]
               .filter(Boolean)
               .join(" · ")}
+            actions={
+              video ? (
+                <Segmented
+                  label={w.timeline.tabsLabel}
+                  size="sm"
+                  value={tab}
+                  onValueChange={chooseTab}
+                  options={[
+                    { value: "review", label: w.timeline.tabs.review },
+                    {
+                      value: "timeline",
+                      label: w.timeline.tabs.timeline,
+                      ...(latest?.hasTimeline
+                        ? { mark: <span className="vr-tab-dot" aria-hidden="true" />, title: w.timeline.hasTimeline }
+                        : {}),
+                    },
+                  ]}
+                />
+              ) : undefined
+            }
           />
           <TaskParts review={review.data} />
           {review.data.medium === "design" ? (
             <DesignReviewBody review={review.data} w={w} />
+          ) : tab === "timeline" ? (
+            <TimelineStudio review={review.data} w={w} />
           ) : (
             <ReviewBody review={review.data} w={w} />
           )}

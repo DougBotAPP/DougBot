@@ -45,6 +45,8 @@ export const BLOCK_LIMITS = {
   scenes: 40,
   fields: 20,
   events: 20,
+  /** Editing styles on one card of video templates. */
+  videoTemplates: 12,
 } as const;
 
 /** A value's name: what a formula can read (the server's rule for a block's state, without the hyphen). */
@@ -134,6 +136,17 @@ export type BlockPart = PartBase &
     // A sector card's pieces (docs/adr/doug-0020-doug-sector-cards.md): where it comes from, and a day's events.
     | { type: "source"; service: SourceService; title: string; count?: string }
     | { type: "agenda"; items: AgendaItem[]; note?: string; link?: { label: string; open: BlockOpen } }
+    // Editing styles to pick from, each with its moving preview (the engine's `present_video_templates`).
+    | {
+        type: "video_templates";
+        label?: string;
+        prompt?: string;
+        /** The id of the style the agent recommends: one of the items. */
+        recommended?: string;
+        /** Whether the card offers to send a reference video (on unless false). */
+        allowReference?: boolean;
+        items: VideoTemplateCard[];
+      }
   );
 
 /**
@@ -203,6 +216,27 @@ export interface SlidePart {
   title: string;
   text?: string;
 }
+
+/** One editing style on a card of video templates: its preview is one of the app's own files, never an address. */
+export interface VideoTemplateCard {
+  id: string;
+  name: string;
+  summary?: string;
+  aspect: VideoTemplateAspect;
+  /** Only `/video-templates/<name>.gif` or `.webp`, served by the web app (`VIDEO_TEMPLATE_PREVIEW`). */
+  previewUrl: string;
+  tags?: string[];
+}
+
+export const VIDEO_TEMPLATE_ASPECTS = ["9:16", "16:9"] as const;
+export type VideoTemplateAspect = (typeof VIDEO_TEMPLATE_ASPECTS)[number];
+/** A style's id: what the person's answer names back to the agent. */
+export const VIDEO_TEMPLATE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/**
+ * The only previews a card shows: a file of the app's own folder, so no block reaches another server, runs a script
+ * or climbs out of the folder.
+ */
+export const VIDEO_TEMPLATE_PREVIEW = /^\/video-templates\/[a-z0-9-]+\.(?:gif|webp)$/;
 
 /** One beat of a script: when, what is said or seen, a note on the shot, and the words on screen. */
 export interface SceneItem {
@@ -295,6 +329,7 @@ const PART_TYPES = new Set([
   "fields",
   "copy",
   "timeline",
+  "video_templates",
 ]);
 
 export class BlockSpecError extends Error {
@@ -800,8 +835,55 @@ class Checker {
           }),
         };
       }
+      case "video_templates": {
+        if (!Array.isArray(raw.items) || raw.items.length === 0 || raw.items.length > L.videoTemplates)
+          throw new BlockSpecError(`${at}.items must list 1 to ${L.videoTemplates} styles`);
+        const label = this.text(raw.label, `${at}.label`, L.label, false);
+        const prompt = this.text(raw.prompt, `${at}.prompt`, 400, false);
+        const ids = new Set<string>();
+        const items = raw.items.map((x, i) => this.videoTemplate(x, `${at}.items[${i}]`, ids));
+        let recommended: string | undefined;
+        if (raw.recommended !== undefined && raw.recommended !== null && raw.recommended !== "") {
+          if (typeof raw.recommended !== "string" || !ids.has(raw.recommended))
+            throw new BlockSpecError(`${at}.recommended must be the id of one of the items`);
+          recommended = raw.recommended;
+        }
+        if (raw.allowReference !== undefined && typeof raw.allowReference !== "boolean")
+          throw new BlockSpecError(`${at}.allowReference must be true or false`);
+        return {
+          ...base,
+          type,
+          ...(label ? { label } : {}),
+          ...(prompt ? { prompt } : {}),
+          ...(recommended ? { recommended } : {}),
+          ...(raw.allowReference === false ? { allowReference: false } : {}),
+          items,
+        };
+      }
     }
     throw new BlockSpecError(`${at}: unknown part`);
+  }
+
+  private videoTemplate(x: unknown, where: string, ids: Set<string>): VideoTemplateCard {
+    if (!isObject(x)) throw new BlockSpecError(`${where} must be {id, name, aspect, previewUrl}`);
+    if (typeof x.id !== "string" || !VIDEO_TEMPLATE_ID.test(x.id))
+      throw new BlockSpecError(`${where}.id must be lowercase letters, digits and hyphens`);
+    if (ids.has(x.id)) throw new BlockSpecError(`${where}.id "${x.id}" is used twice`);
+    ids.add(x.id);
+    if (!VIDEO_TEMPLATE_ASPECTS.includes(x.aspect as VideoTemplateAspect))
+      throw new BlockSpecError(`${where}.aspect is one of ${VIDEO_TEMPLATE_ASPECTS.join(", ")}`);
+    if (typeof x.previewUrl !== "string" || !VIDEO_TEMPLATE_PREVIEW.test(x.previewUrl))
+      throw new BlockSpecError(`${where}.previewUrl must be /video-templates/<name>.gif or .webp`);
+    const summary = this.text(x.summary, `${where}.summary`, 200, false);
+    const tags = x.tags === undefined ? [] : this.lines(x.tags, `${where}.tags`, 6, 40);
+    return {
+      id: x.id,
+      name: this.text(x.name, `${where}.name`, 80),
+      ...(summary ? { summary } : {}),
+      aspect: x.aspect as VideoTemplateAspect,
+      previewUrl: x.previewUrl,
+      ...(tags.length > 0 ? { tags } : {}),
+    };
   }
 
   private stat(raw: Record<string, unknown>, at: string): StatPart {
@@ -1052,7 +1134,53 @@ export type BlockViewPart = { key: string } & (
       note: string;
       link: { label: string; open: BlockOpen } | null;
     }
+  | {
+      kind: "video_templates";
+      label: string;
+      prompt: string;
+      allowReference: boolean;
+      items: BlockViewVideoTemplate[];
+      /** The card's own words in the reader's language, and what its reference button sends. */
+      words: VideoTemplateWords & { referenceSay: string };
+    }
 );
+
+/** One style as a card draws it: the recommended one first, at most three tags, and what its button sends. */
+export interface BlockViewVideoTemplate {
+  id: string;
+  name: string;
+  summary: string;
+  aspect: VideoTemplateAspect;
+  previewUrl: string;
+  tags: string[];
+  recommended: boolean;
+  /** The person's message when they pick it. */
+  say: string;
+}
+
+export interface VideoTemplateWords {
+  use: string;
+  recommended: string;
+  reference: string;
+}
+
+/**
+ * A card of styles speaks the reader's language with no key of its own: Portuguese, or English for every other
+ * language. Its answers are the person's own message, so they follow the reader too.
+ */
+export function videoTemplateWords(locale: string) {
+  const pt = locale.toLowerCase().startsWith("pt");
+  return {
+    use: pt ? "Usar estilo" : "Use style",
+    recommended: pt ? "Recomendado" : "Recommended",
+    reference: pt ? "Enviar vídeo de referência" : "Send a reference video",
+    referenceSay: pt
+      ? "Vou enviar uma referência para você estudar o estilo."
+      : "I'll send a reference for you to study the style.",
+    pick: (name: string, id: string) =>
+      pt ? `Quero editar no estilo ${name} (${id}).` : `I want to edit in the ${name} style (${id}).`,
+  };
+}
 
 /** A text with the words to mark split out: drawn before, marked, after. */
 export interface MarkedText {
@@ -1421,6 +1549,28 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           note: p.note ?? "",
           link: p.link ?? null,
         };
+      case "video_templates": {
+        const w = videoTemplateWords(words.locale);
+        const items = p.items.map((x) => ({
+          id: x.id,
+          name: x.name,
+          summary: x.summary ?? "",
+          aspect: x.aspect,
+          previewUrl: x.previewUrl,
+          tags: (x.tags ?? []).slice(0, 3),
+          recommended: x.id === p.recommended,
+          say: w.pick(x.name, x.id),
+        }));
+        return {
+          key,
+          kind: "video_templates",
+          label: p.label ?? "",
+          prompt: p.prompt ?? "",
+          allowReference: p.allowReference !== false,
+          items: [...items.filter((x) => x.recommended), ...items.filter((x) => !x.recommended)],
+          words: { use: w.use, recommended: w.recommended, reference: w.reference, referenceSay: w.referenceSay },
+        };
+      }
     }
     return null;
   };
@@ -1517,6 +1667,10 @@ export function blockSpecText(spec: BlockSpec): string {
       if (p.type === "agenda") {
         for (const x of p.items) out.push(x.title, ...(x.sub ? [x.sub] : []));
         if (p.note) out.push(p.note);
+      }
+      if (p.type === "video_templates") {
+        if (p.prompt) out.push(p.prompt);
+        for (const x of p.items) out.push(x.name, ...(x.summary ? [x.summary] : []), ...(x.tags ?? []));
       }
       if ("parts" in p && p.parts) walk(p.parts);
     }

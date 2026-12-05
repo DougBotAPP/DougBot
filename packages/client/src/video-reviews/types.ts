@@ -1,5 +1,22 @@
 /** Video review (docs/adr/doug-0007-video-review.md): what the server answers. */
 
+export type {
+  VideoTemplateView,
+  VideoTimelineClip,
+  VideoTimelineClipKind,
+  VideoTimelineEasing,
+  VideoTimelineEffect,
+  VideoTimelineEffectCategory,
+  VideoTimelineMarker,
+  VideoTimelineMarkerKind,
+  VideoTimelineProject,
+  VideoTimelineRenderEngine,
+  VideoTimelineSpeedPoint,
+  VideoTimelineTrack,
+  VideoTimelineTrackKind,
+  VideoTimelineTransition,
+} from "./timeline-types";
+
 export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived";
 /** A video, or a design piece: slides as pictures and the page they were drawn from (docs/adr/doug-0010-design-review.md). */
 export type ReviewMedium = "video" | "design";
@@ -106,6 +123,8 @@ export interface VideoReviewVersion {
   source: boolean;
   /** Who made this version in the editor; null: the agent. */
   editedBy: { id: string; name: string } | null;
+  /** The version's edit was kept as a timeline (`videoReviews.timeline`). */
+  hasTimeline?: boolean;
   createdAt: string;
 }
 

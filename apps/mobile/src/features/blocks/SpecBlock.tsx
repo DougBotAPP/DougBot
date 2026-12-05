@@ -15,6 +15,7 @@ import {
 } from "@dougbot/ui/blocks/spec";
 import * as Clipboard from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,6 +32,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
+import { serverUrl } from "@/lib/server";
 import { Button, fieldText, haptics, Segmented, Text, ToggleSwitch, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { accentInk } from "@/ui/palette";
@@ -662,6 +664,8 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
       return <AgendaPart part={p} onOpen={copy.open} />;
     case "timeline":
       return <Timeline part={p} />;
+    case "video_templates":
+      return <VideoTemplates part={p} />;
   }
 }
 
@@ -955,6 +959,117 @@ function Slides({ part }: { part: Extract<BlockViewPart, { kind: "slides" }> }) 
         onClose={() => setOpen(null)}
         onNote={copy.note}
       />
+    </View>
+  );
+}
+
+/** Editing styles side by side, each with its moving preview: tapping one sends the person's pick to the agent. */
+function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const copy = useContext(Copy);
+  const base = serverUrl().replace(/\/+$/, "");
+  const referenceKey = `${p.key}.reference`;
+  const referenceSaid = copy.said.has(referenceKey);
+  return (
+    <View style={styles.vtWrap}>
+      {p.label ? <Eyebrow text={p.label} /> : null}
+      {p.prompt ? (
+        <Text variant="subhead" tone="muted">
+          {p.prompt}
+        </Text>
+      ) : null}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.slidesScroll}
+        contentContainerStyle={styles.slides}
+      >
+        {p.items.map((item) => {
+          const key = `${p.key}.${item.id}`;
+          const said = copy.said.has(key);
+          const uri = item.previewUrl.startsWith("http") ? item.previewUrl : `${base}${item.previewUrl}`;
+          return (
+            <View
+              key={item.id}
+              style={[
+                styles.vtCard,
+                {
+                  backgroundColor: c.sunken,
+                  borderColor: item.recommended ? alpha(copy.accent, 0.7) : c.line2,
+                },
+              ]}
+            >
+              <View style={styles.vtMedia}>
+                <Image
+                  source={{ uri }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  accessibilityLabel={item.name}
+                />
+                <View style={styles.vtBadges}>
+                  <View style={styles.vtAspectBadge}>
+                    <Text variant="caption" style={[styles.bold, { color: "#ffffff" }]}>
+                      {item.aspect}
+                    </Text>
+                  </View>
+                  {item.recommended ? (
+                    <View style={[styles.vtBadge, { backgroundColor: copy.accent }]}>
+                      <Text variant="caption" style={[styles.bold, { color: "#0b0b0b" }]}>
+                        {p.words.recommended}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+              <View style={styles.vtBody}>
+                <Text variant="subhead" style={styles.bold}>
+                  {item.name}
+                </Text>
+                {item.summary ? (
+                  <Text variant="caption" tone="muted" numberOfLines={3}>
+                    {item.summary}
+                  </Text>
+                ) : null}
+                {item.tags.length > 0 ? (
+                  <View style={styles.tags}>
+                    {item.tags.map((tag) => (
+                      <View key={tag} style={[styles.tag, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+                        <Text variant="caption" tone="ink2" style={styles.semi}>
+                          {tag}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                <View style={styles.vtFoot}>
+                  <Button
+                    variant={item.recommended && !said ? "primary" : "secondary"}
+                    size="sm"
+                    wide
+                    label={said ? t("blocks.said") : p.words.use}
+                    icon={said ? "check" : undefined}
+                    disabled={said || copy.busy}
+                    onPress={() => copy.say(key, item.say)}
+                  />
+                </View>
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
+      {p.allowReference ? (
+        <View style={styles.vtRef}>
+          <Button
+            variant="ghost"
+            size="sm"
+            label={referenceSaid ? t("blocks.said") : p.words.reference}
+            icon={referenceSaid ? "check" : undefined}
+            disabled={referenceSaid || copy.busy}
+            onPress={() => copy.say(referenceKey, p.words.referenceSay)}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1400,4 +1515,36 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  vtWrap: { gap: 8 },
+  vtCard: {
+    width: 216,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  vtMedia: {
+    height: 156,
+    backgroundColor: "#0b0b0b",
+    overflow: "hidden",
+  },
+  vtBadges: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 8,
+  },
+  vtAspectBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(11,11,11,0.72)",
+  },
+  vtBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  vtBody: { flex: 1, padding: 10, gap: 6 },
+  vtFoot: { marginTop: "auto", paddingTop: 4 },
+  vtRef: { alignSelf: "flex-start" },
 });

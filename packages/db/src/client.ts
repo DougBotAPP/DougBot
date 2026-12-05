@@ -447,6 +447,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "final" jsonb`,
   `CREATE INDEX IF NOT EXISTS "video_reviews_task_id_index" ON "video_reviews" ("task_id")`,
   `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "post_state" text NOT NULL DEFAULT ''`,
+  // A version's edit as a multi-track timeline (docs/adr/doug-0007-video-review.md, `video-timeline.ts`).
+  `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "timeline" jsonb`,
   // Rounds of changes asked of a person, their log, the client's own notes and where each person is told
   // (docs/adr/doug-0012-editor-delivery.md §10–§12).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,

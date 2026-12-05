@@ -25339,7 +25339,7 @@ export const en = {
       },
       sony: {
         role: "Video editor",
-        line: "Edits, cuts and animates videos at studio level, from the raw footage to the approved Reel, always in the client's brand.",
+        line: "Edits, cuts and animates videos at studio level, from the raw footage to the approved Reel, in the client's brand, never looking like a web page and only with real recorded sound.",
         hello: "Hi. Send me the raw footage and I'll bring back the edited video.",
       },
       mark: {

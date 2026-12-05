@@ -25,6 +25,7 @@ import {
   trashOwnFiles,
   updateArtifact,
 } from "./artifacts";
+import { assertNoHouseMaterialLeak } from "./doug-team/protected";
 import { deleteFolder, folderAtPath, folderPaths, listFolders, splitFolderPath, updateFolder } from "./drive-folders";
 import type { ModelFile } from "./file-reader";
 import { personBehindCall } from "./requester";
@@ -251,6 +252,24 @@ const idsOf = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => t
  * channel and thread (`placeFile`), or with `shared_drive` in the workspace's
  * Drive; the reply carries `meta.artifacts` for the preview card.
  */
+/** A Drive file never keeps the house's material (docs/adr/doug-0063-protected-house-material.md). */
+const HOUSE_COPY: ToolOutput = {
+  content:
+    "Refused: this copies the house's material (your standing instructions or a house skill), which you use but never write into a Drive file. Write the deliverable itself, in your own words.",
+  isError: true,
+};
+
+/** The texts a create or update call would keep: its title and every content field, each whole and as one JSON. */
+function contentTexts(input: Record<string, unknown>): string[] {
+  const fields = Object.keys(contentProperties)
+    .map((k) => input[k])
+    .filter((v) => v !== undefined);
+  return [
+    typeof input.title === "string" ? input.title : "",
+    ...fields.map((v) => (typeof v === "string" ? v : JSON.stringify(v))),
+  ];
+}
+
 export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
   const tools: ToolDefinition[] = [
     {
@@ -274,6 +293,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
       async execute(input, ctx) {
         try {
           const kind = input.kind as ArtifactKind;
+          if (contentTexts(input).some((t) => t && assertNoHouseMaterialLeak(t, true).leaked)) return HOUSE_COPY;
           const a = await createArtifact(deps, actorOf(ctx), ctx.orgId, {
             title: str(input.title),
             content: contentFrom(kind, input),
@@ -323,6 +343,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
               ...(place.refused ? { isError: true } : {}),
             };
           }
+          if (contentTexts(input).some((t) => t && assertNoHouseMaterialLeak(t, true).leaked)) return HOUSE_COPY;
           const a = await updateArtifact(deps, actor, ctx.orgId, current.id, {
             content: contentFrom(current.kind, input),
             note: str(input.note),

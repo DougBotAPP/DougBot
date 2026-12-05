@@ -139,6 +139,11 @@ export const videoReviewVersions = pgTable(
      * (docs/adr/doug-0012-editor-delivery.md).
      */
     postState: text().notNull().default(""),
+    /**
+     * The edit as a multi-track timeline (tracks, clips, effects, markers), checked by `parseVideoTimeline` in the
+     * engine (`video-timeline.ts`); null: none was kept for this version.
+     */
+    timeline: jsonb().$type<Record<string, unknown> | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex().on(t.reviewId, t.version)],

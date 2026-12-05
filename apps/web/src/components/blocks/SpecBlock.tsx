@@ -585,7 +585,77 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
           </ol>
         </div>
       );
+    case "video_templates":
+      return <VideoTemplates part={p} />;
   }
+}
+
+/**
+ * Editing styles side by side, each with its moving preview: "Usar estilo" answers the agent with the style's name and
+ * id, and the row under them offers a reference video instead.
+ */
+function VideoTemplates({ part: p }: { part: Extract<BlockViewPart, { kind: "video_templates" }> }) {
+  const speak = useContext(Say);
+  const referenceKey = `${p.key}.reference`;
+  const referenceSaid = speak.said.has(referenceKey);
+  return (
+    <div className="sb-vt">
+      {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
+      {p.prompt && <p className="sb-vt__prompt">{p.prompt}</p>}
+      <ul className="sb-vt__grid">
+        {p.items.map((item) => {
+          const key = `${p.key}.${item.id}`;
+          const said = speak.said.has(key);
+          return (
+            <li key={item.id} className="sb-vt__card" data-recommended={item.recommended || undefined}>
+              <div className="sb-vt__media" data-aspect={item.aspect}>
+                <img className="sb-vt__backdrop" src={item.previewUrl} alt="" aria-hidden="true" loading="lazy" />
+                <img className="sb-vt__gif" src={item.previewUrl} alt={item.name} loading="lazy" decoding="async" />
+                <span className="sb-vt__aspect">{item.aspect}</span>
+                {item.recommended && <span className="sb-vt__pill">{p.words.recommended}</span>}
+              </div>
+              <div className="sb-vt__body">
+                <b className="sb-vt__name">{item.name}</b>
+                {item.summary && <p className="sb-vt__summary">{item.summary}</p>}
+                {item.tags.length > 0 && (
+                  <div className="sb-vt__tags">
+                    {item.tags.map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </div>
+                )}
+                <div className="sb-vt__foot">
+                  <Button
+                    className="sb-vt__use"
+                    variant={item.recommended && !said ? "primary" : "default"}
+                    size="sm"
+                    icon={said ? "check" : undefined}
+                    disabled={said || speak.busy}
+                    onClick={() => speak.say(key, item.say)}
+                  >
+                    {said ? <SaidLabel /> : p.words.use}
+                  </Button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {p.allowReference && (
+        <div className="sb-vt__reference">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={referenceSaid ? "check" : "upload"}
+            disabled={referenceSaid || speak.busy}
+            onClick={() => speak.say(referenceKey, p.words.referenceSay)}
+          >
+            {referenceSaid ? <SaidLabel /> : p.words.reference}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** A text with its marked words highlighted in the agent's color. */

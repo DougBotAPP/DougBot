@@ -11,6 +11,8 @@ import {
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
 import { walletRelayAiHints, walletRelayAiRoutes } from "./ai";
+import { walletRelayAudioBankRoutes } from "./audio-bank";
+import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
 import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
@@ -28,7 +30,8 @@ const SLOW_MS = 300_000;
  * installations register on their own and then call with `Authorization: Bearer <id>.<secret>`; where a workspace pays,
  * `x-dougbot-org` names it. `wallet/v1/…` is the wallet service's own routes through an allowlist, with the
  * workspace's relayed key in place of its id; the metered services are one router each (`jev.ts`, `voice.ts`, `ai.ts`,
- * `speech.ts`, `web.ts`). Nothing of a request or an answer is logged or stored.
+ * `speech.ts`, `web.ts`), and the house craft's unlock is `craft.ts`. Nothing of a request or an answer is logged or
+ * stored.
  */
 export function walletRelayRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
@@ -205,6 +208,8 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   app.route("/", walletRelayAiRoutes(deps));
   app.route("/", walletRelaySpeechRoutes(deps));
   app.route("/", walletRelayWebRoutes(deps));
+  app.route("/", walletRelayCraftRoutes(deps));
+  app.route("/", walletRelayAudioBankRoutes(deps));
 
   app.notFound((c) => relayError(c, 404, "not_found", "Route not found"));
   app.onError((error, c) => {

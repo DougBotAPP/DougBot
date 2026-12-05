@@ -101,7 +101,9 @@ const FORBIDDEN_FILES = [
   /^id_(rsa|dsa|ecdsa|ed25519)($|\.)/,
   /^(credentials|google-services|service-account[\w-]*)\.json$/i,
   /^GoogleService-Info\.plist$/i,
-  /^doug[\w-]*texts?[\w-]*\.json$/i,
+  // The Doug team's texts, readable or sealed (docs/adr/doug-0063, doug-0136): never in the source offered.
+  /^doug[\w-]*texts?[\w-]*\.(json|enc)$/i,
+  /^texts\.enc$/i,
   /\.(log|dump|tsbuildinfo|pyc|class)$/,
   /\.(js|mjs|cjs|css|ts)\.map$/,
   /^\.DS_Store$/,

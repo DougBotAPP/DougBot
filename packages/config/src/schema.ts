@@ -996,6 +996,71 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  DOUG_TEAM_TEXTS_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Key that opens the Doug team's texts when they come sealed, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): a `DOUG_TEAM_TEXTS` file or address answering an encrypted house craft bundle (`DOUGCRAFT1`, made by `packages/engine/scripts/doug-team-seal.ts`), or the sealed file an image carries (`/usr/local/share/dougbot/doug-team-texts.enc`). 64 hex characters or a passphrase. The bundle is opened only in this server's memory; nothing opened is written. Unset (default): a sealed bundle is opened with the key DougBot's wallet relay hands this installation, and without the relay the Doug team is not offered.",
+    section: "Connectors",
+    secret: true,
+  },
+  DOUG_CRAFT_RELAY_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The key DougBot's wallet relay hands registered installations to open the sealed Doug team texts its published image carries (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), at `POST /api/wallet-relay/v1/craft/unlock`. Only on a server with `WALLET_RELAY_SERVE=on`: DougBot's own. Never logged. Unset (default): the relay answers `craft_unavailable`.",
+    section: "Connectors",
+    secret: true,
+  },
+  SONY_AUDIO_BANK_URL: {
+    schema: z.union([z.literal("off"), z.string().url()]).optional(),
+    description:
+      "Where the house's audio bank lives, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): an `https://` root that serves `index.json` (made by `bun run audio-bank:build`) and the recorded sound effects and tracks it lists, such as a storage machine of one's own. The video editor finds sounds there with `search_audio_bank` before it looks anywhere else, so effects are real recordings, never made in code. Read through the public-address guard with `SONY_AUDIO_BANK_TOKEN`, the index kept in memory for five minutes. Unset (default): `SONY_AUDIO_BANK_DIR`, `SONY_AUDIO_BANK_S3_*`, or DougBot's wallet relay when reachable; `off`: no audio bank.",
+    section: "Connectors",
+    example: "https://audio.example.com/bank",
+  },
+  SONY_AUDIO_BANK_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description: "Bearer token for an `https://` `SONY_AUDIO_BANK_URL`, sent only to it. It never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
+  SONY_AUDIO_BANK_DIR: {
+    schema: z.string().min(1).optional(),
+    description:
+      "A folder on this server holding the house's audio bank, optional: its `index.json` (made by `bun run audio-bank:build`) and the audio files it lists, read by `search_audio_bank` when `SONY_AUDIO_BANK_URL` is unset. Unset (default): no local bank.",
+    section: "Connectors",
+    example: "/srv/audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ENDPOINT: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "S3 API endpoint for the house's audio bank bucket (`SONY_AUDIO_BANK_S3_BUCKET`), optional: used with path-style SigV4 signing to read `index.json` and hand presigned URLs to `search_audio_bank` (and serve `/api/wallet-relay/v1/audio-bank/search` when `WALLET_RELAY_SERVE=on`). Unset: falls back to `STORAGE_HOST_ENDPOINT` when `SONY_AUDIO_BANK_S3_BUCKET` is set.",
+    section: "Connectors",
+    example: "https://s3.example.com",
+  },
+  SONY_AUDIO_BANK_S3_REGION: {
+    schema: z.string().min(1).optional(),
+    description: "S3 region for `SONY_AUDIO_BANK_S3_BUCKET`. Unset: `STORAGE_HOST_REGION` or `garage`.",
+    section: "Connectors",
+    example: "garage",
+  },
+  SONY_AUDIO_BANK_S3_BUCKET: {
+    schema: z.string().min(1).optional(),
+    description:
+      "S3 bucket holding the house's audio bank (`index.json` and recorded `sfx/` / `music/` files). Unset: no S3 audio bank.",
+    section: "Connectors",
+    example: "doug-audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ACCESS_KEY_ID: {
+    schema: z.string().min(1).optional(),
+    description: "Access key ID for `SONY_AUDIO_BANK_S3_BUCKET` (read-only is enough for the server).",
+    section: "Connectors",
+  },
+  SONY_AUDIO_BANK_S3_SECRET_ACCESS_KEY: {
+    schema: z.string().min(1).optional(),
+    description: "Secret access key for `SONY_AUDIO_BANK_S3_BUCKET`. It never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
   EMPIRIO_API_KEY: {
     schema: z.string().optional(),
     description:

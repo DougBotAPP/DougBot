@@ -11,6 +11,12 @@ export interface DougTeamTexts {
   agents: Readonly<Record<string, string>>;
   /** Each house skill's body, by its slug. */
   skills: Readonly<Record<string, string>>;
+  /**
+   * A house skill's other files (its references), by slug and then by path relative to the skill's folder
+   * (`references/tom.md`): read only by the server, like the body (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+   * Absent when the bundle has none.
+   */
+  skillFiles?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 let current: DougTeamTexts | null = null;
@@ -48,7 +54,19 @@ export const bodyOf = (text: string) => {
   return (m ? (m[1] ?? "") : text).trim();
 };
 
-/** The texts as a bundle carries them (`{ agents, skills }`, strings by handle and slug), or a thrown error. */
+/**
+ * Whether a skill file's path stays inside its skill's folder: relative, with no `..`, no empty or `.` part and no
+ * backslash, so nothing that serves it by path can be walked out of the skill.
+ */
+export function safeSkillFilePath(path: string) {
+  if (!path || path.length > 200 || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
+  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+/**
+ * The texts as a bundle carries them (`{ agents, skills, skillFiles? }`, strings by handle and slug, and a skill's other
+ * files by slug and relative path), or a thrown error. A bundle without `skillFiles` reads as before.
+ */
 export function textsOfBundle(value: unknown): DougTeamTexts {
   const o = (value ?? {}) as Record<string, unknown>;
   const map = (v: unknown, what: string) => {
@@ -57,5 +75,18 @@ export function textsOfBundle(value: unknown): DougTeamTexts {
     for (const [k, s] of Object.entries(v)) if (typeof s === "string") out[k] = bodyOf(s);
     return out;
   };
-  return { agents: map(o.agents, "agents"), skills: map(o.skills, "skills") };
+  const texts: DougTeamTexts = { agents: map(o.agents, "agents"), skills: map(o.skills, "skills") };
+  if (o.skillFiles === undefined || o.skillFiles === null) return texts;
+  if (typeof o.skillFiles !== "object" || Array.isArray(o.skillFiles))
+    throw new Error("The Doug team's texts have skill files that are not by skill");
+  const skillFiles: Record<string, Record<string, string>> = {};
+  for (const [slug, files] of Object.entries(o.skillFiles as Record<string, unknown>)) {
+    if (!files || typeof files !== "object" || Array.isArray(files))
+      throw new Error("The Doug team's texts have a skill's files that are not by path");
+    const kept: Record<string, string> = {};
+    for (const [path, text] of Object.entries(files as Record<string, unknown>))
+      if (typeof text === "string" && safeSkillFilePath(path)) kept[path] = text.replace(/\r\n?/g, "\n");
+    if (Object.keys(kept).length > 0) skillFiles[slug] = kept;
+  }
+  return Object.keys(skillFiles).length > 0 ? { ...texts, skillFiles } : texts;
 }

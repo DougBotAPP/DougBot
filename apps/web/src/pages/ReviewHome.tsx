@@ -21,6 +21,7 @@ import { openPalette } from "@/components/shell-events";
 import { SendWorkDialog } from "@/components/video-review/SendWork";
 import { type ReviewWords, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
+import "@/components/video-review/timeline-studio.css";
 import "./review-home.css";
 
 /*
@@ -323,11 +324,28 @@ function FeaturedBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           : w.whole;
   const timed = notes.filter((n) => n.atMs !== null);
 
-  const full = (
+  const fullLink = (
     <Link to="/org/$orgId/review/$reviewId" params={{ orgId: org.id, reviewId: review.id }} className="rh-more__link">
       {design ? t("reviewHome.openPiece") : t("reviewHome.openFull")}
       <Icon name="chevronRight" size={14} />
     </Link>
+  );
+  // A video also opens straight on the editor's timeline (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  const full = design ? (
+    fullLink
+  ) : (
+    <span className="vr-tl-links">
+      {fullLink}
+      <Link
+        to="/org/$orgId/review/$reviewId"
+        params={{ orgId: org.id, reviewId: review.id }}
+        search={{ tab: "timeline" }}
+        className="rh-more__link"
+      >
+        {w.timeline.tabs.timeline}
+        <Icon name="chevronRight" size={14} />
+      </Link>
+    </span>
   );
 
   return (
