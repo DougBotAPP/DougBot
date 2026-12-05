@@ -537,6 +537,28 @@ html:not([data-pointer]) .lf-stack:focus-visible {
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
+@media (max-width: 480px) {
+  .lf-people__line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .lf-people__line > :first-child {
+    translate: 0 calc(-1 * var(--cap-mid));
+  }
+  .lf-people__who {
+    display: contents;
+  }
+  .lf-people__name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .lf-people__doing {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
 .lf-people__follow {
   flex: none;
 }

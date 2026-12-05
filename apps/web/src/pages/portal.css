@@ -1568,18 +1568,23 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   list-style: none;
 }
 .portal-comment {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--space-2);
 }
 .portal-comment > .ac-avatar {
+  grid-column: 1;
+  grid-row: 1;
   flex: none;
+  translate: 0 calc(-1 * var(--cap-mid));
 }
 .portal-comment__body {
-  flex: 1;
-  min-width: 0;
+  display: contents;
 }
 .portal-comment__head {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1590,12 +1595,17 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
 }
 /* Plain words, whole: line breaks as written, a long address broken where it must. */
 .portal-comment__text {
+  grid-column: 1 / -1;
+  grid-row: 2;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .portal-comment__text > .ac-link {
   display: inline;
+}
+.portal-comment__text .ac-link > .ac-icon {
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 7px);
 }
 .portal-detail__grow {
   flex: 1;

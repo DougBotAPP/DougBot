@@ -384,8 +384,18 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
 }
 .drive-uploads__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+}
+.drive-uploads__head > :first-child {
+  flex: none;
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .drive-uploads__head > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .drive-uploads__head b {
   flex: 1;
@@ -394,6 +404,7 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
 }
 /* The × reaches out by its plate, so its icon stands on the card's padding line as the spinner does on the left. */
 .drive-uploads__head > .ac-btn--ghost {
+  align-self: center;
   margin-inline-end: calc(-1 * var(--ghost-plate));
 }
 .drive-uploads ul {
@@ -677,7 +688,7 @@ html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: var(--space-3);
-  align-items: center;
+  align-items: start;
   flex: 1;
   min-width: 0;
   min-height: 56px;
@@ -687,6 +698,13 @@ html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
 .drive-folder__open .ac-icon {
   grid-row: span 2;
   color: var(--muted);
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .drive-folder__open .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .drive-folder__name {
   font-weight: 600;

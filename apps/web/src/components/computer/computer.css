@@ -167,10 +167,16 @@
  * the screen ends over it and its foot stays in sight. The stage and the screen restate their size container, which
  * the phone's sheet turns off.
  */
-/* The take-control head: its icon centred on the title and the line under it together. */
+/* The take-control head: its face sits on the first line's capitals (26px display line). */
 .cmp-dialog .ac-dialog__lead:has(+ .ac-actline > .ac-dialog__titles) {
-  align-self: center;
-  translate: none;
+  align-self: flex-start;
+  line-height: 26px;
+  translate: 0 calc(13px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .cmp-dialog .ac-dialog__lead:has(+ .ac-actline > .ac-dialog__titles) {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .ac-dialog.cmp-dialog.is-screen-only {
   display: grid;

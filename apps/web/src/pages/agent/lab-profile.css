@@ -12,7 +12,7 @@ aside .lab-prof {
 }
 .lab-prof__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 16px;
 }
 .lab-prof__who {
@@ -24,11 +24,16 @@ aside .lab-prof {
   gap: 2px;
 }
 .lab-prof__name {
-  margin: 0;
+  margin: calc(var(--cap-top) - 11px) 0 0;
   color: var(--ink);
   font-size: 22px;
   font-weight: 650;
   overflow-wrap: anywhere;
+}
+@supports (top: 1lh) {
+  .lab-prof__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .lab-prof__role {
   margin: 0;
@@ -37,6 +42,7 @@ aside .lab-prof {
 }
 .lab-prof__acts {
   flex: none;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 8px;

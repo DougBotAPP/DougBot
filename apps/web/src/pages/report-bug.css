@@ -620,7 +620,14 @@ a.t3-row:hover {
   align-items: flex-start;
 }
 .t3-pull > svg {
-  margin-top: 0.125rem;
+  margin-top: 0;
+  line-height: 19.5px;
+  translate: 0 calc(9.75px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .t3-pull > svg {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .t3-pull .t3-row__text {
   display: flex;

@@ -8554,12 +8554,13 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  height: 52px;
+  height: auto;
+  min-height: 52px;
   width: 200px;
   max-width: 100%;
-  padding: 0 4px 0 6px;
+  padding: 6px 4px 6px 6px;
   border-radius: var(--radius-md);
   background: var(--raised);
   box-shadow:
@@ -8601,9 +8602,17 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .ac-composer__file-name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .ac-composer__file--image {
+  align-items: center;
   width: 52px;
+  height: 52px;
   padding: 0;
   overflow: hidden;
   background: var(--sunken);
@@ -8645,6 +8654,7 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file-remove,
 .ac-composer__file-retry {
   flex: none;
+  align-self: center;
   width: 22px;
   height: 22px;
   border: 0;
@@ -13015,7 +13025,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   grid-template-columns: 32px minmax(0, max-content);
   grid-template-rows: auto auto;
   column-gap: 10px;
-  align-items: center;
+  align-items: start;
   min-width: 0;
   max-width: 100%;
   padding: 0 16px;
@@ -13036,9 +13046,28 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   color: var(--muted);
 }
 .ac-facts__label {
+  margin-block-start: calc(var(--cap-top) - 7.5px);
   font-size: 11.5px;
   line-height: 15px;
   color: var(--faint);
+}
+@supports (top: 1lh) {
+  .ac-facts__label {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+@media (max-width: 480px) {
+  .ac-facts__icon {
+    grid-row: 1;
+  }
+  .ac-facts__label {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .ac-facts__value {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
 }
 .ac-facts__value {
   margin: 0;
@@ -13158,6 +13187,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-props .ac-select__value {
   white-space: normal;
   overflow-wrap: anywhere;
+  line-height: 20px;
 }
 .ac-props :is(.ac-select__value, .ac-select__text) {
   overflow: visible;

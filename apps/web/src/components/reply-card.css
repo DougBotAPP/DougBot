@@ -150,13 +150,14 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
 }
 .reply-line__toggle {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
+  box-sizing: border-box;
   gap: var(--space-2);
   min-width: 0;
   max-width: min(100%, var(--msg-card-w));
   min-height: 24px;
   margin: 0;
-  padding: 0;
+  padding: 3px 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -183,7 +184,14 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   place-items: center;
   width: 14px;
   height: 14px;
+  line-height: 18px;
+  translate: 0 calc(9px - var(--cap-mid) - 50%);
   color: var(--ok);
+}
+@supports (top: 1lh) {
+  .reply-line__mark {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .reply-line--working .reply-line__mark {
   color: var(--ink2);
@@ -193,6 +201,7 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
 }
 .reply-line__chev {
   flex: none;
+  align-self: center;
   color: var(--faint);
 }
 .reply-line__body {
@@ -370,13 +379,15 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   gap: 6px;
   min-width: 0;
   max-width: 100%;
+  line-height: 20px;
 }
 .work-chat-line__mark {
   display: inline-grid;
   flex: none;
   place-items: center;
   width: 14px;
-  height: 16px;
+  height: 20px;
+  translate: 0 calc(-1 * var(--cap-mid));
   color: var(--muted);
 }
 .work-chat-line--working .work-chat-line__mark {

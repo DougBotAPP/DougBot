@@ -43,12 +43,22 @@
 }
 .mi-cap {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin-bottom: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--faint);
+}
+.mi-cap > :first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .mi-cap > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .mi-tags {
   display: flex;

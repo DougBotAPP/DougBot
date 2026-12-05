@@ -471,7 +471,7 @@ button.rh-tc {
   box-sizing: border-box;
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   padding: 8px;
   border-radius: 14px;
@@ -487,6 +487,27 @@ button.rh-tc {
   border-radius: 6px;
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--vd-hair);
+}
+.rh__row > .ac-avatar--sm {
+  flex: none;
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .rh__row > .ac-avatar--sm {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+.rh__row > :nth-child(n + 3) {
+  align-self: center;
+}
+.rh__row:has(> .rh__row-cover) .rh__row-title {
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .rh__row:has(> .rh__row-cover) .rh__row-title {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .rh__row-text {
   flex: 1;

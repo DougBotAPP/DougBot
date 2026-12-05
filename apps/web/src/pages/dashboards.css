@@ -162,9 +162,19 @@ html:not([data-pointer]) .db-card:focus-visible {
 }
 .db-by {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   min-width: 0;
+}
+.db-by > .ac-avatar:first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .db-by > .ac-avatar:first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 
 /* An agent's request to publish the board (ADR 0135 §11): a line in its tone above the grid. */
@@ -394,7 +404,7 @@ html:not([data-pointer]) :is(.db-role, .db-sug, .db-pick):focus-visible {
 }
 .nw-quiet {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   padding: 2px 4px;
   border: 0;
@@ -403,8 +413,19 @@ html:not([data-pointer]) :is(.db-role, .db-sug, .db-pick):focus-visible {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  line-height: 22px;
+  text-align: left;
   color: var(--muted);
   cursor: pointer;
+}
+.nw-quiet > .ac-icon {
+  flex: none;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .nw-quiet > .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .nw-quiet:hover {
   color: var(--ink);

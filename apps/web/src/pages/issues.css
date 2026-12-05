@@ -290,8 +290,19 @@ html:not([data-pointer]) .issues-layout:focus-visible {
 }
 .issues-display__foot > span {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
+}
+.issues-display__foot > span > .ac-icon {
+  flex: none;
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+  color: var(--ok);
+}
+@supports (top: 1lh) {
+  .issues-display__foot > span > .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .issues-display__foot .ac-icon {
   color: var(--ok);
@@ -597,6 +608,15 @@ html:not([data-pointer]) .issue-card:focus-visible {
 /* The red count of mentions of me sits with the conversation's count, a step past the fact's own gap. */
 .issue-card__facts .task-talk__mentions {
   margin-inline-start: 2px;
+}
+.issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot) {
+  margin-block-start: 0;
+  translate: 0 calc(9px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot) {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 /*
  * Who has it and the one state, as one block of words: the face 24 on the name's capitals, the name, then the state
@@ -979,6 +999,7 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   /* A mark with its words, as one line that can end in "…": the mark sits in the line, on its middle. */
   .issue-table .issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot) {
     margin-inline-end: var(--space-1);
+    translate: none;
     vertical-align: -2px;
   }
   .issue-table .issue-card__facts > [data-fact="talk"] {
@@ -1871,9 +1892,19 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 }
 .issue-new__hint {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   margin: 0;
+}
+.issue-new__hint > .ac-icon {
+  flex: none;
+  line-height: 18px;
+  translate: 0 calc(9px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .issue-new__hint > .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 /* Nova tarefa's strip (`.ac-props`): in the quick form, under the text and its files, after a hairline. Its date reads
    as the buttons beside it do, their ink and weight. */

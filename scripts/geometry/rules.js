@@ -523,7 +523,8 @@
     return box;
   };
   /** A label drawn as a pill beside a name: a chip, a tag, a badge. */
-  const PILL_LABEL = ".ac-chip,.agp-tag,[class*='pill'],[class*='badge']";
+  const PILL_LABEL =
+    ".ac-chip,.agp-tag,[class*='pill']:not([class*='pill__']),[class*='badge']:not([class*='badge__'])";
   /** True when an element or an ancestor has a 2D rotation/skew or 3D transform (axis-aligned rects overlap on screen). */
   const rotated = (el) => {
     for (let p = el; p && p !== document.body; p = p.parentElement) {
@@ -1384,7 +1385,13 @@
           const lines = [];
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
-            if (n.textContent.trim() && !glyph.contains(n) && seen(n.parentElement)) lines.push(...textRects(n));
+            if (
+              n.textContent.trim() &&
+              !glyph.contains(n) &&
+              seen(n.parentElement) &&
+              !n.parentElement.closest("[aria-hidden='true'],.portal-mark,.ac-avatar,.ac-rolemark")
+            )
+              lines.push(...textRects(n));
           if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) caps = capsAt(before);
         }
         if (!caps) continue;
@@ -2033,12 +2040,21 @@
         if (!text) continue;
         const p = pic.getBoundingClientRect();
         if (!row.matches(".ac-faceline") && p.height <= 1.25 * lineHeightOf(text.parentElement) + 0.5) continue;
+        const hasUnder = nodes
+          .slice(1)
+          .some(
+            (n) =>
+              n.nodeType === 1 &&
+              n.getBoundingClientRect().top >= p.bottom - 0.5 &&
+              n.getBoundingClientRect().left < p.right - 1,
+          );
         const beside = [];
         for (const node of nodes.slice(1)) {
           if (node.nodeType === 3) {
             beside.push(...textRects(node));
             continue;
           }
+          if (hasUnder && node.getBoundingClientRect().top >= p.bottom - 0.5) continue;
           const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && seen(n.parentElement)) beside.push(...textRects(n));

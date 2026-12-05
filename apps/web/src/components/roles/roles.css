@@ -670,12 +670,23 @@ html:not([data-pointer]) .roles-names__more:focus-visible {
   cursor: pointer;
 }
 .roles-mail__row {
+  align-items: flex-start;
   flex-wrap: nowrap;
   padding-block: var(--space-3);
 }
 .roles-mail__row > .ac-icon {
   flex: none;
+  line-height: 20px;
+  translate: 0 calc(10px - var(--cap-mid) - 50%);
   color: var(--muted);
+}
+@supports (top: 1lh) {
+  .roles-mail__row > .ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+.roles-mail__row > :nth-child(n + 3) {
+  align-self: center;
 }
 .roles-mail__text {
   display: grid;

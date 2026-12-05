@@ -11,7 +11,7 @@
 .apk-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 20px;
-  align-items: center;
+  align-items: start;
   gap: 12px;
   width: 100%;
   box-sizing: border-box;
@@ -46,6 +46,12 @@ html:not([data-pointer]) .apk-row:focus-visible {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .apk-row__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .apk-row__name b {
   flex: none;
@@ -74,5 +80,6 @@ html:not([data-pointer]) .apk-row:focus-visible {
 .apk-row__check {
   display: grid;
   place-items: center;
+  align-self: center;
   color: var(--ink);
 }
