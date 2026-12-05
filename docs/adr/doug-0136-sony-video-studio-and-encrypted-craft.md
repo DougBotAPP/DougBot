@@ -1,0 +1,116 @@
+# doug-0136: The video studio, and the house craft sealed in the image
+
+Status: accepted (2026-12-05) · This instance's own · Builds on doug-0063 (the Doug team's material, used and never
+handed over, and its addenda of 2026-12-03), doug-0135 (Doug Wallet and its relay), doug-0007 (video review) and
+ADR 0113 (live blocks)
+
+## Context
+
+The house's editors (the Doug team's video agents and their skills) are the craft the product sells: how a cut is
+chosen on the waveform, how lettering, camera moves, speed ramps and sound are laid over it. doug-0063 keeps that
+material out of people's reach inside the app, and its addendum of 2026-12-03 accepted that the published image carries
+the texts **readable**: anyone who pulls the image can open `/usr/local/share/dougbot/doug-team-texts.json`. Two things
+change that balance:
+
+1. The editors' skills now come with reference documents (style sheets, worked examples, checklists) that are worth more
+   than the skill bodies, and a public image would publish them.
+2. People pick an editing style before an agent edits, and review the edit as a timeline afterwards. Both need the craft
+   on every server, so leaving it out of the image is not an answer either.
+
+## Decision
+
+### 1. A sealed bundle, `DOUGCRAFT1`
+
+The bundle (`{ agents, skills, skillFiles? }`) can travel sealed (`packages/engine/src/doug-team/sealed-bundle.ts`):
+
+```
+[magic "DOUGCRAFT1", 10 bytes][version 0x01][iv, 12 bytes][GCM tag, 16 bytes][ciphertext]
+```
+
+- The content is the bundle as JSON, gzipped, encrypted with AES-256-GCM under a fresh random 12-byte IV, with the
+  magic as additional authenticated data, so a header changed in place fails like a changed byte of the content.
+- The key an operator holds (64 hex characters, raw bytes or a passphrase) is never used directly: it goes through
+  HKDF-SHA-256 with this format's own salt and label (`normalizeCraftKey`), so the same secret keys nothing else.
+- Opening fails closed (`openHouseBundle`, `SealedBundleError`): a wrong key, a changed or cut file, a payload that
+  doesn't inflate or isn't a bundle of the texts is one clear error that never quotes the bytes. The inflated size is
+  capped, so a crafted file can't exhaust memory.
+- `isSealedBundle` tells a sealed file by its magic; anything else is read as before (JSON, or a folder).
+- Only `node:crypto` and `node:zlib`: the image's build runs it before anything is installed.
+
+`packages/engine/scripts/doug-team-seal.ts` seals a bundle or a folder of the material (`seal <in> <out.enc>`) and
+checks a sealed file (`verify <in.enc>`), printing only counts and which templates and house skills of the roster have
+no text, never a word of the content. The key comes from `--key` or `DOUG_TEAM_TEXTS_KEY`.
+
+### 2. A skill's other files
+
+`DougTeamTexts.skillFiles` holds a house skill's other files by slug and by path relative to its folder
+(`references/ritmo.md`). A folder of the material gives them from every `.md`, `.txt` or `.json` beside `SKILL.md`
+(`textsOfFolder`); a bundle may carry them, and one that doesn't reads exactly as before. Paths are kept only when they
+stay inside the skill's folder (`safeSkillFilePath`: relative, no `..`, no backslash).
+
+They are read only from the server's memory (`houseSkillFiles`, `houseSkillFileBody` in `protected.ts`), and every one
+of them is fingerprinted with the rest of the material, so a reply that copies a reference is withheld like one that
+copies a skill (`copiesHouseMaterial`, doug-0063 §2). `assertNoHouseMaterialLeak(text, hasHouseAccess)` gives the same
+verdict, with the line to say instead, to anything about to write text out where the writer read the material.
+
+### 3. In the image
+
+The build (`doug-team-image.ts`) takes, in this order:
+
+- `.doug-texts/texts.enc`, already sealed: copied to `/usr/local/share/dougbot/doug-team-texts.enc` without being
+  opened (the build never holds the key). A file there that isn't sealed is refused and the image goes without the team.
+- `.doug-texts/texts.json`, the cleaned bundle of doug-0063's addendum, under the same rules. With
+  `DOUG_TEAM_SEAL_KEY` set for the build it is sealed into `doug-team-texts.enc` and never written readable; without
+  it, it goes in as before.
+
+`doug-team-texts.status` says which, in one line. The source offered (doug-0125) leaves out any `doug…texts….json` or
+`….enc` file and any `texts.enc`, wherever a commit put one, beside the `doug-texts` folder it already left out.
+
+### 4. Opening it at boot
+
+`dougTeamTextsSource` prefers the image's sealed file to its readable one. `loadDougTeamTexts` reads a sealed answer
+from an `https://` address or a file the same way, and opens it in memory with:
+
+1. `DOUG_TEAM_TEXTS_KEY`, when the operator has it; on the relay's own server, the key it hands out
+   (`DOUG_CRAFT_RELAY_KEY`) opens its own image.
+2. Else, on a server reaching Doug Wallet through DougBot's relay, the key the relay hands it. The boot doesn't wait:
+   the server starts without the team and asks `POST /api/wallet-relay/v1/craft/unlock` behind it
+   (`unlockDougTextsThroughRelay` in `apps/server/src/start.ts`), once a minute while the relay is away, at most ten
+   times, and never again after a refusal. Once the texts are in memory, the rows made before the material was kept by
+   reference are turned into references (`protectHouseMaterial`), as the boot does for readable texts.
+3. Else the team is not offered, and the log says the bundle needs `DOUG_TEAM_TEXTS_KEY` or a relay unlock key.
+
+Nothing opened is written to disk, and the key is never logged.
+
+### 5. The relay's unlock
+
+`apps/server/src/routes/wallet-relay/craft.ts`, on the relay's router, so behind its installation authentication and
+its blocklist (doug-0135 §5): a registered installation that isn't cut off gets `{ key, ttlMs }` with
+`cache-control: no-store`, at most 30 times a minute each; without `DOUG_CRAFT_RELAY_KEY` the answer is 404
+`craft_unavailable`. Cutting an installation off at the relay cuts off its next unlock too.
+
+### 6. The video studio
+
+- **Animated style templates.** Before an agent edits a video it offers the house's editing styles as a live block
+  (ADR 0113): each one a house editing skill with a moving preview, its aspect, what it suits and the techniques it
+  uses; the person's pick comes back as their own message and the agent edits with that skill. The previews are the
+  web app's static files; the craft behind each one stays in the sealed material.
+- **The timeline panel.** A reviewed video's version (doug-0007) may carry the edit as a multi-track timeline, laid out
+  as a non-linear editor shows it: video, motion, text, effects and sound tracks, clips with their speed ramps, camera
+  moves, effects and transitions, and markers for cuts, hooks and beats. The editing agent writes it as plain data,
+  checked once by the server and never run; reviewers read how the cut was made beside the player, and the agent picks
+  the edit up again from it for the next version. It names techniques and timings, never the skill's text.
+
+## Consequences
+
+- The published image no longer publishes the craft when it is built sealed: what it carries is unreadable without a
+  key the relay holds. This narrows doug-0063's addendum of 2026-12-03 ("the texts are public in the image") to images
+  built without a sealing key.
+- A self-hosted server needs its relay (or its own key) to offer the team. One that turned the wallet relay off and has
+  no key goes without the team, and says so.
+- **What this does not cover.** The key reaches every registered installation's memory, and a server's operator can
+  read its own process's memory: sealing keeps the craft out of the image and out of casual reach, not out of a
+  determined operator's. Computers and text written elsewhere stay as doug-0063 §6 says. Texts already published
+  readable can't be taken back.
+- Rotating the key is a new sealed image and a new `DOUG_CRAFT_RELAY_KEY` together; an older image then fails to open
+  and goes without the team until it updates.

@@ -14,6 +14,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError } from "../../http/errors";
 import type { Logger } from "../../logger";
 import type { WalletRelayAiDeps } from "./ai";
+import type { WalletRelayAudioBankDeps } from "./audio-bank";
 import type { WalletRelayJevDeps } from "./jev";
 import type { WalletRelaySpeechDeps } from "./speech";
 import type { WalletRelayVoiceDeps } from "./voice";
@@ -55,6 +56,7 @@ export interface WalletRelayServiceDeps {
   ai?: WalletRelayAiDeps;
   speech?: WalletRelaySpeechDeps;
   web?: WalletRelayWebDeps;
+  audioBank?: WalletRelayAudioBankDeps;
 }
 
 /** What `GET services` says of a served service besides its id: what a screen or an installation's client needs. */

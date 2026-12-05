@@ -19,6 +19,8 @@ import {
   AntigravityBrain,
   APP_FAULT_HINT,
   type ArtifactDeps,
+  type AudioBankHit,
+  type AudioBankQuery,
   agentScopeFromDb,
   approvalsLevelOf,
   asksOf,
@@ -128,7 +130,9 @@ import {
   createToolGateway,
   createUsageToolSource,
   createVaultToolSource,
+  createVideoAudioBankToolSource,
   createVideoReviewToolSource,
+  createVideoTemplateToolSource,
   createWalletCharges,
   createWalletSpeechEngine,
   createWebTaskToolSource,
@@ -224,6 +228,7 @@ import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
+import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
 import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
 import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
 import { version } from "./version";
@@ -357,6 +362,10 @@ export function buildEngine(o: EngineOptions) {
   // What each service router of the wallet relay needs (§5), filled where each service is wired below
   // (`walletRelayServices.jev = …`); a router without its slot serves nothing.
   const walletRelayServices: WalletRelayServiceDeps = {};
+  const audioBankOff = config.SONY_AUDIO_BANK_URL === "off";
+  const s3AudioBank = audioBankOff ? null : createS3AudioBankSearcher(config);
+  if (s3AudioBank) walletRelayServices.audioBank = s3AudioBank;
+  const audioBankRelay = !audioBankOff && !s3AudioBank ? (dougWallet?.relay ?? null) : null;
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
     o.embeddings ??
@@ -897,6 +906,37 @@ export function buildEngine(o: EngineOptions) {
       createMediaGenerationToolSource(media),
       // A video an agent edited, sent for the team's review (docs/adr/doug-0007-video-review.md).
       createVideoReviewToolSource(videoReviews),
+      // Recorded effects and tracks from the house's audio bank, with the mix levels (docs/adr/doug-0136).
+      createVideoAudioBankToolSource({
+        url: audioBankOff ? undefined : config.SONY_AUDIO_BANK_URL,
+        token: config.SONY_AUDIO_BANK_TOKEN,
+        dir: audioBankOff ? undefined : config.SONY_AUDIO_BANK_DIR,
+        resolveHost: o.resolveHost,
+        ...(s3AudioBank
+          ? { search: s3AudioBank.search }
+          : audioBankRelay
+            ? {
+                search: async (q: AudioBankQuery) => {
+                  const res = await audioBankRelay.request("audio-bank/search", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(q),
+                    timeoutMs: 15_000,
+                  });
+                  if (!res.ok) {
+                    await res.body?.cancel().catch(() => undefined);
+                    throw new Error(`relay audio bank answered ${res.status}`);
+                  }
+                  const body = (await res.json()) as { hits?: AudioBankHit[]; total?: number };
+                  return {
+                    hits: Array.isArray(body.hits) ? body.hits : [],
+                    total: typeof body.total === "number" ? body.total : 0,
+                    source: "relay" as const,
+                  };
+                },
+              }
+            : {}),
+      }),
       createDesignReviewToolSource(videoReviews),
       // The workspace's WhatsApp numbers, read and written by their agent and the people on them, as the same person
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
@@ -933,6 +973,8 @@ export function buildEngine(o: EngineOptions) {
       createLiveFileToolSource({ artifacts, live, web: { resolveHost: o.resolveHost } }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
+      // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).
+      createVideoTemplateToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),
       createWorkspaceToolSource({ pubsub: adapters.pubsub }),
       // Setting up the workspace from the chat: Connect cards a person clicks, channels with Undo, new agents proposed.

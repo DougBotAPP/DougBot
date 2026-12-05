@@ -46,6 +46,7 @@ import {
   MAIL_PRESETS,
   type MailAdapters,
   postgresJsNotifier,
+  type WalletRelayClient,
   type WebPushSender,
 } from "@dougbot/adapters";
 import { type Config, ConfigError, composioAuthConfigs, loadConfig, redactConfig } from "@dougbot/config";
@@ -72,6 +73,7 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
+  type DougTeamTexts,
   defaultEmailFrom,
   dougTeamTextsSource,
   drainLocalRuns,
@@ -102,6 +104,7 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  SealedTextsNeedKeyError,
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
@@ -403,17 +406,21 @@ async function boot(
 
   // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
   // database steps, which turn rows made before into references to them. Without them the team is not offered.
+  // Sealed texts (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md) open with `DOUG_TEAM_TEXTS_KEY`, on the
+  // relay's own server with the key it hands out, else with the relay's unlock once its client exists (below).
   const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
+  let dougTextsAwaitRelay: string | null = null;
   if (dougTexts) {
     try {
-      const texts = await loadDougTeamTexts(dougTexts, { token: config.DOUG_TEAM_TEXTS_TOKEN });
-      setDougTeamTexts(texts);
-      log.info("Doug team texts loaded", {
-        agents: Object.keys(texts.agents).length,
-        skills: Object.keys(texts.skills).length,
+      const texts = await loadDougTeamTexts(dougTexts, {
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        key: config.DOUG_TEAM_TEXTS_KEY ?? config.DOUG_CRAFT_RELAY_KEY,
       });
+      setDougTeamTexts(texts);
+      log.info("Doug team texts loaded", dougTextsCounts(texts));
     } catch (error) {
-      log.error("the Doug team's texts could not be read: the team is not offered", { error });
+      if (error instanceof SealedTextsNeedKeyError && walletModeOf(config) === "relay") dougTextsAwaitRelay = dougTexts;
+      else log.error("the Doug team's texts could not be read: the team is not offered", { error });
     }
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
@@ -470,6 +477,17 @@ async function boot(
   // Asked once now, behind the scenes: until the relay has answered, the wallet's services read as unavailable
   // (docs/adr/doug-0135-doug-wallet.md §7), and no request waits on it.
   walletRelay?.available();
+  if (dougTextsAwaitRelay) {
+    if (walletRelay)
+      unlockDougTextsThroughRelay({
+        source: dougTextsAwaitRelay,
+        relay: walletRelay,
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        db: database.db,
+        log,
+      });
+    else log.error("the Doug team's texts are sealed and no key opens them: the team is not offered");
+  }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -1293,6 +1311,77 @@ export function composioRelayOn(
     return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
   } catch {
     return false;
+  }
+}
+
+const dougTextsCounts = (texts: DougTeamTexts) => ({
+  agents: Object.keys(texts.agents).length,
+  skills: Object.keys(texts.skills).length,
+  skillFiles: Object.values(texts.skillFiles ?? {}).reduce((n, files) => n + Object.keys(files).length, 0),
+});
+
+/** How many times, a minute apart, a booted server asks the relay to unlock the sealed texts before it gives up. */
+const DOUG_TEXTS_UNLOCK_TRIES = 10;
+
+/**
+ * Opens the image's sealed Doug team texts with the key DougBot's wallet relay hands this installation
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), behind the boot: the server serves meanwhile without the
+ * team, and the rows made before it was kept by reference are turned into references once the texts are in memory.
+ * A relay that is away is asked again a minute later; one that answers without a key (`craft_unavailable`, or a
+ * refusal) is not. The key is never logged nor written.
+ */
+export function unlockDougTextsThroughRelay(o: {
+  source: string;
+  relay: Pick<WalletRelayClient, "request">;
+  token?: string;
+  db: Database;
+  log: Logger;
+  retryMs?: number;
+}) {
+  let tries = 0;
+  const relayUnlock = async () => {
+    const res = await o.relay.request("craft/unlock", { method: "POST", timeoutMs: 15_000 });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new DougTextsRefused(res.status);
+    }
+    const body = (await res.json().catch(() => null)) as { key?: unknown } | null;
+    return typeof body?.key === "string" && body.key ? body.key : null;
+  };
+  const attempt = async (): Promise<void> => {
+    tries++;
+    try {
+      const texts = await loadDougTeamTexts(o.source, { token: o.token, relayUnlock });
+      setDougTeamTexts(texts);
+      o.log.info("Doug team texts unlocked through the wallet relay", dougTextsCounts(texts));
+      const protectedNow = await protectHouseMaterial(o.db);
+      if (protectedNow.agents + protectedNow.skills > 0) o.log.info("house material kept by reference", protectedNow);
+    } catch (error) {
+      // Only a relay that is away is asked again: a refusal, no key or a key that doesn't open the bundle stay so.
+      const final =
+        error instanceof DougTextsRefused ||
+        error instanceof SealedTextsNeedKeyError ||
+        (error as Error).name === "SealedBundleError";
+      if (final || tries >= DOUG_TEXTS_UNLOCK_TRIES) {
+        o.log.error(
+          "the Doug team's texts are sealed and the wallet relay didn't unlock them: the team is not offered",
+          {
+            error: error instanceof DougTextsRefused ? `relay answered ${error.status}` : String(error),
+          },
+        );
+        return;
+      }
+      const timer = setTimeout(() => void attempt(), o.retryMs ?? 60_000);
+      timer.unref?.();
+    }
+  };
+  return attempt();
+}
+
+/** The relay answered the unlock with a refusal: asking again changes nothing. */
+class DougTextsRefused extends Error {
+  constructor(readonly status: number) {
+    super(`the wallet relay refused the house craft's unlock (${status})`);
   }
 }
 

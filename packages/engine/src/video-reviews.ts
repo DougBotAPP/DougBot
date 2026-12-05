@@ -40,6 +40,12 @@ import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./revie
 import { replyThreadOf } from "./runs";
 import { readRefusal } from "./standing";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import {
+  parseVideoTimeline,
+  SET_REVIEW_TIMELINE_TOOL,
+  TIMELINE_JSON_SCHEMA,
+  type VideoTimelineProject,
+} from "./video-timeline";
 import type { WhatsAppDeps } from "./whatsapp/accounts";
 import { personCardPlace } from "./works";
 
@@ -133,6 +139,8 @@ export interface VideoReviewVersionView {
   source: boolean;
   /** Who made this version in the editor; null: the agent sent it. */
   editedBy: { id: string; name: string } | null;
+  /** The version's edit was kept as a timeline (`…/versions/{version}/timeline`, `video-timeline.ts`). */
+  hasTimeline: boolean;
   createdAt: string;
 }
 
@@ -381,6 +389,8 @@ export interface SendForReviewInput {
   links?: unknown;
   /** The group the review lives in, by name; absent: this conversation (`reviewPlace`). */
   channel?: string;
+  /** The version's edit as a multi-track timeline (`parseVideoTimeline`); absent: none kept. */
+  timeline?: unknown;
 }
 
 /**
@@ -404,6 +414,8 @@ export async function sendForReview(
     throw new ValidationError(`${file.name} is not a video (.mp4, .mov, .m4v or .webm)`, "video_review.not_video");
   }
   const note = cleanText(input.note ?? "");
+  // Checked before anything is written: a bad timeline sends nothing.
+  const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
   const now = new Date();
   const created = !input.reviewId;
   let versionId: string | null = null;
@@ -421,7 +433,7 @@ export async function sendForReview(
       const version = review.version + 1;
       const [added] = await tx
         .insert(videoReviewVersions)
-        .values({ orgId: ctx.orgId, reviewId: review.id, version, artifactId: input.artifactId, note })
+        .values({ orgId: ctx.orgId, reviewId: review.id, version, artifactId: input.artifactId, note, timeline })
         .returning({ id: videoReviewVersions.id });
       versionId = added?.id ?? null;
       await tx
@@ -459,7 +471,7 @@ export async function sendForReview(
     if (!row) throw new Error("video review not inserted");
     const [added] = await tx
       .insert(videoReviewVersions)
-      .values({ orgId: ctx.orgId, reviewId: row.id, version: 1, artifactId: input.artifactId, note })
+      .values({ orgId: ctx.orgId, reviewId: row.id, version: 1, artifactId: input.artifactId, note, timeline })
       .returning({ id: videoReviewVersions.id });
     versionId = added?.id ?? null;
     return row.id;
@@ -568,6 +580,11 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
         brief: BRIEF_SCHEMA,
         links: LINKS_SCHEMA,
         channel: REVIEW_CHANNEL_SCHEMA,
+        timeline: {
+          ...TIMELINE_JSON_SCHEMA,
+          description:
+            "Optional: the edit of this version as a multi-track timeline (tracks, clips in ms, speed ramps, camera, effects, transitions, markers), shown to the reviewers beside the video. Set or correct it later with `set_review_timeline`.",
+        },
       },
       required: ["artifact_id"],
       additionalProperties: false,
@@ -584,6 +601,7 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           brief: toolText(input.brief) || undefined,
           links: input.links,
           channel: toolText(input.channel) || undefined,
+          timeline: input.timeline,
         });
         return {
           content:
@@ -684,13 +702,122 @@ function briefTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
-/** `send_for_review` and `set_review_brief`, for agents in a run (a routine's background run sends nothing). */
+/** The version a timeline is kept on, in a review of this workspace. */
+async function versionRow(db: Database, orgId: string, reviewId: string, version: number) {
+  if (!Number.isInteger(version) || version < 1)
+    throw new ValidationError("No such version", "video_review.bad_version");
+  const [row] = await db
+    .select({ id: videoReviewVersions.id, timeline: videoReviewVersions.timeline })
+    .from(videoReviewVersions)
+    .where(
+      and(
+        eq(videoReviewVersions.orgId, orgId),
+        eq(videoReviewVersions.reviewId, reviewId),
+        eq(videoReviewVersions.version, version),
+      ),
+    );
+  if (!row) throw new ValidationError("No such version", "video_review.bad_version");
+  return row;
+}
+
+/** The agent keeps (or replaces) the timeline of a version of a video it sent; the newest one by default. */
+export async function setReviewTimeline(
+  deps: Pick<VideoReviewDeps, "db">,
+  ctx: Pick<ToolContext, "orgId" | "agentId">,
+  input: { reviewId: string; version?: number; timeline: unknown },
+): Promise<{ reviewId: string; version: number; clips: number; tracks: number }> {
+  const [review] = await deps.db
+    .select()
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, input.reviewId)));
+  if (!review) throw new NotFoundError("No such review");
+  if (review.agentId !== ctx.agentId) {
+    throw new ValidationError("This review is another agent's video", "video_review.not_yours");
+  }
+  const parsed = parseVideoTimeline(input.timeline);
+  const version = input.version ?? review.version;
+  const row = await versionRow(deps.db, ctx.orgId, review.id, version);
+  await deps.db.update(videoReviewVersions).set({ timeline: parsed }).where(eq(videoReviewVersions.id, row.id));
+  return { reviewId: review.id, version, clips: parsed.clips.length, tracks: parsed.tracks.length };
+}
+
+/** A version's timeline, for whoever sees the review; null: none was kept. */
+export async function getReviewTimeline(
+  deps: Pick<VideoReviewDeps, "db">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+): Promise<VideoTimelineProject | null> {
+  const review = await requireReview(deps.db, userId, orgId, reviewId);
+  const row = await versionRow(deps.db, orgId, review.id, version);
+  return (row.timeline as VideoTimelineProject | null) ?? null;
+}
+
+/** A person of the workspace corrects a version's timeline (the editor's save). */
+export async function updateReviewTimeline(
+  deps: Pick<VideoReviewDeps, "db">,
+  userId: string,
+  orgId: string,
+  reviewId: string,
+  version: number,
+  timeline: unknown,
+): Promise<VideoTimelineProject> {
+  const review = await requireReview(deps.db, userId, orgId, reviewId);
+  const parsed = parseVideoTimeline(timeline);
+  const row = await versionRow(deps.db, orgId, review.id, version);
+  await deps.db.update(videoReviewVersions).set({ timeline: parsed }).where(eq(videoReviewVersions.id, row.id));
+  return parsed;
+}
+
+function timelineTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: SET_REVIEW_TIMELINE_TOOL,
+    description:
+      "Keep the edit of a video you sent for review as a multi-track timeline, shown to the reviewers beside the player: tracks (video, motion, text, fx, audio, sfx, music), clips in milliseconds with their speed ramps, camera moves, effects, transitions, lettering and sound levels, and markers for cuts, hooks and beats. Replaces the version's timeline; `version` defaults to the newest.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        review_id: { type: "string", minLength: 36, maxLength: 36 },
+        version: { type: "integer", minimum: 1 },
+        timeline: TIMELINE_JSON_SCHEMA,
+      },
+      required: ["review_id", "timeline"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Keep a review's timeline" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      try {
+        const kept = await setReviewTimeline(deps, ctx, {
+          reviewId: toolText(input.review_id),
+          version: typeof input.version === "number" ? input.version : undefined,
+          timeline: input.timeline,
+        });
+        return {
+          content: `Timeline kept on version ${kept.version} (review_id ${kept.reviewId}): ${kept.tracks} tracks, ${kept.clips} clips.`,
+          data: kept,
+        };
+      } catch (error) {
+        if (error instanceof ValidationError || error instanceof NotFoundError) {
+          return { content: `Timeline not kept: ${error.message}`, isError: true };
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+/**
+ * `send_for_review`, `set_review_brief` and `set_review_timeline`, for agents in a run (a routine's background run
+ * sends nothing).
+ */
 export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "video-review",
     async tools(ctx) {
       if (!deps || !ctx.runId || ctx.background) return [];
-      return [sendTool(deps), briefTool(deps)];
+      return [sendTool(deps), briefTool(deps), timelineTool(deps)];
     },
   };
 }
@@ -931,6 +1058,7 @@ export async function getVideoReview(
         missingPages,
         source: v.sourceArtifactId !== null,
         editedBy: v.editedBy ? (editors.find((e) => e.id === v.editedBy) ?? { id: v.editedBy, name: "" }) : null,
+        hasTimeline: Boolean(v.timeline),
         createdAt: v.createdAt.toISOString(),
       };
     }),
