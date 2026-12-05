@@ -1577,6 +1577,13 @@ runs at every start, and where it fails the runner starts as before and logs why
 whether it is on, `box off` or `DOUGBOT_RUNNER_BOX=off` turns it off, `box allow <folder>` shows a folder to it, and
 `box exec <command>` runs a command in it as the agents have it. System mode (`--system`), a Mac and Windows keep the CLIs'
 own sandboxes.
+On Ubuntu 23.10 or newer (24.04 included), AppArmor lets only the programs a profile names make a user namespace, and
+Ubuntu 24.04 brings none for `pasta`, which makes the box's. `--requirements box` (run as root, and by the setup) adds
+one profile for it, `/etc/apparmor.d/dougbot-pasta`; the system's restriction
+(`kernel.apparmor_restrict_unprivileged_userns`) stays on. Any user of that computer who runs `pasta` gets the same
+allowance, as with Ubuntu's own profiles of this kind; `sudo apparmor_parser -R /etc/apparmor.d/dougbot-pasta && sudo rm
+/etc/apparmor.d/dougbot-pasta` takes it back, and the box with it. On the server's own computer the setup ends by saying
+what the box's check really found: on, or why it stayed off and the command to type.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
 On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`.
 `dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok` or `antigravity`) turns a capability off on that
@@ -2299,6 +2306,13 @@ for the agents' desktops and terminals), HTTP/1.1 to the app, and a read timeout
 **An agent's desktop or terminal "isn't available on this computer".** Run `dougbot-runner status` on
 that computer: its `Desktops` and `Terminal` lines say what is missing (the runner on Bun 1.3.5 or
 newer, the packages, or the switch), as in Agent computers above.
+
+**The setup says the agents' computer's box stayed off, or the runner's log says `box: not used`.** The reason and the
+command are on that line. On the server's own computer, `sudo -iu dougbot /home/dougbot/.dougbot-runner/bin/dougbot-runner
+box status` runs the check again. "AppArmor" (Ubuntu 23.10 or newer; the log of a runner from before 2026-12-05 says
+`Couldn't configure user mappings`): `curl -fsSL http://127.0.0.1:3000/api/machines/install.sh | sudo sh -s --
+--requirements box && sudo systemctl --user -M dougbot@ restart dougbot-runner`, or run the setup again. DougBot and the
+agents work without the box; their coding CLIs keep their own sandboxes.
 
 **An agent says "Google Chrome isn't installed on this computer".** Install Google Chrome there
 (google.com/chrome), or Chromium on Linux on ARM (as the message says); on a computer installed with
