@@ -670,9 +670,10 @@ function MicKey({
           accessible
           accessibilityRole="button"
           accessibilityLabel={label}
-          style={[styles.button, fill ? glassBox(fill, BUTTON / 2) : null, style]}
+          // The field's green circle as its other main buttons are (`Composer`): one solid fill on a true circle, no
+          // per-side rim or clip, which iOS cut at the edges, grown a quarter while held too.
+          style={[styles.button, fill ? { backgroundColor: fill.solid } : null, style]}
         >
-          {fill ? <GlassFill look={fill} /> : null}
           <View style={styles.center}>
             {loading ? <ActivityIndicator size="small" color={ink} /> : <Icon name={icon} size={20} color={ink} />}
           </View>
@@ -705,7 +706,7 @@ export function LockPill({ dy }: { dy: SharedValue<number> }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2 },
+  button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, borderCurve: "circular" },
   micWrap: { width: BUTTON, height: BUTTON },
   // Over the field's words and its other buttons, leaving the microphone's place (the field's end) free. No surface of
   // its own: the field hides what is under it and its glass shows through, the same look on each platform.

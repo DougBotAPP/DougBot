@@ -14,7 +14,7 @@ import { DB_DARK, DB_FONTES } from "@/brand/tokens";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { haptics, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
-import { glassInk, glassLook } from "@/ui/glass-look";
+import { glassInk, glassLook, headerCarbonLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X, TOUCH } from "@/ui/rhythm";
@@ -48,6 +48,7 @@ export function TodayStrip() {
   const { t } = useTranslation();
   const { scheme, reducedMotion } = useTheme();
   const ink = glassInk(scheme);
+  const carbon = headerCarbonLook(scheme);
   const [open, setOpen] = useState(() => readValueSync(STORED.todayOpen) === "1");
   const [choosing, setChoosing] = useState(false);
   const { widgets, defaults, setWidgets } = useHomeWidgets();
@@ -98,7 +99,7 @@ export function TodayStrip() {
   return (
     <View style={styles.wrap}>
       <Animated.View layout={reducedMotion ? undefined : LinearTransition.springify().damping(22).mass(1)}>
-        <GlassCard kind="card" radius={LINE_H / 2} style={styles.card}>
+        <GlassCard kind="card" radius={LINE_H / 2} style={[styles.card, { backgroundColor: carbon.dailyCardFill }]}>
           <PressScale
             to={0.98}
             fill={false}

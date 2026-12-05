@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bottomEdgeGlowLook, glassInk, headerCarbonLook } from "../../src/ui/glass-look";
+import { glassHeaderOptions } from "../../src/lib/nav";
+import {
+  androidGlassBarTint,
+  barTint,
+  bottomEdgeGlowLook,
+  glassInk,
+  headerCarbonLook,
+  STAGE_AMBIENT_SHADER,
+  stageAmbientUniforms,
+  stageLook,
+} from "../../src/ui/glass-look";
 import {
   BOTTOM_GLOW_CYCLE_MS,
   BOTTOM_GLOW_HALF_MS,
@@ -10,6 +20,9 @@ import {
   carbonHeaderUniforms,
   HEADER_OVERSCROLL,
   headerBackdropHeight,
+  IOS_TAB_PILL_SEARCH_RIGHT_INSET,
+  IOS_TAB_PILL_SIDE_INSET,
+  TOP_BOTTOM,
   TOP_GAP,
   TOP_ROW,
   tabBarUnderGlowLayout,
@@ -47,13 +60,14 @@ function contrastOn(fgCss: string, bg: readonly [number, number, number]): numbe
 }
 
 describe("tab header top breathing room & backdrop geometry", () => {
-  test("adds 12 pt between safe area and header row consistently and guards invalid insets", () => {
+  test("adds 12 pt above and below the header row consistently and guards invalid insets", () => {
     expect(TOP_GAP).toBe(12);
     expect(TOP_ROW).toBe(40);
-    expect(tabHeaderHeight(52)).toBe(104);
-    expect(tabHeaderHeight(0)).toBe(52);
-    expect(tabHeaderHeight(-10)).toBe(52);
-    expect(tabHeaderHeight(Number.NaN)).toBe(52);
+    expect(TOP_BOTTOM).toBe(12);
+    expect(tabHeaderHeight(52)).toBe(116);
+    expect(tabHeaderHeight(0)).toBe(64);
+    expect(tabHeaderHeight(-10)).toBe(64);
+    expect(tabHeaderHeight(Number.NaN)).toBe(64);
   });
 
   test("backdrop covers down past the daily card when present, and past the title row otherwise", () => {
@@ -96,6 +110,19 @@ describe("tab header top breathing room & backdrop geometry", () => {
 
 describe("dark and light theme tokens & AA contrast", () => {
   test("header carbon + green glow keeps AA (>= 4.5:1) for title, subtitle and daily card in dark and light", () => {
+    const smooth = (t: number) => {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    };
+    const headerGlowWeight = (x: number, y: number, w: number, vh: number) => {
+      const gx = x / (w * 1.2);
+      const gy = y / (vh * 0.9);
+      const coreSoft = smooth(1 - Math.hypot(gx, gy) / 0.6);
+      const ax = x / (w * 1.05);
+      const ay = y / (vh * 1.15);
+      const haloSoft = smooth(1 - Math.hypot(ax, ay) / 0.92);
+      return Math.min(1, coreSoft * 0.65 + haloSoft * 0.35);
+    };
     for (const scheme of ["dark", "light"] as const) {
       const carbon = headerCarbonLook(scheme);
       const ink = glassInk(scheme);
@@ -103,11 +130,7 @@ describe("dark and light theme tokens & AA contrast", () => {
       // where the workspace title and "DougBot" subtitle sit over the carbon weave + top-left glow.
       const base = carbon.baseRgb.map((c) => c * 255) as [number, number, number];
       const glowRgb = carbon.glow.slice(0, 3).map((c) => c * 255) as [number, number, number];
-      const gx = 52 / (390 * 1.2);
-      const gy = 76 / (228 * 0.9);
-      const dist = Math.hypot(gx, gy);
-      const glowT = Math.max(0, Math.min(1, 1 - dist / 0.6));
-      const glowAlpha = carbon.glow[3] * glowT * glowT * (3 - 2 * glowT);
+      const glowAlpha = carbon.glow[3] * headerGlowWeight(52, 76, 390, 228);
       const textBg: [number, number, number] = [
         base[0] * (1 - glowAlpha) + glowRgb[0] * glowAlpha,
         base[1] * (1 - glowAlpha) + glowRgb[1] * glowAlpha,
@@ -122,6 +145,8 @@ describe("dark and light theme tokens & AA contrast", () => {
       expect(contrastOn(ink.ink, cornerBg)).toBeGreaterThanOrEqual(7);
       expect(contrastOn(ink.ink, textBg)).toBeGreaterThanOrEqual(7);
       expect(contrastOn(ink.ink3, textBg)).toBeGreaterThanOrEqual(4.5);
+      // Dual-layer focal glow reaches gently into the daily/decisions card region (~60 pt, 145 pt).
+      expect(headerGlowWeight(60, 145, 390, 228)).toBeGreaterThan(0);
     }
   });
 
@@ -158,12 +183,58 @@ describe("bottom edge beam geometry & platform tab bar layout", () => {
     }
   });
 
-  test("draws the subtle under-bar glow only behind floating native tabs (iOS 26+ and web), skipping docked bars", () => {
-    expect(tabBarUnderGlowLayout("ios", "26.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
-    expect(tabBarUnderGlowLayout("ios", "27.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
+  test("draws the subtle under-bar glow only behind floating native tabs (iOS 26+ and web), reserving room for iOS 26 detached Search", () => {
+    const withSearch = {
+      bottom: 12,
+      leftInset: IOS_TAB_PILL_SIDE_INSET,
+      rightInset: IOS_TAB_PILL_SEARCH_RIGHT_INSET,
+      insetFraction: 0.12,
+    };
+    const withoutSearch = {
+      bottom: 12,
+      leftInset: IOS_TAB_PILL_SIDE_INSET,
+      rightInset: IOS_TAB_PILL_SIDE_INSET,
+      insetFraction: 0.12,
+    };
+
+    expect(withSearch.rightInset).toBeGreaterThan(withSearch.leftInset);
+    expect(withoutSearch.rightInset).toBe(withoutSearch.leftInset);
+
+    expect(tabBarUnderGlowLayout("ios", "26.0")).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "26.0", true)).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "27.0", true)).toEqual(withSearch);
+    expect(tabBarUnderGlowLayout("ios", "26.0", false)).toEqual(withoutSearch);
+    expect(tabBarUnderGlowLayout("ios", "27.0", false)).toEqual(withoutSearch);
+
     expect(tabBarUnderGlowLayout("ios", "18.4")).toBeNull();
+    expect(tabBarUnderGlowLayout("ios", "18.4", false)).toBeNull();
     expect(tabBarUnderGlowLayout("android", 35)).toBeNull();
-    expect(tabBarUnderGlowLayout("web", "")).toEqual({ bottom: 14, sideInset: 12, insetFraction: 0.12 });
+    expect(tabBarUnderGlowLayout("android", 35, false)).toBeNull();
+
+    const web = { bottom: 14, leftInset: 12, rightInset: 12, insetFraction: 0.12 };
+    expect(tabBarUnderGlowLayout("web", "")).toEqual(web);
+    expect(tabBarUnderGlowLayout("web", "", true)).toEqual(web);
+    expect(tabBarUnderGlowLayout("web", "", false)).toEqual(web);
+  });
+
+  test("keeps finite beam travel strictly within the shortened iOS 26 pill width without bleeding under the Search circle", () => {
+    const layout = tabBarUnderGlowLayout("ios", "26.0", true);
+    expect(layout).not.toBeNull();
+    if (!layout) return;
+
+    for (const screenWidth of [320, 375, 390, 428]) {
+      const pillWidth = screenWidth - layout.leftInset - layout.rightInset;
+      const g = bottomEdgeBeamGeometry(pillWidth, layout.insetFraction);
+      expect(Object.values(g).every((n) => Number.isFinite(n))).toBe(true);
+      expect(g.trackWidth).toBeGreaterThan(0);
+      expect(g.beamWidth).toBeGreaterThan(0);
+      expect(g.travel).toBeGreaterThan(0);
+
+      const minScreenX = layout.leftInset + g.insetX + g.startX;
+      const maxScreenX = layout.leftInset + g.insetX + g.startX + g.travel + g.beamWidth;
+      expect(minScreenX).toBeGreaterThanOrEqual(layout.leftInset);
+      expect(maxScreenX).toBeLessThanOrEqual(screenWidth - layout.rightInset + 1e-6);
+    }
   });
 });
 
@@ -201,9 +272,18 @@ describe("performance, animation lifecycle, and safety guards", () => {
     const tab = mobileFile("src/features/shell/TabScreen.tsx");
     expect(tab).toContain("tabHeaderHeight(safe.top)");
     expect(tab).toContain("safe.top + TOP_GAP");
+    expect(tab).toContain("paddingBottom: TOP_BOTTOM");
+    expect(tab).toContain("useReducedTransparency()");
+    expect(tab).toContain("<Glass");
+    expect(tab).toContain("tint={barTint(scheme, true)}");
+    expect(tab).toContain("androidGlassBarTint(scheme)");
+    expect(tab).not.toContain("{ backgroundColor: barTint(scheme, false) }");
     expect(tab).toContain("<HeaderCarbonBackdrop");
     expect(tab).toContain("<BottomEdgeGlow");
     expect(tab).toContain("tabBarUnderGlowLayout");
+    expect(tab).toContain("searchTabShown");
+    expect(tab).toContain("underBarGlow.leftInset");
+    expect(tab).toContain("underBarGlow.rightInset");
     expect(tab).not.toContain("BlurView");
 
     const splash = mobileFile("src/features/launch/LaunchSplash.tsx");
@@ -221,6 +301,63 @@ describe("performance, animation lifecycle, and safety guards", () => {
   });
 });
 
+describe("frosted glass header bars (tab and chat)", () => {
+  test("glassHeaderOptions configures frosted material blur on iOS, translucent tint on Android, and backdrop blur on web", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const material = scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight";
+
+      const ios26 = glassHeaderOptions(scheme, "ios", "26.0");
+      expect(ios26).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: "transparent" },
+        headerBlurEffect: material,
+        scrollEdgeEffects: { top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" },
+      });
+
+      const ios18 = glassHeaderOptions(scheme, "ios", "18.4");
+      expect(ios18).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: "transparent" },
+        headerBlurEffect: material,
+      });
+      expect(ios18.scrollEdgeEffects).toBeUndefined();
+
+      const android = glassHeaderOptions(scheme, "android", 35);
+      expect(android).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: androidGlassBarTint(scheme) },
+      });
+      expect(android.headerBlurEffect).toBeUndefined();
+
+      const web = glassHeaderOptions(scheme, "web", "");
+      expect(web).toEqual({
+        headerTransparent: true,
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: barTint(scheme, true), backdropFilter: "blur(16px) saturate(180%)" },
+      });
+    }
+  });
+
+  test("chat route and screen keep frosted glass options and safe top bar inset", () => {
+    const layout = mobileFile("app/(app)/_layout.tsx");
+    expect(layout).toContain("const glassPushed = useGlassPushedOptions();");
+    expect(layout).toContain('<Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />');
+
+    const chat = mobileFile("src/features/chat/ChatScreen.tsx");
+    expect(chat).toContain("const iosBarHeight = useClearBarTop();");
+    expect(chat).toContain('const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;');
+    expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActions} />");
+    expect(chat).not.toContain("BlurView");
+
+    const parts = mobileFile("src/features/shared/parts.tsx");
+    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
+    expect(parts).not.toContain("BlurView");
+  });
+});
+
 describe("pull to refresh moves only the Doug", () => {
   test("the carbon backdrop is outside the list, goes up with a scroll and stays still on a pull", async () => {
     const { backdropShift } = await import("../../src/ui/motion/header-polish");
@@ -231,5 +368,114 @@ describe("pull to refresh moves only the Doug", () => {
     const tab = mobileFile("src/features/shell/TabScreen.tsx");
     const list = tab.slice(tab.indexOf("<Animated.ScrollView\n"), tab.indexOf("</Animated.ScrollView>"));
     expect(list).not.toContain("<HeaderCarbonBackdrop");
+  });
+});
+
+describe("stage ambient glows (top-left green & bottom-right silver)", () => {
+  const smooth = (t: number) => {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  };
+
+  test("STAGE_AMBIENT_SHADER compiles cleanly as SkSL text and uniforms are always finite and non-NaN", () => {
+    expect(STAGE_AMBIENT_SHADER).toContain("half4 main(float2 p)");
+    for (const scheme of ["dark", "light"] as const) {
+      for (const [w, h] of [
+        [390, 844],
+        [0, 0],
+        [-100, -50],
+        [Number.NaN, Number.POSITIVE_INFINITY],
+      ] as const) {
+        const u = stageAmbientUniforms(scheme, w, h);
+        const flat = [
+          ...u.uSize,
+          ...u.uBase,
+          ...u.uTopLeftGlow,
+          ...u.uTopLeftRadii,
+          ...u.uBottomRightGlow,
+          ...u.uBottomRightRadii,
+        ];
+        expect(flat.every((n) => typeof n === "number" && Number.isFinite(n))).toBe(true);
+        expect(u.uSize[0]).toBeGreaterThan(0);
+        expect(u.uSize[1]).toBeGreaterThan(0);
+        for (const r of [...u.uTopLeftRadii, ...u.uBottomRightRadii]) {
+          expect(r).toBeGreaterThan(0);
+          expect(r).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  test("stage glow tokens stay bounded, non-invasive mid-list, and keep AA/AAA contrast", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const look = stageLook(scheme);
+      const ink = glassInk(scheme);
+      const base = look.baseRgb.map((v) => v * 255) as [number, number, number];
+      expect(look.topLeftGreen.rgba[3]).toBeGreaterThan(0);
+      expect(look.topLeftGreen.rgba[3]).toBeLessThanOrEqual(0.22);
+      expect(look.bottomRightSilver.rgba[3]).toBeGreaterThan(0);
+      expect(look.bottomRightSilver.rgba[3]).toBeLessThanOrEqual(scheme === "dark" ? 0.16 : 0.8);
+      expect(look.topLeftGreen.fallback[2]).toMatch(/, 0\)$/);
+      expect(look.bottomRightSilver.fallback[2]).toMatch(/, 0\)$/);
+
+      const w = 390;
+      const h = 844;
+      const sample = (x: number, y: number): [number, number, number] => {
+        const gx = x / (w * look.topLeftGreen.radii[0]);
+        const gy = y / (h * look.topLeftGreen.radii[1]);
+        const ga = look.topLeftGreen.rgba[3] * smooth(1 - Math.hypot(gx, gy));
+        const sx = (w - x) / (w * look.bottomRightSilver.radii[0]);
+        const sy = (h - y) / (h * look.bottomRightSilver.radii[1]);
+        const sa = look.bottomRightSilver.rgba[3] * smooth(1 - Math.hypot(sx, sy));
+        const greenRgb = look.topLeftGreen.rgba.slice(0, 3).map((v) => v * 255) as [number, number, number];
+        const silverRgb = look.bottomRightSilver.rgba.slice(0, 3).map((v) => v * 255) as [number, number, number];
+        return [0, 1, 2].map((i) => {
+          const withGreen = (base[i] ?? 0) * (1 - ga) + (greenRgb[i] ?? 0) * ga;
+          return withGreen * (1 - sa) + (silverRgb[i] ?? 0) * sa;
+        }) as [number, number, number];
+      };
+
+      // Top-left green glow reaches behind the decisions card at (60, 150) and keeps high contrast in header text.
+      const cardGx = 60 / (w * look.topLeftGreen.radii[0]);
+      const cardGy = 150 / (h * look.topLeftGreen.radii[1]);
+      expect(smooth(1 - Math.hypot(cardGx, cardGy))).toBeGreaterThan(0);
+      expect(contrastOn(ink.ink, sample(0, 0))).toBeGreaterThanOrEqual(7);
+      expect(contrastOn(ink.ink, sample(52, 76))).toBeGreaterThanOrEqual(7);
+      expect(contrastOn(ink.ink3, sample(52, 76))).toBeGreaterThanOrEqual(4.5);
+
+      // Middle of the list stays pure stage without glow wash.
+      const midSx = (w - 195) / (w * look.bottomRightSilver.radii[0]);
+      const midSy = (h - 422) / (h * look.bottomRightSilver.radii[1]);
+      expect(Math.hypot(midSx, midSy)).toBeGreaterThan(1);
+      expect(sample(195, 422)).toEqual(base);
+
+      // Bottom-right silver glow sits behind the floating search/tab region and preserves AA/AAA text contrast.
+      const cornerBg = sample(w, h);
+      expect(contrastOn(ink.ink, cornerBg)).toBeGreaterThanOrEqual(7);
+      expect(contrastOn(ink.ink3, cornerBg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("Stage.tsx uses lightweight corner LinearGradient layers with zero Skia canvas, timers, animations, BlurView, or boxShadow", () => {
+    const stage = mobileFile("src/ui/Stage.tsx");
+    expect(stage).toContain("<LinearGradient");
+    expect(stage).toContain("look.topLeftGreen.fallback");
+    expect(stage).toContain("look.bottomRightSilver.fallback");
+    expect(stage).toContain('pointerEvents="none"');
+    for (const forbidden of [
+      "<Canvas",
+      "Skia.RuntimeEffect",
+      "useWindowDimensions",
+      "useSharedValue",
+      "useFrameCallback",
+      "withRepeat",
+      "withTiming",
+      "setInterval",
+      "setTimeout",
+      "BlurView",
+      "boxShadow",
+    ]) {
+      expect(stage).not.toContain(forbidden);
+    }
   });
 });

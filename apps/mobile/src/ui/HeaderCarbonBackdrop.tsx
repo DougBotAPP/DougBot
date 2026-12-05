@@ -60,7 +60,7 @@ export const HeaderCarbonBackdrop = memo(function HeaderCarbonBackdrop({ height 
           colors={look.fallbackGlow}
           locations={[0, 0.55, 1]}
           start={{ x: 0, y: 0 }}
-          end={{ x: 0.35, y: 1 }}
+          end={{ x: 0.65, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
       )}

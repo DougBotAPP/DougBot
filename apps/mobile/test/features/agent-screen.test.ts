@@ -2,7 +2,18 @@ import { describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pointerInView, pointerShare, CURSOR_TAG_BELOW as TAG_BELOW } from "@dougbot/client";
+import { opaque } from "@dougbot/ui/sky/math";
 import { pointerStep, watchView } from "../../src/features/computer/agent-pointer";
+import {
+  DOCK_CAPSULE_HEIGHT,
+  DOCK_CAPSULE_PAD,
+  DOCK_DONE_HEIGHT,
+  DOCK_DONE_RADIUS,
+  DOCK_GAP,
+  DOCK_HIT_SLOP,
+  DOCK_ICON_SIZE,
+  dockDoneLook,
+} from "../../src/features/computer/edge-dock";
 import { CURSOR_CELLS } from "../../src/features/computer/pixel-cursor";
 import {
   BUTTON,
@@ -22,6 +33,8 @@ import {
 import {
   atDesktopEdge,
   boundCamera,
+  CONTROL_ZOOM,
+  CONTROL_ZOOM_UPRIGHT,
   controlScale,
   cursorGain,
   DEFAULT_DESKTOP,
@@ -39,6 +52,7 @@ import {
   toDesktop,
   zoomCamera,
 } from "../../src/features/computer/screen-view";
+import { contrastRatio } from "../../src/lib/nav";
 
 const SERVER = "https://app.example";
 const PHONE = { width: 336, height: 320 };
@@ -262,12 +276,42 @@ describe("the pointer on its way to the page", () => {
 describe("the camera over the agent's screen", () => {
   const desk = DEFAULT_DESKTOP;
 
-  test("watching shows it all; control fills the box, closer upright, never past what stays sharp", () => {
+  test("watching shows it all; upright control fits full width with dock visible, sideways fills, never past sharp", () => {
+    expect(CONTROL_ZOOM_UPRIGHT).toBe(1);
+    expect(CONTROL_ZOOM).toBe(1.25);
     expect(fitScale(PHONE, desk)).toBeCloseTo(336 / 1280);
-    // Upright (narrower than the desktop) it starts close enough to read a field; sideways, just past the fit.
-    expect(controlScale(PHONE, desk)).toBeCloseTo((336 / 1280) * 2.2);
+    // Upright (narrower than the desktop): start fit-to-width without forced height crop or exaggerated zoom.
+    for (const box of [PHONE, { width: 369, height: 440 }, { width: 360, height: 600 }]) {
+      const s = controlScale(box, desk);
+      expect(s).toBeCloseTo(fitScale(box, desk));
+      expect(s).toBeCloseTo(box.width / desk.width);
+      // Centering on the desktop keeps all four corners and the bottom dock inside the viewport.
+      const cam = lookAt({ x: desk.width / 2, y: desk.height / 2 }, s, box, desk);
+      for (const p of [
+        { x: 0, y: 0 },
+        { x: desk.width, y: 0 },
+        { x: 0, y: desk.height },
+        { x: desk.width, y: desk.height },
+        { x: 640, y: 880 },
+      ]) {
+        const vx = (p.x - cam.x) * s;
+        const vy = (p.y - cam.y) * s;
+        expect(vx).toBeGreaterThanOrEqual(-1e-6);
+        expect(vx).toBeLessThanOrEqual(box.width + 1e-6);
+        expect(vy).toBeGreaterThanOrEqual(-1e-6);
+        expect(vy).toBeLessThanOrEqual(box.height + 1e-6);
+      }
+      // Pinch-to-zoom from upright control still reaches MAX_SCALE cleanly.
+      const focal = { x: box.width / 2, y: box.height / 2 };
+      const at = toDesktop(focal, cam, s, desk);
+      const zoomedCam = zoomCamera(cam, s, MAX_SCALE, focal, box, desk);
+      const still = toDesktop(focal, zoomedCam, MAX_SCALE, desk);
+      expect(still.x).toBeCloseTo(at.x);
+      expect(still.y).toBeCloseTo(at.y);
+    }
+    // Sideways (wider than the desktop) fills the box; oversized viewports clamp to MAX_SCALE.
     expect(controlScale({ width: 932, height: 430 }, desk)).toBeCloseTo(Math.max(932 / 1280, (430 / 900) * 1.25));
-    expect(controlScale({ width: 2000, height: 4000 }, desk)).toBe(MAX_SCALE);
+    expect(controlScale({ width: 3600, height: 1800 }, desk)).toBe(MAX_SCALE);
   });
 
   test("the camera stays on the desktop, centered on a side the box is larger than it", () => {
@@ -637,5 +681,79 @@ describe("the agent's own pointer on its screen", () => {
     expect(pointer).toMatch(
       /useAnimatedReaction\(\s*\(\) => \(\{ w: view\.value\.boxWidth, h: view\.value\.boxHeight \}\)/,
     );
+  });
+});
+
+describe("computer control dock geometry and glassmorphic Pronto pill", () => {
+  test("portrait dock sits cleanly below the screen with compact concentric geometry and 44 pt touch target", () => {
+    expect(DOCK_GAP).toBe(10);
+    expect(DOCK_CAPSULE_PAD).toBe(6);
+    expect(DOCK_DONE_HEIGHT).toBeGreaterThanOrEqual(32);
+    expect(DOCK_DONE_HEIGHT).toBeLessThanOrEqual(34);
+    expect(DOCK_CAPSULE_HEIGHT / 2 - 1 - DOCK_CAPSULE_PAD).toBe(DOCK_DONE_RADIUS);
+    expect(DOCK_DONE_HEIGHT + DOCK_HIT_SLOP.top + DOCK_HIT_SLOP.bottom).toBe(44);
+    expect(DOCK_ICON_SIZE).toBe(32);
+  });
+
+  test("DockDone uses a translucent Vidro Lima look with directional rim and WCAG AA contrast in both schemes", () => {
+    const dark = dockDoneLook("dark");
+    expect(dark.tint).toMatch(/^rgba\(/);
+    expect(dark.opaque).toMatch(/^rgba\(/);
+    expect(dark.rim.borderTopColor).not.toBe(dark.rim.borderBottomColor);
+    for (const base of ["#070807", "#1c1e1d"]) {
+      expect(contrastRatio(dark.ink, opaque(dark.tint, base))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(dark.ink, opaque(dark.opaque, base))).toBeGreaterThanOrEqual(4.5);
+    }
+
+    const light = dockDoneLook("light");
+    expect(light.tint).toMatch(/^rgba\(/);
+    expect(light.opaque).toMatch(/^rgba\(/);
+    expect(light.rim.borderTopColor).not.toBe(light.rim.borderBottomColor);
+    for (const base of ["#eef0ec", "#f8f9f7"]) {
+      expect(contrastRatio(light.ink, opaque(light.tint, base))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(light.ink, opaque(light.opaque, base))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("EdgeDock flows under the screen without negative bottom overlap and centers DockDone", async () => {
+    const read = (file: string) => Bun.file(new URL(`../../src/features/computer/${file}`, import.meta.url)).text();
+    const [edgeDock, agentScreen, cover] = await Promise.all([
+      read("EdgeDock.tsx"),
+      read("AgentScreen.tsx"),
+      read("Cover.tsx"),
+    ]);
+
+    expect(edgeDock).not.toContain("DOCK_HANG");
+    expect(agentScreen).not.toContain("DOCK_HANG");
+    expect(cover).not.toContain("DOCK_HANG");
+
+    const dockStyle = edgeDock.match(/\n {2}dock: \{([^}]*)\}/)?.[1] ?? "";
+    expect(dockStyle).not.toContain("position:");
+    expect(dockStyle).not.toContain("bottom:");
+    expect(dockStyle).toContain("marginTop: DOCK_GAP");
+    // What follows the capsule (a request's card, the trackpad, the keys) keeps the same air.
+    expect(dockStyle).toContain("marginBottom: DOCK_GAP");
+
+    const insideStyle = edgeDock.match(/\n {2}inside: \{([^}]*)\}/)?.[1] ?? "";
+    expect(insideStyle).toContain('position: "absolute"');
+    expect(insideStyle).toContain("bottom: 12");
+    expect(insideStyle).toContain("marginBottom: 0");
+
+    const glassStyle = edgeDock.match(/\n {2}glass: \{([^}]*)\}/)?.[1] ?? "";
+    expect(glassStyle).toContain("padding: DOCK_CAPSULE_PAD");
+
+    const doneGlassStyle = edgeDock.match(/\n {2}doneGlass: \{([^}]*)\}/)?.[1] ?? "";
+    expect(doneGlassStyle).toContain("height: DOCK_DONE_HEIGHT");
+    expect(doneGlassStyle).toContain('alignItems: "center"');
+    expect(doneGlassStyle).toContain('justifyContent: "center"');
+
+    expect(edgeDock).toContain("dockDoneLook(scheme)");
+    expect(edgeDock).toContain("<Glass");
+    expect(edgeDock).toContain("liquid");
+    expect(edgeDock).toContain("small />");
+
+    // Landscape touch dock stays intact over wide viewports.
+    expect(agentScreen).toContain("<TouchDock");
+    expect(agentScreen).toContain("wide && styles.boxWide");
   });
 });

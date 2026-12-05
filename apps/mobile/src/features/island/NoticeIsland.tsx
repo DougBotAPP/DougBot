@@ -3,7 +3,6 @@ import { useNotificationAction, useNotificationReply } from "@dougbot/client";
 import { type IslandItem, islandLead, noticeLine } from "@dougbot/client/lib/island";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { quickReply, waitingCardOf } from "@dougbot/client/lib/notifications";
-import { StatusBar } from "expo-status-bar";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,6 +11,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -31,6 +31,7 @@ import { router } from "@/ui/navigation";
 import { variantStyle } from "@/ui/Text";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { isDashboardNotice } from "../dashboards/logic";
+import { useLaunched } from "../launch/launched";
 import { notificationHref, notificationWebPath } from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { Face } from "../shared/Face";
@@ -83,6 +84,7 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55) {
 export function NoticeIsland() {
   const { t } = useTranslation();
   const { motion, reducedMotion } = useTheme();
+  const launched = useLaunched();
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
   const { status } = useRealtime();
@@ -268,7 +270,9 @@ export function NoticeIsland() {
           accessibilityRole="button"
         />
       ) : null}
-      {attached ? <StatusBar hidden={coversBar} animated /> : null}
+      {/* Only whether the bar shows. Its color is the root's (dark over the lime launch, then the theme's) or the open
+          screen's own: React Native's `StatusBar` with no `barStyle` leaves it, where Expo's always sets one. */}
+      {attached && launched ? <StatusBar hidden={coversBar} animated /> : null}
       <View pointerEvents="box-none" style={styles.place}>
         <GestureDetector gesture={pan}>
           <Animated.View

@@ -1234,12 +1234,13 @@ const RESULT_MARK = 14;
 const RESULT_GAP = 6;
 
 const styles = StyleSheet.create({
-  // The redesign's card in a conversation (the mockups' `.card`): glass, corner 22, 12 inside.
+  // The redesign's card in a conversation (the mockups' `.card`): glass, corner 22, 16 inside matching `styles.edge`.
   card: { borderRadius: 22 },
   clip: {
     borderRadius: 22,
     overflow: "hidden",
-    padding: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     gap: 10,
   },
   // Across the top, at half strength, under the kind line (as `WaitingCard`).
@@ -1270,7 +1271,7 @@ const styles = StyleSheet.create({
   // Edge to edge across the card (its 16-point sides), a hairline above.
   edge: { marginHorizontal: -16, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
   // What will happen, drawn small: as tall as a preview gets, fading at its foot.
-  preview: { maxHeight: 152, overflow: "hidden", paddingVertical: 10 },
+  preview: { maxHeight: 152, overflow: "hidden", paddingVertical: 12 },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 40 },
   // The name line: its mark, its title and details, "Ver …" under them; a hairline under it too, over the decision. The
   // mark stands on the title's line (20 points), not in the middle of a tall detail.
