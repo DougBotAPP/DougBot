@@ -298,7 +298,9 @@ describe("the look", () => {
     expect(identity).toContain("--db-verde-botao: linear-gradient(180deg, #c5ff52, #9cfa05 55%, #84e407);");
     expect(identity).toContain("--db-verde-tinta: #0a0a0a;");
     const css = readFileSync(`${styles}/doug.css`, "utf8");
-    const at = css.indexOf("[data-theme] .ac-btn--primary {");
+    // The kit's styles sit in the web's `base` layer, so the identity's rule wins at no weight of its own (`:where`).
+    const at = css.indexOf(":where([data-theme] .ac-btn--primary) {");
+    expect(at).toBeGreaterThan(-1);
     const primary = css.slice(at, css.indexOf("}", at));
     expect(primary).toContain("background: var(--db-verde-botao);");
     expect(primary).toContain("color: var(--db-verde-tinta);");

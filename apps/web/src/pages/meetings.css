@@ -523,7 +523,7 @@ html:not([data-pointer]) .mh-session:focus-visible {
 .mh-cite:hover {
   color: var(--ink);
 }
-.mh-cite:focus-visible {
+html:not([data-pointer]) .mh-cite:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -629,7 +629,7 @@ html:not([data-pointer]) .mh-session:focus-visible {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.mh-row:focus-visible {
+html:not([data-pointer]) .mh-row:focus-visible {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);
