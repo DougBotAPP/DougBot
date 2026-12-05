@@ -83,6 +83,7 @@ import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
 const {
@@ -2734,6 +2735,7 @@ export async function decideWorkspaceAction(
   }
   await announceCard(deps, { ...found.message }, next);
   if (decision === "apply") await publishMessageActions(deps, orgId, messageId);
+  await releaseHeldLine(deps, orgId, messageId);
   // Their own tap's answer, and only it, carries the words kept from the conversation.
   return { ...next, params: { ...next.params, words: { ...next.params.words, ...own } } };
 }

@@ -1,7 +1,10 @@
-import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
+import type { PubSub } from "@dougbot/adapters";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
-import type { AppLocale } from "@dougbot/i18n/locale";
+import { type AppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { lostInvitationEmails } from "./email/delivery";
+import { publishMessageCreated } from "./events";
+import { messageView } from "./messages";
 import { can, getMembership } from "./organizations";
 import { lineLocale } from "./requester";
 
@@ -494,8 +497,14 @@ const NOT_YET = new RegExp(
       "irá",
       "irei",
       "ser",
+      "serem",
+      "sermos",
       "seja",
       "sejam",
+      "sejamos",
+      "forem",
+      "fosse",
+      "fossem",
       "ficará",
       "pode",
       "posso",
@@ -513,6 +522,7 @@ const NOT_YET = new RegExp(
       "gets",
       "ready to",
       "serán",
+      "que sean",
       "va a",
       "voy a",
       "se enviará",
@@ -524,6 +534,7 @@ const NOT_YET = new RegExp(
       "vais",
       "pourra",
       "être",
+      "soient",
       "peut",
       "sarà",
       "saranno",
@@ -531,6 +542,7 @@ const NOT_YET = new RegExp(
       "posso",
       "può",
       "essere",
+      "siano",
       "wird",
       "werden",
       "soll",
@@ -539,6 +551,7 @@ const NOT_YET = new RegExp(
       "wordt",
       "zal",
       "zullen",
+      "te worden",
       "kan",
       "będzie",
       "zostanie",
@@ -854,6 +867,60 @@ export async function holdUnmadeClaims(db: Executor, orgId: string, runId: strin
   const unmade = await unmadeOf(db, orgId, runId);
   if (unmade === NOTHING) return body;
   return heldToTruth(body, unmade, await lineLocale(db, orgId, null, runId));
+}
+
+/**
+ * A card was decided. Once none of its run's cards waits, the server takes back its "not done yet" under the reply (a
+ * reply that was only that line points at the card instead), and an earlier email's failure once the card sent it
+ * again. Never throws: the decision already happened.
+ */
+export async function releaseHeldLine(deps: { db: Database; pubsub?: PubSub }, orgId: string, cardMessageId: string) {
+  try {
+    const [card] = await deps.db
+      .select({ runId: messages.agentRunId, card: sql<Card>`${messages.meta}->'actionCard'` })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, cardMessageId)));
+    if (!card?.runId) return;
+    if ((await unmadeOf(deps.db, orgId, card.runId)).waiting.size > 0) return;
+    // The address a card just emailed again, and the mail server took.
+    const resent =
+      card.card?.state === "applied" &&
+      card.card.params?.action === "resend_invitation" &&
+      !card.card.params.words?.mail
+        ? card.card.params.input?.email?.toLowerCase()
+        : undefined;
+    const replies = await deps.db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.agentRunId, card.runId),
+          isNull(messages.deletedAt),
+          sql`not (${messages.meta} ? 'actionCard')`,
+        ),
+      );
+    for (const reply of replies) {
+      // Whatever language it was written in.
+      const locale = LOCALE_CODES.find((l) => reply.body.includes(serverText(l, "chat.held.cardWaiting")));
+      if (!locale) continue;
+      const stale = [serverText(locale, "chat.held.cardWaiting")];
+      if (resent) stale.push(serverText(locale, "chat.held.emailFailed", { email: resent }));
+      const body =
+        stale
+          .reduce((text, line) => text.replace(line, ""), reply.body)
+          .replace(/\n{3,}/g, "\n\n")
+          .trim() || serverText(locale, "chat.held.cardDecided");
+      const [row] = await deps.db
+        .update(messages)
+        .set({ body })
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, reply.id), eq(messages.body, reply.body)))
+        .returning();
+      if (row && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(row), { activity: false });
+    }
+  } catch (error) {
+    console.error("releaseHeldLine", error);
+  }
 }
 
 /** Whether a reply being written says done something of these kinds: its draft waits for the post, which holds it. */
