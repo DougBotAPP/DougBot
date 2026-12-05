@@ -40,19 +40,14 @@ export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: 
 export function useVoiceMessagesOffHint() {
   const { t } = useTranslation();
   const credits = useVoiceCredits();
-  const onPress = () => {
-    if (!credits) return Alert.alert(t("voice.settings.noEngine"));
-    const { add } = credits;
-    Alert.alert(
-      credits.title,
-      credits.body,
-      add
-        ? [
-            { text: t("common.cancel"), style: "cancel" },
-            { text: t("wallet.add"), onPress: add },
-          ]
-        : [{ text: t("common.close") }],
-    );
-  };
-  return { label: t("voice.record"), onPress };
+  const label = t("voice.record");
+  if (!credits) return { label, onPress: () => Alert.alert(t("voice.settings.noEngine")) };
+  const { title, body, add } = credits;
+  const buttons = add
+    ? [
+        { text: t("common.cancel"), style: "cancel" as const },
+        { text: t("wallet.add"), onPress: add },
+      ]
+    : [{ text: t("common.close") }];
+  return { label, onPress: () => Alert.alert(title, body, buttons) };
 }
