@@ -43281,6 +43281,9 @@
   "errors.review.fileRemoved": {
     "value": "The file of this version was removed."
   },
+  "errors.review.badTimeline": {
+    "value": "That edit timeline isn't valid."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
@@ -50701,6 +50704,15 @@
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
+  "chat.work.step.showingVideoStyles": {
+    "value": "Showed video styles"
+  },
+  "chat.work.step.findingSounds": {
+    "value": "Looked for sounds"
+  },
+  "chat.work.step.settingTimeline": {
+    "value": "Added the edit's timeline"
+  },
   "chat.work.step.readingBoards": {
     "value": "Looked at the boards"
   },
@@ -51117,6 +51129,15 @@
   },
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
+  },
+  "chat.activity.showingVideoStyles": {
+    "value": "showing video styles"
+  },
+  "chat.activity.findingSounds": {
+    "value": "looking for sounds"
+  },
+  "chat.activity.settingTimeline": {
+    "value": "adding the edit's timeline"
   },
   "chat.activity.readingBoards": {
     "value": "looking at the boards"

@@ -17187,6 +17187,7 @@
     "review": {
       "badWidth": "올바른 이미지 크기가 아니에요.",
       "fileRemoved": "이 버전의 파일이 삭제됐어요.",
+      "badTimeline": "올바른 편집 타임라인이 아니에요.",
       "noConversation": "이 작업이 시작된 대화가 보관되었어요."
     },
     "role": {
@@ -20109,6 +20110,9 @@
         "cancelingMeeting": "회의를 취소했어요",
         "searchingMeetings": "지난 회의를 검색했어요",
         "retryingThread": "대화를 다시 시도했어요",
+        "showingVideoStyles": "영상 스타일을 보여줬어요",
+        "findingSounds": "사운드를 찾았어요",
+        "settingTimeline": "편집 타임라인을 추가했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -20251,6 +20255,9 @@
       "cancelingMeeting": "회의를 취소하는 중",
       "searchingMeetings": "지난 회의를 검색하는 중",
       "retryingThread": "대화를 다시 시도하는 중",
+      "showingVideoStyles": "영상 스타일 보여주는 중",
+      "findingSounds": "사운드 찾는 중",
+      "settingTimeline": "편집 타임라인 추가 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",

@@ -18343,6 +18343,7 @@
     "review": {
       "badWidth": "Cette taille d'image n'est pas valide.",
       "fileRemoved": "Le fichier de cette version a été retiré.",
+      "badTimeline": "Cette timeline du montage n'est pas valide.",
       "noConversation": "La conversation d’où vient ce travail a été archivée."
     },
     "role": {
@@ -21359,6 +21360,9 @@
         "cancelingMeeting": "A annulé une réunion",
         "searchingMeetings": "A cherché dans les réunions passées",
         "retryingThread": "A relancé la conversation",
+        "showingVideoStyles": "A montré des styles de vidéo",
+        "findingSounds": "A cherché des sons",
+        "settingTimeline": "A ajouté la timeline du montage",
         "readingBoards": "A consulté les tableaux",
         "updatingBoard": "A travaillé sur un tableau",
         "usingCrm": "A travaillé sur les contacts et entreprises",
@@ -21501,6 +21505,9 @@
       "cancelingMeeting": "annulation d’une réunion",
       "searchingMeetings": "recherche dans les réunions passées",
       "retryingThread": "nouvelle tentative de la conversation",
+      "showingVideoStyles": "affichage de styles de vidéo",
+      "findingSounds": "recherche de sons",
+      "settingTimeline": "ajout de la timeline du montage",
       "readingBoards": "consultation des tableaux",
       "updatingBoard": "travail sur un tableau",
       "usingCrm": "travail sur les contacts et entreprises",

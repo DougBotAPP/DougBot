@@ -18081,6 +18081,7 @@ export const ptBR = {
     review: {
       badWidth: "Esse tamanho de imagem não é válido.",
       fileRemoved: "O arquivo desta versão foi removido.",
+      badTimeline: "Essa linha do tempo da edição não é válida.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -21186,6 +21187,9 @@ export const ptBR = {
         cancelingMeeting: "Cancelou uma reunião",
         searchingMeetings: "Procurou em reuniões passadas",
         retryingThread: "Tentou a conversa de novo",
+        showingVideoStyles: "Mostrou estilos de vídeo",
+        findingSounds: "Procurou sons",
+        settingTimeline: "Colocou a linha do tempo da edição",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
         usingCrm: "Mexeu nos contatos e empresas",
@@ -21328,6 +21332,9 @@ export const ptBR = {
       cancelingMeeting: "cancelando uma reunião",
       searchingMeetings: "procurando em reuniões passadas",
       retryingThread: "tentando a conversa de novo",
+      showingVideoStyles: "mostrando estilos de vídeo",
+      findingSounds: "procurando sons",
+      settingTimeline: "colocando a linha do tempo da edição",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
       usingCrm: "mexendo nos contatos e empresas",

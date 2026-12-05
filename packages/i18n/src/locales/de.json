@@ -17788,6 +17788,7 @@
     "review": {
       "badWidth": "Diese Bildgröße ist nicht gültig.",
       "fileRemoved": "Die Datei dieser Version wurde entfernt.",
+      "badTimeline": "Diese Zeitleiste des Schnitts ist nicht gültig.",
       "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
     },
     "role": {
@@ -20753,6 +20754,9 @@
         "cancelingMeeting": "Meeting abgesagt",
         "searchingMeetings": "Frühere Meetings durchsucht",
         "retryingThread": "Unterhaltung erneut versucht",
+        "showingVideoStyles": "Videostile gezeigt",
+        "findingSounds": "Nach Sounds gesucht",
+        "settingTimeline": "Die Zeitleiste des Schnitts hinzugefügt",
         "readingBoards": "Die Boards angesehen",
         "updatingBoard": "An einem Board gearbeitet",
         "usingCrm": "Mit Kontakten und Unternehmen gearbeitet",
@@ -20895,6 +20899,9 @@
       "cancelingMeeting": "Absagen eines Meetings",
       "searchingMeetings": "Durchsuchen früherer Meetings",
       "retryingThread": "Erneuter Versuch der Unterhaltung",
+      "showingVideoStyles": "zeigt Videostile",
+      "findingSounds": "sucht nach Sounds",
+      "settingTimeline": "fügt die Zeitleiste des Schnitts hinzu",
       "readingBoards": "Ansehen der Boards",
       "updatingBoard": "Arbeiten an einem Board",
       "usingCrm": "Arbeiten mit Kontakten und Unternehmen",

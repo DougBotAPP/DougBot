@@ -17263,6 +17263,7 @@
     "review": {
       "badWidth": "该图片尺寸无效。",
       "fileRemoved": "此版本的文件已被移除。",
+      "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
@@ -20192,6 +20193,9 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "showingVideoStyles": "展示了视频风格",
+        "findingSounds": "查找了音效",
+        "settingTimeline": "添加了剪辑时间线",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
@@ -20334,6 +20338,9 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "showingVideoStyles": "展示视频风格",
+      "findingSounds": "查找音效",
+      "settingTimeline": "添加剪辑时间线",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",

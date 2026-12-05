@@ -17247,6 +17247,7 @@
     "review": {
       "badWidth": "Ukuran gambar itu tidak valid.",
       "fileRemoved": "File untuk versi ini telah dihapus.",
+      "badTimeline": "Linimasa editan itu tidak valid.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
@@ -20171,6 +20172,9 @@
         "cancelingMeeting": "Membatalkan rapat",
         "searchingMeetings": "Mencari di rapat sebelumnya",
         "retryingThread": "Mencoba ulang percakapan",
+        "showingVideoStyles": "Menampilkan gaya video",
+        "findingSounds": "Mencari suara",
+        "settingTimeline": "Menambahkan linimasa editan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20313,6 +20317,9 @@
       "cancelingMeeting": "membatalkan rapat",
       "searchingMeetings": "mencari di rapat sebelumnya",
       "retryingThread": "mencoba ulang percakapan",
+      "showingVideoStyles": "menampilkan gaya video",
+      "findingSounds": "mencari suara",
+      "settingTimeline": "menambahkan linimasa editan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",

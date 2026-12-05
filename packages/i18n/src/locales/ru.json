@@ -18861,6 +18861,7 @@
     "review": {
       "badWidth": "Недопустимый размер изображения.",
       "fileRemoved": "Файл этой версии был удалён.",
+      "badTimeline": "Недопустимый таймлайн монтажа.",
       "noConversation": "Разговор, из которого пришла эта работа, архивирован."
     },
     "role": {
@@ -21902,6 +21903,9 @@
         "cancelingMeeting": "Отменил встречу",
         "searchingMeetings": "Поискал в прошлых встречах",
         "retryingThread": "Повторил разговор",
+        "showingVideoStyles": "Показал стили видео",
+        "findingSounds": "Искал звуки",
+        "settingTimeline": "Добавил таймлайн монтажа",
         "readingBoards": "Посмотрел доски",
         "updatingBoard": "Поработал с доской",
         "usingCrm": "Поработал с контактами и компаниями",
@@ -22044,6 +22048,9 @@
       "cancelingMeeting": "отменяет встречу",
       "searchingMeetings": "ищет в прошлых встречах",
       "retryingThread": "повторяет разговор",
+      "showingVideoStyles": "показывает стили видео",
+      "findingSounds": "ищет звуки",
+      "settingTimeline": "добавляет таймлайн монтажа",
       "readingBoards": "смотрит доски",
       "updatingBoard": "работает с доской",
       "usingCrm": "работает с контактами и компаниями",

@@ -18159,6 +18159,7 @@ export const en = {
     review: {
       badWidth: "That picture size isn't valid.",
       fileRemoved: "The file of this version was removed.",
+      badTimeline: "That edit timeline isn't valid.",
       noConversation: "The conversation this work came from was archived.",
     },
     role: {
@@ -21353,6 +21354,9 @@ export const en = {
         cancelingMeeting: "Canceled a meeting",
         searchingMeetings: "Searched past meetings",
         retryingThread: "Tried the conversation again",
+        showingVideoStyles: "Showed video styles",
+        findingSounds: "Looked for sounds",
+        settingTimeline: "Added the edit's timeline",
         readingBoards: "Looked at the boards",
         updatingBoard: "Worked on a board",
         usingCrm: "Worked with contacts and companies",
@@ -21496,6 +21500,9 @@ export const en = {
       cancelingMeeting: "canceling a meeting",
       searchingMeetings: "searching past meetings",
       retryingThread: "trying the conversation again",
+      showingVideoStyles: "showing video styles",
+      findingSounds: "looking for sounds",
+      settingTimeline: "adding the edit's timeline",
       readingBoards: "looking at the boards",
       updatingBoard: "working on a board",
       usingCrm: "working with contacts and companies",

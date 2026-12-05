@@ -18918,6 +18918,7 @@
     "review": {
       "badWidth": "Ten rozmiar obrazu jest nieprawidłowy.",
       "fileRemoved": "Plik tej wersji został usunięty.",
+      "badTimeline": "Ta oś czasu montażu jest nieprawidłowa.",
       "noConversation": "Rozmowa, z której pochodzi ta praca, została zarchiwizowana."
     },
     "role": {
@@ -21971,6 +21972,9 @@
         "cancelingMeeting": "Odwołano spotkanie",
         "searchingMeetings": "Przeszukano minione spotkania",
         "retryingThread": "Ponowiono rozmowę",
+        "showingVideoStyles": "Pokazano style wideo",
+        "findingSounds": "Wyszukano dźwięki",
+        "settingTimeline": "Dodano oś czasu montażu",
         "readingBoards": "Przejrzano tablice",
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
@@ -22113,6 +22117,9 @@
       "cancelingMeeting": "odwoływanie spotkania",
       "searchingMeetings": "przeszukiwanie minionych spotkań",
       "retryingThread": "ponawianie rozmowy",
+      "showingVideoStyles": "pokazywanie stylów wideo",
+      "findingSounds": "wyszukiwanie dźwięków",
+      "settingTimeline": "dodawanie osi czasu montażu",
       "readingBoards": "przeglądanie tablic",
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
