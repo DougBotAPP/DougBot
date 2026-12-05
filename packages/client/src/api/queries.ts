@@ -1549,8 +1549,8 @@ export function useDougTemplate(orgId: string, locale: string, enabled = true) {
 
 /**
  * Why the Doug team is away on a server that should offer it, for the screens that list it: `unavailable` null when it
- * isn't. While the server keeps asking, the screen asks again by itself; `retry` asks now, and once the team is back
- * the gallery is read again too.
+ * isn't. While the server keeps asking, the screen asks again by itself; `retry` asks now. A gallery still marked basic
+ * once the team is here (read while it was away, or answered just before its texts opened) is read again.
  */
 export function useDougUnavailable(orgId: string, locale: string, enabled = true) {
   const api = useApi();
@@ -1560,13 +1560,17 @@ export function useDougUnavailable(orgId: string, locale: string, enabled = true
     select: (answer: DougTeamAnswer) => answer.unavailable ?? null,
     refetchInterval: (q) => (q.state.data?.unavailable?.retrying ? DOUG_ASK_AGAIN_MS : false),
   });
-  const away = Boolean(query.data);
-  const wasAway = useRef(false);
+  // The gallery as last read, watched here and never asked for by this one.
+  const standingIn = useQuery({
+    queryKey: keys.teamTemplates(orgId, locale),
+    queryFn: () => api.agents.teamTemplates(orgId, locale),
+    enabled: false,
+    select: (templates) => templates.some((x) => x.basic === true),
+  });
+  const stale = enabled && query.isSuccess && !query.data && standingIn.data === true;
   useEffect(() => {
-    if (wasAway.current && !away)
-      void qc.invalidateQueries({ queryKey: keys.teamTemplates(orgId, locale), exact: true });
-    wasAway.current = away;
-  }, [away, qc, orgId, locale]);
+    if (stale) void qc.invalidateQueries({ queryKey: keys.teamTemplates(orgId, locale), exact: true });
+  }, [stale, qc, orgId, locale]);
   return { unavailable: query.data ?? null, retry: () => void query.refetch(), asking: query.isFetching };
 }
 

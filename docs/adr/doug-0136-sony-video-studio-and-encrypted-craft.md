@@ -183,3 +183,14 @@ skill and call it the missing one.
   opening its image's texts until it next reaches the relay and is refused. A revocation reaches an installation only
   when it talks to the relay.
 - Rotating the key is unchanged: a new image doesn't open with the kept key, and the relay's new one replaces it.
+
+## Addendum 2026-12-05 (third): one answer for one screen
+
+A self-hosted test showed the first run offering the Doug team beside business teams marked "basic version, without the
+Doug team", until a reload: the screen reads the gallery and `?with=doug` at once, and only the second waited for the
+texts to open.
+
+- The gallery of a team's workspace waits for the same try as `?with=doug` while the team is away.
+- The apps read a gallery still marked basic again once `?with=doug` answers with no `dougUnavailable`, which also
+  covers a try longer than the wait and an answer already on the screen.
+- `use` with `basic: true` makes the team kept in code, the one the card showed, even if the texts opened since.

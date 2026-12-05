@@ -274,6 +274,27 @@ describe("Pessoal or Profissional", () => {
     expect(calls(state, "agents.applyTeamTemplate")[0]?.args.at(-1)).toBe("basic");
   });
 
+  test("a gallery answered just before the team opened is read again: no basic card beside the Doug team", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    const here = state.teamTemplates ?? [];
+    state.dougTemplate = DOUG;
+    state.teamTemplates = here.map((x) => ({ ...x, basic: true }));
+    const api = createFakeApi(state);
+    const read = api.agents.teamTemplates;
+    api.agents.teamTemplates = async (...args) => {
+      const answered = await read(...args);
+      // The texts opened right after this answer left the server.
+      state.teamTemplates = here;
+      return answered;
+    };
+    await renderApp("/onboarding", { api });
+    await settle(30);
+    const cards = [...document.querySelectorAll(".frun__tpl")];
+    expect(cards.map((x) => x.querySelector("b")?.textContent)).toContain("Time Doug");
+    expect(document.body.textContent).not.toContain("Versão básica, sem o Time Doug");
+    expect(calls(state, "agents.teamTemplates")).toHaveLength(2);
+  });
+
   test("a workspace that thinks already never asks for an AI", async () => {
     const state = newcomer({ thinks: true });
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });

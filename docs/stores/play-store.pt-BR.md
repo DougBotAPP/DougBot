@@ -80,5 +80,5 @@ Não coletados: localização, contatos, agenda, saúde e condicionamento, infor
 ## Acesso ao app (notas para a revisão)
 
 - Parte ou toda a funcionalidade é restrita: **Sim**. Conta de demonstração: `{{e-mail de demonstração}}` / `{{senha de demonstração}}`, membro do workspace `{{nome do workspace}}`, que tem um agente de IA configurado.
-- Na primeira abertura escolha **"No servidor do Doug"**.
+- Na primeira abertura toque em **"Já tenho conta no dougbot.app"**, no pé da tela.
 - Apagar a conta no app: Você › Conta › Apagar conta. Página web para pedidos de exclusão: `{{URL}}`.

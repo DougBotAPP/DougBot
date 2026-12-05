@@ -558,27 +558,9 @@
   },
   "hosting": {
     "title": "Dove sta il tuo spazio di lavoro?",
-    "lead": "L'app è la stessa. Cambia chi si occupa del server.",
     "recommended": "Consigliato",
-    "free": "Gratis · open source",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Sempre acceso, niente da installare.",
-      "on": "Il computer degli agenti sempre acceso",
-      "care": "Aggiornamenti e backup a carico nostro",
-      "ready": "Pronto in pochi minuti, senza installare nulla",
-      "price": "Piano mensile per spazio di lavoro",
-      "continue": "Continua su Cloud",
-      "enter": "Accedi a Cloud"
-    },
+    "haveAccount": "Ho già un account su {{host}}",
     "own": {
-      "name": "Sul tuo server",
-      "short": "Lo installi, lo aggiorni e fai i backup tu.",
-      "server": "Ti occupi tu del server e di Postgres",
-      "care": "Aggiornamenti e backup restano a te",
-      "off": "Gli agenti si fermano quando si spegne",
-      "license": "Gratis per sempre, licenza AGPL",
-      "continue": "Continua sul mio server",
       "address": "Indirizzo del server",
       "connect": "Connetti",
       "invalid": "Questo non è un indirizzo. Scrivilo come nel browser, per esempio agentes.example.com.",
@@ -594,9 +576,7 @@
       "here": "Eseguirlo sul tuo computer",
       "hereText": "Per te o un piccolo team, senza Docker",
       "download": "Scarica l'app",
-      "how": "Come funziona",
-      "foot": "Preferisci non gestire nulla?",
-      "footLink": "Usa Cloud"
+      "how": "Come funziona"
     },
     "badge": {
       "cloud": "Cloud",
@@ -684,6 +664,11 @@
       "closedOnLead": "Se il tuo DougBot è a un altro indirizzo, accedi da lì. Altrimenti, chiedi un invito a qualcuno che lo usa già con te.",
       "otherServer": "Il mio DougBot è a un altro indirizzo",
       "fixEmail": "Correggi l’email",
+      "emailLeadSignIn": "Per accedere al tuo account su {{server}}.",
+      "closedInvite": "La registrazione su {{server}} è solo su invito. Sul tuo server, DougBot è gratis.",
+      "closedNoSignUp": "Questa app non crea account su {{server}}. Sul tuo server, DougBot è gratis.",
+      "ownServer": "Accedi al mio server",
+      "getServer": "Installa il mio, gratis",
       "closedRefused": "Questa email non ha ancora un account qui. Chiedi un invito a qualcuno che usa già DougBot con te.",
       "expired": "Questo invito è scaduto.",
       "expiredLead": "Chiedine uno nuovo a {{email}}.",

@@ -528,27 +528,9 @@
   },
   "hosting": {
     "title": "ワークスペースをどこに置きますか？",
-    "lead": "アプリは同じです。サーバーを誰が管理するかが変わります。",
     "recommended": "おすすめ",
-    "free": "無料 · オープンソース",
-    "cloud": {
-      "name": "DougBot",
-      "short": "常に稼働、インストール不要。",
-      "on": "エージェントのコンピューターは常に稼働",
-      "care": "アップデートとバックアップはこちらで対応",
-      "ready": "数分で準備完了、インストール不要",
-      "price": "ワークスペースごとの月額プラン",
-      "continue": "Cloudで続ける",
-      "enter": "Cloudにログイン"
-    },
+    "haveAccount": "{{host}} のアカウントを持っています",
     "own": {
-      "name": "自分のサーバーで",
-      "short": "インストール、アップデート、バックアップはご自身で。",
-      "server": "サーバーとPostgresはご自身で管理",
-      "care": "アップデートとバックアップはご自身で",
-      "off": "電源が切れるとエージェントも止まります",
-      "license": "永久に無料、AGPLライセンス",
-      "continue": "自分のサーバーで続ける",
       "address": "サーバーのアドレス",
       "connect": "接続",
       "invalid": "アドレスではありません。ブラウザと同じように入力してください。例: agentes.example.com",
@@ -564,9 +546,7 @@
       "here": "自分のコンピューターで動かす",
       "hereText": "個人や小さなチーム向け、Docker不要",
       "download": "アプリをダウンロード",
-      "how": "仕組み",
-      "foot": "何も管理したくないですか？",
-      "footLink": "Cloudを使う"
+      "how": "仕組み"
     },
     "badge": {
       "cloud": "Cloud",
@@ -652,6 +632,11 @@
       "closedOnLead": "DougBot が別のアドレスにある場合は、そちらでログインしてください。そうでなければ、すでに一緒に使っている人に招待を頼んでください。",
       "otherServer": "DougBot は別のアドレスにあります",
       "fixEmail": "メールアドレスを直す",
+      "emailLeadSignIn": "{{server}} のアカウントにログインします。",
+      "closedInvite": "{{server}} への登録は招待制です。自分のサーバーなら DougBot は無料です。",
+      "closedNoSignUp": "このアプリでは {{server}} のアカウントは作れません。自分のサーバーなら DougBot は無料です。",
+      "ownServer": "自分のサーバーにログイン",
+      "getServer": "無料で自分のサーバーを用意する",
       "closedRefused": "このメールアドレスにはまだここでのアカウントがありません。すでに一緒に DougBot を使っている人に招待を頼んでください。",
       "expired": "この招待は期限切れです。",
       "expiredLead": "{{email}}に新しい招待を依頼してください。",

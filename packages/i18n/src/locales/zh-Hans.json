@@ -528,27 +528,9 @@
   },
   "hosting": {
     "title": "你的工作区放在哪里？",
-    "lead": "应用是一样的，区别在于谁来维护服务器。",
     "recommended": "推荐",
-    "free": "免费 · 开源",
-    "cloud": {
-      "name": "DougBot",
-      "short": "始终在线，无需安装。",
-      "on": "智能体的电脑始终开机",
-      "care": "更新和备份由我们负责",
-      "ready": "几分钟即可就绪，无需安装",
-      "price": "按工作区的月度套餐",
-      "continue": "继续使用 Cloud",
-      "enter": "登录 Cloud"
-    },
+    "haveAccount": "我已经有 {{host}} 的账号",
     "own": {
-      "name": "在你自己的服务器上",
-      "short": "由你安装、更新和备份。",
-      "server": "由你维护服务器和 Postgres",
-      "care": "更新和备份由你负责",
-      "off": "服务器关机时智能体也会停止",
-      "license": "永久免费，AGPL 许可",
-      "continue": "继续使用我的服务器",
       "address": "服务器地址",
       "connect": "连接",
       "invalid": "这不是一个地址。请像在浏览器中一样输入，例如 agentes.example.com。",
@@ -564,9 +546,7 @@
       "here": "在你的电脑上运行",
       "hereText": "适合个人或小团队，无需 Docker",
       "download": "下载应用",
-      "how": "了解原理",
-      "foot": "不想维护任何东西？",
-      "footLink": "使用 Cloud"
+      "how": "了解原理"
     },
     "badge": {
       "cloud": "Cloud",
@@ -652,6 +632,11 @@
       "closedOnLead": "如果你的 DougBot 在另一个地址，请到那里登录。如果不是，请已经和你一起使用它的人邀请你。",
       "otherServer": "我的 DougBot 在另一个地址",
       "fixEmail": "修改邮箱",
+      "emailLeadSignIn": "登录你在 {{server}} 上的账号。",
+      "closedInvite": "{{server}} 仅限受邀注册。在你自己的服务器上，DougBot 免费。",
+      "closedNoSignUp": "此应用不在 {{server}} 上创建账号。在你自己的服务器上，DougBot 免费。",
+      "ownServer": "登录我的服务器",
+      "getServer": "免费安装我自己的",
       "closedRefused": "这个邮箱在这里还没有账号。请已经和你一起使用 DougBot 的人邀请你。",
       "expired": "这个邀请已过期。",
       "expiredLead": "请向 {{email}} 索取新邀请。",

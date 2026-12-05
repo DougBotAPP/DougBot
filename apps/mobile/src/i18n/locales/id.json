@@ -92,14 +92,8 @@
     "where": {
       "title": "Hai. Di mana DougBot-mu?",
       "lead": "Bisa diubah nanti.",
-      "cloud": "Di server Doug",
-      "cloudText": "Cara paling mudah. Kami urus semuanya.",
-      "own": "Saya punya server sendiri",
+      "own": "Server saya",
       "ownText": "Server perusahaanmu, atau yang kamu pasang sendiri.",
-      "recommended": "Disarankan",
-      "perkReady": "Langsung siap",
-      "perkUpdated": "Selalu terbaru",
-      "perkNoInstall": "Tanpa instalasi",
       "tagline": "Tempat orang dan agen AI bekerja bersama."
     }
   },

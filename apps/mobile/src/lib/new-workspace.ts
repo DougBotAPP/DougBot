@@ -1,6 +1,7 @@
 import type { Me } from "@dougbot/client";
 import { CLOUD_SERVER } from "@dougbot/client/lib/server";
 import { useSyncExternalStore } from "react";
+import { serverOf } from "./server-choice";
 
 /**
  * A new workspace asked for from Adicionar workspace (ADR 0154), on DougBot or on the server the app is on: the
@@ -29,6 +30,14 @@ export const askNewWorkspace = (server: string) => set({ server });
  */
 export const offersNewWorkspaceHere = (server: string, me: Me | null | undefined) =>
   server !== CLOUD_SERVER && !!me && me.user.canCreateWorkspace !== false;
+
+/**
+ * Whether Adicionar workspace offers a new workspace on DougBot's own server (pure): only to who is signed in there
+ * on this phone (`places`, the signed-in ones). To anyone else it would be an invitation to make an account there,
+ * which the app doesn't offer (docs/adr/doug-0060-animations.md, addendum 2026-12-05).
+ */
+export const offersDougWorkspace = (places: readonly string[]) =>
+  places.some((place) => serverOf(place) === CLOUD_SERVER);
 
 /** The first run showed over `from`. */
 export const newWorkspaceShown = (from: string | null) => {

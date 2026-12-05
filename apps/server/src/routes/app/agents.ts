@@ -63,6 +63,7 @@ import {
   getNewAgentSetup,
   getRonda,
   getTeam,
+  isPersonalWorkspace,
   LAB_REFUSALS,
   listAgentGroups,
   listAgents,
@@ -1631,8 +1632,10 @@ export function agentRoutes(deps: AppDeps) {
       const { locale, with: ask } = c.req.valid("query");
       const userId = c.get("user").id;
       const context = deps.extras?.context;
-      // Asked for while the team is away: asked after again now, for whoever tries again, without holding them long.
-      if (ask === "doug" && dougTeamTrouble()) {
+      // While the team is away it is asked after again now, for whoever tries again, without holding them long. The
+      // gallery waits for the same try: the first run reads both at once, and one answered before the texts open would
+      // offer basic teams beside the Doug team itself (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+      if (dougTeamTrouble() && (ask === "doug" || !(await isPersonalWorkspace(db, orgId)))) {
         await requirePermission(db, userId, orgId, "create_agents");
         await Promise.race([retryDougTeam(), Bun.sleep(DOUG_RETRY_WAIT_MS)]);
       }
@@ -1680,7 +1683,7 @@ export function agentRoutes(deps: AppDeps) {
               }),
               basic: z.boolean().optional().openapi({
                 description:
-                  "A business template only: make the basic version while the Doug team is on its way (409 `doug_team.away` without it).",
+                  "A business template only: make the basic version its card showed (`basic` in the gallery), even if the Doug team has arrived meanwhile. While the team is on its way, only this makes one (409 `doug_team.away` without it).",
               }),
             }),
           ),

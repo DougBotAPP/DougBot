@@ -528,27 +528,9 @@
   },
   "hosting": {
     "title": "Di mana ruang kerjamu berada?",
-    "lead": "Aplikasinya sama. Yang berbeda hanya siapa yang mengurus servernya.",
     "recommended": "Disarankan",
-    "free": "Gratis · sumber terbuka",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Selalu menyala, tanpa perlu instal apa pun.",
-      "on": "Komputer agen selalu menyala",
-      "care": "Pembaruan dan cadangan kami yang urus",
-      "ready": "Siap dalam hitungan menit, tanpa instal apa pun",
-      "price": "Paket bulanan per ruang kerja",
-      "continue": "Lanjut di Cloud",
-      "enter": "Masuk ke Cloud"
-    },
+    "haveAccount": "Saya sudah punya akun di {{host}}",
     "own": {
-      "name": "Di server sendiri",
-      "short": "Kamu yang instal, perbarui, dan buat cadangan.",
-      "server": "Kamu yang mengurus server dan Postgres",
-      "care": "Pembaruan dan cadangan jadi tanggunganmu",
-      "off": "Agen berhenti saat server mati",
-      "license": "Gratis selamanya, lisensi AGPL",
-      "continue": "Lanjut di server saya",
       "address": "Alamat server",
       "connect": "Hubungkan",
       "invalid": "Itu bukan alamat. Tulis seperti di peramban, misalnya agentes.example.com.",
@@ -564,9 +546,7 @@
       "here": "Jalankan di komputermu",
       "hereText": "Untuk kamu atau tim kecil, tanpa Docker",
       "download": "Unduh aplikasinya",
-      "how": "Cara kerjanya",
-      "foot": "Lebih suka tidak mengurus apa pun?",
-      "footLink": "Pakai Cloud"
+      "how": "Cara kerjanya"
     },
     "badge": {
       "cloud": "Cloud",
@@ -652,6 +632,11 @@
       "closedOnLead": "Jika DougBot-mu ada di alamat lain, masuk dari sana. Jika tidak, minta undangan dari orang yang sudah memakainya bersamamu.",
       "otherServer": "DougBot saya ada di alamat lain",
       "fixEmail": "Perbaiki email",
+      "emailLeadSignIn": "Untuk masuk ke akunmu di {{server}}.",
+      "closedInvite": "Pendaftaran di {{server}} hanya lewat undangan. Di servermu sendiri, DougBot gratis.",
+      "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
+      "ownServer": "Masuk ke server saya",
+      "getServer": "Pasang punya saya, gratis",
       "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",

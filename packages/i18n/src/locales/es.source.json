@@ -1286,59 +1286,11 @@
   "hosting.title": {
     "value": "Where does your workspace live?"
   },
-  "hosting.lead": {
-    "value": "The app is the same. What changes is who looks after the server."
-  },
   "hosting.recommended": {
     "value": "Recommended"
   },
-  "hosting.free": {
-    "value": "Free · open source"
-  },
-  "hosting.cloud.name": {
-    "value": "DougBot"
-  },
-  "hosting.cloud.short": {
-    "value": "Always on, nothing to install."
-  },
-  "hosting.cloud.on": {
-    "value": "The agents' computer always on"
-  },
-  "hosting.cloud.care": {
-    "value": "Updates and backups are on us"
-  },
-  "hosting.cloud.ready": {
-    "value": "Ready in minutes, nothing to install"
-  },
-  "hosting.cloud.price": {
-    "value": "Monthly plan per workspace"
-  },
-  "hosting.cloud.continue": {
-    "value": "Continue on Cloud"
-  },
-  "hosting.cloud.enter": {
-    "value": "Sign in to Cloud"
-  },
-  "hosting.own.name": {
-    "value": "On your own server"
-  },
-  "hosting.own.short": {
-    "value": "You install it, update it and back it up."
-  },
-  "hosting.own.server": {
-    "value": "You look after the server and Postgres"
-  },
-  "hosting.own.care": {
-    "value": "Updates and backups are yours"
-  },
-  "hosting.own.off": {
-    "value": "The agents stop when it's off"
-  },
-  "hosting.own.license": {
-    "value": "Free forever, AGPL license"
-  },
-  "hosting.own.continue": {
-    "value": "Continue on my server"
+  "hosting.haveAccount": {
+    "value": "I already have an account on {{host}}"
   },
   "hosting.own.address": {
     "value": "Server address"
@@ -1381,12 +1333,6 @@
   },
   "hosting.get.how": {
     "value": "How it works"
-  },
-  "hosting.get.foot": {
-    "value": "Rather not look after anything?"
-  },
-  "hosting.get.footLink": {
-    "value": "Use Cloud"
   },
   "hosting.badge.cloud": {
     "value": "Cloud"
@@ -1615,6 +1561,21 @@
   },
   "auth.flow.fixEmail": {
     "value": "Fix the email"
+  },
+  "auth.flow.emailLeadSignIn": {
+    "value": "To sign in to your account on {{server}}."
+  },
+  "auth.flow.closedInvite": {
+    "value": "Sign-up on {{server}} is by invitation only. On your own server, DougBot is free."
+  },
+  "auth.flow.closedNoSignUp": {
+    "value": "This app doesn't make accounts on {{server}}. On your own server, DougBot is free."
+  },
+  "auth.flow.ownServer": {
+    "value": "Sign in to my server"
+  },
+  "auth.flow.getServer": {
+    "value": "Set up my own, free"
   },
   "auth.flow.closedRefused": {
     "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
