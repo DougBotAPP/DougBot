@@ -100,6 +100,7 @@ describe("the glass's rules in every stylesheet", () => {
       ".wiki-nav",
       ".search-sheet",
       ".dr-loading",
+      ".vr-pop",
       ".thread-panel.dm-side--float",
       ".lf-versions",
     ]) {
