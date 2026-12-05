@@ -46,7 +46,11 @@ export function howToUpdate(
   return notice?.howTo ?? update?.howTo ?? COMPOSE_HOW_TO;
 }
 
-type HowToKey = "serverOutdated.dialogTitle" | "serverOutdated.run" | "serverOutdated.runPinned" | "serverOutdated.kept";
+type HowToKey =
+  | "serverOutdated.dialogTitle"
+  | "serverOutdated.run"
+  | "serverOutdated.runPinned"
+  | "serverOutdated.kept";
 
 /** "Como atualizar" as a phone's system alert: the web dialog's words, command and guide. */
 export function howToAlert(t: (key: HowToKey) => string, howTo: UpdateHowTo) {
