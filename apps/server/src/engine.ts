@@ -581,6 +581,7 @@ export function buildEngine(o: EngineOptions) {
   const fixedIp = createFixedIp({
     db,
     media: adapters.zimMedia?.proxy ?? null,
+    walletKnown: () => adapters.zimMedia?.known?.() ?? true,
     keyWrappers,
     hub: () => machineHub,
     log: o.log,

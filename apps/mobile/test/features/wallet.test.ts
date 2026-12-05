@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type WalletHistory, type WalletServiceView, type WalletView, walletRows } from "@dougbot/client";
+import { creditsPlace, type WalletHistory, type WalletServiceView, type WalletView, walletRows } from "@dougbot/client";
 import type { TFunction } from "i18next";
 import {
   balanceSub,
@@ -112,11 +112,11 @@ describe("Doug Wallet's screen on the phone: its states", () => {
     expect(walletShows(view({ canTopUp: false, editable: false }), false, false).readOnly).toBe(false);
     expect(walletShows(view({ balance: 0 }), true, false).invites).toBe(false);
     // No "buy credits" button anywhere: it has nowhere to lead.
-    expect(creditsHref(true, false)).toBeNull();
-    expect(creditsHref(false, false)).toBeNull();
+    expect(creditsHref("wallet", false)).toBeNull();
+    expect(creditsHref("media", false)).toBeNull();
     // The screens ask the one rule, and the checkout itself refuses whatever called it.
     const hooks = src("features/wallet/hooks.ts");
-    expect(hooks).toContain("creditsHref(on, addsCreditsHere())");
+    expect(hooks).toContain("creditsHref(creditsPlace(useAuthConfig().data), addsCreditsHere())");
     expect(hooks.indexOf("if (!addsCreditsHere()) return;")).toBeGreaterThan(-1);
     expect(hooks.indexOf("if (!addsCreditsHere()) return;")).toBeLessThan(hooks.indexOf("await checkout("));
     expect(src("features/wallet/WalletScreen.tsx")).toContain("walletShows(view, billing, addable)");
@@ -328,9 +328,9 @@ describe("Doug Wallet's way in", () => {
     expect(usage.indexOf("<WalletEntry />")).toBeLessThan(usage.indexOf('icon="laptop"'));
   });
 
-  test("every buy credits leads to the wallet where the server has one, to Mídia where it hasn't", () => {
-    expect(creditsHref(true)).toBe(WALLET_HREF);
-    expect(creditsHref(false)).toBe("/media");
+  test("every buy credits leads to the wallet where the server has one, to Mídia on a server from before it", () => {
+    expect(creditsHref("wallet")).toBe(WALLET_HREF);
+    expect(creditsHref("media")).toBe("/media");
     for (const file of [
       "features/usage/HouseAiCard.tsx",
       "features/usage/FixedIpCard.tsx",
@@ -346,6 +346,9 @@ describe("Doug Wallet's way in", () => {
   });
 
   test("with no wallet none of it exists", () => {
+    expect(creditsHref(creditsPlace({ wallet: null, zimMedia: false }))).toBeNull();
+    // Mídia opened anyway (a link) says it isn't set up here, with nothing to try again.
+    expect(src("features/media-gen/MediaScreen.tsx")).toContain("isGone(overview.error)");
     expect(src("features/wallet/WalletEntry.tsx")).toContain("if (!on) return null");
     expect(src("features/wallet/hooks.ts")).toContain("return on ? walletServiceOf(view, id) : null");
   });

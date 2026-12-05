@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   compactCredits,
+  creditsPlace,
   hasWallet,
   lastTopup,
   marginPercent,
@@ -121,4 +122,15 @@ test("prices said only in units the apps have words for; the wallet's presence a
   expect(walletServiceOf(view, "jev")?.id).toBe("jev");
   expect(walletServiceOf(view, "speech")).toBeNull();
   expect(compactCredits(24_380, "en")).toBe("24K");
+});
+
+test("where buy credits leads: the wallet, Mídia on a server from before it, nowhere where there is no wallet", () => {
+  expect(creditsPlace({ wallet: "direct", zimMedia: true })).toBe("wallet");
+  // A relay that is away keeps the wallet's page, which says so itself.
+  expect(creditsPlace({ wallet: "relay", zimMedia: false })).toBe("wallet");
+  expect(creditsPlace({ zimMedia: true })).toBe("media");
+  expect(creditsPlace({ wallet: null, zimMedia: false })).toBeNull();
+  expect(creditsPlace({ wallet: null, zimMedia: true })).toBeNull();
+  expect(creditsPlace({})).toBeNull();
+  expect(creditsPlace(undefined)).toBeNull();
 });
