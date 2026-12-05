@@ -36,8 +36,9 @@ export const DOC_GROUPS: { id: "using" | "cloud" | "selfhost" | "about"; pages: 
       "ai-plans",
     ],
   },
-  { id: "cloud", pages: ["workspace-computer"] },
   { id: "selfhost", pages: ["install-on-a-server", "run-on-your-computer", "jev"] },
+  // DougBot is run on one's own server: the Cloud, which takes accounts by invitation only, comes after and says so.
+  { id: "cloud", pages: ["workspace-computer"] },
   { id: "about", pages: [ABOUT_SLUG] },
 ];
 
@@ -124,6 +125,10 @@ export function docPage(slug: DocSlug, locale: string): DocPage {
 
 const portuguese = (locale: string) => locale.toLowerCase().startsWith("pt");
 
+/** The language a page's words really are in: the open source page is written in Portuguese and English only. */
+export const docLang = (slug: DocSlug | undefined, locale: string) =>
+  slug !== ABOUT_SLUG ? locale : portuguese(locale) ? "pt-BR" : "en";
+
 /** The docs' own words (menu, titles), in Portuguese and English: the pages themselves come in every language. */
 export function docsWords(locale: string) {
   return portuguese(locale)
@@ -132,14 +137,24 @@ export function docsWords(locale: string) {
         summary: `Como o ${BRAND} funciona: computadores, importação, wiki, memória, aprovações, quem responde e como rodar o seu.`,
         short: "Documentação",
         menu: "Páginas da documentação",
-        groups: { using: `Usando o ${BRAND}`, cloud: `${BRAND} Cloud`, selfhost: "No seu servidor", about: "Sobre" },
+        groups: {
+          using: `Usando o ${BRAND}`,
+          selfhost: "No seu servidor",
+          cloud: `${BRAND} Cloud (só por convite)`,
+          about: "Sobre",
+        },
       }
     : {
         title: `${BRAND} docs`,
         summary: `How ${BRAND} works: computers, importing, the wiki, memory, approvals, who answers and how to run your own.`,
         short: "Docs",
         menu: "Docs pages",
-        groups: { using: `Using ${BRAND}`, cloud: `${BRAND} Cloud`, selfhost: "On your server", about: "About" },
+        groups: {
+          using: `Using ${BRAND}`,
+          selfhost: "On your server",
+          cloud: `${BRAND} Cloud (invitation only)`,
+          about: "About",
+        },
       };
 }
 

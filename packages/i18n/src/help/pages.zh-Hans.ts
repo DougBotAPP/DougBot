@@ -695,17 +695,26 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "在你自己的服务器上免费运行 agentes.chat，供整个团队使用。一条命令就能装好。",
     sections: [
       {
-        id: "choose",
-        heading: "选哪种方式",
+        id: "install",
+        heading: "安装",
         blocks: [
+          "在服务器上运行：",
           {
-            list: [
-              "**agentes.chat Cloud**：适合任何团队，在哪里都能访问。由我们运行、更新和备份。每个工作区都有自己的电脑，每个智能体在上面都是独立的用户。",
-              "**你的电脑，配合应用**：适合你自己或小团队，在那台电脑开机时可以访问。一台一直开着的 Mac mini 就很合适。一键更新，手动备份。智能体在那台电脑上以你的身份运行。",
-              "**服务器**：适合更大的团队，一直在线。用三条命令更新，还可以每天自动备份。在 Debian 13 上，每个智能体都是独立的用户。",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | bash",
           },
-          "从你的电脑迁移到服务器：[迁移到服务器](/help/run-on-your-computer#moving)。任何一种方式都可以通过 [带上你的智能体](/help/import) 从另一种方式带来智能体。",
+          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
+          "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
+          "有 Node.js 18 或更新版本时，在空文件夹里运行 `npx @dougbot/setup` 是同样的设置。没有 Node 的话，它可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "由团队部署",
+        blocks: [
+          "想让我们来做？DougBot 团队可以为你的公司完成部署。请写信至 [dev@dougbot.app](mailto:dev@dougbot.app)。",
         ],
       },
       {
@@ -722,19 +731,16 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
-        id: "install",
-        heading: "安装",
+        id: "choose",
+        heading: "选哪种方式",
         blocks: [
-          "在服务器上运行：",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**服务器**：适合更大的团队，一直在线。用三条命令更新，还可以每天自动备份。在 Debian 13 上，每个智能体都是独立的用户。",
+              "**你的电脑，配合应用**：适合你自己或小团队，在那台电脑开机时可以访问。一台一直开着的 Mac mini 就很合适。一键更新，手动备份。智能体在那台电脑上以你的身份运行。",
+            ],
           },
-          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
-          "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
-          "有 Node.js 18 或更新版本时，在空文件夹里运行 `npx @dougbot/setup` 是同样的设置。没有 Node 的话，它可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "从你的电脑迁移到服务器：[迁移到服务器](/help/run-on-your-computer#moving)。任何一种方式都可以通过 [带上你的智能体](/help/import) 从另一种方式带来智能体。",
         ],
       },
       {
@@ -790,7 +796,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "设置可以把这台服务器也当作智能体的电脑，它们在上面运行命令、使用浏览器、存放文件。设置会先问你，在服务器能胜任时建议选是。在 Debian 13 上，每个智能体都有自己的用户和屏幕。在 Ubuntu 上，智能体共用一个用户 `dougbot`。如果你选了否，加上 `--computer yes` 再运行一次安装：",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
+            code: "curl -fsSL https://dougbot.app/install | bash -s -- --computer yes",
           },
           "其他电脑，比如装了 agentes.chat 应用的 Mac 或另一台服务器，在 **设置\u00a0›\u00a0设备** 里连接，详见 [你的电脑和手机](/help/computers)。使用 Tailscale 时，它们要先加入你的 tailnet。",
         ],
