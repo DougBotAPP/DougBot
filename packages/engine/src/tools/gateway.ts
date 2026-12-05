@@ -74,6 +74,7 @@ import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
+import { withListingMemo } from "./listing-memo";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import { repairInput } from "./repair-input";
 import {
@@ -621,6 +622,10 @@ export function createToolGateway(deps: {
   const now = deps.now ?? (() => new Date());
 
   async function allTools(ctx: ToolContext) {
+    return withListingMemo(() => listAllTools(ctx));
+  }
+
+  async function listAllTools(ctx: ToolContext) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
@@ -663,7 +668,7 @@ export function createToolGateway(deps: {
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
   async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return grantedFor(ctx, await authorityOf(ctx), undefined, heldBack);
+    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
   }
 
   /** `known`: this call's `allTools`, when already read. */

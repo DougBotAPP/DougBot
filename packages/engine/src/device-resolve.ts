@@ -19,6 +19,7 @@ import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { notify, resolveNotifications } from "./notifications";
 import { personAtComputerWay } from "./runner-update";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { personCardPlace } from "./works";
 
@@ -63,7 +64,11 @@ export interface WorkspaceDevices {
 }
 
 /** The workspace's computers and the phones they reach (removed ones left out). */
-export async function workspaceDevices(db: Executor, orgId: string): Promise<WorkspaceDevices> {
+export function workspaceDevices(db: Executor, orgId: string): Promise<WorkspaceDevices> {
+  return onceInListing(`devices:${orgId}`, () => readWorkspaceDevices(db, orgId));
+}
+
+async function readWorkspaceDevices(db: Executor, orgId: string): Promise<WorkspaceDevices> {
   const [computers, phones] = await Promise.all([
     db
       .select(deviceComputerColumns)
