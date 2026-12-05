@@ -717,7 +717,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           },
           "Ele instala o que falta e faz algumas perguntas: como as pessoas chegam até ele, o e-mail, se este servidor também é o computador dos agentes e se manda estatísticas de uso anônimas. Enter aceita a resposta sugerida. Ele fica em `/opt/dougbot` (`~/dougbot` para quem já usa o Docker sem root) e, na primeira vez, baixa cerca de 2 GB.",
           "No fim, ele mostra o endereço do servidor e um QR code para o celular. Rodar de novo não estraga nada: ele mantém os ajustes e só completa o que falta.",
-          "Com Node.js 18 ou mais novo, `npx @dougbot/setup` numa pasta vazia é a mesma configuração. Sem Node, ela roda pela imagem do app, na pasta atual, e termina com os comandos que sobem o resto:",
+          "Sem o instalador, a mesma configuração roda pela imagem do app, na pasta atual, e termina com os comandos que sobem o resto:",
           {
             code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },

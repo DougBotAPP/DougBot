@@ -704,7 +704,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
           "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
-          "有 Node.js 18 或更新版本时，在空文件夹里运行 `npx @dougbot/setup` 是同样的设置。没有 Node 的话，它可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
+          "不用安装程序，同样的设置可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
           {
             code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },

@@ -713,7 +713,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           },
           "It installs what's missing, then asks a few questions: how people reach it, email, whether this server is also your agents' computer, and whether to send anonymous usage statistics. Press Enter for the suggested answer. It installs into `/opt/dougbot` (`~/dougbot` for a user who can already use Docker), and the first time it downloads about 2 GB.",
           "It ends with your server's address and a QR code for your phone. Running it again is safe: it keeps your settings and fills in only what's missing.",
-          "With Node.js 18 or newer, `npx @dougbot/setup` in an empty folder is the same setup. Without Node, it runs from the app's image, in the current folder, and ends with the commands that start the rest:",
+          "Without the installer, the same setup runs from the app's image, in the current folder, and ends with the commands that start the rest:",
           {
             code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },

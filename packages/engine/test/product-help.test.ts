@@ -62,6 +62,8 @@ describe("product_help: the help pages for agents", () => {
     expect(links(selfhost)[0]).toContain("https://dougbot.app/docs/install-on-a-server");
     expect(selfhost).toContain("https://dougbot.app/install");
     expect(selfhost).not.toContain("@dougbot/");
+    // The command that runs the setup from the image keeps the words that say what it is.
+    expect(selfhost).toContain("Without the installer, the same setup runs from the app's image");
     expect(selfhost).not.toContain("ghcr.io/agentes-chat/");
     expect(selfhost).not.toContain("agentes.chat");
     expect(links(productHelp("workspace computer", "en", "selfhost", "workspace-computer"))).not.toContain(

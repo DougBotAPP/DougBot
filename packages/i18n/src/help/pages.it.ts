@@ -722,7 +722,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           "Installa ciò che manca e poi fa qualche domanda: come ci arrivano le persone, l'email, se questo server è anche il computer dei tuoi agenti e se inviare statistiche d'uso anonime. Invio accetta la risposta suggerita. Si installa in `/opt/dougbot` (`~/dougbot` per un utente che può già usare Docker) e la prima volta scarica circa 2 GB.",
           "Alla fine mostra l'indirizzo del tuo server e un codice QR per il telefono. Eseguirlo di nuovo non rompe niente: tiene le tue impostazioni e completa solo ciò che manca.",
-          "Con Node.js 18 o più recente, `npx @dougbot/setup` in una cartella vuota è la stessa configurazione. Senza Node, gira dall'immagine dell'app, nella cartella corrente, e finisce con i comandi che avviano il resto:",
+          "Senza l'installer, la stessa configurazione gira dall'immagine dell'app, nella cartella corrente, e finisce con i comandi che avviano il resto:",
           {
             code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },

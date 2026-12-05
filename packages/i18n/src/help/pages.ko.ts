@@ -717,7 +717,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           "없는 것을 설치한 뒤 몇 가지를 묻습니다. 사람들이 접속하는 방법, 이메일, 이 서버를 에이전트의 컴퓨터로도 쓸지, 익명 사용 통계를 보낼지입니다. Enter를 누르면 제안된 답을 고릅니다. 설치 위치는 `/opt/dougbot`(이미 Docker를 쓸 수 있는 사용자라면 `~/dougbot`)이고, 처음에는 약 2 GB를 내려받습니다.",
           "마지막에 서버 주소와 휴대폰용 QR 코드를 보여 줍니다. 다시 실행해도 괜찮습니다. 설정은 그대로 두고 빠진 것만 채웁니다.",
-          "Node.js 18 이상이 있다면 빈 폴더에서 `npx @dougbot/setup`을 실행해도 같은 설정입니다. Node가 없으면 앱 이미지에서 현재 폴더를 대상으로 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
+          "설치 프로그램 없이도 앱 이미지에서 현재 폴더를 대상으로 같은 설정을 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
           {
             code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
           },
