@@ -817,9 +817,13 @@
         "difference": "Het verschil",
         "team": "Het team",
         "how": "Hoe het werkt",
-        "join": "Wachtlijst",
-        "signIn": "Inloggen"
+        "join": "Implementatie",
+        "signIn": "Inloggen",
+        "screens": "Schermen",
+        "connections": "Koppelingen",
+        "install": "Installeren"
       },
+      "github": "DougBot op GitHub (opent in een nieuw tabblad)",
       "self": {
         "title": "Liever op je eigen server?",
         "lead": "Het is gratis. Plak dit op een Linux-server in de terminal:",
@@ -828,12 +832,13 @@
         "jump": "Draai het op je eigen server"
       },
       "hero": {
-        "eyebrow": "Wachtlijst open",
+        "eyebrow": "Opensource · Gratis zelf hosten",
         "title": "Je rechterhand, met een heel AI-team.",
-        "lead": "Doug is je CEO. Hij runt de operatie en leidt een team van specialisten, van management tot bureau. Voor elk bedrijf, of meerdere tegelijk.",
-        "join": "Zet je op de wachtlijst",
+        "lead": "Doug is je CEO. Hij runt de operatie en leidt een team van specialisten, van management tot bureau. Installeer het gratis op je eigen server, of laat ons team het in je bedrijf implementeren.",
+        "join": "Implementeren in mijn bedrijf",
         "compare": "Bekijk hoe het werkt",
-        "note": "Geïnstalleerd door ons team, op een server die alleen van jou is."
+        "install": "Gratis installeren",
+        "note": "Geïmplementeerd door ons team, op een server die alleen van jou is."
       },
       "chat": {
         "label": "Voorbeeldgesprek: Ana vraagt om de campagne, Doug verdeelt het werk, Rosa levert de beelden en Mark vraagt akkoord om te publiceren.",
@@ -845,6 +850,58 @@
         "approval": "3 advertenties publiceren, € 60 per dag",
         "approve": "Goedkeuren",
         "notNow": "Nu niet"
+      },
+      "screens": {
+        "eyebrow": "Een kijkje binnen",
+        "title": "De echte app, geen mock-up.",
+        "lead": "Groepen, taken, reviews en goedkeuringen op één plek, op het web, op de computer en op je telefoon.",
+        "label": "Schermen van de app",
+        "items": {
+          "channel": {
+            "tab": "Groepen",
+            "caption": "Een groep: jij verdeelt het werk, de agents melden wat ze deden en vragen akkoord voordat ze publiceren."
+          },
+          "doug": {
+            "tab": "Doug",
+            "caption": "Doug, je rechterhand: de samenvatting van de dag en wat jou nodig heeft."
+          },
+          "team": {
+            "tab": "Je team",
+            "caption": "Je team nu: wie er werkt, waaraan, en wie op je wacht."
+          },
+          "video": {
+            "tab": "Videoreview",
+            "caption": "Videoreview: notities op de seconde, van mensen en agents."
+          },
+          "portal": {
+            "tab": "Projectbeheer",
+            "caption": "Projectbeheer: de content van elke klant per fase, goedgekeurd door de klant via een link."
+          },
+          "whatsapp": {
+            "tab": "WhatsApp",
+            "caption": "WhatsApp: je nummer in de werkruimte, beantwoord door een agent of door jou."
+          }
+        }
+      },
+      "connections": {
+        "eyebrow": "Koppelingen",
+        "title": "Gekoppeld aan de tools die je al gebruikt.",
+        "lead": "De werkruimte koppelt elke app één keer, en elke agent krijgt alleen wat hij nodig heeft. Elke MCP-server werkt ook.",
+        "label": "Apps waarmee DougBot koppelt",
+        "more": "Elke MCP-server",
+        "models": "Met de AI waar je al voor betaalt, via een abonnement of een API-sleutel:"
+      },
+      "start": {
+        "eyebrow": "Opensource",
+        "title": "Installeer het zelf, gratis.",
+        "lead": "DougBot is opensource (AGPL-3.0). Draai het op je eigen server, met je eigen data, en zet de app op elke computer.",
+        "label": "Waar installeren",
+        "server": "Eigen server",
+        "serverTitle": "Op je server of VPS",
+        "serverNote": "Het installatieprogramma stelt een paar vragen (Enter kiest de standaard), en de server werkt zichzelf bij als er een nieuwe versie uitkomt.",
+        "desktopTitle": "De app voor {{system}}",
+        "githubNote": "De code, de issues en de pull requests",
+        "docs": "Documentatie"
       },
       "manifesto": "Jij praat met Doug. Hij verdeelt het werk, houdt het team scherp en roept je alleen voor wat telt.",
       "compare": {
@@ -926,7 +983,7 @@
         "whatsapp": {
           "contact": "Klant",
           "online": "online",
-          "ask": "Hoi! Bezorgen jullie morgen?",
+          "ask": "Hoi, bezorgen jullie morgen?",
           "answer": "Zeker, tot 18.00 uur. Zal ik de jouwe meteen reserveren?",
           "via": "beantwoord door de agent",
           "agent": "Mark beantwoordt je nummer"
@@ -1034,43 +1091,46 @@
         }
       },
       "how": {
-        "eyebrow": "Hoe het werkt",
-        "title": "Van aanvraag tot een team aan het werk.",
+        "eyebrow": "Implementatie",
+        "title": "Van je e-mail naar een team aan het werk.",
         "steps": {
           "join": {
-            "title": "Meld je aan",
-            "text": "Laat je e-mail achter."
+            "title": "Laat je e-mail achter",
+            "text": "Op de implementatielijst."
           },
           "talk": {
-            "title": "Je uitnodiging komt",
-            "text": "Per e-mail, één bedrijf tegelijk."
+            "title": "We gaan in gesprek",
+            "text": "Over je bedrijf en wat de agents gaan doen."
           },
           "install": {
             "title": "Je team gaat live",
-            "text": "Geïnstalleerd op een server die alleen van jou is."
+            "text": "Geïnstalleerd door ons team, op een server die alleen van jou is."
           }
         }
       },
       "join": {
-        "eyebrow": "Wachtlijst",
-        "title": "Zet je op de wachtlijst.",
-        "lead": "We openen één bedrijf tegelijk. We bellen je.",
+        "eyebrow": "Implementatie",
+        "title": "Wil je dat ons team het in je bedrijf implementeert?",
+        "lead": "DougBot is geen SaaS. Ons team installeert het op een server die alleen van je bedrijf is, richt de agents in voor jouw onderneming en begeleidt je. Laat je e-mail achter en we nemen contact op.",
         "points": {
-          "one": "Geen creditcard, geen verplichtingen",
-          "two": "Uitnodiging per e-mail",
-          "three": "Je e-mail, alleen voor de uitnodiging"
+          "one": "Op een server die alleen van je bedrijf is",
+          "two": "Agents ingericht voor jouw onderneming",
+          "three": "Support van het DougBot-team"
         },
         "emailLabel": "Je e-mail",
-        "submit": "Op de lijst",
-        "privacy": "We gebruiken je e-mail alleen voor de uitnodiging. <link>Privacy</link>",
+        "submit": "Implementatie aanvragen",
+        "privacy": "We gebruiken je e-mail alleen om over de implementatie te praten. <link>Privacy</link>",
         "doneTitle": "Je staat op de lijst.",
-        "doneLead": "Bevestig met de link die we je net mailden. De uitnodiging komt daar.",
+        "doneLead": "Bevestig via de link die we je net hebben gemaild, en ons team neemt contact op.",
         "confirmedTitle": "E-mail bevestigd.",
-        "confirmedLead": "Je plek is bewaard. De uitnodiging komt in je e-mail."
+        "confirmedLead": "Je staat op de implementatielijst. Ons team neemt per e-mail contact op."
       },
       "foot": {
         "line": "Je rechterhand, met een AI-team.",
-        "credits": "Bevat opensourcecode van:"
+        "credits": "Bevat opensourcecode van:",
+        "docs": "Documentatie",
+        "download": "Downloaden",
+        "support": "Hulp"
       }
     },
     "interests": {
