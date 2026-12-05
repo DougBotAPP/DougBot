@@ -318,21 +318,34 @@ function Bar() {
 function Emblem() {
   return (
     <div className="cl-emblem">
-      <span className="cl-emblem__ring" aria-hidden="true">
-        <span className="cl-emblem__orbit">
-          {ORBIT.map((b, i) => (
-            <span key={b} className="cl-emblem__sat" style={{ "--i": i, "--n": ORBIT.length } as CSSProperties}>
-              <span className="cl-emblem__bot">
-                <BotFace bot={BOTS[b]} guess={44} />
-              </span>
-            </span>
-          ))}
-        </span>
-      </span>
+      <Orbit side="back" />
       <div className="cl-emblem__spot">
         <DougLogo className="cl-emblem__logo" />
       </div>
+      <Orbit side="front" />
     </div>
+  );
+}
+
+/**
+ * The ring the team circles on, drawn twice with the same orbit: the back half under the Doug's icon and the front
+ * half over it, each bot shown in one of them at a time. A bot passes behind the icon at the top of the ring and in
+ * front of it at the bottom, as a ring in 3D does, while the icon stays out of the ring's 3D space (its blurred layers
+ * would flatten the ring's faces there).
+ */
+function Orbit({ side }: { side: "back" | "front" }) {
+  return (
+    <span className={`cl-emblem__ring cl-emblem__ring--${side}`} aria-hidden="true">
+      <span className="cl-emblem__orbit">
+        {ORBIT.map((b, i) => (
+          <span key={b} className="cl-emblem__sat" style={{ "--i": i, "--n": ORBIT.length } as CSSProperties}>
+            <span className="cl-emblem__bot">
+              <BotFace bot={BOTS[b]} guess={44} />
+            </span>
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 

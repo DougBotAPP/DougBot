@@ -2229,6 +2229,7 @@ html:not([data-pointer]) .cl-repo:focus-visible {
 }
 .cl-emblem__spot {
   position: relative;
+  z-index: 1;
   inline-size: 100%;
   block-size: 100%;
 }
@@ -2251,6 +2252,13 @@ html:not([data-pointer]) .cl-repo:focus-visible {
   pointer-events: none;
   animation: cl-fade-in 1.2s 1.2s ease-out backwards;
 }
+/* The ring's two layers (`Orbit`): the back one under the icon, the front one over it. */
+.cl-emblem__ring--back {
+  z-index: 0;
+}
+.cl-emblem__ring--front {
+  z-index: 2;
+}
 .cl-emblem__orbit::before {
   content: "";
   position: absolute;
@@ -2260,6 +2268,13 @@ html:not([data-pointer]) .cl-repo:focus-visible {
   box-shadow:
     0 0 60px rgb(156 250 5 / 0.1),
     inset 0 0 60px rgb(167 139 250 / 0.08);
+}
+/* Each layer draws its half of the line: in the ring's own plane the top half is the far side once it tilts back. */
+.cl-emblem__ring--back .cl-emblem__orbit::before {
+  clip-path: inset(-80px -80px 50% -80px);
+}
+.cl-emblem__ring--front .cl-emblem__orbit::before {
+  clip-path: inset(50% -80px -80px -80px);
 }
 .cl-emblem__sat {
   --a: calc(1turn / var(--n) * var(--i));
@@ -2285,6 +2300,35 @@ html:not([data-pointer]) .cl-repo:focus-visible {
   }
   to {
     transform: rotateZ(1turn) translateX(var(--r)) rotateZ(-1turn) rotateX(-74deg);
+  }
+}
+/* Which layer shows a bot, on the orbit's own clock: its first half turn (0 to 180 degrees, below the icon once the ring
+   tilts back) is the side toward the eye, the second the far side. The switch falls at the ring's left and right ends,
+   where no bot is over the icon. */
+.cl-emblem__ring--front .cl-emblem__sat {
+  animation-name: cl-orbit, cl-orbit-front;
+}
+.cl-emblem__ring--back .cl-emblem__sat {
+  animation-name: cl-orbit, cl-orbit-back;
+}
+@keyframes cl-orbit-front {
+  0%,
+  50% {
+    visibility: visible;
+  }
+  50.01%,
+  100% {
+    visibility: hidden;
+  }
+}
+@keyframes cl-orbit-back {
+  0%,
+  50% {
+    visibility: hidden;
+  }
+  50.01%,
+  100% {
+    visibility: visible;
   }
 }
 @keyframes cl-fade-in {
@@ -2314,9 +2358,15 @@ html:not([data-pointer]) .cl-repo:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .cl-emblem__sat,
+  .cl-emblem__ring--back .cl-emblem__sat,
+  .cl-emblem__ring--front .cl-emblem__sat,
   .cl-emblem__ring,
   .cl-emblem__bot {
     animation: none;
+  }
+  /* A still ring keeps every bot in the back layer, as it was drawn before the ring had two. */
+  .cl-emblem__ring--front {
+    display: none;
   }
 }
 
