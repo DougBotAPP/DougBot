@@ -163,3 +163,7 @@ from a click, never from the page). So the decision is the server's:
   (a Mac on 13 or later, Windows, a Linux AppImage) is updated from a listed address through its own "Atualizar e
   reabrir" button; it must reopen as Electron, sign in, quit and reopen signed in, with its data and its login entry. Only
   after each system has done that is its switch turned on (the Mac's last, with the macOS 13 notice in mind).
+
+### The Tauri app's notice follows its updater (addendum 2026-12-05)
+
+An installed Tauri app shows "Version x is available" and its notes from `GET /api/desktop/latest`, read in its web view, and its "Update" installs what `GET /api/desktop/update` offers. With a system's bridge off, the second offers the newest Tauri release, while the first named the newest build, the Electron one: the app promised a version its updater never brought, and after installing the last Tauri release it kept promising it. `/desktop/latest` now answers a request from a Tauri web view (origin `tauri://localhost`, or `http(s)://tauri.localhost` on Windows; never sent by the site or the Electron app) the way `/desktop/update` would: the newest Tauri release until the bridge is on for that system or that address (`bridged` in `apps/server/src/routes/desktop.ts`), with `cache-control: no-store`. Every other caller, the download page included, keeps the newest build and the Mac's last Tauri build beside it (`legacy`).
