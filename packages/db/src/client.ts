@@ -2128,6 +2128,11 @@ export const EXTRA_COLUMNS = [
     "expires_at" timestamp with time zone NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_holds_wallet_index" ON "wallet_relay_holds" ("wallet")`,
+  // A charge taken after a balance was read still counts against it (§6): a spending write through the passthrough
+  // marks its hold taken, and the charges' rows are found by when they were taken.
+  `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

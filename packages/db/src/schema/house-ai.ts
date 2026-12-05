@@ -53,5 +53,9 @@ export const walletRelayAiCharges = pgTable(
     failedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("wallet_relay_ai_charges_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`)],
+  (t) => [
+    index("wallet_relay_ai_charges_owed_index").on(t.createdAt).where(sql`${t.chargedAt} IS NULL`),
+    // What a wallet was charged after a balance was read (docs/adr/doug-0135-doug-wallet.md §6).
+    index("wallet_relay_ai_charges_charged_index").on(t.wallet, t.chargedAt),
+  ],
 );

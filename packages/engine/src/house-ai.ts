@@ -347,27 +347,30 @@ async function chargeRelayOnce(db: Executor, media: Pick<ZimMedia, "chargeAi">, 
     cachedInputTokens: call.cachedInputTokens,
     outputTokens: call.outputTokens,
   });
-  await db
-    .update(schema.walletRelayAiCharges)
-    .set({ credits: charged.credits, chargedAt: new Date() })
-    .where(eq(schema.walletRelayAiCharges.id, call.id));
-  // Its hold at the relay (the call's id, docs/adr/doug-0135-doug-wallet.md §6) ends: the wallet took the charge.
-  await db.delete(schema.walletRelayHolds).where(eq(schema.walletRelayHolds.id, call.id));
+  // Taken: the row says so and its hold at the relay (the call's id, docs/adr/doug-0135-doug-wallet.md §6) ends, in one
+  // statement, so the charge is never counted both as held and as taken after a balance read, nor as neither.
+  await db.execute(sql`
+    with taken as (
+      update wallet_relay_ai_charges set credits = ${charged.credits}, charged_at = ${new Date().toISOString()}::timestamptz
+      where id = ${call.id} returning id)
+    delete from wallet_relay_holds where id in (select id from taken)`);
   return charged;
 }
 
 /**
  * Charges a reserve AI call the wallet relay served to the installation's workspace's wallet, at the reserve AI's list
  * price, as a direct server charges its own (`chargeHouseAi`): the call's row first, then one try at the wallet; a call
- * the wallet didn't take is charged later by `settleHouseAiCharges`, by the same key. A call that reported no tokens
- * costs nothing and leaves no row. Never throws; returns the wallet's answer, null when it didn't take it now.
+ * the wallet didn't take is charged later by `settleHouseAiCharges`, by the same key. Never throws. Returns the
+ * wallet's answer when it took the charge (its hold is gone); `owed` when the row is written and waits for a later
+ * sweep (the caller keeps a hold of what it cost until then); null when there is no row: the call reported no tokens,
+ * or its row couldn't be written, and nothing will ever take it, so nothing should hold for it.
  */
 export async function chargeRelayHouseAi(
   db: Executor,
   media: Pick<ZimMedia, "chargeAi">,
   call: RelayHouseAiCall,
   log?: HouseAi["log"],
-) {
+): Promise<MediaChargeLike | "owed" | null> {
   const tokens = {
     inputTokens: Math.max(0, Math.round(call.inputTokens)),
     cachedInputTokens: Math.max(0, Math.round(call.cachedInputTokens)),
@@ -379,19 +382,29 @@ export async function chargeRelayHouseAi(
       .insert(schema.walletRelayAiCharges)
       .values({ id: call.id, wallet: call.wallet, model: HOUSE_AI_MODEL, ...tokens })
       .onConflictDoNothing();
+  } catch (error) {
+    log?.warn("wallet relay: a reserve AI call's charge couldn't be written; it is lost", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+  try {
     return await chargeRelayOnce(db, media, { ...call, ...tokens });
   } catch (error) {
     log?.warn("wallet relay: the wallet didn't take a reserve AI call; it goes again later", {
       error: error instanceof Error ? error.message : String(error),
     });
-    return null;
+    return "owed";
   }
 }
+
+type MediaChargeLike = Awaited<ReturnType<ZimMedia["chargeAi"]>>;
 
 /**
  * The wallet relay's reserve AI calls its wallet service didn't take when they were made, charged by their key. One the
  * wallet service refused for good (a 4xx but 404, 408 and 429, the rule of `wallet_charges`' batches, §6) is parked
- * (`failed_at`) and logged: sent again it would be refused again, every sweep for a month.
+ * (`failed_at`) and logged, and its hold released in the same step: sent again it would be refused again, every sweep
+ * for a month, and its hold would keep a paying workspace's credits locked for a charge nobody will take.
  */
 export async function settleRelayHouseAiCharges(
   db: Executor,
@@ -421,7 +434,12 @@ export async function settleRelayHouseAiCharges(
       charged++;
     } catch (error) {
       if (refusedForGood(error)) {
-        await db.update(walletRelayAiCharges).set({ failedAt: now }).where(eq(walletRelayAiCharges.id, row.id));
+        // Parked and its hold let go in one statement: nobody will take this charge, so no credits stay locked for it.
+        await db.execute(sql`
+          with parked as (
+            update wallet_relay_ai_charges set failed_at = ${now.toISOString()}::timestamptz
+            where id = ${row.id} returning id)
+          delete from wallet_relay_holds where id in (select id from parked)`);
         log?.warn("Doug Wallet: the wallet service refused a batch of charges; it is parked", {
           service: "house-ai",
           status: error.status,

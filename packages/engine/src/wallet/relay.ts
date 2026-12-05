@@ -146,6 +146,14 @@ export type RelayPassthrough =
       wallet: string | null;
       /** Only with at least a credit in the wallet (a reference upload). */
       needsCredit: boolean;
+      /**
+       * A write that spends the wallet's credits at the wallet service, which knows nothing of the relay's holds: the
+       * relay prices it itself and holds that price before it is forwarded (§5). `generation`: a generation's
+       * `POST`, priced by the wallet service's quote of its request; `fixed-ip`: turning the fixed IP on (`PUT proxy`),
+       * which charges its first month when it was off. Null for every other route (reads, top-ups, references, turning
+       * the IP off, and swapping it, which the wallet service does for free).
+       */
+      spends: "generation" | "fixed-ip" | null;
       /** A top-up: its `returnUrl` must be the installation's own address. */
       topup: boolean;
     }
@@ -186,7 +194,7 @@ export function relayPassthrough(method: string, path: string, installationId: s
   const query = q < 0 ? "" : path.slice(q);
   const off = { ok: false as const, status: 404 as const, code: "not_found", message: "Not a route of the wallet" };
   if (pathname.includes("..") || pathname.includes("//") || pathname.includes("%")) return off;
-  const plain = { orgId: null, wallet: null, needsCredit: false, topup: false };
+  const plain = { orgId: null, wallet: null, needsCredit: false, topup: false, spends: null };
   if (m === "GET" && pathname === "/v1/catalog") return { ok: true, method: m, path: pathname, ...plain };
   if (m === "POST" && pathname === "/v1/quote") return { ok: true, method: m, path: pathname, ...plain };
   const wallet = /^\/v1\/wallets\/([^/]+)(\/.*)$/.exec(pathname);
@@ -206,5 +214,7 @@ export function relayPassthrough(method: string, path: string, installationId: s
     wallet: key,
     needsCredit: m === "POST" && rest === "/refs",
     topup: m === "POST" && rest === "/topups",
+    spends:
+      m === "POST" && rest === "/generations" ? "generation" : m === "PUT" && rest === "/proxy" ? "fixed-ip" : null,
   };
 }

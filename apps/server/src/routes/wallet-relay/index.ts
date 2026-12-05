@@ -1,4 +1,4 @@
-import { ZimMediaError, zimMediaHmacTransport } from "@dougbot/adapters";
+import { ZimMediaError, type ZimMediaTransport, zimMediaHmacTransport } from "@dougbot/adapters";
 import {
   authenticateWalletRelay,
   registerWalletRelay,
@@ -114,38 +114,79 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     if (pass.topup && !returnsHome(body, installation.publicUrl)) {
       return relayError(c, 400, "return_url", "A top-up returns to the installation's own address");
     }
+    // A write that spends: priced here and held under the wallet's lock before the wallet service sees it, so it can
+    // never take credits the relay holds for a call that is running (§5).
+    let hold: { id: string; wallet: string; credits: number } | null = null;
+    if (pass.spends && pass.wallet) {
+      const priced = await spendingPrice(transport, pass.spends, pass.wallet, body);
+      if (priced instanceof ZimMediaError) return walletRefusal(c, priced);
+      if (priced === "unavailable")
+        return relayError(c, 503, "media_unavailable", "The wallet didn't answer. Try again later", {
+          retryable: true,
+        });
+      if (priced > 0) {
+        const id = crypto.randomUUID();
+        const held = await deps.charges.hold({ id, wallet: pass.wallet, credits: priced, ttlMs: SLOW_MS + 60_000 });
+        if (held === "unknown")
+          return relayError(c, 503, "media_unavailable", "The wallet didn't answer. Try again later", {
+            retryable: true,
+          });
+        if (held === "short") {
+          const left = (await deps.charges.available(pass.wallet)) ?? 0;
+          return relayError(c, 402, "no_credit", "The workspace's Doug Wallet has no credits for this", {
+            needed: priced,
+            balance: Math.max(0, Math.floor(left)),
+          });
+        }
+        hold = { id, wallet: pass.wallet, credits: priced };
+      }
+    }
     const slow =
       pass.needsCredit || (pass.method === "POST" && /\/generations$/.test(pass.path)) || /\/file$/.test(pass.path);
+    const sentAt = Date.now();
+    let res: Response;
     try {
-      const res = await transport(
+      res = await transport(
         pass.method,
         pass.path,
         body && body.byteLength > 0 ? body : undefined,
         c.req.header("content-type") ?? undefined,
         slow ? SLOW_MS : 60_000,
       );
-      // A write may have spent credits at the wallet service (a generation's reserve): the relay's next check reads
-      // the balance again rather than the one it held (§6).
+    } catch (error) {
+      if (hold) {
+        // Refused by the wallet service: nothing was spent, the hold goes at once. No answer (or a failure of its
+        // own): it may have spent, so the hold stays as taken until no balance from before it can stand in.
+        if (error instanceof ZimMediaError && error.status >= 400 && error.status < 500)
+          await deps.charges.release(hold.id);
+        else await deps.charges.takeHold(hold.id, hold.credits);
+      }
+      if (!(error instanceof ZimMediaError)) throw error;
+      return walletRefusal(c, error);
+    }
+    const headers = new Headers();
+    const type = res.headers.get("content-type");
+    if (type) headers.set("content-type", type);
+    if (!hold) {
+      // A write may have changed the balance at the wallet service: the relay's next check reads it again (§6).
       if (pass.wallet && pass.method !== "GET") deps.charges.forgetBalance(pass.wallet);
-      const headers = new Headers();
-      const type = res.headers.get("content-type");
-      if (type) headers.set("content-type", type);
       const length = res.headers.get("content-length");
       if (length) headers.set("content-length", length);
       return new Response(res.body, { status: res.status, headers });
-    } catch (error) {
-      if (!(error instanceof ZimMediaError)) throw error;
-      // The wallet service's refusal, in its own shape and status.
-      return c.json(
-        {
-          error: error.message,
-          ...(error.code ? { code: error.code } : {}),
-          ...(error.needed !== undefined ? { needed: error.needed } : {}),
-          ...(error.balance !== undefined ? { balance: error.balance } : {}),
-        },
-        error.status as 400,
-      );
     }
+    // Spent: the hold stays, taken, against every balance read before now; the balance after the write (its answer's,
+    // else read now) is noted as holding it, so the relay never goes on believing the balance from before the debit.
+    await deps.charges.takeHold(hold.id, hold.credits);
+    const answer = await res.arrayBuffer();
+    const said = balanceIn(answer);
+    if (said !== null) deps.charges.noteBalance(hold.wallet, said, { asked: sentAt, includes: [hold.id] });
+    else {
+      const after = Date.now();
+      const read = await deps.media.balance(hold.wallet).catch(() => null);
+      if (read) deps.charges.noteBalance(hold.wallet, read.balance, { asked: after, includes: [hold.id] });
+      else deps.charges.forgetBalance(hold.wallet);
+    }
+    return new Response(answer, { status: res.status, headers });
   });
 
   app.route("/", walletRelayJevRoutes(deps));
@@ -160,6 +201,74 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     return relayError(c, 500, "internal_error", "Something went wrong on our side", { retryable: true });
   });
   return app;
+}
+
+/** The wallet service's refusal, in its own shape and status. */
+function walletRefusal(c: Context<WalletRelayEnv>, error: ZimMediaError) {
+  return c.json(
+    {
+      error: error.message,
+      ...(error.code ? { code: error.code } : {}),
+      ...(error.needed !== undefined ? { needed: error.needed } : {}),
+      ...(error.balance !== undefined ? { balance: error.balance } : {}),
+    },
+    error.status as 400,
+  );
+}
+
+/**
+ * What a spending write through the passthrough costs, in credits, priced by the relay itself and never from a price
+ * the installation sends (§5): a generation by the wallet service's own quote of its request (`POST /v1/quote`, the same
+ * body the generation will be priced by), turning the fixed IP on by the wallet's own fixed IP status (its month's
+ * price while it is off; nothing when it is on already, which the wallet service doesn't charge again). A quote the
+ * wallet service refuses is its refusal, passed on (a request it would refuse anyway); one it can't give is
+ * `unavailable`, never a free pass.
+ */
+async function spendingPrice(
+  transport: ZimMediaTransport,
+  spends: "generation" | "fixed-ip",
+  wallet: string,
+  body: Uint8Array | undefined,
+): Promise<number | ZimMediaError | "unavailable"> {
+  try {
+    if (spends === "generation") {
+      let request: unknown;
+      try {
+        request = (JSON.parse(new TextDecoder().decode(body ?? new Uint8Array())) as { request?: unknown })?.request;
+      } catch {
+        request = undefined;
+      }
+      if (!request || typeof request !== "object") return new ZimMediaError("Pedido inválido.", 400);
+      const quote = (await (await transport("POST", "/v1/quote", JSON.stringify(request))).json()) as {
+        credits?: unknown;
+      };
+      return typeof quote.credits === "number" && Number.isFinite(quote.credits) && quote.credits >= 0
+        ? Math.ceil(quote.credits)
+        : "unavailable";
+    }
+    const status = (await (await transport("GET", `/v1/wallets/${wallet}/proxy`)).json()) as {
+      status?: unknown;
+      monthlyCredits?: unknown;
+    };
+    if (status.status === "on" || status.status === "no_credit") return 0;
+    return typeof status.monthlyCredits === "number" && Number.isFinite(status.monthlyCredits)
+      ? Math.max(0, Math.ceil(status.monthlyCredits))
+      : "unavailable";
+  } catch (error) {
+    if (error instanceof ZimMediaError && error.status >= 400 && error.status < 500 && error.status !== 404)
+      return error;
+    return "unavailable";
+  }
+}
+
+/** The balance a wallet service's answer carries (a generation's answer does); null when it carries none. */
+function balanceIn(answer: ArrayBuffer): number | null {
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(answer)) as { balance?: unknown };
+    return typeof parsed?.balance === "number" && Number.isFinite(parsed.balance) ? parsed.balance : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

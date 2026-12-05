@@ -121,7 +121,23 @@ logic is `packages/engine/src/wallet/relay.ts`.
   The allowlist is one pure function, `relayPassthrough(method, path, installationId)`: a workspace that isn't a uuid is
   400 `invalid_org` (so a relayed key, another installation's or one of the relay's own, can never be named), any
   other route 404 `not_found`, a reference upload with an empty wallet 402 `no_credit` (with `balance`), and a top-up
-  whose `returnUrl` isn't on the installation's own address 400 `return_url`. That address is the one it registered
+  whose `returnUrl` isn't on the installation's own address 400 `return_url`.
+- **A write that spends reserves like any metered call.** The wallet service knows nothing of the relay's holds, so a
+  generation (`POST wallets/:org/generations`) or turning the fixed IP on (`PUT wallets/:org/proxy`, which charges its
+  first month when it was off) could otherwise take credits the relay holds for a call that is running. The relay
+  prices each one itself, never from a price the installation sends: a generation by the wallet service's own
+  `POST quote` of the same request, the fixed IP by the wallet's own fixed IP status (its `monthlyCredits` while it is
+  off, nothing when it is on already, which the wallet service doesn't charge again). It holds that price under the
+  wallet's lock (`charges.hold`, §6): 402 `no_credit` with `needed` and what the wallet can still spend as `balance`
+  when it can't, 503 `media_unavailable` when the balance can't be read. A quote the wallet service refuses is its
+  refusal, passed on; one it can't give is 503, never a free pass. Then it forwards. A refusal of the write (a 4xx)
+  releases the hold at once. A write that went through, or that the wallet service didn't answer (it may have spent),
+  marks the hold *taken* (`takeHold`, `wallet_relay_holds.taken_at`): from then it counts only against balances read
+  before it was taken, by this process or another, and it lasts as long as such a balance can still stand in (ten
+  minutes, §6), so the stand-in for an outage is never the balance from before the debit without it. The balance after
+  the write (a generation's answer carries it; otherwise the relay reads it at once) is noted as holding it. Swapping
+  the IP (`POST proxy/replace`), turning it off, top-ups and reference uploads spend nothing and hold nothing. The
+  fixed IP's monthly renewal is the wallet service's own and goes through no route of the relay (see Not done). That address is the one it registered
   with, moved only by its own authenticated calls (`x-dougbot-public-url`): the check keeps a buyer's checkout from
   coming back to a mistyped address, and protects nothing from the installation itself, which may name any address it
   likes for its own buyers.
@@ -156,21 +172,34 @@ line. A batch the wallet service didn't take is sent again with the same key, un
 other than 404, 408 or 429): that batch is parked (`failed_at`), logged, never sent again and not counted as owed.
 What a wallet can still spend (`WalletCharges.available`) is its balance (read at most every 15 seconds, set at once
 by every charge's answer, and read again after a passthrough write) less what is owed or held against it: the unsent
-rows' estimate, the relay's holds for AI calls and recordings running (`wallet_relay_holds`), and its voice sessions
-not yet charged (`wallet_relay_sessions.held_credits`). Calls at once never spend the same credits: a session, an AI
+rows' estimate, the relay's holds for AI calls and recordings running (`wallet_relay_holds`), its voice sessions not
+yet charged (`wallet_relay_sessions.held_credits`), and every charge taken after that balance was read. A balance and
+what is owed are read as of the same moment: the moment a balance is of is when the request that answered it was sent,
+and a charge taken after it (a `wallet_charges` batch sent, a reserve AI charge or a house voice session charged, a
+passthrough write's hold taken; a GPT-Live session is charged through a `wallet_charges` row) counts against it until a balance read after it replaces it, whichever process took
+it. Without that, a process that didn't take a charge would go on believing the balance from before it for up to 15
+seconds, while the charge no longer counts as owed. The rows' times come from their processes' clocks: a charge stamped
+up to five seconds before a balance was asked for still counts against it, which errs towards counting a charge twice
+until the next read, never towards not counting it. A balance a charge's own answer gave is noted with the ids of the
+charges it is known to hold (that batch, that reserve AI call, that write), which are then not counted twice. Calls at once never spend the same credits: a session, an AI
 call or a recording reserves what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock,
 so across processes and replicas), and the next one is decided against what is left. A voice session holds its
 `maxSeconds` at its price from before it starts until its charge is taken (its seconds once it ended); an AI call holds
 its most (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead; a
 recording holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine
 hears it until its charge is written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
-cost, until it is taken. Holds expire on their own, so a crash never holds credits for good. `canPay(wallet, credits)`
+cost, until it is taken, and lets it go in the same statement that parks it when the wallet service refuses it for
+good (`settleRelayHouseAiCharges`), or at once when its row couldn't even be written, since nothing will ever take it:
+a paying workspace's credits are never locked by a charge nobody will take. Holds expire on their own, so a crash
+never holds credits for good. `canPay(wallet, credits)`
 is whether `available` covers them; a balance that can't be read can't pay (§5). Sessions billed by time (voice) charge
 once when they end, by their own id.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
-held); a recording never (it is billed at most what it held); an AI call only by prompt tokens beyond a third of its
-request's characters (the hold's estimate); and the calls that hold nothing but check one call's price (Jev, a voice
+held); a recording never (it is billed at most what it held); an AI call never (its hold counts a token for every byte
+of its request, which no tokenizer exceeds, capped at the model's context window, past which the provider refuses the
+prompt, plus its `max_tokens`); a media generation or the fixed IP's first month never (held at the wallet service's
+own price before it is forwarded); and the calls that hold nothing but check one call's price (Jev, a voice
 note, web search, page reading, places) only by those of them running at the same instant on that wallet, each at most
 its own price: a fraction of a credit for Jev, a few credits for a search, a page or a voice note.
 
@@ -360,20 +389,36 @@ tokens. The navigator's models are the relay's own list.
   and per installation 120 and 240 calls a minute (`WALLET_RELAY_AI_LIMITS`). A provider that fails, refuses the house
   key or is past its limit is 503 `house_ai_unavailable` or `navigator_unavailable`; any other refusal of the request is
   passed on as the provider said it.
-- **Holding.** Before the provider is called the call holds its most against the wallet (§6): its prompt (a third of
-  the request's characters, in tokens) and its `max_tokens`, at the reserve AI's list price or at the price above every
-  navigator model's. A wallet that can't hold it is 402 `no_credit`; one whose balance can't be read, 503 (§5).
-- **Charging.** The answer is passed on as it comes and read on the way; when it ended (done, broken off, or the
-  installation went away) it is charged, whatever it sent: the provider's final count when it arrived (`message_delta`,
-  OpenRouter's last chunk, a whole answer's `usage`). Without it (an answer cut off before its usage), what OpenRouter
-  recorded for that generation, asked by its id after the call (`GET /generation?id=`, a few tries), else an estimate
-  that never favours whoever hung up: the prompt as the provider reported it (`message_start`) or from the request, the
-  output as the larger of what was reported and the text that crossed (a token for every three characters), never past
-  `max_tokens`; the navigator's at the price above every navigator model's. A call the provider answered is never
-  charged zero. The reserve AI at its list price by `chargeAi`, by a key of the relay's, its tokens kept in
+- **Streamed calls only.** Both routes refuse a call without `stream: true` (400 `stream_required`): every call
+  DougBot's own adapters send them streams (the Anthropic adapter on DeepSeek, a compatible endpoint, never pre-warms or
+  counts tokens; the OpenRouter adapter always streams), and a whole answer has no headers until the provider is done.
+- **Holding.** Before the provider is called the call holds its most against the wallet (§6): its prompt and its
+  `max_tokens`, at the reserve AI's list price or at the price above every navigator model's. The prompt's part is a
+  token for every UTF-8 byte of the request (`estimatedTokens`): the providers' tokenizers work on bytes, so no text, in
+  any script or of any density, makes more tokens than it has bytes (Chinese or Japanese runs about one token per
+  character, three bytes; base64 and random symbols up to one per byte), and a request's JSON has a byte for every token
+  of the prompt built from it. It is capped at the model's context window (a longer prompt is refused and costs
+  nothing); a navigator model this server doesn't know is bounded by the request's 1 MiB. A wallet that can't hold it
+  is 402 `no_credit`; one whose balance can't be read, 503 (§5).
+- **The relay reads the answer to its end, whatever the installation does.** The provider is called on the relay's own
+  request, never tied to the installation's connection, with its own deadline (20 minutes, shorter than the hold's 30,
+  so a call is always charged before its hold could expire). The relay reads the provider's stream to its end and
+  passes the bytes on only while the installation is there and keeps up: an installation that hangs up, at any moment,
+  before the headers included, or that lets more than 1 MiB (`SLOW_READER_BYTES`) wait unread, has its side closed, and
+  the relay goes on reading for the charge alone. An installation that leaves therefore pays for the answer it asked
+  for: the simple rule, since the provider bills it whether anyone reads it or not.
+- **Charging.** When the provider is done the call is charged: the provider's final count (`message_delta`,
+  OpenRouter's last chunk, a whole answer's `usage`). Only for an answer the provider broke off before its usage, or the
+  relay's deadline: what OpenRouter recorded for that generation, asked by its id after the call
+  (`GET /generation?id=`, a few tries), else an estimate that never favours the sender: the prompt as the provider
+  reported it (`message_start`) or from the request (as the hold counts it), the output as the larger of what was
+  reported and the text that crossed (a token for every UTF-8 byte), never past `max_tokens`; the navigator's at the
+  price above every navigator model's. A deadline passed before any header charges the prompt as sent. A call the
+  provider answered is never charged zero. The reserve AI at its list price by `chargeAi`, by a key of the relay's, its tokens kept in
   `wallet_relay_ai_charges` (the relay's own, no `org_id`) until the wallet service took them, so the workers' house AI
-  tick (`settleHouseAiCharges`) sends again with the same key what it didn't take (one the wallet service refused for
-  good is parked, `failed_at`, by the rule of §6's batches); its answer's balance is the relay's
+  tick (`settleHouseAiCharges`) sends again with the same key what it didn't take, holding what it cost until then
+  (one the wallet service refused for good is parked, `failed_at`, by the rule of §6's batches, and its hold released
+  in the same statement; a charge whose row couldn't be written holds nothing); its answer's balance is the relay's
   at once. The navigator through `charges.charge` (§6): what OpenRouter said it cost (the relay asks for it,
   `usage.include`), else the catalog's price for its tokens, else the price above every navigator model's.
 - **On a `relay` server.** `HouseAi` exists while the relay lists `house-ai`, and its calls never charge: each row of
@@ -527,3 +572,7 @@ leaves the server.
   credits without anyone asking.
 - GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
+- The fixed IP's monthly renewal and a generation's refund happen inside the wallet service, through no route of the
+  relay: a renewal can take a month from credits the relay holds for a call that is running (the call then ends short
+  by at most that month), and the relay learns of either only at its next balance read. Closing it needs the wallet
+  service to know the relay's holds, or to ask the relay before it renews.

@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { ZimMediaError } from "@dougbot/adapters";
-import { schema } from "@dougbot/db";
+import { schema, sql } from "@dougbot/db";
 import { HOUSE_AI_MODEL, relayWalletKey, settleRelayHouseAiCharges, walletRelayModelAccess } from "@dougbot/engine";
 import { createAnthropicProvider, PROVIDERS, type ProviderInfo } from "@dougbot/providers";
-import { walletRelayAiSettled } from "../src/routes/wallet-relay/ai";
+import { estimatedTokens, SLOW_READER_BYTES, walletRelayAiSettled } from "../src/routes/wallet-relay/ai";
 import { createWalletRelayPair, RELAY_URL, type WalletRelayPair } from "./wallet-relay-harness";
 
 /*
@@ -169,8 +169,9 @@ test("an answer that broke off is charged at least what crossed before it", asyn
   await walletRelayAiSettled();
   const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
   // What `message_start` said: 1M prompt tokens. The output used to be the one token reported so far, which let an
-  // answer cut off before `message_delta` go unpaid; now it is the larger of that and what crossed ("Olá, ": 2).
-  expect(row).toMatchObject({ wallet, inputTokens: 1_000_000, outputTokens: 2 });
+  // answer cut off before `message_delta` go unpaid; now it is the larger of that and what crossed, counted a token per
+  // UTF-8 byte since no tokenizer makes more ("Olá, ": 6 bytes; it was 2, a third of its characters).
+  expect(row).toMatchObject({ wallet, inputTokens: 1_000_000, outputTokens: 6 });
 });
 
 test("an empty wallet is 402 and an outage 503, and neither is charged", async () => {
@@ -328,8 +329,36 @@ const NAVIGATOR_CONTENT = [
 const NAVIGATOR_USAGE = `${data({ id: "gen-1", model: NAVIGATOR, choices: [], usage: { prompt_tokens: 200_000, completion_tokens: 8000, cost: 0.5 } })}data: [DONE]\n\n`;
 const navigate = { model: NAVIGATOR, stream: true, messages: [{ role: "user", content: "hi" }] };
 
-test("navigator: content read, gone before OpenRouter's usage: charged what OpenRouter recorded for it", async () => {
-  // Was (the review's proof): nothing was charged for a call OpenRouter billed the house US$ 0.50.
+/** A provider that streams `first`, then breaks off (the connection resets before its usage). */
+function breaksOff(first: string) {
+  let sent = false;
+  return new Response(
+    new ReadableStream({
+      pull(controller) {
+        if (sent) return controller.error(new Error("connection reset"));
+        sent = true;
+        controller.enqueue(encoder.encode(first));
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+test("navigator: content read, then the installation leaves: charged OpenRouter's own count, read to its end", async () => {
+  // Was: the relay stopped reading when the installation left and asked OpenRouter afterwards. Now it reads the
+  // provider's answer to its end on its own, so the usage in the stream is the charge and nothing is asked after.
+  const { pair: p, providers, key, wallet } = await relayPair(() => twoChunks(NAVIGATOR_CONTENT, NAVIGATOR_USAGE));
+  const res = await navigator(p, key, navigate);
+  expect(await readFirstChunkAndLeave(res)).toContain('"finish_reason":"stop"');
+  await walletRelayAiSettled();
+  expect(providers.calls).toHaveLength(1);
+  const rows = await p.relay.db.select().from(schema.walletCharges);
+  expect(rows).toEqual([expect.objectContaining({ wallet, service: "navigator", costNanoUsd: 500_000_000 })]);
+  // The call's hold ended with its charge.
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("navigator: OpenRouter broke off before its usage: charged what it recorded for the generation", async () => {
   const {
     pair: p,
     providers,
@@ -339,33 +368,31 @@ test("navigator: content read, gone before OpenRouter's usage: charged what Open
     (call) =>
       call.url.includes("/generation?id=gen-1")
         ? Response.json({ data: { id: "gen-1", total_cost: 0.5 } })
-        : twoChunks(NAVIGATOR_CONTENT, NAVIGATOR_USAGE),
+        : breaksOff(NAVIGATOR_CONTENT),
     1000,
     [0],
   );
-  const res = await navigator(p, key, navigate);
-  expect(await readFirstChunkAndLeave(res)).toContain('"finish_reason":"stop"');
-  await new Promise((done) => setTimeout(done, 200));
+  await (await navigator(p, key, navigate)).text().catch(() => "");
   await walletRelayAiSettled();
   expect(providers.calls.at(-1)?.headers.get("authorization")).toBe("Bearer sk-or-house");
   const rows = await p.relay.db.select().from(schema.walletCharges);
   expect(rows).toEqual([expect.objectContaining({ wallet, service: "navigator", costNanoUsd: 500_000_000 })]);
-  // The call's hold ended with its charge.
   expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
 });
 
-test("navigator: gone before the usage and OpenRouter can't say: the estimate at the ceiling price, never zero", async () => {
-  const { pair: p, key } = await relayPair(() => twoChunks(NAVIGATOR_CONTENT, NAVIGATOR_USAGE), 1000, []);
-  await readFirstChunkAndLeave(await navigator(p, key, navigate));
-  await new Promise((done) => setTimeout(done, 200));
+test("navigator: broke off and OpenRouter can't say: the estimate at the ceiling price, never zero", async () => {
+  const { pair: p, key } = await relayPair(() => breaksOff(NAVIGATOR_CONTENT), 1000, []);
+  await (await navigator(p, key, navigate)).text().catch(() => "");
   await walletRelayAiSettled();
   const [row] = await p.relay.db.select().from(schema.walletCharges);
-  // 20,000 characters crossed: at least 6,667 output tokens at US$ 8 a million, plus the prompt from the request.
-  expect(row?.costNanoUsd).toBeGreaterThanOrEqual(6667 * 8000);
+  // 20,000 bytes crossed, a token each: past the 8,000 the call allowed, so all of them at US$ 8 a million (a third of
+  // the characters, as before, came to 6,667), plus the prompt.
+  expect(row?.costNanoUsd).toBeGreaterThan(8000 * 8000);
 });
 
-test("reserve AI: content read, gone before message_delta: the output that crossed is charged", async () => {
-  // Was (the review's proof): one output token charged for an answer DeepSeek billed 64,000.
+test("reserve AI: content read, gone before message_delta: charged DeepSeek's own count", async () => {
+  // Was (the review's proof): one output token charged for an answer DeepSeek billed 64,000. The relay now reads the
+  // answer to its end whatever the installation does, so it is DeepSeek's `message_delta` that is charged.
   const ev = (o: { type: string } & Record<string, unknown>) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`;
   const content = [
     ev({
@@ -390,7 +417,6 @@ test("reserve AI: content read, gone before message_delta: the output that cross
   await new Promise((done) => setTimeout(done, 200));
   await walletRelayAiSettled();
   const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
-  // 200,000 characters crossed: past the 64,000 the call allowed, so what DeepSeek billed.
   expect(row?.outputTokens).toBe(64_000);
   expect(row?.inputTokens).toBe(10);
   expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
@@ -448,4 +474,225 @@ test("a relay whose wallet service is down serves nothing to a wallet it never r
   expect(nav.status).toBe(503);
   expect(((await nav.json()) as { error: { code: string } }).error.code).toBe("navigator_unavailable");
   expect(providers.calls).toHaveLength(0);
+});
+
+// ─── The second review: whatever the installation sends and whenever it hangs up (§6, §8.5) ───────────────────────────
+
+test("both routes take streamed calls only: a non-streamed one is refused before anything is held or called", async () => {
+  const { pair: p, providers, key } = await relayPair(() => sse(DEEPSEEK_EVENTS));
+  for (const res of [
+    await house(p, key, { ...ask, stream: false }),
+    await house(p, key, { model: HOUSE_AI_MODEL, max_tokens: 10, messages: [{ role: "user", content: "x" }] }),
+    await navigator(p, key, { ...navigate, stream: false }),
+  ]) {
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("stream_required");
+  }
+  expect(providers.calls).toHaveLength(0);
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("an installation that hangs up before the provider's headers pays for the answer the provider gave", async () => {
+  // Was (the second review's proof): the relay's call to the provider was tied to the installation's connection, so
+  // hanging up before the headers aborted it, released the hold and charged nothing for a prompt the provider billed.
+  let aborted: boolean | null = null;
+  const fetch = (async (_url: unknown, init?: RequestInit) => {
+    await new Promise((done) => setTimeout(done, 300));
+    aborted = init?.signal?.aborted ?? false;
+    return sse(DEEPSEEK_EVENTS);
+  }) as typeof globalThis.fetch;
+  pair = await createWalletRelayPair({
+    credits: 1000,
+    fetch,
+    served: { "house-ai": () => true },
+    services: { ai: { houseKey: "ds" } },
+  });
+  const p = pair;
+  const key = await walletRelayModelAccess(p.installation.client).key();
+  const wallet = relayWalletKey(key.split(".")[0] as string, ORG);
+  const gone = new AbortController();
+  const asked = p.relay.app
+    .request(`/ai/house/${ORG}/v1/messages`, {
+      method: "POST",
+      headers: { "x-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify(ask),
+      signal: gone.signal,
+    })
+    .catch(() => null);
+  await new Promise((done) => setTimeout(done, 100));
+  gone.abort();
+  await asked;
+  await walletRelayAiSettled();
+  // The provider's call was never aborted, and DeepSeek's count was charged: 401 credits.
+  expect(aborted).toBe(false);
+  const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
+  expect(row).toMatchObject({ wallet, outputTokens: 1250, credits: 401 });
+  expect(p.relay.media.balanceOf(wallet)).toBe(599);
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+});
+
+test("a reader that stalls is cut off past what the relay keeps for it, and the call is charged the provider's count", async () => {
+  // A 2 MiB answer the installation never reads: the relay keeps at most SLOW_READER_BYTES for it, then reads on alone.
+  const chunk = "z".repeat(64 * 1024);
+  const events = [
+    DEEPSEEK_EVENTS[0] as Record<string, unknown>,
+    ...Array.from({ length: 32 }, () => ({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: chunk },
+    })),
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 3000 } },
+    { type: "message_stop" },
+  ];
+  const { pair: p, wallet } = await relayPair(() => {
+    let i = 0;
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          const e = events[i++];
+          if (!e) return controller.close();
+          controller.enqueue(encoder.encode(`event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`));
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  const key = await walletRelayModelAccess(p.installation.client).key();
+  const res = await house(p, key, { ...ask, max_tokens: 64_000 });
+  // Nobody reads the answer: the relay still reaches DeepSeek's final count and charges it.
+  await walletRelayAiSettled();
+  const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
+  expect(row).toMatchObject({ wallet, outputTokens: 3000, credits: 402 });
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  // What it kept for the installation is bounded: reading now ends in an error, short of the whole answer.
+  const read = await res.text().then(
+    (text) => text.length,
+    () => -1,
+  );
+  expect(read).toBeLessThan(2 * SLOW_READER_BYTES);
+});
+
+test("estimates never come under a tokenizer's count: one token per UTF-8 byte, the prompt capped at the window", () => {
+  // Chinese runs about one token per character on DeepSeek's and OpenAI's tokenizers (a rare character up to its three
+  // bytes); the estimate is three per character. The old one, a third of the characters, came short by 3 to 9 times.
+  const chinese = "我们今天在会议上讨论了新的项目计划和预算安排".repeat(100);
+  expect(estimatedTokens(chinese)).toBe(chinese.length * 3);
+  expect(estimatedTokens(chinese)).toBeGreaterThanOrEqual(chinese.length);
+  // Dense text (random symbols, base64) runs up to one token per character, each a byte: never under that.
+  const dense = "q#8@Z!k$2^P&x*9(L)w_m+3=V{r}5[c]7|j;";
+  const base64 = Buffer.from(crypto.getRandomValues(new Uint8Array(3000))).toString("base64");
+  expect(estimatedTokens(dense)).toBe(dense.length);
+  expect(estimatedTokens(base64)).toBe(base64.length);
+  // A prompt past the model's window is refused by the provider: its part of a hold stops there.
+  expect(estimatedTokens("x".repeat(2_000_000), 1_000_000)).toBe(1_000_000);
+});
+
+test("an answer in Chinese the provider broke off is charged at least a token per character", async () => {
+  const text = "这是一个很长的回答，模型在这里停了下来。".repeat(500);
+  const head = [
+    DEEPSEEK_EVENTS[0] as Record<string, unknown>,
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+  ]
+    .map((e) => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`)
+    .join("");
+  const { pair: p } = await relayPair(() => breaksOff(head));
+  const key = await walletRelayModelAccess(p.installation.client).key();
+  await (await house(p, key, { ...ask, max_tokens: 64_000 })).text().catch(() => "");
+  await walletRelayAiSettled();
+  const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
+  expect(row?.outputTokens).toBe(Buffer.byteLength(text));
+  expect(row?.outputTokens).toBeGreaterThanOrEqual(text.length);
+});
+
+test("a reserve AI charge the wallet service refuses for good is parked and leaves no hold", async () => {
+  // Was (the second review's proof): parked, but its hold of 401 credits stayed for 30 days.
+  const { pair: p, key, wallet } = await relayPair(() => sse(DEEPSEEK_EVENTS));
+  const chargeAi = p.relay.media.chargeAi;
+  p.relay.media.chargeAi = async () => {
+    throw new ZimMediaError("refused", 400, "invalid_request");
+  };
+  await (await house(p, key, ask)).text();
+  await walletRelayAiSettled();
+  // Not taken now: held at what it cost while it may still be taken.
+  const [owing] = await p.relay.db.select().from(schema.walletRelayHolds);
+  expect(owing?.credits).toBe(401);
+  await settleRelayHouseAiCharges(p.relay.db, p.relay.media, new Date(Date.now() + 10 * 60_000));
+  p.relay.media.chargeAi = chargeAi;
+  const [row] = await p.relay.db.select().from(schema.walletRelayAiCharges);
+  expect(row?.failedAt).not.toBeNull();
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  expect(await p.relay.charges.available(wallet)).toBe(1000);
+});
+
+test("a reserve AI charge whose row can't be written leaves no hold behind it", async () => {
+  // Was: a 30-day hold was set for a row that didn't exist, which nothing would ever settle.
+  const { pair: p, key, wallet } = await relayPair(() => sse(DEEPSEEK_EVENTS));
+  // Every new row refused (the rows there stay readable): the call's charge can't be written.
+  await p.relay.db.execute(sql`alter table wallet_relay_ai_charges add constraint refuse_all check (false) not valid`);
+  const res = await house(p, key, ask);
+  expect(res.status).toBe(200);
+  await res.text();
+  await walletRelayAiSettled();
+  expect(await p.relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+  expect(p.relay.media.balanceOf(wallet)).toBe(1000);
+});
+
+test("a generation through the passthrough never spends what a running call holds", async () => {
+  // Was (the second review's proof): the wallet service, which knows nothing of the relay's holds, took the whole
+  // balance for a video while a navigator call held 74 credits of it; the call then ended unpaid.
+  let answer: (r: Response) => void = () => {};
+  const {
+    pair: p,
+    key,
+    wallet,
+  } = await relayPair(
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            answer = (r) => {
+              void r.arrayBuffer().then((bytes) => {
+                controller.enqueue(new Uint8Array(bytes));
+                controller.close();
+              });
+            };
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+    100,
+  );
+  const call = navigator(p, key, navigate);
+  await new Promise((done) => setTimeout(done, 200));
+  const [hold] = await p.relay.db.select().from(schema.walletRelayHolds);
+  expect(hold?.credits).toBe(74);
+  const video = { model: "fake-video", prompt: "a cat", seconds: 5 };
+  const refused = (await p.installation.media
+    .generate(ORG, { idempotencyKey: "v1", actor: { type: "user", id: "u1" }, request: video })
+    .catch((e: unknown) => e)) as ZimMediaError;
+  // 100 credits of video against the 26 the wallet can still spend: refused by the relay, the wallet untouched.
+  expect([refused.status, refused.code, refused.needed, refused.balance]).toEqual([402, "no_credit", 100, 26]);
+  expect(p.relay.media.balanceOf(wallet)).toBe(100);
+
+  // A picture that fits is made, and its price taken off what the relay believes at once.
+  const made = await p.installation.media.generate(ORG, {
+    idempotencyKey: "i1",
+    actor: { type: "user", id: "u1" },
+    request: { model: "fake-image", prompt: "a cat" },
+  });
+  expect(made.balance).toBe(90);
+  expect(await p.relay.charges.available(wallet)).toBe(16);
+
+  // The call ends and is paid in full: 0.06 US$ is 69 credits, none of them unpaid.
+  answer(
+    new Response(
+      `${data({ id: "g1", model: NAVIGATOR, choices: [{ index: 0, delta: { content: "ok" } }] })}${data({ id: "g1", model: NAVIGATOR, choices: [], usage: { prompt_tokens: 100, completion_tokens: 8000, cost: 0.06 } })}data: [DONE]\n\n`,
+    ),
+  );
+  await (await call).text();
+  await walletRelayAiSettled();
+  await p.relay.charges.settle();
+  const [charge] = await p.relay.db.select().from(schema.walletCharges);
+  expect(charge?.credits).toBe(69);
+  expect(p.relay.media.balanceOf(wallet)).toBe(21);
 });
