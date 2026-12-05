@@ -7,9 +7,9 @@ import type { Database } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import {
   type DougTeamTexts,
-  dougTeamRetries,
   dougTeamTexts,
   dougTeamTrouble,
+  dougTextsState,
   sealHouseBundle,
   setDougTeamTexts,
   setDougTeamTrouble,
@@ -119,8 +119,7 @@ for (const [status, code] of [
     await Bun.sleep(30);
     await unlock.retryNow();
     expect(r.at.calls).toBe(1);
-    expect(dougTeamTrouble()).toBe("relay_refused");
-    expect(dougTeamRetries()).toBe(false);
+    expect(dougTextsState()).toEqual({ state: "refused", cause: "relay_refused" });
   });
 
 test("a key that doesn't open the bundle ends the asking", async () => {

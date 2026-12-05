@@ -89,6 +89,7 @@ export function unlockDougTextsThroughRelay(o: {
   let askedAt = 0;
   let running: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let nextTryAt: Date | null = null;
   const stop = () => {
     over = true;
     if (timer) clearTimeout(timer);
@@ -124,10 +125,14 @@ export function unlockDougTextsThroughRelay(o: {
         );
         return;
       }
-      setDougTeamTrouble(cause, now);
-      if (!scheduled) return;
+      if (!scheduled) {
+        setDougTeamTrouble(cause, { retry: now, nextTryAt });
+        return;
+      }
       failures++;
       const wait = dougTextsRetryDelay(failures, o.retryMs, maxRetryMs);
+      nextTryAt = new Date(Date.now() + wait);
+      setDougTeamTrouble(cause, { retry: now, nextTryAt });
       o.log.warn("the Doug team is unavailable for now: asking the wallet relay again", {
         ...detail,
         tries: failures,
@@ -161,6 +166,6 @@ export function unlockDougTextsThroughRelay(o: {
     if (running) return running;
     if (!over && Date.now() - askedAt >= (o.askNowMs ?? ASK_NOW_MS)) await attempt(false);
   };
-  setDougTeamTrouble("opening", now);
+  setDougTeamTrouble("opening", { retry: now });
   return { first: attempt(true), retryNow: now, stop };
 }

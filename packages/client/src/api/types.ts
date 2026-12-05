@@ -522,6 +522,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
+  houseTexts?: HouseTexts;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -1645,8 +1647,23 @@ export interface TeamTemplate {
  * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). `retrying`: it keeps asking by itself.
  */
 export interface DougTeamUnavailable {
-  cause: "opening" | "relay_unreachable" | "relay_refused" | "relay_off" | "unreadable";
+  cause: HouseTextsCause;
   retrying: boolean;
+  /** While it retries: when the server asks next. */
+  nextTryAt?: string;
+}
+
+/** Why a server given the house's texts doesn't have them. */
+export type HouseTextsCause = "opening" | "relay_unreachable" | "relay_refused" | "relay_off" | "unreadable";
+
+/**
+ * Where the house's texts (the Doug team's instructions and house skills) stand on a server: here, on their way (it goes
+ * on asking), or refused until something changes and it restarts.
+ */
+export interface HouseTexts {
+  state: "ready" | "waiting" | "refused";
+  cause?: HouseTextsCause;
+  nextTryAt?: string;
 }
 
 /** What `?with=doug` answers about the Doug team: the team, why it is away, or neither (a server never given it). */

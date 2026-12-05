@@ -1,4 +1,11 @@
-import { countUsers, DOUG_TEAM_TROUBLES, dougTeamTrouble, isAgentesCloud, serverLatest } from "@dougbot/engine";
+import {
+  countUsers,
+  DOUG_TEAM_TROUBLES,
+  dougTeamTrouble,
+  dougTextsState,
+  isAgentesCloud,
+  serverLatest,
+} from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { authUiConfig, signupOpen } from "../auth";
 import type { AppDeps } from "./app/context";
@@ -59,6 +66,20 @@ const InstanceResponse = z
       description:
         "Why this server can't offer the Doug team for now, read by the installer (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Absent: it can, or it was never given the team.",
     }),
+    houseTexts: z
+      .object({
+        state: z.enum(["ready", "waiting", "refused"]),
+        cause: z
+          .enum(DOUG_TEAM_TROUBLES)
+          .optional()
+          .openapi({ description: "Why they aren't here (`state` other than `ready`)." }),
+        nextTryAt: z.iso.datetime().optional().openapi({ description: "While `waiting`: when the server asks next." }),
+      })
+      .optional()
+      .openapi({
+        description:
+          "Where the house's texts (the Doug team's instructions and house skills) stand on this server: `ready`; `waiting`, the server still asking; or `refused`, until something changes and it restarts (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Absent: it was never given them.",
+      }),
     firecrawlLocal: z.boolean().openapi({
       description:
         "Agents here read, map and crawl the public web with Firecrawl Local, built into this server at no credits (docs/adr/doug-0113-firecrawl-local.md).",
@@ -92,6 +113,14 @@ const route = createRoute({
   responses: { 200: { description: "OK", content: { "application/json": { schema: InstanceResponse } } } },
 });
 
+/** `dougTextsState` as the API says it: the date as text, no key for what a state doesn't have. */
+function houseTextsView(texts: ReturnType<typeof dougTextsState>) {
+  if (!texts) return null;
+  if (texts.state === "ready") return { state: texts.state };
+  const next = texts.state === "waiting" ? texts.nextTryAt : null;
+  return { state: texts.state, cause: texts.cause, ...(next ? { nextTryAt: next.toISOString() } : {}) };
+}
+
 export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: string, sourceArchive?: string) {
   // The desktop app's web view (origin `tauri://localhost`) reads it with fetch: public data, no credentials.
   api.use("/instance", async (c, next) => {
@@ -104,6 +133,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
     const users = await countUsers(deps.db);
     const open = await signupOpen(deps.db, config, users);
     const dougAway = dougTeamTrouble();
+    const house = houseTextsView(dougTextsState());
     return c.json(
       {
         name: INSTANCE_NAME,
@@ -120,6 +150,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         testflight: testflightOf(config.IOS_TESTFLIGHT_URL),
         androidApk: config.ANDROID_APK_URL === "off" ? null : config.ANDROID_APK_URL,
         ...(dougAway ? { dougTeamUnavailable: dougAway } : {}),
+        ...(house ? { houseTexts: house } : {}),
         firecrawlLocal: Boolean(deps.firecrawlLocal),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),

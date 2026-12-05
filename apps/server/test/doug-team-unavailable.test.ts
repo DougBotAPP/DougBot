@@ -71,9 +71,13 @@ async function workspace() {
     (await (await owner(`/api/app/organizations/${made.organization.id}/team-templates?with=doug`)).json()) as {
       templates: { id: string }[];
       doug?: { id: string };
-      dougUnavailable?: { cause: string; retrying: boolean };
+      dougUnavailable?: { cause: string; retrying: boolean; nextTryAt?: string };
     };
-  const instance = async () => (await (await owner("/api/instance")).json()) as { dougTeamUnavailable?: string };
+  const instance = async () =>
+    (await (await owner("/api/instance")).json()) as {
+      dougTeamUnavailable?: string;
+      houseTexts?: { state: string; cause?: string; nextTryAt?: string };
+    };
   return { team, instance };
 }
 
@@ -89,7 +93,7 @@ test("with the relay away the API says the team is unavailable and why, and tryi
   await unlock.first;
 
   const away = await team();
-  expect(away.dougUnavailable).toEqual({ cause: "relay_unreachable", retrying: true });
+  expect(away.dougUnavailable).toEqual({ cause: "relay_unreachable", retrying: true, nextTryAt: expect.any(String) });
   expect(away.doug).toBeUndefined();
   // The other teams are still listed.
   expect(away.templates.length).toBeGreaterThan(0);
@@ -132,8 +136,33 @@ test("a refusal is said as one and not asked again", async () => {
 });
 
 test("a server never given the team says nothing of it", async () => {
-  const { team } = await workspace();
+  const { team, instance } = await workspace();
   const none = await team();
   expect(none.doug).toBeUndefined();
   expect(none.dougUnavailable).toBeUndefined();
+  expect((await instance()).houseTexts).toBeUndefined();
+});
+
+test("the screens are told where the texts stand: waiting with why and when next, refused, or ready", async () => {
+  const { team, instance } = await workspace();
+  const r = relay("down");
+  const before = Date.now();
+  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, askNowMs: 60_000 });
+  await unlock.first;
+  const waiting = (await instance()).houseTexts;
+  expect(waiting).toMatchObject({ state: "waiting", cause: "relay_unreachable" });
+  const next = Date.parse(waiting?.nextTryAt ?? "");
+  expect(next - before).toBeGreaterThanOrEqual(15_000);
+  expect(next - before).toBeLessThan(60_000);
+  expect((await team()).dougUnavailable?.nextTryAt).toBe(waiting?.nextTryAt as string);
+  unlock.stop();
+
+  unlock = unlockDougTextsThroughRelay({ source, relay: relay(403), db: t?.db as never, log: quiet });
+  await unlock.first;
+  expect((await instance()).houseTexts).toEqual({ state: "refused", cause: "relay_refused" });
+  unlock.stop();
+
+  unlock = unlockDougTextsThroughRelay({ source, relay: relay("up"), db: t?.db as never, log: quiet });
+  await unlock.first;
+  expect((await instance()).houseTexts).toEqual({ state: "ready" });
 });
