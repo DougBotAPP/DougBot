@@ -537,6 +537,8 @@ export function buildEngine(o: EngineOptions) {
     // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
     // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
     media: directWallet,
+    // A call paid in credits reserves its limit as a voice session does (docs/adr/doug-0135-doug-wallet.md §6).
+    charges: directWallet ? (dougWallet?.charges ?? null) : null,
     houseLine:
       config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET
         ? { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET }

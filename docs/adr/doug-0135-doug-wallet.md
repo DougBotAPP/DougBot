@@ -226,7 +226,10 @@ Sessions billed by time (voice) charge once when they end, by their own id.
 - **The same reservation holds on DougBot's own site.** A wallet-paid voice session there (the house voice, GPT-Live)
   holds its limit at its price under the same lock, by its own id in `wallet_relay_holds`, sized against `available`,
   and let go when its charge is written (`walletSeconds` in `live-voice.ts`), so several calls at once on one
-  workspace never each get the whole balance.
+  workspace never each get the whole balance. A phone call paid in credits (docs/adr/doug-0035-phone-calls.md) does
+  the same by the call's id (`placePhoneCall`), an hour at most (`PHONE_PAID_MAX_SECONDS`) so that a large balance
+  isn't all held for one call; its hold is let go when the call doesn't go out or nothing is charged, and taken with
+  its charge when it ends.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
 held, here and at the relay); a recording, a voice note, a web call and a Jev call never (each is billed at most what
@@ -381,13 +384,17 @@ A session no process watches (its process restarted, as at every deploy, or the 
 couldn't be kept) stops renewing its heartbeat and is taken up by the sweep at its next tick, never left to its limit
 (`adoptGptLive`). The sweep attaches to it at OpenAI by its id, as `closeAtProvider` does. Attached: OpenAI still has it,
 and it is watched again as if it had never been lost, metered by the clock from its start until it ends or reaches its
-limit. The sideband refused: OpenAI is asked about the session by its id, and when it answers that it doesn't know it
-(a 4xx other than the key's own 401/403 and 408/429) or that it ended, the session ended while nobody watched and is
-billed from its start until the moment the relay learned so, never past `maxSeconds`: an over-count of at most the
-outage plus one tick of the sweep, never the rest of the limit. OpenAI can't be asked (no answer, 5xx, the key refused):
+limit. The sideband refused: OpenAI's API has no read of a session by its id (its documentation lists only a
+session's sideband, hang-up, fork and recording), so what a refused sideband means is told from the API itself
+(`goneAtProvider`: the model's own page, a read that costs nothing). When the API answers the house key, a sideband
+that won't open means the session ended while nobody watched, and it is billed from its start until the moment the
+relay learned so, never past `maxSeconds`: an over-count of at most the outage plus one tick of the sweep, never the
+rest of the limit. When OpenAI can't be asked (no answer, a 5xx, the key refused, too many requests), nothing is known:
 the session is left for the next tick, and charged its whole `maxSeconds` (closed at OpenAI by its id) only once that
-limit has passed with OpenAI still out of reach. A row whose session was never created at OpenAI (the process went
-while it was) is ended with nothing to pay.
+limit has passed with OpenAI still out of reach. A sideband that fails for a moment while the API answers and the call
+goes on is read as gone, and what the call uses after that goes uncharged up to its limit: rare, never an
+installation's doing (the line is the relay's own), and the error is in the customer's favour. A row whose session
+was never created at OpenAI (the process went while it was) is ended with nothing to pay.
 
 #### 8.4 Jev
 
@@ -660,9 +667,6 @@ leaves the server.
   credits without anyone asking.
 - GIFs and the connector relay stay as they are (not AI; the connector relay counts calls, not money).
 - A monthly cap for the whole wallet, a notice when it runs low, and the operator API's list of installations.
-- Phone calls (docs/adr/doug-0035-phone-calls.md) still size a call by the wallet's plain balance, so several calls
-  placed at once on one workspace each get all of it; each needs a person's approval, which keeps them few. They
-  should reserve as voice sessions do (§6).
 - What a minute of the house voice really costs on a long call was worked out from the provider's price list, never
   measured: by that reckoning the 20 credits a minute cover the first minutes and fall under the cost as the call's
   context grows. The relay bills the larger of the two (§8.2); DougBot's own site still bills by time alone. The list

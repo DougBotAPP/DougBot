@@ -71,6 +71,12 @@ long they pay for (`maxSeconds`, the call's time limit); when the service report
 credits kept on `phone_calls.credits`. The line says which voices it can use (`GET <url>/line` answers `engines`), and a
 call refuses a voice the line can't use. A charge that fails is logged and not retried yet.
 
+Since the Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6), a call paid in credits reserves what it may cost: its
+limit at its price is held against the wallet by the call's own id, under the wallet's lock, sized against what the
+wallet can still spend beyond everything owed and held, so calls placed at once never each get the whole balance. A
+paid call runs an hour at most (`PHONE_PAID_MAX_SECONDS`), so a large balance isn't all held for one call. The hold is
+let go when the call doesn't go out or nothing is charged, and taken with the charge when the call ends.
+
 ## Addendum 2026-12-04: plug-and-play house line, live call controls, takeover relay and verified caller ID
 
 1. **Plug-and-play house line (`PHONE_SERVICE_URL` + `PHONE_SERVICE_SECRET`).** A server configured with

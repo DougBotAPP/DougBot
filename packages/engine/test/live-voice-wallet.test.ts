@@ -736,11 +736,9 @@ describe("GPT-Live at the relay", () => {
   test("the relay's line to OpenAI lost and OpenAI can't be asked: its whole limit, only once that limit has passed", async () => {
     f = await setup();
     const ai = openai();
-    // OpenAI doesn't answer reads of a session: it can't be asked whether this one is gone.
+    // OpenAI's API doesn't answer (its model's page is what the relay asks): nothing is known of this session.
     const unreachable = (async (url: string | URL, init?: RequestInit) =>
-      /\/live\/sessions\/sess_/.test(String(url))
-        ? Promise.reject(new Error("down"))
-        : ai.fetch(url, init)) as typeof fetch;
+      /\/models\//.test(String(url)) ? Promise.reject(new Error("down")) : ai.fetch(url, init)) as typeof fetch;
     const opened: string[] = [];
     const sent: string[] = [];
     let lose: (() => void) | null = null;
@@ -982,11 +980,27 @@ describe("a GPT-Live session the relay lost", () => {
     const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
     if (!made.ok) throw new Error(made.code);
     r.clock.at += 200_000;
-    // OpenAI refuses the sideband and answers a read of the session 404: it ended while nobody watched.
+    // OpenAI refuses the sideband while its API answers this key: the session ended while nobody watched.
     const after = relay({ credits: 1000, fetch: ai.fetch, sideband: refusingSideband.open, clock: r.clock });
     expect(await after.voice.sweep()).toBe(1);
     expect(await rowOf(body.key)).toMatchObject({ seconds: 200 });
     expect((await rowOf(body.key))?.maxSeconds).toBeGreaterThan(200);
+  });
+
+  test("a key OpenAI refuses says nothing of a session: it waits for its limit, never billed as gone", async () => {
+    f = await setup();
+    const ai = openai();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    r.clock.at += 200_000;
+    // The sideband won't open and the API answers 401 to the house key: the relay can't tell whether the call goes on.
+    const refused = (async (url: string | URL, init?: RequestInit) =>
+      /\/models\//.test(String(url)) ? new Response("no", { status: 401 }) : ai.fetch(url, init)) as typeof fetch;
+    const after = relay({ credits: 1000, fetch: refused, sideband: refusingSideband.open, clock: r.clock });
+    expect(await after.voice.sweep()).toBe(0);
+    expect((await rowOf(body.key))?.endedAt).toBeNull();
   });
 
   test("a sideband that never opened at the relay: taken up by the sweep, billed the time it ran", async () => {
@@ -1005,7 +1019,7 @@ describe("a GPT-Live session the relay lost", () => {
     if (!made.ok) throw new Error(made.code);
     await until(() => opened.length >= 4, 9000);
     await tick(50);
-    // Its heartbeat stopped; a minute and a half later the sweep asks OpenAI, which no longer has it.
+    // Its heartbeat stopped; a minute and a half later the sweep finds OpenAI answering and no sideband to open.
     r.clock.at += 90_000;
     expect(await r.voice.sweep()).toBe(1);
     expect(await rowOf(body.key)).toMatchObject({ seconds: 90 });

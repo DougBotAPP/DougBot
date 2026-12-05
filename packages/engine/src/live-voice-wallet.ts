@@ -68,10 +68,8 @@ const HOUSE_DEFAULT_PER_MINUTE = 20;
 const PERSIST_EVERY_MS = 15_000;
 /** A session whose heartbeat is older than this was lost by its process: the sweep takes it up (§8.2, §8.3). */
 const LOST_AFTER_MS = 60_000;
-/** How long the sweep waits for a lost GPT-Live session's sideband to open before asking OpenAI whether it is gone. */
+/** How long the sweep waits for a lost GPT-Live session's sideband to open before asking whether OpenAI answers. */
 const ATTACH_WAIT_MS = 10_000;
-/** OpenAI's words for a session that is over, when it answers a read of one. */
-const GONE_STATUSES = new Set(["closed", "ended", "completed", "expired", "cancelled"]);
 /** What GPT-Live's sideband may carry from the installation: the server's side of a call (ADR doug-0006). */
 const SIDEBAND_COMMANDS = new Set([
   "session.close",
@@ -942,7 +940,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     const lost = () => {
       watch.upstream = null;
       if (gptLive.get(sessionId) !== watch) return;
-      // The sweep taking it up asks OpenAI next, never again here.
+      // The sweep taking it up asks next whether OpenAI answers, never again here.
       if (!opened && watch.onFail) return watch.onFail();
       if (watch.tries++ < 3) watch.timers.push(unref(setTimeout(() => connect(watch), 1000 * watch.tries)));
       else orphan(watch);
@@ -997,39 +995,28 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   /**
-   * Whether OpenAI says a session is over, asked by its id after its sideband wouldn't open: true when OpenAI answered
-   * and either doesn't know it (a 4xx but the key's own trouble and rate limits) or says it ended; false when it
-   * couldn't be asked (no answer, 5xx, the key refused, too many) or says it runs.
+   * Whether a session whose sideband wouldn't open is over. OpenAI's API has no read of a session by its id (only its
+   * sideband, its hang-up and its recording), so the answer is told from the API itself: when it answers this key (the
+   * model's own page, a read that costs nothing), a sideband that won't open means the session is gone; when it can't
+   * be asked (no answer, a 5xx, the key refused, too many requests), nothing is known and the next tick asks again.
    */
-  async function goneAtProvider(providerSessionId: string): Promise<boolean> {
+  async function goneAtProvider(): Promise<boolean> {
     if (!deps.openaiKey) return false;
-    const res = await (deps.fetch ?? fetch)(
-      `${LIVE_VOICE_API}/live/sessions/${encodeURIComponent(providerSessionId)}`,
-      {
-        headers: { Authorization: `Bearer ${deps.openaiKey}` },
-        signal: AbortSignal.timeout(10_000),
-      },
-    ).catch(() => null);
-    if (!res) return false;
-    const text = await res.text().catch(() => "");
-    if (res.ok) {
-      try {
-        const body = JSON.parse(text) as { status?: unknown; session?: { status?: unknown } };
-        const status = body.session?.status ?? body.status;
-        return typeof status === "string" && GONE_STATUSES.has(status);
-      } catch {
-        return false;
-      }
-    }
-    return res.status >= 400 && res.status < 500 && ![401, 403, 408, 429].includes(res.status);
+    const res = await (deps.fetch ?? fetch)(`${LIVE_VOICE_API}/models/${LIVE_VOICE_MODEL}`, {
+      headers: { Authorization: `Bearer ${deps.openaiKey}` },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    await res?.body?.cancel().catch(() => undefined);
+    return res?.ok === true;
   }
 
   /**
    * A GPT-Live session no process watches (a restart, or a sideband that never opened), taken up by the sweep
    * (docs/adr/doug-0135-doug-wallet.md §8.3). Its sideband opened again: watched here as if it had never been lost,
-   * metered by the clock from its start until it ends or reaches its limit. OpenAI says it is gone: it ended while nobody
-   * watched, and it is billed from its start until now, never past its limit. OpenAI can't be asked: left for the next
-   * tick, and billed its whole limit only once that limit has passed. True when it was settled.
+   * metered by the clock from its start until it ends or reaches its limit. Its sideband won't open while OpenAI's API
+   * answers: it ended while nobody watched, and it is billed from its start until now, never past its limit. OpenAI
+   * can't be asked: left for the next tick, and billed its whole limit only once that limit has passed. True when it
+   * was settled.
    */
   async function adoptGptLive(row: typeof sessions.$inferSelect): Promise<boolean> {
     const providerSessionId = row.providerSessionId as string;
@@ -1068,7 +1055,7 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     if (attached) return false;
     orphan(watch);
     const clock = Math.round((now() - startedAt) / 1000);
-    if (await goneAtProvider(providerSessionId)) {
+    if (await goneAtProvider()) {
       await endRow(row.id, Math.min(row.maxSeconds, Math.max(row.seconds, clock)), perMinute);
     } else if (clock >= row.maxSeconds) {
       closeAtProvider(providerSessionId);

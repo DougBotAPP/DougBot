@@ -18,7 +18,7 @@ import { bodyCode } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
-import { creditsAt, WALLET_DEFAULT_PRICING } from "./wallet/charges";
+import { creditsAt, WALLET_DEFAULT_PRICING, type WalletCharges } from "./wallet/charges";
 
 /**
  * Phone calls (docs/adr/doug-0035-phone-calls.md): an agent calls a person's phone, with a person's approval, and talks
@@ -38,6 +38,12 @@ export interface PhoneDeps {
   now?: () => Date;
   /** The credit wallet (Zim Mídia, ADR doug-0011) that pays the house voice; null: only GPT-Live calls. */
   media?: ZimMedia | null;
+  /**
+   * The wallet's reservations, where this server reaches the wallet itself (docs/adr/doug-0135-doug-wallet.md §6): a
+   * call paid in credits holds its limit at its price, by its own id, until its charge is written, so calls placed at
+   * once never each get the whole balance. Absent: a call is sized by the wallet's plain balance.
+   */
+  charges?: WalletCharges | null;
   /** Built-in calling service configured by env vars (`PHONE_SERVICE_URL` + `PHONE_SERVICE_SECRET`). */
   houseLine?: { url: string; token: string } | null;
   /** Blob storage for call recordings; absent in minimal setups. */
@@ -69,6 +75,14 @@ export const isPhoneCallActiveStatus = (s: string): s is "calling" | "live" | "t
 
 /** A house-voice call needs credits for at least this long to go out. */
 export const PHONE_MIN_SECONDS = 60;
+/**
+ * The longest a call paid in credits may run: an hour. Its limit is what the wallet holds for it while it runs
+ * (docs/adr/doug-0135-doug-wallet.md §6), so it is bounded: a call sized by a large balance alone would keep all of it
+ * from every other service for as long as it lasts.
+ */
+export const PHONE_PAID_MAX_SECONDS = 3600;
+/** How long a call's hold outlives its limit, for the service's report to come and its charge to be written. */
+const CALL_HOLD_SLACK_SECONDS = 10 * 60;
 export const PHONE_RECORDING_MAX_BYTES = 25 * 1024 * 1024;
 export const PHONE_BRIEF_MAX = 4000;
 
@@ -699,25 +713,58 @@ export async function placePhoneCall(
   // server's key: the call goes out only with a minute of them, and lasts what they pay for. Only an owner's own line
   // with GPT-Live is paid by that owner's service.
   let maxSeconds: number | null = null;
+  // The call's own id, known before its row is written: what the wallet holds for it goes by it.
+  const id = randomUUID();
+  let held = false;
   if (engine === "qwen" || line.source === "house") {
     const credits = await callCredits(deps, input.orgId, engine);
-    if (!credits)
-      return {
-        ok: false,
-        reason: "no_wallet",
-        message: "The credits wallet didn't answer: the call can't go out now.",
-      };
-    maxSeconds = Math.floor((credits.balance / credits.perMinute) * 60);
+    const noWallet = {
+      ok: false as const,
+      reason: "no_wallet" as const,
+      message: "The credits wallet didn't answer: the call can't go out now.",
+    };
+    if (!credits) return noWallet;
+    const secondsOf = (available: number) =>
+      Math.min(PHONE_PAID_MAX_SECONDS, Math.floor((available / credits.perMinute) * 60));
+    let balance = credits.balance;
+    if (deps.charges) {
+      // Reserved as a voice session is (docs/adr/doug-0135-doug-wallet.md §6): sized against what the wallet can still
+      // spend beyond everything owed and held, one call at a time under its lock, and its limit at its price held until
+      // its charge is written, so calls placed at once never each get the whole balance.
+      const reserved = await deps.charges.reserve(input.orgId, async (available, tx) => {
+        const seconds = secondsOf(available);
+        if (seconds >= PHONE_MIN_SECONDS)
+          await tx.insert(schema.walletRelayHolds).values({
+            id,
+            wallet: input.orgId,
+            credits: Math.ceil((seconds * credits.perMinute) / 60),
+            expiresAt: new Date(now(deps).getTime() + (seconds + CALL_HOLD_SLACK_SECONDS) * 1000),
+          });
+        return { seconds, available };
+      });
+      if (!reserved) return noWallet;
+      maxSeconds = reserved.seconds;
+      balance = Math.max(0, Math.floor(reserved.available));
+      held = maxSeconds >= PHONE_MIN_SECONDS;
+    } else maxSeconds = secondsOf(credits.balance);
     if (maxSeconds < PHONE_MIN_SECONDS)
       return {
         ok: false,
         reason: "no_credits",
         message:
           engine === "qwen"
-            ? `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`
-            : `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${credits.balance}. Tell the person to add credits in Mídia, or to connect their own phone line in Settings › Voice.`,
+            ? `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`
+            : `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Mídia, or to connect their own phone line in Settings › Voice.`,
       };
   }
+  // A call that never goes out holds nothing.
+  const letGo = async () => {
+    if (held) await deps.charges?.release(id).catch(() => {});
+  };
+  const letGoAndThrow = async (error: unknown): Promise<never> => {
+    await letGo();
+    throw error;
+  };
 
   // Use the requester's Verified Caller ID when enabled, verified for this service, and eligible for the target.
   let customFrom: string | null = null;
@@ -725,7 +772,8 @@ export async function placePhoneCall(
     const [personPhone] = await deps.db
       .select()
       .from(schema.personPhones)
-      .where(eq(schema.personPhones.userId, input.requestedBy));
+      .where(eq(schema.personPhones.userId, input.requestedBy))
+      .catch(letGoAndThrow);
     if (
       personPhone?.verifiedAt &&
       personPhone.useAsCallerId &&
@@ -736,27 +784,29 @@ export async function placePhoneCall(
     }
   }
 
-  const id = randomUUID();
   const secret = randomBytes(24).toString("hex");
   const basePublic = deps.publicUrl.replace(/\/+$/, "");
   const initialFrom = customFrom ?? (line.fromNumber || null);
-  await deps.db.insert(schema.phoneCalls).values({
-    id,
-    orgId: input.orgId,
-    agentId: input.agentId,
-    runId: input.runId,
-    channelId: input.channelId,
-    threadId: input.threadId,
-    triggerMessageId: input.triggerMessageId,
-    requestedBy: input.requestedBy,
-    lineUserId: line.userId,
-    fromNumber: initialFrom,
-    name: input.name || null,
-    engine,
-    to: input.to,
-    brief: input.brief,
-    hookHash: hash(secret),
-  });
+  await deps.db
+    .insert(schema.phoneCalls)
+    .values({
+      id,
+      orgId: input.orgId,
+      agentId: input.agentId,
+      runId: input.runId,
+      channelId: input.channelId,
+      threadId: input.threadId,
+      triggerMessageId: input.triggerMessageId,
+      requestedBy: input.requestedBy,
+      lineUserId: line.userId,
+      fromNumber: initialFrom,
+      name: input.name || null,
+      engine,
+      to: input.to,
+      brief: input.brief,
+      hookHash: hash(secret),
+    })
+    .catch(letGoAndThrow);
   const res = await (deps.fetch ?? fetch)(`${line.url}/call`, {
     method: "POST",
     headers: { Authorization: `Bearer ${line.token}`, "Content-Type": "application/json" },
@@ -775,6 +825,7 @@ export async function placePhoneCall(
   }).catch(() => null);
   const answer = (await res?.json().catch(() => null)) as { sid?: unknown; from?: unknown; error?: unknown } | null;
   if (!res?.ok) {
+    await letGo();
     await deps.db
       .update(schema.phoneCalls)
       .set({ status: "failed", endedAt: now(deps) })
@@ -1551,10 +1602,20 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
     }
   }
 
+  // What the wallet held for the call (§6 of docs/adr/doug-0135-doug-wallet.md) is over with its charge: taken with
+  // it (so a balance another process read before the charge still counts it), or let go when nothing was charged.
+  let taken = false;
+  const took = async (charged: { credits: number; balance: number }, asked: number) => {
+    taken = true;
+    await deps.charges?.takeHold(call.id, charged.credits).catch(() => {});
+    deps.charges?.noteBalance(call.orgId, charged.balance, { asked, includes: [call.id] });
+  };
   // The house voice is charged by the second from the workspace's credits, once (the call's id is the key).
   if (call.engine === "qwen" && deps.media && seconds !== null && seconds > 0) {
     try {
+      const asked = Date.now();
       const charged = await deps.media.chargeCall(call.orgId, { idempotencyKey: call.id, engine: "qwen", seconds });
+      await took(charged, asked);
       await deps.db
         .update(schema.phoneCalls)
         .set({ credits: charged.credits })
@@ -1566,12 +1627,14 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
   // GPT-Live on the server's own line (no owner's line) runs on the server's key: a metered `gpt-live` charge, once.
   if (call.engine === "gpt-live" && !call.lineUserId && deps.media && seconds !== null && seconds > 0) {
     try {
+      const asked = Date.now();
       const charged = await deps.media.chargeUsage(call.orgId, {
         idempotencyKey: `phone-call:${call.id}`,
         service: "gpt-live",
         costNanoUsd: Math.round((seconds / 60) * HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE),
         note: "phone call",
       });
+      await took(charged, asked);
       await deps.db
         .update(schema.phoneCalls)
         .set({ credits: charged.credits })
@@ -1580,6 +1643,7 @@ export async function handlePhoneCallReport(deps: PhoneDeps, callId: string, sec
       deps.log?.warn("phone call not charged", { callId: call.id, error: String(error) });
     }
   }
+  if (!taken) await deps.charges?.release(call.id).catch(() => {});
 
   const capabilities = await capabilitiesForCall(deps, finalRow);
   await publishPhoneCall(deps.pubsub, finalRow.channelId, toPhoneCallView(finalRow, capabilities));
