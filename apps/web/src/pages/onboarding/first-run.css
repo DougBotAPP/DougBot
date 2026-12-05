@@ -400,6 +400,12 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   font-size: var(--text-base);
 }
 
+/* A business's team kept in code while the Doug team is away: said on its card (doug-0136). */
+.frun__tpl-basic {
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
 .frun__tpl-foot {
   width: 100%;
   display: flex;

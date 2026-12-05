@@ -19,6 +19,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, formatTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { walletEmptyText } from "@dougbot/client/lib/wallet-words";
 import { Button, Card, CardHeader, cx, Icon, type IconName, Meter, PageHeader, Switch } from "@dougbot/ui";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -185,7 +186,7 @@ function BalanceCard({
             {empty ? (
               <p className="wallet-hero__sub">
                 <span className="wallet-hero__lead">{t("wallet.empty.lead")}</span>
-                <span>{t("wallet.empty.text")}</span>
+                <span>{walletEmptyText(t, view)}</span>
               </p>
             ) : (
               (worth !== null || pace) && (

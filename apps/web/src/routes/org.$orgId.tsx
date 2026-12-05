@@ -20,6 +20,7 @@ import { DesktopTitleBar } from "@/components/DesktopTitleBar";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { DetailsHost } from "@/components/DetailsHost";
 import { BootSplash } from "@/components/DougScreens";
+import { HouseTextsNotice } from "@/components/HouseTexts";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import { LeaveChannelDialog } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/Loading";
@@ -262,6 +263,7 @@ function OrgLayout() {
                               <JevCourtesyBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
+                              <HouseTextsNotice />
                               <OutageNotices />
                               <AiLimitNotices />
                             </>

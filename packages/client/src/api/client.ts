@@ -1443,6 +1443,8 @@ export interface ApiClient {
       templateId: string,
       locale?: string,
       handles?: readonly string[],
+      /** The basic version of a business template, while the Doug team is away (`TeamTemplate.basic`). */
+      basic?: boolean,
     ): Promise<{
       channelId: string;
       messageId: string;

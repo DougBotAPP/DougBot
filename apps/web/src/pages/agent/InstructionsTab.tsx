@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InstructionTips } from "@/components/AgentFields";
 import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
+import { HouseLine } from "@/components/HouseTexts";
 import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -124,7 +125,7 @@ export function InstructionsTab() {
               changeKeys={["instructions"]}
               lock="instructions"
             />
-            {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
+            <HouseLine house={agent.houseInstructions} here={t("agent.houseInstructions")} />
             {editable ? (
               <>
                 <Textarea

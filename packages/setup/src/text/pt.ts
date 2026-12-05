@@ -676,9 +676,12 @@ Guia: ${guide}`,
 
   /** O Time Doug num servidor que não consegue oferecê-lo agora (docs/adr/doug-0136). */
   dougTeam: {
+    ready: "Time Doug: pronto",
+    withAccount: "Time Doug: pronto para abrir. Ele entra assim que você criar a conta",
     unreachable:
-      "O Time Doug está indisponível agora: este servidor não alcançou o dougbot.app. Ele segue tentando sozinho, então procure o time no app em alguns minutos. Detalhes: docker compose logs dougbot",
-    refused: "O Time Doug está indisponível neste servidor. O motivo está em: docker compose logs dougbot",
+      "Time Doug: ainda não abriu. Confira o acesso a https://dougbot.app (porta 443). O resto funciona. Ele segue tentando sozinho. Detalhes: docker compose logs dougbot",
+    refused:
+      "Time Doug: ainda não abriu, porque o dougbot.app não o liberou para este servidor. O resto funciona. O motivo está em: docker compose logs dougbot",
     off: "O Time Doug precisa do dougbot.app, e essa conexão está desligada aqui (WALLET_RELAY_URL no .env). Tire essa linha, ou preencha DOUG_TEAM_TEXTS_KEY, e rode o instalador de novo.",
   },
 

@@ -20,6 +20,7 @@ export * from "./early-access";
 export * from "./feedback";
 export * from "./forum";
 export * from "./house-ai";
+export * from "./house-key";
 export * from "./imports";
 export * from "./incidents";
 export * from "./instance-secrets";

@@ -170,6 +170,8 @@ export interface FirstRunChoice {
   sub: string;
   agents: { name: string; handle: string }[];
   recommended: boolean;
+  /** Kept in code, shown as such: the Doug team that should make it is away on this server. */
+  basic?: boolean;
 }
 
 /**
@@ -179,7 +181,13 @@ export interface FirstRunChoice {
  */
 export function firstRunChoices(
   doug: { name: string; sub: string; members: { name: string; handle: string; rightHand?: boolean }[] } | null,
-  gallery: readonly { id: string; name: string; sub: string; team: { agents: { name: string; handle: string }[] } }[],
+  gallery: readonly {
+    id: string;
+    name: string;
+    sub: string;
+    team: { agents: { name: string; handle: string }[] };
+    basic?: boolean;
+  }[],
   business: string | null,
 ): FirstRunChoice[] {
   const fromGallery = gallery
@@ -189,7 +197,9 @@ export function firstRunChoices(
       name: x.name,
       sub: x.sub,
       agents: x.team.agents.map((a) => ({ name: a.name, handle: a.handle })),
-      recommended: business !== null && x.id === business,
+      // A stand-in is nobody's recommendation.
+      recommended: !x.basic && business !== null && x.id === business,
+      ...(x.basic ? { basic: true } : {}),
     }));
   const whole =
     doug && doug.members.length > 0

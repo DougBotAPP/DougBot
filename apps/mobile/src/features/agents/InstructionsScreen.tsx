@@ -16,6 +16,7 @@ import { SheetTitle } from "../shared/PromptForm";
 import { goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
+import { useHouseLine } from "./HouseTexts";
 
 /** "O que faz" › Editar on an agent's page in simple mode (docs/adr/doug-0045-simple-mode.md). */
 export const openAgentInstructions = (agentId: string) =>
@@ -85,6 +86,7 @@ function InstructionsBody({ agentId }: { agentId: string }) {
   const failed = useErrorToast();
   const sheet = useSheet();
   const agent = useDirectory().agentById.get(agentId);
+  const houseLine = useHouseLine(agent?.houseInstructions);
   const common = useCommonInstructions(orgId);
   const groups = useAgentGroups(orgId);
   const group = groupOf(groups.data, agentId);
@@ -190,7 +192,7 @@ function InstructionsBody({ agentId }: { agentId: string }) {
         editable={!update.isPending}
       />
       {/* A Doug template's text stays on the server (docs/adr/doug-0063-protected-house-material.md). */}
-      {agent?.houseInstructions ? <GroupedFooter>{t("agent.houseInstructions")}</GroupedFooter> : null}
+      {agent?.houseInstructions ? <GroupedFooter>{houseLine}</GroupedFooter> : null}
     </SettingsPage>
   );
 }

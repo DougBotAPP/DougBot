@@ -93,6 +93,7 @@ const KNOWN = {
   "team_proposal.undo_expired": "errors.teamProposal.undoExpired",
   // The Doug team and its brand step (docs/adr/doug-0030-time-doug.md).
   "doug_team.made": "errors.dougTeam.made",
+  "doug_team.away": "errors.dougTeam.away",
   "doug_team.none": "errors.dougTeam.none",
   "doug_team.unknown": "errors.dougTeam.unknown",
   "doug_team.unavailable": "errors.dougTeam.unavailable",

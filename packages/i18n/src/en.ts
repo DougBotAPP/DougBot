@@ -18183,6 +18183,7 @@ export const en = {
       unknown: "The Doug team has no {{handles}}.",
       unavailable: "The Doug team isn't available here.",
       ownPath: "The Doug team is made from its own card, in the onboarding, not this one.",
+      away: "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version.",
     },
     brand: {
       /** `onboarding.brand_pending`: the onboarding's "Sua marca" was still open when it tried to finish. */
@@ -24657,6 +24658,11 @@ export const en = {
   },
   /** The approval portal (ADR 9001): the board where a team follows what its clients approve. */
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "We couldn't talk to dougbot.app",
+      text: "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again.",
+    },
     off: {
       title: "Media isn't set up here",
       text: "Making images and videos needs the media service, and it hasn't been set up yet.",
@@ -25322,11 +25328,30 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Doug Team without the house material",
+      row: "From the Doug Team, unavailable right now",
+      opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
+      relayUnreachable:
+        "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
+      relayRefused:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayRefusedRetrying:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying.",
+      relayOff:
+        "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server.",
+      unreadable:
+        "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log.",
+    },
     /** A server that should offer the team and can't for now: the team is shown with why. */
     unavailable: {
       title: "The Doug team is unavailable right now",
-      opening: "This server is still opening the team. Try again in a moment.",
-      relayUnreachable: "This server couldn't reach dougbot.app. Try again in a few minutes.",
+      waiting: "The Doug team hasn't arrived yet",
+      relayRefusedRetrying: "dougbot.app didn't release the team to this server. It keeps trying.",
+      basic: "Basic version, without the Doug team",
+      opening: "This server is still opening the team. It keeps trying.",
+      relayUnreachable: "This server couldn't reach dougbot.app. It keeps trying.",
       relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
       relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
       unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",
@@ -27835,7 +27860,21 @@ export const en = {
     },
     empty: {
       lead: "Add credits to turn on what comes with DougBot.",
-      text: "Voice on calls, transcription, web search, images and videos, with no key to paste.",
+      /** `{{list}}`: only what this server serves (`wallet.offers`). */
+      text: "{{list}}, with no key to paste.",
+      textNone: "No key to paste.",
+    },
+    /** What the wallet pays, in the sentences that list it: each only where the service exists. */
+    offers: {
+      media: "images and videos",
+      calls: "voice on calls",
+      speech: "transcription",
+      voiceNotes: "voice on WhatsApp",
+      search: "web search",
+      pages: "page reading",
+      places: "places on the map",
+      reserve: "reserve AI",
+      fixedIp: "a fixed Brazilian IP",
     },
     readOnly: "Whoever handles billing here adds credits.",
     unavailable: "The wallet didn't answer just now. Try again in a moment.",
@@ -27928,7 +27967,8 @@ export const en = {
     brains: "The agents' brains (Claude, ChatGPT, Gemini…) are connected apart.",
     brainsLink: "AI accounts",
     entry: {
-      text: "Pays for the voice, Jev, transcription, search, images and everything else that isn't the agents' brain.",
+      text: "Pays what isn't the agents' brain: {{list}}.",
+      textNone: "Pays for services that aren't the agents' brain.",
       open: "Open Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} credits",

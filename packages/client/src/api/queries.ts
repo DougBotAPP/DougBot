@@ -37,6 +37,7 @@ import {
   xcodeFixLive,
 } from "../lib/devices";
 import { answerWithin, isGone, noAnswer, sendFailureOf, sendWaits, sessionEnded } from "../lib/errors";
+import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { sendsEmail } from "../lib/join-requests";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
@@ -1569,6 +1570,31 @@ export function useDougUnavailable(orgId: string, locale: string, enabled = true
   return { unavailable: query.data ?? null, retry: () => void query.refetch(), asking: query.isFetching };
 }
 
+/**
+ * Why this server is without the house's texts (an agent made from them runs without its instructions and skills), or
+ * null while it has them. Asked again by itself, soon while the server is still trying. `retry` asks the server to try
+ * now (who may create agents), then reads where it stands.
+ */
+export function useHouseAway(orgId: string, locale: string, enabled = true) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const query = useQuery({
+    ...instanceQuery(api),
+    enabled,
+    refetchOnMount: "always",
+    refetchInterval: (q) => houseAskAgainMs(q.state.data?.houseTexts),
+    select: (instance) => houseAwayOf(instance.houseTexts),
+  });
+  const retry = useMutation({
+    mutationFn: () => api.agents.dougTemplate(orgId, locale),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: keys.dougTemplate(orgId, locale), exact: true });
+      await qc.invalidateQueries({ queryKey: keys.instance, exact: true });
+    },
+  });
+  return { away: query.data ?? null, retry: () => retry.mutate(), asking: retry.isPending };
+}
+
 /** How often a screen asks whether the Doug team is back while the server is still trying. */
 const DOUG_ASK_AGAIN_MS = 30_000;
 
@@ -1593,11 +1619,13 @@ export function useApplyTeamTemplate(orgId: string) {
       templateId,
       locale,
       handles,
+      basic,
     }: {
       templateId: string;
       locale?: string;
       handles?: readonly string[];
-    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles),
+      basic?: boolean | undefined;
+    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic),
     onSuccess: async ({ channelId, state }) => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       if (state === "created")

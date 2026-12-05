@@ -33,7 +33,7 @@ import {
 } from "../common-instructions";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
-import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
+import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
 import { BudgetExceededError, ConflictError, NotFoundError, PersonLimitError, ValidationError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import { houseThinker } from "../house-ai";
@@ -269,6 +269,8 @@ export function whatsappAgentPrompt(input: {
   memory?: string;
   /** The agent's skills: every name, and the text of those that fit (`skillsForChat`). */
   skills?: { name: string; description: string; body: string | null; house?: boolean }[];
+  /** What of the house's material this server lacks now (`houseAwayBlock`), or "". */
+  houseAway?: string;
   /** The contact is a client of the approval portal: who, and their own work as the board has it (`clientWorkFor`). */
   client?: { name: string; work: string } | null;
 }) {
@@ -292,6 +294,8 @@ export function whatsappAgentPrompt(input: {
       ? `# Your standing instructions\n${clip(agentInstructions(input.agent).trim(), 4000)}`
       : "",
     input.agent.houseTemplate || skills.some((s) => s.house) ? HOUSE_SECRECY : "",
+    // For the team's ears only: a client is never told of this server.
+    input.houseAway ? `${input.houseAway}\n- Never mention this to a client: hand over what needs it.` : "",
     skills.length
       ? [
           "# Your skills\nHow you do things in the business. You have no tools here: follow what fits this conversation, and hand over what needs a tool.",
@@ -419,7 +423,7 @@ const NO_CHANNEL = "00000000-0000-0000-0000-000000000000";
  */
 async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation: string) {
   const db = deps.db;
-  const [org, commonInstructions, groupInstructions, teamMemory, memory, skills] = await Promise.all([
+  const [org, commonInstructions, groupInstructions, teamMemory, memory, skills, houseAway] = await Promise.all([
     db
       .select({ context: schema.organizations.context })
       .from(schema.organizations)
@@ -468,8 +472,9 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
         );
       })
       .catch(() => []),
+    houseAwayBlock(db, agent).catch(() => ""),
   ]);
-  return { orgContext: org, commonInstructions, groupInstructions, teamMemory, memory, skills };
+  return { orgContext: org, commonInstructions, groupInstructions, teamMemory, memory, skills, houseAway };
 }
 
 /** The model's answer, checked: anything that isn't the shape asked for is no answer. */

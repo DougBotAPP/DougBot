@@ -2154,6 +2154,14 @@ export const EXTRA_COLUMNS = [
   // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
   `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "watched_at" timestamp with time zone DEFAULT now()`,
   `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
+  // The key of this installation's sealed house texts, kept sealed so a restart with the wallet relay out of reach
+  // keeps the Doug team (docs/adr/doug-0136, addendum 2026-12-05).
+  `CREATE TABLE IF NOT EXISTS "instance_house_key" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_house_key_one_row" CHECK ("id" = 1)
+  )`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

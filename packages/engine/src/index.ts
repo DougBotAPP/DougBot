@@ -244,6 +244,7 @@ export * from "./doug-team";
 export * from "./doug-team/brand";
 export * from "./doug-team/brand-tool";
 export * from "./doug-team/create";
+export * from "./doug-team/house-key";
 export * from "./doug-team/picks";
 export * from "./doug-team/protected";
 export * from "./doug-team/sealed-bundle";

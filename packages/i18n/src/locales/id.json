@@ -17268,7 +17268,8 @@
       "none": "Centang setidaknya satu agen untuk masuk ke tim.",
       "unknown": "Tim Doug tidak punya {{handles}}.",
       "unavailable": "Tim Doug tidak tersedia di sini.",
-      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini."
+      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini.",
+      "away": "Tim Doug belum tiba. Coba lagi sebentar lagi atau pilih versi dasar."
     },
     "brand": {
       "pending": "Sebelum selesai, ajarkan merek Anda ke tim: nama perusahaan dan nada bicara.",
@@ -23236,6 +23237,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "Kami tidak dapat menghubungi dougbot.app",
+      "text": "Pembuatan gambar dan video melewati dougbot.app. Periksa akses server ini ke https://dougbot.app (port 443), lalu coba lagi."
+    },
     "off": {
       "title": "Media belum disiapkan di sini",
       "text": "Membuat gambar dan video perlu layanan media, dan layanan itu belum disiapkan."
@@ -23859,10 +23864,23 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Tim Doug tanpa materi bawaan",
+      "row": "Dari Tim Doug, sedang tidak tersedia",
+      "opening": "Tim Doug belum memiliki instruksi dan keahlian bawaan selagi server ini membuka tim.",
+      "relayUnreachable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
+      "relayRefused": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayRefusedRetrying": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "relayOff": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena koneksi ke dougbot.app dimatikan di server ini.",
+      "unreadable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
     "unavailable": {
       "title": "Tim Doug sedang tidak tersedia",
-      "opening": "Server ini masih membuka tim. Coba lagi sebentar lagi.",
-      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Coba lagi dalam beberapa menit.",
+      "waiting": "Tim Doug belum tiba",
+      "relayRefusedRetrying": "dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "basic": "Versi dasar, tanpa Tim Doug",
+      "opening": "Server ini masih membuka tim. Server terus mencoba.",
+      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
       "relayRefused": "dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
       "relayOff": "Tim membutuhkan dougbot.app, dan sambungan itu dimatikan di server ini.",
       "unreadable": "Server ini tidak dapat membaca teks tim. Alasannya ada di log server."
@@ -26202,7 +26220,19 @@
     },
     "empty": {
       "lead": "Tambahkan kredit untuk menyalakan apa yang ada di DougBot.",
-      "text": "Suara di panggilan, transkripsi, pencarian web, gambar, dan video, tanpa menempel kunci apa pun."
+      "text": "{{list}}, tanpa menempel kunci apa pun.",
+      "textNone": "Tanpa menempel kunci apa pun."
+    },
+    "offers": {
+      "media": "gambar dan video",
+      "calls": "suara dalam panggilan",
+      "speech": "transkripsi",
+      "voiceNotes": "suara di WhatsApp",
+      "search": "pencarian web",
+      "pages": "pembacaan halaman",
+      "places": "tempat di peta",
+      "reserve": "AI cadangan",
+      "fixedIp": "IP tetap Brasil"
     },
     "readOnly": "Yang mengurus tagihan di sini menambahkan kredit.",
     "unavailable": "Dompet tidak menjawab saat ini. Coba lagi sebentar lagi.",
@@ -26327,7 +26357,8 @@
     "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
     "brainsLink": "Akun AI",
     "entry": {
-      "text": "Membayar suara, Jev, transkripsi, pencarian, gambar, dan semua yang bukan otak agen.",
+      "text": "Membayar yang bukan otak agen: {{list}}.",
+      "textNone": "Membayar layanan yang bukan otak agen.",
       "open": "Buka Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredit",

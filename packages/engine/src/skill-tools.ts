@@ -11,7 +11,13 @@ import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { holdsPersonRules } from "./context/skill-rules";
 import { houseCopyRefusal, memoryResult } from "./context/tools";
-import { houseSkillFileBody, houseSkillFiles, skillBodyOf } from "./doug-team/protected";
+import {
+  houseSkillBody,
+  houseSkillFileBody,
+  houseSkillFiles,
+  houseSkillsAway,
+  skillBodyOf,
+} from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
 import { copyToComputer, type StoredFile } from "./file-pulls";
 import { cutText, formatBytes } from "./format";
@@ -80,6 +86,13 @@ const ASK_FOR_SKILL = `ask for it with ${REQUEST_SETTINGS_TOOL} (add_skills), a 
 
 /** Why a skill isn't one of the agent's, with the way to get it when it is installed here. */
 async function notYours(ctx: ToolContext, name: string): Promise<ToolOutput> {
+  const slug = name.trim().toLowerCase();
+  // One of its own house skills this server has no text for now: said as that, so no other skill passes for it.
+  if ((await houseSkillsAway(ctx.db, ctx.orgId, ctx.agentId)).includes(slug))
+    return {
+      content: `${slug} is a house skill whose text is unavailable on this server right now. Don't use another skill in its place as if it were the same: say it is unavailable.`,
+      isError: true,
+    };
   const [installed] = await ctx.db
     .select({ name: schema.skills.name })
     .from(schema.skills)
@@ -263,8 +276,13 @@ export function createSkillToolSource(
             ((skill.origin === "agent" && skill.ownerAgentId === ctx.agentId) || holdsPersonRules(skill.metadata))
               ? "Follow the rules, format, section order and required fields below with priority for this task (they override general reply habits).\n"
               : "";
+          // Only what the workspace added is left of a house skill this server has no text for: said first.
+          const partOnly =
+            skill.houseSkill && !houseSkillBody(skill.houseSkill)
+              ? "The house's own text of this skill is unavailable right now: what follows is only what this workspace added. Don't pass it off as the whole skill.\n"
+              : "";
           return {
-            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n${priorityRule}\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
+            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n${partOnly}${priorityRule}\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
             data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
             ...(skill.houseSkill
               ? {
