@@ -158,21 +158,22 @@ What a wallet can still spend (`WalletCharges.available`) is its balance (read a
 by every charge's answer, and read again after a passthrough write) less what is owed or held against it: the unsent
 rows' estimate, the relay's holds for AI calls and recordings running (`wallet_relay_holds`), and its voice sessions
 not yet charged (`wallet_relay_sessions.held_credits`). Calls at once never spend the same credits: a session, an AI
-call or a recording reserves what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock,
+call, a Jev call or a recording reserves what it may cost under a lock per wallet (`reserve`, a transaction-scoped advisory lock,
 so across processes and replicas), and the next one is decided against what is left. A voice session holds its
 `maxSeconds` at its price from before it starts until its charge is taken (its seconds once it ended); an AI call holds
 its most (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead; a
 recording holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine
-hears it until its charge is written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
+hears it until its charge is written; a Jev call holds the most its request can cost (§8.4) until its charge is written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
 cost, until it is taken. Holds expire on their own, so a crash never holds credits for good. `canPay(wallet, credits)`
 is whether `available` covers them; a balance that can't be read can't pay (§5). Sessions billed by time (voice) charge
 once when they end, by their own id.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
-held); a recording never (it is billed at most what it held); an AI call only by prompt tokens beyond a third of its
-request's characters (the hold's estimate); and the calls that hold nothing but check one call's price (Jev, a voice
-note, web search, page reading, places) only by those of them running at the same instant on that wallet, each at most
-its own price: a fraction of a credit for Jev, a few credits for a search, a page or a voice note.
+held); a recording never (it is billed at most what it held); a Jev call never (it holds the most its content can cost,
+§8.4); an AI call only by prompt tokens beyond a third of its request's characters (the hold's estimate); and the calls
+that hold nothing but check one call's price (a voice note, web search, page reading, places) only by those of them
+running at the same instant on that wallet, each at most its own price: a few credits for a search, a page or a voice
+note.
 
 ### 7. What the engine sees
 
@@ -324,17 +325,29 @@ for that workspace, with its own memory of an empty wallet (skipped for a minute
 - **Usage.** A wallet-paid call's row is `billed_to` `wallet` with Jev's cost; `jevMonth` (the owner's card) leaves
   those out. `JevKeyView.wallet` says when nothing of the installation's is set and the wallet answers.
 - **At the relay.** `POST jev/systemone` (`routes/wallet-relay/jev.ts`) checks the shape with `jevRelayRequest`
-  (8 MiB, only `TypeSafe-Danger-Zone-Images` passed on) and takes only the models DougBot's own features send
+  (at most 2 MiB, `WALLET_RELAY_JEV_BODY_BYTES`: the largest request DougBot's own features send is a screen judgment,
+  a JPEG screenshot at quality 70, about 250 KB at 4K on the busiest page measured, a third more as base64, with a page
+  of state; only `TypeSafe-Danger-Zone-Images` passed on) and takes only the models DougBot's own features send
   (`walletRelayJevModels`: `jev-latest` for the judge and the router, `jev-preview` and the relay's `JEV_VISION_MODEL`
-  for screens; any other 400), 402 `no_credit` before Jev is called, calls with the relay server's own key
-  (`callJev`), charges `jevCostOf(usage)` beside the answer, 400 `jev_rejected` and 503 `jev_unavailable` charge
-  nothing.
+  for screens; any other 400). Before Jev is called it holds the most the request can cost by its own content
+  (`jevRequestMostTokens`, `JEV_HOLD_RULES`) under the wallet's lock (§6): its text at one token per UTF-8 byte of the
+  request as JSON, images' data left out (no tokenizer makes a token of less than a byte, so this errs high for every
+  script); each image at one token per 14×14 pixels, its dimensions read from its own JPEG or PNG header (at most 8,192
+  a side and four images; any other asset, a URL among them, is 400); the answer nothing, since Jev's output tokens are
+  free. A wallet whose holds already reach what it can spend gets 402 `no_credit` and Jev is never called. It calls
+  with the relay server's own key (`callJev`), charges `jevCostOf(usage)` beside the answer and only then lets the
+  hold go (or after five minutes when nothing does); 400 `jev_rejected` and 503 `jev_unavailable` charge nothing.
 - **One installation never turns Jev off for the others.** A relayed call reports into the server's own key memory
-  (which every DougBot workspace and every installation reads) only what is truly the key's: an outage (5xx, no
-  answer) and the key answering again. A refusal of one installation's request (401, 403, credit words in an error) is
-  held for that installation alone for five minutes (`WALLET_RELAY_JEV_REFUSED_HOLD_MS`, answered 503 without calling),
-  and a 429 its burst hit for the `retry-after` time (answered 429). The memory is the relay process's own, per
-  installation. 240 calls a minute and 20,000 a day per installation (the courtesy relay's).
+  (which every DougBot workspace and every installation reads) only that the key answered, never an outage: a
+  well-formed request TypeSafe answers 5xx to (a huge or odd image, a state that crashes it) would otherwise skip Jev a
+  minute at a time for every DougBot workspace, and the server's own calls find a real outage by themselves. A refusal
+  of one installation's request (401, 403, credit words in an error) is held for that installation alone for five
+  minutes (`WALLET_RELAY_JEV_REFUSED_HOLD_MS`, answered 503 without calling), and a 429 its burst hit for the
+  `retry-after` time (answered 429). The memory is the relay process's own, per installation. 240 calls a minute and
+  20,000 a day per installation (the courtesy relay's), and 600 a minute for every installation together
+  (`WALLET_RELAY_JEV_LIMITS.relayPerMinute`, per relay process): TypeSafe limits the key, not the caller, and the
+  code doesn't know the key's own limit, so a constant well below what a key serving DougBot's own workspaces takes,
+  which keeps their share whatever the installations send.
   Served only while the key is the server's own (`JevKey.own`: the environment's or a saved one), which is also its
   `served` line. `GET services` says `{ costNanoUsd: 42, unit: "input_token", model: "jev-latest" }`.
 - **The wallet's page.** `own`: a key or week of the installation's, on a server that isn't `direct` (there the key is
@@ -391,12 +404,19 @@ engines and charges the hour's price by the recording's length. The agent's What
 - **`POST speech/transcribe`**: a form with `audio` (at most a voice clip's 25 MiB), its `type` as a field of its own
   (a part's own type doesn't survive every multipart reader), an optional `language` code and `terms` (a JSON list of
   at most 100 names under 50 characters). The relay transcribes with the environment's engines only (never an owner's
-  saved key), measures the length itself (`createFfmpegAudioLength`): ffmpeg decodes the sound to 16 kHz mono samples,
-  as an engine hears it, with the timestamps rewritten from the sample count, and the samples are counted, so
-  timestamps the sender wrote can't shrink it; the length billed is the larger of that and the container's own
-  duration; with nothing decoded, the container's duration; with neither, or a decoding past its minute, a bound from
-  the size at 16 kbit/s. ffmpeg reads only the file it is given (`-protocol_whitelist file`) and only recording
-  containers (`-format_whitelist`: never a playlist or a list of files). Before any engine hears the recording, the
+  saved key) and never sends an engine what the installation sent: it decodes the upload once
+  (`createFfmpegSpeechAudio`), one audio stream chosen explicitly (the first, `0:a:0`, never ffmpeg's own pick by
+  disposition), to 16 kHz mono samples with the timestamps rewritten from the sample count; the samples are counted
+  (what is billed) and the same samples, encoded as Ogg/Opus at 24 kbit/s, are what the engine hears. So what is
+  measured and what is heard are the same samples by construction: another stream, a container that says less, or
+  timestamps that squeeze the sound make no difference. Ogg/Opus rather than FLAC because an hour is about 11 MB, under
+  every engine's upload limit (25 MB the smallest), where 16 kHz FLAC runs near 60 MB, and 24 kbit/s keeps all the
+  wideband speech the 16 kHz samples hold; every engine in `speech.ts` takes `audio/ogg`, and the image's ffmpeg has
+  libopus. A recording that can't be decoded and encoded within a minute is refused (400 `unreadable_recording`,
+  nothing held, heard or charged); a server without ffmpeg serves none (503 `speech_unavailable`). ffmpeg reads only
+  the file it is given (`-protocol_whitelist file`) and only recording containers (`-format_whitelist`: never a
+  playlist or a list of files), through files on disk removed whatever happens, never the decoded sound in memory.
+  Before any engine hears the recording, the
   relay holds the most it can cost (§6): `nanoUsdPerHour × max(seconds, minBilledSeconds) / 3600` of the dearest engine
   that may answer, in credits; a wallet that can't cover it gets the 402 with nothing transcribed, and the hold is let
   go once the charge is written (or after fifteen minutes when nothing lets it go). It charges that same figure of the
