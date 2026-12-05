@@ -12,6 +12,7 @@ import {
 } from "./authority";
 import { ownTyped } from "./message-origin";
 import type { Audience } from "./task-access";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
 import type { WikiActor } from "./wiki";
 
@@ -57,7 +58,15 @@ export const relayedRefusal = () => ({
   data: { code: "request.relayed" },
 });
 
-async function callAuthority(
+function callAuthority(
+  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
+): Promise<{ personId: string; relayed?: true } | null> {
+  return onceInListing(`call-authority:${ctx.orgId}:${ctx.runId ?? ""}:${ctx.triggerMessageId}`, () =>
+    readCallAuthority(ctx),
+  );
+}
+
+async function readCallAuthority(
   ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
 ): Promise<{ personId: string; relayed?: true } | null> {
   const [run] = ctx.runId

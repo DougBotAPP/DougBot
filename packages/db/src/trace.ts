@@ -7,6 +7,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
  */
 export interface QueryTrace {
   count: number;
+  /** A part of a traced unit (`countPart`): its statements count in the unit too. */
+  parent?: QueryTrace;
 }
 
 export const queryTrace = new AsyncLocalStorage<QueryTrace>();
@@ -17,8 +19,7 @@ export const queryTotals = { count: 0 };
 export const tracingLogger = {
   logQuery() {
     queryTotals.count++;
-    const store = queryTrace.getStore();
-    if (store) store.count++;
+    for (let store = queryTrace.getStore(); store; store = store.parent) store.count++;
   },
 };
 
@@ -31,3 +32,13 @@ export async function countQueries<T>(fn: () => Promise<T>): Promise<{ result: T
 
 /** Current count in this async context (0 outside a traced unit). */
 export const currentQueryCount = () => queryTrace.getStore()?.count ?? 0;
+
+/**
+ * Runs `fn` as a part of the current traced unit: its statements count in the unit as before, and on their own in the
+ * part, so parts read in parallel each get theirs (`createProfiler().time`).
+ */
+export async function countPart<T>(fn: () => Promise<T>): Promise<{ result: T; queries: number }> {
+  const store: QueryTrace = { count: 0, parent: queryTrace.getStore() };
+  const result = await queryTrace.run(store, fn);
+  return { result, queries: store.count };
+}

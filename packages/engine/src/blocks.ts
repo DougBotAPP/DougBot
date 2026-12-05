@@ -28,6 +28,7 @@ import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
 
@@ -446,10 +447,12 @@ export async function answerChoices(
 /** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
 export async function someoneAnswers(ctx: ToolContext) {
   if (ctx.background || !ctx.runId) return false;
-  const [channel] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId)));
+  const [channel] = await onceInListing(`channel-kind:${ctx.orgId}:${ctx.channelId}`, () =>
+    ctx.db
+      .select({ kind: channels.kind, dmKey: channels.dmKey })
+      .from(channels)
+      .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId))),
+  );
   if (!channel || isAgentOnlyDm(channel)) return false;
   return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";
 }
