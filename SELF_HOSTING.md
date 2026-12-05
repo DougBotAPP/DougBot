@@ -335,9 +335,10 @@ nothing from this.
 <details>
 <summary><b>A fixed Brazilian IP</b></summary>
 
-With the Zim Mídia service configured (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
+With Doug Wallet (Configuration, below: on out of the box through DougBot, or a wallet service of your own with
+`ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
 brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, R$ 5 a month
-paid from the same credits as media generation. When nobody's computer lends its internet, the workspace's own
+paid from the workspace's Doug Wallet credits. When nobody's computer lends its internet, the workspace's own
 computers (this server's, the managed one, one marked the workspace's) and the server's own reads and browser
 open websites through it, on ports 80 and 443 and public addresses only, with the same exceptions as a lent
 connection. If it fails, connections go out the usual way, and after a few failures in a row the server asks for
@@ -983,6 +984,7 @@ ones a self-hosted instance usually touches:
 | `JEV_RELAY_URL` | `https://dougbot.app` | Jev's courtesy week: 7 days of DougBot's Jev, once per DougBot account, while the owner connects their own key. `off` hides the offer. |
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
 | `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
+| `WALLET_RELAY_URL` | `https://dougbot.app/api/wallet-relay/v1` | DougBot's wallet relay: Doug Wallet and the paid services that aren't an agent's brain (below), used when `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` are unset; `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
 | `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
@@ -1054,7 +1056,7 @@ apps, removes the ways to sign in added since the change and clears the password
 one). Nobody can sign up with that address meanwhile. Without email the address changes at once, with no code or link,
 except one a sign-in provider confirmed, which needs email to change.
 
-**Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine. As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-Agentes-Org`, and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
+**Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine, or, with none of the server's own, while the workspace has Doug Wallet credits (below). As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-Agentes-Org`, and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
 
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as DougBot's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `DOUGBOT_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `DOUGBOT_SPEECH_IMAGE=agentes-speech:local`.
 
@@ -1113,6 +1115,68 @@ deletes the account at Composio, without revoking it at the service. Instagram c
 creator accounts only, and WhatsApp a WhatsApp Business account, whose id Composio's page asks for.
 Composio's own LinkedIn and YouTube apps share their rate limits and daily quota with all of Composio's
 customers: with heavy use, give them OAuth apps of your own in `COMPOSIO_AUTH_CONFIGS`.
+
+**Doug Wallet: on out of the box, through DougBot.** The only AI you plug in is your agents' brains
+(docs/adr/doug-0135-doug-wallet.md). Everything else is paid from Doug Wallet, a prepaid wallet of credits per
+workspace: calls, voice rooms, Ouvir and voice samples, on the house voice or on GPT-Live; Jev, which picks who
+answers, judges and reads agents' screens; voice messages, dictation, audio and video files, meetings and WhatsApp
+voice notes turned into text, and the WhatsApp agent's own voice notes; web and image search on Brave, pages a plain
+read can't open and `web_map`/`web_crawl` on Firecrawl, and place search on Google; the reserve AI the Doug and the
+WhatsApp agent answer with when every AI of the workspace fails (once the workspace turns it on); the planner of the
+Doug's `web_task`; images and videos (the Mídia page, `generate_image`, `generate_video`); and the fixed Brazilian IP
+(above). With nothing set up, your server reaches all of it through DougBot's wallet relay on dougbot.app: it
+registers there on first use, no account needed, and DougBot's own keys answer. A workspace pays in credits (what the
+provider charged plus 15%; 1,000 credits are US$ 1), which whoever manages its billing buys in **Doug Wallet**
+through Mercado Pago's checkout. Two things the relay doesn't serve for now: the house voice (DougBot's site keeps it
+off for other installations until the cost of a long call was measured, so calls go out on GPT-Live paid by the
+wallet, or on a key of your own), and PDFs through the wallet's page reader (a page read costs one credit by
+construction; a Firecrawl key or Firecrawl Local of your own reads them, and so does the plain read of a PDF's
+address). A workspace with no credits behaves exactly as before the wallet: DuckDuckGo for a
+search, the plain read of a page, Nominatim for places, a small model for Jev's questions, no microphone without a
+speech engine and no calls without a GPT-Live key.
+
+**A key of your own always wins**, service by service, and nothing of that service then touches the wallet or
+dougbot.app: for GPT-Live, the workspace's GPT-Live key or the owner's OpenAI speech key; for Jev, `TYPESAFE_API_KEY`,
+the key saved in **Settings → AI and usage**, or Jev's courtesy week; for speech, an engine in the environment
+(`SPEECH_ENGINES` with a provider's key, or `LOCAL_SPEECH_URL`) or the speech key saved in Settings; for the WhatsApp
+agent's voice notes, `ELEVENLABS_API_KEY`; for search, `BRAVE_SEARCH_API_KEY` or `SEARXNG_URL`; for pages, Firecrawl
+Local (`FIRECRAWL_LOCAL=on`), `FIRECRAWL_API_KEY` or `FIRECRAWL_URL`; for places, `GOOGLE_PLACES_API_KEY`; for the
+navigator, `NAVIGATOR_OPENROUTER_KEY` or the workspace's OpenRouter key. The house voice, the reserve AI, images,
+videos and the fixed IP have no key of your own: they are the wallet's. Every service is on by default, and whoever
+may configure a workspace switches each one off in **Doug Wallet**; the house voice and the reserve AI keep their
+monthly limits, and agents their media allowances. **Privacy:** through the relay, what a wallet-paid service needs
+passes through dougbot.app to its provider, and dougbot.app keeps nothing of it, only what each call cost per
+workspace: a generation's request, references and finished file, and the top-up's checkout; a call's audio, and for
+GPT-Live the agent's instructions and the session's setup; Jev's questions; recordings to transcribe and the text of
+the agent's voice notes; search terms, page addresses and place searches; the reserve AI's and the navigator's
+prompts. The table of what leaves the server says exactly what, and the server says so in its log at every start.
+`WALLET_RELAY_URL=off` turns the relay off: no Doug Wallet, and each service goes back to a key of your own or its
+free way.
+
+**Your wallet's identity: back it up.** A workspace's credits belong to the identity your server registered at
+the relay: the `instance_wallet_relay` row in your database, sealed with `AGENTES_SECRET` (or a module's key). A
+backup that carries the database and `.env` carries both; restore them together. A server never registers over an
+identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
+unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
+registers a new one and its log says that the workspaces' earlier credits are under another identity. To get them
+back, write to DougBot with the server's address and the Mercado Pago payment id of a top-up: once that is checked
+you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot wallet-relay-attach
+<id>.<secret>` (the same command moves a server to another relay address on purpose).
+
+**On the phone.** The phone app shows Doug Wallet wherever the server has one. On Android, credits are added through
+Mercado Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the
+app. The iPhone app shows the balance alone: credits are added on the website, mobile Safari included.
+
+**Until the relay answers.** A server that never reached DougBot's wallet relay shows no wallet at all (no balance, no
+page, no Mídia): nothing is promised that isn't there. The wallet appears by itself once the relay answers the
+server's first registration; from then on its page stays, and says so when the relay is away.
+
+**Your own wallet service (optional).** A server that runs a wallet service of its own sets `ZIM_MEDIA_URL` and
+`ZIM_MEDIA_SECRET` instead and reaches no relay: its house services are the keys in its own environment
+(`EMPIRIO_API_KEY` for the house voice, `LIVE_VOICE_OPENAI_KEY` for GPT-Live paid by the wallet,
+`HOUSE_AI_DEEPSEEK_KEY` for the reserve AI, and the keys above for the rest), as on DougBot's own site (the ADR's
+section 8 says who pays what there). `WALLET_RELAY_SERVE=on` is DougBot's own site's alone: it makes that server the
+relay other installations reach.
 
 **Direct Google Workspace (optional).** To connect Gmail, Google Calendar and Google Drive directly without Composio
 or `GOOGLE_RELAY`, create an OAuth client in Google Cloud Console (`https://console.cloud.google.com/apis/credentials`),
@@ -1330,12 +1394,13 @@ party only when you turn that service on:
 | Another provider (OpenAI- or Anthropic-compatible) | An organization's endpoint (Settings → AI and usage → Other provider) | What the other model providers receive, sent to the address the organization typed. When it is saved, the server also reads that address's model list and makes one small test call per model. |
 | OpenRouter | An organization's key | What the other model providers receive, passed on by OpenRouter to the model's own provider (the organization's OpenRouter privacy settings decide which may keep it). While a workspace has an OpenRouter key, the server also reads OpenRouter's public model list, with no key: about once an hour, and up to once a minute while agents' runs ask for a model the list lacks. |
 | OpenCode | Always on | Nothing of yours: the server reads OpenCode Go's public model list, with no key, at boot and about once an hour, so that plan's model picker stays current. If the list is out of reach, the picker uses the list built into this version. |
-| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. During Jev's courtesy week (no key yet, started by the owner), the same requests go through dougbot.app, which passes them on to TypeSafe on DougBot's key and keeps only a count. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
+| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. During Jev's courtesy week (no key yet, started by the owner), the same requests go through dougbot.app, which passes them on to TypeSafe on DougBot's key and keeps only a count. With neither, a workspace with Doug Wallet credits sends them through DougBot's wallet relay (below). | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
 | Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
-| Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
-| Reading, mapping and crawling pages (Firecrawl) | `FIRECRAWL_API_KEY` (hosted Firecrawl) or `FIRECRAWL_URL` (your own); off by default (docs/adr/doug-0068-firecrawl.md). Firecrawl Local, which the image ships (off by default; turn on with `FIRECRAWL_LOCAL=on`, docs/adr/doug-0113-firecrawl-local.md), runs on this server and talks to no third party unless `FIRECRAWL_LOCAL_CLOUD` says so | The address of a page `web_fetch` couldn't read itself (blocked, failed or empty), or of a site `web_map` or `web_crawl` couldn't reach from here. Pages this server read are never sent. With `FIRECRAWL_LOCAL_CLOUD=auto`, also the address of a page Firecrawl Local can't load. |
+| Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set, or a workspace's Doug Wallet pays for Brave through DougBot's wallet relay (below); an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
+| Reading, mapping and crawling pages (Firecrawl) | `FIRECRAWL_API_KEY` (hosted Firecrawl) or `FIRECRAWL_URL` (your own); off by default (docs/adr/doug-0068-firecrawl.md). Firecrawl Local, which the image ships (off by default; turn on with `FIRECRAWL_LOCAL=on`, docs/adr/doug-0113-firecrawl-local.md), runs on this server and talks to no third party unless `FIRECRAWL_LOCAL_CLOUD` says so. With none of these, a workspace's Doug Wallet pays for the hosted Firecrawl through DougBot's wallet relay (below) | The address of a page `web_fetch` couldn't read itself (blocked, failed or empty), or of a site `web_map` or `web_crawl` couldn't reach from here. Pages this server read are never sent. With `FIRECRAWL_LOCAL_CLOUD=auto`, also the address of a page Firecrawl Local can't load. |
 | Composio | `COMPOSIO_API_KEY`, or through DougBot's connector relay (below) | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
 | DougBot connector relay | No `COMPOSIO_API_KEY`, unless `COMPOSIO_RELAY_URL=off` | Once, to register the instance: its `PUBLIC_URL` and version. Then everything the server would send Composio (above): which app a person connects and the address their sign-in comes back to, and each tool call's arguments and answer (a post's caption and media links, an email's text), which the relay passes to DougBot's Composio project without keeping them. The apps' sign-ins are held in that project. The relay counts calls, connections and events per installation. |
+| DougBot wallet relay | No `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`, unless `WALLET_RELAY_URL=off` | Once, to register the instance: its `PUBLIC_URL` and version. Then, with the workspace's id on each call, a workspace's balance, usage and top-ups (the pack, and the address Mercado Pago's checkout comes back to), and, for each service a workspace pays with credits and has no key of its own for: images and videos (the request, its reference files and the finished file, passed to the wallet service); the fixed IP's address and credentials (the websites themselves go through the proxy, never dougbot.app); a call's audio on the house voice; on GPT-Live, the session's setup (the agent's instructions, the browser's connection offer, a hashed id of the person) and its control messages; Jev's questions (as for TypeSafe Jev, above); recordings to transcribe, with their type, language and the workspace's names to listen for, and the text of the WhatsApp agent's voice notes; search terms, page addresses, crawls and place searches; and the reserve AI's and the navigator's requests (the conversation it answers, a page's task and what it saw). The relay passes each on to the wallet service or to the provider (Empirio Labs, OpenAI, TypeSafe, the speech engines, ElevenLabs, Brave, Firecrawl, Google, DeepSeek, OpenRouter) on DougBot's key without keeping it, and keeps only what each call cost, per workspace. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | DougBot push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
@@ -1835,14 +1900,16 @@ asks once), or puts it in `.env` as `TYPESAFE_API_KEY`, which wins. It is stored
 provider keys and never sent back to a browser. TypeSafe bills your account: US$ 0.042 per million
 tokens read, about US$ 0.0001 per routed message. An OpenRouter key (`sk-or-…`) works too: the same
 Jev, called and billed through OpenRouter at the same price, and the open workspace's OpenRouter key
-can turn it on with one press. Without it, see https://dougbot.app/docs/jev#without.
+can turn it on with one press. Without it, a workspace with Doug Wallet credits gets Jev from the wallet (Doug Wallet,
+above); else see https://dougbot.app/docs/jev#without.
 
 **Jev's courtesy week.** With no Jev key yet, the owner can press **Use 7 days free** on Jev's card:
 the browser goes to dougbot.app, where they sign in with a DougBot account (its email confirmed) and
 consent, and the server then calls Jev through DougBot's relay, on DougBot's key, for 7 days counted
 from that moment. Once per DougBot account and email address, never again after it ends. A line on
 top of the app reminds the owner every day to connect their own key, and on day 8 Jev turns off here
-until they do (routing goes on with the next step: a small model, a plan, the rules). A key of your
+until they do, except for a workspace whose Doug Wallet pays it (routing goes on with the next step: a small model, a
+plan, the rules). A key of your
 own always wins over the week. **Privacy:** during the week, what Jev reads (see the table of what
 leaves the server) passes through dougbot.app to TypeSafe, and dougbot.app keeps only a count of
 calls. `JEV_RELAY_URL=off` hides the offer (docs/adr/doug-0105-jev-courtesy-relay.md).

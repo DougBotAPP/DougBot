@@ -40,6 +40,8 @@ import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState 
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
+import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
+import { useWalletService } from "@/components/wallet/wallet-links";
 import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
 
 /*
@@ -302,6 +304,8 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
     refocus.current = false;
     (opener.current ?? box.current)?.focus();
   });
+  // Where Doug Wallet answers for Jev, it says so first and a key becomes the advanced way (doug-0135 §9).
+  const wallet = useWalletService("jev");
   const hash = useRouterState({ select: (s) => s.location.hash });
   // `?open=jev` (the desktop app's row) lands here: brought into view and focused.
   useEffect(() => {
@@ -326,7 +330,8 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       </SettingNote>
     ) : null;
   const env = view.source === "env";
-  const chip = CHIP[view.state];
+  const walletPays = view.source === null && wallet?.paidBy === "wallet";
+  const chip = walletPays ? CHIP.ok : CHIP[view.state];
   const openRouter = view.via === "openrouter";
   // The workspace's key is offered unless it is the one being replaced (one refused, say).
   const offered = steps === "replace" && workspaceKey?.keyHint === view.hint ? undefined : workspaceKey;
@@ -531,7 +536,12 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           </span>
           <span className="ac-mediarow__body small muted">{t("jev.lead")}</span>
         </div>
-        {view.source === null ? (
+        {walletPays && wallet ? (
+          <div className="ac-list__row jev__body">
+            <WalletPaysLine service={wallet} onOwnKey={steps ? undefined : () => open("set")} />
+            {steps && chooser(false)}
+          </div>
+        ) : view.source === null ? (
           <div className="ac-list__row jev__body">
             <JevWhy routing={routing} />
             {trialNote}
@@ -604,6 +614,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
                   ))}
                 </span>
                 {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
+                {wallet?.paidBy === "own" && <OwnKeyNote />}
               </span>
               {actions && <span className="ac-acts ac-captail">{actions}</span>}
             </div>

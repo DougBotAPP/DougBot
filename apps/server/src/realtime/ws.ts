@@ -51,6 +51,7 @@ import {
 import type { Auth, SessionUser } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
+import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
 import {
   BROWSER_FRAMES_PATH,
   BROWSER_INPUT_PER_SECOND,
@@ -113,6 +114,8 @@ export interface RealtimeDeps {
   liveVoice?: LiveVoiceDeps;
   /** Live files (ADR 0196): one socket per open spreadsheet, presentation or canvas (`/api/live`). */
   live?: LiveSockets;
+  /** The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3); absent: no relay here. */
+  walletRelayVoice?: WalletRelayVoiceSockets;
   /** How often an open socket checks its session and channels again (`SESSION_RECHECK_MS`; tests go faster). */
   sessionRecheckMs?: number;
 }
@@ -190,7 +193,8 @@ export type SocketData =
   | FrameSocketData
   | RelaySocketData
   | PhoneRelaySocketData
-  | LiveSocketData;
+  | LiveSocketData
+  | WalletVoiceSocketData;
 
 type BrowserSocket = Bun.ServerWebSocket<BrowserSocketData>;
 type MachineSocket = Bun.ServerWebSocket<MachineSocketData>;
@@ -206,6 +210,8 @@ const isStream = (ws: Bun.ServerWebSocket<SocketData>): ws is StreamSocket =>
   ws.data.kind === "stream.viewer" || ws.data.kind === "stream.data";
 const isLive = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<LiveSocketData> =>
   ws.data.kind === "live";
+const isWalletVoice = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<WalletVoiceSocketData> =>
+  ws.data.kind === "wallet.voice";
 
 export type ClientFrame =
   | { type: "subscribe" | "unsubscribe"; channelId: string }
@@ -852,6 +858,8 @@ export function createRealtime(deps: RealtimeDeps) {
         return deps.streams.upgrade(req, server as unknown as Bun.Server<StreamSocketData>);
       }
       if (deps.live?.paths.has(path)) return deps.live.upgrade(req, server as unknown as Bun.Server<LiveSocketData>);
+      if (deps.walletRelayVoice?.matches(path))
+        return deps.walletRelayVoice.upgrade(req, server as unknown as Bun.Server<WalletVoiceSocketData>);
       return next(req);
     },
 
@@ -892,6 +900,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isMachine(socket)) return deps.machines?.open(socket);
         if (isStream(socket)) return deps.streams?.open(socket);
         if (isLive(socket)) return deps.live?.open(socket);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.open(socket);
         const ws = socket as BrowserSocket;
         if (!(await liveSession(ws, true))) return;
         browsers.add(ws);
@@ -984,6 +993,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isMachine(socket)) return deps.machines?.message(socket, raw);
         if (isStream(socket)) return deps.streams?.message(socket, raw);
         if (isLive(socket)) return deps.live?.message(socket, raw);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.message(socket, raw);
         const ws = socket as BrowserSocket;
         const browserFrame = deps.browserLive ? parseBrowserClientFrame(raw) : null;
         // Numbered as it came, before anything awaits: a rate sent after a watch must win over it (`browserRate`).
@@ -1074,6 +1084,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (isMachine(socket)) return deps.machines?.close(socket, code, reason);
         if (isStream(socket)) return deps.streams?.close(socket, code);
         if (isLive(socket)) return deps.live?.close(socket);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.close(socket);
         const ws = socket as BrowserSocket;
         browsers.delete(ws);
         if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);

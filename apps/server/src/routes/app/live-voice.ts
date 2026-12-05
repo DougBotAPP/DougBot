@@ -77,6 +77,24 @@ const View = z
       })
       .nullable()
       .openapi({ description: "The house voice, where this server has it (docs/adr/doug-0036-house-voice.md)." }),
+    gptLive: z
+      .object({
+        paidBy: z.enum(["own", "wallet", "none"]).openapi({
+          description:
+            "Who pays GPT-Live here: a key of the workspace's own (or the owner's speech key), Doug Wallet, or nobody.",
+        }),
+        perMinute: z
+          .number()
+          .int()
+          .nullable()
+          .openapi({ description: "With the wallet: a minute in credits (price plus the margin)." }),
+        balance: z
+          .number()
+          .int()
+          .nullable()
+          .openapi({ description: "With the wallet: its credits; null when it didn't answer." }),
+      })
+      .openapi({ description: "GPT-Live's payer (docs/adr/doug-0135-doug-wallet.md §8.3)." }),
     hint: z
       .string()
       .nullable()

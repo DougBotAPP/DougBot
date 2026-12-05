@@ -1,19 +1,30 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeZimMedia, createMemoryRateLimiter, type WalletRelayClient, type ZimMedia } from "@dougbot/adapters";
+import {
+  createFakeZimMedia,
+  createMemoryRateLimiter,
+  createWalletRelayClient,
+  type WalletRelayClient,
+  WalletRelayIdentityError,
+  type ZimMedia,
+} from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   authenticateWalletRelay,
   createDougWallet,
   createLocalKeyWrapper,
   createWalletCharges,
+  forgetUnusedWalletRelayRegistrations,
   isWalletService,
   platformSpendThisMonth,
+  reattachWalletRelay,
   registerWalletRelay,
   relayPassthrough,
   relayWalletKey,
   setWalletRelayBlocked,
   setWalletService,
+  usedEarlierAt,
   WALLET_RELAY_LIMITS,
+  WALLET_RELAY_UNUSED_MS,
   WALLET_SERVICES,
   type WalletServiceId,
   walletHistory,
@@ -147,17 +158,147 @@ describe("the relay's identity (§5)", () => {
     expect((await walletRelayRequestAllowed(limiter, OTHER)).allowed).toBe(true);
   });
 
-  test("the installation's credentials, sealed, and none from another relay", async () => {
+  test("the installation's credentials, sealed; an identity it can't use is an error, never none", async () => {
     f = await setup();
     const key = createLocalKeyWrapper("wallet-test-".padEnd(48, "x"));
     const creds = walletRelayCredentials(f.db, () => [key], "https://relay.example/v1");
-    await creds.save({ instanceId: INSTALLATION, secret: "the-secret" });
+    expect(await creds.get()).toBeNull();
+    expect(await creds.save({ instanceId: INSTALLATION, secret: "the-secret" })).toEqual({
+      instanceId: INSTALLATION,
+      secret: "the-secret",
+    });
     const [row] = await f.db.select().from(schema.instanceWalletRelay);
     expect(row?.secret).not.toContain("the-secret");
     expect(await creds.get()).toEqual({ instanceId: INSTALLATION, secret: "the-secret" });
-    expect(await walletRelayCredentials(f.db, () => [key], "https://other.example/v1").get()).toBeNull();
-    await creds.clear();
-    expect(await creds.get()).toBeNull();
+    // The same relay spelled differently keeps the identity.
+    for (const spelled of [
+      "https://relay.example/v1/",
+      "https://RELAY.example:443/v1",
+      " https://relay.example/v1// ",
+    ]) {
+      expect(await walletRelayCredentials(f.db, () => [key], spelled).get()).toEqual({
+        instanceId: INSTALLATION,
+        secret: "the-secret",
+      });
+    }
+    // Another relay, or another key wrapper: an error, so nothing registers over it.
+    await expect(walletRelayCredentials(f.db, () => [key], "https://other.example/v1").get()).rejects.toBeInstanceOf(
+      WalletRelayIdentityError,
+    );
+    const otherKey = createLocalKeyWrapper("another-key-".padEnd(48, "y"));
+    await expect(
+      walletRelayCredentials(f.db, () => [otherKey], "https://relay.example/v1").get(),
+    ).rejects.toBeInstanceOf(WalletRelayIdentityError);
+    // A second save never replaces the first: it returns what is stored.
+    expect(await creds.save({ instanceId: OTHER, secret: "late" })).toEqual({
+      instanceId: INSTALLATION,
+      secret: "the-secret",
+    });
+    // Only the owner's attach replaces it.
+    await creds.attach({ instanceId: OTHER, secret: "given" });
+    expect(await creds.get()).toEqual({ instanceId: OTHER, secret: "given" });
+  });
+
+  test("two replicas registering at once end with one identity", async () => {
+    f = await setup();
+    const db = f.db;
+    const key = createLocalKeyWrapper("wallet-test-".padEnd(48, "x"));
+    let n = 0;
+    const replica = () => {
+      const seen: string[] = [];
+      const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/instances")) {
+          n++;
+          await Bun.sleep(5);
+          return Response.json(
+            { id: `0190a0a0-0000-7000-8000-00000000010${n}`, secret: `secret-${n}` },
+            { status: 201 },
+          );
+        }
+        seen.push(new Headers(init.headers).get("authorization") ?? "");
+        return Response.json({ pricing: null, services: [] });
+      }) as typeof globalThis.fetch;
+      return {
+        seen,
+        client: createWalletRelayClient({
+          url: "https://relay.example/v1",
+          credentials: walletRelayCredentials(db, () => [key], "https://relay.example/v1"),
+          publicUrl: "https://self.example",
+          version: "test",
+          fetch,
+        }),
+      };
+    };
+    const [a, b] = [replica(), replica()];
+    await Promise.all([a.client.request("services"), b.client.request("services")]);
+    expect(n).toBe(2);
+    const rows = await db.select().from(schema.instanceWalletRelay);
+    expect(rows).toHaveLength(1);
+    // Both replicas call with the identity stored.
+    expect(new Set([...a.seen, ...b.seen]).size).toBe(1);
+    expect(a.seen[0]).toContain(rows[0]?.instanceId ?? "missing");
+  });
+
+  test("the operator attaches an installation to its identity again: a new secret, the old one stops", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    const again = await reattachWalletRelay(f.db, made.id, "https://self.example/");
+    if (!again.ok) throw new Error(again.why);
+    expect(again.id).toBe(made.id);
+    expect(again.facts).toMatchObject({ publicUrl: "https://self.example", usedAt: null, walletsCharged: 0 });
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toBe("unauthorized");
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${again.secret}`)).toMatchObject({ id: made.id });
+    expect(await reattachWalletRelay(f.db, OTHER, "https://self.example")).toEqual({ ok: false, why: "unknown" });
+  });
+
+  test("the id alone is never enough: a wrong address re-attaches nothing", async () => {
+    f = await setup();
+    const made = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`);
+    const charges = createWalletCharges({ db: f.db, media: createFakeZimMedia({ credits: 10 }) });
+    await charges.charge({ wallet: relayWalletKey(made.id, ORG), service: "jev", costNanoUsd: 1, key: "a" });
+    await charges.charge({ wallet: relayWalletKey(made.id, OTHER), service: "jev", costNanoUsd: 1, key: "b" });
+    for (const address of ["https://evil.example", "http://self.example", "self.example", ""]) {
+      const refused = await reattachWalletRelay(f.db, made.id, address);
+      expect(refused).toMatchObject({ ok: false, why: "address" });
+      // What the operator checks against comes back even when refused.
+      expect(refused.ok === false && refused.why === "address" && refused.facts.walletsCharged).toBe(2);
+    }
+    // The old secret still works: nothing changed.
+    expect(await authenticateWalletRelay(f.db, `Bearer ${made.id}.${made.secret}`)).toMatchObject({ id: made.id });
+  });
+
+  test("a registration never used is forgotten after a day; a used one stays", async () => {
+    f = await setup();
+    const unused = await registerWalletRelay(f.db, { publicUrl: "https://a.example", version: "1" });
+    const used = await registerWalletRelay(f.db, { publicUrl: "https://b.example", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${used.id}.${used.secret}`);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db)).toBe(0);
+    const tomorrow = new Date(Date.now() + WALLET_RELAY_UNUSED_MS + 60_000);
+    expect(await forgetUnusedWalletRelayRegistrations(f.db, tomorrow)).toBe(1);
+    const left = await f.db.select().from(schema.walletRelayInstallations);
+    expect(left.map((r) => r.id)).toEqual([used.id]);
+    expect(await authenticateWalletRelay(f.db, `Bearer ${unused.id}.${unused.secret}`)).toBe("unauthorized");
+  });
+
+  test("known: only an https address that already has a used installation, never the reverse", async () => {
+    f = await setup();
+    const first = await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" });
+    expect(first.known).toBe(false);
+    // Registered but never used: nothing to tell.
+    expect((await registerWalletRelay(f.db, { publicUrl: "https://self.example", version: "1" })).known).toBe(false);
+    await authenticateWalletRelay(f.db, `Bearer ${first.id}.${first.secret}`);
+    const second = await registerWalletRelay(f.db, { publicUrl: "https://self.example/", version: "1" });
+    expect(second.known).toBe(true);
+    expect(await usedEarlierAt(f.db, "https://self.example", second.id)).toBe(true);
+    // The older one, attached again by the operator, is never told about the newer one.
+    await authenticateWalletRelay(f.db, `Bearer ${second.id}.${second.secret}`);
+    expect(await usedEarlierAt(f.db, "https://self.example", first.id)).toBe(false);
+    // A local or made-up http address says nothing.
+    const local = await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" });
+    await authenticateWalletRelay(f.db, `Bearer ${local.id}.${local.secret}`);
+    expect((await registerWalletRelay(f.db, { publicUrl: "http://localhost:3000", version: "1" })).known).toBe(false);
   });
 });
 
@@ -239,7 +380,7 @@ describe("charges (§6)", () => {
     expect((await charges.settle()).batches).toBe(1);
   });
 
-  test("canPay takes the unsent off the balance; a wallet that didn't answer can pay", async () => {
+  test("canPay takes the unsent off the balance; a wallet that never answered can't pay", async () => {
     f = await setup();
     const media = createFakeZimMedia({ credits: 3 });
     const charges = createWalletCharges({ db: f.db, media });
@@ -251,7 +392,140 @@ describe("charges (§6)", () => {
     expect(await charges.canPay(ORG, 0.5)).toBe(true);
     const down = createFakeZimMedia();
     down.failNext(502);
-    expect(await createWalletCharges({ db: f.db, media: down }).canPay(OTHER, 100)).toBe(true);
+    // It used to read as able to pay; a balance nobody could read is never credit (§5): the relay refuses as an outage.
+    expect(await createWalletCharges({ db: f.db, media: down }).canPay(OTHER, 100)).toBe(false);
+  });
+
+  test("a wallet service that stops answering: the last balance within ten minutes stands in, then nothing", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 50 });
+    const clock = { at: Date.now() };
+    const charges = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await charges.available(ORG)).toBe(50);
+    const balance = media.balance;
+    media.balance = async () => {
+      throw new Error("down");
+    };
+    clock.at += 5 * 60_000;
+    expect(await charges.available(ORG)).toBe(50);
+    clock.at += 6 * 60_000;
+    expect(await charges.available(ORG)).toBeNull();
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 1, ttlMs: 60_000 })).toBe("unknown");
+    // A wallet it never read is never served.
+    expect(await charges.available(OTHER)).toBeNull();
+    media.balance = balance;
+  });
+
+  test("holds and open voice sessions count against the wallet until they end; expired holds don't", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const clock = { at: Date.now() };
+    const charges = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    const a = crypto.randomUUID();
+    expect(await charges.hold({ id: a, wallet: ORG, credits: 60, ttlMs: 60_000 })).toBe("held");
+    expect(await charges.available(ORG)).toBe(40);
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 41, ttlMs: 60_000 })).toBe("short");
+    await f.db.insert(schema.walletRelaySessions).values({
+      installationId: INSTALLATION,
+      wallet: ORG,
+      key: crypto.randomUUID(),
+      service: "house-voice",
+      maxSeconds: 60,
+      heldCredits: 20,
+    });
+    expect(await charges.available(ORG)).toBe(20);
+    await charges.setHold(a, 10);
+    expect(await charges.available(ORG)).toBe(70);
+    await charges.release(a);
+    expect(await charges.available(ORG)).toBe(80);
+    expect(await charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 30, ttlMs: 1000 })).toBe("held");
+    clock.at += 2000;
+    expect(await charges.available(ORG)).toBe(80);
+  });
+
+  test("a burst of calls on a small wallet: refused once the holds reach the balance", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const charges = createWalletCharges({ db: f.db, media });
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        charges.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 10, ttlMs: 60_000 }),
+      ),
+    );
+    expect(results.filter((r) => r === "held")).toHaveLength(10);
+    expect(results.filter((r) => r === "short")).toHaveLength(15);
+    expect(await charges.available(ORG)).toBe(0);
+  });
+});
+
+describe("two processes on one database (§6)", () => {
+  test("a charge taken on one counts on the other until it reads a balance after it", async () => {
+    // Was (the second review's proof): B read 100, A sent a 90-credit batch, and B went on believing 100 for 15 s
+    // and held 90 again.
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 100 });
+    const clock = { at: Date.now() };
+    const a = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    const b = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await b.available(ORG)).toBe(100);
+    await a.charge({ wallet: ORG, service: "navigator", costNanoUsd: 78_260_870, key: "k1" });
+    await a.settle();
+    expect(media.balanceOf(ORG)).toBe(10);
+    // A noted the balance its charge answered, which holds it: counted once.
+    expect(await a.available(ORG)).toBe(10);
+    // B's balance is from before it: the batch sent after it still counts.
+    expect(await b.available(ORG)).toBe(10);
+    expect(await b.hold({ id: crypto.randomUUID(), wallet: ORG, credits: 90, ttlMs: 60_000 })).toBe("short");
+    // Read again past the clock margin, the balance holds the batch, and it isn't counted twice.
+    clock.at += 20_000;
+    expect(await b.available(ORG)).toBe(10);
+  });
+
+  test("a reserve AI charge, a voice session and a passthrough write taken on one count on the other", async () => {
+    f = await setup();
+    const media = createFakeZimMedia({ credits: 1000 });
+    const clock = { at: Date.now() };
+    const b = createWalletCharges({ db: f.db, media, now: () => clock.at });
+    expect(await b.available(ORG)).toBe(1000);
+    // What another process took at the wallet service after B read, each by its own row (stamped by its clock).
+    const taken = new Date(clock.at + 1000);
+    await media.chargeAi(ORG, {
+      idempotencyKey: "ai-1",
+      model: "deepseek-flash",
+      inputTokens: 1_000_000,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+    });
+    await f.db.insert(schema.walletRelayAiCharges).values({
+      id: crypto.randomUUID(),
+      wallet: ORG,
+      model: "deepseek-flash",
+      inputTokens: 1_000_000,
+      credits: 400,
+      chargedAt: taken,
+    });
+    await f.db.insert(schema.walletRelaySessions).values({
+      installationId: INSTALLATION,
+      wallet: ORG,
+      key: crypto.randomUUID(),
+      service: "house-voice",
+      maxSeconds: 60,
+      credits: 100,
+      chargedAt: taken,
+    });
+    await f.db.insert(schema.walletRelayHolds).values({
+      id: crypto.randomUUID(),
+      wallet: ORG,
+      credits: 200,
+      takenAt: taken,
+      expiresAt: new Date(clock.at + 600_000),
+    });
+    expect(await b.available(ORG)).toBe(300);
+    // A charge stamped a moment before B's read (another clock) still counts; one well before it doesn't.
+    const c = createWalletCharges({ db: f.db, media, now: () => clock.at + 3000 });
+    expect(await c.available(ORG)).toBeLessThanOrEqual(media.balanceOf(ORG) - 700);
+    clock.at += 20_000;
+    expect(await b.available(ORG)).toBe(media.balanceOf(ORG));
   });
 });
 
@@ -318,14 +592,18 @@ describe("the wallet's page (§9)", () => {
       charges,
       served: { ...noneServed, media: () => true, "house-voice": () => true, jev: () => true, "fixed-ip": () => true },
     });
-    await media.chargeUsage(f.org.id, { idempotencyKey: "x", service: "jev", costNanoUsd: 1e9 });
+    await media.chargeUsage(f.org.id, { idempotencyKey: "x", service: "jev", costNanoUsd: 1e9, calls: 312 });
+    // Phone calls on the house voice come under an id the services don't list: the view keeps them apart.
+    await media.chargeUsage(f.org.id, { idempotencyKey: "y", service: "phone", costNanoUsd: 1e8 });
     const member = await addMember(f.db, f.org.id, "member");
     const deps = { db: f.db, wallet, own: { jev: async () => false, speech: async () => true } };
     const view = await walletView(deps, member.id, f.org.id);
-    expect(view).toMatchObject({ mode: "direct", available: true, balance: 850, canTopUp: false, editable: false });
-    expect(view.month.credits).toBe(1150);
+    expect(view).toMatchObject({ mode: "direct", available: true, canTopUp: false, editable: false });
+    expect(view.month.credits).toBe(1150 + 115);
+    expect(view.month.other).toEqual([{ service: "phone", credits: 115, calls: 1 }]);
     const byId = Object.fromEntries(view.services.map((s) => [s.id, s]));
-    expect(byId.jev).toMatchObject({ served: true, on: true, paidBy: "wallet", monthCredits: 1150 });
+    expect(byId.jev).toMatchObject({ served: true, on: true, paidBy: "wallet", monthCredits: 1150, monthCalls: 312 });
+    expect(byId.media).toMatchObject({ monthCredits: 0, monthCalls: 0 });
     expect(byId["house-voice"]?.price).toEqual({ unit: "minute", credits: 20 });
     expect(byId["fixed-ip"]?.price).toEqual({ unit: "month", credits: 500 });
     expect(byId.speech).toMatchObject({ served: false, paidBy: "own" });
@@ -394,5 +672,58 @@ describe("usage billed to the wallet (§7)", () => {
     expect(await platformSpendThisMonth(f.db, f.org.id)).toBe(2);
     const rows = await f.db.select({ billedTo: schema.usageRecords.billedTo }).from(schema.usageRecords);
     expect(rows.map((r) => r.billedTo).sort()).toEqual(["platform", "wallet"]);
+  });
+});
+
+describe("a relay that can't be reached (§7)", () => {
+  test("is never dialled in a request's way: ready() reads unavailable at once, asked behind it once a minute", async () => {
+    let dials = 0;
+    let at = 1_000_000;
+    const fetch = (async () => {
+      dials++;
+      // A firewall that drops: the request ends only at the client's deadline (30 s to register; 200 ms here).
+      await Bun.sleep(200);
+      throw new Error("unreachable");
+    }) as unknown as typeof globalThis.fetch;
+    const client = createWalletRelayClient({
+      url: "https://relay.example/api/wallet-relay/v1",
+      credentials: {
+        get: async () => null,
+        save: async (c) => c,
+      },
+      publicUrl: "https://self.example",
+      version: "test",
+      fetch,
+      now: () => at,
+    });
+    const wallet = createDougWallet({
+      mode: "relay",
+      db: {} as never,
+      media: createFakeZimMedia({ credits: 100 }),
+      relay: client,
+      served: {},
+    });
+    const ask = async () => {
+      const started = Date.now();
+      expect(await wallet.ready("0193eeee-0000-4000-8000-00000000a1a1", "web-search")).toBe("unavailable");
+      return Date.now() - started;
+    };
+    // A relay that never answered isn't there; the first question starts one probe behind it.
+    const waits = [await ask(), await ask(), await ask()];
+    expect(waits.every((ms) => ms < 100)).toBe(true);
+    await Bun.sleep(260);
+    expect(dials).toBe(1);
+    // Its failure is kept a minute: more questions dial nothing.
+    await ask();
+    await ask();
+    await Bun.sleep(10);
+    expect(dials).toBe(1);
+    expect(await client.services()).toBeNull();
+    expect(dials).toBe(1);
+    // A minute later, one question asks again, behind the scenes.
+    at += 60_000;
+    expect(await ask()).toBeLessThan(100);
+    await Bun.sleep(260);
+    expect(dials).toBe(2);
   });
 });

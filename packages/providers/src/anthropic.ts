@@ -87,10 +87,10 @@ export function createAnthropicProvider(
 ): ModelProvider {
   const id = options.id ?? "anthropic";
   const { compat } = options;
-  const client = (apiKey: string, workspaceId?: string) =>
+  const client = (apiKey: string, workspaceId?: string, baseURL?: string) =>
     new Anthropic({
       apiKey,
-      baseURL: options.baseURL,
+      baseURL: baseURL ?? options.baseURL,
       maxRetries: options.maxRetries ?? 2,
       fetch: options.fetch,
       // Keys not scoped to a workspace must name one on every request.
@@ -99,8 +99,11 @@ export function createAnthropicProvider(
 
   return {
     id,
-    async stream(input, { apiKey, workspaceId, onDelta, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, workspaceId, endpoint, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
+      // A key that names its own address (a workspace endpoint, or DougBot's wallet relay serving a house key,
+      // docs/adr/doug-0135-doug-wallet.md §8.5) is sent there instead of the provider's.
+      const baseURL = endpoint?.style === "anthropic" ? endpoint.baseURL : undefined;
       const info = MODEL_CATALOG[request.model];
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
@@ -181,7 +184,7 @@ export function createAnthropicProvider(
       // Pre-warm (`maxTokens` 0): the API writes the prompt to the cache and answers nothing, billing no output.
       if (request.maxTokens === 0 && !compat) {
         try {
-          const message = await client(apiKey, workspaceId).beta.messages.create(
+          const message = await client(apiKey, workspaceId, baseURL).beta.messages.create(
             { ...params(true), max_tokens: 0, stream: false },
             { signal: request.signal },
           );
@@ -205,7 +208,7 @@ export function createAnthropicProvider(
         }
       }
       const call = async (withThinking: boolean): Promise<ModelResult> => {
-        const stream = client(apiKey, workspaceId).beta.messages.stream(params(withThinking), {
+        const stream = client(apiKey, workspaceId, baseURL).beta.messages.stream(params(withThinking), {
           signal: request.signal,
         });
         stream.on("streamEvent", (event) => {

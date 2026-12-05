@@ -8,6 +8,7 @@ import {
   createBlobStoreResolver,
   createChannel,
   createPhoneToolSource,
+  createWalletCharges,
   endPhoneCall,
   handlePhoneCallEvent,
   handlePhoneCallReport,
@@ -17,6 +18,7 @@ import {
   openDm,
   openPersonAgentDm,
   openPhoneRelay,
+  PHONE_PAID_MAX_SECONDS,
   type PhoneDeps,
   phoneCallReadiness,
   phoneCallRecording,
@@ -336,6 +338,96 @@ describe("the house voice (Qwen), paid in credits", () => {
     ]);
     const [ended] = await f.db.select().from(schema.phoneCalls);
     expect(ended?.credits).toBe(150);
+  });
+});
+
+describe("calls paid in credits reserve what they may cost (docs/adr/doug-0135-doug-wallet.md §6)", () => {
+  test("calls placed at once never each get the whole balance; a call's hold ends with its charge", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    // A thousand credits at a hundred a minute: ten minutes of calls in all.
+    const rich = wallet(1000);
+    const charges = createWalletCharges({ db: f.db, media: rich.media });
+    const d: PhoneDeps = { ...deps(fake.fetch, rich.media), charges };
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await setPhoneEngine(d, f.owner.id, f.org.id, "qwen");
+    const { ctx } = await dougRun(f.owner.id);
+    const [tool] = await createPhoneToolSource(d).tools(ctx);
+    const holds = () => f.db.select().from(schema.walletRelayHolds);
+
+    expect((await tool?.execute({ to: "+5511999990101", brief: "Diga oi." }, ctx))?.isError).toBeFalsy();
+    const first = fake.calls[0] as { maxSeconds: number; report: string };
+    expect(first.maxSeconds).toBe(600);
+    const [call] = await f.db.select().from(schema.phoneCalls);
+    expect(await holds()).toEqual([expect.objectContaining({ id: call?.id, wallet: f.org.id, credits: 1000 })]);
+
+    // A second call while the first runs: what the first holds is not there for it.
+    const second = await tool?.execute({ to: "+5511999990202", brief: "Diga oi." }, ctx);
+    expect(second?.isError).toBe(true);
+    expect(second?.content).toContain("Not enough credits");
+    expect(fake.calls).toHaveLength(1);
+    expect(await holds()).toHaveLength(1);
+
+    // The first ends after a minute and a half: charged 150, and its hold is taken with the charge.
+    const secret = first.report.split("/").at(-1) as string;
+    expect(
+      await handlePhoneCallReport(d, call?.id as string, secret, { status: "ended", seconds: 90, lines: [] }),
+    ).toBe(true);
+    expect(rich.charges).toHaveLength(1);
+    expect((await holds())[0]).toMatchObject({ credits: 150 });
+    expect((await holds())[0]?.takenAt).not.toBeNull();
+
+    // What is left pays for the next call: 850 credits, eight and a half minutes.
+    expect((await tool?.execute({ to: "+5511999990202", brief: "Diga oi." }, ctx))?.isError).toBeFalsy();
+    expect((fake.calls[1] as { maxSeconds: number }).maxSeconds).toBe(510);
+  });
+
+  test("a call that doesn't go out, or that nobody answers, holds nothing", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    const rich = wallet(1000);
+    const charges = createWalletCharges({ db: f.db, media: rich.media });
+    const d: PhoneDeps = { ...deps(fake.fetch, rich.media), charges };
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await setPhoneEngine(d, f.owner.id, f.org.id, "qwen");
+    const { ctx } = await dougRun(f.owner.id);
+    const holds = () => f.db.select().from(schema.walletRelayHolds);
+
+    // The service refuses the call: its hold is let go at once.
+    const down = (async (url: string | URL, init?: RequestInit) =>
+      String(url) === `${URL_}/call`
+        ? Response.json({ error: "busy" }, { status: 503 })
+        : fake.fetch(url, init)) as typeof fetch;
+    const [failing] = await createPhoneToolSource({ ...d, fetch: down }).tools(ctx);
+    expect((await failing?.execute({ to: "+5511999990101", brief: "Diga oi." }, ctx))?.isError).toBe(true);
+    expect(await holds()).toHaveLength(0);
+
+    // A call that went out and nobody answered: nothing to charge, nothing held.
+    const [tool] = await createPhoneToolSource(d).tools(ctx);
+    expect((await tool?.execute({ to: "+5511999990101", brief: "Diga oi." }, ctx))?.isError).toBeFalsy();
+    expect(await holds()).toHaveLength(1);
+    const sent = fake.calls[0] as { report: string };
+    const calls = await f.db.select().from(schema.phoneCalls);
+    const call = calls.find((c) => c.status !== "failed");
+    const secret = sent.report.split("/").at(-1) as string;
+    expect(
+      await handlePhoneCallReport(d, call?.id as string, secret, { status: "no_answer", seconds: 0, lines: [] }),
+    ).toBe(true);
+    expect(rich.charges).toHaveLength(0);
+    expect(await holds()).toHaveLength(0);
+  });
+
+  test("a call paid in credits runs an hour at most, whatever the balance", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    const rich = wallet(1_000_000);
+    const d = deps(fake.fetch, rich.media);
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    await setPhoneEngine(d, f.owner.id, f.org.id, "qwen");
+    const { ctx } = await dougRun(f.owner.id);
+    const [tool] = await createPhoneToolSource(d).tools(ctx);
+    expect((await tool?.execute({ to: "+5511999990101", brief: "Diga oi." }, ctx))?.isError).toBeFalsy();
+    expect((fake.calls[0] as { maxSeconds: number }).maxSeconds).toBe(PHONE_PAID_MAX_SECONDS);
   });
 });
 

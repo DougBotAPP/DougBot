@@ -31,6 +31,7 @@ export const LEGAL_SERVICES = [
   "telemetry",
   "driveBackup",
   "houseVoice",
+  "walletRelay",
 ] as const;
 export type LegalService = (typeof LEGAL_SERVICES)[number];
 
@@ -90,6 +91,8 @@ export interface LegalSettings {
   SMTP_URL?: string;
   ZIM_MEDIA_URL?: string;
   ZIM_MEDIA_SECRET?: string;
+  /** Doug Wallet through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md): the paid services through dougbot.app. */
+  WALLET_RELAY_URL?: string;
   EMPIRIO_API_KEY?: string;
   ASSEMBLYAI_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
@@ -134,6 +137,7 @@ export function legalFacts(config: LegalSettings): LegalFacts {
   const s3 = set(config.S3_ENDPOINT, config.S3_BUCKET, config.S3_ACCESS_KEY_ID, config.S3_SECRET_ACCESS_KEY);
   const sender = config.PUSH_SENDER;
   const direct = { android: set(config.FIREBASE_SERVICE_ACCOUNT), ios: set(config.APNS_KEY) };
+  const walletRelay = reachesWalletRelay(config);
   return {
     ...facts,
     logRetention: trimmed(config.LEGAL_LOG_RETENTION),
@@ -152,7 +156,8 @@ export function legalFacts(config: LegalSettings): LegalFacts {
       jev: set(config.TYPESAFE_API_KEY),
       giphy: set(config.GIPHY_API_KEY),
       email: set(config.MILLIONSEND_API_KEY) || set(config.SMTP_URL),
-      media: set(config.ZIM_MEDIA_URL, config.ZIM_MEDIA_SECRET),
+      // Images and videos exist through the wallet relay too, which passes the request on to the same service.
+      media: set(config.ZIM_MEDIA_URL, config.ZIM_MEDIA_SECRET) || walletRelay,
       speech: [
         config.ASSEMBLYAI_API_KEY,
         config.ELEVENLABS_API_KEY,
@@ -187,8 +192,24 @@ export function legalFacts(config: LegalSettings): LegalFacts {
       ),
       // The house voice of calls (docs/adr/doug-0036-house-voice.md): its key and the wallet that pays it.
       houseVoice: set(config.EMPIRIO_API_KEY, config.ZIM_MEDIA_URL, config.ZIM_MEDIA_SECRET),
+      walletRelay,
     },
   };
+}
+
+/**
+ * Whether this server reaches Doug Wallet through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §2): no
+ * wallet service of its own, and a relay that is neither turned off nor this server itself. The same rule as the
+ * server's `walletModeOf` (`apps/server/src/start.ts`), which the engine cannot import.
+ */
+function reachesWalletRelay(config: LegalSettings): boolean {
+  if (set(config.ZIM_MEDIA_URL, config.ZIM_MEDIA_SECRET)) return false;
+  if (!config.WALLET_RELAY_URL || config.WALLET_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.WALLET_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
 }
 
 /** What a field with no setting shows, in each language the documents are written in. */

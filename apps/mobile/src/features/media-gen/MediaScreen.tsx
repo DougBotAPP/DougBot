@@ -2,10 +2,11 @@ import { useMediaGenerations, useMediaOverview } from "@dougbot/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
+import { addsCreditsHere } from "@/lib/store";
 import { Button, EmptyState, GroupedList, GroupedRow, IconButton, Segmented, SkeletonList, Text } from "@/ui";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { useTopUp } from "./hooks";
+import { useTopUp } from "../wallet/hooks";
 import { tileSide } from "./logic";
 import { openGeneration, openNewMedia } from "./nav";
 import { GenerationTile } from "./parts";
@@ -63,13 +64,14 @@ export function MediaScreen() {
               value={t("mediaGen.credits", { count: data.balance, formatted: fmt(data.balance) })}
               {...(topUp.pending ? { sub: t("mediaGen.topup.pending"), subLines: 0 } : {})}
             />
-            {data.canTopUp ? (
+            {/* Credits are added here only where the phone adds them at all: never in the iPhone app (store-rules). */}
+            {data.canTopUp && addsCreditsHere() ? (
               <GroupedRow
                 icon="plus"
                 label={t("mediaGen.topup.title")}
                 disabled={topUp.busy}
                 chevron
-                onPress={topUp.start}
+                onPress={() => topUp.start()}
               />
             ) : null}
           </GroupedList>

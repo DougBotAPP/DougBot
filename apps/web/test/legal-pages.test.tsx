@@ -53,6 +53,7 @@ const SERVICES = (on: Partial<LegalFacts["services"]>): LegalFacts["services"] =
   telemetry: false,
   driveBackup: false,
   houseVoice: false,
+  walletRelay: false,
   ...on,
 });
 
@@ -441,6 +442,7 @@ describe("the paragraphs that depend on the installation", () => {
         billing: true,
         telemetry: true,
         driveBackup: true,
+        walletRelay: true,
       }),
     });
     for (const piece of [
@@ -457,13 +459,21 @@ describe("the paragraphs that depend on the installation", () => {
       "Cobrança",
       "Google Drive",
       "chave de modelo da plataforma",
+      "Doug Wallet, pelo relay do DougBot",
     ])
       expect({ piece, found: all.includes(piece) }).toEqual({ piece, found: true });
     expect(all).toContain(
       "| Roteador Jev (TypeSafe ou OpenRouter) | Escolher quem responde, organizar a memória | O texto das mensagens recentes, o canal e o tópico | Ligado |",
     );
     const none = privacy();
-    for (const piece of ["Roteador Jev", "Evolution Go", "Busca por significado", "Composio)", "Suporte por e-mail**"])
+    for (const piece of [
+      "Roteador Jev",
+      "Evolution Go",
+      "Busca por significado",
+      "Composio)",
+      "Suporte por e-mail**",
+      "Doug Wallet, pelo relay",
+    ])
       expect({ piece, found: none.split("## 6.")[0]?.includes(piece) }).toEqual({ piece, found: false });
     expect(none).toContain(
       "| Roteador Jev (TypeSafe ou OpenRouter) | Escolher quem responde, organizar a memória | O texto das mensagens recentes, o canal e o tópico | Desligado |",
@@ -485,6 +495,18 @@ describe("the paragraphs that depend on the installation", () => {
     const relay = privacy({ services: SERVICES({ push: true, pushRelay: true }) });
     expect(relay).toContain("relay de notificações do DougBot (dougbot.app)");
     expect(relay).not.toContain("diretamente ao Firebase");
+  });
+
+  test("a server that pays through DougBot's wallet relay says what passes there, in both languages, and its row says on", () => {
+    const on = privacy({ services: SERVICES({ walletRelay: true, media: true }) });
+    expect(on).toContain("Doug Wallet, pelo relay do DougBot");
+    expect(on).toContain("só quanto custou cada chamada");
+    expect(on).toContain("| Relay da carteira do DougBot (Doug Wallet) |");
+    expect(on).toMatch(/\| Relay da carteira do DougBot \(Doug Wallet\) \|[^\n]*\| Ligado \|/);
+    const en = privacy({ services: SERVICES({ walletRelay: true }) }, "en");
+    expect(en).toContain("Doug Wallet, through DougBot's relay");
+    expect(en).toMatch(/\| DougBot wallet relay \(Doug Wallet\) \|[^\n]*\| On \|/);
+    expect(privacy()).toMatch(/\| Relay da carteira do DougBot \(Doug Wallet\) \|[^\n]*\| Desligado \|/);
   });
 
   test("the waiting list's section describes the form only where there is one, with its retention", () => {

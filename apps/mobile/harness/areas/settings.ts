@@ -19,7 +19,91 @@ const connection = (id: string, connector: string, label: string, accountLabel: 
   ownerUserId: null,
 });
 
+/** Doug Wallet's view (docs/adr/doug-0135-doug-wallet.md §9): the mockup's month, a key of one's own on Transcrição. */
+const walletService = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  served: true,
+  on: true,
+  paidBy: "wallet",
+  monthCredits: 0,
+  monthCalls: 0,
+  price: null,
+  ...over,
+});
+const WALLET = {
+  mode: "relay",
+  available: true,
+  balance: 24_380,
+  packs: [
+    { id: "p30", brl: 30, credits: 3000 },
+    { id: "p100", brl: 100, credits: 10_500 },
+    { id: "p250", brl: 250, credits: 27_500, highlight: true },
+    { id: "p500", brl: 500, credits: 57_500 },
+  ],
+  canTopUp: true,
+  editable: true,
+  pricing: { creditsPerUsd: 1000, marginBps: 1500 },
+  month: { since: `${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`, credits: 3485, other: [] },
+  services: [
+    walletService("media", { monthCredits: 140, monthCalls: 2 }),
+    walletService("fixed-ip", { monthCredits: 500, monthCalls: 1, price: { unit: "month", credits: 500 } }),
+    walletService("house-voice", { monthCredits: 100, monthCalls: 3, price: { unit: "minute", credits: 20 } }),
+    walletService("gpt-live"),
+    walletService("jev", { monthCredits: 345, monthCalls: 312 }),
+    walletService("house-ai", { monthCredits: 2400, monthCalls: 1 }),
+    walletService("speech", { paidBy: "own" }),
+    walletService("web-search"),
+  ],
+};
+
 export const SETTINGS_FIXTURES: Fixture[] = [
+  fixed("GET", "/api/app/organizations/[^/]+/wallet", WALLET),
+  fixed("GET", "/api/app/organizations/[^/]+/wallet/history", {
+    balance: WALLET.balance,
+    ledger: [
+      {
+        id: 3,
+        kind: "usage",
+        service: "house-ai",
+        credits: -2400,
+        balanceAfter: 24_380,
+        generationId: null,
+        note: null,
+        createdAt: ago(60 * 5),
+      },
+      {
+        id: 2,
+        kind: "usage",
+        service: "jev",
+        credits: -345,
+        balanceAfter: 26_780,
+        generationId: null,
+        note: null,
+        createdAt: ago(60 * 26),
+      },
+      {
+        id: 1,
+        kind: "topup",
+        service: null,
+        credits: 27_500,
+        balanceAfter: 27_125,
+        generationId: null,
+        note: null,
+        createdAt: ago(60 * 24 * 3),
+      },
+    ],
+    topups: [
+      {
+        id: "t1",
+        pack: "p250",
+        amountBrl: 250,
+        credits: 27_500,
+        status: "approved",
+        createdAt: ago(60 * 24 * 3),
+        approvedAt: ago(60 * 24 * 3),
+      },
+    ],
+  }),
   // Geral: instinct mode on, as every workspace starts, with the owner's purchase limit set (docs/adr/doug-0080-instinct-mode.md).
   fixed("GET", "/api/app/organizations/[^/]+/instinct", { on: true, purchaseLimitCents: 20_000, canEdit: true }),
   // What waits in each workspace, for the switcher's counts.

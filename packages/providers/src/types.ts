@@ -197,7 +197,10 @@ export interface StreamOptions {
   /** OpenAI organization and project (headers), when the key needs them. */
   organization?: string;
   project?: string;
-  /** A workspace's own endpoint the call goes to (`custom` provider, ADR 0146). */
+  /**
+   * A workspace's own endpoint the call goes to (`custom` provider, ADR 0146), or DougBot's wallet relay serving a house
+   * key in the provider's own shape (the reserve AI and the navigator, docs/adr/doug-0135-doug-wallet.md §8.5).
+   */
   endpoint?: Endpoint;
   /**
    * The conversation the call belongs to, the same on each of its calls and never a secret: an endpoint that routes

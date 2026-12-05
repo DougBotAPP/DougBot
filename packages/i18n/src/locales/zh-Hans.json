@@ -17089,6 +17089,14 @@
       "lockAdminsOnly": "只有管理员可以锁定页面。"
     },
     "replyGone": "你正在回复的消息已不存在。",
+    "wallet": {
+      "off": "这里无法使用 Doug Wallet。如有自己的密钥，仍然可以使用。",
+      "unavailable": "Doug Wallet 现在没有响应。请稍后再试。",
+      "noCredits": "积分不足。请在 Doug Wallet 中添加积分后再试。",
+      "refused": "服务拒绝了该请求。请检查请求内容后再试。",
+      "serviceUnavailable": "积分服务现在没有响应。请稍后再试。",
+      "unknownService": "这不是钱包支付的服务。"
+    },
     "media": {
       "off": "此工作区已关闭 GIF 和贴纸。",
       "notFound": "那个 GIF 已不可用，请换一个。",
@@ -17096,10 +17104,6 @@
       "gifsUnavailable": "GIF 搜索暂时没有响应，请稍后再试。",
       "refTooLarge": "这个文件太大，不能用作参考。",
       "refType": "请用图片、视频或音频文件作为参考。"
-    },
-    "wallet": {
-      "unavailable": "钱包暂时没有响应，请稍后再试。",
-      "unknownService": "这不是钱包支付的服务。"
     },
     "meetingHub": {
       "attendeeInvalid": "有一个嘉宾邮箱无效。",
@@ -26151,6 +26155,165 @@
         "speakers": "按发言人统计的参与度",
         "meetings_other": "{{count}} 场会议"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "可用余额",
+    "credits_other": "积分",
+    "creditsCount_other": "{{formatted}} 积分",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_other": "按当前速度约可用 {{count}} 天",
+      "weeks_other": "按当前速度约可用 {{count}} 周",
+      "months_other": "按当前速度约可用 {{count}} 个月",
+      "year": "按当前速度可用一年以上"
+    },
+    "add": "添加积分",
+    "facts": {
+      "month": "本月",
+      "topup": "上次充值",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "价格",
+      "priceValue": "成本 + {{percent}}%"
+    },
+    "empty": {
+      "lead": "添加积分，开启 DougBot 自带的功能。",
+      "text": "通话语音、转写、网页搜索、图片和视频，无需粘贴任何密钥。"
+    },
+    "readOnly": "这里负责账单的人会添加积分。",
+    "unavailable": "钱包现在没有响应。请稍后再试。",
+    "month": {
+      "title": "钱包在{{month}}支付的内容",
+      "since": "自 {{date}} 起",
+      "bar": "本月按服务",
+      "nothing": "本月还没有任何花费。"
+    },
+    "count": {
+      "generations_other": "{{formatted}} 次生成",
+      "monthly": "每月",
+      "calls_other": "{{formatted}} 次通话",
+      "uses_other": "{{formatted}} 次使用",
+      "transcriptions_other": "{{formatted}} 次转写",
+      "voiceNotes_other": "{{formatted}} 条语音消息",
+      "searches_other": "{{formatted}} 次搜索",
+      "pages_other": "{{formatted}} 个页面"
+    },
+    "paidBy": {
+      "own": "自己的密钥",
+      "platform": "已包含",
+      "off": "已关闭"
+    },
+    "line": {
+      "own": "正在使用你自己的密钥",
+      "platform": "这里已包含"
+    },
+    "price": {
+      "minute": "每分钟 {{credits}} 积分",
+      "hour": "每小时 {{credits}} 积分",
+      "month": "每月 {{credits}} 积分",
+      "call": "每次通话 {{credits}} 积分",
+      "query": "每次搜索 {{credits}} 积分",
+      "page": "每页 {{credits}} 积分",
+      "generation": "每次生成 {{credits}} 积分"
+    },
+    "switchLabel": "用钱包支付{{name}}",
+    "services": {
+      "media": {
+        "name": "图片和视频",
+        "line": "你和智能体在媒体中生成的内容"
+      },
+      "fixed-ip": {
+        "name": "巴西固定 IP",
+        "line": "供电脑使用的巴西地址"
+      },
+      "house-voice": {
+        "name": "内置语音和电话",
+        "line": "应用内和电话通话"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "通话中 OpenAI 的语音"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "谁来回答、评判、读取屏幕"
+      },
+      "house-ai": {
+        "name": "备用 AI",
+        "line": "工作区的 AI 不可用时回答"
+      },
+      "navigator": {
+        "name": "导航器",
+        "line": "规划 Doug 在网页上的任务"
+      },
+      "speech": {
+        "name": "转写",
+        "line": "把语音消息、听写、视频和会议转成文字"
+      },
+      "tts": {
+        "name": "WhatsApp 语音",
+        "line": "智能体在 WhatsApp 上发送的语音消息"
+      },
+      "web-search": {
+        "name": "网页搜索",
+        "line": "网页搜索和图片"
+      },
+      "web-scrape": {
+        "name": "页面读取",
+        "line": "普通读取打不开的页面"
+      },
+      "places": {
+        "name": "地点",
+        "line": "地图上的地址和商家"
+      },
+      "other": {
+        "name": "其他",
+        "line": "钱包的其他用途"
+      }
+    },
+    "packs": {
+      "title": "添加积分",
+      "pay": "Pix 或银行卡 · Mercado Pago",
+      "trust": "付款确认后立即到账。",
+      "highlight": "最多人选",
+      "bonus": "+{{percent}}% 赠送",
+      "label": "{{price}} 购买 {{credits}} 积分",
+      "labelBonus": "{{price}} 购买 {{credits}} 积分，赠送 {{percent}}%"
+    },
+    "topup": {
+      "pending": "正在等待 Mercado Pago 确认付款…",
+      "approved": "付款已批准：+{{credits}} 积分。",
+      "rejected": "付款未获批准。没有扣任何费用。"
+    },
+    "history": {
+      "title": "历史记录",
+      "empty": "钱包里还没有任何记录。",
+      "balance": "余额 {{balance}}",
+      "waiting": "{{amount}} 的充值正在等待付款",
+      "kinds": {
+        "topup": "充值",
+        "reserve": "图片或视频",
+        "release": "图片或视频退回",
+        "adjust": "调整",
+        "call": "电话",
+        "ai": "备用 AI",
+        "usage": "服务"
+      }
+    },
+    "brains": "智能体的大脑（Claude、ChatGPT、Gemini…）需另外连接。",
+    "brainsLink": "AI 账户",
+    "entry": {
+      "text": "支付语音、Jev、转写、搜索、图片，以及所有不属于智能体大脑的部分。",
+      "open": "打开 Doug Wallet"
+    },
+    "rail": "Doug Wallet · {{credits}} 积分",
+    "card": {
+      "pays": "在这里由 Doug Wallet 支付。",
+      "paysPrice": "在这里由 Doug Wallet 支付：{{price}}。",
+      "open": "打开 Doug Wallet",
+      "ownKey": "使用我自己的密钥",
+      "ownKeyUsed": "正在使用你自己的密钥。不会向 Doug Wallet 收取任何费用。"
     }
   }
 }

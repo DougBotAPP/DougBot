@@ -82,7 +82,8 @@ export type StretchStop = { reason: "runs" | "spend"; limit: number };
  * 2 or more (the ones agents or their events started; a person's message starts hop 1) against `STRETCH.runs`, or
  * `STRETCH.unattendedRuns` when nobody asked for the work (an agent wrote the stretch's first message, or it is a
  * routine's brief: what a routine's run starts counts like its report's); and this agent's spend on its own such
- * runs, billed to the workspace (a plan costs it nothing), against `STRETCH.budgetShare` of its monthly budget.
+ * runs, billed to the workspace (its keys or its Doug Wallet, `WORKSPACE_SPEND`: a plan costs it nothing), against
+ * `STRETCH.budgetShare` of its monthly budget.
  * A wake-up on `triggerId` that already has its run (a redelivered event) is never held.
  */
 export async function stretchStop(
@@ -107,7 +108,8 @@ export async function stretchStop(
         (select count(*) from runs)::int as runs,
         ${unattendedSql(orgId, stretchId)} as unattended,
         (select sum(u.cost_nano_usd) from ${usageRecords} u
-          where u.org_id = ${orgId}::uuid and u.agent_id = ${agentId}::uuid and u.billed_to = 'org'
+          where u.org_id = ${orgId}::uuid and u.agent_id = ${agentId}::uuid
+            and u.billed_to in ('org', 'wallet') -- WORKSPACE_SPEND
             and u.created_at >= (select min(created_at) from mine) and u.run_id in (select id from mine)) as spent`),
   );
   if (!row || row.started === true || (row.started as unknown) === "t") return null;

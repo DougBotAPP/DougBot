@@ -211,6 +211,11 @@ export interface ZimMedia {
   readonly mode: "direct" | "relay";
   /** Relay servers: whether the relay answered lately (true until a call fails, true again after one succeeds). */
   available?(): boolean;
+  /**
+   * Relay servers: whether this installation ever reached its relay (it has an identity there). One that never did
+   * has no wallet to show: the apps are told of none (docs/adr/doug-0135-doug-wallet.md §7).
+   */
+  known?(): boolean;
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent on a service that has none. */
   proxy?: ZimMediaProxy;
   /**
@@ -391,7 +396,7 @@ const monthStart = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(),
  */
 export function createZimMediaOver(
   raw: ZimMediaTransport,
-  options: { mode: "direct" | "relay"; available?: () => boolean },
+  options: { mode: "direct" | "relay"; available?: () => boolean; known?: () => boolean },
 ): ZimMedia {
   const json = async <T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> =>
     (await (
@@ -408,6 +413,7 @@ export function createZimMediaOver(
   return {
     mode: options.mode,
     ...(options.available ? { available: options.available } : {}),
+    ...(options.known ? { known: options.known } : {}),
     catalog: () => json("GET", "/v1/catalog"),
     quote: (request) => json("POST", "/v1/quote", request),
     balance: (orgId, withLedger) => json("GET", `${org(orgId)}/balance${withLedger ? "?ledger=1" : ""}`),

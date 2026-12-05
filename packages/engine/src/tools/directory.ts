@@ -890,9 +890,7 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
       names.has("web_map") ? "`web_map` to list a site's addresses" : "",
       names.has("web_crawl") ? "`web_crawl` to read several pages of a site or its docs at once" : "",
     ].filter(Boolean);
-    out.push(
-      `the web, powered natively by Firecrawl Local (built in, 0 credits, nothing to install): ${ways.join(", ")}`,
-    );
+    out.push(`the web, with Firecrawl built in (nothing to install or connect): ${ways.join(", ")}`);
   } else if (names.has("web_search"))
     out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
   if (names.has("place_search"))

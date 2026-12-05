@@ -49,8 +49,11 @@ export interface ServerBrowser {
 export interface WebTaskDeps {
   gateway: Pick<ModelGateway, "stream" | "navigatorReady">;
   judge: Judge;
-  /** Jev may look at images (its vision model): the fallback for a target the page's text lacks. */
-  vision?: () => boolean;
+  /**
+   * Jev may look at images (its vision model) for the workspace: the fallback for a target the page's text lacks.
+   * Per workspace, since its Doug Wallet may pay Jev (docs/adr/doug-0135-doug-wallet.md §8.4).
+   */
+  vision?: (orgId: string) => boolean;
   /** The server's browser; absent: `web_task` runs only where the Doug has a seat. */
   serverBrowser?: ServerBrowser | null;
   /** The Doug's browser on the workspace's computer (`createBrowserToolSource(...).seatLink`). */
@@ -277,7 +280,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     };
     let pending: ScreenStep[] | null = startUrl ? [{ do: "open", url: startUrl }] : null;
     if (!pending) page = await surface.observe().catch(() => null);
-    const vision = deps.vision?.() === true;
+    const vision = deps.vision?.(ctx.orgId) === true;
     let steps = 0;
     const end = (text: string, isError = false): ToolOutput => {
       const secs = Math.round((now() - started) / 1000);

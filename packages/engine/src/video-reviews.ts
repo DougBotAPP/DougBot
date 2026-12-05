@@ -11,6 +11,7 @@ import {
   type PubSub,
   type SpeechEngine,
   StorageError,
+  speechEnginesFor,
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
@@ -1088,7 +1089,7 @@ export async function addVoiceReviewNote(
   },
 ): Promise<VideoReviewNoteView> {
   await requireReview(deps.db, userId, orgId, reviewId);
-  const engines = deps.engines();
+  const engines = await speechEnginesFor(deps.engines(), orgId);
   if (engines.length === 0) {
     throw new ValidationError("This server has no speech-to-text set up: type the note", "video_review.no_speech");
   }

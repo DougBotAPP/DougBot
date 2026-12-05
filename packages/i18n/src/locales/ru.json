@@ -18678,6 +18678,14 @@
       "lockAdminsOnly": "Блокировать страницы могут только администраторы."
     },
     "replyGone": "Сообщения, на которое вы отвечали, больше нет.",
+    "wallet": {
+      "off": "Doug Wallet здесь недоступен. Собственные ключи, если они есть, продолжают работать.",
+      "unavailable": "Doug Wallet сейчас не ответил. Попробуйте ещё раз через минуту.",
+      "noCredits": "Для этого не хватает кредитов. Добавьте кредиты в Doug Wallet и попробуйте ещё раз.",
+      "refused": "Сервис отклонил запрос. Проверьте, что было запрошено, и попробуйте ещё раз.",
+      "serviceUnavailable": "Сервис кредитов сейчас не ответил. Попробуйте ещё раз через минуту.",
+      "unknownService": "Это не сервис, за который платит кошелёк."
+    },
     "media": {
       "off": "GIF и стикеры в этом рабочем пространстве выключены.",
       "notFound": "Этот GIF больше недоступен. Выберите другой.",
@@ -18685,10 +18693,6 @@
       "gifsUnavailable": "Поиск GIF сейчас не ответил. Попробуйте чуть позже.",
       "refTooLarge": "Этот файл слишком большой, чтобы использовать его как образец.",
       "refType": "Используйте как образец изображение, видео или аудиофайл."
-    },
-    "wallet": {
-      "unavailable": "Кошелёк не отвечает. Попробуй ещё раз чуть позже.",
-      "unknownService": "Это не сервис, за который платит кошелёк."
     },
     "meetingHub": {
       "attendeeInvalid": "Один из адресов гостей недействителен.",
@@ -28140,6 +28144,201 @@
         "meetings_many": "{{count}} встреч",
         "meetings_other": "{{count}} встречи"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Доступный баланс",
+    "credits_one": "кредит",
+    "credits_few": "кредита",
+    "credits_many": "кредитов",
+    "credits_other": "кредита",
+    "creditsCount_one": "{{formatted}} кредит",
+    "creditsCount_few": "{{formatted}} кредита",
+    "creditsCount_many": "{{formatted}} кредитов",
+    "creditsCount_other": "{{formatted}} кредита",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_one": "хватит примерно на {{count}} день при текущем темпе",
+      "days_few": "хватит примерно на {{count}} дня при текущем темпе",
+      "days_many": "хватит примерно на {{count}} дней при текущем темпе",
+      "days_other": "хватит примерно на {{count}} дня при текущем темпе",
+      "weeks_one": "хватит примерно на {{count}} неделю при текущем темпе",
+      "weeks_few": "хватит примерно на {{count}} недели при текущем темпе",
+      "weeks_many": "хватит примерно на {{count}} недель при текущем темпе",
+      "weeks_other": "хватит примерно на {{count}} недели при текущем темпе",
+      "months_one": "хватит примерно на {{count}} месяц при текущем темпе",
+      "months_few": "хватит примерно на {{count}} месяца при текущем темпе",
+      "months_many": "хватит примерно на {{count}} месяцев при текущем темпе",
+      "months_other": "хватит примерно на {{count}} месяца при текущем темпе",
+      "year": "хватит больше чем на год при текущем темпе"
+    },
+    "add": "Добавить кредиты",
+    "facts": {
+      "month": "В этом месяце",
+      "topup": "Последнее пополнение",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Цена",
+      "priceValue": "стоимость + {{percent}}%"
+    },
+    "empty": {
+      "lead": "Добавьте кредиты, чтобы включить то, что входит в DougBot.",
+      "text": "Голос в звонках, расшифровка, поиск в интернете, изображения и видео, без единого ключа."
+    },
+    "readOnly": "Кредиты добавляет тот, кто ведёт здесь оплату.",
+    "unavailable": "Кошелёк сейчас не ответил. Попробуйте ещё раз через минуту.",
+    "month": {
+      "title": "За что кошелёк заплатил в {{month}}",
+      "since": "с {{date}}",
+      "bar": "Месяц по сервисам",
+      "nothing": "В этом месяце ещё ничего не потрачено."
+    },
+    "count": {
+      "generations_one": "{{formatted}} генерация",
+      "generations_few": "{{formatted}} генерации",
+      "generations_many": "{{formatted}} генераций",
+      "generations_other": "{{formatted}} генерации",
+      "monthly": "ежемесячно",
+      "calls_one": "{{formatted}} звонок",
+      "calls_few": "{{formatted}} звонка",
+      "calls_many": "{{formatted}} звонков",
+      "calls_other": "{{formatted}} звонка",
+      "uses_one": "{{formatted}} использование",
+      "uses_few": "{{formatted}} использования",
+      "uses_many": "{{formatted}} использований",
+      "uses_other": "{{formatted}} использования",
+      "transcriptions_one": "{{formatted}} расшифровка",
+      "transcriptions_few": "{{formatted}} расшифровки",
+      "transcriptions_many": "{{formatted}} расшифровок",
+      "transcriptions_other": "{{formatted}} расшифровки",
+      "voiceNotes_one": "{{formatted}} голосовое",
+      "voiceNotes_few": "{{formatted}} голосовых",
+      "voiceNotes_many": "{{formatted}} голосовых",
+      "voiceNotes_other": "{{formatted}} голосовых",
+      "searches_one": "{{formatted}} поиск",
+      "searches_few": "{{formatted}} поиска",
+      "searches_many": "{{formatted}} поисков",
+      "searches_other": "{{formatted}} поиска",
+      "pages_one": "{{formatted}} страница",
+      "pages_few": "{{formatted}} страницы",
+      "pages_many": "{{formatted}} страниц",
+      "pages_other": "{{formatted}} страницы"
+    },
+    "paidBy": {
+      "own": "свой ключ",
+      "platform": "включено",
+      "off": "выключено"
+    },
+    "line": {
+      "own": "с вашим собственным ключом",
+      "platform": "здесь включено"
+    },
+    "price": {
+      "minute": "{{credits}} кредитов в минуту",
+      "hour": "{{credits}} кредитов в час",
+      "month": "{{credits}} кредитов в месяц",
+      "call": "{{credits}} кредитов за звонок",
+      "query": "{{credits}} кредитов за поиск",
+      "page": "{{credits}} кредитов за страницу",
+      "generation": "{{credits}} кредитов за генерацию"
+    },
+    "switchLabel": "Оплачивать {{name}} из кошелька",
+    "services": {
+      "media": {
+        "name": "Изображения и видео",
+        "line": "то, что вы и агенты создаёте в Медиа"
+      },
+      "fixed-ip": {
+        "name": "Фиксированный бразильский IP",
+        "line": "бразильский адрес для компьютеров"
+      },
+      "house-voice": {
+        "name": "Голос дома и звонки",
+        "line": "звонки в приложении и по телефону"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "голос OpenAI в звонках"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "кто отвечает, судья, чтение экрана"
+      },
+      "house-ai": {
+        "name": "Резервный ИИ",
+        "line": "отвечает, когда ИИ рабочего пространства не работают"
+      },
+      "navigator": {
+        "name": "Навигатор",
+        "line": "планирует задачи Дуга в интернете"
+      },
+      "speech": {
+        "name": "Расшифровка",
+        "line": "голосовые, диктовка, видео и встречи в текст"
+      },
+      "tts": {
+        "name": "Голос в WhatsApp",
+        "line": "голосовые, которые агент отправляет в WhatsApp"
+      },
+      "web-search": {
+        "name": "Поиск в интернете",
+        "line": "поиск и изображения из интернета"
+      },
+      "web-scrape": {
+        "name": "Чтение страниц",
+        "line": "страницы, которые обычное чтение не открывает"
+      },
+      "places": {
+        "name": "Места",
+        "line": "адреса и заведения на карте"
+      },
+      "other": {
+        "name": "Другое",
+        "line": "другие траты кошелька"
+      }
+    },
+    "packs": {
+      "title": "Добавить кредиты",
+      "pay": "Pix или карта · Mercado Pago",
+      "trust": "Кредиты придут сразу после подтверждения оплаты.",
+      "highlight": "Чаще всего выбирают",
+      "bonus": "+{{percent}}% бонус",
+      "label": "{{credits}} кредитов за {{price}}",
+      "labelBonus": "{{credits}} кредитов за {{price}}, бонус {{percent}}%"
+    },
+    "topup": {
+      "pending": "Ждём, пока Mercado Pago подтвердит оплату…",
+      "approved": "Оплата подтверждена: +{{credits}} кредитов.",
+      "rejected": "Оплата не подтверждена. Ничего не списано."
+    },
+    "history": {
+      "title": "История",
+      "empty": "В кошельке пока ничего нет.",
+      "balance": "баланс {{balance}}",
+      "waiting": "Пополнение на {{amount}} ждёт оплаты",
+      "kinds": {
+        "topup": "Пополнение",
+        "reserve": "Изображение или видео",
+        "release": "Возврат за изображение или видео",
+        "adjust": "Корректировка",
+        "call": "Телефонный звонок",
+        "ai": "Резервный ИИ",
+        "usage": "Сервис"
+      }
+    },
+    "brains": "Мозги агентов (Claude, ChatGPT, Gemini…) подключаются отдельно.",
+    "brainsLink": "Аккаунты ИИ",
+    "entry": {
+      "text": "Оплачивает голос, Jev, расшифровку, поиск, изображения и всё, что не является мозгом агентов.",
+      "open": "Открыть Doug Wallet"
+    },
+    "rail": "Doug Wallet · {{credits}} кредитов",
+    "card": {
+      "pays": "Здесь за это платит Doug Wallet.",
+      "paysPrice": "Здесь за это платит Doug Wallet: {{price}}.",
+      "open": "Открыть Doug Wallet",
+      "ownKey": "Использовать свой ключ",
+      "ownKeyUsed": "Используется ваш собственный ключ. С Doug Wallet ничего не списывается."
     }
   }
 }

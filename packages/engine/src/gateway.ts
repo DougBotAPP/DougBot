@@ -75,6 +75,12 @@ export interface ModelGatewayDeps {
    * `navigator` uses it, else the workspace's own OpenRouter key. Absent: only the workspace's.
    */
   navigatorKey?: string | null;
+  /**
+   * The navigator through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.5), on a server that reaches the
+   * wallet through it: the last way when neither the server nor the workspace has an OpenRouter key, paid by the
+   * workspace's wallet. Absent: no such way.
+   */
+  navigatorRelay?: NavigatorRelay | null;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -89,6 +95,16 @@ export interface ModelGatewayDeps {
   }): Promise<void> | void;
   /** Structured logger for 80%/100% usage cap warnings. */
   log?: UsageCapLog;
+}
+
+/** The navigator at DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.5). */
+export interface NavigatorRelay {
+  /** Whether the workspace's wallet pays it now (`DougWallet.ready(orgId, "navigator")` is `ready`). */
+  ready(orgId: string): Promise<boolean>;
+  /** The relay's address for a workspace's calls, as OpenRouter's base: `…/ai/navigator/<orgId>`. */
+  baseURL(orgId: string): string;
+  /** The installation's credentials at the relay, sent as the call's API key. */
+  key(): Promise<string>;
 }
 
 export interface GatewayEmbeddings {
@@ -264,7 +280,7 @@ const withoutKey = (text: string, apiKey: string) => redactCredentials(maskValue
 const masked = (
   error: unknown,
   provider: string,
-  key: { apiKey: string; credentialId: string | null; endpoint?: Endpoint },
+  key: { apiKey: string; credentialId: string | null; endpoint?: Endpoint; relayed?: true },
 ) => {
   if (!(error instanceof ProviderError)) return error;
   const clean = (text: string) => withoutKey(text, key.apiKey);
@@ -276,9 +292,11 @@ const masked = (
     error.said && clean(error.said),
   );
   // A workspace's own endpoint has no name of its own: people know it by its address.
-  out.provider = key.endpoint
-    ? redactCredentials(key.endpoint.baseURL.replace(/^https?:\/\//, "").split("/")[0] ?? "")
-    : provider;
+  // DougBot's wallet relay passes the provider's own answer on: named as that provider.
+  out.provider =
+    key.endpoint && !key.relayed
+      ? redactCredentials(key.endpoint.baseURL.replace(/^https?:\/\//, "").split("/")[0] ?? "")
+      : provider;
   out.platformKey = key.credentialId === null;
   out.quota = error.quota;
   out.silent = error.silent;
@@ -323,6 +341,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     credentialId: string | null;
     /** The house AI's key: its calls are billed to the workspace's wallet (`chargeHouseAi`). */
     house?: true;
+    /** A house key at DougBot's wallet relay (doug-0135 §8.5): `endpoint` is the relay, and its calls the wallet's. */
+    relayed?: true;
   };
   const label = (provider: string) => (PROVIDERS as Record<string, { label: string }>)[provider]?.label ?? provider;
   const noKey = (provider: string) =>
@@ -350,8 +370,19 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   async function resolveKey(orgId: string, provider: string, agentCredentialId?: string | null): Promise<Key> {
     // The house AI (docs/adr/doug-0047-house-ai.md): only while the workspace has it on, under its limit and paid for.
     if (agentCredentialId && onHouseAi({ credentialId: agentCredentialId })) {
-      if (!deps.house || (await houseAiState(db, deps.house, orgId)) !== "ready") throw noKey(provider);
-      return { apiKey: deps.house.apiKey, credentialId: null, house: true };
+      const house = deps.house;
+      if (!house || (await houseAiState(db, house, orgId)) !== "ready") throw noKey(provider);
+      // On a server that reaches the wallet through DougBot's relay, the call goes to the relay, which answers with
+      // its own key and charges (docs/adr/doug-0135-doug-wallet.md §8.5).
+      if (house.relay)
+        return {
+          apiKey: await house.relay.key(),
+          endpoint: { style: "anthropic", baseURL: house.relay.baseURL(orgId) },
+          credentialId: null,
+          house: true,
+          relayed: true,
+        };
+      return { apiKey: house.apiKey, credentialId: null, house: true };
     }
     if (agentCredentialId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, agentCredentialId);
@@ -417,13 +448,35 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   const agentKey = (agent: Agent, provider: string) =>
     resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId);
   const orgKey = (orgId: string, provider: string, model: string) => resolveKey(orgId, provider, pinnedKey(model));
-  /** The navigator's key: the server's own for it, else the workspace's OpenRouter key (never a platform key). */
+  /**
+   * The navigator's key, in Doug Wallet's order (docs/adr/doug-0135-doug-wallet.md §1): the server's own for it, else
+   * the workspace's OpenRouter key (never a platform key), else DougBot's wallet relay paid by the workspace's wallet.
+   */
   const navigatorKeyFor = async (orgId: string): Promise<Key> => {
     if (deps.navigatorKey) return { apiKey: deps.navigatorKey, credentialId: null };
+    const own = await workspaceOpenRouterKey(orgId);
+    if (own) return own;
+    const relay = deps.navigatorRelay;
+    if (relay && (await relay.ready(orgId).catch(() => false)))
+      return {
+        apiKey: await relay.key(),
+        endpoint: { style: "openai", baseURL: relay.baseURL(orgId) },
+        credentialId: null,
+        relayed: true,
+      };
+    throw noKey("openrouter");
+  };
+  const navigatorSource = async (orgId: string): Promise<"server" | "workspace" | "wallet" | null> => {
+    if (deps.navigatorKey) return "server";
+    if (await workspaceOpenRouterKey(orgId).catch(() => null)) return "workspace";
+    const relay = deps.navigatorRelay;
+    if (relay && (await relay.ready(orgId).catch(() => false))) return "wallet";
+    return null;
+  };
+  const workspaceOpenRouterKey = async (orgId: string): Promise<Key | null> => {
     const defaultId = await orgDefaultCredentialId(orgId, "openrouter");
     const credential = defaultId ? await decryptCredential(db, deps.keyWrappers, orgId, defaultId) : null;
-    if (credential?.provider === "openrouter") return keyOf(credential, defaultId) as Key;
-    throw noKey("openrouter");
+    return credential?.provider === "openrouter" ? (keyOf(credential, defaultId) as Key) : null;
   };
 
   /**
@@ -498,6 +551,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       /** What the provider says the call cost; absent: priced from the catalog. */
       reportedCost?: number;
       partial: boolean;
+      /** As `settleCall`'s; absent: the usual `org`. */
+      billedTo?: "house" | "wallet";
     },
   ) {
     // Price by the model that answered (a server-side fallback may differ), if we know it.
@@ -521,6 +576,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         cacheWriteTokens: input.usage.cacheWriteTokens,
         costNanoUsd: cost,
         partial: input.partial,
+        ...(input.billedTo ? { billedTo: input.billedTo } : {}),
         createdAt: now(),
       })
       .returning({ id: usageRecords.id });
@@ -696,8 +752,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     model: string;
     usage: ModelUsage;
     reportedCost?: number;
-    /** `house`: the house AI's call, paid from the workspace's wallet; absent: the usual `org`. */
-    billedTo?: "house";
+    /**
+     * `house`: the house AI's call, paid from the workspace's wallet; `wallet`: the navigator through DougBot's wallet
+     * relay (docs/adr/doug-0135-doug-wallet.md §8.5); absent: the usual `org`.
+     */
+    billedTo?: "house" | "wallet";
     /** Usage record kind (`agent` by default; `summary` for background agent reviews). */
     kind?: "agent" | "summary";
   }) {
@@ -824,12 +883,15 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * No call is made and no key is decrypted: a page load must not unwrap every
      * key (a network call per key with a KMS wrapper).
      */
-    /** Whether the Doug's navigator has a key for this workspace (`navigatorKey`, else its OpenRouter key). */
+    /**
+     * Who would pay the Doug's navigator here now, in `navigatorKeyFor`'s order: the server's key (`server`), the
+     * workspace's OpenRouter key (`workspace`), the workspace's Doug Wallet through the relay (`wallet`), or none.
+     */
+    navigatorSource,
+
+    /** Whether the Doug's navigator has a way to answer for this workspace (`navigatorSource`). */
     async navigatorReady(orgId: string): Promise<boolean> {
-      return navigatorKeyFor(orgId).then(
-        () => true,
-        () => false,
-      );
+      return (await navigatorSource(orgId)) !== null;
     },
 
     async hasModelCredential(agent: Pick<Agent, "orgId" | "model" | "credentialId">): Promise<boolean> {
@@ -962,6 +1024,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               requestedModel: agent.model,
               usage,
               partial: true,
+              ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
             });
             actual = record.cost;
             if (key.house) houseRecord = record.id;
@@ -987,7 +1050,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         model: result.model,
         usage: result.usage,
         reportedCost: result.costNanoUsd,
-        ...(key.house ? { billedTo: "house" as const } : {}),
+        ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
       });
       if (key.house && deps.house) await houseCharge(agent, record.id, result.usage);
       await checkThresholds(agent, spent, record.cost);
@@ -1334,6 +1397,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               requestedModel: call.model,
               usage,
               partial: true,
+              ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
             });
             actual = record.cost;
             if (key.house) houseRecord = record.id;
@@ -1356,7 +1420,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         usage: result.usage,
         reportedCost: result.costNanoUsd,
         kind: usageKind,
-        ...(key.house ? { billedTo: "house" as const } : {}),
+        ...(key.house ? { billedTo: "house" as const } : key.relayed ? { billedTo: "wallet" as const } : {}),
       });
       if (key.house && deps.house) await houseCharge(effectiveAgent, record.id, result.usage);
       await checkThresholds(effectiveAgent, spent, record.cost);
@@ -1443,6 +1507,8 @@ export async function recordLiveVoiceUsage(
     costNanoUsd: number;
     /** `openai` for GPT-Live; `empirio` for the house voice (docs/adr/doug-0036-house-voice.md). */
     provider?: string;
+    /** `wallet` when Doug Wallet paid it (docs/adr/doug-0135-doug-wallet.md §7); default the workspace's own. */
+    billedTo?: "org" | "wallet";
   },
   at = new Date(),
 ) {
@@ -1458,6 +1524,7 @@ export async function recordLiveVoiceUsage(
     outputTokens: 0,
     costNanoUsd: input.costNanoUsd,
     personId: input.personId,
+    ...(input.billedTo ? { billedTo: input.billedTo } : {}),
     createdAt: at,
   });
   if (input.agentId && input.costNanoUsd > 0) {

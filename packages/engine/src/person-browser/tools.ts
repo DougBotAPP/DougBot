@@ -38,7 +38,7 @@ export interface PersonBrowserDeps {
   pubsub?: PubSub;
   /** Targets in words, checks and finds (ADR 0054), as on the agent's own browser. */
   judge?: Judge;
-  vision?: () => boolean;
+  vision?: (orgId: string) => boolean;
   targets?: TargetCache;
   now?: () => number;
   /** The Vault (ADR 0144 §12): a `fill_contact` step fills a saved contact. Without it, those steps are refused. */
@@ -212,7 +212,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
         signal: ctx.signal,
         last: seen.within(linked.key, FRESH_LOOK_MS),
         before: seen.within(linked.key, KNOWN_LOOK_MS),
-        vision: deps.vision?.() === true,
+        vision: deps.vision?.(ctx.orgId) === true,
         // A dialog in the person's own browser may be theirs ("Leave this page?"): never closed on a guess.
         dismiss: false,
         contact: (id) => contactForPlan(deps.vault, ctx, id),

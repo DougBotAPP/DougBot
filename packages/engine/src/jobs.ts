@@ -265,7 +265,7 @@ export interface JobDeps extends RunExecutorDeps {
     mentionThreshold?: number;
     /** Replaces the core small-model step (e.g. an optional external classifier). */
     strategy?: RouterStrategy;
-    /** TypeSafe Jev as the chain's first step (the installation's key, never per org). */
+    /** TypeSafe Jev as the chain's first step: the installation's key, else each workspace's Doug Wallet (`forOrg`). */
     jev?: { key: JevKeySource; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
     /**
      * The author's own plan as a step (ADR 0074 §3): the computers it picks on, and this server's address. Off
@@ -314,6 +314,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
                 inputTokens: u.inputTokens,
                 outputTokens: u.outputTokens,
                 costNanoUsd: u.costNanoUsd,
+                ...(u.billedTo ? { billedTo: u.billedTo } : {}),
               });
             },
           }),
@@ -333,21 +334,37 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
     hasAi: (orgId) => orgHasAi({ db: deps.db, gateway: deps.gateway, machines: deps.machines }, orgId),
     ai: { gateway: deps.gateway, machines: deps.machines ?? null },
     outOfOffice: (orgId, ids) => outOfOfficeIds(deps.db, orgId, ids),
-    routing: { jev: () => jevPicks(jev?.key), smallModel, plans },
+    routing: { jev: (orgId) => jevPicks(jev?.key, orgId), smallModel, plans },
     quietMs: router.quietMs,
     quietByTyping: router.quietByTyping,
     pubsub: deps.pubsub,
-    // Jev bills the platform: past the workspace's platform AI for the month, only @mentions start agents.
-    ...(jev ? { platformCapReached: (orgId: string) => platformCapReached(deps.db, orgId) } : {}),
+    // Jev bills the platform: past the workspace's platform AI for the month, only @mentions start agents, unless its
+    // Doug Wallet pays its Jev from there (docs/adr/doug-0135-doug-wallet.md §8.4).
+    ...(jev
+      ? {
+          platformCapReached: async (orgId: string) =>
+            (await platformCapReached(deps.db, orgId)) && !(await paysPastCap(jev.key, orgId)),
+        }
+      : {}),
   };
 }
 
-/** Whether Jev picks now: a key its owner sees working (a limit, an outage or a slow answer don't count). */
-async function jevPicks(key: JevKeySource | undefined): Promise<boolean> {
+/**
+ * Whether Jev picks for the workspace now: a key its owner sees working (a limit, an outage or a slow answer don't
+ * count), else its Doug Wallet paying it (docs/adr/doug-0135-doug-wallet.md §8.4).
+ */
+async function jevPicks(key: JevKeySource | undefined, orgId: string): Promise<boolean> {
   if (!key) return false;
   if (typeof key === "string") return true;
-  return "view" in key ? (await (key as JevKey).view()).state === "ok" : (await key.key()) !== null;
+  if (!("view" in key)) return (await key.key()) !== null;
+  const view = await (key as JevKey).view();
+  if (view.source !== null) return view.state === "ok";
+  return key.forOrg ? (await key.forOrg(orgId).way()) !== null : false;
 }
+
+/** Whether the workspace's Jev is still paid past its platform cap (`JevKey.paysPastCap`). */
+const paysPastCap = (key: JevKeySource, orgId: string) =>
+  typeof key !== "string" && "paysPastCap" in key ? (key as JevKey).paysPastCap(orgId) : Promise.resolve(false);
 
 /** Every outbox job kind the core knows. Modules can add more through the server's worker options. */
 export function createJobHandlers(deps: JobDeps): JobHandlers {
@@ -415,7 +432,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           targets: others.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
         });
         for (const [id, nothing] of out) scores.set(id, 1 - nothing);
-        strategy = `mention-${judge.name}`;
+        strategy = `mention-${judge.nameFor?.(message.orgId) ?? judge.name}`;
       } catch (e) {
         error = e instanceof Error ? e.message.slice(0, 300) : String(e);
       }

@@ -1,5 +1,5 @@
 import type { BlobStoreResolver, PubSub, SpeechEngine } from "@dougbot/adapters";
-import { firstWords, typingTopic } from "@dougbot/adapters";
+import { firstWords, speechEnginesFor, typingTopic } from "@dougbot/adapters";
 import { and, asc, count, type Database, desc, eq, gt, gte, isNull, lt, ne, schema, sql } from "@dougbot/db";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -109,9 +109,12 @@ export async function voiceAllowed(deps: Pick<VoiceDeps, "db" | "limits">, userI
   return (await minutesSince(db, eq(voiceClips.orgId, orgId), since)) < cap;
 }
 
-/** Whether this workspace's people see the microphone. */
+/**
+ * Whether this workspace's people see the microphone: an engine answers for it (the installation's own, or its Doug
+ * Wallet's while ready, docs/adr/doug-0135-doug-wallet.md §8.6) and the workspace keeps voice messages on.
+ */
 export async function voiceOn(deps: Pick<VoiceDeps, "db" | "engines">, orgId: string) {
-  if (deps.engines().length === 0) return false;
+  if ((await speechEnginesFor(deps.engines(), orgId)).length === 0) return false;
   const [row] = await deps.db
     .select({ on: organizationSettings.voiceMessages })
     .from(organizationSettings)

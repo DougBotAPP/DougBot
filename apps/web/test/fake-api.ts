@@ -180,6 +180,7 @@ const NO_LEGAL_SERVICES: LegalFacts["services"] = {
   telemetry: false,
   driveBackup: false,
   houseVoice: false,
+  walletRelay: false,
 };
 /** The brand's tones as the server sends them: ids fixed, words in pt-BR (the tests run in Portuguese). */
 const BRAND_TONES = [

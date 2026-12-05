@@ -1,4 +1,11 @@
-import { type BlobStore, firstWords, type PortalStatus, type PortalType, type SpeechEngine } from "@dougbot/adapters";
+import {
+  type BlobStore,
+  firstWords,
+  type PortalStatus,
+  type PortalType,
+  type SpeechEngine,
+  speechEnginesFor,
+} from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { notArchivedSql } from "./portal-archive";
@@ -489,7 +496,7 @@ export async function addClientMark(deps: ClientMarkDeps, row: ClientRow, postId
     const id = Bun.randomUUIDv7();
     const key = portalNoteKey(row.orgId, id, contentType.includes("webm") ? "a.webm" : "a.m4a");
     await deps.blobs.put(key, audio.bytes, { contentType });
-    const engines = deps.speech?.() ?? [];
+    const engines = await speechEnginesFor(deps.speech?.() ?? [], row.orgId);
     let transcription: PortalNoteVoice["transcription"] = "failed";
     if (engines.length > 0) {
       const words = await firstWords(

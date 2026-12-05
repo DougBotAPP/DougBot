@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createZimMediaOver, WalletRelayError, type ZimMedia, type ZimMediaError } from "@dougbot/adapters";
+import { createZimMediaOver, WalletRelayError, type ZimMedia, ZimMediaError } from "@dougbot/adapters";
 import { testConfig } from "@dougbot/config";
 import { schema } from "@dougbot/db";
-import { relayWalletKey, setWalletRelayBlocked, WALLET_RELAY_LIMITS } from "@dougbot/engine";
+import { createWalletCharges, relayWalletKey, setWalletRelayBlocked, WALLET_RELAY_LIMITS } from "@dougbot/engine";
 import { walletModeOf } from "../src/start";
 import { createWalletRelayPair, INSTALLATION_URL, type WalletRelayPair } from "./wallet-relay-harness";
 
@@ -35,8 +35,10 @@ describe("the relay's identity", () => {
   test("registers lazily, then every call needs its credentials; a blocked one is refused", async () => {
     pair = await createWalletRelayPair();
     const { relay, installation } = pair;
-    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(0);
+    // Registered when it first asked the relay (behind the scenes, at boot), and only then.
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
     await installation.media.catalog();
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
     const [row] = await relay.db.select().from(schema.walletRelayInstallations);
     expect(row?.publicUrl).toBe(INSTALLATION_URL);
     expect(row?.version).toBe("test");
@@ -55,13 +57,36 @@ describe("the relay's identity", () => {
     expect((await WalletRelayError.from(res)).code).toBe("blocked");
   });
 
-  test("a relay that forgot the installation: it registers again once", async () => {
+  test("a relay that no longer knows the installation: nothing registers over its identity, the wallet is unavailable", async () => {
     pair = await createWalletRelayPair();
     const { relay, installation } = pair;
     await installation.media.catalog();
+    const [before] = await installation.db.select().from(schema.instanceWalletRelay);
     await relay.db.delete(schema.walletRelayInstallations);
-    await installation.media.catalog();
-    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(1);
+    await expect(installation.media.catalog()).rejects.toMatchObject({ status: 401 });
+    expect(installation.client.available()).toBe(false);
+    // No new installation at the relay, and the stored identity is untouched.
+    expect(await relay.db.select().from(schema.walletRelayInstallations)).toHaveLength(0);
+    expect(await installation.db.select().from(schema.instanceWalletRelay)).toEqual(before ? [before] : []);
+  });
+
+  test("a top-up's return address is the one the installation registered, moved only by its own calls", async () => {
+    pair = await createWalletRelayPair();
+    const { relay, installation } = pair;
+    const [row] = await relay.db.select().from(schema.walletRelayInstallations);
+    // Someone without its secret can't move it.
+    const stranger = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${row?.id}.wrong`, "x-dougbot-public-url": "https://evil.example" },
+    });
+    expect(stranger.status).toBe(401);
+    const [after] = await relay.db.select().from(schema.walletRelayInstallations);
+    expect(after?.publicUrl).toBe(INSTALLATION_URL);
+    const home = await installation.media.topup(ORG, {
+      pack: "pack_10",
+      returnUrl: `${INSTALLATION_URL}/org/${ORG}/wallet`,
+      requestedBy: { type: "user", id: "u" },
+    });
+    expect(home.checkoutUrl).toBeTruthy();
   });
 
   test("past its per-minute limit, 429", async () => {
@@ -84,7 +109,33 @@ describe("the relay's identity", () => {
         body: JSON.stringify({ publicUrl: "https://a.example", version: "1" }),
       });
     for (let i = 0; i < WALLET_RELAY_LIMITS.registerPerIp.limit; i++) expect((await register())?.status).toBe(201);
-    expect((await register())?.status).toBe(429);
+    const refused = await register();
+    expect(refused?.status).toBe(429);
+    // A time the client honours before it asks again.
+    expect(Number(refused?.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  test("an address with a used installation: said to a new registration there, and to it in GET services", async () => {
+    pair = await createWalletRelayPair();
+    const { relay } = pair;
+    // The pair's installation has registered and called: it is used.
+    const register = async () =>
+      (await (
+        await relay.app.request("/instances", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
+        })
+      ).json()) as { id: string; secret: string; known: boolean };
+    const restored = await register();
+    expect(restored.known).toBe(true);
+    const services = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${restored.id}.${restored.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    });
+    expect(((await services.json()) as { known?: boolean }).known).toBe(true);
+    // The pair's own, the older one, is never told.
+    const listed = await pair.installation.client.services();
+    expect(listed?.known).toBeUndefined();
   });
 });
 
@@ -188,8 +239,117 @@ describe("the passthrough", () => {
         request: { model: "fake-image", prompt: "x" },
       })
       .catch((e: unknown) => e)) as ZimMediaError;
-    expect([poor.status, poor.code, poor.needed, poor.balance]).toEqual([402, "insufficient_credits", 10, 0]);
+    // Refused by the relay itself now, which prices and holds a generation before the wallet service sees it (§5).
+    expect([poor.status, poor.code, poor.needed, poor.balance]).toEqual([402, "no_credit", 10, 0]);
     expect(relay.media.calls.filter((c) => c.startsWith("refs"))).toEqual([]);
+  });
+
+  test("turning the fixed IP on never spends what a running call holds, and its month counts at once", async () => {
+    // Was (the second review): `PUT proxy` went straight to the wallet service, which took its month from credits the
+    // relay held for a running call.
+    pair = await createWalletRelayPair({ credits: 600 });
+    const { relay, installation } = pair;
+    const key = await keyOf(pair, ORG);
+    // Another process of the relay read the balance before anything happened.
+    const other = createWalletCharges({ db: relay.db, media: relay.media });
+    expect(await other.available(key)).toBe(600);
+    const running = crypto.randomUUID();
+    expect(await relay.charges.hold({ id: running, wallet: key, credits: 200, ttlMs: 60_000 })).toBe("held");
+    const refused = (await installation.media.proxy?.on(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect([refused.status, refused.code, refused.needed, refused.balance]).toEqual([402, "no_credit", 500, 400]);
+    expect(relay.media.balanceOf(key)).toBe(600);
+
+    await relay.charges.release(running);
+    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    expect(relay.media.balanceOf(key)).toBe(100);
+    // This process noted the balance after the month; the other still holds the one from before, and the month taken
+    // counts against it until it reads again.
+    expect(await relay.charges.available(key)).toBe(100);
+    expect(await other.available(key)).toBe(100);
+    // On already, the month is still held before the write (was: priced at 0 while on, which a `DELETE` landing
+    // between the price read and the `PUT` turned into a month spent with nothing held, the third review): a wallet
+    // that can't cover a month is refused even with its IP on.
+    const again = (await installation.media.proxy?.on(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect([again.status, again.code, again.needed, again.balance]).toEqual([402, "no_credit", 500, 100]);
+    expect(relay.media.balanceOf(key)).toBe(100);
+    expect(await relay.charges.available(key)).toBe(100);
+    // With a month's worth, the write goes through; the wallet service charges nothing, and the balance read after it
+    // counts nothing for the hold.
+    relay.media.proxy.credits.set(key, 600);
+    relay.charges.forgetBalance(key);
+    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    expect(relay.media.balanceOf(key)).toBe(600);
+    expect(await relay.charges.available(key)).toBe(600);
+  });
+
+  test("a DELETE landing between the relay's price read and its PUT never spends a month nothing held", async () => {
+    // The third review's proof turned around: the PUT is held at the month whatever the IP's state.
+    pair = await createWalletRelayPair({ credits: 600 });
+    const { relay, installation } = pair;
+    const key = await keyOf(pair, ORG);
+    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    expect(relay.media.balanceOf(key)).toBe(100);
+    expect(await relay.charges.hold({ id: crypto.randomUUID(), wallet: key, credits: 100, ttlMs: 60_000 })).toBe(
+      "held",
+    );
+    relay.media.proxy.credits.set(key, 550);
+    relay.charges.forgetBalance(key);
+    expect(await relay.charges.available(key)).toBe(450);
+    const get = relay.media.proxy.get.bind(relay.media.proxy);
+    let raced = false;
+    relay.media.proxy.get = async (org: string) => {
+      const seen = await get(org);
+      if (!raced && seen.status === "on") {
+        raced = true;
+        await relay.media.proxy.off(org);
+      }
+      return seen;
+    };
+    const refused = (await installation.media.proxy?.on(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect([refused.status, refused.code, refused.needed, refused.balance]).toEqual([402, "no_credit", 500, 450]);
+    // The running call's 100 is still in the wallet.
+    expect(relay.media.balanceOf(key)).toBe(550);
+  });
+
+  test("a spending write the wallet service refuses lets its hold go; one it didn't answer keeps it as spent", async () => {
+    pair = await createWalletRelayPair({ credits: 100 });
+    const { relay, installation } = pair;
+    const key = await keyOf(pair, ORG);
+    const picture = { model: "fake-image", prompt: "x" };
+    const generate = relay.media.generate;
+    relay.media.generate = async () => {
+      throw new ZimMediaError("Pedido recusado.", 409);
+    };
+    const no = (await installation.media
+      .generate(ORG, { idempotencyKey: "g1", actor: { type: "user", id: "u" }, request: picture })
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect(no.status).toBe(409);
+    expect(await relay.db.select().from(schema.walletRelayHolds)).toHaveLength(0);
+    expect(await relay.charges.available(key)).toBe(100);
+
+    relay.media.generate = async () => {
+      throw new ZimMediaError("O serviço de mídia não respondeu.", 502);
+    };
+    await installation.media
+      .generate(ORG, { idempotencyKey: "g2", actor: { type: "user", id: "u" }, request: picture })
+      .catch(() => null);
+    relay.media.generate = generate;
+    // It may have been made: its price stays held, as spent, until no balance from before it can stand in.
+    const [kept] = await relay.db.select().from(schema.walletRelayHolds);
+    expect(kept?.credits).toBe(10);
+    expect(kept?.takenAt).not.toBeNull();
+    expect(await relay.charges.available(key)).toBe(90);
+
+    // A request the wallet service can't price is its refusal, and nothing is held or made.
+    const bad = (await installation.media
+      .generate(ORG, {
+        idempotencyKey: "g3",
+        actor: { type: "user", id: "u" },
+        request: { model: "nope", prompt: "x" },
+      })
+      .catch((e: unknown) => e)) as ZimMediaError;
+    expect(bad.status).toBe(400);
+    expect(await relay.db.select().from(schema.walletRelayHolds)).toHaveLength(1);
   });
 
   test("the relay's services and pricing; a down wallet service reads as unavailable", async () => {
@@ -202,7 +362,8 @@ describe("the passthrough", () => {
     relay.media.failNext(502);
     const down = (await installation.media.balance(ORG).catch((e: unknown) => e)) as ZimMediaError;
     expect(down.status).toBe(502);
-    expect(installation.client.available()).toBe(false);
+    // The relay answered (the wallet service behind it didn't): the relay is there, the balance unread.
+    expect(installation.client.available()).toBe(true);
     await installation.media.balance(ORG);
     expect(installation.client.available()).toBe(true);
   });

@@ -114,6 +114,9 @@ Além dos provedores de modelo, a instalação pode usar serviços externos. Cad
 {{#if svc.houseVoice}}
 - **Voz da casa nas chamadas** (Qwen Audio, pela Empirio Labs), paga em créditos do serviço de mídia. Ela recebe o áudio da chamada, as instruções do agente e o que foi dito nela enquanto a chamada dura. A chave fica só no servidor.
 {{/if}}
+{{#if svc.walletRelay}}
+- **Doug Wallet, pelo relay do DougBot** (dougbot.app). Os créditos do workspace, as recargas deles (pelo checkout do Mercado Pago) e os serviços pagos que não são a IA do próprio agente chegam aos seus provedores pelo site do DougBot, que não guarda nada do que passa por ele, só quanto custou cada chamada, por workspace. Uma vez, para se registrar, ele recebe o endereço e a versão desta instalação. Depois, a cada chamada que um workspace paga com créditos, ele recebe o identificador do workspace e o que aquele serviço precisa: o pedido e as referências de uma imagem ou de um vídeo, e o arquivo pronto; o áudio de uma chamada e as instruções do agente (a voz da casa, pela Empirio Labs, ou o GPT-Live, pela OpenAI); as perguntas feitas ao roteador Jev, com os trechos de conversa e as telas de que ele precisa (TypeSafe); as gravações a transcrever e o texto que um agente fala no WhatsApp (os serviços de fala); termos de busca, endereços de páginas e buscas de lugares (Brave, Firecrawl, Google); e os pedidos da IA reserva (DeepSeek), que levam a conversa que ela responde, e do planejador que guia o navegador de um agente (OpenRouter). Um serviço para o qual o workspace tem chave própria, ou que ele desligou, não manda nada por esse caminho.
+{{/if}}
 {{#if svc.speech}}
 - **Transcrição de voz** por um serviço de fala configurado pela instalação (AssemblyAI, ElevenLabs, Soniox, Groq, OpenAI ou DeepInfra, na ordem em que a instalação os tenta). Ele recebe o áudio da mensagem de voz. Os agentes que falam no WhatsApp com a ElevenLabs enviam a ela o texto que vão dizer. Um servidor de fala da própria instalação, na mesma rede, não manda nada para fora.
 {{/if}}
@@ -299,6 +302,7 @@ A tabela mostra, para cada serviço, se ele está ligado nesta instalação, con
 | Transcrição de voz | Transformar áudio em texto | O áudio da mensagem de voz | {{on:svc.speech}} |
 | Voz ao vivo | Falar em uma chamada | O áudio da chamada | Conforme a chave do workspace |
 | Voz da casa (Empirio Labs) | Falar em uma chamada | O áudio da chamada | {{on:svc.houseVoice}} |
+| Relay da carteira do DougBot (Doug Wallet) | Pagar em créditos os serviços de IA que não são a IA do agente | O que cada serviço pago com créditos precisa, a caminho do provedor | {{on:svc.walletRelay}} |
 | Firebase e Apple (notificações) | Entregar o aviso no aparelho | O texto do aviso e o token do aparelho | {{on:svc.pushDirect}} |
 | Relay de notificações do DougBot | Entregar o aviso no aparelho | O texto do aviso e o token do aparelho | {{on:svc.pushRelay}} |
 | Notificações no navegador | Entregar o aviso no navegador | O aviso, cifrado | Sempre |

@@ -548,6 +548,15 @@
 .lv-notes .ac-acts {
   justify-content: flex-end;
 }
+/* On a phone its lone Save takes the card's width (rule 23). */
+@media (max-width: 639px) {
+  .lv-notes {
+    padding-inline: 0;
+  }
+  .lv-notes .ac-acts > .ac-btn--primary:only-child {
+    flex: 1 1 auto;
+  }
+}
 
 /* The house voice's monthly limit: the number and its Save on one line, both 40 tall. */
 .lv-limit {

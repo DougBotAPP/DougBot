@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { lookUpStep } from "../src/features/auth/human-check";
-import { saysWhereToPay, signUpInApp, webPathOpens } from "../src/lib/store-rules";
+import { addsCredits, saysWhereToPay, signUpInApp, webPathOpens } from "../src/lib/store-rules";
 
 describe("what the iPhone app leaves out for the App Store", () => {
   test("where the plan is paid is said only off iOS, and only to who may pay", () => {
@@ -23,6 +23,12 @@ describe("what the iPhone app leaves out for the App Store", () => {
     // An account that exists signs in as always.
     const known = { account: true, password: true, providers: [], canSignUp: false } as never;
     expect(lookUpStep(known, false, false)).toBe("password");
+  });
+
+  test("credits are added on the website, never in the iPhone app, which shows the balance alone", () => {
+    expect(addsCredits("ios")).toBe(false);
+    expect(addsCredits("android")).toBe(true);
+    expect(addsCredits("web")).toBe(true);
   });
 
   test("only the plan's page stays closed on iOS", () => {

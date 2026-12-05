@@ -20,6 +20,7 @@ const NO_SERVICES = {
   telemetry: false,
   driveBackup: false,
   houseVoice: false,
+  walletRelay: false,
 };
 
 describe("GET /api/app/legal", () => {
@@ -44,8 +45,17 @@ describe("GET /api/app/legal", () => {
       storage: "database",
       telemetryForced: false,
       companyRequestsRetentionDays: 365,
-      // Composio too: with no key of its own, apps go through DougBot's connector relay (doug-0072).
-      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true, composio: true },
+      // Composio too: with no key of its own, apps go through DougBot's connector relay (doug-0072). And Doug Wallet
+      // through DougBot's wallet relay (doug-0135), which brings images and videos with it.
+      services: {
+        ...NO_SERVICES,
+        push: true,
+        pushRelay: true,
+        telemetry: true,
+        composio: true,
+        walletRelay: true,
+        media: true,
+      },
     });
     await t.close();
   });
@@ -79,7 +89,15 @@ describe("GET /api/app/legal", () => {
       storage: "database",
       telemetryForced: false,
       companyRequestsRetentionDays: 365,
-      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true, composio: true },
+      services: {
+        ...NO_SERVICES,
+        push: true,
+        pushRelay: true,
+        telemetry: true,
+        composio: true,
+        walletRelay: true,
+        media: true,
+      },
     });
     await t.close();
   });
@@ -124,6 +142,7 @@ describe("GET /api/app/legal", () => {
         PUSH_SENDER: "off",
         TELEMETRY: "off",
         COMPOSIO_RELAY_URL: "off",
+        WALLET_RELAY_URL: "off",
       },
     });
     const res = await browser(t)("/api/app/legal");
@@ -141,6 +160,7 @@ describe("GET /api/app/legal", () => {
       push: false,
       pushRelay: false,
       telemetry: false,
+      walletRelay: false,
     });
     expect(facts.backup).toBe(true);
     expect(facts.storage).toBe("s3");
@@ -158,6 +178,34 @@ describe("GET /api/app/legal", () => {
       expect(text).not.toContain(secret);
     }
     await t.close();
+  });
+
+  test("Doug Wallet through DougBot's relay: on with no wallet service of its own, off with its own or with the relay off", async () => {
+    const servicesOf = async (env: Record<string, string> = {}) => {
+      const t = await createTestServer({ env });
+      const facts = (await (await browser(t)("/api/app/legal")).json()) as {
+        services: { walletRelay: boolean; media: boolean };
+      };
+      await t.close();
+      return [facts.services.walletRelay, facts.services.media];
+    };
+    // Through the relay, images and videos exist too.
+    expect(await servicesOf()).toEqual([true, true]);
+    // A server with its own wallet service reaches its providers itself: media, and nothing through dougbot.app.
+    expect(
+      await servicesOf({
+        ZIM_MEDIA_URL: "https://midia.example.com",
+        ZIM_MEDIA_SECRET: "zim-secret-0123456789abcdefghijklmnop",
+      }),
+    ).toEqual([false, true]);
+    expect(await servicesOf({ WALLET_RELAY_URL: "off" })).toEqual([false, false]);
+    // A relay at this server's own address is no relay (as `walletModeOf` decides).
+    expect(
+      await servicesOf({
+        PUBLIC_URL: "https://dougbot.example.com",
+        WALLET_RELAY_URL: "https://dougbot.example.com/api/wallet-relay/v1",
+      }),
+    ).toEqual([false, false]);
   });
 
   test("the usage report is on by default, cannot be switched off on agentes.chat's own hosts, and off with TELEMETRY=off", async () => {

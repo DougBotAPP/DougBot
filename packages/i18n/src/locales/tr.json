@@ -17546,6 +17546,14 @@
       "lockAdminsOnly": "Sayfaları yalnızca yöneticiler kilitler."
     },
     "replyGone": "Yanıtladığın mesaj artık burada değil.",
+    "wallet": {
+      "off": "Doug Wallet burada kullanılamıyor. Varsa kendi anahtarların çalışmaya devam eder.",
+      "unavailable": "Doug Wallet şu an yanıt vermedi. Biraz sonra yeniden dene.",
+      "noCredits": "Bunun için yeterli kredi yok. Doug Wallet'a kredi ekle ve yeniden dene.",
+      "refused": "Hizmet isteği reddetti. İsteneni kontrol et ve yeniden dene.",
+      "serviceUnavailable": "Kredi hizmeti şu an yanıt vermedi. Biraz sonra yeniden dene.",
+      "unknownService": "Bu, cüzdanın ödediği bir hizmet değil."
+    },
     "media": {
       "off": "Bu çalışma alanında GIF'ler ve çıkartmalar kapalı.",
       "notFound": "O GIF artık kullanılamıyor. Başka birini seçin.",
@@ -17553,10 +17561,6 @@
       "gifsUnavailable": "GIF araması şu anda yanıt vermedi. Birazdan tekrar deneyin.",
       "refTooLarge": "Bu dosya referans olarak kullanmak için çok büyük.",
       "refType": "Referans olarak bir görsel, video ya da ses dosyası kullan."
-    },
-    "wallet": {
-      "unavailable": "Cüzdan yanıt vermiyor. Birazdan tekrar dene.",
-      "unknownService": "Bu, cüzdanın ödediği bir hizmet değil."
     },
     "meetingHub": {
       "attendeeInvalid": "Konuk e-postalarından biri geçerli değil.",
@@ -26644,6 +26648,177 @@
         "meetings_one": "{{count}} toplantı",
         "meetings_other": "{{count}} toplantı"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Kullanılabilir bakiye",
+    "credits_one": "kredi",
+    "credits_other": "kredi",
+    "creditsCount_one": "{{formatted}} kredi",
+    "creditsCount_other": "{{formatted}} kredi",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_one": "mevcut hızla yaklaşık {{count}} gün yeter",
+      "days_other": "mevcut hızla yaklaşık {{count}} gün yeter",
+      "weeks_one": "mevcut hızla yaklaşık {{count}} hafta yeter",
+      "weeks_other": "mevcut hızla yaklaşık {{count}} hafta yeter",
+      "months_one": "mevcut hızla yaklaşık {{count}} ay yeter",
+      "months_other": "mevcut hızla yaklaşık {{count}} ay yeter",
+      "year": "mevcut hızla bir yıldan fazla yeter"
+    },
+    "add": "Kredi ekle",
+    "facts": {
+      "month": "Bu ay",
+      "topup": "Son yükleme",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Fiyat",
+      "priceValue": "maliyet + %{{percent}}"
+    },
+    "empty": {
+      "lead": "DougBot ile gelenleri açmak için kredi ekle.",
+      "text": "Aramalarda ses, döküm, web araması, görseller ve videolar, hiçbir anahtar yapıştırmadan."
+    },
+    "readOnly": "Burada faturalandırmayı yöneten kişi kredileri ekler.",
+    "unavailable": "Cüzdan şu an yanıt vermedi. Biraz sonra yeniden dene.",
+    "month": {
+      "title": "Cüzdanın {{month}} ayında ödedikleri",
+      "since": "{{date}} tarihinden beri",
+      "bar": "Hizmete göre bu ay",
+      "nothing": "Bu ay henüz bir şey harcanmadı."
+    },
+    "count": {
+      "generations_one": "{{formatted}} üretim",
+      "generations_other": "{{formatted}} üretim",
+      "monthly": "aylık",
+      "calls_one": "{{formatted}} arama",
+      "calls_other": "{{formatted}} arama",
+      "uses_one": "{{formatted}} kullanım",
+      "uses_other": "{{formatted}} kullanım",
+      "transcriptions_one": "{{formatted}} döküm",
+      "transcriptions_other": "{{formatted}} döküm",
+      "voiceNotes_one": "{{formatted}} sesli mesaj",
+      "voiceNotes_other": "{{formatted}} sesli mesaj",
+      "searches_one": "{{formatted}} arama sorgusu",
+      "searches_other": "{{formatted}} arama sorgusu",
+      "pages_one": "{{formatted}} sayfa",
+      "pages_other": "{{formatted}} sayfa"
+    },
+    "paidBy": {
+      "own": "kendi anahtarı",
+      "platform": "dahil",
+      "off": "kapalı"
+    },
+    "line": {
+      "own": "kendi anahtarınla",
+      "platform": "burada dahil"
+    },
+    "price": {
+      "minute": "dakikası {{credits}} kredi",
+      "hour": "saati {{credits}} kredi",
+      "month": "ayda {{credits}} kredi",
+      "call": "arama başına {{credits}} kredi",
+      "query": "sorgu başına {{credits}} kredi",
+      "page": "sayfa başına {{credits}} kredi",
+      "generation": "üretim başına {{credits}} kredi"
+    },
+    "switchLabel": "{{name}} için cüzdanla öde",
+    "services": {
+      "media": {
+        "name": "Görseller ve videolar",
+        "line": "senin ve ajanların Medya'da ürettikleri"
+      },
+      "fixed-ip": {
+        "name": "Sabit Brezilya IP'si",
+        "line": "bilgisayarlar için bir Brezilya adresi"
+      },
+      "house-voice": {
+        "name": "Ev sesi ve telefon aramaları",
+        "line": "uygulamada ve telefonla aramalar"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "aramalarda OpenAI'nin sesi"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "kimin yanıtlayacağı, hakem, ekran okuma"
+      },
+      "house-ai": {
+        "name": "Yedek yapay zekâ",
+        "line": "çalışma alanının yapay zekâları çöktüğünde yanıtlar"
+      },
+      "navigator": {
+        "name": "Gezgin",
+        "line": "Doug'un web'deki görevlerini planlar"
+      },
+      "speech": {
+        "name": "Döküm",
+        "line": "sesli mesajlar, dikte, videolar ve toplantılar metne"
+      },
+      "tts": {
+        "name": "WhatsApp'ta ses",
+        "line": "ajanın WhatsApp'ta gönderdiği sesli mesajlar"
+      },
+      "web-search": {
+        "name": "Web araması",
+        "line": "web'den aramalar ve görseller"
+      },
+      "web-scrape": {
+        "name": "Sayfa okuma",
+        "line": "basit bir okumanın açamadığı sayfalar"
+      },
+      "places": {
+        "name": "Yerler",
+        "line": "haritadaki adresler ve işletmeler"
+      },
+      "other": {
+        "name": "Diğer",
+        "line": "cüzdanın diğer kullanımları"
+      }
+    },
+    "packs": {
+      "title": "Kredi ekle",
+      "pay": "Pix veya kart · Mercado Pago",
+      "trust": "Ödeme onaylandığı anda kredi yüklenir.",
+      "highlight": "En çok seçilen",
+      "bonus": "+%{{percent}} bonus",
+      "label": "{{price}} karşılığında {{credits}} kredi",
+      "labelBonus": "{{price}} karşılığında {{credits}} kredi, %{{percent}} bonus"
+    },
+    "topup": {
+      "pending": "Mercado Pago'nun ödemeyi onaylaması bekleniyor…",
+      "approved": "Ödeme onaylandı: +{{credits}} kredi.",
+      "rejected": "Ödeme onaylanmadı. Hiçbir ücret alınmadı."
+    },
+    "history": {
+      "title": "Geçmiş",
+      "empty": "Cüzdanda henüz bir şey yok.",
+      "balance": "bakiye {{balance}}",
+      "waiting": "{{amount}} tutarındaki yükleme ödemeyi bekliyor",
+      "kinds": {
+        "topup": "Yükleme",
+        "reserve": "Görsel veya video",
+        "release": "Görsel veya video iadesi",
+        "adjust": "Düzeltme",
+        "call": "Telefon araması",
+        "ai": "Yedek yapay zekâ",
+        "usage": "Hizmet"
+      }
+    },
+    "brains": "Ajanların beyinleri (Claude, ChatGPT, Gemini…) ayrıca bağlanır.",
+    "brainsLink": "Yapay zekâ hesapları",
+    "entry": {
+      "text": "Sesi, Jev'i, dökümü, aramayı, görselleri ve ajanların beyni olmayan her şeyi öder.",
+      "open": "Doug Wallet'ı aç"
+    },
+    "rail": "Doug Wallet · {{credits}} kredi",
+    "card": {
+      "pays": "Bunu burada Doug Wallet öder.",
+      "paysPrice": "Bunu burada Doug Wallet öder: {{price}}.",
+      "open": "Doug Wallet'ı aç",
+      "ownKey": "Kendi anahtarımı kullan",
+      "ownKeyUsed": "Kullanılan senin kendi anahtarın. Doug Wallet'tan hiçbir şey alınmaz."
     }
   }
 }

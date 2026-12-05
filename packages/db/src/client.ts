@@ -1319,6 +1319,20 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The reserve AI's calls the wallet relay served for other installations, until their wallet took them
+  // (docs/adr/doug-0135-doug-wallet.md §8.5).
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_ai_charges" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "model" text NOT NULL,
+    "input_tokens" integer NOT NULL DEFAULT 0,
+    "cached_input_tokens" integer NOT NULL DEFAULT 0,
+    "output_tokens" integer NOT NULL DEFAULT 0,
+    "credits" integer,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_owed_index" ON "wallet_relay_ai_charges" ("created_at") WHERE "charged_at" IS NULL`,
   // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the workspace's switch, the wallet's last answer, the
   // proxy's sealed credentials and the next charge.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip" boolean NOT NULL DEFAULT false`,
@@ -2057,6 +2071,17 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
     "blocked_at" timestamp with time zone
   )`,
+  // When an installation first called the relay (docs/adr/doug-0135-doug-wallet.md §5): a registration never used is
+  // forgotten after a day. Installations there before the column count as used, so none is lost when it comes.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'wallet_relay_installations' AND column_name = 'used_at'
+    ) THEN
+      ALTER TABLE "wallet_relay_installations" ADD COLUMN "used_at" timestamp with time zone;
+      UPDATE "wallet_relay_installations" SET "used_at" = "last_seen_at";
+    END IF;
+  END $$`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,
@@ -2078,9 +2103,51 @@ export const EXTRA_COLUMNS = [
     "credits" integer
   )`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_unsent_index" ON "wallet_charges" ("wallet", "service") WHERE "sent_at" IS NULL`,
+  // The voices the wallet relay carries and who pays a live voice session (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3).
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL,
+    "wallet" text NOT NULL,
+    "key" text NOT NULL,
+    "service" text NOT NULL,
+    "provider_session_id" text,
+    "max_seconds" integer NOT NULL,
+    "started_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone,
+    "seconds" integer NOT NULL DEFAULT 0,
+    "cost_nano_usd" bigint NOT NULL DEFAULT 0,
+    "credits" integer,
+    "unpaid" integer NOT NULL DEFAULT 0,
+    "charged_at" timestamp with time zone,
+    CONSTRAINT "wallet_relay_sessions_installation_key" UNIQUE ("installation_id", "key")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_sessions_open_index" ON "wallet_relay_sessions" ("started_at") WHERE "charged_at" IS NULL`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "paid_by" text NOT NULL DEFAULT 'own'`,
   // A batch the wallet service refused for good is parked, out of the next ticks and of what the wallet owes (§6).
   `ALTER TABLE "wallet_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
+  // The same for a reserve AI call the relay served (§8.5): refused for good, parked, never sent again.
+  `ALTER TABLE "wallet_relay_ai_charges" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "wallet_off" text[] NOT NULL DEFAULT '{}'`,
+  // What the wallet relay holds against a wallet while it serves (§6): each voice session's limit until it is charged,
+  // and each AI call's most until its charge is written, so calls at once never spend the same credits.
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "held_credits" integer NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "wallet_relay_holds" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "wallet" text NOT NULL,
+    "credits" integer NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "expires_at" timestamp with time zone NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_holds_wallet_index" ON "wallet_relay_holds" ("wallet")`,
+  // A charge taken after a balance was read still counts against it (§6): a spending write through the passthrough
+  // marks its hold taken, and the charges' rows are found by when they were taken.
+  `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
+  // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
+  // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "watched_at" timestamp with time zone DEFAULT now()`,
+  `ALTER TABLE "wallet_relay_sessions" ADD COLUMN IF NOT EXISTS "failed_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -53,6 +53,7 @@ import {
   effectiveAgentBudget,
   monthStartUtc,
   orgDefaultAgentBudget,
+  WORKSPACE_SPEND,
   workspaceBudgetPercent,
 } from "./usage";
 import { resumeBudgetWaits } from "./usage-pause";
@@ -1001,7 +1002,14 @@ export async function usageReport(db: Database, actorId: string, orgId: string, 
       partial: sql<number>`count(*) filter (where ${usageRecords.partial})::int`,
     })
     .from(usageRecords)
-    .where(and(eq(usageRecords.orgId, orgId), gte(usageRecords.createdAt, since), eq(usageRecords.billedTo, "org")))
+    .where(
+      and(
+        eq(usageRecords.orgId, orgId),
+        gte(usageRecords.createdAt, since),
+        // The workspace's own spend: its keys' and its wallet's (house voice, wallet-paid GPT-Live and the rest).
+        inArray(usageRecords.billedTo, [...WORKSPACE_SPEND]),
+      ),
+    )
     .groupBy(usageRecords.kind);
   // Calls the server's own keys pay for (Jev) are reported apart, never in the org's total.
   const [platform] = await db

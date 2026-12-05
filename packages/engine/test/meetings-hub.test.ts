@@ -72,6 +72,7 @@ function fakeSpeech(): SpeechSettings {
     ready: async () => {},
     chain: () => [engine],
     available: () => true,
+    availableFor: async () => true,
     view: async () => ({ provider: "local", hint: null, state: "ok", envProviders: ["local"] }),
     save: async () => ({ provider: null, hint: null, state: "off", envProviders: [] }),
     remove: async () => ({ provider: null, hint: null, state: "off", envProviders: [] }),

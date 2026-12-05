@@ -519,7 +519,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
             wallet: z.enum(["direct", "relay"]).nullable().openapi({
               description:
-                "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay) or null (no wallet).",
+                "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay, once this server reached it) or null (no wallet, or a relay never reached).",
             }),
             localApps: z.boolean().openapi({
               description:
@@ -592,9 +592,11 @@ export function accountRoutes(deps: AppDeps) {
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
-          // A relay that isn't there shows nothing new (doug-0135 §7).
+          // A relay that isn't there shows nothing new (doug-0135 §7): Mídia while it doesn't answer, and the wallet
+          // itself on a server that never reached one (a new installation while DougBot's relay is off has no wallet,
+          // rather than a page saying it didn't answer). One that did keeps its page, which says when the relay is away.
           zimMedia: Boolean(deps.adapters.zimMedia) && (deps.adapters.zimMedia?.available?.() ?? true),
-          wallet: deps.adapters.zimMedia?.mode ?? null,
+          wallet: (deps.adapters.zimMedia?.known?.() ?? true) ? (deps.adapters.zimMedia?.mode ?? null) : null,
           localApps: config.LOCAL_APPS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,

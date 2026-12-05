@@ -121,6 +121,9 @@ export async function createWalletRelayPair(
     version: "test",
     fetch: relayFetch,
   });
+  // A relay that never answered isn't there (§7): the installation has asked once, as it does behind the scenes at
+  // boot, without keeping the answer (a test may change what the relay serves after this).
+  await (await client.request("services")).body?.cancel();
   const installationMedia = createZimMediaOver(client.transport(), { mode: "relay", available: client.available });
   return {
     relay: { app, db: relayDb.db, media, charges, wallet, config, rateLimiter, close: relayDb.close },

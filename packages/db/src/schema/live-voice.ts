@@ -57,6 +57,11 @@ export const liveVoiceSessions = pgTable(
     engine: text().$type<"gpt-live" | "house">().notNull().default("gpt-live"),
     /** `house`: the credits it was charged, once it ended. */
     credits: integer().notNull().default(0),
+    /**
+     * Who pays it (docs/adr/doug-0135-doug-wallet.md §8.3): `own` (the workspace's GPT-Live key or the owner's OpenAI
+     * speech key) or `wallet` (GPT-Live on the house key, or the house voice, paid in credits).
+     */
+    paidBy: text().$type<"own" | "wallet">().notNull().default("own"),
   },
   (t) => [index().on(t.orgId, t.startedAt), index().on(t.userId, t.startedAt)],
 );

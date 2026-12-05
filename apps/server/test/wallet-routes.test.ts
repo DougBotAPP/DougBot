@@ -109,6 +109,18 @@ test("on a relay server the Mídia flag follows whether the relay answers", asyn
   expect(await authConfig(owner)).toMatchObject({ zimMedia: true, wallet: "relay" });
 });
 
+test("a server that never reached its relay has no wallet to show; one that did keeps it while the relay is away", async () => {
+  const fake = createFakeZimMedia();
+  let known = false;
+  const relayed = createZimMediaOver(fake.transport(), { mode: "relay", available: () => false, known: () => known });
+  const { owner } = await start(relayed);
+  // A new installation while DougBot's relay is off: no wallet anywhere in the apps, no Mídia.
+  expect(await authConfig(owner)).toMatchObject({ zimMedia: false, wallet: null });
+  // It registered once: the wallet's page is there, and says so itself when the relay doesn't answer.
+  known = true;
+  expect(await authConfig(owner)).toMatchObject({ zimMedia: false, wallet: "relay" });
+});
+
 test("the wallet relay is mounted only with WALLET_RELAY_SERVE on a direct server", async () => {
   const media = createFakeZimMedia();
   const wallet = { ZIM_MEDIA_URL: "https://wallet.test", ZIM_MEDIA_SECRET: "s".repeat(32) };

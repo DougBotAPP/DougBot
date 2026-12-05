@@ -17611,6 +17611,14 @@
       "lockAdminsOnly": "Nur Admins sperren Seiten."
     },
     "replyGone": "Die Nachricht, auf die du geantwortet hast, ist nicht mehr da.",
+    "wallet": {
+      "off": "Doug Wallet ist hier nicht verfügbar. Eigene Schlüssel funktionieren weiterhin, wo es welche gibt.",
+      "unavailable": "Doug Wallet hat gerade nicht geantwortet. Versuche es gleich noch einmal.",
+      "noCredits": "Dafür reichen die Credits nicht. Lade in Doug Wallet Credits auf und versuche es erneut.",
+      "refused": "Der Dienst hat die Anfrage abgelehnt. Prüfe, was angefragt wurde, und versuche es erneut.",
+      "serviceUnavailable": "Der Credit-Dienst hat gerade nicht geantwortet. Versuche es gleich noch einmal.",
+      "unknownService": "Das ist kein Dienst, den das Guthaben bezahlt."
+    },
     "media": {
       "off": "GIFs und Sticker sind in diesem Workspace ausgeschaltet.",
       "notFound": "Dieses GIF ist nicht mehr verfügbar. Wähl ein anderes.",
@@ -17618,10 +17626,6 @@
       "gifsUnavailable": "Die GIF-Suche hat gerade nicht geantwortet. Versuch es gleich noch einmal.",
       "refTooLarge": "Diese Datei ist zu groß, um sie als Referenz zu verwenden.",
       "refType": "Verwende ein Bild, ein Video oder eine Audiodatei als Referenz."
-    },
-    "wallet": {
-      "unavailable": "Das Guthaben antwortet gerade nicht. Versuch es gleich noch einmal.",
-      "unknownService": "Das ist kein Dienst, den das Guthaben bezahlt."
     },
     "meetingHub": {
       "attendeeInvalid": "Eine der Gast-E-Mail-Adressen ist ungültig.",
@@ -26716,6 +26720,177 @@
         "meetings_one": "{{count}} Meeting",
         "meetings_other": "{{count}} Meetings"
       }
+    }
+  },
+  "wallet": {
+    "title": "Doug Wallet",
+    "available": "Verfügbares Guthaben",
+    "credits_one": "Credit",
+    "credits_other": "Credits",
+    "creditsCount_one": "{{formatted}} Credit",
+    "creditsCount_other": "{{formatted}} Credits",
+    "worth": "≈ {{amount}}",
+    "pace": {
+      "days_one": "reicht beim aktuellen Tempo etwa {{count}} Tag",
+      "days_other": "reicht beim aktuellen Tempo etwa {{count}} Tage",
+      "weeks_one": "reicht beim aktuellen Tempo etwa {{count}} Woche",
+      "weeks_other": "reicht beim aktuellen Tempo etwa {{count}} Wochen",
+      "months_one": "reicht beim aktuellen Tempo etwa {{count}} Monat",
+      "months_other": "reicht beim aktuellen Tempo etwa {{count}} Monate",
+      "year": "reicht beim aktuellen Tempo über ein Jahr"
+    },
+    "add": "Credits aufladen",
+    "facts": {
+      "month": "Diesen Monat",
+      "topup": "Letzte Aufladung",
+      "topupValue": "{{amount}} · {{date}}",
+      "price": "Preis",
+      "priceValue": "Kosten + {{percent}} %"
+    },
+    "empty": {
+      "lead": "Lade Credits auf, um einzuschalten, was mit DougBot kommt.",
+      "text": "Stimme in Anrufen, Transkription, Websuche, Bilder und Videos, ohne einen Schlüssel einzufügen."
+    },
+    "readOnly": "Wer hier die Abrechnung verwaltet, lädt die Credits auf.",
+    "unavailable": "Das Wallet hat gerade nicht geantwortet. Versuche es gleich noch einmal.",
+    "month": {
+      "title": "Was das Wallet im {{month}} bezahlt hat",
+      "since": "seit {{date}}",
+      "bar": "Der Monat nach Dienst",
+      "nothing": "Diesen Monat noch nichts ausgegeben."
+    },
+    "count": {
+      "generations_one": "{{formatted}} Generierung",
+      "generations_other": "{{formatted}} Generierungen",
+      "monthly": "monatlich",
+      "calls_one": "{{formatted}} Anruf",
+      "calls_other": "{{formatted}} Anrufe",
+      "uses_one": "{{formatted}} Nutzung",
+      "uses_other": "{{formatted}} Nutzungen",
+      "transcriptions_one": "{{formatted}} Transkription",
+      "transcriptions_other": "{{formatted}} Transkriptionen",
+      "voiceNotes_one": "{{formatted}} Sprachnachricht",
+      "voiceNotes_other": "{{formatted}} Sprachnachrichten",
+      "searches_one": "{{formatted}} Suche",
+      "searches_other": "{{formatted}} Suchen",
+      "pages_one": "{{formatted}} Seite",
+      "pages_other": "{{formatted}} Seiten"
+    },
+    "paidBy": {
+      "own": "eigener Schlüssel",
+      "platform": "inklusive",
+      "off": "aus"
+    },
+    "line": {
+      "own": "mit deinem eigenen Schlüssel",
+      "platform": "hier inklusive"
+    },
+    "price": {
+      "minute": "{{credits}} Credits pro Minute",
+      "hour": "{{credits}} Credits pro Stunde",
+      "month": "{{credits}} Credits pro Monat",
+      "call": "{{credits}} Credits pro Anruf",
+      "query": "{{credits}} Credits pro Suche",
+      "page": "{{credits}} Credits pro Seite",
+      "generation": "{{credits}} Credits pro Generierung"
+    },
+    "switchLabel": "{{name}} mit dem Wallet bezahlen",
+    "services": {
+      "media": {
+        "name": "Bilder und Videos",
+        "line": "was du und die Agenten in Medien generieren"
+      },
+      "fixed-ip": {
+        "name": "Feste brasilianische IP",
+        "line": "eine brasilianische Adresse für die Computer"
+      },
+      "house-voice": {
+        "name": "Hausstimme und Telefonanrufe",
+        "line": "Anrufe in der App und per Telefon"
+      },
+      "gpt-live": {
+        "name": "GPT-Live",
+        "line": "die Stimme von OpenAI in Anrufen"
+      },
+      "jev": {
+        "name": "Jev",
+        "line": "wer antwortet, der Prüfer, das Lesen des Bildschirms"
+      },
+      "house-ai": {
+        "name": "Reserve-KI",
+        "line": "antwortet, wenn die KIs des Workspaces ausfallen"
+      },
+      "navigator": {
+        "name": "Navigator",
+        "line": "plant die Aufgaben des Doug im Web"
+      },
+      "speech": {
+        "name": "Transkription",
+        "line": "Sprachnachrichten, Diktat, Videos und Meetings als Text"
+      },
+      "tts": {
+        "name": "Stimme auf WhatsApp",
+        "line": "die Sprachnachrichten, die der Agent auf WhatsApp sendet"
+      },
+      "web-search": {
+        "name": "Websuche",
+        "line": "Suchen und Bilder aus dem Web"
+      },
+      "web-scrape": {
+        "name": "Seiten lesen",
+        "line": "Seiten, die ein einfaches Lesen nicht öffnet"
+      },
+      "places": {
+        "name": "Orte",
+        "line": "Adressen und Geschäfte auf der Karte"
+      },
+      "other": {
+        "name": "Sonstiges",
+        "line": "andere Nutzungen des Wallets"
+      }
+    },
+    "packs": {
+      "title": "Credits aufladen",
+      "pay": "Pix oder Karte · Mercado Pago",
+      "trust": "Gutschrift, sobald die Zahlung bestätigt ist.",
+      "highlight": "Am häufigsten gewählt",
+      "bonus": "+{{percent}} % Bonus",
+      "label": "{{credits}} Credits für {{price}}",
+      "labelBonus": "{{credits}} Credits für {{price}}, {{percent}} % Bonus"
+    },
+    "topup": {
+      "pending": "Warten, bis Mercado Pago die Zahlung bestätigt…",
+      "approved": "Zahlung bestätigt: +{{credits}} Credits.",
+      "rejected": "Die Zahlung wurde nicht bestätigt. Es wurde nichts berechnet."
+    },
+    "history": {
+      "title": "Verlauf",
+      "empty": "Noch nichts im Wallet.",
+      "balance": "Guthaben {{balance}}",
+      "waiting": "Aufladung über {{amount}} wartet auf die Zahlung",
+      "kinds": {
+        "topup": "Aufladung",
+        "reserve": "Bild oder Video",
+        "release": "Bild oder Video erstattet",
+        "adjust": "Korrektur",
+        "call": "Telefonanruf",
+        "ai": "Reserve-KI",
+        "usage": "Dienst"
+      }
+    },
+    "brains": "Die Gehirne der Agenten (Claude, ChatGPT, Gemini…) werden separat verbunden.",
+    "brainsLink": "KI-Konten",
+    "entry": {
+      "text": "Bezahlt die Stimme, Jev, die Transkription, die Suche, die Bilder und alles, was nicht das Gehirn der Agenten ist.",
+      "open": "Doug Wallet öffnen"
+    },
+    "rail": "Doug Wallet · {{credits}} Credits",
+    "card": {
+      "pays": "Doug Wallet bezahlt das hier.",
+      "paysPrice": "Doug Wallet bezahlt das hier: {{price}}.",
+      "open": "Doug Wallet öffnen",
+      "ownKey": "Eigenen Schlüssel verwenden",
+      "ownKeyUsed": "Dein eigener Schlüssel wird verwendet. Doug Wallet wird nichts berechnet."
     }
   }
 }
