@@ -2,7 +2,7 @@ import { type GlassRim, glassLook } from "@/ui/glass-look";
 import type { Scheme } from "@/ui/palette";
 import { TOOL_H, TOUCH } from "@/ui/rhythm";
 
-/** Vertical gap between the screen viewport box and the portrait dock sitting beneath it. */
+/** Vertical gap above and below the portrait dock: from the screen viewport box, and to what follows it. */
 export const DOCK_GAP = 10;
 
 /** Uniform inner padding on all four sides of the portrait dock's glass capsule. */

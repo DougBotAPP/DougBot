@@ -204,6 +204,8 @@ export function useBoardDrag(o: BoardDragOptions) {
   const ox = useSharedValue(0);
   const oy = useSharedValue(0);
   const lift = useSharedValue(0);
+  /** A drop's flight, 0 to 1: what ends the drop (`ox` or `oy` may have nowhere to go, and would end it at once). */
+  const flight = useSharedValue(0);
   const moved = useSharedValue(0);
   const boardX = useSharedValue(0);
   const boardContentW = useSharedValue(0);
@@ -481,6 +483,7 @@ export function useBoardDrag(o: BoardDragOptions) {
     cancelAnimation(lift);
     cancelAnimation(ox);
     cancelAnimation(oy);
+    cancelAnimation(flight);
     cancelAnimation(trashScale);
     if (dims.value.reduced || Math.abs(boardZoom.value - 1) <= 0.001) {
       cancelAnimation(boardZoom);
@@ -513,6 +516,7 @@ export function useBoardDrag(o: BoardDragOptions) {
     lift,
     ox,
     oy,
+    flight,
     trashScale,
     boardZoom,
     dims,
@@ -885,6 +889,8 @@ export function useBoardDrag(o: BoardDragOptions) {
       scheduleOnRN(stopEdges);
 
       const duration = trash || d.reduced ? 0 : sKind === LIST ? DROP_LIST_MS : DROP_MS;
+      // Into the trash nothing flies back: the copy goes as it is, never springing to full size for a frame first.
+      if (trash) overlayShown.value = 0;
       if (!trash && Math.abs(targetScroll - boardX.value) > 1) {
         scheduleOnRN(onSettleScroll, boardX.value, targetScroll, duration);
       }
@@ -898,7 +904,11 @@ export function useBoardDrag(o: BoardDragOptions) {
       trashScale.value = duration === 0 ? 1 : withTiming(1, { duration, easing: Easing.out(Easing.cubic) });
       lift.value = duration === 0 ? 0 : withTiming(0, { duration, easing: Easing.out(Easing.cubic) });
       ox.value = duration === 0 ? tx : withTiming(tx, { duration, easing: Easing.out(Easing.cubic) });
-      oy.value = withTiming(ty, { duration, easing: Easing.out(Easing.cubic) }, () => {
+      oy.value = duration === 0 ? ty : withTiming(ty, { duration, easing: Easing.out(Easing.cubic) });
+      // Always from 0 to 1: Reanimated ends at once an animation whose value is already at its target, and a list let
+      // go with the finger level (`oy` at home) skipped the whole flight.
+      flight.value = 0;
+      flight.value = withTiming(1, { duration }, () => {
         scheduleOnRN(onDrop, sKind, id, sFromL, sFromI, finalToL, finalToI, flags);
       });
     },
@@ -926,6 +936,8 @@ export function useBoardDrag(o: BoardDragOptions) {
       boardZoom,
       trashScale,
       lift,
+      flight,
+      overlayShown,
       onDrop,
     ],
   );

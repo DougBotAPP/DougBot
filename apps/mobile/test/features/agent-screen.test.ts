@@ -731,10 +731,13 @@ describe("computer control dock geometry and glassmorphic Pronto pill", () => {
     expect(dockStyle).not.toContain("position:");
     expect(dockStyle).not.toContain("bottom:");
     expect(dockStyle).toContain("marginTop: DOCK_GAP");
+    // What follows the capsule (a request's card, the trackpad, the keys) keeps the same air.
+    expect(dockStyle).toContain("marginBottom: DOCK_GAP");
 
     const insideStyle = edgeDock.match(/\n {2}inside: \{([^}]*)\}/)?.[1] ?? "";
     expect(insideStyle).toContain('position: "absolute"');
     expect(insideStyle).toContain("bottom: 12");
+    expect(insideStyle).toContain("marginBottom: 0");
 
     const glassStyle = edgeDock.match(/\n {2}glass: \{([^}]*)\}/)?.[1] ?? "";
     expect(glassStyle).toContain("padding: DOCK_CAPSULE_PAD");

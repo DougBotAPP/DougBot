@@ -30,13 +30,14 @@ import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { TabTop, tabHeaderHeight, tabRootEnd, useTabScroll } from "../shell/TabScreen";
+import { TabTop, TOP_BOTTOM, tabHeaderHeight, tabRootEnd, useTabScroll } from "../shell/TabScreen";
 import {
   HERO_EYE_ROCK_HALF_MS,
   type HeroOverscrollFrame,
   hasUpdateChangelog,
   heroEyeFrame,
   heroOverscroll,
+  heroTopScrim,
   parseChangelogSections,
   type UpdateHeroModel,
   updateHeroWords,
@@ -49,9 +50,6 @@ const HERO_LIME = {
   dark: ["#C8FF57", "#B8FA32", "#A4F01A"] as const,
   light: ["#D8FF7A", "#C4FC4C", "#B0F228"] as const,
 };
-
-/** Subtle top scrim in dark mode so `TabTop`'s light workspace title keeps AA contrast over the vibrant lime top. */
-const DARK_TOP_SCRIM = ["rgba(7, 10, 4, 0.62)", "rgba(7, 10, 4, 0.56)", "rgba(7, 10, 4, 0)"] as const;
 
 const HERO_INK = "#0A0A0A";
 const HERO_MUTED_INK = "rgba(10, 10, 10, 0.72)";
@@ -174,6 +172,7 @@ export function UpdateHero({
 
   const open = controlledOpen ?? internalOpen;
   const headerH = tabHeaderHeight(safe.top);
+  const scrim = heroTopScrim(headerH - TOP_BOTTOM);
   const overscroll = useDerivedValue(() => heroOverscroll(scrollY ? scrollY.value : 0, reduced));
 
   const chevTurn = useSharedValue(open ? 180 : 0);
@@ -238,7 +237,7 @@ export function UpdateHero({
       {!pinned ? (
         <View pointerEvents="none" style={[styles.overscrollBleed, { backgroundColor: limeColors[0] }]}>
           {dark ? (
-            <View pointerEvents="none" style={[styles.overscrollScrim, { backgroundColor: DARK_TOP_SCRIM[0] }]} />
+            <View pointerEvents="none" style={[styles.overscrollScrim, { backgroundColor: scrim.colors[0] }]} />
           ) : null}
         </View>
       ) : null}
@@ -263,11 +262,11 @@ export function UpdateHero({
         {dark ? (
           <LinearGradient
             pointerEvents="none"
-            colors={DARK_TOP_SCRIM}
-            locations={[0, 0.78, 1]}
+            colors={scrim.colors}
+            locations={scrim.locations}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
-            style={[styles.darkScrim, { height: headerH + 18 }]}
+            style={[styles.darkScrim, { height: scrim.height }]}
           />
         ) : null}
 

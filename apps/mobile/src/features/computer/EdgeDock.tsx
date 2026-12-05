@@ -149,8 +149,9 @@ export function DockRule() {
 }
 
 const styles = StyleSheet.create({
-  dock: { alignItems: "center", marginTop: DOCK_GAP, flexShrink: 0 },
-  inside: { position: "absolute", left: 0, right: 0, bottom: 12, marginTop: 0 },
+  // The same air over and under it: what follows (a request's card, the trackpad, the keys) never touches the capsule.
+  dock: { alignItems: "center", marginTop: DOCK_GAP, marginBottom: DOCK_GAP, flexShrink: 0 },
+  inside: { position: "absolute", left: 0, right: 0, bottom: 12, marginTop: 0, marginBottom: 0 },
   lift: { borderRadius: 999, maxWidth: "94%" },
   // Uniform inner padding around the 34 pt action pills: concentric 17 pt radius inside the capsule.
   glass: {

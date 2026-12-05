@@ -280,6 +280,32 @@ export function parseChangelogSections(notes: readonly string[], lang: string | 
     .map((key) => ({ key, title: categoryTitle(key, words), items: buckets[key] }));
 }
 
+const scrimAt = (alpha: number) => `rgba(7, 10, 4, ${alpha})`;
+/** How far under the header's controls the dark scrim takes to leave. */
+const SCRIM_TAIL = 68;
+
+export interface HeroTopScrim {
+  height: number;
+  colors: readonly [string, string, string, string, string];
+  locations: readonly [number, number, number, number, number];
+}
+
+/**
+ * The dark theme's shade over the top of the lime hero, so the header's light words keep AA: held down to `controls`
+ * (the header row's foot, from the screen's top), then eased out over `SCRIM_TAIL` in short steps. One short straight
+ * fade ended in a hard olive band across the card.
+ */
+export function heroTopScrim(controls: number): HeroTopScrim {
+  const hold = Number.isFinite(controls) && controls > 0 ? controls : 0;
+  const height = hold + SCRIM_TAIL;
+  const at = (share: number) => (hold + SCRIM_TAIL * share) / height;
+  return {
+    height,
+    colors: [scrimAt(0.62), scrimAt(0.56), scrimAt(0.34), scrimAt(0.12), scrimAt(0)],
+    locations: [0, at(0), at(0.35), at(0.68), 1],
+  };
+}
+
 function finiteNum(v: number, fallback: number): number {
   "worklet";
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;

@@ -10,6 +10,7 @@ import {
   hasUpdateChangelog,
   heroEyeFrame,
   heroOverscroll,
+  heroTopScrim,
   isUpdateHeroDismissed,
   parseChangelogSections,
   resetUpdateHeroDismissed,
@@ -258,5 +259,30 @@ describe("UpdateHero copy & structural guards", () => {
     expect(chats).toContain("<UpdateHero");
     expect(chats).toContain("<UpdateHeroChangelog");
     expect(chats).toContain("notesOpen={notesOpen}");
+    // The page under the open notes rests, and a screen reader stays in the notes.
+    expect(chats).toContain("<LivePause paused={notesShown}>");
+    expect(chats).toContain("accessibilityElementsHidden={notesShown}");
+  });
+});
+
+describe("the dark theme's shade over the hero's top", () => {
+  const alpha = (color: string) => Number(/([\d.]+)\)$/.exec(color)?.[1]);
+
+  test("holds AA behind the header's controls, then leaves in short steps, never as a hard band", () => {
+    for (const controls of [60, 84, 104, 111]) {
+      const scrim = heroTopScrim(controls);
+      // Held to the row's foot, at the strength the light title needs over the lime.
+      expect((scrim.locations[1] ?? 0) * scrim.height).toBeCloseTo(controls, 5);
+      expect(alpha(scrim.colors[1] ?? "")).toBeGreaterThanOrEqual(0.56);
+      expect(scrim.height - controls).toBeGreaterThanOrEqual(60);
+      expect(alpha(scrim.colors.at(-1) ?? "")).toBe(0);
+      for (let i = 1; i < scrim.colors.length; i++) {
+        expect(scrim.locations[i] ?? 0).toBeGreaterThan(scrim.locations[i - 1] ?? 0);
+        const drop = alpha(scrim.colors[i - 1] ?? "") - alpha(scrim.colors[i] ?? "");
+        expect(drop).toBeGreaterThan(0);
+        expect(drop).toBeLessThanOrEqual(0.23);
+      }
+    }
+    expect(Number.isFinite(heroTopScrim(Number.NaN).height)).toBe(true);
   });
 });

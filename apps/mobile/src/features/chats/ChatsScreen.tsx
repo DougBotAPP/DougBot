@@ -577,9 +577,20 @@ function Home() {
     </TabScreen>
   );
 
+  const notesShown = Boolean(showHero && heroModel && notesOpen);
   return (
     <View style={styles.root}>
-      {tabScreen}
+      {/* Under the open release notes the page rests: its loops stop (its own reconnect banner too, one is enough) and
+          a screen reader stays in the notes. */}
+      <LivePause paused={notesShown}>
+        <View
+          style={styles.root}
+          accessibilityElementsHidden={notesShown}
+          importantForAccessibility={notesShown ? "no-hide-descendants" : "auto"}
+        >
+          {tabScreen}
+        </View>
+      </LivePause>
       {showHero && heroModel && notesOpen ? (
         <LivePause paused={!focused}>
           <UpdateHeroChangelog

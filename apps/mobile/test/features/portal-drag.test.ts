@@ -290,6 +290,24 @@ describe("board drag structural invariants", () => {
     expect(boardDrag).toContain("export function useListHoleStyles");
   });
 
+  test("a drop ends with its own flight, never with an axis that had nowhere to go", () => {
+    // Reanimated ends at once an animation already at its target: a list let go with the finger level kept `oy`, and
+    // the drop was over before it flew.
+    const end = boardDrag.slice(
+      boardDrag.indexOf("const endDrag = useCallback("),
+      boardDrag.indexOf("const cancelHeld"),
+    );
+    expect(end).toMatch(
+      /flight\.value = 0;\s*flight\.value = withTiming\(1, \{ duration \}, \(\) => \{\s*scheduleOnRN\(onDrop,/,
+    );
+    expect(end.match(/scheduleOnRN\(onDrop,/g)).toHaveLength(1);
+    expect(boardDrag).toContain("cancelAnimation(flight);");
+  });
+
+  test("a list dropped on the trash leaves as it is, never back at full size for a frame", () => {
+    expect(boardDrag).toContain("if (trash) overlayShown.value = 0;");
+  });
+
   test("StageBoard stays compatible without scrollEnabled mutations or shadow prop", () => {
     expect(stageBoard).not.toContain("scrollEnabled={!held}");
     expect(stageBoard).not.toContain("GHOST_SHADOW");
