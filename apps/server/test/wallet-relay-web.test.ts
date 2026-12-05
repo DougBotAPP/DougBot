@@ -12,7 +12,12 @@ import {
   resetAnswerIds,
   type ToolContext,
 } from "@dougbot/engine";
-import { WALLET_WEB_LIMITS, type WalletRelayWebDeps } from "../src/routes/wallet-relay/web";
+import {
+  crawlFollowDelay,
+  WALLET_RELAY_CRAWLS_AT_ONCE,
+  WALLET_WEB_LIMITS,
+  type WalletRelayWebDeps,
+} from "../src/routes/wallet-relay/web";
 import { createWalletRelayPair, type WalletRelayPair } from "./wallet-relay-harness";
 
 // Web search, page reading and places at DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.7): each made with
@@ -242,6 +247,8 @@ describe("POST web/scrape and web/map", () => {
       url: "https://site.example/",
       formats: ["markdown", "rawHtml"],
       onlyMainContent: true,
+      // No file parsers (added by the third review): a PDF's pages would each add a credit the wallet never paid.
+      parsers: [],
       timeout: 40_000,
     });
     expect((await r.charges()).map((c) => [c.service, c.costNanoUsd])).toEqual([
@@ -270,6 +277,47 @@ describe("POST web/scrape and web/map", () => {
     }
     expect(r.calls).toHaveLength(0);
     expect(await r.charges()).toHaveLength(0);
+  });
+
+  test("a page read costs one credit by construction: no parsers, no options of the installation's, no site priced apart", async () => {
+    const r = await relayWith({
+      "https://api.firecrawl.dev/": () => json(PAGE),
+      [`https://api.firecrawl.dev/v2/crawl`]: () => json({ success: true, id: CRAWL_ID }),
+    });
+    // Whatever the installation adds, Firecrawl is sent the pinned options with every file parser off.
+    const res = await r.ask("web/scrape", {
+      url: "https://site.example/report.pdf",
+      parsers: ["pdf"],
+      maxPages: 10_000,
+      formats: ["json"],
+      zeroDataRetention: true,
+      proxy: "stealth",
+    });
+    expect(res.status).toBe(200);
+    expect(r.calls[0]?.body).toEqual({
+      url: "https://site.example/report.pdf",
+      formats: ["markdown", "rawHtml"],
+      onlyMainContent: true,
+      parsers: [],
+      timeout: 40_000,
+    });
+    // Sites Firecrawl answers through another provider at that provider's price are never sent.
+    for (const url of [
+      "https://x.com/someone/status/1",
+      "https://twitter.com/someone",
+      "https://mobile.twitter.com/someone",
+      "https://www.linkedin.com/in/someone",
+      "https://linkedin.com./company/acme",
+    ]) {
+      for (const path of ["web/scrape", "web/crawl"]) {
+        const refused = await r.ask(path, { url });
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toMatchObject({ error: { code: "url_refused" } });
+      }
+    }
+    expect(r.calls).toHaveLength(1);
+    expect(await r.charges()).toHaveLength(1);
+    expect(await r.holds()).toHaveLength(0);
   });
 
   test("a map: its limit capped, one page's price", async () => {
@@ -320,7 +368,8 @@ describe("web/crawl", () => {
       limit: 15,
       maxDiscoveryDepth: 3,
       includePaths: Array.from({ length: 10 }, (_, i) => `^/p${i}`),
-      scrapeOptions: { formats: ["markdown", "rawHtml"], onlyMainContent: true },
+      // No file parsers (added by the third review): each PDF page a crawl parsed would add a credit.
+      scrapeOptions: { formats: ["markdown", "rawHtml"], onlyMainContent: true, parsers: [] },
     });
     const { id } = (await started.json()) as { id: string };
     // Firecrawl's id never travels alone: it is signed for this installation and workspace.
@@ -489,6 +538,47 @@ describe("web/crawl", () => {
     expect(r.calls.some((call) => call.method === "DELETE")).toBe(true);
     expect(await r.charges()).toHaveLength(2);
     expect(await r.holds()).toHaveLength(0);
+  });
+
+  test("the crawls followed at once are capped for every installation together; past it nothing is held or sent", async () => {
+    let n = 0;
+    const r = await relayWith({
+      "https://api.firecrawl.dev/v2/crawl": (call) =>
+        call.method === "POST"
+          ? json({ success: true, id: `${CRAWL_ID.slice(0, -2)}${String(n++).padStart(2, "0")}` })
+          : json({ success: true, status: "completed", creditsUsed: 0, data: [] }),
+    });
+    for (let i = 0; i < WALLET_RELAY_CRAWLS_AT_ONCE; i++) {
+      expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(200);
+    }
+    const holds = (await r.holds()).length;
+    const sent = r.calls.length;
+    const refused = await r.ask("web/crawl", { url: "https://site.example/", limit: 1 });
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "web_scrape_unavailable", params: { retryable: true } },
+    });
+    expect(await r.holds()).toHaveLength(holds);
+    expect(r.calls).toHaveLength(sent);
+    // One ends: its slot is free again.
+    expect(await followed[0]?.()).toBe(false);
+    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(200);
+    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(503);
+  });
+
+  test("a crawl is asked less often as it gets older", () => {
+    expect(crawlFollowDelay(0)).toBe(5_000);
+    expect(crawlFollowDelay(20_000)).toBe(5_000);
+    expect(crawlFollowDelay(120_000)).toBe(30_000);
+    expect(crawlFollowDelay(10 * 60_000)).toBe(60_000);
+    // Over a crawl's ten minutes: about twenty reads, where every five seconds made 120.
+    let at = 0;
+    let reads = 0;
+    while (at < 10 * 60_000) {
+      at += crawlFollowDelay(at);
+      reads++;
+    }
+    expect(reads).toBeLessThanOrEqual(25);
   });
 
   test("a crawl Firecrawl refuses to start holds nothing", async () => {

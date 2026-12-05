@@ -145,8 +145,11 @@ logic is `packages/engine/src/wallet/relay.ts`.
   generation (`POST wallets/:org/generations`) or turning the fixed IP on (`PUT wallets/:org/proxy`, which charges its
   first month when it was off) could otherwise take credits the relay holds for a call that is running. The relay
   prices each one itself, never from a price the installation sends: a generation by the wallet service's own
-  `POST quote` of the same request, the fixed IP by the wallet's own fixed IP status (its `monthlyCredits` while it is
-  off, nothing when it is on already, which the wallet service doesn't charge again). It holds that price under the
+  `POST quote` of the same request, the fixed IP at its month's price (`monthlyCredits` in the wallet's own fixed IP
+  status) whatever state that status says it is in: priced at nothing while it read "on", a `DELETE` the installation
+  lands between that read and the forwarded `PUT` would let the `PUT` spend a month nothing held. So a wallet that can't
+  cover a month is refused even when its IP is on already; when it was on, the wallet service charges nothing, and the
+  balance read after the write (below) counts nothing for the hold. It holds that price under the
   wallet's lock (`charges.hold`, §6): 402 `no_credit` with `needed` and what the wallet can still spend as `balance`
   when it can't, 503 `media_unavailable` when the balance can't be read. A quote the wallet service refuses is its
   refusal, passed on; one it can't give is 503, never a free pass. Then it forwards. A refusal of the write (a 4xx)
@@ -575,6 +578,20 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   query of 400 characters, 10 web results, 40 pictures, a map of 100 addresses, a crawl of 15 pages and depth 3, ten
   path filters of 200 characters, 10 places. Per installation and minute: 120 searches, 60 page calls, 60 place
   searches, 600 reads of crawls (`WALLET_WEB_LIMITS`).
+- **A page read costs one Firecrawl credit by construction.** Firecrawl bills by credits, not by the page, and its
+  scrape answer carries no count the relay could charge by: on its price list (read 2026-12-05) a parsed PDF adds a
+  credit per page (its `pdf` and `image` parsers are on by default, up to 10,000 pages), and X and LinkedIn pages are
+  answered through other providers at their price (30 credits a request on X, up to 40 on LinkedIn). So the relay
+  sends `v2/scrape`, and a crawl's `scrapeOptions`, with `parsers: []`: a PDF comes back unparsed, base64-encoded, at
+  one credit, and an image fails as unsupported (no document, nothing billed). Nothing else it sends adds credits (two
+  plain formats; no JSON, question, highlights, audio or video format, PII redaction, lockdown, prompt injection check
+  or zero data retention; the enhanced proxy costs nothing more), and the installation sends only an address and a
+  crawl's bounds, never an option. Addresses on `x.com`, `twitter.com` and `linkedin.com` (and their subdomains) are
+  refused at the relay (400 `url_refused`) before anything is sent; a crawl keeps to its start's site. Firecrawl
+  routes those by the address asked, so a redirect to one of them from another site is the one way left, at the price
+  of one call. **PDFs therefore aren't read through the wallet**: the installation's tools take an unparsed file for a
+  page with no readable text (`unparsedFile` in `web-tools.ts`) and go on to the next way of reading it, never showing
+  the agent base64 and never failing the tool for it.
 - Charges, at the provider's cost: a Brave query `BRAVE_SEARCH_NANO_USD` (US$ 5 a thousand, Brave's Search plan on
   2026-12-04), a scrape or a map `FIRECRAWL_SCRAPE_NANO_USD`, a places query `GOOGLE_TEXT_SEARCH_NANO_USD`, each under
   the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). Every call holds its price
@@ -582,8 +599,14 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   at once is served only as far as the wallet covers it. A crawl costs nothing to start and holds its page limit's
   worth from before it starts; it is charged by its pages as Firecrawl read them, one key per page of its id, by the
   installation's own reads and by the relay itself, which follows every crawl it started to its end (it asks Firecrawl
-  every few seconds how far the crawl got, charges the pages read, keeps held only the pages still to read, and stops
-  at Firecrawl a crawl still running after ten minutes). So a crawl is charged once for what it read whether its
+  how far the crawl got, charges the pages read, keeps held only the pages still to read, and stops at Firecrawl a
+  crawl still running after ten minutes). It asks less often as a crawl gets older (`crawlFollowDelay`: a quarter of
+  its age, from five seconds to a minute, about twenty reads over ten minutes), and follows at most ten crawls at once
+  for every installation together (`WALLET_RELAY_CRAWLS_AT_ONCE`, per relay process): each is up to 15 pages on the
+  account DougBot's own workspaces scrape with, served on a plan's few concurrent browsers, so ten keep at most 150 of
+  the installations' pages queued ahead of DougBot's own and at most two status reads a second on the key. A crawl past
+  it is refused before anything is held or sent (503 `web_scrape_unavailable`, retryable), and the tools read the pages
+  another way. So a crawl is charged once for what it read whether its
   starter comes back for the pages, stops it or never asks again; only a relay restarted in the middle of a crawl
   leaves the pages its starter never asked for uncharged (at most the crawl's 15). Its id goes to the installation
   signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read or stop it

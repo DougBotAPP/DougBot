@@ -32,7 +32,8 @@ import {
  * under the call's own key, and the hold let go once that charge is written. An address is checked here against the
  * same public-address guard the tools use, never trusting the installation's; options are capped and pinned; a
  * provider that fails is a 503 and costs nothing. A crawl holds every page it may read and the relay follows it to its
- * end itself, so its pages are charged whether or not the installation comes back for them. Nothing of a query, an
+ * end itself, so its pages are charged whether or not the installation comes back for them; at most
+ * `WALLET_RELAY_CRAWLS_AT_ONCE` at once, each asked less often as it gets older. Nothing of a query, an
  * address or an answer is logged or kept.
  */
 export interface WalletRelayWebDeps {
@@ -78,16 +79,44 @@ const CAPS = {
 const BRAVE_API = "https://api.search.brave.com/res/v1";
 const FIRECRAWL_API = "https://api.firecrawl.dev";
 const PLACES_API = "https://places.googleapis.com/v1/places:searchText";
-/** Pinned as the tools pin them: the page's main content as Markdown, with its HTML to screen what it hid. */
-const SCRAPE_OPTIONS = { formats: ["markdown", "rawHtml"], onlyMainContent: true };
+/**
+ * Pinned as the tools pin them (the page's main content as Markdown, with its HTML to screen what it hid), and with no
+ * file parsers, so no call costs more than its page (docs/adr/doug-0135-doug-wallet.md §8.7): Firecrawl adds a credit
+ * per PDF page parsed, and its parsers (`pdf`, `image`) are on unless a list names others; with an empty list a PDF
+ * comes back unparsed at one credit and an image fails as unsupported (no document, nothing billed). Nothing else here
+ * adds credits on Firecrawl's price list (2026-12-05): two plain formats, no JSON, question, highlights, audio or video
+ * format, no PII redaction, lockdown, prompt injection check or zero data retention; its enhanced proxy costs nothing
+ * more. The installation sends only an address and a crawl's bounds: nothing of what it sends reaches these options.
+ */
+const SCRAPE_OPTIONS = { formats: ["markdown", "rawHtml"], onlyMainContent: true, parsers: [] as string[] };
+/**
+ * Sites Firecrawl answers through another provider at that provider's price instead of a page's credit (X through
+ * Grok, 30 credits a request; LinkedIn profiles and company pages through data providers, up to 40): never sent from
+ * here, so a page read through the wallet costs one credit by construction. A crawl keeps to its start's site.
+ */
+const PRICED_APART = /(^|\.)(x\.com|twitter\.com|linkedin\.com)$/i;
 const SCRAPE_TIMEOUT_MS = 45_000;
 const CALL_MS = 15_000;
 /** How long a call's hold lasts when nothing lets it go (the process died mid-call): past any call's own deadline. */
 const HOLD_MS = 2 * 60_000;
 /** How long the relay follows a crawl before stopping it at Firecrawl: a crawl of a few pages ends well inside it. */
 const CRAWL_MS = 10 * 60_000;
-/** How often the relay asks a crawl it follows how far it got. */
-const CRAWL_FOLLOW_MS = 5_000;
+/**
+ * How long the relay waits before asking a crawl it follows how far it got, by the crawl's age: a quarter of it, from
+ * five seconds (a crawl of a few pages is over in well under a minute) to a minute (one still running after four
+ * minutes is a slow one). About twenty reads over a crawl's ten minutes, where a fixed five seconds made 120.
+ */
+export function crawlFollowDelay(ageMs: number): number {
+  return Math.min(60_000, Math.max(5_000, Math.round(ageMs / 4)));
+}
+/**
+ * The most crawls the relay follows at once, for every installation together (per relay process, like Jev's budget):
+ * each is up to 15 pages on the account DougBot's own workspaces scrape with, which Firecrawl serves on a plan's few
+ * concurrent browsers (25 on its Standard plan), so ten keep at most 150 of the installations' pages queued ahead of
+ * DougBot's own scrapes and at most two status reads a second on the key. A crawl past it is refused before anything
+ * is held or sent (503, retryable): the installation's tools then read the pages another way.
+ */
+export const WALLET_RELAY_CRAWLS_AT_ONCE = 10;
 /** Firecrawl's words for a crawl that reads no more pages. */
 const CRAWL_OVER = new Set(["completed", "failed", "cancelled"]);
 /**
@@ -116,8 +145,12 @@ type Json = Record<string, unknown>;
 /** A call's price held against its wallet: let go once its charge is written, or when there was nothing to charge. */
 type Held = { id: string; release: () => Promise<void> };
 
-/** Asks again every few seconds while the step says there is more; a step that throws ends it (its hold then expires). */
+/**
+ * Asks again while the step says there is more, less often as the crawl gets older (`crawlFollowDelay`); a step that
+ * throws ends it (its hold then expires).
+ */
 function followOnTimer(step: () => Promise<boolean>) {
+  const started = Date.now();
   const again = () => {
     const timer = setTimeout(() => {
       step().then(
@@ -126,7 +159,7 @@ function followOnTimer(step: () => Promise<boolean>) {
         },
         () => undefined,
       );
-    }, CRAWL_FOLLOW_MS);
+    }, crawlFollowDelay(Date.now() - started));
     timer.unref?.();
   };
   again();
@@ -139,6 +172,8 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
   const follow = web?.follow ?? followOnTimer;
   // Pages already charged per crawl, so a poll inserts only the new ones (their keys keep a retry from charging twice).
   const crawlCharged = new Map<string, { pages: number; at: number }>();
+  // The crawls this process follows now (`WALLET_RELAY_CRAWLS_AT_ONCE`), checked and taken with no await between.
+  let crawlsFollowed = 0;
 
   app.use("/web/*", requireOrg);
   app.use("/places/*", requireOrg);
@@ -222,7 +257,10 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const url = typeof body.url === "string" ? body.url.trim() : "";
     if (!url || url.length > CAPS.url) return relayError(c, 400, "invalid_request", "url is required");
     const problem = await guarded(url);
-    return problem ? relayError(c, 400, "url_refused", problem) : url;
+    if (problem) return relayError(c, 400, "url_refused", problem);
+    if (PRICED_APART.test(new URL(url).hostname.replace(/\.+$/, "")))
+      return relayError(c, 400, "url_refused", "This site isn't read through Doug Wallet");
+    return url;
   }
 
   const firecrawl = (path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}) =>
@@ -308,29 +346,52 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
     const url = await siteOf(c, body);
     if (typeof url !== "string") return url;
     const limit = bounded(body.limit, CAPS.crawlLimit, 5);
-    // Every page the crawl may read is held from before it starts until the relay has charged what it read.
-    const held = await gate(c, "web-scrape", web?.firecrawlKey, FIRECRAWL_SCRAPE_NANO_USD * limit, CRAWL_MS + HOLD_MS);
-    if (held instanceof Response) return held;
-    const includePaths = pathsOf(body.includePaths);
-    const excludePaths = pathsOf(body.excludePaths);
-    const answer = await firecrawl("/v2/crawl", {
-      body: {
-        url,
-        limit,
-        maxDiscoveryDepth: bounded(body.maxDiscoveryDepth, CAPS.crawlDepth, 2),
-        ...(includePaths.length > 0 ? { includePaths } : {}),
-        ...(excludePaths.length > 0 ? { excludePaths } : {}),
-        scrapeOptions: SCRAPE_OPTIONS,
-      },
-    });
-    const id = typeof answer?.id === "string" ? answer.id : "";
-    if (!answer || !CRAWL_ID.test(id)) {
-      await held.release();
-      return unavailable(c, "web-scrape");
+    if (!web?.firecrawlKey) return relayError(c, 404, "service_off", "This relay doesn't serve this service");
+    // A slot among the crawls followed at once, taken before anything else: past the cap nothing is held or sent.
+    if (crawlsFollowed >= WALLET_RELAY_CRAWLS_AT_ONCE) {
+      c.header("retry-after", "60");
+      return relayError(c, 503, "web_scrape_unavailable", "Too many crawls at once here. Read the pages another way", {
+        retryable: true,
+      });
     }
-    // Starting costs nothing: its pages are charged as it reads them, by the installation's reads and by the relay's own.
-    followCrawl(c.get("wallet"), id, limit, held);
-    return c.json({ success: true, id: signCrawl(c, id) }, 200);
+    crawlsFollowed++;
+    let followed = false;
+    try {
+      // Every page the crawl may read is held from before it starts until the relay has charged what it read.
+      const held = await gate(
+        c,
+        "web-scrape",
+        web.firecrawlKey,
+        FIRECRAWL_SCRAPE_NANO_USD * limit,
+        CRAWL_MS + HOLD_MS,
+      );
+      if (held instanceof Response) return held;
+      const includePaths = pathsOf(body.includePaths);
+      const excludePaths = pathsOf(body.excludePaths);
+      const answer = await firecrawl("/v2/crawl", {
+        body: {
+          url,
+          limit,
+          maxDiscoveryDepth: bounded(body.maxDiscoveryDepth, CAPS.crawlDepth, 2),
+          ...(includePaths.length > 0 ? { includePaths } : {}),
+          ...(excludePaths.length > 0 ? { excludePaths } : {}),
+          scrapeOptions: SCRAPE_OPTIONS,
+        },
+      });
+      const id = typeof answer?.id === "string" ? answer.id : "";
+      if (!answer || !CRAWL_ID.test(id)) {
+        await held.release();
+        return unavailable(c, "web-scrape");
+      }
+      // Starting costs nothing: its pages are charged as it reads them, by the installation's reads and the relay's own.
+      followCrawl(c.get("wallet"), id, limit, held, () => {
+        crawlsFollowed--;
+      });
+      followed = true;
+      return c.json({ success: true, id: signCrawl(c, id) }, 200);
+    } finally {
+      if (!followed) crawlsFollowed--;
+    }
   });
 
   /**
@@ -340,7 +401,7 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
    * still to read. Once the crawl is over the hold is let go. A crawl still running past its time is stopped at
    * Firecrawl, so it never reads pages nothing holds.
    */
-  function followCrawl(wallet: string, id: string, limit: number, held: Held) {
+  function followCrawl(wallet: string, id: string, limit: number, held: Held, done: () => void) {
     const until = Date.now() + CRAWL_MS;
     const at = `/v2/crawl/${encodeURIComponent(id)}`;
     const look = async () => {
@@ -353,17 +414,31 @@ export function walletRelayWebRoutes(deps: WalletRelayDeps) {
       await deps.charges.setHold(held.id, left);
       return CRAWL_OVER.has(String(answer.status));
     };
+    let over = false;
+    // Its slot among the crawls followed at once is given back once, however the following ends.
+    const end = () => {
+      if (over) return;
+      over = true;
+      done();
+    };
     follow(async () => {
-      if (await look()) {
+      try {
+        if (await look()) {
+          await held.release();
+          end();
+          return false;
+        }
+        if (Date.now() < until) return true;
+        await firecrawl(at, { method: "DELETE", timeoutMs: 5000 });
+        // What it read before it was stopped is still charged.
+        await look();
         await held.release();
+        end();
         return false;
+      } catch (error) {
+        end();
+        throw error;
       }
-      if (Date.now() < until) return true;
-      await firecrawl(at, { method: "DELETE", timeoutMs: 5000 });
-      // What it read before it was stopped is still charged.
-      await look();
-      await held.release();
-      return false;
     });
   }
 

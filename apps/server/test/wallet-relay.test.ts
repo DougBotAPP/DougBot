@@ -266,10 +266,49 @@ describe("the passthrough", () => {
     // counts against it until it reads again.
     expect(await relay.charges.available(key)).toBe(100);
     expect(await other.available(key)).toBe(100);
-    // On already: the wallet service charges nothing again, so nothing is held.
-    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    // On already, the month is still held before the write (was: priced at 0 while on, which a `DELETE` landing
+    // between the price read and the `PUT` turned into a month spent with nothing held, the third review): a wallet
+    // that can't cover a month is refused even with its IP on.
+    const again = (await installation.media.proxy?.on(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect([again.status, again.code, again.needed, again.balance]).toEqual([402, "no_credit", 500, 100]);
     expect(relay.media.balanceOf(key)).toBe(100);
     expect(await relay.charges.available(key)).toBe(100);
+    // With a month's worth, the write goes through; the wallet service charges nothing, and the balance read after it
+    // counts nothing for the hold.
+    relay.media.proxy.credits.set(key, 600);
+    relay.charges.forgetBalance(key);
+    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    expect(relay.media.balanceOf(key)).toBe(600);
+    expect(await relay.charges.available(key)).toBe(600);
+  });
+
+  test("a DELETE landing between the relay's price read and its PUT never spends a month nothing held", async () => {
+    // The third review's proof turned around: the PUT is held at the month whatever the IP's state.
+    pair = await createWalletRelayPair({ credits: 600 });
+    const { relay, installation } = pair;
+    const key = await keyOf(pair, ORG);
+    expect((await installation.media.proxy?.on(ORG))?.status).toBe("on");
+    expect(relay.media.balanceOf(key)).toBe(100);
+    expect(await relay.charges.hold({ id: crypto.randomUUID(), wallet: key, credits: 100, ttlMs: 60_000 })).toBe(
+      "held",
+    );
+    relay.media.proxy.credits.set(key, 550);
+    relay.charges.forgetBalance(key);
+    expect(await relay.charges.available(key)).toBe(450);
+    const get = relay.media.proxy.get.bind(relay.media.proxy);
+    let raced = false;
+    relay.media.proxy.get = async (org: string) => {
+      const seen = await get(org);
+      if (!raced && seen.status === "on") {
+        raced = true;
+        await relay.media.proxy.off(org);
+      }
+      return seen;
+    };
+    const refused = (await installation.media.proxy?.on(ORG).catch((e: unknown) => e)) as ZimMediaError;
+    expect([refused.status, refused.code, refused.needed, refused.balance]).toEqual([402, "no_credit", 500, 450]);
+    // The running call's 100 is still in the wallet.
+    expect(relay.media.balanceOf(key)).toBe(550);
   });
 
   test("a spending write the wallet service refuses lets its hold go; one it didn't answer keeps it as spent", async () => {

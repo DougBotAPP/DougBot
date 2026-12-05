@@ -224,8 +224,10 @@ function walletRefusal(c: Context<WalletRelayEnv>, error: ZimMediaError) {
 /**
  * What a spending write through the passthrough costs, in credits, priced by the relay itself and never from a price
  * the installation sends (§5): a generation by the wallet service's own quote of its request (`POST /v1/quote`, the same
- * body the generation will be priced by), turning the fixed IP on by the wallet's own fixed IP status (its month's
- * price while it is off; nothing when it is on already, which the wallet service doesn't charge again). A quote the
+ * body the generation will be priced by), turning the fixed IP on by its month's price in the wallet's own fixed IP
+ * status, whatever state it says the IP is in: a `DELETE` the installation lands between this read and the forwarded
+ * `PUT` would otherwise let the `PUT` spend a month nothing held. When the IP was on already the wallet service
+ * charges nothing, and the balance read after the write, noted as including this hold, counts nothing for it. A quote the
  * wallet service refuses is its refusal, passed on (a request it would refuse anyway); one it can't give is
  * `unavailable`, never a free pass.
  */
@@ -255,7 +257,6 @@ async function spendingPrice(
       status?: unknown;
       monthlyCredits?: unknown;
     };
-    if (status.status === "on" || status.status === "no_credit") return 0;
     return typeof status.monthlyCredits === "number" && Number.isFinite(status.monthlyCredits)
       ? Math.max(0, Math.ceil(status.monthlyCredits))
       : "unavailable";

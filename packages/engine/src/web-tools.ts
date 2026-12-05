@@ -1202,6 +1202,9 @@ function scrapedPage(
   const url = absolute(meta.url) || absolute(meta.sourceURL) || asked;
   const markdown = text(data.markdown).trim();
   if (status >= 400) return { ok: false, text: `read in a browser, the site answered ${status}` };
+  if (unparsedFile(markdown, text(meta.contentType))) {
+    return { ok: false, text: "a file Firecrawl didn't read into text (a PDF read through Doug Wallet comes back unread)" };
+  }
   if (!markdown || blockedPage(markdown)) {
     return { ok: false, text: "read in a browser, the page showed nothing or a bot check" };
   }
@@ -1212,6 +1215,17 @@ function scrapedPage(
     text(meta.contentType),
   );
   return { ok: true, status, url, title: oneLine(meta.title), text: screened.text, hidden: screened.report };
+}
+
+/**
+ * A file Firecrawl handed back as it is rather than as text: a PDF scraped with its parsers off (as DougBot's wallet
+ * relay asks, so a page costs one credit: docs/adr/doug-0135-doug-wallet.md §8.7) comes back base64-encoded. Never
+ * shown to an agent as the page: the next way of reading it is tried instead.
+ */
+function unparsedFile(markdown: string, contentType: string): boolean {
+  const head = markdown.slice(0, 512);
+  if (/^(?:data:application\/pdf;base64,)?JVBERi0/.test(head)) return true;
+  return /pdf/i.test(contentType) && head.length >= 64 && /^[A-Za-z0-9+/=]+$/.test(head.replace(/^data:[^,]*,/, ""));
 }
 
 /** A Markdown file by its address or its type: its comments are the part nobody is shown. */

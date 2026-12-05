@@ -204,6 +204,35 @@ describe("web_fetch, web_map and web_crawl", () => {
     ]);
   });
 
+  test("a PDF the wallet's Firecrawl hands back unread falls to the next way, never shown as the page", async () => {
+    // The relay scrapes with Firecrawl's parsers off, so a page costs one credit (docs/adr/doug-0135-doug-wallet.md
+    // §8.7): a PDF comes back base64-encoded, not as text.
+    const pdf = Buffer.from(`%PDF-1.7\n${"stream of binary ".repeat(40)}`).toString("base64");
+    const unread = {
+      success: true,
+      data: { markdown: pdf, metadata: { url: "https://shell.example/", statusCode: 200, contentType: "application/pdf" } },
+    };
+    for (const markdown of [pdf, `data:application/pdf;base64,${pdf}`]) {
+      const w = fakeWallet({ relay: { "web/scrape": () => json({ ...unread, data: { ...unread.data, markdown } }) } });
+      const t = tools({ wallet: w.web }, { "https://shell.example/": SHELL });
+      const out = await t.run("web_fetch", { url: "https://shell.example/" });
+      expect(out.isError).toBeUndefined();
+      expect(out.content).not.toContain("JVBERi0");
+      expect(out.data).not.toMatchObject({ via: "firecrawl" });
+      expect(w.asked).toHaveLength(1);
+    }
+    // Firecrawl Local first, then the wallet: the unread PDF is passed over the same way, and the tool answers with
+    // the plain read.
+    const w = fakeWallet({ relay: { "web/scrape": () => json(unread) } });
+    const local = tools(
+      { firecrawlLocal: { url: "http://127.0.0.1:3002" }, wallet: w.web },
+      { "http://127.0.0.1:3002/v2/scrape": () => json({}, 500), "https://shell.example/": SHELL },
+    );
+    const out = await local.run("web_fetch", { url: "https://shell.example/" });
+    expect(out.content).not.toContain("JVBERi0");
+    expect(w.asked).toHaveLength(1);
+  });
+
   test("a page the GET reads, or a guarded address: the wallet is never asked", async () => {
     const w = fakeWallet({ relay: { "web/scrape": () => json(PAGE) } });
     const t = tools(
