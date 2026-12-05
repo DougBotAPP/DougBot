@@ -23,7 +23,7 @@ Layout
 2. Dense but comfortable, like Resend. When a screen feels crowded, regroup and space it. Don't just delete.
 3. Content takes all the width it has. Fields in one form fill its width, each control as wide as its stack.
 4. A leading square (face, icon tile, logo) never owns a column while the text beside it is squeezed: face, name and role on one line, text and controls full width below. A square beside 3 or more lines is a bug. This covers cards and the inbox. A DM has no face column at all, its header already says who it is.
-5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width.
+5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width. A face beside a bubble starts on the bubble's top, never lowered to its first line of words (a DM's rows too). Geometry rule `bubbletop` holds it.
 6. A dialog's inner card reads square-ish, never a wide flat strip.
 
 6a. Words the selected tab shows are not repeated as a visible title under it or on the first card: the heading stays for a screen reader (`ac-visually-hidden`).

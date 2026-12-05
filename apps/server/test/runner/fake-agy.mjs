@@ -14,9 +14,9 @@
 // marks it never turned on, is refused by Google (`invalid_grant`), one with "offline" can't reach Google, one with
 // "ineligible" signs in an account `models` then refuses; else "Logged in as …", exit 0. `-p /usage` prints the
 // quotas ($FAKE_AGY_REFRESH_MS: it refreshes its sign-in in place first, the file empty for that long), `-p /logout`
-// signs out. `-p <prompt> --output-format stream-json` prints one turn: init (the conversation:
-// `--conversation`'s, or a new one when it doesn't know that one; its tools: our server's alone with `--agent`, else
-// the CLI's own and ours, or $FAKE_AGY_TOOLS), a text delta, a shell step (none with "BRIDGE_ONLY"), a call to our
+// signs out. `-p= --input-format stream-json --output-format stream-json`, its prompt on stdin, prints one turn: init (the conversation:
+// `--conversation`'s, or a new one when it doesn't know that one; the agent and the CLI's catalog, or with
+// $FAKE_AGY_NO_AGENT no agent and with `--agent` our server's tools alone; or $FAKE_AGY_TOOLS), a text delta, a shell step (none with "BRIDGE_ONLY"), a call to our
 // server (a tool of the CLI's own with "OWN_TOOL"), the last delta with usage and the result. "LIMIT": an AGY_ERROR
 // quota line on stderr and exit 3. "DENIED": a command it refused without asking, and an empty answer
 // ("DENIED_AGAIN": the nudge that follows is refused too). "ENV": the shell step's output is the env.
@@ -42,11 +42,14 @@ const flag = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+/** A `-p=` turn's prompt, read from stdin before anything else (logged with the argv as `prompt`). */
+const piped = args[0] === "-p=" && flag("--input-format") === "stream-json" ? readFileSync(0, "utf8") : null;
 if (env.FAKE_AGY_LOG) {
   appendFileSync(
     env.FAKE_AGY_LOG,
     `${JSON.stringify({
       args,
+      ...(piped !== null ? { prompt: JSON.parse(piped.split("\n")[0] || "{}").message?.content ?? null } : {}),
       cwd: process.cwd(),
       home: env.HOME ?? null,
       run: env.AGENTES_MCP_RUN ?? null,
@@ -357,8 +360,18 @@ if (args[0] === "acp" && !args.includes("--login")) {
   await new Promise(() => {});
 }
 
-if (args[0] === "-p") {
-  const prompt = args[1] ?? "";
+if (args[0] === "-p=") {
+  // As 1.1.15+: `-p=` with `--input-format stream-json` reads its prompt from stdin, one `{event: "user"}` line.
+  if (flag("--input-format") !== "stream-json") {
+    process.stderr.write('Error: empty prompt. Usage: agy --print "your prompt here"\n');
+    process.exit(1);
+  }
+  const message = JSON.parse((piped ?? "").split("\n")[0] || "{}");
+  if (message.event !== "user") {
+    process.stderr.write('error: stream input message is missing the "event" field\n');
+    process.exit(1);
+  }
+  const prompt = String(message.message?.content ?? "");
   if (!stored()) {
     process.stderr.write("Error: authentication required\n");
     process.exit(1);
@@ -374,9 +387,12 @@ if (args[0] === "-p") {
     conversation = `c3b60000-0000-4000-8000-${String(conversations.length + 1).padStart(12, "0")}`;
     writeFileSync(known, JSON.stringify([...conversations, conversation]));
   }
+  // As 1.5.9+: `init` lists the CLI's whole catalog whatever the agent may use, and names the agent
+  // ($FAKE_AGY_NO_AGENT: an older CLI, which names none and lists the agent's own tools: ours alone with `--agent`).
+  const agent = env.FAKE_AGY_NO_AGENT ? undefined : (flag("--agent") ?? "default");
   const tools = env.FAKE_AGY_TOOLS
     ? env.FAKE_AGY_TOOLS.split(",")
-    : flag("--agent")
+    : flag("--agent") && !agent
       ? ["agenteschat_agentes/post_message"]
       : ["ask_permission", "run_command", "write_to_file", "agenteschat_agentes/post_message"];
   const step = (o) => out({ event: "step_update", step_update: { conversation_id: conversation, ...o } });
@@ -385,6 +401,7 @@ if (args[0] === "-p") {
     conversation_id: conversation,
     init: {
       cwd: process.cwd(),
+      ...(agent ? { agent } : {}),
       tools,
       permission_mode: "request-review",
       ...(flag("--model") ? { model: flag("--model") } : {}),

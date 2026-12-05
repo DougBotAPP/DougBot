@@ -25193,7 +25193,7 @@ export const ptBR = {
       },
       sony: {
         role: "Editor de vídeo",
-        line: "Edita, corta e anima vídeos no nível de produtora, do bruto ao Reels aprovado, sempre na identidade da marca do cliente.",
+        line: "Edita, corta e anima vídeos no nível de produtora, do bruto ao Reels aprovado, na identidade da marca do cliente, sem cara de página web e só com som gravado de verdade.",
         hello: "Oi. Me mande o bruto que eu devolvo o vídeo editado.",
       },
       mark: {

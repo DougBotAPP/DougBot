@@ -8,6 +8,7 @@ import type {
   VideoReviewDecision,
   VideoReviewNoteInput,
   VideoReviewVoiceInput,
+  VideoTimelineProject,
 } from "./types";
 
 /*
@@ -224,5 +225,54 @@ export function useSetReviewWhatsApp(orgId: string) {
       return set(orgId, input.userId, input.target);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["org", orgId, "review-whatsapp"] }),
+  });
+}
+
+// ---------- a version's timeline (`video-timeline.ts` in the engine) ----------
+
+const timelineKey = (orgId: string, reviewId: string, version: number) =>
+  [...reviewKeys.one(orgId, reviewId), "timeline", version] as const;
+
+/** A version's edit as a multi-track timeline; null when none was kept. */
+export function useVideoReviewTimeline(orgId: string, reviewId: string, version: number, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: timelineKey(orgId, reviewId, version),
+    queryFn: async () => {
+      const read = reviewsOf(api).timeline;
+      if (!read) return null;
+      return (await read(orgId, reviewId, version)).timeline;
+    },
+    enabled: enabled && Boolean(orgId) && Boolean(reviewId) && version > 0 && Boolean(api.videoReviews?.timeline),
+  });
+}
+
+/** Replaces a version's timeline; the cache takes the server's copy (unknown keys dropped, waveforms clamped). */
+export function useUpdateVideoReviewTimeline(orgId: string, reviewId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { version: number; timeline: VideoTimelineProject }) => {
+      const update = reviewsOf(api).updateTimeline;
+      if (!update) throw new Error("This server keeps no timelines");
+      return { version: input.version, ...(await update(orgId, reviewId, input.version, input.timeline)) };
+    },
+    onSuccess: (saved) => qc.setQueryData(timelineKey(orgId, reviewId, saved.version), saved.timeline),
+    // The review says which versions have one (`hasTimeline`).
+    onSettled: () => qc.invalidateQueries({ queryKey: reviewKeys.one(orgId, reviewId), exact: true }),
+  });
+}
+
+/** The house templates a timeline can start from; [] on a server without them. */
+export function useVideoTemplates(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["org", orgId, "video-templates"] as const,
+    queryFn: async () => {
+      const read = reviewsOf(api).templates;
+      return read ? (await read(orgId)).templates : [];
+    },
+    enabled: enabled && Boolean(orgId) && Boolean(api.videoReviews?.templates),
+    staleTime: 5 * 60_000,
   });
 }

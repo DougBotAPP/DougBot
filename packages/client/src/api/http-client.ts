@@ -37,6 +37,8 @@ import type {
   VideoReview,
   VideoReviewNote,
   VideoReviewSummary,
+  VideoTemplateView,
+  VideoTimelineProject,
 } from "../video-reviews/types";
 import type { WalletHistory, WalletView } from "../wallet/types";
 import type {
@@ -853,6 +855,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       retryFinal: (orgId, reviewId) =>
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/final/retry`, { json: {} }),
+      timeline: (orgId, reviewId, version) =>
+        request<{ timeline: VideoTimelineProject | null }>(
+          `${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/timeline`,
+        ),
+      updateTimeline: (orgId, reviewId, version, timeline) =>
+        request<{ timeline: VideoTimelineProject }>(
+          `${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/timeline`,
+          { method: "PUT", json: { timeline } },
+        ),
+      templates: (orgId) => request<{ templates: VideoTemplateView[] }>(`${org(orgId)}/video-templates`),
     },
     whatsapp: {
       overview: (orgId) => request<WhatsAppOverview>(`${org(orgId)}/whatsapp`),

@@ -11,12 +11,17 @@
  * prints names files and rules, never the text. `<in>` is removed from the code tree either way, and `<out>` gets
  * `doug-team-texts.status`, the verdict in one line, beside `doug-team-texts.json` when it was taken.
  *
- * Runs before anything is installed: Node's modules and `texts.ts` only.
+ * Sealed (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): a `<in>/texts.enc` already sealed
+ * (`doug-team-seal.ts`) goes in as `doug-team-texts.enc` without being opened, and is preferred to a `texts.json`; with
+ * `DOUG_TEAM_SEAL_KEY` set, an accepted `texts.json` is sealed into `doug-team-texts.enc` and never written readable.
+ *
+ * Runs before anything is installed: Node's modules, `texts.ts` and `sealed-bundle.ts` only.
  */
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { textsOfBundle } from "../src/doug-team/texts";
+import { isSealedBundle, sealHouseBundle } from "../src/doug-team/sealed-bundle";
+import { safeSkillFilePath, textsOfBundle } from "../src/doug-team/texts";
 
 const ROSTER = join(import.meta.dir, "../src/doug-team");
 
@@ -48,13 +53,24 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const normalized = (text: string) => text.replace(/\s+/g, " ").trim();
 export const hashOf = (text: string) => sha256(normalized(text));
 
-type Bundle = { agents: Record<string, string>; skills: Record<string, string> };
+type Bundle = {
+  agents: Record<string, string>;
+  skills: Record<string, string>;
+  skillFiles?: Record<string, Record<string, string>>;
+};
 
 /** The content's SHA-256 as the cleaning marks it: each text under its kind and name, in name order. */
 export function contentDigest(bundle: Bundle) {
   const hash = createHash("sha256");
   for (const kind of ["agents", "skills"] as const)
     for (const name of Object.keys(bundle[kind]).sort()) hash.update(`${kind}/${name}\0${bundle[kind][name]}\0`);
+  if (bundle.skillFiles) {
+    for (const slug of Object.keys(bundle.skillFiles).sort()) {
+      const files = bundle.skillFiles[slug];
+      if (!files) continue;
+      for (const path of Object.keys(files).sort()) hash.update(`skillFiles/${slug}/${path}\0${files[path]}\0`);
+    }
+  }
   return hash.digest("hex");
 }
 
@@ -93,9 +109,24 @@ export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): st
     // The parser's message quotes the file: it never reaches a build's log.
     return "the file is not JSON";
   }
-  const { agents, skills, cleaned, ...rest } = (value ?? {}) as Record<string, unknown>;
+  const { agents, skills, skillFiles, cleaned, ...rest } = (value ?? {}) as Record<string, unknown>;
   if (!isTexts(agents) || !isTexts(skills) || Object.keys(rest).length > 0)
     return "the file is not a bundle of the texts ({ agents, skills, cleaned })";
+  let validSkillFiles: Record<string, Record<string, string>> | undefined;
+  if (skillFiles !== undefined && skillFiles !== null) {
+    if (typeof skillFiles !== "object" || Array.isArray(skillFiles))
+      return "the file is not a bundle of the texts ({ agents, skills, cleaned })";
+    validSkillFiles = {};
+    for (const [slug, files] of Object.entries(skillFiles as Record<string, unknown>)) {
+      if (!isTexts(files)) return "the file is not a bundle of the texts ({ agents, skills, cleaned })";
+      for (const [path, text] of Object.entries(files)) {
+        if (!safeSkillFilePath(path)) return `skills/${slug}/${path} has an unsafe path`;
+        if (text.split("\n").some((line) => rules.lineHashes.has(hashOf(line))))
+          return `skills/${slug}/${path} holds a line the cleaning replaces`;
+      }
+      validSkillFiles[slug] = files;
+    }
+  }
   const bundle = { agents, skills };
   const held = rules.withheld.filter((s) => s in skills);
   if (held.length) return `it holds skills kept out of the public image: ${held.join(", ")}`;
@@ -109,7 +140,9 @@ export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): st
   const mark = cleaned as { version?: unknown; sha256?: unknown } | undefined;
   if (!mark) return "it has no mark of the cleaning (`cleaned`): the original is never published";
   if (mark.version !== CLEANING_VERSION) return `it was cleaned by another version (this one is ${CLEANING_VERSION})`;
-  if (mark.sha256 !== contentDigest(bundle)) return "its content is not what the cleaning marked (changed or cut)";
+  const digestBundle: Bundle = validSkillFiles ? { ...bundle, skillFiles: validSkillFiles } : bundle;
+  if (mark.sha256 !== contentDigest(digestBundle))
+    return "its content is not what the cleaning marked (changed or cut)";
   const missing = missingTexts(bundle, roster).filter((m) => !rules.withheld.some((s) => m === `skills/${s}`));
   if (missing.length) return `it lacks the text of: ${missing.join(", ")}`;
   return null;
@@ -117,29 +150,59 @@ export function refusalOf(raw: string, roster = ROSTER, rules = IMAGE_RULES): st
 
 const WITHOUT = "WARNING: doug team: this image goes WITHOUT the Doug team";
 
-/** Moves the context's bundle out of the code tree. Never throws on a bad file: the image goes without it. */
-export function takeTexts(input: string, out: string, roster = ROSTER, rules = IMAGE_RULES) {
+const SEALED = "doug team: this image carries its sealed texts";
+
+/** Writes a file of the image's texts, readable by the server's user. */
+function place(target: string, bytes: string | Uint8Array) {
+  writeFileSync(target, bytes);
+  chmodSync(target, 0o644);
+}
+
+/**
+ * Moves the context's bundle out of the code tree. Never throws on a bad file: the image goes without it. `sealKey`
+ * (`DOUG_TEAM_SEAL_KEY`) seals an accepted plain bundle instead of carrying it readable.
+ */
+export function takeTexts(
+  input: string,
+  out: string,
+  roster = ROSTER,
+  rules = IMAGE_RULES,
+  sealKey = process.env.DOUG_TEAM_SEAL_KEY,
+) {
   mkdirSync(out, { recursive: true });
   chmodSync(out, 0o755);
   const file = join(input, "texts.json");
+  const sealedFile = join(input, "texts.enc");
   let carried = false;
   let verdict = `${WITHOUT}: no texts in the context (.doug-texts/texts.json)`;
+  let reading = ".doug-texts/texts.json";
   try {
-    if (existsSync(file)) {
+    if (existsSync(sealedFile)) {
+      reading = ".doug-texts/texts.enc";
+      const bytes = readFileSync(sealedFile);
+      if (!isSealedBundle(bytes)) verdict = `${WITHOUT}: .doug-texts/texts.enc refused: it is not a sealed bundle`;
+      else {
+        place(join(out, "doug-team-texts.enc"), bytes);
+        carried = true;
+        verdict = SEALED;
+      }
+    } else if (existsSync(file)) {
       const raw = readFileSync(file, "utf8");
       const refusal = refusalOf(raw, roster, rules);
       if (refusal) verdict = `${WITHOUT}: .doug-texts/texts.json refused: ${refusal}`;
-      else {
-        const target = join(out, "doug-team-texts.json");
-        writeFileSync(target, raw);
-        chmodSync(target, 0o644);
+      else if (sealKey?.trim()) {
+        place(join(out, "doug-team-texts.enc"), sealHouseBundle(textsOfBundle(JSON.parse(raw)), sealKey));
+        carried = true;
+        verdict = SEALED;
+      } else {
+        place(join(out, "doug-team-texts.json"), raw);
         carried = true;
         verdict = "doug team: this image carries its texts";
       }
     }
   } catch (error) {
     // A system error's code only: no path of the file's content can come with it.
-    verdict = `${WITHOUT}: .doug-texts/texts.json could not be read (${(error as { code?: string }).code ?? "error"})`;
+    verdict = `${WITHOUT}: ${reading} could not be read (${(error as { code?: string }).code ?? "error"})`;
   }
   rmSync(input, { recursive: true, force: true });
   const status = join(out, "doug-team-texts.status");
@@ -151,7 +214,12 @@ export function takeTexts(input: string, out: string, roster = ROSTER, rules = I
 if (import.meta.main) {
   const [input, out] = process.argv.slice(2);
   if (input === "--check") {
-    const refusal = refusalOf(await Bun.stdin.text());
+    const bytes = new Uint8Array(await Bun.stdin.arrayBuffer());
+    if (isSealedBundle(bytes)) {
+      console.log("accepted (sealed)");
+      process.exit(0);
+    }
+    const refusal = refusalOf(Buffer.from(bytes).toString("utf8"));
     console.log(refusal ? `refused: ${refusal}` : "accepted");
     process.exit(refusal ? 3 : 0);
   }

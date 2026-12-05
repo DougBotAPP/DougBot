@@ -134,6 +134,11 @@ async function start(servers: string[] | null): Promise<Run> {
   const config = configDir(home);
   mkdirSync(config, { recursive: true });
   if (servers) writeFileSync(join(config, "servers.json"), JSON.stringify({ current: servers[0], servers }));
+  // The build runs from its output folder, outside Applications: a Mac app there offers to move with a system dialog
+  // that takes the focus from the pages checked here (move-to-applications.ts). This home has said "Not now".
+  if (process.platform === "darwin") {
+    writeFileSync(join(config, "move-to-applications.json"), JSON.stringify({ notNowAt: Date.now() }));
+  }
   const port = await freePort();
   const env: Record<string, string | undefined> = {
     ...process.env,

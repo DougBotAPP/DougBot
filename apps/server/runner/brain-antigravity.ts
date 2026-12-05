@@ -106,9 +106,12 @@ export const agyEffort = (effort?: BrainEffort, model?: string) =>
       ? "high"
       : effort;
 
-/** The `agy` arguments for one turn. */
+/**
+ * The `agy` arguments for one turn. The prompt never goes on the command line: it carries the whole context on a new
+ * chat (the right hand's is ~80,000 characters), past Windows' 32,767 for a command line, where the spawn failed with
+ * ENAMETOOLONG before the CLI started. It goes on stdin as one stream-json message (`agyStdinPrompt`, CLI 1.1.15).
+ */
 export function antigravityTurnArgs(input: {
-  prompt: string;
   chat?: string;
   model?: string;
   effort?: BrainEffort;
@@ -118,8 +121,9 @@ export function antigravityTurnArgs(input: {
 }): string[] {
   const effort = agyEffort(input.effort, input.model);
   return [
-    "-p",
-    input.prompt,
+    "-p=",
+    "--input-format",
+    "stream-json",
     "--output-format",
     "stream-json",
     ...((input.profile ?? "work") === "work" && !input.locked && runnerContained() ? [] : ["--sandbox"]),
@@ -131,15 +135,29 @@ export function antigravityTurnArgs(input: {
   ];
 }
 
+/** The turn's prompt as `--input-format stream-json` reads it from stdin: one user message, one line. */
+export const agyStdinPrompt = (prompt: string) =>
+  `${JSON.stringify({ event: "user", message: { content: prompt } })}\n`;
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * A `chat` turn's guard (protocol 44), line by line: `init` must list our server's tools alone, nothing may come
- * before it, and no step may be a tool that isn't ours or a subagent. Null when the line is fine.
+ * A `chat` turn's guard (protocol 44), line by line: nothing may come before `init`, and no step may be a tool that
+ * isn't ours or a subagent. Null when the line is fine. `init` names the agent the turn runs as (`init.agent`, CLI
+ * 1.5.x): it must be Lodi's, whose `tools: []` leaves the model none of the CLI's own; its `tools` are then the CLI's
+ * whole catalog, listed whatever the agent may use (from 1.5.9; checked on 1.5.21, 2026-12-05: 60 listed, the model
+ * offered none of them and refusing to read a file or run a command), so they aren't read. An `init` that names no
+ * agent (an older CLI) lists the agent's own tools: our server's alone. ADR doug-0003, addendum 2026-12-05.
  */
 export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: boolean): string | null {
   const stop = (why: string) => `${why}, so the turn stopped.`;
   if (ev.event === "init") {
+    const agent = isRecord(ev.init) ? ev.init.agent : undefined;
+    if (agent !== undefined) {
+      return agent === AGY_CHAT_AGENT
+        ? null
+        : `The Antigravity CLI runs as another agent here (${String(agent).slice(0, 64)}), so the turn stopped before it began.`;
+    }
     const tools = isRecord(ev.init) ? ev.init.tools : undefined;
     if (!Array.isArray(tools)) return "The Antigravity CLI didn't list its tools, so the turn stopped before it began.";
     const theirs = tools.filter((t) => !isOurAgyTool(t)).map((t) => String(t).slice(0, 64));
@@ -375,8 +393,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume.
   for (let attempt = 0; ; attempt++) {
     const chat = opts.chats.get(chatKey);
+    const prompt = nudge && chat ? nudge : cursorPrompt(system, input.prompt, !chat);
     const args = antigravityTurnArgs({
-      prompt: nudge && chat ? nudge : cursorPrompt(system, input.prompt, !chat),
       ...(chat ? { chat } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
@@ -390,13 +408,16 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       child = (opts.spawn ?? spawn)(run.file, run.args, {
         cwd: input.cwd,
         env: run.env ? { ...env, ...run.env } : env,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
         detached: true,
         windowsVerbatimArguments: run.windowsVerbatimArguments,
       });
     } catch (err) {
       return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
     }
+    // A CLI that ends before reading it closes the pipe: its exit says why, not the write.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(agyStdinPrompt(prompt));
     let stderr = "";
     child.stderr?.on("data", (c: Buffer) => {
       stderr = (stderr + c.toString("utf8")).slice(-4000);

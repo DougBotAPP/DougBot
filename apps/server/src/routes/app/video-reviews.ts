@@ -9,8 +9,10 @@ import {
   designPagesZip,
   designSource,
   getMembership,
+  getReviewTimeline,
   getVideoReview,
   listVideoReviews,
+  listVideoTemplates,
   NotFoundError,
   POST_CAPTION_CHARS,
   REVIEW_NOTE_ATTACHMENTS,
@@ -26,6 +28,7 @@ import {
   setReviewWhatsApp,
   submitEditorVideo,
   taskDelivery,
+  updateReviewTimeline,
   ValidationError,
   type VideoReviewDeps,
 } from "@dougbot/engine";
@@ -51,6 +54,12 @@ const VOICE = { limit: 30, windowMs: 60_000 };
 const EDITS = { limit: 20, windowMs: 60_000 };
 
 const ReviewParams = OrgParams.extend({ reviewId: z.uuid() });
+const VersionParams = ReviewParams.extend({ version: z.coerce.number().int().min(1) });
+const TIMELINE_EDITS = { limit: 60, windowMs: 60_000 };
+const Timeline = z.record(z.string(), z.unknown()).openapi("VideoTimeline", {
+  description:
+    "A version's edit as a multi-track timeline (`version: 1`, `fps`, `durationMs`, `tracks`, `clips`, `markers`…), checked by the engine's `parseVideoTimeline` (`video_review.bad_timeline`), at most 512 KB.",
+});
 const TaskParams = OrgParams.extend({ issueId: z.uuid() });
 const SENDS = { limit: 30, windowMs: 60_000 };
 const NoteParams = ReviewParams.extend({ noteId: z.uuid() });
@@ -221,6 +230,9 @@ const Review = Summary.extend({
         .openapi({ description: "1-based slide numbers whose file was trashed or removed." }),
       source: z.boolean().openapi({ description: "A design version's editable page (`…/versions/{version}/source`)." }),
       editedBy: Who.nullable().openapi({ description: "Who made this version in the editor; null: the agent." }),
+      hasTimeline: z
+        .boolean()
+        .openapi({ description: "The version's edit was kept as a timeline (`…/versions/{version}/timeline`)." }),
       createdAt: z.string(),
     }),
   ),
@@ -228,6 +240,21 @@ const Review = Summary.extend({
   decidedBy: Who.nullable(),
   decidedAt: z.string().nullable(),
 }).openapi("VideoReview");
+
+const VideoTemplate = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().openapi({ description: "The style in one line (the same as `summary`)." }),
+    summary: z.string(),
+    bestFor: z.string(),
+    aspect: z.string(),
+    durationPreviewSec: z.number(),
+    previewUrl: z.string().openapi({ description: "The moving preview, served by the web app." }),
+    skillSlug: z.string(),
+    tags: z.array(z.string()),
+  })
+  .openapi("VideoTemplate");
 
 /**
  * Video review (docs/adr/doug-0007-video-review.md): the videos agents sent for review, notes pinned to their seconds
@@ -247,6 +274,25 @@ export function videoReviewRoutes(deps: AppDeps) {
   };
   const allowed = async (key: string, limit: { limit: number; windowMs: number }) =>
     (await deps.adapters.rateLimiter.consume(key, limit)).allowed;
+
+  // The house editor's styles, each with its moving preview (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/video-templates",
+      tags,
+      security,
+      summary: "The editing styles a video can be made in, each with its moving preview",
+      request: { params: OrgParams, query: z.object({ locale: z.string().max(20).optional() }) },
+      responses: { 200: json(z.object({ templates: z.array(VideoTemplate) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      if (!(await getMembership(deps.db, c.get("user").id, orgId))) throw new NotFoundError();
+      const templates = listVideoTemplates(c.req.valid("query").locale).map((t) => ({ ...t, description: t.summary }));
+      return c.json({ templates }, 200);
+    },
+  );
 
   app.openapi(
     createRoute({
@@ -460,6 +506,56 @@ export function videoReviewRoutes(deps: AppDeps) {
       "cache-control": "private, max-age=86400, immutable",
     });
   });
+  // A version's edit as a multi-track timeline (`video-timeline.ts` in the engine): read by whoever sees the review,
+  // corrected by them in the editor; the agent keeps it with `set_review_timeline`.
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
+      tags,
+      security,
+      summary: "A version's edit as a multi-track timeline; null when none was kept",
+      request: { params: VersionParams },
+      responses: { 200: json(z.object({ timeline: Timeline.nullable() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, reviewId, version } = c.req.valid("param");
+      const timeline = await getReviewTimeline(reviews(), c.get("user").id, orgId, reviewId, version);
+      return c.json({ timeline: timeline as Record<string, unknown> | null }, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
+      tags,
+      security,
+      summary: "Replace a version's timeline",
+      description: "Answers with the timeline as kept: unknown keys dropped, waveform points within 0..1.",
+      request: { params: VersionParams, body: body(z.object({ timeline: Timeline })) },
+      responses: {
+        200: json(z.object({ timeline: Timeline })),
+        ...errors,
+        429: errorResponse("Too many (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed(`video-timeline:${user.id}`, TIMELINE_EDITS))) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      const { orgId, reviewId, version } = c.req.valid("param");
+      const timeline = await updateReviewTimeline(
+        reviews(),
+        user.id,
+        orgId,
+        reviewId,
+        version,
+        c.req.valid("json").timeline,
+      );
+      return c.json({ timeline: timeline as Record<string, unknown> }, 200);
+    },
+  );
   app.openapi(
     createRoute({
       method: "post",

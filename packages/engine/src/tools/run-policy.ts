@@ -296,6 +296,9 @@ const HERE = new Set([
   // A video for the team's review, answered in this conversation (docs/adr/doug-0007-video-review.md).
   "send_for_review",
   "set_review_brief",
+  // The edit's timeline on that review, and the motion templates offered to pick from (docs/adr/doug-0136).
+  "set_review_timeline",
+  "present_video_templates",
   // A design piece for the same review, with its slides and editable page (docs/adr/doug-0010-design-review.md).
   "send_design_for_review",
   "follow_up",
@@ -306,6 +309,8 @@ const HERE = new Set([
 
 /** Reads under a scope that also writes, by name. */
 const READS = new Set([
+  // The house's audio bank: a list of recorded sounds and tracks, nothing written (docs/adr/doug-0136).
+  "search_audio_bank",
   "list_routines",
   "list_reminders",
   "find_agent",
