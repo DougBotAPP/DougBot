@@ -1130,6 +1130,14 @@ async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, session
 }
 
 /**
+ * Whether a run starts a session of its own however its piece's binding stands: a routine's firing (its own brief, or
+ * a routine calling the agent in a conversation). The brief carries the routine's state, so nothing from the last
+ * firing is resumed (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-12-05). A pause of the same run
+ * (an approval, an answer) still resumes its own session: `run.brainSessionId` is read first.
+ */
+export const routineFiringSession = (piece: { kind: string } | null) => piece?.kind === "routine";
+
+/**
  * The computer brain's session for a run (stored on the run, so a pause
  * resumes the same one): the conversation's previous session while it is
  * recent and small, else a fresh one. A routine or background run always starts fresh
@@ -1151,25 +1159,29 @@ async function sessionFor(
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
   }
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §2): the conversation's bound session,
-  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Routines and background runs never.
-  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine (its background runs
-  // too: one session for all its firings), else the conversation.
+  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Background runs never.
+  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine, else the conversation.
+  // A routine is bound (its turns keep the lean system text, skills and the event log) but each firing binds a new
+  // session: its brief already carries what it needs, and resuming made one routine re-read 200k+ tokens a call
+  // (doug-0068 addendum 2026-12-05, `routineFiringSession`).
   const piece =
     agent.cliSession === true && kind !== "model"
       ? await pieceOf(db, run, conversation, await triggerMetaOf(db, run))
       : null;
-  const bound = piece !== null && (piece.kind === "routine" || (!options.fresh && !run.background));
+  const firing = routineFiringSession(piece);
+  const bound = piece !== null && (firing || (!options.fresh && !run.background));
   const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
   if (bound) {
     const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
-    const binding =
-      (await boundSession(db, key, where)) ??
-      (conversation === run.channelId || piece?.kind !== "conversation"
-        ? null
-        : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
-    let startReason: SessionStartReason = "new-session";
+    const binding = firing
+      ? null
+      : ((await boundSession(db, key, where)) ??
+        (conversation === run.channelId || piece?.kind !== "conversation"
+          ? null
+          : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
+    let startReason: SessionStartReason = firing ? "background-run" : "new-session";
     let replacedFrom: SessionReplacement | undefined;
-    if (!binding) {
+    if (!binding && !firing) {
       // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
       const [existing] = await db
         .select()
