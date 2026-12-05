@@ -2573,7 +2573,7 @@
     "hide": "Vorerst ausblenden",
     "dialogTitle": "Diesen Server aktualisieren",
     "fromTo": "Von {{from}} auf {{to}}",
-    "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) aus:",
+    "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) den Befehl unten aus. Meldet er „permission denied“, setze `sudo` vor jedes `docker compose`.",
     "runPinned": "Dieser Server ist auf eine Version festgesetzt (`DOUGBOT_IMAGE` in .env). Meldet er „permission denied“, setze `sudo` vor `sed` und vor jedes `docker compose`. Im DougBot-Ordner entfernt dies die Zeile und aktualisiert:",
     "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
     "news": "Neuerungen",

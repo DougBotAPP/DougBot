@@ -194,6 +194,9 @@ features reach your people only once the server is updated. In the folder with `
 docker compose pull && docker compose up -d
 ```
 
+If it answers "permission denied" (an install made with sudo keeps `.env` to the administrator), put `sudo` before
+each `docker compose`.
+
 Your settings stay in `.env` and the database in its volume, so nothing is lost. Once a day the server asks
 `https://dougbot.app/api/server/latest` which version is the newest (the request carries only this server's commit,
 so the answer lists what changed since). While yours is older, every workspace owner and administrator sees a line at
@@ -210,7 +213,7 @@ opens what changed and **Update now**. The server can't replace its own containe
 does it, run every minute by a systemd timer. Turn it on once, in the folder with `docker-compose.yml` and `.env`:
 
 ```sh
-curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh
+sudo curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh
 sudo sh doug-update.sh install
 ```
 

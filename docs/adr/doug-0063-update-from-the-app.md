@@ -52,3 +52,10 @@ card. The dialog says the version change, one sentence about the backup and the 
 - A fork running its own image sets `UPDATE_IMAGE` and `SOURCE_URL`. `UPDATES=off` turns the check and the button off.
 - The script leaves a runner on the same machine as it is. A later change can run the server's `install.sh
   --when-idle` after a swap, as production's script does.
+
+## Addendum 2026-12-05: the setup command works on today's install
+
+The command the dialog shows downloads the script under `sudo` too: the folder of an install made as the administrator
+is root's. The script finds the app's service (`dougbot`, or `agentes` on an install made before the name) instead of
+assuming the old one, under which it answered nothing on a newer install, and dumps the database by the names in its
+own environment.

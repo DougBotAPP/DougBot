@@ -833,6 +833,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Se um comando responder “permission denied” (uma instalação feita com sudo deixa o `.env` só para o administrador), ponha `sudo` antes do `curl` e de cada `docker compose`, aqui e no resto desta página.",
           "O banco se atualiza sozinho quando a versão nova sobe. Deixe os seus ajustes no `.env` e nunca edite o `docker-compose.yml`, que cada atualização substitui. Faça um backup antes de um salto grande: um banco que uma versão mais nova atualizou não abre numa mais antiga.",
         ],
       },

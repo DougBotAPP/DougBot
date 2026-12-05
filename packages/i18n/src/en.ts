@@ -2727,7 +2727,7 @@ export const en = {
     hide: "Hide for now",
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
-    run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    run: 'On the server, in DougBot\'s folder (the one with docker-compose.yml and .env), run the command below. If it answers "permission denied", put `sudo` before each `docker compose`.',
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
       'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',

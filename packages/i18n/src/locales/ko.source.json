@@ -6210,7 +6210,7 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
   },
   "serverOutdated.runPinned": {
     "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"

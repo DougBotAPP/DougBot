@@ -244,9 +244,11 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
     // where that server's shell answers "permission denied", said as that condition.
     "auth.forgotHere.sudo",
-    // The same condition beside the command that takes a version pin out of `.env`: only a self-hosted server held on
-    // a version is shown it (`howTo.pinned`, doug-0071).
+    // The same condition beside the commands that update a server by hand, the one taking a version's pin out of `.env`
+    // included: only a self-hosted server that is behind is shown them (doug-0071), and its guide's "Upgrades".
+    "serverOutdated.run",
     "serverOutdated.runPinned",
+    "help.selfhost.install-on-a-server.sections.9.blocks.2",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",

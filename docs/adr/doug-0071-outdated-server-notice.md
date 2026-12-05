@@ -68,3 +68,9 @@ repeated the card's sentence over "Fechar". `GET /api/app/server-update` now car
 (the command for this install, its version's pin taken out first where it holds one, and the guide), and the phone
 takes it from the notice, else from that answer, else DougBot's guide's compose command: the app is often newer than
 the server it asks.
+
+## Addendum 2026-12-05: the commands as the person runs them
+
+An install made with sudo (`/opt/dougbot`) keeps its folder and `.env` to the administrator, so the plain command
+answered "permission denied" with no word of why. The words over every command that updates a server (held on a
+version or not) and the guide's "Upgrades" now say to put `sudo` before each `docker compose`.

@@ -2514,7 +2514,7 @@
     "hide": "Sembunyikan dulu",
     "dialogTitle": "Perbarui server ini",
     "fromTo": "Dari {{from}} ke {{to}}",
-    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan:",
+    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan perintah di bawah. Jika muncul “permission denied”, tambahkan `sudo` sebelum setiap `docker compose`.",
     "runPinned": "Server ini dikunci pada satu versi (`DOUGBOT_IMAGE` di .env). Jika muncul “permission denied”, tambahkan `sudo` sebelum `sed` dan setiap `docker compose`. Di folder DougBot, ini menghapus baris itu lalu memperbarui:",
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",

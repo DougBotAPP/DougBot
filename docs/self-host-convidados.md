@@ -83,6 +83,9 @@ curl -fsSLO https://dougbot.app/install/docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 
+Se responder "permission denied" (uma instalação feita com sudo deixa o `.env` só para o administrador), ponha `sudo`
+antes do `curl` e de cada `docker compose`.
+
 As suas configurações ficam no `.env` e não se perdem.
 
 ## 5. Mandar uma correção

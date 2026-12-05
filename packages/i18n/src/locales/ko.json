@@ -2514,7 +2514,7 @@
     "hide": "지금은 숨기기",
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
-    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 아래 명령을 실행하세요. “permission denied”가 나오면 각 `docker compose` 앞에 `sudo`를 붙이세요.",
     "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). “permission denied”가 나오면 `sed`와 각 `docker compose` 앞에 `sudo`를 붙이세요. DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",

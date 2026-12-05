@@ -2694,7 +2694,7 @@
     "hide": "Скрыть пока",
     "dialogTitle": "Обновить этот сервер",
     "fromTo": "С {{from}} на {{to}}",
-    "run": "На сервере, в папке DougBot (где лежат docker-compose.yml и .env), выполните:",
+    "run": "На сервере, в папке DougBot (где лежат docker-compose.yml и .env), выполните команду ниже. Если появится «permission denied», добавьте `sudo` перед каждым `docker compose`.",
     "runPinned": "Этот сервер закреплён на одной версии (`DOUGBOT_IMAGE` в .env). Если появится «permission denied», добавьте `sudo` перед `sed` и перед каждым `docker compose`. В папке DougBot эта команда убирает строку и обновляет:",
     "kept": "Настройки остаются в .env, ничего не теряется.",
     "news": "Что нового",

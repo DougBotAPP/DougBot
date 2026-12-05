@@ -839,6 +839,7 @@ export const helpRu: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Если команда отвечает «permission denied» (при установке через sudo файл `.env` доступен только администратору), добавьте `sudo` перед `curl` и перед каждым `docker compose` — здесь и в остальных местах этой страницы.",
           "База обновляется сама, когда запускается новая версия. Держите настройки в `.env` и никогда не правьте `docker-compose.yml`: каждое обновление его заменяет. Перед большим скачком сделайте копию: базу, которую обновила более новая версия, старая не откроет.",
         ],
       },
