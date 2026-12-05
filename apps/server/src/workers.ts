@@ -36,6 +36,7 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  forgetUnusedWalletRelayRegistrations,
   type HouseAi,
   isHandback,
   type JobHandlers,
@@ -170,6 +171,8 @@ export interface WorkerDeps {
   walletCharges?: WalletCharges | null;
   /** The voice sessions the wallet relay carries: the ones a restart lost, and charges not yet taken (§8.2, §8.3). */
   walletRelayVoice?: { sweep(): Promise<number> } | null;
+  /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
+  walletRelayServe?: boolean;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -252,6 +255,7 @@ export const WORKER_INTERVALS_MS = {
   /** Doug Wallet's metered calls, summed per wallet and service into one charge (docs/adr/doug-0135-doug-wallet.md §6). */
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
+  walletRelayRegistrations: 3600_000,
   /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
   cliSessions: 60_000,
   /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
@@ -599,6 +603,13 @@ export function startWorkers(deps: WorkerDeps) {
     every("walletRelayVoice", WORKER_INTERVALS_MS.walletRelayVoice, async () => {
       const settled = await relayVoice.sweep();
       if (settled > 0) log.info("wallet relay voice sessions settled late", { sessions: settled });
+    });
+  }
+
+  if (deps.walletRelayServe) {
+    every("walletRelayRegistrations", WORKER_INTERVALS_MS.walletRelayRegistrations, async () => {
+      const gone = await forgetUnusedWalletRelayRegistrations(db);
+      if (gone > 0) log.info("wallet relay: registrations never used forgotten", { installations: gone });
     });
   }
 

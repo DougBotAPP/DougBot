@@ -87,6 +87,14 @@ export const START_CUE = "(The call just connected. Begin now, as your instructi
 /** Instructions added during a session grow it; past this, the oldest added go (the base stays). */
 const MAX_ADDED_CHARS = 6000;
 
+/**
+ * The base instructions a session takes, at most. The largest DougBot builds is a meeting's (`callInstructions` with
+ * every field at its own cut: about 41,000 characters); past this the end is cut. The wallet relay refuses anything
+ * longer than `HOUSE_INSTRUCTIONS_MAX_CHARS` (docs/adr/doug-0135-doug-wallet.md §8.2), so a session never sends it.
+ */
+export const HOUSE_BASE_INSTRUCTIONS_MAX_CHARS = 48_000;
+const ADDED_HEADER = "\n\n# Added during the call\n";
+
 /** The session's first message to the model. */
 export function houseSessionUpdate(setup: HouseSessionSetup, instructions = setup.instructions) {
   const lang = modelLanguage(setup.language);
@@ -113,6 +121,10 @@ export function houseSessionUpdate(setup: HouseSessionSetup, instructions = setu
 
 const delegateLine = `\n\n# Doing work\nTo delegate, call the ${WORK_TOOL} tool with what was asked, right after your short line. Anything to be written goes through it: never say a draft, code or a list aloud.`;
 
+/** The longest instructions a session ever sends: the base at its cap, the delegation line and what was added. */
+export const HOUSE_INSTRUCTIONS_MAX_CHARS =
+  HOUSE_BASE_INSTRUCTIONS_MAX_CHARS + delegateLine.length + ADDED_HEADER.length + MAX_ADDED_CHARS;
+
 type ModelEvent = {
   type?: string;
   delta?: string;
@@ -129,7 +141,8 @@ type ModelEvent = {
 };
 
 export function houseSession(setup: HouseSessionSetup, out: HouseSessionOut) {
-  const base = setup.delegate ? `${setup.instructions}${delegateLine}` : setup.instructions;
+  const own = setup.instructions.slice(0, HOUSE_BASE_INSTRUCTIONS_MAX_CHARS);
+  const base = setup.delegate ? `${own}${delegateLine}` : own;
   let added: string[] = [];
   let started = false;
   let closed = false;
@@ -140,7 +153,7 @@ export function houseSession(setup: HouseSessionSetup, out: HouseSessionOut) {
   const tokens: HouseVoiceTokens = { audioIn: 0, textIn: 0, audioOut: 0, textOut: 0 };
   let costNanoUsd = 0;
 
-  const instructions = () => (added.length ? `${base}\n\n# Added during the call\n${added.join("\n")}` : base);
+  const instructions = () => (added.length ? `${base}${ADDED_HEADER}${added.join("\n")}` : base);
   const system = (text: string) =>
     out.upstream({
       type: "conversation.item.create",

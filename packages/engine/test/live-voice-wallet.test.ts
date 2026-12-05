@@ -1,12 +1,21 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeZimMedia, type FakeZimMedia, type ZimMedia } from "@dougbot/adapters";
+import { createFakeZimMedia, type FakeZimMedia, type ZimMedia, ZimMediaError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import { CREDIT_NANO_USD, LIVE_VOICE_MODEL, liveVoiceCost } from "@dougbot/providers/live-voice";
+import {
+  CREDIT_NANO_USD,
+  HOUSE_VOICE_NANO_USD_PER_TOKEN,
+  LIVE_VOICE_MODEL,
+  liveVoiceCost,
+} from "@dougbot/providers/live-voice";
 import {
   createDougWallet,
   createRelayVoice,
   createWalletCharges,
+  endLiveSession,
+  HOUSE_INSTRUCTIONS_MAX_CHARS,
+  houseAnswerCost,
   houseFrame,
+  houseSession,
   houseSessionUpdate,
   type LiveVoiceDeps,
   liveVoiceView,
@@ -14,6 +23,7 @@ import {
   parseGptLiveRequest,
   RELAY_MUTE,
   RELAY_UNMUTE,
+  RELAY_VOICE_LIMITS,
   type RelayVoiceDeps,
   relayMuteFrame,
   saveLiveVoiceKey,
@@ -286,6 +296,7 @@ function relay(
     fetch?: typeof globalThis.fetch;
     sideband?: RelayVoiceDeps["openSideband"];
     openHouse?: RelayVoiceDeps["openHouse"];
+    heartbeatMs?: number;
   } = {},
 ) {
   const fake: FakeZimMedia = createFakeZimMedia({ credits: options.credits ?? 1000 });
@@ -303,6 +314,8 @@ function relay(
     openSideband: options.sideband ?? null,
     ...(options.fetch ? { fetch: options.fetch } : {}),
     retryMs: 0,
+    attachWaitMs: 200,
+    ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
     now: () => clock.at,
   });
   return { voice, fake, charges, model: m, clock };
@@ -345,13 +358,14 @@ describe("the house voice at the relay", () => {
     // Ten seconds of a call: billed whether or not audio crossed (DougBot's own site bills the time it ran).
     for (let s = 0; s < 10; s++) {
       r.clock.at += 1000;
-      pipe.message(JSON.stringify({ type: "response.create" }));
+      pipe.message(audioIn);
     }
     // Muted for ten seconds: not billed, and its audio doesn't reach the model, but an answer made meanwhile is.
     pipe.message(JSON.stringify({ type: RELAY_MUTE }));
     r.clock.at += 5000;
+    const before = r.model.got.length;
     pipe.message(audioIn);
-    expect(r.model.got.filter((g) => g === audioIn)).toHaveLength(0);
+    expect(r.model.got).toHaveLength(before);
     r.model.say({ type: "response.created" });
     r.clock.at += 3000;
     r.model.say({ type: "response.done" });
@@ -393,7 +407,8 @@ describe("the house voice at the relay", () => {
           item: { type: "message", role: "system", content: [{ type: "input_text", text: "Answer in text." }] },
         }),
       );
-      pipe.message(JSON.stringify({ type: "response.create" }));
+      // An answer every few seconds, as a voice answers (faster is refused: see the pace's own test).
+      if (s % 4 === 0) pipe.message(JSON.stringify({ type: "response.create" }));
       r.model.say({ type: "response.output_text.delta", delta: "a long answer ".repeat(50) });
     }
     // A frame `houseSession` never sends: the session ends there, and reaches the model never.
@@ -718,9 +733,14 @@ describe("GPT-Live at the relay", () => {
     expect(await f.db.select().from(schema.walletRelaySessions)).toHaveLength(0);
   });
 
-  test("the relay's line to OpenAI lost: charged the wall-clock time it ran, up to its limit, and closed there", async () => {
+  test("the relay's line to OpenAI lost and OpenAI can't be asked: its whole limit, only once that limit has passed", async () => {
     f = await setup();
     const ai = openai();
+    // OpenAI doesn't answer reads of a session: it can't be asked whether this one is gone.
+    const unreachable = (async (url: string | URL, init?: RequestInit) =>
+      /\/live\/sessions\/sess_/.test(String(url))
+        ? Promise.reject(new Error("down"))
+        : ai.fetch(url, init)) as typeof fetch;
     const opened: string[] = [];
     const sent: string[] = [];
     let lose: (() => void) | null = null;
@@ -729,23 +749,28 @@ describe("GPT-Live at the relay", () => {
       lose = on.close;
       return { send: (d: string) => sent.push(d), close: () => {} };
     }) as NonNullable<LiveVoiceDeps["openSideband"]>;
-    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: open });
+    const r = relay({ credits: 1000, fetch: unreachable, sideband: open });
     const body = request({ maxSeconds: 120 });
     const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
     if (!made.ok) throw new Error(made.code);
-    // OpenAI said 10 seconds, then the line dropped, and the session ran on with the installation for 100.
     r.clock.at += 100_000;
     (lose as unknown as () => void)();
     await until(() => opened.length > 1, 3000);
     expect(opened.length).toBeGreaterThan(1);
-    // Restarted, the relay never saw its end: the sweep closes it at OpenAI by its id and charges its whole limit.
+    // Restarted before its limit, and OpenAI can't be reached: it waits, never charged a limit it may not have used.
+    const refuse = ((url: string, _key: string, on: { message(d: string): void; close(): void }) => {
+      opened.push(url);
+      queueMicrotask(() => on.close());
+      return { send: (d: string) => sent.push(d), close: () => {} };
+    }) as NonNullable<LiveVoiceDeps["openSideband"]>;
+    const after = relay({ credits: 1000, fetch: unreachable, sideband: refuse, clock: r.clock }).voice;
+    expect(await after.sweep()).toBe(0);
+    expect((await rowOf(body.key))?.endedAt).toBeNull();
+    // Its limit passed with OpenAI still out of reach: closed there by its id and charged the whole limit.
     r.clock.at += 10 * 60_000;
-    const after = relay({ credits: 1000, fetch: ai.fetch, sideband: open, clock: r.clock });
-    expect(await after.voice.sweep()).toBe(1);
+    expect(await after.sweep()).toBe(1);
     expect(opened.at(-1)).toContain("/live/sessions/sess_1/attach");
-    expect(sent).toContain(JSON.stringify({ type: "session.close" }));
-    const row = await rowOf(body.key);
-    expect(row).toMatchObject({ seconds: 120 });
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 120 });
     const [charge] = await f.db.select().from(schema.walletCharges);
     expect(charge?.costNanoUsd).toBe(liveVoiceCost(120));
   });
@@ -764,4 +789,301 @@ describe("GPT-Live at the relay", () => {
     await until(async () => Boolean((await rowOf(body.key))?.chargedAt));
     expect(await rowOf(body.key)).toMatchObject({ seconds: 90 });
   });
+});
+
+// ─── Third review: what a session costs the house, a restart, calls at once, a refused charge ──────────────────
+
+/** A house voice session at the relay, opened and its model's socket up. */
+async function openSession(r: ReturnType<typeof relay>, maxSeconds = "3600") {
+  const key = crypto.randomUUID();
+  const started = await r.voice.startHouse({ installationId: INSTALLATION, wallet: WALLET, key, maxSeconds });
+  if (!started.ok) throw new Error(started.code);
+  const installation = peer();
+  const pipe = r.voice.openHouse(started.id, installation);
+  if (!pipe) throw new Error("no pipe");
+  await tick();
+  return { key, installation, pipe };
+}
+
+/** The model's end of an answer, with the usage it reports. */
+const answerDone = (usage: { audioIn?: number; textIn?: number; audioOut?: number; textOut?: number }) => ({
+  type: "response.done",
+  response: {
+    status: "completed",
+    usage: {
+      input_tokens_details: { audio_tokens: usage.audioIn ?? 0, text_tokens: usage.textIn ?? 0 },
+      output_tokens_details: { audio_tokens: usage.audioOut ?? 0, text_tokens: usage.textOut ?? 0 },
+    },
+  },
+});
+
+describe("the house voice's meter and pace at the relay", () => {
+  test("instructions past what houseSession builds are refused; the largest it builds pass", () => {
+    // Was (the review's proof): 108,000 characters of instructions passed, re-read by the model on every answer.
+    const update = (instructions: string) =>
+      JSON.stringify({ type: "session.update", session: { type: "realtime", instructions } });
+    expect(houseFrame(update("x".repeat(107_999)))).toBeNull();
+    expect(houseFrame(update("x".repeat(HOUSE_INSTRUCTIONS_MAX_CHARS + 1)))).toBeNull();
+    // The longest a session sends: its base cut at its own cap, the delegation line, and every instruction it adds.
+    const sent: string[] = [];
+    const session = houseSession(
+      { instructions: "y".repeat(80_000), voice: "luna", language: "pt-BR", delegate: true, speakFirst: false },
+      { upstream: (e) => sent.push(JSON.stringify(e)), event: () => {}, audio: () => {} },
+    );
+    session.open();
+    for (let i = 0; i < 12; i++) session.command({ type: "session.instructions.append", content: "z".repeat(1800) });
+    expect(sent).toHaveLength(13);
+    for (const frame of sent) expect(houseFrame(frame)).toMatchObject({ kind: "command", command: "settings" });
+    expect(Math.max(...sent.map((f) => f.length))).toBeGreaterThan(HOUSE_INSTRUCTIONS_MAX_CHARS - 2000);
+  });
+
+  test("lines and answers past houseSession's pace end the session", async () => {
+    f = await setup();
+    // Was (the review's proof): any number of 4,000-character lines and answers, with no rate or count.
+    const r = relay({ credits: 1000 });
+    const line = JSON.stringify({
+      type: "conversation.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text: "y".repeat(4000) }] },
+    });
+    const lines = await openSession(r);
+    for (let i = 0; i < RELAY_VOICE_LIMITS.items.burst; i++) lines.pipe.message(line);
+    expect(lines.installation.closed()).toBe(false);
+    lines.pipe.message(line);
+    expect(lines.installation.closed()).toBe(true);
+    expect(r.model.got.filter((g) => g === line)).toHaveLength(RELAY_VOICE_LIMITS.items.burst);
+
+    const r2 = relay({ credits: 1000 });
+    const answers = await openSession(r2);
+    const ask = JSON.stringify({ type: "response.create" });
+    for (let i = 0; i < RELAY_VOICE_LIMITS.answers.burst; i++) answers.pipe.message(ask);
+    expect(answers.installation.closed()).toBe(false);
+    answers.pipe.message(ask);
+    expect(answers.installation.closed()).toBe(true);
+    // At a voice's own pace, one every few seconds, the session goes on.
+    const r3 = relay({ credits: 1000 });
+    const calm = await openSession(r3);
+    for (let i = 0; i < 40; i++) {
+      r3.clock.at += 4000;
+      calm.pipe.message(ask);
+    }
+    expect(calm.installation.closed()).toBe(false);
+  });
+
+  test("answers that cost the house more than the time are billed that cost's seconds, and closed at the hold", async () => {
+    f = await setup();
+    // 20 credits at 20 a minute: a session of 60 seconds held.
+    const r = relay({ credits: 20 });
+    const { key, installation } = await openSession(r);
+    // A context filled at will: 30,000 text tokens read on an answer, at US$ 0.46 a million, is US$ 0.0138, 15.87
+    // credits with the margin: 48 seconds at 20 a minute, after one second of time.
+    r.clock.at += 1000;
+    r.model.say(answerDone({ textIn: 30_000, audioOut: 10 }));
+    expect(installation.closed()).toBe(false);
+    r.clock.at += 1000;
+    // The next one is past what the wallet holds: the session closes there.
+    r.model.say(answerDone({ textIn: 30_000, audioOut: 10 }));
+    expect(installation.closed()).toBe(true);
+    expect(r.model.closed()).toBe(true);
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    const cost = 2 * (30_000 * HOUSE_VOICE_NANO_USD_PER_TOKEN.textIn + 10 * HOUSE_VOICE_NANO_USD_PER_TOKEN.audioOut);
+    expect(await rowOf(key)).toMatchObject({ seconds: 60, credits: 20, maxSeconds: 60, costNanoUsd: cost });
+  });
+
+  test("one answer's cost in seconds, capped at the session's limit", async () => {
+    f = await setup();
+    const r = relay({ credits: 1000 });
+    const { key, pipe } = await openSession(r, "600");
+    r.clock.at += 1000;
+    r.model.say(answerDone({ textIn: 30_000, audioOut: 10 }));
+    r.clock.at += 1000;
+    pipe.close();
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    const credits = ((30_000 * 460 + 10 * 3740) / 1e9) * 1000 * 1.15;
+    expect((await rowOf(key))?.seconds).toBe(Math.ceil((credits / 20) * 60));
+    expect(houseAnswerCost(JSON.stringify(answerDone({ textIn: 1000 })))).toBe(1000 * 460);
+    expect(houseAnswerCost(JSON.stringify({ type: "response.created" }))).toBe(0);
+  });
+
+  test("a call whose answers cost less than its time is billed its time, as before", async () => {
+    f = await setup();
+    const r = relay({ credits: 1000 });
+    const { key, pipe } = await openSession(r);
+    // A minute of a call, four short answers: 2,000 text tokens of instructions, the audio heard and said.
+    for (let s = 0; s < 60; s++) {
+      r.clock.at += 1000;
+      pipe.message(audioIn);
+      if (s % 15 === 14) r.model.say(answerDone({ textIn: 2000, audioIn: 300, audioOut: 150 }));
+    }
+    pipe.close();
+    await until(async () => Boolean((await rowOf(key))?.chargedAt));
+    expect(await rowOf(key)).toMatchObject({ seconds: 60, credits: 20 });
+  });
+});
+
+describe("a GPT-Live session the relay lost", () => {
+  const request = (over: Record<string, unknown> = {}) => ({
+    key: crypto.randomUUID(),
+    maxSeconds: 600,
+    safetyIdentifier: "0123456789abcdef0123456789abcdef",
+    session: { model: LIVE_VOICE_MODEL, instructions: "Você é a Ana.", audio: { output: { voice: "marin" } } },
+    transport: { type: "webrtc", sdp: "v=0 offer" },
+    ...over,
+  });
+
+  /** A sideband that opens (OpenAI still has the session), or one OpenAI refuses (it doesn't). */
+  function openingSideband() {
+    const s = sideband();
+    const open = ((url: string, key: string, on: Parameters<typeof s.open>[2]) => {
+      const socket = s.open(url, key, on);
+      queueMicrotask(() => (on as { open?: () => void }).open?.());
+      return socket;
+    }) as NonNullable<LiveVoiceDeps["openSideband"]>;
+    return { ...s, open };
+  }
+  const refusingSideband = (() => {
+    const opened: string[] = [];
+    const open = ((url: string, _key: string, on: { close(): void }) => {
+      opened.push(url);
+      queueMicrotask(() => on.close());
+      return { send: () => {}, close: () => {} };
+    }) as NonNullable<LiveVoiceDeps["openSideband"]>;
+    return { opened, open };
+  })();
+
+  test("a restart mid-call: attached again by its id, billed the time until the call ended", async () => {
+    f = await setup();
+    // Was (the branch's own test): a session alive at a deploy was charged its whole limit, however short the call.
+    const ai = openai();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    // The process goes; a minute and a half later another takes the session up at its next tick.
+    r.clock.at += 90_000;
+    const sb = openingSideband();
+    const after = relay({ credits: 1000, fetch: ai.fetch, sideband: sb.open, clock: r.clock });
+    expect(await after.voice.sweep()).toBe(0);
+    expect(sb.opened()).toBe(true);
+    expect((await rowOf(body.key))?.endedAt).toBeNull();
+    // Watched again: the call ends 30 seconds later, and is billed its two minutes.
+    r.clock.at += 30_000;
+    sb.emit({ type: "session.closed", reason: "close_requested" });
+    await until(async () => Boolean((await rowOf(body.key))?.chargedAt));
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 120 });
+    const [charge] = await f.db.select().from(schema.walletCharges);
+    expect(charge?.costNanoUsd).toBe(liveVoiceCost(120));
+  });
+
+  test("gone at OpenAI when the relay came back: billed until it learned so, never its limit", async () => {
+    f = await setup();
+    const ai = openai();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    r.clock.at += 200_000;
+    // OpenAI refuses the sideband and answers a read of the session 404: it ended while nobody watched.
+    const after = relay({ credits: 1000, fetch: ai.fetch, sideband: refusingSideband.open, clock: r.clock });
+    expect(await after.voice.sweep()).toBe(1);
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 200 });
+    expect((await rowOf(body.key))?.maxSeconds).toBeGreaterThan(200);
+  });
+
+  test("a sideband that never opened at the relay: taken up by the sweep, billed the time it ran", async () => {
+    f = await setup();
+    const ai = openai();
+    // The relay's own line to OpenAI never opens: the session leaves the process after its tries.
+    const opened: string[] = [];
+    const never = ((url: string, _key: string, on: { close(): void }) => {
+      opened.push(url);
+      queueMicrotask(() => on.close());
+      return { send: () => {}, close: () => {} };
+    }) as NonNullable<LiveVoiceDeps["openSideband"]>;
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: never });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    await until(() => opened.length >= 4, 9000);
+    await tick(50);
+    // Its heartbeat stopped; a minute and a half later the sweep asks OpenAI, which no longer has it.
+    r.clock.at += 90_000;
+    expect(await r.voice.sweep()).toBe(1);
+    expect(await rowOf(body.key)).toMatchObject({ seconds: 90 });
+  }, 20_000);
+
+  test("a session another live process watches is left alone", async () => {
+    f = await setup();
+    const ai = openai();
+    const r = relay({ credits: 1000, fetch: ai.fetch, sideband: sideband().open, heartbeatMs: 10 });
+    const body = request();
+    const made = await r.voice.createGptLive({ installationId: INSTALLATION, wallet: WALLET, body });
+    if (!made.ok) throw new Error(made.code);
+    r.clock.at += 5 * 60_000;
+    // The watching process renews its heartbeat: another process's sweep doesn't touch it.
+    await tick(60);
+    const other = openingSideband();
+    const second = relay({ credits: 1000, fetch: ai.fetch, sideband: other.open, clock: r.clock });
+    expect(await second.voice.sweep()).toBe(0);
+    expect(other.opened()).toBe(false);
+    expect((await rowOf(body.key))?.endedAt).toBeNull();
+  });
+});
+
+test("a house voice charge the wallet service refuses for good is parked, and holds nothing", async () => {
+  f = await setup();
+  // Was: tried three times and by every sweep for good, its hold counted against the workspace for good.
+  const fake = createFakeZimMedia({ credits: 1000 });
+  let tried = 0;
+  const refusing = {
+    ...fake,
+    catalog: () => fake.catalog(),
+    chargeCall: () => {
+      tried++;
+      return Promise.reject(new ZimMediaError("refused", 422, "invalid_request"));
+    },
+  } as ZimMedia;
+  const r = relay({ media: refusing, credits: 1000 });
+  const { key, pipe } = await openSession(r, "600");
+  r.clock.at += 30_000;
+  pipe.message(audioIn);
+  pipe.close();
+  await until(async () => Boolean((await rowOf(key))?.failedAt));
+  expect(await rowOf(key)).toMatchObject({ heldCredits: 0, chargedAt: null });
+  expect(await r.charges.available(WALLET)).toBe(1000);
+  r.clock.at += 60_000;
+  expect(await r.voice.sweep()).toBe(0);
+  expect(tried).toBe(1);
+});
+
+test("on a server that reaches the wallet itself, GPT-Live sessions at once share the balance", async () => {
+  f = await setup();
+  // Was (the review's finding G): each session was sized by the plain balance, so each got all of it.
+  const ai = openai();
+  const w = directWallet(100);
+  const d = {
+    db: f.db,
+    pubsub: f.pubsub,
+    keyWrapper: f.keyWrapper,
+    keyWrappers: [f.keyWrapper],
+    fetch: ai.fetch,
+    openSideband: null,
+    gptLiveWallet: { wallet: w.wallet, apiKey: "house-openai", relay: null },
+  } satisfies LiveVoiceDeps;
+  const made = await Promise.allSettled(
+    Array.from({ length: 4 }, () => startLiveSession(d, f.owner.id, f.org.id, { kind: "sample", sdp: "v=0 offer" })),
+  );
+  // A sample holds its 30 seconds (29 credits at 58 a minute): two fit in 100 with a minute's credits left to start.
+  const ok = made.filter((m) => m.status === "fulfilled");
+  expect(ok).toHaveLength(2);
+  expect(made.filter((m) => m.status === "rejected")).toHaveLength(2);
+  const holds = await f.db.select().from(schema.walletRelayHolds);
+  expect(holds.reduce((sum, h) => sum + h.credits, 0)).toBeLessThanOrEqual(100);
+  expect(holds).toHaveLength(2);
+  expect(await w.charges.available(f.org.id)).toBe(100 - 58);
+  // The hold is over when the charge is written: the unsent charge counts in its place.
+  const first = ok[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof startLiveSession>>>;
+  await endLiveSession(d, f.owner.id, f.org.id, first.value.id as string);
+  await until(async () => (await f.db.select().from(schema.walletRelayHolds)).length === 1);
+  expect(await f.db.select().from(schema.walletRelayHolds)).toHaveLength(1);
+  expect(await f.db.select().from(schema.walletCharges)).toHaveLength(1);
 });

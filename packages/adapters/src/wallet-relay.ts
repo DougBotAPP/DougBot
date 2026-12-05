@@ -53,6 +53,11 @@ export function walletRelayUrlForm(raw: string): string {
 export interface WalletRelayServices {
   pricing: { creditsPerUsd: number; marginBps: number } | null;
   services: { id: string; costNanoUsd?: number; unit?: string; model?: string }[];
+  /**
+   * An older installation at this one's address was used at the relay: the workspaces' earlier credits are under that
+   * identity (docs/adr/doug-0135-doug-wallet.md §5). Said in the log at every boot while it is so.
+   */
+  known?: boolean;
 }
 
 /** A refusal from the relay, read from its answer: `no_credit` (402, with `balance`), `service_off`, `blocked`… */
@@ -171,6 +176,23 @@ export function createWalletRelayClient(o: {
   let awayUntil = 0;
   let probing = false;
   let services: { at: number; value: WalletRelayServices } | null = null;
+  /** Whether this process already said its identity is a newer one at an address with earlier credits. */
+  let toldKnown = false;
+  /** Said once a process (each boot), at registration and whenever the relay says so. */
+  const sayKnown = (instanceId?: string) => {
+    if (toldKnown) return;
+    toldKnown = true;
+    o.log?.warn("Doug Wallet: this address had another installation at DougBot's wallet relay before this identity", {
+      ...(instanceId ? { instanceId } : {}),
+      publicUrl: o.publicUrl,
+      note: "Credits this server's workspaces bought before (a restore from a backup older than the first registration, for one) are under that other identity. To get them back, ask DougBot's operator to attach this server to it again: they check it is yours, then give <id>.<secret>, stored here with `main.ts wallet-relay-attach <id>.<secret>` (docs/adr/doug-0135-doug-wallet.md §5).",
+    });
+  };
+  /** A refusal's `retry-after`, in ms: how long to wait before asking again (at most two hours). */
+  const retryAfterMs = (res: Response) => {
+    const seconds = Number(res.headers.get("retry-after"));
+    return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, 2 * 3600_000) : 0;
+  };
 
   const away = (why: string) => {
     answered = false;
@@ -223,11 +245,12 @@ export function createWalletRelayClient(o: {
       saw(res);
       if (!res.ok) {
         const refused = await WalletRelayError.from(res);
-        // A failed registration is kept a minute, as an answer that never came.
+        // A failed registration is kept a minute, as an answer that never came, or as long as the relay asks.
         away(`registration refused (${res.status} ${refused.code})`);
+        awayUntil = Math.max(awayUntil, now() + retryAfterMs(res));
         throw refused;
       }
-      const body = (await res.json().catch(() => ({}))) as Partial<{ id: string; secret: string }>;
+      const body = (await res.json().catch(() => ({}))) as Partial<{ id: string; secret: string; known: boolean }>;
       if (typeof body.id !== "string" || typeof body.secret !== "string") {
         away("registration answered without credentials");
         throw new WalletRelayError(
@@ -242,6 +265,7 @@ export function createWalletRelayClient(o: {
         instanceId: stored.instanceId,
         note: "Back up the instance_wallet_relay row and the key that seals it: the workspaces' credits are tied to this identity.",
       });
+      if (body.known === true && stored.instanceId === body.id) sayKnown(stored.instanceId);
       return stored;
     })().finally(() => {
       registering = null;
@@ -311,7 +335,9 @@ export function createWalletRelayClient(o: {
       const value: WalletRelayServices = {
         pricing: body.pricing ?? null,
         services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
+        ...(body.known === true ? { known: true } : {}),
       };
+      if (value.known) sayKnown();
       services = { at: now(), value };
       return value;
     } catch {

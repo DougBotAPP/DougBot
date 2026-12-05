@@ -1,11 +1,11 @@
 import {
-  type AudioLength,
   cleanTerms,
-  createFfmpegAudioLength,
+  createFfmpegSpeechAudio,
   DEFAULT_VOICE_OUT,
   firstWords,
   isVoiceOutId,
   isVoiceOutModel,
+  type SpeechAudio,
   type SpeechEngine,
   VOICE_OUT_MAX_CHARS,
   VOICE_OUT_MODEL,
@@ -30,7 +30,9 @@ import {
 /**
  * Speech at the wallet relay (docs/adr/doug-0135-doug-wallet.md §8.6): `POST speech/transcribe` and the WhatsApp agent's voice notes, `POST speech/speak`.
  * Each route declares `requireOrg` on its own paths, checks `payable` before the provider is called, calls it with the
- * house key, charges what it cost with `deps.charges.charge` and answers what the provider answered.
+ * house key, charges what it cost with `deps.charges.charge` and answers what the provider answered. A recording is
+ * decoded here once (`createFfmpegSpeechAudio`): its samples are what the wallet pays by and, encoded, what the engine
+ * hears; the original never reaches an engine.
  */
 /** What this router needs beyond `WalletRelayDeps`: this server's own engines and voice, filled where speech is wired. */
 export interface WalletRelaySpeechDeps {
@@ -38,8 +40,8 @@ export interface WalletRelaySpeechDeps {
   engines: () => SpeechEngine[];
   /** ElevenLabs on this server's `ELEVENLABS_API_KEY`; null: `tts` isn't served. */
   voiceOut: VoiceOut | null;
-  /** How long a recording is, measured here (tests fake it); default: ffmpeg's decode. */
-  measure?: AudioLength;
+  /** A recording measured and made into what the engine hears (tests fake it); default: ffmpeg's decode. */
+  prepare?: SpeechAudio;
 }
 
 /** A recording at most: what a voice clip takes, and its form around it. */
@@ -83,7 +85,7 @@ export function walletRelaySpeechHints(deps: WalletRelayDeps): WalletRelayHints 
 export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   const slot = deps.services?.speech;
-  const measure = slot?.measure ?? createFfmpegAudioLength();
+  const prepare = slot?.prepare ?? createFfmpegSpeechAudio();
   app.use("/speech/*", requireOrg);
   app.use(
     "/speech/transcribe",
@@ -139,9 +141,21 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
     if (tooMany) return tooMany;
     const unpaid = await payable(c);
     if (unpaid) return unpaid;
-    const bytes = new Uint8Array(await audio.arrayBuffer());
-    // The length the wallet pays by is measured here: never what the installation says.
-    const { seconds } = await measure(bytes);
+    // The length the wallet pays by is measured here, never what the installation says, and the engine hears exactly
+    // the samples measured (§8.6): nothing unmeasured is ever sent.
+    const prepared = await prepare(new Uint8Array(await audio.arrayBuffer()));
+    if (!prepared.ok) {
+      if (prepared.why === "unavailable") {
+        return relayError(c, 503, "speech_unavailable", "This relay can't read recordings now", { retryable: true });
+      }
+      return relayError(
+        c,
+        400,
+        "unreadable_recording",
+        prepared.why === "late" ? "The recording took too long to read" : "The recording couldn't be read",
+      );
+    }
+    const { seconds } = prepared;
     // The most this recording can cost, on whichever engine answers, is held before any engine hears it: a recording of
     // hours is refused on a wallet that can't cover it, and recordings at once never spend the same credits (§6).
     const wallet = c.get("wallet");
@@ -166,8 +180,8 @@ export function walletRelaySpeechRoutes(deps: WalletRelayDeps) {
         words = await firstWords(
           engines,
           {
-            audio: bytes,
-            contentType,
+            audio: prepared.audio,
+            contentType: prepared.contentType,
             language: typeof language === "string" ? language : null,
             terms,
             durationMs: Math.round(seconds * 1000),
