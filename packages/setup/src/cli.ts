@@ -217,7 +217,7 @@ export async function main(argv: string[], context: { image?: boolean } = {}): P
     ui.close();
   }
   // The setup speaks last, inside the installer's frame too: it closes the frame.
-  if (!result.ok) ui.stop();
+  if (!result.ok) ui.stop(ui.endingFailed || undefined);
   else {
     ui.gap();
     ui.end(ui.ending);
@@ -291,10 +291,12 @@ function createUi(opts: Options) {
     inherited: term.inherited,
     /** How a run that went well ends: "Done", or nothing when what's left is for the person to run. */
     ending: t().ui.done,
+    /** How a run that failed ends where "Stopped" would deny what it just said (DougBot up, without its domain). */
+    endingFailed: "",
     intro: () => term.intro(t().ui.setupTitle),
     gap: () => term.gap(),
     end: (text: string) => term.end(text),
-    stop: () => term.stop(),
+    stop: (as?: string) => term.stop(as),
     note: (text: string) => term.text(text, true),
     /** A wait's spinner, or a new label on the one turning (a new label clears its detail). */
     wait(label: string, detail: string | null = null) {
@@ -1677,6 +1679,8 @@ async function withoutDomain(
   const network: Network = before ? (networkOf(env.read()) ?? "local") : "local";
   const result = await finish(ui, network, url, app, null, choices);
   ui.fail(problem);
+  // One ending, not two: it just said DougBot is up, so it doesn't close with "Stopped".
+  ui.endingFailed = t().domain.endsWithout;
   return { ...result, ok: false, ...problem };
 }
 

@@ -629,6 +629,7 @@ Guide: ${guide}`,
     notFromHere: (url: string) =>
       `Caddy has the certificate, but this server can't open ${url} itself (some routers don't let it). Open it from another device.`,
     goingBack: "The domain didn't go live: going back to the way in from before",
+    endsWithout: "DougBot is up, without the domain",
   },
 
   /** Why the SMTP server given wasn't taken (`smtpProblem`). */

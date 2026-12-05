@@ -614,6 +614,7 @@ Guia: ${guide}`,
     notFromHere: (url) =>
       `O Caddy já tem o certificado, mas este servidor não consegue abrir ${url} sozinho (alguns roteadores não deixam). Abra de outro aparelho.`,
     goingBack: "O domínio não entrou no ar: voltando ao modo de acesso de antes",
+    endsWithout: "O DougBot está no ar, sem o domínio",
   },
 
   smtp: {

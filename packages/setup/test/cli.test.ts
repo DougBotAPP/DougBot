@@ -66,7 +66,7 @@ esac
 async function runAgain(
   env: string,
   args: string[],
-  o: { fetch?: string; docker?: string; lang?: string; answers?: string[] } = {},
+  o: { fetch?: string; docker?: string; lang?: string; answers?: string[]; terminal?: boolean } = {},
 ) {
   const box = sandbox();
   try {
@@ -90,12 +90,40 @@ esac
 `,
       { mode: 0o755 },
     );
-    const script = `globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
+    // On a terminal a domain that doesn't resolve stops the setup at once: there, the name is said to resolve.
+    const resolves = o.terminal
+      ? `require("node:dns/promises").lookup = async () => [{ address: "203.0.113.9", family: 4 }];\n`
+      : "";
+    const script = `${resolves}globalThis.fetch = ${o.fetch ?? `async () => new Response("{}")`};
 const { main } = await import(${JSON.stringify(CLI)});
 process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--email", "skip", "--telemetry", "off"])});`;
+    const env_ = { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" };
+    const read = () => ({
+      env: readFileSync(join(box.dir, ".env"), "utf8"),
+      docker: readFileSync(log, "utf8").trim().split("\n"),
+    });
+    if (o.terminal) {
+      let raw = "";
+      const decoder = new TextDecoder();
+      const onTerminal = Bun.spawn([process.execPath, "-e", script], {
+        cwd: box.dir,
+        env: { ...env_, TERM: "xterm" },
+        terminal: {
+          cols: 100,
+          rows: 200,
+          data: (_terminal, bytes) => {
+            raw += decoder.decode(bytes);
+          },
+        },
+      });
+      const code = await onTerminal.exited;
+      await Bun.sleep(50);
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the terminal's escapes are what it leaves out
+      return { out: raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replaceAll("\r", ""), code, ...read() };
+    }
     const child = Bun.spawn([process.execPath, "-e", script], {
       cwd: box.dir,
-      env: { PATH: `${box.bin}:/usr/bin:/bin`, HOME: box.dir, NO_COLOR: "1", LANG: o.lang ?? "en_US.UTF-8" },
+      env: env_,
       stdin: new Blob([(o.answers ?? []).map((a) => `${a}\n`).join("")]),
       stdout: "pipe",
       stderr: "pipe",
@@ -105,12 +133,7 @@ process.exitCode = await main(${JSON.stringify([...args, "--computer", "no", "--
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    return {
-      out: out + err,
-      code,
-      env: readFileSync(join(box.dir, ".env"), "utf8"),
-      docker: readFileSync(log, "utf8").trim().split("\n"),
-    };
+    return { out: out + err, code, ...read() };
   } finally {
     box.remove();
   }
@@ -386,6 +409,17 @@ test("a domain whose certificate never comes leaves the tunnel working and says 
   expect(said).toContain("This machine only");
   expect(said).toContain("-L 3000:localhost:3000");
   expect(said).not.toMatch(/TypeError|EPROTO|ECONNREFUSED/);
+}, 60_000);
+
+test('on a terminal a domain that fails has one ending: DougBot is up without it, never "Stopped"', async () => {
+  const run = await runAgain("PUBLIC_URL=http://localhost:3000\nCOMPOSE_PROFILES=\n", TO_DOMAIN, {
+    fetch: NO_CERTIFICATE.fetch,
+    docker: NO_CERTIFICATE.docker("rateLimited"),
+    terminal: true,
+  });
+  expect(run.code).toBe(1);
+  expect(run.out.trim().split("\n").at(-1)).toContain("DougBot is up, without the domain");
+  expect(run.out).not.toContain("Stopped");
 }, 60_000);
 
 test("a domain that doesn't go live puts back the way in of before, in the person's language", async () => {
