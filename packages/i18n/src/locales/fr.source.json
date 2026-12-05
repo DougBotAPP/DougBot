@@ -27911,6 +27911,9 @@
   "threads.toast.close": {
     "value": "Thread closed. It shows as one line in #{{channel}} and reopens if someone replies."
   },
+  "threads.toast.closeDm": {
+    "value": "Thread closed. It shows as one line in the conversation and reopens if someone replies."
+  },
   "threads.toast.closeMany": {
     "value": {
       "one": "{{count}} thread closed",
@@ -27947,6 +27950,9 @@
   "threads.toast.move": {
     "value": "The messages left #{{channel}}. A notice with the link stays there."
   },
+  "threads.toast.moveDm": {
+    "value": "The messages left the conversation. A notice with the link stays there."
+  },
   "threads.toast.moveMany": {
     "value": {
       "one": "{{count}} range taken out of the channel",
@@ -27955,6 +27961,9 @@
   },
   "threads.toast.return": {
     "value": "Returned to the channel: the messages are back in #{{channel}}."
+  },
+  "threads.toast.returnDm": {
+    "value": "Returned: the messages are back in the conversation."
   },
   "threads.toast.returnMany": {
     "value": {
@@ -28109,6 +28118,9 @@
   "threads.view.seeInChannel": {
     "value": "See in #{{channel}}"
   },
+  "threads.view.seeInDm": {
+    "value": "See in the conversation"
+  },
   "threads.view.composer": {
     "value": "Reply in the thread"
   },
@@ -28116,6 +28128,12 @@
     "value": {
       "one": "{{name}} created the thread from {{count}} message in #{{channel}} · {{time}}",
       "other": "{{name}} created the thread from {{count}} messages in #{{channel}} · {{time}}"
+    }
+  },
+  "threads.view.originDm": {
+    "value": {
+      "one": "{{name}} created the thread from {{count}} message of this conversation · {{time}}",
+      "other": "{{name}} created the thread from {{count}} messages of this conversation · {{time}}"
     }
   },
   "threads.view.archivedTitle": {
@@ -28145,6 +28163,18 @@
       "other": "Context: {{count}} messages from #{{channel}}"
     }
   },
+  "threads.context.titleDm": {
+    "value": {
+      "one": "Context: {{count}} message from this conversation, {{span}}",
+      "other": "Context: {{count}} messages from this conversation, {{span}}"
+    }
+  },
+  "threads.context.titleNoSpanDm": {
+    "value": {
+      "one": "Context: {{count}} message from this conversation",
+      "other": "Context: {{count}} messages from this conversation"
+    }
+  },
   "threads.context.otherChannel": {
     "value": "another channel"
   },
@@ -28171,6 +28201,12 @@
   },
   "threads.context.movedNote": {
     "value": "These messages left #{{channel}} and live here now. A notice with the link stayed in the channel."
+  },
+  "threads.context.referenceNoteDm": {
+    "value": "Nothing was copied: if someone edits one of these messages in the conversation, the thread sees the new version."
+  },
+  "threads.context.movedNoteDm": {
+    "value": "These messages left the conversation and live here now. A notice with the link stayed there."
   },
   "threads.adjust.region": {
     "value": "Selected range"

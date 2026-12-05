@@ -593,6 +593,8 @@ export interface ChannelChrome {
   intro?: ReactNode;
   /** The composer's label and placeholder ("Responder na thread"). */
   composerLabel?: string;
+  /** The words in the empty field, where they aren't the channel's own (a thread in a DM, a task or a file). */
+  composerPlaceholder?: string;
   /** In place of the composer (an archived thread's read-only note). */
   composerReplacement?: ReactNode;
   /** Under the composer (a mission someone only reads: "para pedir algo, peça para participar"). */
@@ -3386,7 +3388,8 @@ function ChannelView({
                                     // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
                                     // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
                                     // Café Aurora".
-                                    chrome?.composerTarget
+                                    chrome?.composerPlaceholder ??
+                                    (chrome?.composerTarget
                                       ? chrome.dmAgentId
                                         ? t("places.composer.agent", {
                                             ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
@@ -3394,7 +3397,7 @@ function ChannelView({
                                         : t("places.composer.person", { name: chrome.composerTarget })
                                       : narrow
                                         ? t("places.composer.group")
-                                        : t("places.composer.channel", { name: channelTitle(channel) }),
+                                        : t("places.composer.channel", { name: channelTitle(channel) })),
                                   sendLabel: t("channel.send"),
                                   sendText: t("channel.send"),
                                   attachLabel: t("channel.attach"),

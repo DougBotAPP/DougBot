@@ -11221,6 +11221,7 @@
       "created_other": "已用 {{count}} 条消息创建话题",
       "undone": "已撤销：话题已删除，频道恢复原样。",
       "close": "话题已关闭。它会在 #{{channel}} 中显示为一行，有人回复时会重新打开。",
+      "closeDm": "话题已关闭。它会在对话中显示为一行，有人回复时会重新打开。",
       "closeMany_other": "已关闭 {{count}} 个话题",
       "reopen": "话题已重新打开",
       "reopenMany_other": "已重新打开 {{count}} 个话题",
@@ -11229,8 +11230,10 @@
       "unarchive": "话题已取消归档",
       "unarchiveMany_other": "已取消归档 {{count}} 个话题",
       "move": "消息已移出 #{{channel}}。那里会保留一条带链接的提示。",
+      "moveDm": "消息已移出对话。那里会保留一条带链接的提示。",
       "moveMany_other": "已将 {{count}} 段内容移出频道",
       "return": "已移回频道：消息已回到 #{{channel}}。",
+      "returnDm": "已移回：消息已回到对话。",
       "returnMany_other": "已将 {{count}} 段内容移回频道"
     },
     "work": {
@@ -11289,8 +11292,10 @@
       "renamed": "话题已重命名：{{title}}",
       "titleLabel": "话题标题",
       "seeInChannel": "在 #{{channel}} 中查看",
+      "seeInDm": "在对话中查看",
       "composer": "在话题中回复",
       "origin_other": "{{name}} 用 #{{channel}} 中的 {{count}} 条消息创建了话题 · {{time}}",
+      "originDm_other": "{{name}} 用此对话中的 {{count}} 条消息创建了话题 · {{time}}",
       "archivedTitle": "已归档 · 只读。",
       "archivedText": "取消归档后才能回复。",
       "notFoundTitle": "未找到话题",
@@ -11300,6 +11305,8 @@
       "label": "话题上下文",
       "title_other": "上下文：来自 #{{channel}} 的 {{count}} 条消息，{{span}}",
       "titleNoSpan_other": "上下文：来自 #{{channel}} 的 {{count}} 条消息",
+      "titleDm_other": "上下文：来自此对话的 {{count}} 条消息，{{span}}",
+      "titleNoSpanDm_other": "上下文：来自此对话的 {{count}} 条消息",
       "otherChannel": "另一个频道",
       "reference": "指向频道",
       "moved": "已从频道移出",
@@ -11308,7 +11315,9 @@
       "move": "移出频道",
       "return": "移回频道",
       "referenceNote": "没有复制任何内容：如果有人在 #{{channel}} 中编辑了其中某条消息，话题中会看到新版本。",
-      "movedNote": "这些消息已离开 #{{channel}}，现在保存在这里。频道中保留了一条带链接的提示。"
+      "movedNote": "这些消息已离开 #{{channel}}，现在保存在这里。频道中保留了一条带链接的提示。",
+      "referenceNoteDm": "没有复制任何内容：如果有人在对话中编辑了其中某条消息，话题中会看到新版本。",
+      "movedNoteDm": "这些消息已离开对话，现在保存在这里。对话中保留了一条带链接的提示。"
     },
     "adjust": {
       "region": "已选范围",

@@ -1,4 +1,11 @@
-import { useMission, useMissionDecisions, useMissionReviews, useThreadInfo, useThreadTasks } from "@dougbot/client";
+import {
+  useDms,
+  useMission,
+  useMissionDecisions,
+  useMissionReviews,
+  useThreadInfo,
+  useThreadTasks,
+} from "@dougbot/client";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -21,6 +28,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ThreadOptions } from "../chat/sheets";
+import { threadHome } from "../chats/logic";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useEdition, useNamesComputers, useNow, useOrgId, useWhen } from "../shared/hooks";
@@ -65,6 +73,7 @@ function Mission({ id }: { id: string }) {
   const mission = useMission(orgId, id);
   const m = mission.data;
   const thread = useThreadInfo(orgId, m?.threadId);
+  const dms = useDms(orgId);
   const tasks = useThreadTasks(orgId, m?.threadId);
   const reviews = useMissionReviews(orgId, id);
   const decisions = useMissionDecisions(orgId, id);
@@ -101,7 +110,7 @@ function Mission({ id }: { id: string }) {
   const waitingN = waiting.reviews.length + waiting.decisions.length;
   const rows = planRows(m.plan.items);
   const taken = takenDecisions(decisions.data);
-  const channelName = thread.data?.channelName ?? "";
+  const home = thread.data ? threadHome(thread.data, dms.data) : null;
   // ADR 0044: the mission's own copy of the project is prepared first.
   const live = m.status !== "done" && m.status !== "canceled";
   const preparing = live && m.worktreeState === "preparing";
@@ -138,7 +147,11 @@ function Mission({ id }: { id: string }) {
           <View style={styles.row}>
             <Icon name="target" size={15} color={c.muted} />
             <Text variant="small" tone="muted" style={[styles.bold, styles.shrink]}>
-              {channelName ? t("mobile.mission.in", { channel: channelName }) : t("mobile.mission.kind")}
+              {home?.kind === "dm" && home.name
+                ? t("mobile.chat.missionWith", { name: home.name })
+                : home?.kind === "channel" && home.channel
+                  ? t("mobile.mission.in", { channel: home.channel })
+                  : t("mobile.mission.kind")}
             </Text>
           </View>
           <Text variant="display" style={styles.title}>

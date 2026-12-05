@@ -29,23 +29,31 @@ import "./threads.css";
  */
 
 /**
+ * Who a DM's thread is with: a DM's channel name is internal ("dm-…") and is never shown. The DM's other side, else
+ * who else wrote in the thread ("" while neither is known), and whether it is an agent. Null outside a DM.
+ */
+export function useThreadDm(thread: ThreadInfo | undefined): { name: string; agent: boolean } | null {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const dms = useDms(org.id);
+  const dir = useDirectory(org.id);
+  if (thread?.channelKind !== "dm") return null;
+  const dm = dms.data?.find((d) => d.channelId === thread.channelId);
+  if (dm) return { name: dm.with.name, agent: dm.with.type === "agent" };
+  const others = thread.participants.filter((p) => p.id && !(p.type === "person" && p.id === me.user.id));
+  const names = others.map((p) => dir.authorName({ type: p.type, id: p.id } as Parameters<typeof dir.authorName>[0]));
+  return { name: joinNames(names.slice(0, 3), t), agent: others.length === 1 && others[0]?.type === "agent" };
+}
+
+/**
  * Where a thread lives, in people's words: "#produto", or "DM com Theo"
  * (the DM's other side; never "thread numa mensagem direta").
  */
 export function useThreadWhere(thread: ThreadInfo) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const dms = useDms(org.id);
-  const dir = useDirectory(org.id);
-  if (thread.channelKind !== "dm") return `#${thread.channelName}`;
-  const dm = dms.data?.find((d) => d.channelId === thread.channelId);
-  const others = thread.participants.flatMap((p) =>
-    p.id && !(p.type === "person" && p.id === me.user.id)
-      ? [dir.authorName({ type: p.type, id: p.id } as Parameters<typeof dir.authorName>[0])]
-      : [],
-  );
-  const name = dm?.with.name ?? joinNames(others.slice(0, 3), t);
-  return name ? t("threads.view.dmWith", { name }) : t("threads.dm");
+  const dm = useThreadDm(thread);
+  if (!dm) return `#${thread.channelName}`;
+  return dm.name ? t("threads.view.dmWith", { name: dm.name }) : t("threads.dm");
 }
 
 /** "#produto · Walter, Ana e Dev". */
@@ -235,7 +243,9 @@ export function ThreadHeader({
             void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams, search: { m: thread.id } });
           }}
         >
-          {t("threads.view.seeInChannel", { channel: thread.channelName })}
+          {thread.channelKind === "dm"
+            ? t("threads.view.seeInDm")
+            : t("threads.view.seeInChannel", { channel: thread.channelName })}
         </MenuItem>
         {thread.task === null && !archived && can(org, "post") && (
           <MenuItem icon="issues" description={t("threads.task.makeHint")} onSelect={makeTask}>
@@ -327,6 +337,8 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
   const span = first && last ? timeSpan(i18n.language, first.createdAt, last.createdAt) : null;
   const canChange = thread.canManage && thread.state !== "archived";
   const sameChannel = ctx.channelId === thread.channelId;
+  // A range of this DM itself is said as "this conversation": its channel's name is internal.
+  const inDm = sameChannel && thread.channelKind === "dm";
   return (
     <section className="thread-context" aria-label={t("threads.context.label")}>
       <button
@@ -344,8 +356,11 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
         <span className="ac-mediarow__head">
           <b className="thread-context__title">
             {span
-              ? t("threads.context.title", { count: ctx.count, channel, span })
-              : t("threads.context.titleNoSpan", { count: ctx.count, channel })}
+              ? t(inDm ? "threads.context.titleDm" : "threads.context.title", { count: ctx.count, channel, span })
+              : t(inDm ? "threads.context.titleNoSpanDm" : "threads.context.titleNoSpan", {
+                  count: ctx.count,
+                  channel,
+                })}
           </b>
         </span>
         <span className="ac-mediarow__end">
@@ -416,8 +431,8 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
             <Icon name={ctx.moved ? "thread" : "link"} size={14} />
             <span>
               {ctx.moved
-                ? t("threads.context.movedNote", { channel })
-                : t("threads.context.referenceNote", { channel })}
+                ? t(inDm ? "threads.context.movedNoteDm" : "threads.context.movedNote", { channel })
+                : t(inDm ? "threads.context.referenceNoteDm" : "threads.context.referenceNote", { channel })}
             </span>
           </p>
         </div>
@@ -440,7 +455,7 @@ export function ThreadOrigin({ thread }: { thread: ThreadInfo }) {
     <p className="thread-origin ac-iconline">
       <Icon name="thread" size={14} />
       <span>
-        {t("threads.view.origin", {
+        {t(thread.channelKind === "dm" ? "threads.view.originDm" : "threads.view.origin", {
           name,
           count: thread.context.count,
           channel: thread.channelName,

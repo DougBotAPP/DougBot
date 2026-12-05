@@ -11226,6 +11226,7 @@
       "created_other": "Utas dibuat dengan {{count}} pesan",
       "undone": "Diurungkan: utasnya dihapus dan kanal kembali seperti semula.",
       "close": "Utas ditutup. Utas ini tampil sebagai satu baris di #{{channel}} dan terbuka lagi kalau ada yang membalas.",
+      "closeDm": "Utas ditutup. Utas ini tampil sebagai satu baris di percakapan dan terbuka lagi kalau ada yang membalas.",
       "closeMany_other": "{{count}} utas ditutup",
       "reopen": "Utas dibuka lagi",
       "reopenMany_other": "{{count}} utas dibuka lagi",
@@ -11234,8 +11235,10 @@
       "unarchive": "Arsip utas dibatalkan",
       "unarchiveMany_other": "Arsip {{count}} utas dibatalkan",
       "move": "Pesan-pesannya keluar dari #{{channel}}. Pemberitahuan dengan tautannya tetap ada di sana.",
+      "moveDm": "Pesan-pesannya keluar dari percakapan. Pemberitahuan dengan tautannya tetap ada di sana.",
       "moveMany_other": "{{count}} rentang dikeluarkan dari kanal",
       "return": "Dikembalikan ke kanal: pesan-pesannya kembali ada di #{{channel}}.",
+      "returnDm": "Dikembalikan: pesan-pesannya ada lagi di percakapan.",
       "returnMany_other": "{{count}} rentang dikembalikan ke kanal"
     },
     "work": {
@@ -11294,8 +11297,10 @@
       "renamed": "Nama utas diganti: {{title}}",
       "titleLabel": "Judul utas",
       "seeInChannel": "Lihat di #{{channel}}",
+      "seeInDm": "Lihat di percakapan",
       "composer": "Balas di utas",
       "origin_other": "{{name}} membuat utas dari {{count}} pesan di #{{channel}} · {{time}}",
+      "originDm_other": "{{name}} membuat utas dari {{count}} pesan percakapan ini · {{time}}",
       "archivedTitle": "Diarsipkan · hanya baca.",
       "archivedText": "Batalkan arsip untuk membalas.",
       "notFoundTitle": "Utas tidak ditemukan",
@@ -11305,6 +11310,8 @@
       "label": "Konteks utas",
       "title_other": "Konteks: {{count}} pesan dari #{{channel}}, {{span}}",
       "titleNoSpan_other": "Konteks: {{count}} pesan dari #{{channel}}",
+      "titleDm_other": "Konteks: {{count}} pesan dari percakapan ini, {{span}}",
+      "titleNoSpanDm_other": "Konteks: {{count}} pesan dari percakapan ini",
       "otherChannel": "kanal lain",
       "reference": "merujuk ke kanal",
       "moved": "dipindahkan dari kanal",
@@ -11313,7 +11320,9 @@
       "move": "Keluarkan dari kanal",
       "return": "Kembalikan ke kanal",
       "referenceNote": "Tidak ada yang disalin: kalau seseorang mengedit salah satu pesan ini di #{{channel}}, utasnya melihat versi baru.",
-      "movedNote": "Pesan-pesan ini keluar dari #{{channel}} dan sekarang ada di sini. Pemberitahuan dengan tautannya tetap ada di kanal."
+      "movedNote": "Pesan-pesan ini keluar dari #{{channel}} dan sekarang ada di sini. Pemberitahuan dengan tautannya tetap ada di kanal.",
+      "referenceNoteDm": "Tidak ada yang disalin: kalau seseorang mengedit salah satu pesan ini di percakapan, utasnya melihat versi baru.",
+      "movedNoteDm": "Pesan-pesan ini keluar dari percakapan dan sekarang ada di sini. Pemberitahuan dengan tautannya tetap ada di sana."
     },
     "adjust": {
       "region": "Rentang yang dipilih",
