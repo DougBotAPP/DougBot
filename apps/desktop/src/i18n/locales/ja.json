@@ -189,27 +189,22 @@
   "first": {
     "addTitle": "ワークスペースを追加",
     "addLead": "今あるワークスペースはそれぞれのログインのまま残ります。",
-    "addCloud": "DougBotでワークスペースを作成",
-    "addNew": "新しいワークスペースが必要ですか？",
-    "addNewLink": "作成する"
+    "addCloud": "DougBotでワークスペースを作成"
   },
   "place": {
     "title": "DougBot はどこにありますか？",
     "lead": "エージェントはワークスペースのある場所で働きます。あとから変えられます。",
-    "recommended": "おすすめ",
-    "cloud": "Doug のサーバー",
-    "cloudText": "いつでもオン。運用はすべておまかせ。あなたは使うだけ。",
-    "own": "自分のサーバーがある",
+    "own": "自分のサーバー",
     "ownText": "会社のサーバー、またはすでにインストールしたもの。",
-    "here": "この{{device}}",
-    "hereText": "アプリを開いている間、エージェントが働きます。",
-    "box": "いつもオンのコンピューター",
-    "boxText": "Mac miniやオフィスのコンピューター。インストールは一度だけ。",
-    "goCloud": "続ける",
+    "install": "自分のものを無料でインストール",
+    "installHereText": "この{{device}}、またはいつもオンのコンピューターに。",
+    "installText": "いつもオンのコンピューターに、コマンドひとつで。",
     "goHere": "この{{device}}を準備する",
     "goBox": "インストール方法を見る",
+    "boxAsk": "いつもオンのコンピューターにしますか？",
     "haveOne": "すでにありますか？",
-    "haveOneLink": "アドレスでサインイン"
+    "haveOneLink": "アドレスでサインイン",
+    "haveAccount": "dougbot.app のアカウントを持っている"
   },
   "install": {
     "title": "いつもオンのコンピューターにインストール",

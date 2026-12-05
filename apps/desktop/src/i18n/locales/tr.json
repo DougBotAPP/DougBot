@@ -192,27 +192,22 @@
   "first": {
     "addTitle": "Çalışma alanı ekle",
     "addLead": "Zaten sahip olduklarınız, her biri kendi girişiyle burada kalır.",
-    "addCloud": "DougBot'te çalışma alanı oluştur",
-    "addNew": "Yeni bir workspace mi istiyorsun?",
-    "addNewLink": "Bir tane oluştur"
+    "addCloud": "DougBot'te çalışma alanı oluştur"
   },
   "place": {
     "title": "DougBot’un nerede?",
     "lead": "Ajanlarınız onun bulunduğu yerde çalışır. Daha sonra değiştirebilirsiniz.",
-    "recommended": "Önerilen",
-    "cloud": "Doug’un sunucusunda",
-    "cloudText": "Hep açık. Her şeyle biz ilgileniriz, siz yalnızca kullanırsınız.",
-    "own": "Kendi sunucum var",
+    "own": "Sunucum",
     "ownText": "Şirketinin sunucusu ya da zaten kurduğun bir sunucu.",
-    "here": "Bu {{device}} üzerinde",
-    "hereText": "Ajanlarınız uygulama açık olduğu sürece çalışır.",
-    "box": "Hep açık bir bilgisayarda",
-    "boxText": "Bir Mac mini ya da ofis bilgisayarı, bir kez kurulur.",
-    "goCloud": "Devam et",
+    "install": "Kendiminkini kur, ücretsiz",
+    "installHereText": "Bu {{device}} üzerinde ya da hep açık bir bilgisayarda.",
+    "installText": "Hep açık bir bilgisayarda, tek bir komutla.",
     "goHere": "Bu {{device}} cihazını hazırla",
     "goBox": "Nasıl kurulacağını gör",
+    "boxAsk": "Hep açık bir bilgisayarda mı?",
     "haveOne": "Zaten var mı?",
-    "haveOneLink": "Adresiyle giriş yap"
+    "haveOneLink": "Adresiyle giriş yap",
+    "haveAccount": "dougbot.app'te zaten hesabım var"
   },
   "install": {
     "title": "Hep açık bir bilgisayara kur",

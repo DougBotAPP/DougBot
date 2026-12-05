@@ -231,3 +231,8 @@ person with no invitation could do neither. This replaces the 2026-11-30 bullet 
 - **The sign-in's Change** goes to one's own server on the phone. On the web it opens a sheet with the server's address
   alone, with the same quiet line to DougBot's sign-in elsewhere. Neither recommends DougBot's server nor shows a plan.
 - **Add workspace** on the phone offers a new one on DougBot only to who is signed in there.
+- **The desktop app's first screen** (`FirstRun.tsx`'s `Choose`) offers the same two ways: "My server" (its address)
+  and "Install my own, free" (this computer, where the build carries the server, with the always-on computer's
+  one-command install as the line under its button; that install alone where it doesn't). DougBot's server is no
+  longer a choice nor recommended: a quiet "I already have an account on dougbot.app" at the foot signs in there, and
+  when adding a workspace with DougBot already signed in here, that line makes a new workspace there instead.

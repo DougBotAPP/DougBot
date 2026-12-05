@@ -103,7 +103,7 @@ function switchRows(el: HTMLElement) {
 describe("Run DougBot on this Mac", () => {
   test("the title, one sentence, the two fields alone, two one-line switches with their ⓘ, and Start", () =>
     firstRun("first", async ({ el, press, until, button }) => {
-      await press("On this Mac");
+      await press("Install my own, free");
       await press("Get this Mac ready");
       // Tailscale connected: the reach row has nothing under its label.
       await until(() => el.querySelector("form.dk-fr__here") && switchRows(el)[0]?.line === null);
@@ -154,7 +154,7 @@ describe("Run DougBot on this Mac", () => {
     firstRun(
       "here",
       async ({ el, press, until }) => {
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => el.querySelector("form.dk-fr__here"));
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
@@ -250,7 +250,7 @@ describe("Run DougBot on this Mac", () => {
 
   test("running here already: one sentence, never its address", () =>
     firstRun("here", async ({ el, press, until }) => {
-      await press("On this Mac");
+      await press("Install my own, free");
       await press("Get this Mac ready");
       await until(() => el.querySelector("h1")?.textContent === "DougBot already runs on this Mac");
       expect(el.querySelector(".dk-lead")?.textContent).toBe("This app runs it. Open it to sign in.");
@@ -260,7 +260,7 @@ describe("Run DougBot on this Mac", () => {
     await firstRun(
       "first",
       async ({ el, press, until, tailscale }) => {
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => switchRows(el)[0]?.line?.startsWith("Needs"));
         const [reach] = switchRows(el);
@@ -275,7 +275,7 @@ describe("Run DougBot on this Mac", () => {
     await firstRun(
       "first",
       async ({ el, press, until, tailscale }) => {
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         expect(switchRows(el)[0]?.line).toBe("Tailscale isn't connected. Open Tailscale");
@@ -303,7 +303,7 @@ describe("Run DougBot on this Mac", () => {
     await firstRun(
       "first",
       async ({ el, press, until }) => {
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         const row = el.querySelector(".dk-card > .dk-crow");
@@ -323,7 +323,7 @@ describe("Run DougBot on this Mac", () => {
     await firstRun(
       "windows",
       async ({ el, press, until }) => {
-        await press("On this PC");
+        await press("Install my own, free");
         await press("Get this PC ready");
         await until(() => switchRows(el)[0]?.line?.startsWith("Tailscale"));
         const line = el.querySelector(".dk-card > .dk-crow small");
@@ -342,7 +342,7 @@ describe("Run here, while Tailscale is read", () => {
     await firstRun(
       "first",
       async ({ el, press, until }) => {
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => el.querySelector("form.dk-fr__here"));
         expect(switchRows(el)[0]?.line).toBe("Checking whether Tailscale is connected…");
@@ -364,32 +364,40 @@ describe("Run here, while Tailscale is read", () => {
 });
 
 describe("Where is your DougBot?", () => {
-  test("the cloud chosen and recommended, one's own server, this Mac and an always-on computer beside it; the drawing and the button follow the choice", () => {
+  test("one's own server chosen and installing one, free, beside it; DougBot's own server only a quiet sign-in at the foot (doug-0060, 2026-12-05)", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
       async ({ el, press, button }) => {
         expect(el.querySelector("h1")?.textContent).toBe("Where is your DougBot?");
         const options = [...el.querySelectorAll<HTMLElement>('[role="radio"]')];
-        expect(options.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
-        // Recommended in words after the cloud's name, never a pill; nothing says "free".
-        expect(options[0]?.querySelector(".dk-choose__rec")?.textContent).toBe("Recommended");
+        expect(options.map((c) => c.querySelector(".ac-optrow__title")?.textContent ?? c.textContent)).toEqual([
+          expect.stringContaining("My server"),
+          expect.stringContaining("Install my own, free"),
+        ]);
+        expect(options.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+        // DougBot's own server is never recommended, never a place to make an account, never promised ready.
+        const text = () => el.textContent ?? "";
+        for (const gone of ["Recommended", "Doug's server", "Create an account", "Sign up", "Ready", "Always on."])
+          expect(text()).not.toContain(gone);
         expect(el.querySelector(".ac-chip")).toBeNull();
-        expect(el.textContent).not.toContain("Free");
-        // The chosen place under the logo (docs/adr/doug-0055-redesign-vidro.md): its icon and name, its system.
+        // The chosen place under the logo (docs/adr/doug-0055-redesign-vidro.md): its icon, its system.
         const chip = () => el.querySelector(".dk-choose__where");
-        const place = () => chip()?.getAttribute("data-place");
-        expect(place()).toBe("cloud");
-        await press("On this Mac");
-        expect(place()).toBe("here");
+        expect(chip()?.getAttribute("data-place")).toBe("own");
+        expect(button("Sign in by its address")).toBeDefined();
+        await press("Install my own, free");
+        expect(chip()?.getAttribute("data-place")).toBe("install");
         expect(chip()?.getAttribute("data-kind")).toBe("mac");
+        // This Mac is the button, the always-on computer's install the line under it.
         expect(button("Get this Mac ready")).toBeDefined();
-        await press("On a computer that's always on");
-        expect(place()).toBe("box");
-        expect(chip()?.getAttribute("data-kind")).toBe("linux");
-        expect(button("See how to install")).toBeDefined();
-        await press("On Doug's server");
-        await press("Continue");
+        expect(el.querySelector(".dk-choose__more")?.textContent).toBe(
+          "On a computer that's always on? See how to install",
+        );
+        // The quiet line at the foot signs in on DougBot's own server, and only that.
+        const account = el.querySelector<HTMLButtonElement>("button.dk-choose__account");
+        expect(account?.textContent).toBe("I already have an account on dougbot.app");
+        expect(account?.classList.contains("dk-btn-lg")).toBe(false);
+        await press("I already have an account on dougbot.app");
         expect(chosen).toEqual(["/login"]);
       },
       {
@@ -403,16 +411,35 @@ describe("Where is your DougBot?", () => {
     );
   });
 
+  test("where this build doesn't carry the server, installing is the always-on computer's install", () =>
+    firstRun(
+      "first",
+      async ({ el, press }) => {
+        await press("Install my own, free");
+        expect(el.textContent).toContain("On a computer that's always on, with one command.");
+        expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("linux");
+        expect(el.querySelector(".dk-choose__more")).toBeNull();
+        await press("See how to install");
+        expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
+      },
+      {
+        host: (host) => {
+          const localServer = host.localServer;
+          host.localServer = async () => ({ ...(await localServer()), bundled: false });
+        },
+      },
+    ));
+
   test("on Windows, this PC by its own words and drawing", () =>
     firstRun("windows", async ({ el, press, button }) => {
-      await press("On this PC");
+      await press("Install my own, free");
       expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("windows");
       expect(button("Get this PC ready")).toBeDefined();
     }));
 
-  test("I have my own server signs in by its address, and back comes to the choice", () =>
+  test("My server signs in by its address, and back comes to the choice", () =>
     firstRun("first", async ({ el, press }) => {
-      await press("I have my own server");
+      await press("My server");
       await press("Sign in by its address");
       expect(el.querySelector("h1")?.textContent).toBe("Sign in to a workspace that already exists");
       await press("Where is your DougBot?");
@@ -434,7 +461,7 @@ describe("Install on a computer that's always on", () => {
     });
     try {
       await firstRun("first", async ({ el, press, until, button }) => {
-        await press("On a computer that's always on");
+        await press("Install my own, free");
         await press("See how to install");
         expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
         expect([...el.querySelectorAll(".dk-fr__ways > li b")].map((b) => b.textContent)).toEqual([
@@ -458,7 +485,7 @@ describe("Install on a computer that's always on", () => {
 
   test("Connect sends one who has none yet to the install", () =>
     firstRun("first", async ({ el, press }) => {
-      await press("I have my own server");
+      await press("My server");
       await press("Sign in by its address");
       await press("See how to install");
       expect(el.querySelector("h1")?.textContent).toBe("Install on a computer that's always on");
@@ -478,7 +505,7 @@ const pressEscape = () =>
 /** Run here's form with an email typed in, then Start (in the window's language). */
 async function startSetup(
   { el, press, until }: ReturnType<typeof screenOf>,
-  words = { place: "On this Mac", go: "Get this Mac ready", start: "Start" },
+  words = { place: "Install my own, free", go: "Get this Mac ready", start: "Start" },
 ) {
   await press(words.place);
   await press(words.go);
@@ -621,7 +648,7 @@ describe("Setting it up here", () => {
         "first",
         async (screen) => {
           const { el, until, button, press } = screen;
-          await press("On this Mac");
+          await press("Install my own, free");
           await press("Get this Mac ready");
           await until(() => el.querySelector("#here-reach:not([disabled])"));
           await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
@@ -676,7 +703,7 @@ describe("Setting it up here", () => {
       await firstRun(
         "first",
         async ({ el, until, button, press }) => {
-          await press("On this Mac");
+          await press("Install my own, free");
           await press("Get this Mac ready");
           await until(() => el.querySelector("#here-reach:not([disabled])"));
           await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
@@ -707,7 +734,7 @@ describe("Setting it up here", () => {
       async (screen) => {
         const { el, until, button, press } = screen;
         const switchOn = (id: string) => el.querySelector(`#${id}`)?.getAttribute("aria-checked");
-        await press("On this Mac");
+        await press("Install my own, free");
         await press("Get this Mac ready");
         await until(() => el.querySelector("#here-reach:not([disabled])"));
         await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
@@ -845,7 +872,7 @@ describe("Setting it up here", () => {
       "windows",
       async (screen) => {
         const { el, until } = screen;
-        await startSetup(screen, { place: "On this PC", go: "Get this PC ready", start: "Start" });
+        await startSetup(screen, { place: "Install my own, free", go: "Get this PC ready", start: "Start" });
         await until(() => stepOf(el, "Creating your account")?.dataset.state === "active");
         expect(el.querySelector(".dk-fr__setup .dk-mac")?.getAttribute("data-kind")).toBe("windows");
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("Getting everything ready");
@@ -878,22 +905,23 @@ describe("Add a workspace", () => {
     host.hideWindow = async () => {};
   };
 
-  test("not signed in to DougBot: signing in (the workspaces you have) is the big one, a new one the line", () => {
+  test("not signed in to DougBot: only the quiet sign-in there, never a new workspace or an account", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
-      async ({ press, until, button }) => {
-        await until(() => button("Want a new workspace?") || button("Create one"));
-        await press("Continue");
-        await press("Create one");
-        expect(chosen).toEqual(["/login", "/onboarding"]);
+      async ({ el, press, until, button }) => {
+        await until(() => el.querySelector("h1")?.textContent === "Add a workspace");
+        expect(button("Create a workspace on DougBot")).toBeUndefined();
+        expect(button("Create one")).toBeUndefined();
         expect(button("Create an account")).toBeUndefined();
+        await press("I already have an account on dougbot.app");
+        expect(chosen).toEqual(["/login"]);
       },
       { host: adding(false, chosen) },
     );
   });
 
-  test("signed in to DougBot here already: a new workspace is the big one", () => {
+  test("signed in to DougBot here already: a new workspace there is the quiet line", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",

@@ -192,27 +192,22 @@
   "first": {
     "addTitle": "Een werkruimte toevoegen",
     "addLead": "Die je al hebt blijven hier, elk met een eigen aanmelding.",
-    "addCloud": "Een werkruimte maken bij DougBot",
-    "addNew": "Wil je een nieuwe workspace?",
-    "addNewLink": "Maak er een"
+    "addCloud": "Een werkruimte maken bij DougBot"
   },
   "place": {
     "title": "Waar staat je DougBot?",
     "lead": "Je agents werken waar hij staat. Je kunt het later veranderen.",
-    "recommended": "Aanbevolen",
-    "cloud": "Op de server van Doug",
-    "cloudText": "Altijd aan. Wij regelen alles, jij gebruikt het gewoon.",
-    "own": "Ik heb mijn eigen server",
+    "own": "Mijn server",
     "ownText": "Die van je bedrijf, of een die je al hebt geïnstalleerd.",
-    "here": "Op deze {{device}}",
-    "hereText": "Je agents werken zolang de app open is.",
-    "box": "Op een computer die altijd aan staat",
-    "boxText": "Een Mac mini of een computer op kantoor, één keer geïnstalleerd.",
-    "goCloud": "Doorgaan",
+    "install": "Mijn eigen installeren, gratis",
+    "installHereText": "Op deze {{device}}, of op een computer die altijd aan staat.",
+    "installText": "Op een computer die altijd aan staat, met één opdracht.",
     "goHere": "Deze {{device}} klaarmaken",
     "goBox": "Bekijk hoe je hem installeert",
+    "boxAsk": "Op een computer die altijd aan staat?",
     "haveOne": "Heb je er al een?",
-    "haveOneLink": "Inloggen met het adres"
+    "haveOneLink": "Inloggen met het adres",
+    "haveAccount": "Ik heb al een account op dougbot.app"
   },
   "install": {
     "title": "Installeren op een computer die altijd aan staat",

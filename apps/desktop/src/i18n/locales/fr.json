@@ -195,27 +195,22 @@
   "first": {
     "addTitle": "Ajouter un espace de travail",
     "addLead": "Ceux que vous avez déjà restent ici, chacun avec sa propre connexion.",
-    "addCloud": "Créer un espace de travail sur DougBot",
-    "addNew": "Vous voulez un nouveau workspace ?",
-    "addNewLink": "En créer un"
+    "addCloud": "Créer un espace de travail sur DougBot"
   },
   "place": {
     "title": "Où est votre DougBot ?",
     "lead": "Vos agents travaillent là où il est. Vous pourrez changer plus tard.",
-    "recommended": "Recommandé",
-    "cloud": "Sur le serveur de Doug",
-    "cloudText": "Toujours allumé. On s'occupe de tout, vous n'avez qu'à l'utiliser.",
-    "own": "J’ai mon propre serveur",
+    "own": "Mon serveur",
     "ownText": "Celui de votre entreprise, ou un que vous avez déjà installé.",
-    "here": "Sur ce {{device}}",
-    "hereText": "Vos agents travaillent tant que l'app est ouverte.",
-    "box": "Sur un ordinateur toujours allumé",
-    "boxText": "Un Mac mini ou un ordinateur du bureau, installé une fois.",
-    "goCloud": "Continuer",
+    "install": "Installer le mien, gratuit",
+    "installHereText": "Sur ce {{device}}, ou sur un ordinateur toujours allumé.",
+    "installText": "Sur un ordinateur toujours allumé, avec une commande.",
     "goHere": "Préparer ce {{device}}",
     "goBox": "Voir comment l'installer",
+    "boxAsk": "Sur un ordinateur toujours allumé ?",
     "haveOne": "Vous en avez déjà un ?",
-    "haveOneLink": "Se connecter par son adresse"
+    "haveOneLink": "Se connecter par son adresse",
+    "haveAccount": "J’ai déjà un compte sur dougbot.app"
   },
   "install": {
     "title": "Installer sur un ordinateur toujours allumé",
