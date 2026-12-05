@@ -1,5 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
+import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { LinearGradient } from "expo-linear-gradient";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,9 +22,12 @@ import { DB_FONTES } from "@/brand/tokens";
 import { TAB_LOGO, TOP_GAP, TOP_ROW, tabHeaderHeight } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
+import { VIDRO_ORB_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
+import { LOGO_SIDE } from "@/ui/stage/stage-logic";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { CURTAIN, curtainFrame } from "./curtain";
+import { CURTAIN, curtainFrame, launchOrbFrame } from "./curtain";
 import { type LaunchPhase, launchWords } from "./launch-words";
 import { LAUNCH, waitLine } from "./logic";
 
@@ -74,18 +78,20 @@ export function LaunchSplash({
   onDone,
   waiting,
   eyesClosed,
+  toHeader = true,
   phase = "servers",
   hasUpdateHero = false,
 }: LaunchSplashProps) {
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const reduced = useReducedMotion();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const product = productName(useClientLook(), "DougBot");
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const words = launchWords(i18n.language);
+  const orbEffect = getVidroEffect("vidro-orb", VIDRO_ORB_SHADER);
 
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -121,6 +127,12 @@ export function LaunchSplash({
   const heroTargetH = Math.min(height, tabHeaderHeight(insets.top) + 238);
   const curtainTotalHeight = height + CURTAIN.heroRadius;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
+  const dockX = toHeader ? 16 + HEADER_LOGO / 2 : width / 2;
+  const dockY = toHeader ? headerLogoY + HEADER_LOGO / 2 : height * 0.5;
+  const dockSize = toHeader ? HEADER_LOGO : LOGO_SIDE;
+  const useOrbMorph = Boolean(orbEffect) && !asking && !reduced && !hasUpdateHero && width > 0 && height > 0;
+  const orbMorphRef = useRef(useOrbMorph);
+  orbMorphRef.current = useOrbMorph;
 
   const mountedAtRef = useRef(Date.now());
   const exitStarted = useRef(false);
@@ -227,11 +239,12 @@ export function LaunchSplash({
   useEffect(() => {
     if (!leaving) return;
     const rafExit = requestAnimationFrame(() => {
+      const morph = orbMorphRef.current;
       exitProgress.value = withTiming(
         1,
         {
-          duration: reduced ? CURTAIN.reducedExitMs : CURTAIN.exitMs,
-          easing: reduced ? Easing.linear : CURTAIN_EASE,
+          duration: reduced ? CURTAIN.reducedExitMs : morph ? 760 : CURTAIN.exitMs,
+          easing: reduced || morph ? Easing.linear : CURTAIN_EASE,
         },
         (finished) => {
           if (finished) scheduleOnRN(finish);
@@ -244,6 +257,20 @@ export function LaunchSplash({
   const frame = useDerivedValue(() =>
     curtainFrame(exitProgress.value, height, heroTargetH, hasUpdateHero, reduced, dougMinCenterY, raise * up.value),
   );
+  const orbFrame = useDerivedValue(() =>
+    launchOrbFrame(exitProgress.value, width, height, dockX, dockY, dockSize, reduced),
+  );
+  const isDark = scheme === "dark" ? 1 : 0;
+  const orbUniforms = useDerivedValue(() => ({
+    uSize: [width, height],
+    uCenter: [orbFrame.value.cx, orbFrame.value.cy],
+    uRadius: orbFrame.value.radius,
+    uCornerRatio: orbFrame.value.cornerRatio,
+    uDark: isDark,
+    uOpacity: orbFrame.value.orbOpacity,
+    uHandover: gradientIn.value,
+    uTint: [0.612, 0.98, 0.02] as [number, number, number],
+  }));
 
   const curtainStyle = useAnimatedStyle(() => ({
     opacity: frame.value.curtainOpacity,
@@ -257,6 +284,20 @@ export function LaunchSplash({
   const brandStackStyle = useAnimatedStyle(() => ({
     opacity: frame.value.contentOpacity,
     transform: [{ translateY: frame.value.dougTranslateY }, { scale: frame.value.dougScale }],
+  }));
+
+  const orbHeadStyle = useAnimatedStyle(() => ({
+    opacity: orbFrame.value.dougOpacity,
+    transform: [
+      { translateX: orbFrame.value.dougTranslateX },
+      { translateY: orbFrame.value.dougTranslateY },
+      { rotate: `${orbFrame.value.peekDeg}deg` },
+      { scale: orbFrame.value.dougScale },
+    ],
+  }));
+
+  const orbStatusStyle = useAnimatedStyle(() => ({
+    opacity: lineIn.value * orbFrame.value.statusOpacity,
   }));
 
   const statusStyle = useAnimatedStyle(() => ({
@@ -294,21 +335,16 @@ export function LaunchSplash({
       accessibilityLabel={statusText ? `${product}. ${statusText}` : product}
       accessibilityLiveRegion="polite"
     >
-      <Animated.View
-        style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
-        pointerEvents="none"
-      >
-        <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
-          <LinearGradient
-            colors={gradientColors}
-            locations={[0, 0.52, 1]}
-            start={{ x: 0.15, y: 0 }}
-            end={{ x: 0.85, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-        <View style={[styles.stage, { height }]}>
-          <Animated.View style={brandStackStyle}>
+      {useOrbMorph && orbEffect ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Fill>
+              <Shader source={orbEffect} uniforms={orbUniforms} />
+            </Fill>
+          </Canvas>
+          <Animated.View
+            style={[styles.orbHead, { left: (width - SPLASH_HEAD) / 2, top: (height - SPLASH_HEAD) / 2 }, orbHeadStyle]}
+          >
             <SectionErrorBoundary component="DougWalkStage" silent>
               <DougFace
                 art="head"
@@ -320,19 +356,59 @@ export function LaunchSplash({
               />
             </SectionErrorBoundary>
           </Animated.View>
-          <Animated.View style={[styles.statusWrap, { bottom: insets.bottom + 28 }, statusStyle]} pointerEvents="none">
+          <Animated.View
+            style={[styles.statusWrap, { bottom: insets.bottom + 28 }, orbStatusStyle]}
+            pointerEvents="none"
+          >
             <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
               {shownStatus}
             </Text>
           </Animated.View>
         </View>
-        <View
-          style={[
-            styles.specularRim,
-            { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
-          ]}
-        />
-      </Animated.View>
+      ) : (
+        <Animated.View
+          style={[styles.curtain, { height: curtainTotalHeight, backgroundColor: baseColor }, curtainStyle]}
+          pointerEvents="none"
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, gradientStyle]} pointerEvents="none">
+            <LinearGradient
+              colors={gradientColors}
+              locations={[0, 0.52, 1]}
+              start={{ x: 0.15, y: 0 }}
+              end={{ x: 0.85, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
+          <View style={[styles.stage, { height }]}>
+            <Animated.View style={brandStackStyle}>
+              <SectionErrorBoundary component="DougWalkStage" silent>
+                <DougFace
+                  art="head"
+                  size={SPLASH_HEAD}
+                  surface={asking ? "auto" : "light"}
+                  alive={!reduced}
+                  drive={dougDrive}
+                  face={sleepyFace ? "sleeping" : "idle"}
+                />
+              </SectionErrorBoundary>
+            </Animated.View>
+            <Animated.View
+              style={[styles.statusWrap, { bottom: insets.bottom + 28 }, statusStyle]}
+              pointerEvents="none"
+            >
+              <Text variant="subhead" style={[styles.statusLine, { color: statusColor }]}>
+                {shownStatus}
+              </Text>
+            </Animated.View>
+          </View>
+          <View
+            style={[
+              styles.specularRim,
+              { backgroundColor: asking ? "rgba(255, 255, 255, 0.1)" : "rgba(255, 255, 255, 0.55)" },
+            ]}
+          />
+        </Animated.View>
+      )}
 
       {waiting ? (
         <Animated.View
@@ -349,6 +425,13 @@ export function LaunchSplash({
 const styles = StyleSheet.create({
   root: {
     overflow: "hidden",
+  },
+  orbHead: {
+    position: "absolute",
+    width: SPLASH_HEAD,
+    height: SPLASH_HEAD,
+    alignItems: "center",
+    justifyContent: "center",
   },
   curtain: {
     position: "absolute",

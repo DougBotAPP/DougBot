@@ -8,12 +8,14 @@ const src = (file: string) => readFileSync(join(import.meta.dir, "..", "..", fil
 const flat = (file: string) => src(file).replace(/\s+/g, " ");
 
 describe("phase 1: lightweight OLED surfaces", () => {
-  test("Stage renders a plain View without SVG radial gradients", () => {
+  test("Stage renders full-bleed radial ambient glows without stageBlobs, Skia canvas, BlurView, or boxShadow", () => {
     const stage = src("src/ui/Stage.tsx");
     expect(stage).toContain("stageLook(scheme)");
-    expect(stage).not.toContain("react-native-svg");
-    expect(stage).not.toContain("RadialGradient");
+    expect(stage).toContain("stageRadialStops");
     expect(stage).not.toContain("stageBlobs");
+    expect(stage).not.toContain("<Canvas");
+    expect(stage).not.toContain("BlurView");
+    expect(stage).not.toContain("boxShadow");
   });
 
   test("GlassCard uses flat glassLook solid without BlurView or boxShadow", () => {

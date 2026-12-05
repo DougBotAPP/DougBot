@@ -58,13 +58,13 @@ function LiveBar({
     const shown = level === undefined ? BAR_FLOOR * 0.6 : level;
     return {
       height: Math.max(BAR_W, shown * height),
-      opacity: level === undefined ? 0.35 : 1,
+      opacity: level === undefined ? 0.35 : 0.72 + 0.28 * Math.min(1, shown * 1.15),
     };
   });
   return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
 }
 
-/** The small red dot of a recording, breathing (still with reduced motion and off screen). */
+/** The small red dot of a recording with a subtle outer breathing halo (still with reduced motion and off screen). */
 export function RecordingDot() {
   const { colors } = useTheme();
   const still = useStillMotion();
@@ -78,8 +78,20 @@ export function RecordingDot() {
     beat.value = withRepeat(withSequence(withTiming(0.35, { duration: 600 }), withTiming(1, { duration: 600 })), -1);
     return () => cancelAnimation(beat);
   }, [beat, still]);
-  const style = useAnimatedStyle(() => ({ opacity: beat.value }));
-  return <Animated.View style={[styles.dot, { backgroundColor: colors.danger }, style]} />;
+  const style = useAnimatedStyle(() => ({
+    opacity: beat.value,
+    transform: [{ scale: 0.92 + 0.14 * beat.value }],
+  }));
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: still ? 0 : (1 - beat.value) * 0.55,
+    transform: [{ scale: 1.3 + (1 - beat.value) * 0.95 }],
+  }));
+  return (
+    <View style={styles.dotWrap} pointerEvents="none">
+      <Animated.View style={[styles.dotHalo, { backgroundColor: colors.danger }, haloStyle]} />
+      <Animated.View style={[styles.dot, { backgroundColor: colors.danger }, style]} />
+    </View>
+  );
 }
 
 /** "‹ Slide to cancel", fading and moving with the finger as it slides left (`dx`, at most `-reach`). */
@@ -103,6 +115,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   bar: { width: BAR_W, borderRadius: BAR_W / 2 },
+  dotWrap: { width: 12, height: 12, alignItems: "center", justifyContent: "center" },
+  dotHalo: { position: "absolute", width: 8, height: 8, borderRadius: 4 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   // Whole, never under the held mic, which grows about 9 into the strip (a quarter of 40, and 4 in from the edge): the
   // wave gives way instead.
