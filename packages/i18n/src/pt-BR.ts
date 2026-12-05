@@ -8188,8 +8188,9 @@ export const ptBR = {
   agentSetup: {
     greeting: "Oi, {{person}}. Eu sou o {{name}}.",
     greeting_female: "Oi, {{person}}. Eu sou a {{name}}.",
-    greetingRole: "Oi, {{person}}. Eu sou o {{name}}, o novo de {{role}}.",
-    greetingRole_female: "Oi, {{person}}. Eu sou a {{name}}, a nova de {{role}}.",
+    // A role is an area ("atendimento") or a job ("editor de vídeo"): the words read well before either.
+    greetingRole: "Oi, {{person}}. Eu sou o {{name}}. Minha função aqui: {{role}}.",
+    greetingRole_female: "Oi, {{person}}. Eu sou a {{name}}. Minha função aqui: {{role}}.",
     /** What an agent from scratch was asked, said back. */
     asked: "Você me pediu: “{{what}}”.",
     lead: "Pra eu começar, me ajuda com estas coisas rápidas:",
