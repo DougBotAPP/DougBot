@@ -1,4 +1,5 @@
 import {
+  creditsPlace,
   hasWallet,
   useAuthConfig,
   useMediaTopup,
@@ -30,10 +31,12 @@ import { creditsHref, packOptions } from "./logic";
 /** This server has Doug Wallet (`AuthConfig.wallet`): its screen exists and the credits' buttons lead there. */
 export const useWalletOn = () => hasWallet(useAuthConfig().data);
 
-/** A "buy credits" button's press; null where this phone adds no credits (the iPhone app): the button isn't drawn. */
+/**
+ * A "buy credits" button's press; null where the server has no wallet and where this phone adds no credits (the iPhone
+ * app): the button isn't drawn.
+ */
 export function useOpenCredits(): (() => void) | null {
-  const on = useWalletOn();
-  const href = creditsHref(on, addsCreditsHere());
+  const href = creditsHref(creditsPlace(useAuthConfig().data), addsCreditsHere());
   return href ? () => router.push(href as never) : null;
 }
 

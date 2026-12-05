@@ -151,6 +151,9 @@ export function mediaRoutes(deps: AppDeps) {
   /** The service's own refusal as an answer: its words when it said no, 502 when it didn't answer. */
   const refused = <C extends Context>(c: C, error: unknown) => {
     if (!(error instanceof ZimMediaError)) throw error;
+    // A server whose wallet was never reached has no media (docs/adr/doug-0135-doug-wallet.md §7): said as such, never
+    // as a request to check or a service to wait for.
+    if (adapters.zimMedia?.known?.() === false) return mediaOff(c);
     if (error.status === 402) {
       return apiError(c, 402, "media.no_credits", error.message);
     }

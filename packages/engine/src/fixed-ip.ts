@@ -60,6 +60,8 @@ export interface FixedIpDeps {
   db: Database;
   /** The Zim Mídia service's fixed IP; null: this server has none. */
   media: ZimMediaProxy | null;
+  /** Whether that service's wallet was ever reached (`ZimMedia.known`); absent: it is the server's own. */
+  walletKnown?: () => boolean;
   keyWrappers: KeyWrapper[];
   /** The machine hub, once it exists (it is built after this): computers are told when their way out changes. */
   hub?: () => Pick<MachineCaller, "call"> | null;
@@ -172,7 +174,8 @@ export function createFixedIp(deps: FixedIpDeps) {
       }
     }
     return {
-      available: deps.media !== null,
+      // A server whose wallet was never reached has none to pay with (doug-0135 §7): nothing here until it answers.
+      available: deps.media !== null && (s.on || (deps.walletKnown?.() ?? true)),
       on: s.on,
       status: deps.media ? s.status : "off",
       monthlyCredits: deps.media ? (monthlyCredits ?? MONTHLY_DEFAULT) : null,

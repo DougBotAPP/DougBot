@@ -253,8 +253,9 @@ monthly renewal can take credits the relay holds for a call that is running: "No
   reached its relay (`known()`, the client's `registered()`: it has an identity there, stored in an earlier life
   included), which is what the apps' `wallet` follows (`GET /api/app/auth-config`): a server that never did, such as
   a new installation while DougBot's relay is off, is told of no wallet at all (no balance on the rail, no page, no
-  "buy credits"), rather than shown one that never answers; a server that did keeps its page, which says so itself
-  when the relay is away. New methods: `chargeUsage` (direct only), `usage`.
+  "buy credits", no fixed IP card), rather than shown one that never answers, and the Mídia page opened by a link says
+  it isn't set up there (`media.off`); a server that did keeps its page, which says so itself when the relay is away.
+  New methods: `chargeUsage` (direct only), `usage`.
 - `WalletRelayClient` (`packages/adapters/src/wallet-relay.ts`): the installation's side. It registers lazily, only
   while no identity is stored, keeps its credentials sealed in `instance_wallet_relay` (`walletRelayCredentials`), and
   gives `request(path, { org, … })`, `socket(path, { org, query })` for a WebSocket and `services()`. A 401 or an
@@ -681,6 +682,8 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   (`components/wallet/PackPicker.tsx`, `useTopupReturn` for the return with `?topup=`). Every "buy credits" in the
   product (the reserve AI's, the fixed IP's, the house voice's and the phone line's cards, the reserve AI's way out on
   a wall) leads to the wallet's page (`CreditsLink`), the Mídia page's own button opening the shared dialog in place.
+  One rule for both apps says where it leads (`creditsPlace`): the wallet's page, Mídia on a server from before the
+  wallet (it says nothing of one), and nowhere on a server with none, where the button isn't drawn.
 - Where a service has a key of one's own (GPT-Live, Jev, speech) and the view says the wallet answers for it, its card
   says first that the wallet pays it, with the price where there is one and the way there, and keeps the key behind a
   quiet "Usar minha própria chave" that opens it in place; with a key of one's own set (`paidBy: own`) it says that key

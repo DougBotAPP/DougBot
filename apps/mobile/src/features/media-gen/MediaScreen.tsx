@@ -1,4 +1,5 @@
 import { useMediaGenerations, useMediaOverview } from "@dougbot/client";
+import { isGone } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -44,6 +45,9 @@ export function MediaScreen() {
       <View style={styles.in}>
         {overview.isLoading ? (
           <SkeletonList rows={2} />
+        ) : !data && isGone(overview.error) ? (
+          // A server with no media generation says so: there is nothing to try again.
+          <EmptyState size="panel" icon="image" title={t("mediaGen.off.title")} subtitle={t("mediaGen.off.text")} />
         ) : !data ? (
           <View style={styles.center}>
             <Text tone="muted" style={styles.centerText}>

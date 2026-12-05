@@ -168,6 +168,22 @@ export const sayablePrice = (price: WalletServiceView["price"]): price is { unit
 export const hasWallet = (config: { wallet?: "direct" | "relay" | null } | null | undefined) =>
   config?.wallet === "direct" || config?.wallet === "relay";
 
+/** Where a "buy credits" leads: Doug Wallet's page, or Mídia (with its own top-up) on a server from before the wallet. */
+export type CreditsPlace = "wallet" | "media";
+
+/**
+ * The one rule behind every "buy credits", on the web and the phone: where this server has no wallet (`wallet: null`:
+ * none set up, or a relay it never reached, docs/adr/doug-0135-doug-wallet.md §7) nothing offers to buy credits, since
+ * the page it would open could only refuse. A server from before the wallet says nothing of one (`wallet` absent) and
+ * keeps its top-up on Mídia. Null too while the server hasn't said.
+ */
+export function creditsPlace(
+  config: { wallet?: "direct" | "relay" | null; zimMedia?: boolean } | null | undefined,
+): CreditsPlace | null {
+  if (hasWallet(config)) return "wallet";
+  return config && config.wallet === undefined && config.zimMedia ? "media" : null;
+}
+
 /** One service of the view where the wallet answers for it here, for a card that says so first; else null. */
 export function walletServiceOf(view: WalletView | undefined, id: WalletServiceId): WalletServiceView | null {
   const s = view?.services.find((x) => x.id === id);

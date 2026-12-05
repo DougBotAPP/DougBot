@@ -1,4 +1,5 @@
 import {
+  type CreditsPlace,
   highlightedPack,
   isWalletServiceId,
   marginPercent,
@@ -29,11 +30,12 @@ import type { IconName } from "@/ui";
 export const WALLET_HREF = "/wallet";
 
 /**
- * Where a "buy credits" goes: Doug Wallet's screen, or Mídia (which keeps its own top-up) on a server without one.
- * Null where this phone adds no credits (`addable` false, the iPhone app): the button isn't there at all.
+ * Where a "buy credits" goes: Doug Wallet's screen, or Mídia (which keeps its own top-up) on a server from before the
+ * wallet (`creditsPlace`). Null where the server has no wallet, and where this phone adds no credits (`addable` false,
+ * the iPhone app): the button isn't there at all.
  */
-export const creditsHref = (walletOn: boolean, addable = true) =>
-  addable ? (walletOn ? WALLET_HREF : "/media") : null;
+export const creditsHref = (place: CreditsPlace | null, addable = true) =>
+  addable && place ? (place === "wallet" ? WALLET_HREF : "/media") : null;
 
 /** Each service's mark in the phone's icon set (the web's marks where the phone has them). */
 export const WALLET_MARK: Readonly<Record<WalletServiceId | "other", IconName>> = {
