@@ -184,7 +184,7 @@ function Gate() {
   return (
     // The native bars (headers, back button tint, interface style) read React Navigation's theme: ours.
     <NavigationThemeProvider value={navigationTheme}>
-      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      <StatusBar style={launching && down === null ? "dark" : scheme === "dark" ? "light" : "dark"} animated />
       {/* Under the suspended screen or the waiting splash the app stays mounted, out of screen readers' reach. */}
       <View
         style={{ flex: 1 }}

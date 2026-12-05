@@ -184,7 +184,7 @@ export default function Scan() {
           style={[styles.hint, { bottom: insets.bottom + 24 }]}
           accessibilityLiveRegion="polite"
         >
-          <Glass style={styles.hintGlass}>
+          <Glass liquid interactive={false} style={styles.hintGlass}>
             <Text variant="subhead" tone={refusal ? "danger" : undefined} style={styles.hintText}>
               {refusal ?? t("mobile.auth.scan.hint")}
             </Text>

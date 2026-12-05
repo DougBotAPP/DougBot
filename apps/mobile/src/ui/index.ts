@@ -99,6 +99,7 @@ export {
   TabStack,
   useClearBarTop,
   useFormSheetOptions,
+  useGlassPushedOptions,
   useHeaderSlot,
   useLargeTitleOptions,
   useNavigationTheme,

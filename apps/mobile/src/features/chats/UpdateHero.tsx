@@ -1,62 +1,195 @@
 import { useRequestServerUpdate } from "@dougbot/client";
 import { howToAlert } from "@dougbot/client/lib/server-outdated";
 import { LinearGradient } from "expo-linear-gradient";
-import { useMemo, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, type SharedValue, useAnimatedStyle, useDerivedValue } from "react-native-reanimated";
+import { Alert, BackHandler, Platform, Pressable, StyleSheet, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  FadeOut,
+  type SharedValue,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { openLink } from "@/lib/open-link";
-import { haptics, Icon, SCREEN_X, Text, useReducedMotion, useTheme, weights } from "@/ui";
-import { glassInk, glassLook, specularGlassBox } from "@/ui/glass-look";
-import { type DougDrive, DougFace } from "@/ui/motion/DougFace";
+import { useAppActive } from "@/lib/useAppActive";
+import { haptics, Icon, TabFoot, Text, useReducedMotion, useTheme, weights } from "@/ui";
+import { glassInk, stageLook } from "@/ui/glass-look";
+import { useStillMotion } from "@/ui/motion/still";
 import { PressScale } from "@/ui/PressScale";
+import { PAGE_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
-import { heroOverscroll, heroSubtitle, type UpdateHeroModel, updateHeroWords } from "./update-hero";
+import { TabTop, TOP_BOTTOM, tabHeaderHeight, tabRootEnd, useTabScroll } from "../shell/TabScreen";
+import {
+  HERO_EYE_ROCK_HALF_MS,
+  type HeroOverscrollFrame,
+  hasUpdateChangelog,
+  heroEyeFrame,
+  heroOverscroll,
+  heroSubtitle,
+  heroTopScrim,
+  parseChangelogSections,
+  type UpdateHeroModel,
+  updateHeroWords,
+} from "./update-hero";
 
-const HERO_GLOW = {
-  dark: ["rgba(184, 255, 51, 0.24)", "rgba(184, 255, 51, 0.05)", "rgba(184, 255, 51, 0)"] as const,
-  light: ["rgba(184, 247, 74, 0.36)", "rgba(207, 245, 127, 0.09)", "rgba(207, 245, 127, 0)"] as const,
+const HERO_BOTTOM_RADIUS = 30;
+const OVERSCROLL_BLEED = 240;
+
+const HERO_LIME = {
+  dark: ["#C8FF57", "#B8FA32", "#A4F01A"] as const,
+  light: ["#D8FF7A", "#C4FC4C", "#B0F228"] as const,
 };
+
+const HERO_INK = "#0A0A0A";
+const HERO_MUTED_INK = "rgba(10, 10, 10, 0.72)";
+const HERO_SECONDARY_BG = "rgba(10, 10, 10, 0.10)";
+
+const singleBlink = () => {
+  return withSequence(
+    withTiming(1, { duration: 75, easing: Easing.in(Easing.quad) }),
+    withDelay(20, withTiming(0, { duration: 95, easing: Easing.out(Easing.quad) })),
+  );
+};
+
+interface UpdateHeroEyesProps {
+  overscroll: SharedValue<HeroOverscrollFrame>;
+  paused?: boolean;
+}
+
+/**
+ * Giant expressive rocking & blinking Doug eyes centered inside the full-bleed Vidro Lima hero.
+ * Driven purely on the UI thread via Reanimated and paused automatically off-screen or with Reduce Motion.
+ */
+function UpdateHeroEyes({ overscroll, paused = false }: UpdateHeroEyesProps) {
+  const reduced = useReducedMotion();
+  const appActive = useAppActive();
+  const still = useStillMotion(paused || !appActive);
+
+  const rock = useSharedValue(0);
+  const blink = useSharedValue(0);
+
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(rock);
+      cancelAnimation(blink);
+      rock.value = 0;
+      blink.value = 0;
+      return;
+    }
+    rock.value = withSequence(
+      withTiming(-1, { duration: HERO_EYE_ROCK_HALF_MS / 2, easing: Easing.inOut(Easing.sin) }),
+      withRepeat(withTiming(1, { duration: HERO_EYE_ROCK_HALF_MS, easing: Easing.inOut(Easing.sin) }), -1, true),
+    );
+    blink.value = withRepeat(
+      withSequence(
+        withDelay(2600, singleBlink()),
+        withDelay(3400, singleBlink()),
+        withDelay(110, singleBlink()),
+        withDelay(2800, singleBlink()),
+      ),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(rock);
+      cancelAnimation(blink);
+    };
+  }, [still, rock, blink]);
+
+  const frame = useDerivedValue(() => heroEyeFrame(rock.value, blink.value, overscroll.value.pull, reduced));
+
+  const pairStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: frame.value.translateX },
+      { translateY: frame.value.translateY },
+      { rotate: `${frame.value.rotateDeg}deg` },
+    ],
+  }));
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: frame.value.scaleX }, { scaleY: frame.value.scaleY }],
+  }));
+
+  return (
+    <View
+      style={styles.eyeStage}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+    >
+      <Animated.View style={[styles.eyePair, pairStyle]}>
+        <Animated.View style={[styles.eyePill, pillStyle]} />
+        <Animated.View style={[styles.eyePill, pillStyle]} />
+      </Animated.View>
+    </View>
+  );
+}
 
 export interface UpdateHeroProps {
   model: UpdateHeroModel;
   scrollY?: SharedValue<number>;
   onDismiss: () => void;
+  notesOpen?: boolean;
+  onToggleNotes?: () => void;
+  /** Keep top position unshifted when pinned inside the full-screen changelog overlay. */
+  pinned?: boolean;
+  paused?: boolean;
 }
 
 /**
- * Hero card at the top of Conversas announcing a new DougBot version: three tactile layers (recessed stage,
- * specular glass card with subtle Vidro Lima glow, lime primary action `#B8FF33` / `#B8F74A`), UI-thread
- * pull-to-refresh reaction on Doug's face, and an expandable "Novidades" drawer.
+ * Full-bleed vibrant Vidro Lima top hero card at the top of Conversas announcing a new DougBot version:
+ * giant rocking & blinking dark Doug eyes, centered title & subtitle, side-by-side dark & tinted pill buttons,
+ * and an expandable "Novidades" / "Ocultar" release-notes drawer toggle.
  */
-export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
+export function UpdateHero({
+  model,
+  scrollY,
+  onDismiss,
+  notesOpen: controlledOpen,
+  onToggleNotes,
+  pinned = false,
+  paused = false,
+}: UpdateHeroProps) {
   const { t, i18n } = useTranslation();
-  const { scheme, colors: c } = useTheme();
+  const { scheme } = useTheme();
+  const safe = useSafeAreaInsets();
   const dark = scheme === "dark";
-  const ink = glassInk(scheme);
   const reduced = useReducedMotion();
   const w = updateHeroWords(i18n.language);
   const requestUpdate = useRequestServerUpdate();
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
 
+  const open = controlledOpen ?? internalOpen;
+  const headerH = tabHeaderHeight(safe.top);
+  const scrim = heroTopScrim(headerH - TOP_BOTTOM);
   const overscroll = useDerivedValue(() => heroOverscroll(scrollY ? scrollY.value : 0, reduced));
-  const heroFace = useDerivedValue(() => overscroll.value.face);
-  const heroLookY = useDerivedValue(() => overscroll.value.lookY);
-  const drive: DougDrive = useMemo(() => ({ face: heroFace, lookY: heroLookY }), [heroFace, heroLookY]);
 
-  const glowStyle = useAnimatedStyle(() => ({
-    height: 112 + overscroll.value.glowExtra,
-  }));
-  const dougLiftStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: overscroll.value.dougLift }],
+  const chevTurn = useSharedValue(open ? 180 : 0);
+  useEffect(() => {
+    chevTurn.value = reduced ? (open ? 180 : 0) : withSpring(open ? 180 : 0, { mass: 1, damping: 20, stiffness: 280 });
+  }, [open, reduced, chevTurn]);
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${chevTurn.value}deg` }],
   }));
 
   const updating = model.state === "requested" || model.state === "updating" || requestUpdate.isPending;
   const failed = model.state === "failed" || requestUpdate.isError;
   const title = w.title(model.version);
   const subtitle = heroSubtitle(w, { updating, failed, ...(model.howTo.pinned ? { pinned: true } : {}) });
+  const hasChangelog = hasUpdateChangelog(model);
+  const limeColors = dark ? HERO_LIME.dark : HERO_LIME.light;
 
   const onUpdate = () => {
     haptics.light();
@@ -77,56 +210,63 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
     onDismiss();
   };
 
-  const onToggleNotes = () => {
+  const handleToggleNotes = () => {
     haptics.selection();
-    setNotesOpen((prev) => !prev);
+    if (onToggleNotes) {
+      onToggleNotes();
+      return;
+    }
+    setInternalOpen((prev) => !prev);
   };
 
-  const badgeLook = glassLook(scheme, "clear");
-  const primaryBg = dark ? "#B8FF33" : "#B8F74A";
-  const primaryInk = dark ? "#0A0A0A" : "#173A00";
-
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.card, specularGlassBox(scheme, "card", 26)]}>
-        <Animated.View pointerEvents="none" style={[styles.glow, glowStyle]}>
-          <LinearGradient
-            colors={dark ? HERO_GLOW.dark : HERO_GLOW.light}
-            locations={[0, 0.55, 1]}
-            start={{ x: 0.2, y: 0 }}
-            end={{ x: 0.8, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-
-        <View style={styles.headerRow}>
-          <View style={styles.textCol}>
-            <View
-              style={[styles.badge, { backgroundColor: badgeLook.solid, borderColor: badgeLook.rim.borderTopColor }]}
-            >
-              <View style={[styles.badgeDot, { backgroundColor: c.green }]} />
-              <Text
-                variant="caption"
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[styles.badgeText, { color: ink.green }]}
-              >
-                {w.badge}
-              </Text>
-            </View>
-            <Text variant="title" style={[styles.title, { color: ink.ink }]} numberOfLines={2}>
-              {title}
-            </Text>
-            <Text variant="footnote" tone="muted" numberOfLines={2} style={styles.subtitle}>
-              {subtitle}
-            </Text>
-          </View>
-
-          <Animated.View style={[styles.mascotBox, dougLiftStyle]}>
-            <SectionErrorBoundary component="UpdateHeroDougFace" silent>
-              <DougFace art="head" size={58} alive={!reduced} drive={drive} seed={7} />
-            </SectionErrorBoundary>
-          </Animated.View>
+    <View style={[styles.wrap, { marginTop: pinned ? 0 : -headerH }]}>
+      {!pinned ? (
+        <View pointerEvents="none" style={[styles.overscrollBleed, { backgroundColor: limeColors[0] }]}>
+          {dark ? (
+            <View pointerEvents="none" style={[styles.overscrollScrim, { backgroundColor: scrim.colors[0] }]} />
+          ) : null}
         </View>
+      ) : null}
+
+      <View
+        style={[
+          styles.card,
+          {
+            paddingTop: headerH + 6,
+            paddingBottom: hasChangelog ? 12 : 20,
+          },
+        ]}
+      >
+        <LinearGradient
+          colors={limeColors}
+          locations={[0, 0.58, 1]}
+          start={{ x: 0.15, y: 0 }}
+          end={{ x: 0.85, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {dark ? (
+          <LinearGradient
+            pointerEvents="none"
+            colors={scrim.colors}
+            locations={scrim.locations}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={[styles.darkScrim, { height: scrim.height }]}
+          />
+        ) : null}
+
+        <SectionErrorBoundary component="UpdateHeroDougFace" silent>
+          <UpdateHeroEyes overscroll={overscroll} paused={paused} />
+        </SectionErrorBoundary>
+
+        <Text variant="title" style={styles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text variant="footnote" style={styles.subtitle} numberOfLines={2}>
+          {subtitle}
+        </Text>
 
         <View style={styles.actionsRow}>
           <PressScale
@@ -136,17 +276,9 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
             accessibilityLabel={updating ? w.updating : w.update}
             hitSlop={4}
             contentStyle={styles.btnIn}
-            style={[
-              styles.primaryBtn,
-              specularGlassBox(scheme, "green", 999),
-              { backgroundColor: primaryBg, opacity: updating ? 0.65 : 1 },
-            ]}
+            style={[styles.primaryBtn, { opacity: updating ? 0.65 : 1 }]}
           >
-            <Text
-              variant="footnote"
-              maxFontSizeMultiplier={CHROME_MAX_SCALE}
-              style={[styles.primaryText, { color: primaryInk }]}
-            >
+            <Text variant="footnote" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.primaryText}>
               {updating ? w.updating : w.update}
             </Text>
           </PressScale>
@@ -157,183 +289,353 @@ export function UpdateHero({ model, scrollY, onDismiss }: UpdateHeroProps) {
             accessibilityLabel={w.later}
             hitSlop={4}
             contentStyle={styles.btnIn}
-            style={[styles.secondaryBtn, specularGlassBox(scheme, "plate", 999)]}
+            style={styles.secondaryBtn}
           >
-            <Text variant="footnote" tone="muted" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>
+            <Text variant="footnote" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>
               {w.later}
             </Text>
           </PressScale>
-
-          {model.notes.length > 0 ? (
-            <Pressable
-              onPress={onToggleNotes}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: notesOpen }}
-              accessibilityLabel={notesOpen ? w.hideNotes : w.whatsNew}
-              hitSlop={6}
-              style={({ pressed }) => [styles.notesToggle, pressed && styles.pressed]}
-            >
-              <Text
-                variant="footnote"
-                maxFontSizeMultiplier={CHROME_MAX_SCALE}
-                style={[styles.notesToggleText, { color: ink.ink2 }]}
-              >
-                {notesOpen ? w.hideNotes : w.whatsNew}
-              </Text>
-              <View style={notesOpen ? styles.chevFlip : undefined}>
-                <Icon name="chev" size={13} color={ink.ink2} />
-              </View>
-            </Pressable>
-          ) : null}
         </View>
 
-        {notesOpen && model.notes.length > 0 ? (
-          <Animated.View
-            entering={reduced ? undefined : FadeIn.duration(180)}
-            style={[styles.notesDrawer, { borderTopColor: ink.hair }]}
+        {hasChangelog ? (
+          <Pressable
+            onPress={handleToggleNotes}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={open ? w.hideNotes : w.whatsNew}
+            hitSlop={8}
+            style={({ pressed }) => [styles.notesToggle, pressed && styles.pressed]}
           >
-            {model.notes.map((line) => (
-              <View key={line} style={styles.noteItem}>
-                <View style={[styles.noteBullet, { backgroundColor: c.green }]} />
-                <Text variant="footnote" tone="ink2" style={styles.noteText}>
-                  {line}
-                </Text>
-              </View>
-            ))}
-          </Animated.View>
+            <Text variant="footnote" maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.notesToggleText}>
+              {open ? w.hideNotes : w.whatsNew}
+            </Text>
+            <Animated.View style={chevronStyle}>
+              <Icon name="chev" size={13} color={HERO_MUTED_INK} />
+            </Animated.View>
+          </Pressable>
         ) : null}
       </View>
     </View>
   );
 }
 
+export interface UpdateHeroChangelogProps {
+  model: UpdateHeroModel;
+  onClose: () => void;
+  onDismiss: () => void;
+  paused?: boolean;
+}
+
+/**
+ * Full-width scrollable release notes view revealed beneath the pinned Vidro Lima hero when "Novidades" expands.
+ */
+export function UpdateHeroChangelog({ model, onClose, onDismiss, paused = false }: UpdateHeroChangelogProps) {
+  const { i18n } = useTranslation();
+  const { scheme } = useTheme();
+  const safe = useSafeAreaInsets();
+  const foot = useContext(TabFoot);
+  const reduced = useReducedMotion();
+  const ink = glassInk(scheme);
+  const stage = stageLook(scheme);
+  const w = updateHeroWords(i18n.language);
+  const { y, onScroll } = useTabScroll();
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onClose]);
+
+  const sections = parseChangelogSections(model.notes, i18n.language);
+
+  return (
+    <Animated.View
+      entering={reduced ? undefined : FadeIn.duration(180)}
+      exiting={reduced ? undefined : FadeOut.duration(150)}
+      style={[styles.changelogOverlay, { backgroundColor: stage.base }]}
+    >
+      <View style={styles.changelogHeroSlot}>
+        <UpdateHero
+          model={model}
+          scrollY={y}
+          notesOpen
+          pinned
+          paused={paused}
+          onToggleNotes={onClose}
+          onDismiss={onDismiss}
+        />
+      </View>
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentInsetAdjustmentBehavior="never"
+        style={styles.changelogScroll}
+        contentContainerStyle={{
+          paddingTop: HERO_BOTTOM_RADIUS + 18,
+          paddingHorizontal: PAGE_X,
+          paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0) + 28,
+        }}
+      >
+        <Text variant="title" style={[styles.changelogHeading, { color: ink.ink }]}>
+          {w.changelogTitle(model.version)}
+        </Text>
+
+        {model.releaseDate ? (
+          <Text variant="footnote" style={[styles.changelogDate, { color: ink.ink3 }]}>
+            {model.releaseDate}
+          </Text>
+        ) : null}
+
+        {sections.length > 0 ? (
+          sections.map((section) => (
+            <View key={section.key} style={styles.changelogSection}>
+              <Text variant="footnote" style={[styles.changelogSectionTitle, { color: ink.ink2 }]}>
+                {section.title}
+              </Text>
+              <View style={styles.changelogItems}>
+                {section.items.map((item) => (
+                  <View key={`${section.key}:${item}`} style={styles.changelogItem}>
+                    <View style={[styles.changelogBullet, { backgroundColor: ink.ink2 }]} />
+                    <Text variant="body" style={[styles.changelogItemText, { color: ink.ink }]}>
+                      {item}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))
+        ) : (
+          <Text variant="footnote" style={[styles.changelogEmpty, { color: ink.ink2 }]}>
+            {w.emptyNotes}
+          </Text>
+        )}
+
+        {model.howTo.guideUrl ? (
+          <Pressable
+            onPress={() => {
+              haptics.selection();
+              openLink(model.howTo.guideUrl as string);
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={w.fullChangelog}
+            hitSlop={8}
+            style={({ pressed }) => [styles.changelogLink, pressed && styles.pressed]}
+          >
+            <Text variant="footnote" style={[styles.changelogLinkText, { color: ink.ink2 }]}>
+              {w.fullChangelog}
+            </Text>
+          </Pressable>
+        ) : null}
+      </Animated.ScrollView>
+
+      <View pointerEvents="box-none" style={styles.changelogTopBar}>
+        <TabTop paused={paused} />
+      </View>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: {
-    paddingHorizontal: SCREEN_X,
-    paddingTop: 10,
-    paddingBottom: 2,
+    position: "relative",
+  },
+  overscrollBleed: {
+    position: "absolute",
+    top: -OVERSCROLL_BLEED,
+    left: 0,
+    right: 0,
+    height: OVERSCROLL_BLEED + 2,
+  },
+  overscrollScrim: {
+    ...StyleSheet.absoluteFill,
   },
   card: {
-    padding: 18,
-    gap: 14,
+    borderBottomLeftRadius: HERO_BOTTOM_RADIUS,
+    borderBottomRightRadius: HERO_BOTTOM_RADIUS,
+    overflow: "hidden",
+    paddingHorizontal: 24,
+    alignItems: "center",
   },
-  glow: {
+  darkScrim: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
   },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  textCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  badge: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-    marginBottom: 2,
-  },
-  badgeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  badgeText: {
-    fontFamily: DB_FONTES.texto600,
-    fontWeight: weights.semibold,
-    fontSize: 11,
-    lineHeight: 14,
-  },
-  title: {
-    fontFamily: DB_FONTES.titulo800,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    lineHeight: 18,
-  },
-  mascotBox: {
-    width: 60,
-    height: 60,
+  eyeStage: {
+    width: 96,
+    height: 50,
     alignItems: "center",
     justifyContent: "center",
-    paddingTop: 2,
+    marginBottom: 10,
+  },
+  eyePair: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 15,
+  },
+  eyePill: {
+    width: 15,
+    height: 40,
+    borderRadius: 7.5,
+    backgroundColor: HERO_INK,
+  },
+  title: {
+    color: HERO_INK,
+    fontFamily: DB_FONTES.titulo800,
+    fontWeight: "800",
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.45,
+    textAlign: "center",
+  },
+  subtitle: {
+    color: HERO_MUTED_INK,
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 13.5,
+    lineHeight: 18,
+    textAlign: "center",
+    marginTop: 4,
+    maxWidth: 310,
   },
   actionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 16,
   },
   primaryBtn: {
-    minHeight: 36,
+    minHeight: 38,
+    minWidth: 108,
+    borderRadius: 999,
+    backgroundColor: HERO_INK,
+    overflow: "hidden",
+  },
+  secondaryBtn: {
+    minHeight: 38,
+    minWidth: 96,
+    borderRadius: 999,
+    backgroundColor: HERO_SECONDARY_BG,
+    overflow: "hidden",
   },
   btnIn: {
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: 22,
   },
   primaryText: {
+    color: "#FFFFFF",
     fontFamily: DB_FONTES.texto700,
     fontWeight: weights.bold,
-  },
-  secondaryBtn: {
-    minHeight: 36,
+    fontSize: 14,
   },
   secondaryText: {
+    color: HERO_INK,
     fontFamily: DB_FONTES.texto600,
     fontWeight: weights.semibold,
+    fontSize: 14,
   },
   notesToggle: {
-    marginLeft: "auto",
+    marginTop: 12,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+    gap: 5,
     paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 14,
   },
   notesToggleText: {
+    color: HERO_MUTED_INK,
     fontFamily: DB_FONTES.texto600,
     fontWeight: weights.semibold,
-  },
-  chevFlip: {
-    transform: [{ rotate: "180deg" }],
+    fontSize: 13,
   },
   pressed: {
     opacity: 0.65,
   },
-  notesDrawer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 12,
-    gap: 8,
+  changelogOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 20,
   },
-  noteItem: {
+  changelogHeroSlot: {
+    zIndex: 2,
+  },
+  changelogScroll: {
+    flex: 1,
+    marginTop: -HERO_BOTTOM_RADIUS,
+  },
+  changelogTopBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 3,
+  },
+  changelogHeading: {
+    fontFamily: DB_FONTES.titulo800,
+    fontWeight: "800",
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.45,
+  },
+  changelogDate: {
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  changelogSection: {
+    marginTop: 20,
+  },
+  changelogSectionTitle: {
+    fontFamily: DB_FONTES.texto600,
+    fontWeight: weights.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  changelogItems: {
+    gap: 10,
+  },
+  changelogItem: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 8,
+    gap: 10,
   },
-  noteBullet: {
+  changelogBullet: {
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    marginTop: 7,
+    marginTop: 8,
     flexShrink: 0,
   },
-  noteText: {
+  changelogItemText: {
     flex: 1,
     minWidth: 0,
-    lineHeight: 18,
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  changelogEmpty: {
+    marginTop: 18,
+    fontFamily: DB_FONTES.texto400,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  changelogLink: {
+    marginTop: 28,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  changelogLinkText: {
+    fontFamily: DB_FONTES.texto500,
+    fontWeight: "500",
+    fontSize: 14,
   },
 });

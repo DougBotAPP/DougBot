@@ -1759,8 +1759,8 @@ const styles = StyleSheet.create({
   meEnd: { alignSelf: "flex-end" },
   bubble: {
     maxWidth: "100%",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
     borderRadius: 20,
     borderWidth: 1,
     borderCurve: "continuous",

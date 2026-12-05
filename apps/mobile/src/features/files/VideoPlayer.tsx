@@ -203,7 +203,7 @@ export function VideoPlayer({
       ) : null}
 
       {started && shown ? (
-        <Glass style={[styles.bar, inline ? styles.barInline : null]}>
+        <Glass liquid interactive={false} style={[styles.bar, inline ? styles.barInline : null]}>
           <BarButton icon={ended ? "replay" : playing ? "pause" : "play"} label={playLabel} onPress={toggle} />
           <Track
             value={duration > 0 ? time / duration : 0}

@@ -1,22 +1,32 @@
 import { dayLabel } from "@dougbot/client/lib/format";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
-import { Text, useTheme } from "@/ui";
+import { StyleSheet } from "react-native";
+import Animated, { type SharedValue, useAnimatedReaction, useAnimatedStyle } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { Glass, Text, useTheme } from "@/ui";
 
 /** How long the floating date stays once the list stops (as the web's `DATE_PILL_IDLE_MS`). */
 export const DATE_PILL_IDLE_MS = 1200;
 
 /**
  * The day of the messages at the top of the list, floating at its top centre while the person scrolls (as WhatsApp
- * does): "Hoje", "Ontem", a weekday this week, else a date in the person's locale. `shown` fades it; the day lines in
+ * does): "Hoje", "Ontem", a weekday this week, else a date in the person's locale. `shown` fades it and lazy-mounts
+ * `<Glass liquid>` only while `shown.value > 0.01` so `expo-glass-effect` stays unmounted at rest; the day lines in
  * the list say it to screen readers.
  */
 export function DatePill({ day, shown, top }: { day: string | null; shown: SharedValue<number>; top: number }) {
   const { t, i18n } = useTranslation();
-  const { colors, shadows } = useTheme();
+  const { colors } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useAnimatedReaction(
+    () => shown.value > 0.01,
+    (visible, prev) => {
+      if (visible !== (prev ?? false)) scheduleOnRN(setMounted, visible);
+    },
+  );
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));
-  if (!day) return null;
+  if (!day || !mounted) return null;
   return (
     <Animated.View
       pointerEvents="none"
@@ -24,11 +34,17 @@ export function DatePill({ day, shown, top }: { day: string | null; shown: Share
       importantForAccessibility="no-hide-descendants"
       style={[styles.dock, { top }, style]}
     >
-      <View style={[styles.pill, { backgroundColor: colors.raised, borderColor: colors.line2, boxShadow: shadows.e1 }]}>
+      <Glass
+        liquid
+        interactive={false}
+        intensity={55}
+        opaque={colors.raised}
+        style={[styles.pill, { borderColor: colors.line2 }]}
+      >
         <Text variant="footnote" tone="muted" style={styles.text}>
           {dayLabel(t, i18n.language || "en", day)}
         </Text>
-      </View>
+      </Glass>
     </Animated.View>
   );
 }
