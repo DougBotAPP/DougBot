@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { WalletRelayError } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
 import {
@@ -20,9 +20,13 @@ import { createWalletRelayPair, type WalletRelayPair } from "./wallet-relay-harn
 // address, a failed provider or an empty wallet.
 
 let pair: WalletRelayPair | null = null;
+// The relay's own reads of the crawls it follows: a test runs them itself, so none is left on a timer.
+let followed: (() => Promise<boolean>)[] = [];
 afterEach(async () => {
+  setSystemTime();
   await pair?.close();
   pair = null;
+  followed = [];
 });
 
 const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
@@ -60,6 +64,9 @@ const HOUSE: WalletRelayWebDeps = {
   firecrawlKey: "fc-house",
   googlePlacesKey: "g-house",
   resolveHost: async (host) => (host.endsWith(".internal.example") ? ["10.0.0.7"] : ["93.184.216.34"]),
+  follow: (step) => {
+    followed.push(step);
+  },
 };
 
 async function relayWith(
@@ -81,12 +88,13 @@ async function relayWith(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   const charges = async () => relay.db.select().from(schema.walletCharges);
+  const holds = async () => relay.db.select().from(schema.walletRelayHolds);
   const installationId = async () => {
     await installation.client.request("services");
     const [row] = await relay.db.select().from(schema.walletRelayInstallations);
     return row?.id ?? "";
   };
-  return { ...provider, relay, installation, ask, charges, installationId };
+  return { ...provider, relay, installation, ask, charges, holds, installationId };
 }
 
 describe("POST web/search", () => {
@@ -154,6 +162,51 @@ describe("POST web/search", () => {
     };
     expect((await r.ask("web/search", { query: "doug", kind: "web" })).status).toBe(503);
     expect(await r.charges()).toHaveLength(0);
+  });
+
+  test("searches at once never spend the same credits: each holds its price before Brave is asked", async () => {
+    // A search is 5.75 credits with the margin, held as 6: thirteen credits pay for two.
+    let open: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const r = await relayWith(
+      {
+        "https://api.search.brave.com/": async () => {
+          await waiting;
+          return json(BRAVE);
+        },
+      },
+      { credits: 13 },
+    );
+    const asked = Array.from({ length: 5 }, () => r.ask("web/search", { query: "doug", kind: "web" }));
+    // The three the wallet can't cover are refused while the two it can are still at Brave.
+    const first = await Promise.race([
+      Promise.all(asked).then(() => "all"),
+      (async () => {
+        while (r.calls.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+        return "two";
+      })(),
+    ]);
+    expect(first).toBe("two");
+    expect(await r.holds()).toHaveLength(2);
+    open();
+    const statuses = (await Promise.all(asked)).map((res) => res.status).sort();
+    expect(statuses).toEqual([200, 200, 402, 402, 402]);
+    expect(r.calls).toHaveLength(2);
+    expect(await r.charges()).toHaveLength(2);
+    // Each hold is let go once its charge is written: the charge is what counts from then on.
+    expect(await r.holds()).toHaveLength(0);
+    expect((await r.ask("web/search", { query: "doug", kind: "web" })).status).toBe(402);
+  });
+
+  test("a provider that fails lets the call's hold go", async () => {
+    let answer: () => Response = () => json({ error: "x" }, 500);
+    const r = await relayWith({ "https://api.search.brave.com/": () => answer() }, { credits: 6 });
+    expect((await r.ask("web/search", { query: "doug", kind: "web" })).status).toBe(503);
+    expect(await r.holds()).toHaveLength(0);
+    answer = () => json(BRAVE);
+    expect((await r.ask("web/search", { query: "doug", kind: "web" })).status).toBe(200);
   });
 
   test("a relay without the key serves nothing; past the service's own limit, 429", async () => {
@@ -341,7 +394,108 @@ describe("web/crawl", () => {
       { credits: 10 },
     );
     expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 15 })).status).toBe(402);
+    expect(await r.holds()).toHaveLength(0);
     expect((await r.ask("web/scrape", { url: "https://site.example/" })).status).toBe(200);
+  });
+
+  test("a crawl nobody comes back for is charged what it read: the relay follows it to its end", async () => {
+    let status: Record<string, unknown> = { status: "scraping", creditsUsed: 0, data: [] };
+    const r = await relayWith(
+      {
+        "https://api.firecrawl.dev/v2/crawl": (call) =>
+          call.method === "POST" ? json({ success: true, id: CRAWL_ID }) : json({ success: true }),
+        [`https://api.firecrawl.dev/v2/crawl/${CRAWL_ID}`]: () => json({ success: true, ...status }),
+        "https://api.firecrawl.dev/v2/scrape": () => json({ success: true, data: { markdown: "# a" } }),
+      },
+      { credits: 10 },
+    );
+    // Five pages are 5.75 credits, held as 6 from before the crawl starts.
+    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 5 })).status).toBe(200);
+    expect(await r.holds()).toEqual([expect.objectContaining({ credits: 6 })]);
+    expect(followed).toHaveLength(1);
+    // What the crawl holds is not there for another one: four credits are left, a second crawl of five pages needs six.
+    expect((await r.ask("web/crawl", { url: "https://other.example/", limit: 5 })).status).toBe(402);
+    expect(followed).toHaveLength(1);
+
+    // The installation never asks for its pages. The relay does: two read so far.
+    status = { status: "scraping", creditsUsed: 2, data: [] };
+    expect(await followed[0]?.()).toBe(true);
+    expect(await r.charges()).toHaveLength(2);
+    // Held now: only the three pages still to read (3.45 credits, as 4).
+    expect(await r.holds()).toEqual([expect.objectContaining({ credits: 4 })]);
+
+    // It ends having read three: each charged once, and nothing is held any more.
+    status = { status: "completed", creditsUsed: 3, data: [] };
+    expect(await followed[0]?.()).toBe(false);
+    const rows = await r.charges();
+    expect(rows).toHaveLength(3);
+    expect(rows.every((c) => c.service === "web-scrape" && c.costNanoUsd === FIRECRAWL_SCRAPE_NANO_USD)).toBe(true);
+    expect(new Set(rows.map((c) => c.key)).size).toBe(3);
+    expect(await r.holds()).toHaveLength(0);
+  });
+
+  test("the installation's own reads and the relay's charge a page once between them", async () => {
+    const status = { status: "completed", creditsUsed: 2, data: [page("https://site.example/a")] };
+    const r = await relayWith({
+      "https://api.firecrawl.dev/v2/crawl": (call) =>
+        call.method === "POST" ? json({ success: true, id: CRAWL_ID }) : json({ success: true }),
+      [`https://api.firecrawl.dev/v2/crawl/${CRAWL_ID}`]: () => json({ success: true, ...status }),
+    });
+    const { id } = (await (await r.ask("web/crawl", { url: "https://site.example/", limit: 5 })).json()) as {
+      id: string;
+    };
+    expect((await r.ask(`web/crawl/${id}`)).status).toBe(200);
+    expect(await followed[0]?.()).toBe(false);
+    expect((await r.ask(`web/crawl/${id}`)).status).toBe(200);
+    expect(await r.charges()).toHaveLength(2);
+    expect(await r.holds()).toHaveLength(0);
+  });
+
+  test("a crawl stopped by its starter is still charged what it had read", async () => {
+    let status: Record<string, unknown> = { status: "scraping", creditsUsed: 1, data: [] };
+    const r = await relayWith({
+      "https://api.firecrawl.dev/v2/crawl": (call) =>
+        call.method === "POST" ? json({ success: true, id: CRAWL_ID }) : json({ success: true }),
+      [`https://api.firecrawl.dev/v2/crawl/${CRAWL_ID}`]: (call) => {
+        if (call.method === "DELETE") status = { status: "cancelled", creditsUsed: 4, data: [] };
+        return json({ success: true, ...status });
+      },
+    });
+    const { id } = (await (await r.ask("web/crawl", { url: "https://site.example/", limit: 5 })).json()) as {
+      id: string;
+    };
+    expect((await r.ask(`web/crawl/${id}`, undefined, { method: "DELETE" })).status).toBe(200);
+    expect(await r.charges()).toHaveLength(0);
+    expect(await followed[0]?.()).toBe(false);
+    expect(await r.charges()).toHaveLength(4);
+    expect(await r.holds()).toHaveLength(0);
+  });
+
+  test("a crawl still running past its time is stopped at Firecrawl and charged what it read", async () => {
+    let status: Record<string, unknown> = { status: "scraping", creditsUsed: 1, data: [] };
+    const r = await relayWith({
+      "https://api.firecrawl.dev/v2/crawl": (call) =>
+        call.method === "POST" ? json({ success: true, id: CRAWL_ID }) : json({ success: true }),
+      [`https://api.firecrawl.dev/v2/crawl/${CRAWL_ID}`]: (call) => {
+        if (call.method === "DELETE") status = { status: "cancelled", creditsUsed: 2, data: [] };
+        return json({ success: true, ...status });
+      },
+    });
+    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 5 })).status).toBe(200);
+    expect(await followed[0]?.()).toBe(true);
+    expect(await r.charges()).toHaveLength(1);
+    setSystemTime(new Date(Date.now() + 11 * 60_000));
+    expect(await followed[0]?.()).toBe(false);
+    expect(r.calls.some((call) => call.method === "DELETE")).toBe(true);
+    expect(await r.charges()).toHaveLength(2);
+    expect(await r.holds()).toHaveLength(0);
+  });
+
+  test("a crawl Firecrawl refuses to start holds nothing", async () => {
+    const r = await relayWith({ "https://api.firecrawl.dev/": () => json({ success: false }) });
+    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 5 })).status).toBe(503);
+    expect(await r.holds()).toHaveLength(0);
+    expect(followed).toHaveLength(0);
   });
 });
 

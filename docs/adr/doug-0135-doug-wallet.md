@@ -182,17 +182,24 @@ so across processes and replicas), and the next one is decided against what is l
 `maxSeconds` at its price from before it starts until its charge is taken (its seconds once it ended); an AI call holds
 its most (its prompt and its `max_tokens` at the price) until its charge is written, then its row counts instead; a
 recording holds the most it can cost (its measured length on the dearest engine that may answer) from before any engine
-hears it until its charge is written; a Jev call holds the most its request can cost (§8.4) until its charge is written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
-cost, until it is taken. Holds expire on their own, so a crash never holds credits for good. `canPay(wallet, credits)`
+hears it until its charge is written; a Jev call holds the most its request can cost (§8.4) until its charge is
+written; a reserve AI charge the wallet service didn't take keeps its hold, at what it
+cost, until it is taken. Holds expire on their own, so a crash never holds credits for good. A voice session whose
+charge the wallet service refused for good (a 4xx other than 404, 408 or 429) is parked like a batch: `failed_at` on
+its row, logged, never tried again, and its `held_credits` set to 0, so it no longer counts against what the wallet can
+spend. The same reservation holds on DougBot's own site: a wallet-paid voice session there (the house voice, GPT-Live)
+holds its limit at its price under the same lock, by its own id in `wallet_relay_holds`, sized against `available`,
+and released when its charge is written (`walletSeconds` in `live-voice.ts`), so several calls at once on one workspace
+never each get the whole balance. `canPay(wallet, credits)`
 is whether `available` covers them; a balance that can't be read can't pay (§5). Sessions billed by time (voice) charge
 once when they end, by their own id.
 
 How short a wallet can end (`unpaid`): voice never past its hold (a session is billed at most the `maxSeconds` it
-held); a recording never (it is billed at most what it held); a Jev call never (it holds the most its content can cost,
-§8.4); an AI call only by prompt tokens beyond a third of its request's characters (the hold's estimate); and the calls
-that hold nothing but check one call's price (a voice note, web search, page reading, places) only by those of them
-running at the same instant on that wallet, each at most its own price: a few credits for a search, a page or a voice
-note.
+held, here and at the relay); a recording never (it is billed at most what it held); a Jev call never (it holds the
+most its content can cost, §8.4); an AI call only by prompt tokens beyond a third of its request's characters (the
+hold's estimate); and the calls that hold nothing but check one call's price (a voice note, web search, page reading,
+places) only by those of them running at the same instant on that wallet, each at most its own price: a few credits
+for a search, a page or a voice note.
 
 ### 7. What the engine sees
 
@@ -257,11 +264,15 @@ Nothing new on a `direct` server. On a `relay` server they come through the pass
 #### 8.2 The house voice
 
 On a `relay` server the session's socket to the model opens at the relay (`LiveVoiceDeps.house.open`), which opens the
-model's with the house key. It passes the model's frames as they are, and the installation's only in the shapes
-DougBot's own `houseSession` sends them; anything else ends the session. It bills as DougBot's own site does
-(`openHouseRelay`): the time the session ran, never the installation's own count, closes it at what the wallet pays
-for, and charges once at the end at the `qwen-live` price, by the session's key. The installation reads what was
-charged and records it as it did.
+model's with the house key. It passes the model's frames as they are, and the installation's only in the shapes and at
+the pace DougBot's own `houseSession` sends them; anything else ends the session. It bills at least as DougBot's own
+site does (`openHouseRelay`): the time the session ran, never the installation's own count. Since the provider bills
+by token, the context it reads on every answer included, while the wallet bills the minute, it also adds up what each
+answer cost the house (the usage in the model's `response.done`, priced as `houseVoiceCost` prices it) and bills the
+session the larger of its time and the seconds that cost plus the margin is worth at the minute's price: one number of
+seconds, so an installation that fills the model's context or loops short answers pays what it was served. It closes
+the session at what the wallet pays for (whichever count reaches it), and charges once at the end at the `qwen-live`
+price, by the session's key. The installation reads what was charged and records it as it did.
 
 How it runs: the installation dials `GET voice/house?key=<its session id>&maxSeconds=<the kind's limit>` with its
 bearer and `x-dougbot-org`; the relay refuses before upgrading (402 `no_credit` without a minute, 409 `key_used` for a
@@ -270,22 +281,35 @@ the service, its limit, what it holds, its seconds as they grow, what was charge
 spend beyond every other open session's hold (§6): sixteen sessions on a one-minute wallet share that minute.
 
 What passes to the model (`houseFrame`): `input_audio_buffer.append` (base64 audio only), `session.update` with only
-the fields `houseSessionUpdate` sets (the realtime type, instructions, the PCM format at the voice's rate both ways, a
-voice, the languages, the one delegation tool and `tool_choice: auto`: never a text output, another model or other
-tools), `conversation.item.create` with a system or user line of text or a delegated work's `function_call_output`
-(4,000 characters at most), and `response.create` with nothing in it. The installation also says
+the fields `houseSessionUpdate` sets (the realtime type, instructions up to `HOUSE_INSTRUCTIONS_MAX_CHARS`, the PCM
+format at the voice's rate both ways, a voice, the languages, the one delegation tool and `tool_choice: auto`: never a
+text output, another model or other tools), `conversation.item.create` with a system or user line of text or a
+delegated work's `function_call_output` (4,000 characters at most), and `response.create` with nothing in it. The
+instructions' bound is what `houseSession` can send: its base cut at 48,000 characters (the largest DougBot builds, a
+meeting's with every field at its own cut, is about 41,000), the delegation line and at most 6,000 characters added
+during a call, about 54,300 in all. And at its pace (`RELAY_VOICE_LIMITS`): at most 40 lines at once, 40 a minute and
+3,000 a session; 6 answers asked at once and 20 a minute; 10 settings at once and 10 a minute. Past any of them the
+session ends, billed what it ran. The installation also says
 `relay.input_audio.mute` and `relay.input_audio.unmute` (a call's microphone; never sent to the model, and audio sent
 while muted is dropped). Billed: every second from the model's socket opening to the end, less the spans the
 installation said it was muted while the voice wasn't answering (the model's `response.created` to `response.done`
 is billed either way), and never less than the audio that crossed in either direction at 24 kHz PCM16 (sent faster than
-real time, it still costs its length), capped at the session's `maxSeconds`. An older installation that never says
+real time, it still costs its length), nor than what its answers cost (above), capped at the session's `maxSeconds`.
+An answer whose usage never arrives is billed by its time. The row keeps the house's cost (`cost_nano_usd`) for the
+record. An older installation that never says
 mute pays its muted spans. The charge's idempotency key at the wallet service is the relay's own row (`relay-voice:<row id>`), never a
 string the installation chose, so one installation's key can never touch another's charge; the row is unique by
 installation and key. `GET voice/sessions/:key` answers `{ seconds, credits, unpaid, ended }` (`credits` null until the
 charge is taken) to the installation that opened it, 404 to any other. The workers' `walletRelayVoice` tick ends the
 sessions a restart lost with the seconds last written and charges again the ones the wallet service didn't take.
+Every open session's row carries a heartbeat (`watched_at`), renewed every 15 seconds by the process that watches it;
+the sweep takes up a row whose heartbeat is a minute old at its next tick, claiming it by renewing the heartbeat first
+(so two processes never take the same one): a lost house voice session is ended with the seconds last written. A
+charge the wallet service refused for good parks the row (§6).
 `LiveVoiceDeps.house.charge` is what settles a session: `chargeCall` on a direct server, that read on a relay server.
 A wallet whose balance can't be read is refused before upgrading, 503 `house_voice_unavailable` (§5).
+On DougBot's own site a house voice session reserves its limit as the relay's do (§6) and is still billed by its time
+alone: its frames are DougBot's own.
 
 #### 8.3 GPT-Live
 
@@ -314,9 +338,20 @@ never ended by it, and the clock settles it.
 
 The installation talks to OpenAI straight over WebRTC, so only OpenAI can end a session, and only the relay's sideband
 sees its count. A session is charged the larger of OpenAI's last count and the wall-clock time it ran, never past its
-`maxSeconds`. When the relay's sideband drops it is opened again (three tries); at the limit `session.close` goes on
-it, or on a sideband opened for that alone. A session a restart lost (no watch, past its limit) is closed at OpenAI by
-its id from the sweep (`closeAtProvider`) and charged its whole `maxSeconds`.
+`maxSeconds`. When the relay's sideband drops it is opened again (three tries since it last opened); at the limit
+`session.close` goes on it, or on a sideband opened for that alone.
+
+A session no process watches (its process restarted, as at every deploy, or the relay's sideband never opened or
+couldn't be kept) stops renewing its heartbeat and is taken up by the sweep at its next tick, never left to its limit
+(`adoptGptLive`). The sweep attaches to it at OpenAI by its id, as `closeAtProvider` does. Attached: OpenAI still has it,
+and it is watched again as if it had never been lost, metered by the clock from its start until it ends or reaches its
+limit. The sideband refused: OpenAI is asked about the session by its id, and when it answers that it doesn't know it
+(a 4xx other than the key's own 401/403 and 408/429) or that it ended, the session ended while nobody watched and is
+billed from its start until the moment the relay learned so, never past `maxSeconds`: an over-count of at most the
+outage plus one tick of the sweep, never the rest of the limit. OpenAI can't be asked (no answer, 5xx, the key refused):
+the session is left for the next tick, and charged its whole `maxSeconds` (closed at OpenAI by its id) only once that
+limit has passed with OpenAI still out of reach. A row whose session was never created at OpenAI (the process went
+while it was) is ended with nothing to pay.
 
 #### 8.4 Jev
 
@@ -482,11 +517,17 @@ server: on a `direct` one the house keys are the operator's, used as before and 
   searches, 600 reads of crawls (`WALLET_WEB_LIMITS`).
 - Charges, at the provider's cost: a Brave query `BRAVE_SEARCH_NANO_USD` (US$ 5 a thousand, Brave's Search plan on
   2026-12-04), a scrape or a map `FIRECRAWL_SCRAPE_NANO_USD`, a places query `GOOGLE_TEXT_SEARCH_NANO_USD`, each under
-  the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). A crawl costs nothing to start
-  (the wallet must hold its page limit's worth) and is charged by its pages as its reads say Firecrawl read them, one
-  key per page of its id, so whenever it ends or is last asked it is charged once for what it read. Its id goes to the
-  installation signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read
-  or stop it and nothing is stored to know who started it; a big answer's next part comes back signed the same way.
+  the call's own key, never for a provider that failed (a 503 `<service>_unavailable`). Every call holds its price
+  against the wallet before the provider is asked (§6) and lets it go once its charge is written, so a burst of calls
+  at once is served only as far as the wallet covers it. A crawl costs nothing to start and holds its page limit's
+  worth from before it starts; it is charged by its pages as Firecrawl read them, one key per page of its id, by the
+  installation's own reads and by the relay itself, which follows every crawl it started to its end (it asks Firecrawl
+  every few seconds how far the crawl got, charges the pages read, keeps held only the pages still to read, and stops
+  at Firecrawl a crawl still running after ten minutes). So a crawl is charged once for what it read whether its
+  starter comes back for the pages, stops it or never asks again; only a relay restarted in the middle of a crawl
+  leaves the pages its starter never asked for uncharged (at most the crawl's 15). Its id goes to the installation
+  signed for that installation and workspace (an HMAC under `DOUGBOT_SECRET`), so no other one can read or stop it
+  and nothing is stored to know who started it; a big answer's next part comes back signed the same way.
 - Usage rows of a wallet-paid call keep the direct call's names (provider `web`, model `brave`, `firecrawl`,
   `google-places`) with the provider's cost and `billed_to` `wallet`; the tools' results say `paidBy: "wallet"`.
 - The wallet's page: `own` where the installation has a key or server of its own (Firecrawl Local counts for
