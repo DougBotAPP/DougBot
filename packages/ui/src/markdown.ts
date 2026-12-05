@@ -220,6 +220,13 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
           items[items.length - 1] += `${join}${(lines[i++] as string).trim()}`;
         } else break;
       }
+      // One lone "144. Tudo pronto." is a reply that opens with a number, not the 144th item of a list: kept as the
+      // words it is. A short list split by paragraphs keeps its numbers ("2." after a paragraph).
+      if (ordered && items.length === 1 && first >= 100) {
+        const written = lines.slice(start, i).map((l) => l.trim());
+        push({ type: "paragraph", text: written.join(join) });
+        continue;
+      }
       push({ type: "list", ordered, items, ...(first > 1 ? { start: first } : {}) });
       continue;
     }
