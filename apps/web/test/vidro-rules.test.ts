@@ -90,4 +90,19 @@ describe("the glass's rules in every stylesheet", () => {
       /\.ac-composer:is\(\[data-typed\],\s*:has\(\.ac-composer__send\[data-mode="stop"\]\)\)\s*\.ac-composer__mic/,
     );
   });
+
+  test("what floats over a panel's words never keeps its see-through fills: the two texts read as one", () => {
+    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
+    const rules = rulesOf(vidro);
+    const seeThrough = rules.filter(({ body }) => /--pane:\s*transparent/.test(body));
+    expect(seeThrough.length).toBeGreaterThan(0);
+    // A DM's side floating over the conversation is outside the glass.
+    for (const { selector } of seeThrough)
+      expect(selector).not.toMatch(/\.dm-side(?!:where\(:not\(\.dm-side--float\)\)|[\w-])/);
+    // Floating from inside a panel, these bring the opaque ground back.
+    for (const name of [".wiki-nav", ".lf-versions", ".wiki-top::before", ".thread-panel--wide[data-scrolled]::before"])
+      expect(
+        rules.some(({ selector, body }) => selector.includes(name) && /--(pane|bg):\s*var\(--vd-base\)/.test(body)),
+      ).toBe(true);
+  });
 });

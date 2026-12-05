@@ -109,6 +109,12 @@ Empty places
     (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
     `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
 
+What floats (a self-hosted test of 5 December 2026)
+58. A box floating over words (a side panel, a drawer, a sheet, a column over the page, a band that holds a ×) stands on
+    an opaque or frosted ground, at every width it floats. Inside a glass panel `--pane`, `--bg` and `--surface` are
+    see-through: what floats from there restores `--vd-base` (vidro.css) or is drawn in `<body>`, outside the panel.
+    Geometry rule `seethrough`, `apps/web/test/vidro-rules.test.ts` and `apps/web/test/header-search.test.tsx` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

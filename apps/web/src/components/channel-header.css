@@ -252,6 +252,8 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
   }
   .search-sheet__head .channel__search.search-box {
     flex: 1;
+    /* Gives way to the screen: a scope's chip and a long search never push its × past the edge. */
+    min-width: 0;
     width: auto;
     margin: 0;
     position: static;

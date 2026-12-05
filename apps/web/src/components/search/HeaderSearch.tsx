@@ -2,6 +2,7 @@ import { chipFitsDm, DM_SEARCH_OPS, inDmOnly, parseSearch, searchChipKey } from 
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
@@ -169,7 +170,9 @@ function SearchSheet({ label, onClose, box }: { label: string; onClose: () => vo
   const { t } = useTranslation();
   const sheet = useRef<HTMLElement>(null);
   useModalSheet(sheet);
-  return (
+  // In <body>: the whole screen is the window's, whatever holds the search icon (the phone header shows only its pill,
+  // and hid the sheet with the rest of the row), and outside the glass panels its ground is opaque.
+  return createPortal(
     <section
       ref={sheet}
       className="search-sheet"
@@ -187,6 +190,7 @@ function SearchSheet({ label, onClose, box }: { label: string; onClose: () => vo
         <Button variant="ghost" iconOnly icon="chevronLeft" aria-label={t("common.back")} onClick={onClose} />
         {box}
       </header>
-    </section>
+    </section>,
+    document.body,
   );
 }

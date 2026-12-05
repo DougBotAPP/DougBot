@@ -961,6 +961,109 @@
         }
       }
     },
+    /**
+     * A box floating over words, icons or fields stands on a ground of its own: a fill, an opaque gradient or a
+     * frosting blur, on it, behind its words, or on a box around it that the words under aren't in (its dialog). One
+     * see-through puts the two on top of each other (a side panel that inherited a glass panel's clear `--pane`).
+     */
+    seethrough(out) {
+      const SOLID = 0.85;
+      const FROST = 16;
+      const alphaOf = (color) => {
+        if (color === "transparent") return 0;
+        const slash = color.match(/\/\s*([\d.]+)(%?)\s*\)/);
+        if (slash) return +slash[1] / (slash[2] ? 100 : 1);
+        const rgba = color.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
+        return rgba ? +rgba[1] : 1;
+      };
+      const colorsIn = (css) => css.match(/(?:rgba?|oklab|oklch|lab|lch|color|hsla?)\([^()]*\)|transparent/gi) ?? [];
+      /** The layers of a `background-image`: split at the commas outside any parenthesis. */
+      const layersOf = (image) => {
+        const layers = [""];
+        let depth = 0;
+        for (const c of image) {
+          if (c === "(") depth++;
+          if (c === ")") depth--;
+          if (c === "," && depth === 0) layers.push("");
+          else layers[layers.length - 1] += c;
+        }
+        return layers;
+      };
+      const grounded = (el) =>
+        [null, "::before", "::after"].some((pseudo) => {
+          const s = getComputedStyle(el, pseudo);
+          if (pseudo && (s.content === "none" || s.position !== "absolute")) return false;
+          if (+(s.backdropFilter.match(/blur\(([\d.]+)px\)/)?.[1] ?? 0) >= FROST) return true;
+          if (alphaOf(s.backgroundColor) >= SOLID) return true;
+          return layersOf(s.backgroundImage).some((layer) => {
+            const colors = layer.includes("gradient(") ? colorsIn(layer) : [];
+            return colors.length > 0 && colors.every((c) => alphaOf(c) >= SOLID);
+          });
+        });
+      // What a sheet leaves inert behind it still shows, and is what its words would sit on.
+      const inert = [...document.querySelectorAll("[inert]")];
+      for (const el of inert) el.removeAttribute("inert");
+      const textsIn = (root) => {
+        const found = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!node.textContent.trim() || parent.closest(".sr-only,.ac-sr-only,.visually-hidden,.ac-visually-hidden"))
+            continue;
+          const s = style(parent);
+          if (s.visibility === "hidden" || +s.opacity === 0) continue;
+          for (const r of textRects(node)) found.push({ parent, r });
+        }
+        return found;
+      };
+      /** What is painted at a point, top first, the page scrolled to it and back when it is past the fold. */
+      const paintedAt = (x, y) => {
+        const was = scrollY;
+        if (y < 0 || y >= innerHeight) scrollTo({ top: was + y - innerHeight / 2, behavior: "instant" });
+        const stack = document.elementsFromPoint(x, y - (scrollY - was));
+        scrollTo({ top: was, behavior: "instant" });
+        return stack;
+      };
+      /** What the words of a floating box could land on: other words, the kit's icons and the fields. */
+      const underneath = () => [
+        ...textsIn(document.body),
+        ...[...document.body.querySelectorAll("svg.ac-icon,input,textarea")]
+          .filter((el) => style(el).visibility !== "hidden")
+          .map((el) => ({ parent: el, r: el.getBoundingClientRect() })),
+      ];
+      let all;
+      const flagged = [];
+      for (const box of document.body.querySelectorAll("*")) {
+        const position = style(box).position;
+        if (position !== "fixed" && position !== "absolute") continue;
+        const b = box.getBoundingClientRect();
+        if (b.width < 160 || b.height < 40 || flagged.some((f) => f.contains(box))) continue;
+        const own = textsIn(box);
+        if (own.length === 0) continue;
+        all ??= underneath();
+        const clash = own.some(({ parent, r }) =>
+          all.some((under) => {
+            if (box.contains(under.parent) || under.parent.contains(box)) return false;
+            const left = Math.max(r.left, under.r.left);
+            const right = Math.min(r.right, under.r.right);
+            const top = Math.max(r.top, under.r.top);
+            const bottom = Math.min(r.bottom, under.r.bottom);
+            if (right - left < 4 || bottom - top < 4) return false;
+            const stack = paintedAt((left + right) / 2, (top + bottom) / 2);
+            const above = stack.findIndex((el) => parent.contains(el));
+            const below = stack.findIndex((el) => under.parent.contains(el));
+            if (above < 0 || below < 0 || above > below) return false;
+            for (let el = parent; el && !el.contains(under.parent); el = el.parentElement)
+              if (grounded(el)) return false;
+            return !stack.slice(above, below).some((el) => box.contains(el) && grounded(el));
+          }),
+        );
+        if (!clash) continue;
+        flagged.push(box);
+        out.push({ rule: "seethrough", node: box, el: sig(box), box: placeOf(box), text: words(box) });
+      }
+      for (const el of inert) el.setAttribute("inert", "");
+    },
     /** A message's head that shows its time with no name beside it: a face over a bare time reads as a broken line. */
     nameless(out) {
       for (const head of document.querySelectorAll(".ac-msg__head")) {
