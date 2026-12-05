@@ -1327,6 +1327,16 @@ export const runErrorWords = (error: string | null | undefined): string | null =
   error && !/^[a-z][a-z0-9]*(?:[_.][a-z0-9]+)*$/.test(error.trim()) ? error : null;
 
 /**
+ * A failed run's reason to go on a sentence already begun: its first letter in lower case, except where it opens with a
+ * name it was given (`params`: the provider, "Gemini"), which keeps its capital.
+ */
+export function reasonAsRest(why: string, params: Record<string, unknown> | undefined, locale?: string) {
+  const reason = why.replace(/\.$/, "");
+  const named = Object.values(params ?? {}).some((v) => typeof v === "string" && v !== "" && reason.startsWith(v));
+  return named ? reason : lowerFirst(reason, locale);
+}
+
+/**
  * A failed run as one line for the conversation: a restriction in its words, a computer that stayed busy, else
  * "couldn't answer" with the reason going on as part of the sentence. Null when no reason has words.
  */
@@ -1340,5 +1350,5 @@ export function runFailureLine(
   if (refusal) return t("channel.runRefused", { agent, reason: refusal });
   if (failure.code === "run.computer_busy") return t("channel.runBusy", { agent });
   const why = runErrorText(t, failure.code, failure.params);
-  return why ? t("channel.runFailed", { agent, reason: lowerFirst(why.replace(/\.$/, ""), locale) }) : null;
+  return why ? t("channel.runFailed", { agent, reason: reasonAsRest(why, failure.params, locale) }) : null;
 }

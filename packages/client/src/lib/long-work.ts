@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AgentStatusLine, WorkView } from "../api/types";
-import { runErrorText } from "./errors";
+import { reasonAsRest, runErrorText } from "./errors";
 import { formatTime, lowerFirst } from "./format";
 import { plainLines } from "./markdown";
 import { usageWhen } from "./plan-usage";
@@ -353,7 +353,7 @@ export function blockedText(
 function errorWords(t: TFunction, code: unknown, params?: unknown) {
   if (typeof code !== "string" || !code) return "";
   const values = params && typeof params === "object" ? (params as Record<string, unknown>) : {};
-  return lowerFirst((runErrorText(t, code, values) ?? "").replace(/\.$/, ""));
+  return reasonAsRest(runErrorText(t, code, values) ?? "", values);
 }
 
 /**
