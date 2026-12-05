@@ -1,7 +1,7 @@
 {
   "name": "@dougbot/setup",
   "version": "0.1.1",
-  "description": "Sets up a self-hosted DougBot with Docker: private HTTPS on your Tailscale network by default, a public domain, or this machine only.",
+  "description": "Sets up a self-hosted DougBot with Docker: on this machine only, on your Tailscale network with private HTTPS, or on a public domain.",
   "license": "MIT",
   "type": "module",
   "bin": {

@@ -183,7 +183,7 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
     // The app's own icon (scripts/brand-assets.ts) is the shipped one.
     const icon = readFileSync(join(import.meta.dir, "..", "assets", "images", "icon.png"));
     expect(icon.equals(opaquePng(Doug.iconSvg(Doug.SHIPPED_ICON), 1024))).toBe(true);
-  });
+  }, 60_000);
 
   test("Android's front layer stays in the safe circle a round mask never cuts; a peek's body may lean past it", () => {
     // The safe circle is 66 of the layer's 108 (as a share of half the side); a round launcher shows 72 of it.

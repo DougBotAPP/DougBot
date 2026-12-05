@@ -5133,7 +5133,8 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     background: var(--vd-base);
   }
 }
-[data-theme] .dr-loading {
+[data-theme] .dr-loading,
+[data-theme] .vr-pop {
   --pane: var(--vd-base);
   --bg: var(--vd-base);
   --surface: var(--vd-base);
@@ -5678,6 +5679,9 @@ html[data-theme]
 [data-theme] .mcard__act.ac-btn {
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
+}
+[data-theme] .mcard__act.ac-btn[data-state="open"] {
+  background: var(--raised);
 }
 
 /* The task manager's "Tempo" warms as a task goes on: a faint lime wash in the glass, never the old warning olive

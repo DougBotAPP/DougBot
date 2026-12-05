@@ -159,3 +159,26 @@ someone who never set up a server stops at the first English question.
 - **Not translated:** what other programs print under a wait or above a failure (Docker, apt, Homebrew, the installer
   of the agents' computer, the server's log), and the labels of screens that are in English (Tailscale's console,
   Docker Desktop's settings).
+
+## Addendum 2026-12-05: Tailscale is no longer the default, and one that fails leaves DougBot up
+
+The setup offered Tailscale as the recommended default, and started it before the app. Whoever accepted it and didn't
+finish the sign-in (it needs an account on a third party's service, which most first installs don't have yet) ended with
+nothing: no app, no `localhost:3000`, no agents' computer, and a `.env` that took the next run back to Tailscale.
+Without a terminal (cloud-init, a CI job) the default stopped at once for want of a key.
+
+- **The default is this machine only.** A `.env` that says a way in keeps it, and `--tailscale-key` without `--network`
+  still means Tailscale. The order of the three answers is unchanged, so piped answers hold. The price, accepted: on a
+  server the person comes in through an SSH tunnel, and the phone can't until the setup runs again with Tailscale or a
+  domain; the ending says so. A public domain can't be the default: it needs a domain, its DNS and ports 80 and 443.
+- **Tailscale that doesn't come up has the domain's way back.** Where it wasn't the way in yet, any failure (no link,
+  nobody signing in, a refused key, an approval, a setting or a certificate that never comes) removes its containers,
+  puts back the way in from before or this machine alone, starts DougBot, sets up the agents' computer, and ends on what
+  failed, the tunnel and how to try again (exit code 1, the failure's `check`). A server already on its tailnet (the
+  profile on and a `ts.net` address) is never taken off it.
+- **`.env` says Tailscale once it works.** Until the server is on the tailnet, Compose reads `COMPOSE_PROFILES`,
+  `DOMAIN`, `TS_AUTHKEY` and `TS_EXTRA_ARGS` from the setup's environment, which wins over the file.
+- **A run stopped midway takes back what it started.** Ctrl-C, or the session closing, removes the sign-in container and
+  the service the attempt started, restores `.env`'s way in and says how to install without Tailscale. Every run also
+  removes a sign-in container left behind: its link would still add the server to a tailnet.
+- **Not done:** leaving the wait for the sign-in without Ctrl-C (an Enter that goes on without Tailscale).
