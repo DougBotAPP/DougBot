@@ -411,22 +411,21 @@ export function ChannelDraftPart({
 
   const patch = (next: Record<string, unknown>) => values.set({ [p.stateKey]: { ...stateObj, ...next } });
 
+  const hasMeta = Boolean(p.from || p.to || p.attachment || (p.subject && !editing));
+
   return (
     <div className="sb-studio-card" data-channel={p.channel}>
-      <div className="sb-studio-head">
-        <div className="sb-studio-titles">
-          <div className="sb-draft-meta">
-            <span className="sb-pill">{p.channelLabel}</span>
-            {p.to && <small className="sb-studio-sub">{p.to}</small>}
-            {p.edited && <span className="spec-block__slide-edited">{p.words.edited}</span>}
-          </div>
-          {p.attachment && (
-            <small className="sb-studio-sub">
-              {p.words.attachmentPrefix}: {p.attachment}
-            </small>
-          )}
+      <div className="sb-studio-head sb-draft-head">
+        <div className="sb-draft-meta">
+          <span className="sb-pill" data-channel-pill={p.channel}>
+            <Icon name={p.channel === "linkedin" ? "link" : p.channel === "slack" ? "channel" : "message"} size={14} />
+            {p.channelLabel}
+          </span>
         </div>
         <div className="sb-studio-controls">
+          <span className="sb-pill" data-draft-status={p.edited ? "edited" : "ready"}>
+            {p.edited ? p.words.edited : p.words.draftBadge}
+          </span>
           {p.editable && p.edited && (
             <Button variant="ghost" size="sm" icon="undo" onClick={() => values.set({ [p.stateKey]: null })}>
               {p.words.reset}
@@ -439,6 +438,37 @@ export function ChannelDraftPart({
           )}
         </div>
       </div>
+
+      {hasMeta && (
+        <div className="sb-draft-meta-rows">
+          {p.from && (
+            <div className="sb-draft-meta-row">
+              <span className="sb-draft-meta-key">{p.words.fromLabel}</span>
+              <span className="sb-pill">{p.from}</span>
+            </div>
+          )}
+          {p.to && (
+            <div className="sb-draft-meta-row">
+              <span className="sb-draft-meta-key">{p.words.toLabel}</span>
+              <span className="sb-pill">{p.to}</span>
+            </div>
+          )}
+          {p.attachment && (
+            <div className="sb-draft-meta-row">
+              <span className="sb-draft-meta-key">{p.words.attachmentPrefix}</span>
+              <span className="sb-pill">
+                <Icon name="attach" size={14} />
+                {p.attachment}
+              </span>
+            </div>
+          )}
+          {p.subject && !editing && (
+            <div className="sb-draft-subject">
+              <span>{p.words.subjectLabel}:</span> <b>{p.subject}</b>
+            </div>
+          )}
+        </div>
+      )}
 
       {p.tones.length > 0 && (
         <div className="spec-block__filters">
@@ -461,12 +491,6 @@ export function ChannelDraftPart({
               {p.words.tonePrefix}: {tone.label}
             </button>
           ))}
-        </div>
-      )}
-
-      {p.subject && !editing && (
-        <div className="sb-draft-subject">
-          <span>{p.words.subjectLabel}:</span> <b>{p.subject}</b>
         </div>
       )}
 

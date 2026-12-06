@@ -233,6 +233,7 @@ export type BlockPart = PartBase &
         type: "channel_draft";
         name?: string;
         channel: DraftChannel;
+        from?: string;
         to?: string;
         subject?: string;
         attachment?: string;
@@ -593,6 +594,9 @@ export interface CopyStudioWords {
   majorityPrefix: (label: string, n: number) => string;
   yourVote: string;
   channelLabels: Record<DraftChannel, string>;
+  fromLabel: string;
+  toLabel: string;
+  draftBadge: string;
   subjectLabel: string;
   attachmentPrefix: string;
   tonePrefix: string;
@@ -780,6 +784,9 @@ export function copyStudioWords(locale: string): CopyStudioWords {
       instagram: "Instagram",
       slack: "Slack",
     },
+    fromLabel: pt ? "De" : "From",
+    toLabel: pt ? "Para" : "To",
+    draftBadge: pt ? "Rascunho" : "Draft",
     subjectLabel: pt ? "Assunto" : "Subject",
     attachmentPrefix: pt ? "Anexo" : "Attachment",
     tonePrefix: pt ? "Tom" : "Tone",
@@ -1765,6 +1772,7 @@ class Checker {
         const name = this.optionalInput(raw.name, `${at}.name`, at);
         if (!DRAFT_CHANNELS.includes(raw.channel as DraftChannel))
           throw new BlockSpecError(`${at}.channel is one of ${DRAFT_CHANNELS.join(", ")}`);
+        const from = this.text(raw.from, `${at}.from`, 120, false);
         const to = this.text(raw.to, `${at}.to`, 120, false);
         const subject = this.filled(raw.subject, `${at}.subject`, 180, false);
         const attachment = this.text(raw.attachment, `${at}.attachment`, 80, false);
@@ -1792,6 +1800,7 @@ class Checker {
           type,
           ...(name ? { name } : {}),
           channel: raw.channel as DraftChannel,
+          ...(from ? { from } : {}),
           ...(to ? { to } : {}),
           ...(subject ? { subject } : {}),
           ...(attachment ? { attachment } : {}),
@@ -2539,6 +2548,7 @@ export type BlockViewPart = { key: string } & (
       stateKey: string;
       channel: DraftChannel;
       channelLabel: string;
+      from: string;
       to: string;
       subject: string;
       baseSubject: string;
@@ -2552,6 +2562,9 @@ export type BlockViewPart = { key: string } & (
       approveLabel: string;
       approveSay: string;
       words: {
+        fromLabel: string;
+        toLabel: string;
+        draftBadge: string;
         subjectLabel: string;
         attachmentPrefix: string;
         tonePrefix: string;
@@ -3621,6 +3634,7 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           stateKey,
           channel: p.channel,
           channelLabel: studio.channelLabels[p.channel],
+          from: p.from ?? "",
           to: p.to ?? "",
           subject,
           baseSubject,
@@ -3638,6 +3652,9 @@ export function viewBlock(compiled: CompiledBlock, state: Record<string, unknown
           approveLabel: p.approveLabel || studio.approveSend,
           approveSay,
           words: {
+            fromLabel: studio.fromLabel,
+            toLabel: studio.toLabel,
+            draftBadge: studio.draftBadge,
             subjectLabel: studio.subjectLabel,
             attachmentPrefix: studio.attachmentPrefix,
             tonePrefix: studio.tonePrefix,

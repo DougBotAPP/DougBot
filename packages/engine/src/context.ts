@@ -240,6 +240,9 @@ export function chatFormatBlock(richAnswers: boolean): string {
     "- A few short messages in a row, or ones that arrive while you work (`[New message from …, while you were working]`), are one request: answer once, and take a correction or an addition into the work in progress, saying so in a few words.",
     '- In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block, e.g. {"type":"bar","title":"Conversion","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]} (bar/line/pie/number; "value", optional "delta"; <=24 labels; state takeaway). Few rows: Markdown; more: Drive table.',
     richAnswers ? RICH_ANSWER_LINE : "",
+    richAnswers
+      ? "- When drafting an email, WhatsApp, LinkedIn, Instagram or Slack message to review or send, or presenting a structured A/B or before/after comparison, checklist, or post-meeting action list, call `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`) with 1-2 short intro lines instead of dumping raw Markdown headers (Para:/De:/Assunto:)."
+      : "",
     '- Point to channels with # (#engineering); to a message, paste its link (search_context gives it). Answer the last message (marked `(current message)` when others came before it; a bare @handle, "and?" or "e aí?" points to that person\'s message right before it). Reply with message text only, no author prefix; match length to the task (brief in chat, thorough for research and deliverables). Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.',
   ]
     .filter(Boolean)

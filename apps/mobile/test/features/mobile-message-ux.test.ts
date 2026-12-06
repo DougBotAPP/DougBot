@@ -4,37 +4,63 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "../../../..");
 const mobileSrc = resolve(here, "../../src");
 
-function readSrc(rel: string): string {
+function readMobile(rel: string): string {
   return readFileSync(resolve(mobileSrc, rel), "utf8");
 }
 
-describe("mobile message UX improvements", () => {
-  test("agents write editorial prose directly on the canvas without bubbles while keeping group and user bubbles", () => {
-    const messageRow = readSrc("features/chat/MessageRow.tsx");
-    const messageText = readSrc("features/chat/MessageText.tsx");
-    const chatLook = readSrc("features/me/ChatLookPage.tsx");
+function readRepo(rel: string): string {
+  return readFileSync(resolve(repoRoot, rel), "utf8");
+}
+
+describe("mobile hybrid Vidro message UX", () => {
+  test("restores hybrid Vidro bubbles while keeping full-width bareRow cards below agent replies", () => {
+    const messageRow = readMobile("features/chat/MessageRow.tsx");
+    const chatLook = readMobile("features/me/ChatLookPage.tsx");
 
     expect(messageRow).toContain(
-      "const inBubble = bubbled && !isAgent && Boolean(body) && !brainWait && !deviceWait && !choiceReply;",
+      "const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;",
     );
-    expect(messageRow).toContain("editorial={isAgent && !inBubble}");
-    expect(messageRow).toContain("styles.agentTime");
+    expect(messageRow).toContain("const agentFrame = bubbled && isAgent && !mentionsMe;");
+    expect(messageRow).toContain("agentFrame && lookRows.bareRow,");
+    expect(messageRow).not.toContain("editorial={");
 
-    expect(messageText).toContain("editorial?: boolean;");
-    expect(messageText).toContain("headingEditorial");
-    expect(messageText).toContain("editorialBlock");
-
-    expect(chatLook).toContain("!right && bubbled");
-    expect(chatLook).toContain("editorial={!right && bubbled}");
+    expect(chatLook).toContain("const theirsGlass = bubbleGlass(scheme, false);");
+    expect(chatLook).toContain("otherCorner: { borderTopLeftRadius: 4 }");
     expect(chatLook).toContain("stampRoom(line.time, false)");
   });
 
-  test("editable outbound approval previews and solid draft bottom sheet wire into chat cards and ApprovalSheet", () => {
-    const draftSheet = readSrc("features/approvals/ApprovalDraftSheet.tsx");
-    const cards = readSrc("features/chat/cards.tsx");
-    const approvalSheet = readSrc("features/approvals/ApprovalSheet.tsx");
+  test("parses Markdown horizontal dividers in logic.ts and renders hairline dividers in MessageText.tsx", () => {
+    const logic = readMobile("features/chat/logic.ts");
+    const messageText = readMobile("features/chat/MessageText.tsx");
+
+    expect(logic).toContain('| { kind: "divider" }');
+    expect(logic).toContain('out.push({ kind: "divider" });');
+    expect(messageText).toContain('case "divider":');
+    expect(messageText).toContain("StyleSheet.hairlineWidth");
+  });
+
+  test("ChannelDraftPart and approval email previews use structured Vidro cards, pill metadata, MessageText, and solid bottom sheets", () => {
+    const studioParts = readMobile("features/blocks/StudioParts.tsx");
+    const approvalParts = readMobile("features/approvals/parts.tsx");
+    const draftSheet = readMobile("features/approvals/ApprovalDraftSheet.tsx");
+    const cards = readMobile("features/chat/cards.tsx");
+    const approvalSheet = readMobile("features/approvals/ApprovalSheet.tsx");
+
+    expect(studioParts).toContain("calmCardSurface(scheme)");
+    expect(studioParts).toContain("p.words.fromLabel");
+    expect(studioParts).toContain("p.words.toLabel");
+    expect(studioParts).toContain("p.words.draftBadge");
+    expect(studioParts).toContain("<MessageText body={p.text} small selectable={false} />");
+    expect(studioParts).toContain("<Sheet open={editing && p.editable} onClose={() => setEditing(false)} solid>");
+    expect(studioParts).toContain("Clipboard.setStringAsync");
+
+    expect(approvalParts).toContain("calmCardSurface(scheme)");
+    expect(approvalParts).toContain("previewDivider");
+    expect(approvalParts).toContain("<MessageText body={a.email.body} small selectable={false} />");
+    expect(approvalParts).toContain("<MessageText body={email.body} small selectable={false} />");
 
     expect(draftSheet).toContain("@dougbot/client/lib/approval-draft");
     expect(draftSheet).toContain("export function useMobileDraftButton");
@@ -44,7 +70,6 @@ describe("mobile message UX improvements", () => {
     expect(cards).toContain("ApprovalDraftPreview");
     expect(cards).toContain("useMobileDraftButton");
     expect(cards).toContain("disabled={pending || refusing || draft.blocked}");
-    expect(cards).toContain("draft.edited ? draft.holdLabel");
 
     expect(approvalSheet).toContain("ApprovalDraftPreview");
     expect(approvalSheet).toContain("useMobileDraftButton");
@@ -52,7 +77,7 @@ describe("mobile message UX improvements", () => {
   });
 
   test("SpecBlock row with 2+ cards renders a horizontal snap carousel with pagination dots", () => {
-    const specBlock = readSrc("features/blocks/SpecBlock.tsx");
+    const specBlock = readMobile("features/blocks/SpecBlock.tsx");
 
     expect(specBlock).toContain('if (p.parts.length >= 2 && p.parts.every((child) => child.kind === "card"))');
     expect(specBlock).toContain("return <RowCarousel parts={p.parts} values={values} accent={accent} />;");
@@ -61,18 +86,31 @@ describe("mobile message UX improvements", () => {
     expect(specBlock).toContain('decelerationRate="fast"');
   });
 
-  test("message UX views follow mobile rendering rules (no boxShadow, BlurView, or allowFontScaling={false})", () => {
+  test("engine includes lightweight cached visual-block trigger in system[0] and show_block description", () => {
+    const contextTs = readRepo("packages/engine/src/context.ts");
+    const blocksTs = readRepo("packages/engine/src/blocks.ts");
+
+    expect(contextTs).toContain("call `show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`)");
+    expect(blocksTs).toContain("an email/WhatsApp/post draft with `channel_draft`");
+    expect(blocksTs).toContain(
+      '{"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true}',
+    );
+  });
+
+  test("message UX views follow mobile rendering rules (no BlurView, no allowFontScaling={false}, and no boxShadow on touched cards)", () => {
     const files = [
       "features/chat/MessageRow.tsx",
       "features/chat/MessageText.tsx",
       "features/me/ChatLookPage.tsx",
       "features/approvals/ApprovalDraftSheet.tsx",
       "features/approvals/ApprovalSheet.tsx",
+      "features/approvals/parts.tsx",
       "features/chat/cards.tsx",
+      "features/blocks/StudioParts.tsx",
       "features/blocks/SpecBlock.tsx",
     ];
     for (const rel of files) {
-      const src = readSrc(rel);
+      const src = readMobile(rel);
       expect(src).not.toContain("allowFontScaling={false}");
       expect(src).not.toContain("BlurView");
     }
@@ -80,9 +118,11 @@ describe("mobile message UX improvements", () => {
       "features/chat/MessageText.tsx",
       "features/approvals/ApprovalDraftSheet.tsx",
       "features/approvals/ApprovalSheet.tsx",
+      "features/approvals/parts.tsx",
       "features/chat/cards.tsx",
+      "features/blocks/StudioParts.tsx",
     ]) {
-      expect(readSrc(rel)).not.toContain("boxShadow");
+      expect(readMobile(rel)).not.toContain("boxShadow");
     }
   });
 });

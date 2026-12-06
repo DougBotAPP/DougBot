@@ -94,7 +94,7 @@ Copy (a post, a carousel, an ad, a script): words to read, edit and reuse, drawn
   - {"type":"schedule_grid","account","days":["Seg","Ter","Qua","Qui","Sex"],"published":[...],"items":[{"id","day","title","format","funnel","selected":true}]} weekly calendar + 3x3 feed cover grid
   - {"type":"art_review","account","ratio":"4:5","safeZone":true,"variants":[{"id","label","title","sub","tone","image"}]} proofing board with Instagram/Reels Safe Zone toggle and spatial revision pins
   - {"type":"ad_preview","platform":"meta","account","headline":"{gancho}","body","cta","metrics":[{"label","value":"cpl","format":"brl"}]} paid ad card paired with slider/compute formulas
-  - {"type":"channel_draft","channel":"email|linkedin|whatsapp","to","subject","attachment","tones":[{"label","text"}],"text","editable":true} editable channel-shaped approval preview
+  - {"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true} editable channel-shaped approval preview
   - {"type":"meeting_actions","duration","decisions":[...],"items":[{"id","text","owner","due","selected":true}]} post-call decisions and inline-editable owner/date action list
   - {"type":"scope_builder","name":"escopo","costName":"custo","items":[{"id","title","price":1800,"cost":800,"selected":true}]} modular deliverables feeding compute formulas via {escopo}, {custo}, {escopo_count}
   - {"type":"compare","label","selectable":true,"name":"lado","left":{...},"right":{...}} side-by-side A/B or before/after comparison
@@ -479,7 +479,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     name: SHOW_BLOCK_TOOL,
     // The manual comes on first use (a call without html), not in every request (token-trim B2).
     description:
-      "Show a live block in your reply: a small interactive thing the person uses now (a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
+      "Show a live block in your reply: a small interactive thing the person uses now (an email/WhatsApp/post draft with `channel_draft`, `compare`, `checklist`, `meeting_actions`, a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
     scope: "",
     inputSchema: {
       type: "object",

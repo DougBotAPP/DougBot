@@ -80,15 +80,13 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
   const top = first ? 0 : rhythm.turn;
   const solid = line.mine ? (look.ink ?? undefined) : undefined;
   const myGlass = bubbleGlass(scheme, true);
-  const inBubble = bubbled && right;
-  // As in the conversation: my bubble keeps its corner stamp; agent replies sit directly on the canvas (`editorial`).
+  const theirsGlass = bubbleGlass(scheme, false);
+  // As in the conversation: the time over the corner of the last line, on the room the words leave for it.
   const words = (
     <MessageText
       body={line.text}
-      mine={right}
-      editorial={!right && bubbled}
       selectable={false}
-      {...(inBubble ? { room: stampRoom(line.time, false) } : {})}
+      {...(bubbled ? { room: stampRoom(line.time, false) } : {})}
       {...(solid ? { ink: solid } : {})}
     />
   );
@@ -154,15 +152,7 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
     </Text>
   );
   return (
-    <View
-      style={[
-        styles.row,
-        bubbled && lookRows.bubblesRow,
-        bubbled && !right && lookRows.bareRow,
-        compact && lookRows.compactRow,
-        { marginTop: top },
-      ]}
-    >
+    <View style={[styles.row, bubbled && lookRows.bubblesRow, compact && lookRows.compactRow, { marginTop: top }]}>
       {compact ? (
         <Text variant="caption" tone="faint" style={lookRows.compactClock}>
           {line.time}
@@ -172,27 +162,39 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
         <View style={[styles.slot, bubbled && lookRows.bubblesSlot, compact && lookRows.compactSlot]}>{face}</View>
       ) : null}
       <View style={styles.body}>
-        {compact ? (
+        {bubbled ? (
+          <View
+            style={[
+              lookRows.bubble,
+              styles.otherCorner,
+              {
+                backgroundColor: theirsGlass.base,
+                ...theirsGlass.look.rim,
+                borderWidth: theirsGlass.look.rimWidth,
+                overflow: "hidden",
+              },
+            ]}
+          >
+            {dm ? null : nameText}
+            <View style={styles.bubbleLine}>
+              {words}
+              <View style={styles.stampCorner}>{stampTime}</View>
+            </View>
+          </View>
+        ) : compact ? (
           <View style={styles.compactLine}>
             {nameText}
             {words}
           </View>
         ) : (
           <>
-            {dm && bubbled ? null : (
-              <View style={styles.who}>
-                {nameText}
-                <Text variant="footnote" tone="faint" style={timeSize} maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}>
-                  {line.time}
-                </Text>
-              </View>
-            )}
-            {words}
-            {dm && bubbled ? (
-              <Text variant="caption" tone="faint" style={[timeSize, styles.agentTime]}>
+            <View style={styles.who}>
+              {nameText}
+              <Text variant="footnote" tone="faint" style={timeSize} maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}>
                 {line.time}
               </Text>
-            ) : null}
+            </View>
+            {words}
           </>
         )}
       </View>
@@ -500,7 +502,7 @@ const styles = StyleSheet.create({
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   me: { paddingLeft: 64, paddingRight: 16, alignItems: "flex-end" },
   meCorner: { borderBottomRightRadius: 8 },
-  agentTime: { marginTop: 4 },
+  otherCorner: { borderTopLeftRadius: 4 },
   bubble: { maxWidth: "100%", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 20, borderWidth: 1 },
   // The words end in the stamp's room (`stampRoom`); the time sits over the corner of their last line.
   bubbleLine: { position: "relative" },
