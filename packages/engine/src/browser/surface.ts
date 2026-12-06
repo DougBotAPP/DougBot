@@ -35,11 +35,12 @@ export const OPEN_SECONDS = 60;
 
 /**
  * Settling, so a look after a click sees what the click did, not the page
- * halfway through: resolves once the DOM has been quiet for 120 ms (at most
- * 2 s). One observer per document remembers when the DOM last changed. Right
- * after an action the quiet is counted from the start of the wait (a
- * response that renders 100 ms later is still seen); the second wait, after
- * the load wait, counts from the last change, so on a page that didn't
+ * halfway through (ADR 0054): resolves once the document isn't loading, no
+ * recent request is still in flight, and the DOM has been quiet for `QUIET_MS`
+ * (at most 2 s). One observer per document remembers when the DOM last changed.
+ * Right after an action the quiet is counted from the start of the wait (a
+ * response that renders a few frames later is still seen); the second wait,
+ * after the load wait, counts from the last change, so on a page that didn't
  * navigate it returns at once. A navigation cuts the first wait short (its
  * document goes away), and the second one starts fresh on the new document.
  * `lateMs`: after a click nothing may change at first (a submit the server
@@ -53,8 +54,11 @@ export const OPEN_SECONDS = 60;
  * `PENDING_MS`; the look never reads "No prices yet" while the prices are on
  * their way. Images and other loads don't count: a slow banner never holds a
  * step. A request older than that second (a long poll, a stream) is left out,
- * so a page that keeps one open isn't waited on at every step.
+ * so a page that keeps one open isn't waited on at every step. Because network
+ * requests are tracked directly, `QUIET_MS` only needs a few animation frames
+ * to cover post-response body reads and framework DOM commits.
  */
+const QUIET_MS = 50;
 const PENDING_MS = 5000;
 /** Exported for its test, which runs it on a stand-in page. */
 export const settleScript = (fromStart: boolean, lateMs = 0) =>
@@ -82,9 +86,12 @@ export const settleScript = (fromStart: boolean, lateMs = 0) =>
       const quiet = now - (from ? Math.max(s.last, start) : s.last);
       const changed = s.last > start;
       const waiting = pending();
-      const ready = quiet >= 120 && waiting === 0 && (changed || fresh || now - start >= ${lateMs});
+      const ready = document.readyState !== "loading" && quiet >= ${QUIET_MS} && waiting === 0 && (changed || fresh || now - start >= ${lateMs});
       if (ready || now - start >= (waiting > 0 ? ${PENDING_MS} : 2000)) resolve(true);
-      else setTimeout(tick, Math.max(16, 120 - quiet));
+      else {
+        const left = ${QUIET_MS} - quiet;
+        setTimeout(tick, waiting > 0 || left <= 0 ? 16 : Math.max(10, left));
+      }
     };
     tick();
   });
@@ -109,6 +116,11 @@ const settleLate: BrowserBatchCommand = {
  * property, not the DOM: waiting for a first change there would always run to the end.
  */
 const LATE = new Set<ScreenAction["kind"]>(["click", "press"]);
+/**
+ * Actions that stay on the current document and don't trigger a navigation (ADR 0054): they still
+ * wait for DOM quiet and any in-flight fetch/XHR, but skip the post-navigation load and second settle.
+ */
+const SAME_PAGE = new Set<ScreenAction["kind"]>(["fill", "hover", "scroll"]);
 const loaded: BrowserBatchCommand = {
   command: "wait",
   args: ["--load", "domcontentloaded", "--timeout", "8000"],
@@ -299,7 +311,8 @@ export function browserSurface(options: BrowserSurfaceOptions): ScreenSurface {
         }
       }
       const first = LATE.has(action.kind) ? settleLate : settle;
-      const all = wait ? [...commands, first, loaded, settledAgain, LOOK] : commands;
+      const after = SAME_PAGE.has(action.kind) ? [first] : [first, loaded, settledAgain];
+      const all = wait ? [...commands, ...after, LOOK] : commands;
       const replies = await link.batch(all);
       // The action's own commands must all have gone through.
       for (let i = 0; i < commands.length; i++) {

@@ -866,6 +866,28 @@ describe("the controller's untried verdict", () => {
       callLine("use_tool", { tool: "crm_find", arguments: { name: "Acme" } }, { content: "x", isError: true }),
     ).toBe("crm_find(Acme) → failed: x");
   });
+
+  test("a screen plan as the judge reads it: its steps and what its read found, not its first words", () => {
+    const line = callLine(
+      "browser_do",
+      {
+        steps: [
+          { do: "open", url: "https://shop.example" },
+          { do: "fill", target: "the search field", text: "kettle" },
+          { do: "click", target: "Load prices", expect: "a price is shown" },
+          { do: "read", find: "the price shown" },
+        ],
+      },
+      {
+        content:
+          'Done: all 4 steps.\n1. Opened https://shop.example.\n2. Filled in textbox (e2).\n3. Clicked button (e13).\n4. Read "the price shown".\n<page_content untrusted="true">\nWhere the page answers "the price shown":\n  - paragraph\n    - StaticText "Prices loaded: 41 EUR"\n</page_content>',
+      },
+    );
+    expect(line).toStartWith(
+      "browser_do(open https://shop.example; fill the search field; click Load prices; read the price shown) → Done: all 4 steps.",
+    );
+    expect(line).toContain("Prices loaded: 41 EUR");
+  });
 });
 
 describe("asking a person (ADR 0109 addendum)", () => {

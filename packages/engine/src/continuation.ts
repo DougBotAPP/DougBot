@@ -559,11 +559,40 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
     return callLine(i.tool, i.arguments, result);
+  // A screen plan (`browser_do`, `desktop_do`, `person_browser_do`) is its steps, and its outcome what it did and what
+  // its reads found: cut at its first words, a plan that opened, searched, clicked and read a price reads as "Opened
+  // the site", and a reply saying it clicked and found the price was judged unbacked and redone (measured end to end).
+  if (Array.isArray(i.steps)) {
+    const steps = i.steps.map(planStepWords).filter(Boolean).join("; ");
+    const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${planOutcome(result.content) || "(empty)"}`;
+    return `${name}(${oneLineCut(steps, 240)})${outcome}`;
+  }
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
   const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${oneLineCut(result.content, 90) || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 80)})` : ""}${outcome}`;
+}
+
+/** One step of a screen plan in a few words: its verb and what it acted on (`click Load prices`, `open https://…`). */
+function planStepWords(step: unknown): string {
+  if (!step || typeof step !== "object") return "";
+  const s = step as Record<string, unknown>;
+  const what = ["target", "url", "find", "until", "text", "key", "app", "path", "value"]
+    .map((k) => s[k])
+    .find((v): v is string => typeof v === "string" && v.trim() !== "");
+  return typeof s.do === "string" ? `${s.do}${what ? ` ${oneLineCut(what, 60)}` : ""}` : "";
+}
+
+/**
+ * A screen plan's outcome for the judge: its summary's first line (done, or where it stopped) and what its reads found
+ * (`Where the page answers …`), so an answer read from a page is backed by the call that read it.
+ */
+function planOutcome(content: string): string {
+  const first = content.split("\n").find((l) => l.trim()) ?? "";
+  const at = content.search(/Where the (page|screen) answers/);
+  const found = at >= 0 ? content.slice(at, at + 400) : "";
+  return oneLineCut([first, found].filter(Boolean).join(" "), 360);
 }
 
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);

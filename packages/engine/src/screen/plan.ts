@@ -288,7 +288,7 @@ export interface StepReport {
   /** Another element closed first (a banner in the way). */
   dismissed?: string;
   /** The step's `expect`, as checked. */
-  expected?: { met: boolean | null; p: number };
+  expected?: { met: boolean | null; p: number; unchecked?: string };
   /** Its action went through (a failed step with this only failed its `expect`: it must not be done again). */
   ran?: boolean;
   /** What a `type_secret` typed, by name (the site a Vault login was typed for, ADR 0144): never a value. */
@@ -959,8 +959,16 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       report.ran = true;
       if (step.expect?.trim()) {
         const condition = step.expect.trim();
-        const judgeOn = (o: ScreenObservation) =>
-          checkCondition({ ...ids, condition, observation: o, changes: diffObservations(prior, o) });
+        // A judge that can't answer at all (none on the workspace's keys, or it failed) leaves the step unchecked,
+        // not failed: its action went through, and what changed reaches the agent anyway.
+        const judgeOn = (o: ScreenObservation): Promise<ConditionResult> =>
+          checkCondition({ ...ids, condition, observation: o, changes: diffObservations(prior, o) }).catch(
+            (error: unknown) => ({
+              met: null,
+              p: 0,
+              unchecked: error instanceof Error ? error.message : String(error),
+            }),
+          );
         let after = screen ?? (await look());
         let check = await judgeOn(after);
         // Not true yet: the page may still be on its way (a submit that navigates later, a server's answer).
@@ -968,7 +976,12 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
         let judged = screenDigest(after);
         let changedAt = now();
         let failures = 0;
-        while (check.met !== true && now() < until && now() - changedAt < EXPECT_QUIET_MS) {
+        while (
+          check.met !== true &&
+          !("unchecked" in check && check.unchecked) &&
+          now() < until &&
+          now() - changedAt < EXPECT_QUIET_MS
+        ) {
           if (deps.signal?.aborted) throw new Stop("stopped");
           await deps.surface.perform({ kind: "pause", ms: EXPECT_POLL_MS }, { settle: false });
           try {
@@ -989,9 +1002,11 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
             changedAt = now();
           }
         }
-        check = await onImage(check, condition, after, diffObservations(prior, after));
+        if (!("unchecked" in check && check.unchecked)) {
+          check = await onImage(check, condition, after, diffObservations(prior, after));
+        }
         report.expected = check;
-        if (check.met !== true) {
+        if (check.met !== true && !("unchecked" in check && check.unchecked)) {
           throw new Stop(
             check.met === false
               ? `the ${noun} doesn't show "${condition}"`

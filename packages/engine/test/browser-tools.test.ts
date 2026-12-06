@@ -279,6 +279,21 @@ test("on protocol 17 an action, its settling and the look after it are one round
   expect(out.content).toContain("Changed on the page");
   expect(out.content).toContain('+ - alert "Saved" [ref=e2]');
   expect(out.content).not.toContain("New page");
+  // Same-page actions (fill, hover, scroll) skip the post-navigation load wait and second settle.
+  const beforeFill = b.calls.length;
+  await b.call("browser_fill", { target: "e1", text: "kettle" });
+  const fillBatch = b.calls.slice(beforeFill);
+  expect(fillBatch.map((c) => c.op)).toEqual(["browser.batch"]);
+  expect(
+    (fillBatch[0] as Extract<MachineRequest, { op: "browser.batch" }>).commands.map((c) => [
+      c.command,
+      c.tolerate === true,
+    ]),
+  ).toEqual([
+    ["fill", false],
+    ["eval", true],
+    ["snapshot", false],
+  ]);
 });
 
 test("a target in words is found by the judge on the page as it is, then remembered for the site", async () => {

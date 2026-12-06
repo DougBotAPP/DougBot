@@ -217,3 +217,17 @@ Also worth trying, each when measured:
 - Vision depends on a preview feature of Jev. It is off when the runner is older or Jev isn't configured, and everything else works without it.
 - Runner protocol 17: the Mac app needs a release for the one-round-trip path and images.
 - The same layer is the base for desktop computer use.
+
+## Addendum 2026-12-06: the page's own answer, the first open and what the judge reads
+
+Measured end to end (a server, a runner paired as a computer, an agent on Claude Code, the task sent through the web app; `packages/engine/eval/browser/kettle-shop.ts` with `kettle.ts` and `apps/server/scripts/kettle-runner.ts`), a five-step task read a price too early, opened pages slowly and was done twice:
+
+- **Settling follows the page's requests.** The settle script wraps `fetch` and `XMLHttpRequest`: a request started in the second before the wait holds it until its answer is drawn (up to 5 s), images never do, a request older than that (a long poll) is left out. A document met for the first time is the change after a navigation, not waited for again; one still parsing (`readyState` `loading`) isn't read. The DOM's quiet is 50 ms, since requests are followed directly; `fill`, `hover` and `scroll` skip the load wait and second settle.
+- **An open answers at DOMContentLoaded.** `agent-browser`'s command line waits for the load event (every image); its daemon's own navigation takes `waitUntil`. The runner asks for it on the daemon's relay (`openQuick`, the port from `stream status`, kept per Chrome), after the site check and with the same check after; where the relay can't take it, the command line runs as before.
+- **Targets by role and exact name** ("the Load prices button", "the search box" when only one field searches) are matched without the judge when they pick one element; anything ambiguous still goes to it.
+- **No judge is not a failure.** An `expect` nobody can judge (no small model, a judge that failed) leaves the step unchecked and the plan goes on, saying so.
+- **A short new page comes whole** (up to 2,500 characters), its text with its controls; a longer one by its controls, as before.
+- **The turn-end judge reads a plan's steps and what its reads found** (`callLine`), not its first 90 characters: an answer read from a page is backed by the call that read it.
+- **At the computer's browser limit**, the browser idle longest (nobody on it, nothing queued, unused for 2 minutes) closes for the new one, its profile kept.
+
+Result on the same task, ten rounds through the app: one browser call and one model turn each, 9.1 to 10.4 s from the message to the answer, all right (from 20.6 s with three calls). A person's rhythm in the pointer and keys stays on; `BrowserManagerOptions.plainInput` turns it off for the benchmarks only.

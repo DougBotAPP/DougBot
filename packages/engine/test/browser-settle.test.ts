@@ -5,9 +5,10 @@ import { settleScript } from "../src/browser/surface";
  * The settling script on a stand-in page: a DOM that only records its observer and a `fetch` the
  * test answers by hand, so what the wait waits for is the page's own request, not a timer.
  */
-function page() {
+function page(readyState?: string) {
   let observer: (() => void) | null = null;
   const answers: (() => void)[] = [];
+  const doc: { readyState?: string } = readyState ? { readyState } : {};
   const win: Record<PropertyKey, unknown> = {
     fetch: () =>
       new Promise<void>((resolve) => {
@@ -23,12 +24,13 @@ function page() {
   const run = (js: string) =>
     new Function("window", "document", "MutationObserver", "performance", "setTimeout", `return ${js}`)(
       win,
-      {},
+      doc,
       Observer,
       performance,
       setTimeout,
     ) as Promise<boolean>;
   return {
+    doc,
     run,
     domChanged: () => observer?.(),
     /** What the page's script does on a click: ask, then draw the answer. */
@@ -71,5 +73,18 @@ describe("settling after an action", () => {
     const t0 = performance.now();
     await p.run(settleScript(true));
     expect(performance.now() - t0).toBeLessThan(400);
+  });
+
+  test("waits while the document is still loading before resolving", async () => {
+    const p = page("loading");
+    let done = false;
+    const waited = p.run(settleScript(true)).then(() => {
+      done = true;
+    });
+    await Bun.sleep(100);
+    expect(done).toBe(false);
+    p.doc.readyState = "interactive";
+    await waited;
+    expect(done).toBe(true);
   });
 });
