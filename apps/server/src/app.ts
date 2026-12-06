@@ -570,7 +570,7 @@ export function createApp(options: AppOptions) {
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
   // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them
   // (`http/read-cache.ts`). Last before the routes: the headers above are set on a kept answer as on a fresh one.
-  if (options.services) {
+  if (options.services && options.services.config.READ_CACHE === "on") {
     const readCache = createReadCache({ auth: options.services.auth, pubsub: options.services.adapters.pubsub });
     app.use("/api/*", readCache.middleware);
   }

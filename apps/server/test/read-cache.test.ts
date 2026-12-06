@@ -278,3 +278,18 @@ test("…/boot with the cache on says what each part's own route says", async ()
     }
   }
 });
+
+test("READ_CACHE=off: every read comes from the database, none is kept", async () => {
+  const off = await createTestServer({ env: { ALLOW_SIGNUP: "true", READ_CACHE: "off" } });
+  try {
+    const owner = browser(off);
+    await signUp(owner, "off@example.com");
+    const first = await owner("/api/app/me");
+    const second = await owner("/api/app/me");
+    expect(first.status).toBe(200);
+    expect(cacheOf(first)).toBeNull();
+    expect(cacheOf(second)).toBeNull();
+  } finally {
+    await off.close();
+  }
+});
