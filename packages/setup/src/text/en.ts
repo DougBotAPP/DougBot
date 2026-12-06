@@ -645,6 +645,8 @@ Guide: ${guide}`,
     outdatedFix: (url: string) =>
       `Download the current one (your settings live in .env): curl -fsSLO ${url}, then run the setup again.`,
     outdatedAsk: "Download the current one over it? Settings stay in .env.",
+    upstreamCompose: (file: string) =>
+      `${file} runs the original project's image, not DougBot's: downloading DougBot's over it. Your data and .env stay.`,
     downloading: (file: string) => `Downloading ${file}`,
     notCompose: "what came back isn't a compose file",
     composeError: (why: string) => `Couldn't download docker-compose.yml: ${why}`,

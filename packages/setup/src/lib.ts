@@ -694,6 +694,24 @@ export const appServiceOf = (compose: string | null): string =>
     ? LEGACY_APP_SERVICE
     : APP_SERVICE;
 
+/**
+ * The original project's app image (`ghcr.io/agentes-chat/agentes`, any tag or digest), never DougBot's: a folder an
+ * install of that project left (`~/agentes`, which install.sh takes for one of DougBot's from before the rename) names
+ * it in its compose file and its .env, and running it shows that project's screens instead of DougBot's.
+ */
+const UPSTREAM_APP_IMAGE = /agentes-chat\/agentes(?![\w/-])/;
+export const namesUpstreamImage = (text: string | null): boolean => text !== null && UPSTREAM_APP_IMAGE.test(text);
+
+/** The app's image this .env holds, if it is DougBot's: an image of the original project counts as none. */
+export const appImageOf = (content: string | null): string =>
+  [envValue(content, "DOUGBOT_IMAGE"), envValue(content, "AGENTES_IMAGE")].find(
+    (image) => image && !namesUpstreamImage(image),
+  ) ?? IMAGE;
+
+/** A .env whose DOUGBOT_IMAGE is the original project's gets DougBot's instead. */
+export const ownImageEntries = (content: string | null): Record<string, string> =>
+  namesUpstreamImage(envValue(content, "DOUGBOT_IMAGE")) ? { DOUGBOT_IMAGE: IMAGE } : {};
+
 /** The .env names an older compose file read, each with the one the current file reads. */
 const RENAMED_KEYS = ["IMAGE", "MEMORY", "BACKUP_IMAGE", "SPEECH_IMAGE"].map((key) => [
   `AGENTES_${key}`,
@@ -712,7 +730,8 @@ export function legacyEntries(content: string | null, legacy: boolean): Record<s
   if (!envValue(content, "POSTGRES_DB")) entries.POSTGRES_DB = LEGACY_APP_SERVICE;
   for (const [before, now] of RENAMED_KEYS) {
     const value = envValue(content, before as string);
-    if (value && !envValue(content, now as string)) entries[now as string] = value;
+    // The original project's app image is never carried over: it would run that project instead of DougBot.
+    if (value && !envValue(content, now as string) && !namesUpstreamImage(value)) entries[now as string] = value;
   }
   return entries;
 }
