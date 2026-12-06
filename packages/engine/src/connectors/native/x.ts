@@ -5,12 +5,16 @@ import { json, type NativeCall, NativeError, type NativeService, type NativeTool
  * X (ADR 0170): posts on the account a person signed in with, through this server's X app (OAuth 2.0 with PKCE, the
  * client in HTTP Basic). X bills the app per post written and read, so reads take small pages, each call's price
  * counts against the workspace's `connectorUsdPerMonth` (`X_PRICES`), and a workspace may be capped per month in calls
- * (`CONNECTOR_X_CALLS_PER_MONTH`, a server's own cap with no plan). Both are checked by the tool source. Not built, by X's rules: replies (until X approves AI-written
- * ones for the app), quotes, likes, follows and direct messages.
+ * (`CONNECTOR_X_CALLS_PER_MONTH`, a server's own cap with no plan). Both are checked by the tool source. A post and a
+ * direct message are drafts a person sends from their card (docs/adr/doug-0140-post-draft-cards.md): never an
+ * unsolicited or automated message, which X's rules forbid. Not built, by X's rules: replies (until X approves
+ * AI-written ones for the app), quotes, likes and follows.
  */
 
 const API = "https://api.x.com";
 const POST_MAX = 280;
+/** X's own limit for a direct message's text. */
+const DM_MAX = 10_000;
 const PICTURES_MAX = 4;
 const PICTURE_BYTES = 5 * 1024 * 1024;
 const VIDEO_BYTES = 512 * 1024 * 1024;
@@ -98,7 +102,15 @@ export async function xCall<T = XAnswer>(
  * X's pay-per-use prices (read 2026-11), in nano-US$: billed to this server's app per post written or deleted and per
  * post or user an answer holds; a failed request bills nothing, so only an answer is priced. Media uploads are free.
  */
-export const X_PRICES = { post: 15e6, postWithLink: 200e6, postRead: 5e6, userRead: 10e6, delete: 10e6 } as const;
+export const X_PRICES = {
+  post: 15e6,
+  postWithLink: 200e6,
+  postRead: 5e6,
+  userRead: 10e6,
+  delete: 10e6,
+  /** A direct message, priced as a post with a link until X lists its own: the budget errs toward the dearer. */
+  dm: 200e6,
+} as const;
 /** Anything X may turn into a link: its own parser knows the TLDs, so this errs toward the dearer price. */
 const LINK = /https?:\/\/|\b[\w-]+\.[a-z]{2,}\b/i;
 const count = (v: unknown) => (Array.isArray(v) ? v.length : v ? 1 : 0);
@@ -257,7 +269,7 @@ const tools: Record<string, NativeTool> = {
   },
   create_post: {
     description:
-      "Post on the account: up to 280 characters, with up to 4 pictures or one video from the Drive. It is public at once. A link in the post costs this server's app more at X.",
+      "Draft a post for the account: up to 280 characters, with up to 4 pictures or one video from the Drive. Each call shows the person a card with the post, and it goes up only when they press Post (or Discard it): say so in your reply. To offer several drafts, call it once per draft in the same turn. A link in the post costs this server's app more at X.",
     input: {
       properties: {
         text: { type: "string", minLength: 1, maxLength: POST_MAX },
@@ -292,6 +304,41 @@ const tools: Record<string, NativeTool> = {
         content: `Posted on X${id ? `: https://x.com/${handle}/status/${id}` : ""}.`,
         data: { postId: id ?? null },
         costNanoUsd: postCost(input),
+      };
+    },
+  },
+  send_direct_message: {
+    description:
+      "Draft a direct message from the account to one person on X, by their @username. Each call shows the person a card with the message, and it goes only when they press Send: say so in your reply. Only to someone who expects it: never unsolicited.",
+    input: {
+      properties: {
+        to: { type: "string", pattern: "^@?[A-Za-z0-9_]{1,15}$", description: "Their @username." },
+        text: { type: "string", minLength: 1, maxLength: DM_MAX },
+      },
+      required: ["to", "text"],
+    },
+    requiredOAuthScopes: ["dm.write"],
+    most: () => X_PRICES.userRead + X_PRICES.dm,
+    async run(input, call) {
+      const name = str(input.to).replace(/^@/, "");
+      const user = await xCall<{ data?: { id?: string; username?: string } }>(
+        call,
+        "GET",
+        `/2/users/by/username/${name}`,
+      );
+      const id = user.data?.id;
+      if (!id) return { content: `No X account is @${name}: nothing was sent.`, isError: true };
+      const sent = await xCall<{ data?: { dm_event_id?: string; dm_conversation_id?: string } }>(
+        call,
+        "POST",
+        `/2/dm_conversations/with/${id}/messages`,
+        { text: str(input.text) },
+        true,
+      );
+      return {
+        content: `Sent to @${user.data?.username ?? name} on X.`,
+        data: { messageId: sent.data?.dm_event_id ?? null, conversationId: sent.data?.dm_conversation_id ?? null },
+        costNanoUsd: X_PRICES.userRead + X_PRICES.dm,
       };
     },
   },

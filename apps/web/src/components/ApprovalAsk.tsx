@@ -33,6 +33,7 @@ import {
 } from "@dougbot/client/lib/approval-words";
 import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
 import { daysBetween, formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
+import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, cx, DougApprove, type IconName } from "@dougbot/ui";
 import { importantApproval } from "@dougbot/ui/motion/micro";
@@ -45,6 +46,7 @@ import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { hasOwnMark } from "@/components/connector-icon";
 import { useOrg } from "@/components/org-context";
+import { PostDraftsAsk } from "@/components/PostDraftCards";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import {
   ApproveAll,
@@ -132,7 +134,14 @@ function approvalGroupKey(approval: Approval, pending: boolean) {
  * under it, with "Ver tudo" / "Ver detalhes" opening its values and where it came from. Who can't decide sees who it
  * waits for where the buttons would be. Decided, expired or canceled, the card folds to its title and how it ended.
  */
-export function ApprovalAsk({
+export function ApprovalAsk(props: Parameters<typeof OneApprovalAsk>[0]) {
+  // A post or a direct message drafted on a social network is drawn as the post it will be (doug-0140).
+  const drafts = postDraftsOf([props.approval]);
+  if (drafts && !props.summary) return <PostDraftsAsk items={drafts} agent={props.agent} />;
+  return <OneApprovalAsk {...props} />;
+}
+
+function OneApprovalAsk({
   approval: row,
   agent,
   members,
@@ -356,7 +365,14 @@ const runHead = (t: TFunction, run: Approval[], agent: Agent | undefined) =>
  * decide only some reads that "Aprovar tudo" covers only those. With every request decided it is the same card, each
  * row saying how it ended, and no footer.
  */
-export function ApprovalGroupAsk({
+export function ApprovalGroupAsk(props: Parameters<typeof GroupApprovalAsk>[0]) {
+  // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
+  const drafts = postDraftsOf(props.items);
+  if (drafts) return <PostDraftsAsk items={drafts} agent={props.agent} />;
+  return <GroupApprovalAsk {...props} />;
+}
+
+function GroupApprovalAsk({
   items,
   agent,
   members,

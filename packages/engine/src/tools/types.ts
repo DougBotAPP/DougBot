@@ -134,6 +134,11 @@ export interface ToolDefinition {
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
   /**
+   * Every call is a draft a person sends from its card (a post, a direct message), whatever the agent's approvals
+   * level, and never kept by "Aprovar sempre" (docs/adr/doug-0140-post-draft-cards.md). Set with `sensitive`.
+   */
+  drafts?: true;
+  /**
    * Set by the gateway's listing, never by a source: this agent never asks (ADR 0173), so a call of this tool opens
    * no card whatever its name or marks say.
    */

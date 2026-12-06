@@ -223,6 +223,7 @@ export function ApproveButton({
   tip,
   once,
   label,
+  hold,
 }: {
   approval: Approval;
   block?: boolean;
@@ -231,6 +232,8 @@ export function ApproveButton({
   once?: boolean;
   /** Its words where a card says them its own way (the conversation's "Pode postar"). */
   label?: string;
+  /** Its words while it must be held, where a card says them its own way ("Segure para enviar"). */
+  hold?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -240,7 +243,7 @@ export function ApproveButton({
   return (
     <HoldToApprove
       label={edited?.label ?? label ?? (once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`))}
-      holdLabel={edited?.hold}
+      holdLabel={edited?.hold ?? hold}
       blocked={draft.blocked}
       quiet={once}
       high={approvalRisk(approval) === "high"}
