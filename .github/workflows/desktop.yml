@@ -1114,3 +1114,26 @@ jobs:
           { echo; sed -e "s|{{repo}}|$GITHUB_REPOSITORY|g" -e "s|{{version}}|$VERSION|g" .github/desktop-install.md; } >> notes.txt
           ls -l out
           gh release create "$TAG" out/* --title "DougBot $VERSION" --notes-file notes.txt
+
+      # DougBot: the builds are cut in a private repository (its Apple secrets and minutes), but people look for them
+      # in the public one's Releases. The same files and notes go there too, on the same commit, when the
+      # PUBLIC_RELEASES_TOKEN secret is set (fine-grained, Contents: read and write on that repository only). Its
+      # failure fails this job after the private release is out: run this step again, never the builds.
+      - name: Publish the same release in the public repository
+        shell: bash
+        env:
+          PUBLIC_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
+          PUBLIC_REPO: ${{ vars.PUBLIC_RELEASES_REPO || 'DougBotAPP/dougbot' }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REF: ${{ needs.version.outputs.ref }}
+        run: |
+          if [ -z "$PUBLIC_TOKEN" ]; then echo "::notice::No PUBLIC_RELEASES_TOKEN: the release stays in $GITHUB_REPOSITORY only"; exit 0; fi
+          if [ "$PUBLIC_REPO" = "$GITHUB_REPOSITORY" ]; then exit 0; fi
+          export GH_TOKEN="$PUBLIC_TOKEN"
+          if gh release view "$TAG" --repo "$PUBLIC_REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --repo "$PUBLIC_REPO" --clobber
+          else
+            gh release create "$TAG" out/* --repo "$PUBLIC_REPO" --target "$REF" --latest \
+              --title "DougBot $VERSION" --notes-file notes.txt
+          fi
