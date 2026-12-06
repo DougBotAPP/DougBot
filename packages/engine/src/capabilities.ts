@@ -402,7 +402,7 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
   const tell = names.has("tell_agent");
   if (!ask && !tell) return "";
   const find = names.has("find_agent")
-    ? `${q("find_agent")} first with what you need, even when you think you know who (it says who owns it and whom you can reach here; in a channel, only its members), then `
+    ? `${q("find_agent")} first with what you need, even when you think you know who, then `
     : "";
   const how = [
     ask ? `${q("ask_agent")} for an answer` : "",

@@ -35,7 +35,7 @@ export const AUTONOMY_PHRASES: string[] = [
   approvalsLine("risky", false),
   ASK_APPROVALS_TOGETHER,
   chatFormatBlock(),
-  "Ask one or hand it work as # What you can do says, instead of saying you can't or sending the person to it;",
+  "Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who",
   "- Another agent's specialty or service: `find_agent` first with what you need, even when you think you know who",
   "→ `save_how_to` before you answer",
   "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language (only skills you used).",

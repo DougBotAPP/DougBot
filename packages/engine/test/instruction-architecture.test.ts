@@ -145,7 +145,7 @@ describe("one rule per question", () => {
   test("delegation: who owns it first, then a question or the work, never an @mention", () => {
     const tool = (name: string) => ({ name, description: "", scope: "" });
     const text = describeCapabilities(["find_agent", "ask_agent", "tell_agent"].map(tool));
-    expect(text).toContain("`find_agent` first, even when you think you know who");
+    expect(text).toContain("`find_agent` first with what you need, even when you think you know who");
     expect(text).toContain("never by @mention");
     expect(describeCapabilities([tool("ask_agent")])).not.toContain("find_agent");
   });

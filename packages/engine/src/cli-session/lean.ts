@@ -77,6 +77,8 @@ const FIRST = [
   /^Instructions for /i,
   /^Rules people gave you/i,
   /^Where you are/i,
+  // The date and the person's language: a line, never dropped for a playbook.
+  /^Now$/i,
   /^What you can do/i,
   // A studio's or the coder's playbook (doug-0140 §4): kept before any unranked section (a long skills list, the
   // team), and in part when the room runs out.
