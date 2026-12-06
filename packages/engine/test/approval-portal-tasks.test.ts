@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
-import { and, eq, schema, sql } from "@dougbot/db";
+import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   announcePortalStages,
   assigneesOfIssue,
@@ -516,6 +516,53 @@ describe("the approval portal's cards as tasks", () => {
     // Nothing is made twice.
     expect(await portalTasksTick(deps, portal)).toMatchObject({ created: 0, changes: [] });
     expect((await portal.cards()).length).toBe(3);
+  });
+});
+
+describe("a pass with nothing changed writes nothing", () => {
+  test("no task is written again, and who has the tasks is read once for the board", async () => {
+    f = await setup();
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const portal = createFakeApprovalPortal();
+    const cards = 6;
+    for (let i = 0; i < cards; i++) {
+      await portal.createCard("acme", {
+        title: `Post ${i}`,
+        produceOn: "2026-11-20",
+        members: [f.owner.id],
+        labels: ["b", "a"],
+      });
+    }
+    await syncPortalTasks(deps, portal, f.org.id);
+    // A row's xmin changes with every write to it, even one that writes the same value.
+    const versions = async () =>
+      rowsOf<{ id: string; v: string }>(
+        await f.db.execute(sql`select id, xmin::text as v from issues where source->>'type' = 'portal' order by id`),
+      );
+    const before = await versions();
+    expect(before.length).toBe(cards);
+
+    const assigneeReads = async (fn: () => Promise<unknown>) => {
+      const seen: string[] = [];
+      const client = (f.db as unknown as { $client: { query: (q: string, ...rest: unknown[]) => unknown } }).$client;
+      const query = client.query.bind(client);
+      client.query = (q: string, ...rest: unknown[]) => {
+        if (/from "issue_assignees"/.test(q)) seen.push(q);
+        return query(q, ...rest);
+      };
+      try {
+        await fn();
+      } finally {
+        client.query = query;
+      }
+      return seen.length;
+    };
+    const reads = await assigneeReads(async () => {
+      expect(await syncPortalTasks(deps, portal, f.org.id)).toMatchObject({ created: 0, toTasks: 0, toCards: 0 });
+    });
+
+    expect(await versions()).toEqual(before);
+    expect(reads).toBe(1);
   });
 });
 

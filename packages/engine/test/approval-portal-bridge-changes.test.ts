@@ -68,3 +68,39 @@ test("a bridge error response carrying a created item preserves item and link on
   expect((caught as ApprovalPortalError).item).toBe("up-cab2115c");
   expect((caught as ApprovalPortalError).link).toBe("https://portal.example/portal/i/aurora/up-cab2115c");
 });
+
+test("a slow read of the bridge's posts gives the last answer, and a change sent drops it", async () => {
+  const item = (id: string) => ({ id, tenant: "aurora", titulo: id, tipo: "reel", status: "enviado", versao: 1 });
+  let posts = [item("a1")];
+  let slowMs = 0;
+  let reads = 0;
+  const fake = (async (url: string | URL, init?: RequestInit) => {
+    const path = new URL(String(url)).pathname;
+    if (init?.method === "POST") return new Response(JSON.stringify({ cartao: { id: "c1", tenant: "aurora" } }));
+    if (path !== "/v1/itens") return new Response(JSON.stringify({ erro: "not here" }), { status: 404 });
+    reads++;
+    const now = posts;
+    if (slowMs) await Bun.sleep(slowMs);
+    return new Response(JSON.stringify({ itens: now }));
+  }) as typeof fetch;
+  const portal = createBridgeApprovalPortal({ url: "https://bridge.test", token: "t", fetch: fake, itemsWaitMs: 20 });
+  const ids = async () => (await portal.items()).map((i) => i.id);
+
+  expect(await ids()).toEqual(["a1"]);
+  // The bridge is slow now: the last answer comes at once, and the read finishes for the next one.
+  posts = [item("a1"), item("a2")];
+  slowMs = 200;
+  const started = performance.now();
+  expect(await ids()).toEqual(["a1"]);
+  expect(performance.now() - started).toBeLessThan(150);
+  await Bun.sleep(250);
+  slowMs = 0;
+  expect(await ids()).toEqual(["a1", "a2"]);
+
+  // A change sent through the bridge: the next read waits for the bridge, however slow.
+  await portal.updateCard("c1", { title: "x" }, "sync");
+  posts = [item("a3")];
+  slowMs = 100;
+  expect(await ids()).toEqual(["a3"]);
+  expect(reads).toBe(4);
+});
