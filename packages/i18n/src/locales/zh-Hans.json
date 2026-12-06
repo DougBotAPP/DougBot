@@ -9486,6 +9486,7 @@
         "chrome": "按 Chrome 导出文件读取",
         "1password": "按 1Password 导出文件读取",
         "bitwarden": "按 Bitwarden 导出文件读取",
+        "nordpass": "按 NordPass 导出文件读取",
         "generic": "按密码文件读取"
       },
       "added_other": "个新登录信息",
@@ -18433,6 +18434,7 @@
       "lockAdminsOnly": "只有管理员可以锁定页面。"
     },
     "replyGone": "你正在回复的消息已不存在。",
+    "attachmentGone": "这里附加的一个文件已不在 Drive 中。请移除后重新附加。",
     "wallet": {
       "off": "这里无法使用 Doug Wallet。如有自己的密钥，仍然可以使用。",
       "unavailable": "Doug Wallet 现在没有响应。请稍后再试。",
@@ -20640,6 +20642,18 @@
       "oldSub": "记录账号之前的用量",
       "ofMonth": "本月的 {{percent}}",
       "shareLabel": "{{source}}：本月的 {{percent}}"
+    },
+    "cache": {
+      "title": "提示缓存",
+      "about": "智能体发给 AI 的内容中，服务商从之前消息里保留下来的部分。它更便宜、回答更快，所以越高越好。",
+      "rate": "本月 {{percent}} 读自缓存",
+      "counts": "读自缓存 {{read}} 个 token · 写入 {{written}} 个 · 新增 {{fresh}} 个",
+      "by": "显示方式",
+      "byAgent": "智能体",
+      "byModel": "模型",
+      "prompt": "已发送 {{tokens}} 个 token",
+      "rowMeter": "{{name}} 的缓存",
+      "noModel": "未记录模型"
     }
   },
   "budget": {

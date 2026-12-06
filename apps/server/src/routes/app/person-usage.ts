@@ -23,6 +23,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { PromptCache } from "./plan-usage";
 
 const tags = ["Usage"];
 
@@ -80,6 +81,7 @@ const PeopleUsage = z
     totalUsd: z.number(),
     plansOnly: z.boolean().openapi({ description: "Only plans were used: amounts are API equivalents." }),
     limitsOn: z.boolean(),
+    cache: PromptCache,
     people: z.array(
       LimitMoney.extend({
         userId: z.string(),
@@ -94,6 +96,7 @@ const PeopleUsage = z
         caresFor: z.array(z.uuid()),
         created: z.number(),
         lastActiveAt: z.string().nullable(),
+        cache: PromptCache,
         now: z
           .object({ agentId: z.uuid(), place: Place, title: z.string().nullable(), startedAt: z.string() })
           .nullable(),
@@ -136,6 +139,7 @@ const PersonUsage = z
     total: z.number(),
     days: z.array(z.object({ date: z.string(), agents: z.record(z.string(), z.number()) })),
     agents: z.array(z.object({ agentId: z.uuid(), runs: z.number(), amount: z.number() })),
+    cache: PromptCache,
     recent: z.array(Recent),
     created: z.array(z.object({ agentId: z.uuid(), createdAt: z.string() })),
   })

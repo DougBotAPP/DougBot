@@ -9825,6 +9825,7 @@
         "chrome": "Als Chrome-Export gelesen",
         "1password": "Als 1Password-Export gelesen",
         "bitwarden": "Als Bitwarden-Export gelesen",
+        "nordpass": "Als NordPass-Export gelesen",
         "generic": "Als Passwortdatei gelesen"
       },
       "added_one": "neues Login",
@@ -18956,6 +18957,7 @@
       "lockAdminsOnly": "Nur Admins sperren Seiten."
     },
     "replyGone": "Die Nachricht, auf die du geantwortet hast, ist nicht mehr da.",
+    "attachmentGone": "Eine hier angehängte Datei ist nicht mehr im Drive. Entferne sie und hänge sie erneut an.",
     "wallet": {
       "off": "Doug Wallet ist hier nicht verfügbar. Eigene Schlüssel funktionieren weiterhin, wo es welche gibt.",
       "unavailable": "Doug Wallet hat gerade nicht geantwortet. Versuche es gleich noch einmal.",
@@ -21186,6 +21188,18 @@
       "oldSub": "Verbrauch von vor der Erfassung des Kontos",
       "ofMonth": "{{percent}} des Monats",
       "shareLabel": "{{source}}: {{percent}} des Monats"
+    },
+    "cache": {
+      "title": "Prompt-Cache",
+      "about": "Der Teil dessen, was Agenten an ihre KI senden, den der Anbieter von früheren Nachrichten behalten hat. Er kostet weniger und antwortet schneller, also je höher, desto besser.",
+      "rate": "{{percent}} diesen Monat aus dem Cache gelesen",
+      "counts": "{{read}} Tokens aus dem Cache gelesen · {{written}} hineingeschrieben · {{fresh}} neu",
+      "by": "Anzeigen nach",
+      "byAgent": "Agent",
+      "byModel": "Modell",
+      "prompt": "{{tokens}} Tokens gesendet",
+      "rowMeter": "Cache von {{name}}",
+      "noModel": "Modell nicht erfasst"
     }
   },
   "budget": {

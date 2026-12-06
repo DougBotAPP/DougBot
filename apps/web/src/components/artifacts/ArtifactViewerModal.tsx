@@ -370,6 +370,7 @@ export function ArtifactViewer({
                 title={a.title}
                 source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
                 onSwipe={many ? move : undefined}
+                onPull={onClose}
               />
             )}
             {next && (

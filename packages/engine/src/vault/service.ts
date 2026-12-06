@@ -211,7 +211,7 @@ export interface VaultItemPatch {
 }
 
 export type VaultImportSkip = "duplicate" | "not_https" | "no_password" | "invalid";
-export type VaultCsvFormat = "chrome" | "1password" | "bitwarden" | "generic";
+export type VaultCsvFormat = "chrome" | "1password" | "bitwarden" | "nordpass" | "generic";
 
 export interface VaultImportResult {
   added: number;

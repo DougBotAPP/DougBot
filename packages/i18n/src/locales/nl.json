@@ -9884,6 +9884,7 @@
         "chrome": "Gelezen als export van Chrome",
         "1password": "Gelezen als export van 1Password",
         "bitwarden": "Gelezen als export van Bitwarden",
+        "nordpass": "Gelezen als export van NordPass",
         "generic": "Gelezen als wachtwoordbestand"
       },
       "added_one": "nieuwe login",
@@ -19069,6 +19070,7 @@
       "lockAdminsOnly": "Alleen beheerders vergrendelen pagina's."
     },
     "replyGone": "Het bericht waarop je reageerde is er niet meer.",
+    "attachmentGone": "Een hier bijgevoegd bestand staat niet meer in de Drive. Verwijder het en voeg het opnieuw toe.",
     "wallet": {
       "off": "Doug Wallet is hier niet beschikbaar. Eigen sleutels, waar die er zijn, blijven werken.",
       "unavailable": "Doug Wallet antwoordde nu niet. Probeer het zo opnieuw.",
@@ -21293,6 +21295,18 @@
       "oldSub": "Gebruik van voordat het account werd vastgelegd",
       "ofMonth": "{{percent}} van de maand",
       "shareLabel": "{{source}}: {{percent}} van de maand"
+    },
+    "cache": {
+      "title": "Promptcache",
+      "about": "Het deel van wat agents naar hun AI sturen dat de aanbieder van eerdere berichten bewaarde. Het kost minder en antwoordt sneller, dus hoe hoger, hoe beter.",
+      "rate": "{{percent}} deze maand uit de cache gelezen",
+      "counts": "{{read}} tokens uit de cache gelezen · {{written}} erin geschreven · {{fresh}} nieuw",
+      "by": "Tonen per",
+      "byAgent": "Agent",
+      "byModel": "Model",
+      "prompt": "{{tokens}} tokens verzonden",
+      "rowMeter": "Cache van {{name}}",
+      "noModel": "Model niet vastgelegd"
     }
   },
   "budget": {

@@ -9421,6 +9421,7 @@
         "chrome": "Chrome 내보내기 파일로 읽음",
         "1password": "1Password 내보내기 파일로 읽음",
         "bitwarden": "Bitwarden 내보내기 파일로 읽음",
+        "nordpass": "NordPass 내보내기 파일로 읽음",
         "generic": "비밀번호 파일로 읽음"
       },
       "added_other": "새 로그인",
@@ -18313,6 +18314,7 @@
       "lockAdminsOnly": "관리자만 페이지를 잠글 수 있어요."
     },
     "replyGone": "답장하려던 메시지가 더 이상 없습니다.",
+    "attachmentGone": "여기에 첨부한 파일이 더 이상 Drive에 없습니다. 제거한 뒤 다시 첨부하세요.",
     "wallet": {
       "off": "여기서는 Doug Wallet을 사용할 수 없습니다. 자체 키가 있다면 그대로 사용할 수 있습니다.",
       "unavailable": "Doug Wallet이 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
@@ -20524,6 +20526,18 @@
       "oldSub": "계정이 기록되기 전의 사용량",
       "ofMonth": "이번 달의 {{percent}}",
       "shareLabel": "{{source}}: 이번 달의 {{percent}}"
+    },
+    "cache": {
+      "title": "프롬프트 캐시",
+      "about": "에이전트가 AI에 보내는 내용 중 제공업체가 이전 메시지에서 보관해 둔 부분입니다. 비용이 적고 응답이 빨라서 높을수록 좋습니다.",
+      "rate": "이번 달 {{percent}}를 캐시에서 읽음",
+      "counts": "캐시에서 읽은 토큰 {{read}}개 · 기록 {{written}}개 · 새 토큰 {{fresh}}개",
+      "by": "표시 기준",
+      "byAgent": "에이전트",
+      "byModel": "모델",
+      "prompt": "{{tokens}}개 토큰 전송",
+      "rowMeter": "{{name}}의 캐시",
+      "noModel": "기록되지 않은 모델"
     }
   },
   "budget": {

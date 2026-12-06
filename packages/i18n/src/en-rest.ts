@@ -5799,6 +5799,7 @@ export const enRest = {
         chrome: "Read as a Chrome export",
         "1password": "Read as a 1Password export",
         bitwarden: "Read as a Bitwarden export",
+        nordpass: "Read as a NordPass export",
         generic: "Read as a passwords file",
       },
       /** Under a number drawn apart (“12 new logins”), so the text has no {{count}}. */
@@ -16728,6 +16729,7 @@ export const enRest = {
       lockAdminsOnly: "Only admins lock pages.",
     },
     replyGone: "The message you were replying to isn't here anymore.",
+    attachmentGone: "A file attached here isn't in the Drive anymore. Remove it and attach it again.",
     /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md). */
     wallet: {
       off: "Doug Wallet isn't available here. Keys of your own, where set, still work.",
@@ -19384,6 +19386,20 @@ export const enRest = {
   usageViews: {
     signedOut: "Signed out",
     whose: "{{name}}'s",
+    /** The month's prompt cache: what the provider read from its cache, over everything sent to the AI. */
+    cache: {
+      title: "Prompt cache",
+      about:
+        "The part of what agents send their AI that the provider kept from earlier messages. It costs less and answers faster, so the higher, the better.",
+      rate: "{{percent}} read from cache this month",
+      counts: "{{read}} tokens read from cache · {{written}} written to it · {{fresh}} new",
+      by: "Show by",
+      byAgent: "Agent",
+      byModel: "Model",
+      prompt: "{{tokens}} tokens sent",
+      rowMeter: "Cache of {{name}}",
+      noModel: "Model not recorded",
+    },
     serves: {
       everyone: "Everyone uses it",
       onlyYou: "Only you use it",

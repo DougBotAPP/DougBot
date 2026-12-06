@@ -450,7 +450,7 @@ import {
 } from "@/components/WorkingLine";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
-import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDockPanels } from "@/hooks/useDockPanels";
@@ -2422,8 +2422,37 @@ function ChannelView({
     jumpTo(focusMessageId);
   }, [focusMessageId]);
 
-  // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them.
-  const [files, setFiles] = useState<PendingFile[]>([]);
+  // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them. Those already
+  // in the Drive and not sent come back after a reload, for a day (`readDraftAttachments`); their thumbnails don't.
+  const filesDraftKey = draftKeyOf(channel.id, thread?.id);
+  const [files, setFiles] = useState<PendingFile[]>(() =>
+    readDraftAttachments(me.user.id, filesDraftKey).map((a) => ({
+      key: `draft-${a.id}`,
+      name: a.title || a.id,
+      icon: fileIcon(a.title || a.id),
+      size: a.size ?? 0,
+      status: "done" as const,
+      ref: { id: a.id, version: a.version, title: a.title },
+    })),
+  );
+  useEffect(() => {
+    writeDraftAttachments(
+      me.user.id,
+      filesDraftKey,
+      files.flatMap((f) =>
+        f.status === "done" && f.ref && f.ref.version !== undefined
+          ? [
+              {
+                id: f.ref.id,
+                version: f.ref.version,
+                title: f.ref.title ?? f.name,
+                ...(f.size > 0 ? { size: f.size } : {}),
+              },
+            ]
+          : [],
+      ),
+    );
+  }, [files, me.user.id, filesDraftKey]);
   const uploadFailed = useUploadFailed();
   // Thumbnails are object URLs: freed when a file leaves the composer and when the page goes.
   const previews = useRef(new Set<string>());

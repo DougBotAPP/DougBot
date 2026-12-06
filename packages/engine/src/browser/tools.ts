@@ -72,6 +72,7 @@ import {
   screenStepOf,
   type TargetCache,
 } from "../screen";
+import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import { requestSecretTool } from "../secret-request-tool";
 import { REQUEST_SECRET_TOOL, SITE_SECRET_TTL_TEXT, siteSecretGone } from "../secrets";
 import { toolDetail } from "../tool-detail";
@@ -808,9 +809,17 @@ export function createBrowserToolSource(
   const now = deps.now ?? Date.now;
   /** The page each agent last saw: what changes are counted from, and the first target found on. */
   const seen = createLookMemory(now);
+  /** The page each run was last given by browser_read: a read again sends only what changed. */
+  const delivered = createReadDeliveries(now);
   const seenKey = async (ctx: ToolContext, machineId?: string) => {
     const base = await screenKey(ctx);
     return machineId ? `${base}:${machineId}` : base;
+  };
+
+  /** What the run knew of the page is gone: its last look and the page browser_read gave it. */
+  const forgetPage = (ctx: ToolContext, key: string) => {
+    seen.forget(key);
+    delivered.forget(ctx.runId, key);
   };
 
   /** Bia's card says she waits for Ada's profile, and stops saying it once she has it (or gave up). */
@@ -846,7 +855,7 @@ export function createBrowserToolSource(
         if (t.ok) return t;
         if (t.reason === "busy") return { ok: false, text: await busyText(ctx.db, ctx.orgId, t) };
         await switchRunBrowser(ctx.db, ctx.runId, null);
-        seen.forget(await seenKey(ctx));
+        forgetPage(ctx, await seenKey(ctx));
         return {
           ok: false,
           text:
@@ -962,7 +971,7 @@ export function createBrowserToolSource(
       if (!got.ok) return got;
       turn = got;
       // Another agent (or a person) had it last: what this run knew of the page is gone.
-      if (turn.fresh) seen.forget(await seenKey(ctx));
+      if (turn.fresh) forgetPage(ctx, await seenKey(ctx));
       status = {
         available: true,
         machineId: row.machineId,
@@ -1375,6 +1384,13 @@ export function createBrowserToolSource(
       steps,
     );
     options.onReport?.(report);
+    // Somewhere else, or a person had the page: the next browser_read gives the whole page again.
+    if (
+      handedBack ||
+      (paused as ToolOutput | null) ||
+      report.steps.some((s) => s.status === "done" && (s.step.do === "open" || s.step.do === "back"))
+    )
+      delivered.forget(ctx.runId, key);
     // The agent has seen the page (the report shows it), or opened one of its own; not when a person
     // changed it meanwhile (the read-first guard stays for the next call).
     if (!handedBack && (report.after || report.steps.some((s) => s.status === "done" && s.step.do === "open"))) {
@@ -1797,6 +1813,11 @@ export function createBrowserToolSource(
             description: "Only buttons, fields and links (shorter); default: the whole page.",
           },
           selector: { type: "string", description: "Only this part of the page (CSS selector).", maxLength: 500 },
+          full: {
+            type: "boolean",
+            description:
+              "The whole page even when you read it before: a second read of the same page otherwise sends only what changed.",
+          },
           ...computerProp(devices),
         },
         additionalProperties: false,
@@ -1813,7 +1834,8 @@ export function createBrowserToolSource(
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
         const page = whole ? observationOf(r.data) : null;
-        if (page) seen.remember(await seenKey(ctx, linked.remoteMachineId ?? undefined), page);
+        const key = await seenKey(ctx, linked.remoteMachineId ?? undefined);
+        if (page) seen.remember(key, page);
         const sized = emulatedLine(linked.emulated()).slice(1);
         const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
         const read = screenPageText(url, dataText(r.data).trim());
@@ -1843,6 +1865,35 @@ export function createBrowserToolSource(
               data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...hidden },
             };
           }
+        }
+        // The whole page read again: only what changed since this run was given it, when that is shorter.
+        const delta =
+          page && !question
+            ? readAsDelta({
+                page,
+                fullText: read.text,
+                before: delivered.last(ctx.runId, key),
+                full: input.full === true,
+                narrowed: !whole,
+              })
+            : null;
+        if (page && !question) delivered.remember(ctx.runId, key, page);
+        if (delta) {
+          const changed = screenPageText(url, delta.body);
+          return {
+            content: `${head}${delta.lead}\n${wrapPage(changed.text)}`,
+            data: {
+              ...(url ? { url } : {}),
+              ...profileData(linked.profile),
+              ...hiddenData([read.report, changed.report]),
+              readDelta: {
+                added: delta.delta.added.length,
+                changed: delta.delta.changed.length,
+                removed: delta.delta.removed.length,
+                unchanged: delta.delta.unchanged,
+              },
+            },
+          };
         }
         return {
           content: `${head}${wrapPage(read.text || "(the page is empty)")}`,
@@ -2217,7 +2268,7 @@ export function createBrowserToolSource(
         const computer = str(input.computer).trim() || undefined;
         const linked = await linkFor(ctx, { computer });
         if (!linked.ok) return { content: linked.text, isError: true };
-        seen.forget(await seenKey(ctx, linked.remoteMachineId ?? undefined));
+        forgetPage(ctx, await seenKey(ctx, linked.remoteMachineId ?? undefined));
         const r = await linked.link.act({ command: "close", args: [], timeoutSeconds: COMMAND_SECONDS });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         return {
@@ -2276,7 +2327,7 @@ export function createBrowserToolSource(
       const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
       if (!policy.allowed) return { content: policy.text, isError: true };
       const name = str(input.name).trim();
-      seen.forget(await seenKey(ctx));
+      forgetPage(ctx, await seenKey(ctx));
       if (name.toLowerCase() === "own") {
         await switchRunBrowser(ctx.db, ctx.runId, null);
         return { content: "Your browser calls go to your own browser now." };

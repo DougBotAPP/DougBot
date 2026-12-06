@@ -9502,6 +9502,7 @@
         "chrome": "Dibaca sebagai ekspor Chrome",
         "1password": "Dibaca sebagai ekspor 1Password",
         "bitwarden": "Dibaca sebagai ekspor Bitwarden",
+        "nordpass": "Dibaca sebagai ekspor NordPass",
         "generic": "Dibaca sebagai file kata sandi"
       },
       "added_other": "login baru",
@@ -18419,6 +18420,7 @@
       "lockAdminsOnly": "Hanya Admin yang bisa mengunci halaman."
     },
     "replyGone": "Pesan yang kamu balas sudah tidak ada.",
+    "attachmentGone": "File yang dilampirkan di sini sudah tidak ada di Drive. Hapus lalu lampirkan lagi.",
     "wallet": {
       "off": "Doug Wallet tidak tersedia di sini. Kunci sendiri, jika ada, tetap berfungsi.",
       "unavailable": "Doug Wallet tidak menjawab saat ini. Coba lagi sebentar lagi.",
@@ -20632,6 +20634,18 @@
       "oldSub": "Pemakaian dari sebelum akun dicatat",
       "ofMonth": "{{percent}} dari bulan ini",
       "shareLabel": "{{source}}: {{percent}} dari bulan ini"
+    },
+    "cache": {
+      "title": "Cache prompt",
+      "about": "Bagian dari yang dikirim agen ke AI mereka yang sudah disimpan penyedia dari pesan sebelumnya. Lebih murah dan lebih cepat menjawab, jadi makin tinggi makin baik.",
+      "rate": "{{percent}} dibaca dari cache bulan ini",
+      "counts": "{{read}} token dibaca dari cache · {{written}} ditulis ke sana · {{fresh}} baru",
+      "by": "Tampilkan menurut",
+      "byAgent": "Agen",
+      "byModel": "Model",
+      "prompt": "{{tokens}} token dikirim",
+      "rowMeter": "Cache {{name}}",
+      "noModel": "Model tidak tercatat"
     }
   },
   "budget": {

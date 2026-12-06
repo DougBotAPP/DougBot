@@ -9794,6 +9794,7 @@
         "chrome": "Chrome dışa aktarımı olarak okundu",
         "1password": "1Password dışa aktarımı olarak okundu",
         "bitwarden": "Bitwarden dışa aktarımı olarak okundu",
+        "nordpass": "NordPass dışa aktarımı olarak okundu",
         "generic": "Şifre dosyası olarak okundu"
       },
       "added_one": "yeni giriş bilgisi",
@@ -18893,6 +18894,7 @@
       "lockAdminsOnly": "Sayfaları yalnızca yöneticiler kilitler."
     },
     "replyGone": "Yanıtladığın mesaj artık burada değil.",
+    "attachmentGone": "Buraya eklenen bir dosya artık Drive'da değil. Kaldırıp yeniden ekleyin.",
     "wallet": {
       "off": "Doug Wallet burada kullanılamıyor. Varsa kendi anahtarların çalışmaya devam eder.",
       "unavailable": "Doug Wallet şu an yanıt vermedi. Biraz sonra yeniden dene.",
@@ -21117,6 +21119,18 @@
       "oldSub": "Hesap kaydedilmeden önceki kullanım",
       "ofMonth": "Ayın {{percent}} kadarı",
       "shareLabel": "{{source}}: ayın {{percent}} kadarı"
+    },
+    "cache": {
+      "title": "İstem önbelleği",
+      "about": "Ajanların yapay zekâlarına gönderdiklerinin, sağlayıcının önceki mesajlardan sakladığı kısmı. Daha ucuzdur ve daha hızlı yanıt verir, yani ne kadar yüksekse o kadar iyi.",
+      "rate": "Bu ay {{percent}} önbellekten okundu",
+      "counts": "Önbellekten okunan {{read}} token · ona yazılan {{written}} · yeni {{fresh}}",
+      "by": "Göster",
+      "byAgent": "Ajan",
+      "byModel": "Model",
+      "prompt": "{{tokens}} token gönderildi",
+      "rowMeter": "{{name}} önbelleği",
+      "noModel": "Model kaydedilmedi"
     }
   },
   "budget": {

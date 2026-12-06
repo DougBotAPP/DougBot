@@ -1267,3 +1267,40 @@ test("a page that hides orders for agents: the read and the plan say so by its s
   expect(clean.data?.hiddenInstructions).toBeUndefined();
   expect(clean.content).not.toContain("hid instructions");
 });
+
+test("reading the same page again sends only what changed; a moved number comes whole; `full` sends the page", async () => {
+  const b = await browserSetup();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  const lines = Array.from({ length: 40 }, (_, i) => `- paragraph: product ${i + 1} costs R$ ${i + 10},00`);
+  const first = [...lines, '- button "Add to cart" [ref=e1]', '- button "Checkout" [ref=e2]'];
+  b.s.respond = () => page(first.join("\n"), "https://shop.example/cart");
+  const whole = await b.call("browser_read", {});
+  expect(whole.content).toContain("product 40");
+  expect(whole.content).not.toContain("Unchanged since your last read");
+
+  // A line added above the buttons: their numbers move; the rest stays.
+  const second = [
+    ...lines,
+    '- status: "1 item in the cart"',
+    '- button "Add to cart" [ref=e3]',
+    '- button "Checkout" [ref=e2]',
+  ];
+  b.s.respond = () => page(second.join("\n"), "https://shop.example/cart#top");
+  const again = await b.call("browser_read", {});
+  expect(again.content).toContain("Unchanged since your last read of this page: 41 lines");
+  expect(again.content).toContain('~ - button "Add to cart" [ref=e3]');
+  expect(again.content).toContain('+ - status: "1 item in the cart"');
+  expect(again.content).not.toContain("product 40");
+  expect(again.content).toContain('<page_content untrusted="true">');
+  expect(again.data).toMatchObject({ readDelta: { added: 1, changed: 1, removed: 0, unchanged: 41 } });
+
+  // `full`: the whole page again, even with nothing changed.
+  const full = await b.call("browser_read", { full: true });
+  expect(full.content).toContain("product 40");
+  expect(full.content).not.toContain("Unchanged since your last read");
+
+  // A narrowed read is never a change against the whole page; another address is a new page.
+  expect((await b.call("browser_read", { interactive_only: true })).content).not.toContain("Unchanged since");
+  b.s.respond = () => page(second.join("\n"), "https://shop.example/checkout");
+  expect((await b.call("browser_read", {})).content).toContain("product 40");
+});

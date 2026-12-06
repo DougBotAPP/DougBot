@@ -10204,6 +10204,7 @@
         "chrome": "Lu comme un export de Chrome",
         "1password": "Lu comme un export de 1Password",
         "bitwarden": "Lu comme un export de Bitwarden",
+        "nordpass": "Lu comme un export de NordPass",
         "generic": "Lu comme un fichier de mots de passe"
       },
       "added_one": "nouvel identifiant",
@@ -19587,6 +19588,7 @@
       "lockAdminsOnly": "Seuls les admins verrouillent les pages."
     },
     "replyGone": "Le message auquel vous répondiez n'est plus là.",
+    "attachmentGone": "Un fichier joint ici n'est plus dans le Drive. Retirez-le et joignez-le à nouveau.",
     "wallet": {
       "off": "Doug Wallet n'est pas disponible ici. Les clés propres, là où il y en a, fonctionnent toujours.",
       "unavailable": "Doug Wallet n'a pas répondu pour l'instant. Réessayez dans un moment.",
@@ -21834,6 +21836,18 @@
       "oldSub": "Utilisation d'avant l'enregistrement du compte",
       "ofMonth": "{{percent}} du mois",
       "shareLabel": "{{source}} : {{percent}} du mois"
+    },
+    "cache": {
+      "title": "Cache des prompts",
+      "about": "La part de ce que les agents envoient à leur IA que le fournisseur a gardée des messages précédents. Elle coûte moins et répond plus vite, donc plus c'est haut, mieux c'est.",
+      "rate": "{{percent}} lu depuis le cache ce mois-ci",
+      "counts": "{{read}} jetons lus depuis le cache · {{written}} écrits dedans · {{fresh}} nouveaux",
+      "by": "Afficher par",
+      "byAgent": "Agent",
+      "byModel": "Modèle",
+      "prompt": "{{tokens}} jetons envoyés",
+      "rowMeter": "Cache de {{name}}",
+      "noModel": "Modèle non enregistré"
     }
   },
   "budget": {

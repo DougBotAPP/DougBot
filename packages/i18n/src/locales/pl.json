@@ -10568,6 +10568,7 @@
         "chrome": "Odczytano jako eksport z Chrome",
         "1password": "Odczytano jako eksport z 1Password",
         "bitwarden": "Odczytano jako eksport z Bitwarden",
+        "nordpass": "Odczytano jako eksport z NordPass",
         "generic": "Odczytano jako plik z hasłami"
       },
       "added_one": "nowy login",
@@ -20175,6 +20176,7 @@
       "lockAdminsOnly": "Tylko administratorzy blokują strony."
     },
     "replyGone": "Wiadomości, na którą odpowiadasz, już tu nie ma.",
+    "attachmentGone": "Plik załączony tutaj nie jest już w Drive. Usuń go i załącz ponownie.",
     "wallet": {
       "off": "Doug Wallet nie jest tu dostępny. Własne klucze, tam gdzie są, nadal działają.",
       "unavailable": "Doug Wallet nie odpowiedział teraz. Spróbuj ponownie za chwilę.",
@@ -22434,6 +22436,18 @@
       "oldSub": "Zużycie sprzed zarejestrowania konta",
       "ofMonth": "{{percent}} miesiąca",
       "shareLabel": "{{source}}: {{percent}} miesiąca"
+    },
+    "cache": {
+      "title": "Pamięć podręczna promptów",
+      "about": "Część tego, co agenci wysyłają do swojej AI, którą dostawca zachował z wcześniejszych wiadomości. Kosztuje mniej i odpowiada szybciej, więc im wyżej, tym lepiej.",
+      "rate": "{{percent}} odczytano z pamięci podręcznej w tym miesiącu",
+      "counts": "{{read}} tokenów odczytanych z pamięci podręcznej · {{written}} zapisanych · {{fresh}} nowych",
+      "by": "Pokaż według",
+      "byAgent": "Agent",
+      "byModel": "Model",
+      "prompt": "Wysłano {{tokens}} tokenów",
+      "rowMeter": "Pamięć podręczna: {{name}}",
+      "noModel": "Model niezapisany"
     }
   },
   "budget": {

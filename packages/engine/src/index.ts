@@ -498,6 +498,7 @@ export * from "./portal-thumbnails";
 export * from "./proactive-events";
 export * from "./product-help";
 export * from "./profile";
+export * from "./prompt-cache-usage";
 export * from "./purchases";
 export * from "./push";
 export * from "./push-actions";

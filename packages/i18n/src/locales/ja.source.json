@@ -24000,6 +24000,9 @@
   "vault.import.format.bitwarden": {
     "value": "Read as a Bitwarden export"
   },
+  "vault.import.format.nordpass": {
+    "value": "Read as a NordPass export"
+  },
   "vault.import.format.generic": {
     "value": "Read as a passwords file"
   },
@@ -46029,6 +46032,9 @@
   "errors.replyGone": {
     "value": "The message you were replying to isn't here anymore."
   },
+  "errors.attachmentGone": {
+    "value": "A file attached here isn't in the Drive anymore. Remove it and attach it again."
+  },
   "errors.wallet.off": {
     "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
   },
@@ -51316,6 +51322,36 @@
   },
   "usageViews.whose": {
     "value": "{{name}}'s"
+  },
+  "usageViews.cache.title": {
+    "value": "Prompt cache"
+  },
+  "usageViews.cache.about": {
+    "value": "The part of what agents send their AI that the provider kept from earlier messages. It costs less and answers faster, so the higher, the better."
+  },
+  "usageViews.cache.rate": {
+    "value": "{{percent}} read from cache this month"
+  },
+  "usageViews.cache.counts": {
+    "value": "{{read}} tokens read from cache · {{written}} written to it · {{fresh}} new"
+  },
+  "usageViews.cache.by": {
+    "value": "Show by"
+  },
+  "usageViews.cache.byAgent": {
+    "value": "Agent"
+  },
+  "usageViews.cache.byModel": {
+    "value": "Model"
+  },
+  "usageViews.cache.prompt": {
+    "value": "{{tokens}} tokens sent"
+  },
+  "usageViews.cache.rowMeter": {
+    "value": "Cache of {{name}}"
+  },
+  "usageViews.cache.noModel": {
+    "value": "Model not recorded"
   },
   "usageViews.serves.everyone": {
     "value": "Everyone uses it"

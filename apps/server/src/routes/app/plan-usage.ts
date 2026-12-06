@@ -68,6 +68,20 @@ const PlanAccountUsage = PlanAccountInfo.extend({
     .openapi({ description: "`view_usage` only: what the month's tokens would cost through the API." }),
 }).openapi("PlanAccountUsage");
 
+/** How much of the prompts came from the provider's cache (`input` excludes the cache's reads and writes). */
+export const PromptCache = z
+  .object({
+    inputTokens: z.number().openapi({ description: "Fresh input tokens, outside the cache." }),
+    cacheReadTokens: z.number(),
+    cacheWriteTokens: z.number(),
+    totalPromptTokens: z.number().openapi({ description: "`inputTokens + cacheReadTokens + cacheWriteTokens`." }),
+    cacheHitRate: z
+      .number()
+      .nullable()
+      .openapi({ description: "`cacheReadTokens / totalPromptTokens`, 0–1; null without prompt tokens." }),
+  })
+  .openapi("PromptCache");
+
 const OrgPlanUsage = z
   .object({
     month: z.string().openapi({ description: "`YYYY-MM` (UTC)." }),
@@ -84,6 +98,9 @@ const OrgPlanUsage = z
         budgetIsDefault: z.boolean().optional(),
       }),
     ),
+    cache: PromptCache.openapi({ description: "The month's prompt cache across every agent." }),
+    cacheByAgent: z.array(PromptCache.extend({ agentId: z.uuid(), name: z.string() })),
+    cacheByModel: z.array(PromptCache.extend({ model: z.string() })),
   })
   .openapi("OrgPlanUsage");
 
@@ -113,6 +130,8 @@ const AgentPlanUsage = z
     ),
     days: z.array(z.object({ date: z.string(), tokens: z.record(z.string(), z.number()) })),
     current: PlanAccountUsage.nullable(),
+    cache: PromptCache,
+    cacheByModel: z.array(PromptCache.extend({ model: z.string() })),
   })
   .openapi("AgentPlanUsage");
 

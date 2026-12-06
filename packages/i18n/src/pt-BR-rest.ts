@@ -5678,6 +5678,7 @@ export const ptBRRest = {
         chrome: "Lido como exportação do Chrome",
         "1password": "Lido como exportação do 1Password",
         bitwarden: "Lido como exportação do Bitwarden",
+        nordpass: "Lido como exportação do NordPass",
         generic: "Lido como arquivo de senhas",
       },
       added_one: "login novo",
@@ -16706,6 +16707,7 @@ export const ptBRRest = {
       lockAdminsOnly: "Só admins trancam páginas.",
     },
     replyGone: "A mensagem que você estava respondendo não está mais aqui.",
+    attachmentGone: "Um arquivo anexado aqui não está mais no Drive. Remova e anexe de novo.",
     /** A Doug Wallet (docs/adr/doug-0135-doug-wallet.md). */
     wallet: {
       off: "A Doug Wallet não está disponível aqui. As chaves próprias, onde houver, continuam valendo.",
@@ -19262,6 +19264,20 @@ export const ptBRRest = {
   usageViews: {
     signedOut: "Saiu da conta",
     whose: "de {{name}}",
+    /** The month's prompt cache: what the provider read from its cache, over everything sent to the AI. */
+    cache: {
+      title: "Cache de prompt",
+      about:
+        "A parte do que os agentes mandam para a IA que o provedor guardou de mensagens anteriores. Custa menos e responde mais rápido, então quanto maior, melhor.",
+      rate: "{{percent}} lido do cache este mês",
+      counts: "{{read}} tokens lidos do cache · {{written}} gravados nele · {{fresh}} novos",
+      by: "Mostrar por",
+      byAgent: "Agente",
+      byModel: "Modelo",
+      prompt: "{{tokens}} tokens enviados",
+      rowMeter: "Cache de {{name}}",
+      noModel: "Modelo não registrado",
+    },
     /** Who uses a plan (ADR 0059 §3): its row's status, and the choice in its details for whoever connected it. */
     serves: {
       everyone: "Todos usam",

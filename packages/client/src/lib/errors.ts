@@ -540,6 +540,8 @@ const KNOWN = {
   // GIFs and stickers (ADR 0091): off in the workspace (or no GIF search on this server), a GIF gone, or the GIF
   // search not answering.
   "message.reply_not_found": "errors.replyGone",
+  // A file kept from an unsent draft (a day at most) that was deleted from the Drive meanwhile.
+  "message.attachment_not_found": "errors.attachmentGone",
   "message.media_off": "errors.media.off",
   "message.media_not_found": "errors.media.notFound",
   "gifs.off": "errors.media.gifsOff",

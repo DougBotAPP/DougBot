@@ -9426,6 +9426,7 @@
         "chrome": "Chromeのエクスポートとして読み取り",
         "1password": "1Passwordのエクスポートとして読み取り",
         "bitwarden": "Bitwardenのエクスポートとして読み取り",
+        "nordpass": "NordPassのエクスポートとして読み取り",
         "generic": "パスワードのファイルとして読み取り"
       },
       "added_other": "件の新しいログイン",
@@ -18319,6 +18320,7 @@
       "lockAdminsOnly": "ページをロックできるのは管理者だけです。"
     },
     "replyGone": "返信先のメッセージはもうありません。",
+    "attachmentGone": "ここに添付したファイルが Drive にもうありません。外してからもう一度添付してください。",
     "wallet": {
       "off": "ここでは Doug Wallet を使えません。自分のキーがある場合は、そのまま使えます。",
       "unavailable": "Doug Wallet が今は応答しませんでした。少ししてからもう一度お試しください。",
@@ -20532,6 +20534,18 @@
       "oldSub": "アカウントが記録される前の使用量",
       "ofMonth": "月の{{percent}}",
       "shareLabel": "{{source}}: 月の{{percent}}"
+    },
+    "cache": {
+      "title": "プロンプトキャッシュ",
+      "about": "エージェントがAIに送る内容のうち、プロバイダーが以前のメッセージから保持していた部分です。費用が安く応答も速いので、高いほど良好です。",
+      "rate": "今月は{{percent}}をキャッシュから読み取り",
+      "counts": "キャッシュから読み取り {{read}} トークン · 書き込み {{written}} · 新規 {{fresh}}",
+      "by": "表示の単位",
+      "byAgent": "エージェント",
+      "byModel": "モデル",
+      "prompt": "{{tokens}} トークン送信",
+      "rowMeter": "{{name}}のキャッシュ",
+      "noModel": "モデル未記録"
     }
   },
   "budget": {

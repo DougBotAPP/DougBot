@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test";
 import {
   clampPan,
   clickZoom,
+  dragAxis,
   fitScale,
   fitView,
   isZoomed,
   lensLayout,
   lensMag,
   panBy,
+  pullCloses,
+  pullLook,
   stepZoom,
+  WHEEL_SWIPE_START,
+  type WheelSwipe,
   wheelIntent,
+  wheelSwipe,
   ZOOM_MAX,
   zoomAt,
 } from "../src/lib/zoom";
@@ -117,5 +123,57 @@ describe("what a wheel event is", () => {
     expect(w(4)).toBe("scroll");
     expect(w(-62.5)).toBe("scroll");
     expect(w(100, 2)).toBe("scroll");
+  });
+});
+
+describe("a trackpad's sideways swipe on a fitted picture", () => {
+  /** Wheel events every 16 ms: the dirs they turned. */
+  const run = (events: { dx: number; dy?: number; gap?: number }[]) => {
+    let s: WheelSwipe = WHEEL_SWIPE_START;
+    let t = 1000;
+    const dirs: number[] = [];
+    for (const e of events) {
+      t += e.gap ?? 16;
+      const r = wheelSwipe(s, { deltaX: e.dx, deltaY: e.dy ?? 0, timeStamp: t });
+      s = r.state;
+      if (r.dir) dirs.push(r.dir);
+    }
+    return dirs;
+  };
+  const flick = (dx: number, n = 30) => Array.from({ length: n }, (_, i) => ({ dx: dx * 0.9 ** i }));
+
+  test("one flick, inertia and all, turns exactly one picture: to the right is next, to the left previous", () => {
+    expect(run(flick(30))).toEqual([1]);
+    expect(run(flick(-30))).toEqual([-1]);
+  });
+  test("a pause starts a new gesture: two flicks, two pictures", () => {
+    expect(run([...flick(30), { dx: 30, gap: 400 }, ...flick(30)])).toEqual([1, 1]);
+  });
+  test("small or mostly vertical scrolls turn nothing", () => {
+    expect(run([{ dx: 10 }, { dx: 12 }, { dx: 8 }])).toEqual([]);
+    expect(run(Array.from({ length: 20 }, () => ({ dx: 20, dy: 40 })))).toEqual([]);
+  });
+  test("going back the other way mid-gesture counts from there", () => {
+    expect(run([{ dx: 40 }, { dx: -30 }, { dx: -35 }])).toEqual([-1]);
+  });
+});
+
+describe("pulling a fitted picture down to close", () => {
+  test("the drag's axis: sideways swipes, down pulls, up does nothing", () => {
+    expect(dragAxis(30, 10)).toBe("x");
+    expect(dragAxis(5, 40)).toBe("pull");
+    expect(dragAxis(5, -40)).toBeNull();
+    expect(dragAxis(0, 0)).toBeNull();
+  });
+  test("closes past 15% of the stage (at least 80 px), mostly downwards", () => {
+    expect(pullCloses(0, 120, 700)).toBe(true);
+    expect(pullCloses(0, 90, 700)).toBe(false);
+    expect(pullCloses(0, 85, 300)).toBe(true);
+    expect(pullCloses(100, 120, 700)).toBe(false);
+  });
+  test("the picture follows, shrinking and fading as it goes; never upwards", () => {
+    expect(pullLook(0, 700)).toEqual({ y: 0, scale: 1, fade: 1 });
+    expect(pullLook(350, 700)).toEqual({ y: 350, scale: 0.9, fade: 0.7 });
+    expect(pullLook(-50, 700).y).toBe(0);
   });
 });
