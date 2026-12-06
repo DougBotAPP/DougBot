@@ -27,6 +27,7 @@ import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
 import type { AuthClient } from "./auth/client";
+import { lazyAuthClient } from "./auth/lazy";
 import { copyPillAddresses } from "./chat/link-pill-copy";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { PagePending } from "./components/PagePending";
@@ -255,17 +256,7 @@ if (/[?&](?:connector_error|github_app_error|github_app|mail)=/.test(window.loca
 }
 
 function createLazyBetterAuthClient(origin: string, language: () => string): AuthClient {
-  let promise: Promise<AuthClient> | null = null;
-  const load = () => {
-    promise ??= import("./auth/better-auth").then((m) => m.createBetterAuthClient(origin, language));
-    return promise;
-  };
-  return new Proxy({} as AuthClient, {
-    get(_target, prop) {
-      return (...args: unknown[]) =>
-        load().then((client) => (client[prop as keyof AuthClient] as (...a: unknown[]) => unknown)(...args));
-    },
-  });
+  return lazyAuthClient(() => import("./auth/better-auth").then((m) => m.createBetterAuthClient(origin, language)));
 }
 
 function withLazyWebPushSignOut(client: AuthClient): AuthClient {
