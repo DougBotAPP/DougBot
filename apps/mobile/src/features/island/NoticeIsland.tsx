@@ -3,7 +3,7 @@ import { useNotificationAction, useNotificationReply } from "@dougbot/client";
 import { type IslandItem, islandLead, noticeLine } from "@dougbot/client/lib/island";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { quickReply, waitingCardOf } from "@dougbot/client/lib/notifications";
-import { Canvas, Path, usePathValue } from "@shopify/react-native-skia";
+import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -37,7 +37,8 @@ import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { Assinatura, haptics, Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
 import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
-import { clamp01W } from "@/ui/motion/vidro-lima";
+import { ISLAND_OUTER_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { router } from "@/ui/navigation";
 import { variantStyle } from "@/ui/Text";
 import { useNoticeTitle } from "../activity/noticeTitle";
@@ -84,38 +85,7 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55) {
   return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
 }
 
-const NECK_CANVAS_H = CAMERA.top + CAMERA.height + PILL_HEIGHT + 44;
-
-/** Builds a smooth concave liquid bridge between the hardware camera pill and a downward-pulled island. */
-function buildCameraNeckPath(
-  b: {
-    moveTo: (x: number, y: number) => void;
-    cubicTo: (x1: number, y1: number, x2: number, y2: number, x: number, y: number) => void;
-    close: () => void;
-  },
-  cx: number,
-  camHalfW: number,
-  camBottomY: number,
-  islandTopY: number,
-  islandHalfW: number,
-  dragY: number,
-) {
-  "worklet";
-  if (dragY <= 0.5 || islandTopY <= camBottomY - 4) return;
-  const pullMix = clamp01W(dragY / 42);
-  const topW = Math.max(12, Math.min(camHalfW * 0.88, islandHalfW * 0.78));
-  const botW = Math.min(islandHalfW * 0.82, topW + 16 * pullMix);
-  const waistW = Math.max(8, topW * (1 - 0.36 * pullMix));
-  const y0 = camBottomY - 6;
-  const y1 = islandTopY + 8;
-  const midY = (y0 + y1) * 0.5;
-
-  b.moveTo(cx - topW, y0);
-  b.cubicTo(cx - waistW, midY - 4, cx - waistW, midY + 4, cx - botW, y1);
-  b.cubicTo(cx - botW * 0.3, y1 + 2, cx + botW * 0.3, y1 + 2, cx + botW, y1);
-  b.cubicTo(cx + waistW, midY + 4, cx + waistW, midY - 4, cx + topW, y0);
-  b.close();
-}
+const OUTER_CANVAS_H = 520;
 
 /**
  * The island on the phone (ADR 0071 §9): what reaches me while the app is open grows out of the camera's island (on
@@ -127,7 +97,7 @@ function buildCameraNeckPath(
  */
 export function NoticeIsland() {
   const { t } = useTranslation();
-  const { motion, reducedMotion } = useTheme();
+  const { scheme, motion, reducedMotion } = useTheme();
   const launched = useLaunched();
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
@@ -244,12 +214,12 @@ export function NoticeIsland() {
     const shapeChanged = shape !== prevShape.current;
     prevSeq.current = snap.seq;
     prevShape.current = shape;
-    if (!reducedMotion && (seqChanged || shapeChanged) && (shape === "pill" || shape === "open" || shape === "small")) {
+    if (!reducedMotion && (seqChanged || shapeChanged) && shape !== "none") {
       sweep.value = 0.001;
-      sweep.value = withTiming(1, { duration: 900, easing: Easing.bezier(0.22, 1, 0.36, 1) });
-      if (seqChanged || shape === "open") {
+      sweep.value = withTiming(1, { duration: 1100, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+      if (seqChanged || shape === "open" || (shapeChanged && shape === "pill")) {
         ripple.value = 0.001;
-        ripple.value = withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) });
+        ripple.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
       }
     }
     if (shape === "none") {
@@ -318,15 +288,25 @@ export function NoticeIsland() {
     transform: [{ translateY: y.value + drag.value }],
   }));
   const inner = useAnimatedStyle(() => ({ opacity: content.value }));
-  const camBottom = CAMERA.top + CAMERA.height;
-  const neckPath = usePathValue((b) => {
-    "worklet";
-    if (!camera || reducedMotion || shape === "none") return;
-    buildCameraNeckPath(b, width / 2, CAMERA.width / 2, camBottom, y.value + drag.value, w.value / 2, drag.value);
-  });
-  const neckOpacity = useDerivedValue(() => {
-    if (!camera || reducedMotion || shape === "none") return 0;
-    return clamp01W(drag.value / 6) * fade.value;
+  const outerEffect = getVidroEffect("island-outer", ISLAND_OUTER_SHADER);
+  const darkFlag = scheme === "dark" ? 1 : 0;
+  const outerUniforms = useDerivedValue(() => {
+    const iy = y.value + drag.value;
+    const ih = h.value * 0.5;
+    return {
+      uSize: [Math.max(1, width), OUTER_CANVAS_H] as [number, number],
+      uCamCenter: [width * 0.5, CAMERA.top + CAMERA.height * 0.5] as [number, number],
+      uCamHalf: (camera ? [CAMERA.width * 0.5, CAMERA.height * 0.5] : [0, 0]) as [number, number],
+      uCamR: CAMERA.height * 0.5,
+      uIslandCenter: [width * 0.5, iy + ih] as [number, number],
+      uIslandHalf: [w.value * 0.5, ih] as [number, number],
+      uIslandR: r.value,
+      uDragY: drag.value,
+      uRipple: ripple.value,
+      uGlow: shape === "brand" ? 0.55 : 1.0,
+      uDark: darkFlag,
+      uAlpha: fade.value,
+    };
   });
 
   const item = lead ?? shown.current;
@@ -347,16 +327,11 @@ export function NoticeIsland() {
           screen's own: React Native's `StatusBar` with no `barStyle` leaves it, where Expo's always sets one. */}
       {attached && launched ? <StatusBar hidden={coversBar} animated /> : null}
       <View pointerEvents="box-none" style={styles.place}>
-        {camera && shape !== "none" && !reducedMotion ? (
-          <Canvas pointerEvents="none" style={[styles.neckCanvas, { width, height: NECK_CANVAS_H }]}>
-            <Path path={neckPath} color="#090C09" opacity={neckOpacity} />
-            <Path
-              path={neckPath}
-              style="stroke"
-              strokeWidth={1.2}
-              color="rgba(156, 250, 5, 0.55)"
-              opacity={neckOpacity}
-            />
+        {outerEffect && shape !== "none" && !reducedMotion ? (
+          <Canvas pointerEvents="none" style={[styles.neckCanvas, { width, height: OUTER_CANVAS_H }]}>
+            <Fill>
+              <Shader source={outerEffect} uniforms={outerUniforms} />
+            </Fill>
           </Canvas>
         ) : null}
         <GestureDetector gesture={pan}>

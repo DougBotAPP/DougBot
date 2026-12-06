@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { CalItem } from "@dougbot/client/lib/calendar";
 import { addDays, startOfDay, toItems } from "@dougbot/client/lib/calendar";
 import {
   AGENDA_DAYS,
   agendaDays,
+  agendaFilterWords,
   agendaGroups,
   dayName,
+  filterAgendaItems,
   routineMaker,
   todayGlance,
 } from "../../src/features/calendar/agenda";
@@ -88,5 +92,86 @@ describe("two people's rondas in the Agenda", () => {
     expect(routineMaker(ronda as CalItem, "marina")).toBe("helena");
     expect(routineMaker(ronda as CalItem, "helena")).toBeNull();
     expect(routineMaker(event("Aurora", at(0, 10), 30, { setBy: "helena" }), "marina")).toBeNull();
+  });
+});
+
+describe("Agenda filter, dense routine collapsing, and screen performance", () => {
+  const routineRun = (routineId: string, name: string, start: Date): CalItem => ({
+    key: `${routineId}@${start.toISOString()}`,
+    kind: "routine",
+    source: "routine",
+    title: name,
+    start,
+    end: new Date(start.getTime() + 15 * 60_000),
+    allDay: false,
+    recurring: true,
+    routineId,
+    agentId: "doug",
+    owner: { type: "agent", id: "doug" },
+    people: [{ type: "agent", id: "doug" }],
+  });
+
+  test("filterAgendaItems separates commitments from routine runs", () => {
+    const meeting = event("Alinhamento", at(0, 10));
+    const reminder: CalItem = { ...event("Lembrar envio", at(0, 14)), kind: "reminder", source: "reminder" };
+    const deadline: CalItem = {
+      ...event("Entregar arte", at(1, 0)),
+      kind: "deadline",
+      source: "deadline",
+      allDay: true,
+    };
+    const ronda = routineRun("r1", "Ronda horária", at(0, 8));
+    const mixed = [meeting, reminder, deadline, ronda];
+
+    expect(filterAgendaItems(mixed, "schedule").map((i) => i.key)).toEqual([meeting.key, reminder.key, deadline.key]);
+    expect(filterAgendaItems(mixed, "routines").map((i) => i.key)).toEqual([ronda.key]);
+    expect(filterAgendaItems(mixed, "all")).toHaveLength(4);
+  });
+
+  test("dense routines (24 runs/day over 14 days = 336 runs) collapse to 14 rows total and stay out of schedule tab", () => {
+    const days = agendaDays(today);
+    const runs: CalItem[] = [];
+    for (let d = 0; d < AGENDA_DAYS; d++) {
+      for (let h = 0; h < 24; h++) {
+        runs.push(routineRun("hourly", "Monitorar caixa", at(d, h)));
+      }
+    }
+    const items = [event("Call semanal", at(0, 11)), ...runs];
+
+    const schedule = agendaGroups(items, days, "schedule");
+    expect(schedule).toHaveLength(1);
+    expect(schedule[0]?.list.map((e) => e.item.title)).toEqual(["Call semanal"]);
+
+    const routines = agendaGroups(items, days, "routines");
+    expect(routines).toHaveLength(AGENDA_DAYS);
+    for (const dayGroup of routines) {
+      expect(dayGroup.list).toHaveLength(1);
+      expect(dayGroup.list[0]?.day?.count).toBe(24);
+    }
+  });
+
+  test("agendaFilterWords returns clean pt and en strings without semicolons or em dashes", () => {
+    for (const lang of ["pt-BR", "en"]) {
+      const w = agendaFilterWords(lang);
+      for (const value of Object.values(w)) {
+        expect(value.length).toBeGreaterThan(0);
+        expect(value).not.toContain(";");
+        expect(value).not.toContain("—");
+      }
+    }
+    expect(agendaFilterWords("pt-BR").schedule).toBe("Compromissos");
+    expect(agendaFilterWords("pt-BR").routines).toBe("Rotinas");
+    expect(agendaFilterWords("en").schedule).toBe("Schedule");
+    expect(agendaFilterWords("en").routines).toBe("Routines");
+  });
+
+  test("CalendarScreen uses virtualized Animated.FlatList, Segmented default schedule tab, and respects Vidro rules", () => {
+    const screen = readFileSync(join(import.meta.dir, "../../src/features/calendar/CalendarScreen.tsx"), "utf8");
+    expect(screen).toContain("Animated.FlatList");
+    expect(screen).toContain("<Segmented");
+    expect(screen).toContain('useState<AgendaTab>("schedule")');
+    expect(screen).not.toContain("BlurView");
+    expect(screen).not.toContain("boxShadow");
+    expect(screen).not.toContain("allowFontScaling={false}");
   });
 });

@@ -12,13 +12,16 @@ import {
 } from "@dougbot/ui/motion/pull";
 import {
   Canvas,
+  type CanvasRef,
   Circle,
+  Fill,
   Group,
   LinearGradient,
   Mask,
   Path,
   RadialGradient,
   Rect,
+  Shader,
   type SkImage,
   Skia,
   Image as SkiaImage,
@@ -39,7 +42,8 @@ import {
 import { useReducedMotion, useTheme } from "../theme";
 import { DougEyes, useDougEyes } from "./DougFace";
 import { eyeInk, headArt } from "./doug-art";
-import { clamp01W } from "./vidro-lima";
+import { clamp01W, PULL_DROP_SHADER } from "./vidro-lima";
+import { getVidroEffect } from "./vidro-skia";
 
 /** Where he is drawn: iOS, where a pull opens a gap over the list. Android's list doesn't move: its wheel stays. */
 export const PULL_WITH_DOUG = Platform.OS === "ios";
@@ -259,12 +263,42 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
     return (1 - p) * 0.65;
   });
 
+  const canvasRef = useRef<CanvasRef>(null);
+  const winW = useSharedValue(width);
+  const darkSv = useSharedValue(dark ? 1 : 0);
+  useEffect(() => {
+    winW.value = width;
+    darkSv.value = dark ? 1 : 0;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        canvasRef.current?.redraw();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [width, dark, winW, darkSv]);
+
+  const pullDropEffect = getVidroEffect("pull-drop", PULL_DROP_SHADER);
   const dropColors = dark
     ? ["rgba(226, 255, 152, 0.34)", "rgba(156, 250, 5, 0.24)", "rgba(156, 250, 5, 0)"]
     : ["rgba(203, 255, 88, 0.42)", "rgba(93, 190, 0, 0.22)", "rgba(93, 190, 0, 0)"];
+  const dropUniforms = useDerivedValue(() => ({
+    uSize: [Math.max(1, winW.value), CANVAS_H] as [number, number],
+    uHeadCenter: [winW.value * 0.5, headTopY.value + PULL_HEAD * 0.5] as [number, number],
+    uHeadR: PULL_HEAD * 0.5,
+    uEdgeY: edge.value,
+    uSnapMix: on.value || finished.value ? 1 : clamp01W(depth.value / PULL_ARM),
+    uPulse: catchPulse.value,
+    uAlpha: opacity.value,
+    uDark: darkSv.value,
+  }));
 
   return (
-    <Canvas pointerEvents="none" style={[styles.canvas, { top, width }]}>
+    <Canvas ref={canvasRef} pointerEvents="none" style={[styles.canvas, { top, width }]}>
       <Mask
         mode="alpha"
         mask={
@@ -274,18 +308,26 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
         }
       >
         <Group opacity={shown}>
-          <Path path={dropPath} opacity={dropOpacity}>
-            <RadialGradient c={dropCenter} r={PULL_HEAD * 0.85} colors={dropColors} positions={[0, 0.55, 1]} />
-          </Path>
-          <Circle
-            cx={cx}
-            cy={catchRingY}
-            r={catchRingR}
-            style="stroke"
-            strokeWidth={1.6}
-            color={dark ? "#CEFF63" : "#5DBE00"}
-            opacity={catchRingOpacity}
-          />
+          {pullDropEffect && !reduced ? (
+            <Fill>
+              <Shader source={pullDropEffect} uniforms={dropUniforms} />
+            </Fill>
+          ) : (
+            <>
+              <Path path={dropPath} opacity={dropOpacity}>
+                <RadialGradient c={dropCenter} r={PULL_HEAD * 0.85} colors={dropColors} positions={[0, 0.55, 1]} />
+              </Path>
+              <Circle
+                cx={cx}
+                cy={catchRingY}
+                r={catchRingR}
+                style="stroke"
+                strokeWidth={1.6}
+                color={dark ? "#CEFF63" : "#5DBE00"}
+                opacity={catchRingOpacity}
+              />
+            </>
+          )}
         </Group>
         <Group transform={place} opacity={opacity}>
           <SkiaImage image={image} x={0} y={0} width={PULL_HEAD} height={PULL_HEAD} fit="fill" />

@@ -102,10 +102,11 @@ export function VoiceOrb({
   }));
   const metaballEffect = getVidroEffect("voice-metaball", VOICE_METABALL_SHADER);
   const glowRgb = useMemo(() => parseGlowRgb(look.glow), [look.glow]);
-  const activeFlag = look.react > 0 ? 1 : 0;
+  const activeFlag = look.react > 0 ? (look.swell >= 0.08 ? 1 : 0.85) : look.glowAlpha[1] > 0.1 ? 0.45 : 0;
   const darkFlag = dark ? 1 : 0;
   const metaballUniforms = useDerivedValue(() => ({
     uSize: [size, size] as [number, number],
+    uOrbR: orb / 2,
     uTime: t.value / 1000,
     uLevel: lv.value,
     uBreath: breath.value,
@@ -149,12 +150,16 @@ export function VoiceOrb({
       </Canvas>
       <Animated.View style={[styles.sphere, { width: box, height: box, left: c - m, top: c - m }, swell]}>
         <Canvas style={StyleSheet.absoluteFill}>
-          {/* The glass body, lit from the top left (35%, 30%) and clear past the middle: the glow shows through. */}
+          {/* The glass body, lit from the top left (35%, 30%) and translucent in both themes so metaballs shine through. */}
           <Circle cx={m} cy={m} r={r}>
             <RadialGradient
               c={vec(m - r * 0.3, m - r * 0.4)}
               r={r * 1.91}
-              colors={dark ? ["rgba(255, 255, 255, 0.18)", "rgba(255, 255, 255, 0.02)"] : ["#FFFFFF", "#E8EBEE"]}
+              colors={
+                dark
+                  ? ["rgba(255, 255, 255, 0.20)", "rgba(255, 255, 255, 0.02)"]
+                  : ["rgba(255, 255, 255, 0.56)", "rgba(232, 244, 224, 0.18)"]
+              }
               positions={[0, 0.6]}
             />
           </Circle>

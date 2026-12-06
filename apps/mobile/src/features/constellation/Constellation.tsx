@@ -1,4 +1,13 @@
-import { Canvas, Circle, Group, Path, Skia, usePathValue } from "@shopify/react-native-skia";
+import {
+  BackdropFilter,
+  Canvas,
+  Circle,
+  Group,
+  Path,
+  RuntimeShader,
+  Skia,
+  usePathValue,
+} from "@shopify/react-native-skia";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,7 +35,8 @@ import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
-import { shockwaveEnvelope } from "@/ui/motion/vidro-lima";
+import { CONSTELLATION_LENS_FILTER_SHADER, shockwaveEnvelope } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { Face } from "../shared/Face";
@@ -243,12 +253,18 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
   const chosenOnce = useRef(false);
   const lensX = useSharedValue(0);
   const lensY = useSharedValue(0);
+  const targetLensX = useSharedValue(0);
+  const targetLensY = useSharedValue(0);
   const lensR = useSharedValue(0);
   const lensOn = useSharedValue(0);
   const tapRipple = useSharedValue(0);
+  const rippleX = useSharedValue(0);
+  const rippleY = useSharedValue(0);
   const burstProg = useSharedValue(0);
   const cometClock = useSharedValue(0);
   const lensPlaced = useRef(false);
+  const lensEffect = getVidroEffect("constellation-lens", CONSTELLATION_LENS_FILTER_SHADER);
+  const darkFlag = scheme === "dark" ? 1 : 0;
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
@@ -313,7 +329,8 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
         dots.filter((s) => near.has(s.id)),
         at,
       ),
-      ring: spot && chosen ? { ...spot, r: chosen.kind === "agent" ? 23 : nodeRadius(chosen) + 6 } : null,
+      ring:
+        spot && chosen ? { ...spot, r: chosen.kind === "agent" ? 46 : Math.max(32, nodeRadius(chosen) + 26) } : null,
       recentCoords: packLinks(recent.slice(0, 6), at),
       burstCoords: packLinks(map.links.filter(touches).slice(0, 8), at, selected ?? undefined),
     };
@@ -326,6 +343,10 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
       return;
     }
     lensOn.value = 1;
+    targetLensX.value = ring.x;
+    targetLensY.value = ring.y;
+    rippleX.value = ring.x;
+    rippleY.value = ring.y;
     if (!lensPlaced.current || reduced) {
       lensX.value = ring.x;
       lensY.value = ring.y;
@@ -340,7 +361,20 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
     tapRipple.value = withTiming(1, { duration: 480, easing: EASE_OUT });
     burstProg.value = 0.001;
     burstProg.value = withTiming(1, { duration: 680, easing: Easing.out(Easing.quad) });
-  }, [art.ring, reduced, lensX, lensY, lensR, lensOn, tapRipple, burstProg]);
+  }, [
+    art.ring,
+    reduced,
+    lensX,
+    lensY,
+    targetLensX,
+    targetLensY,
+    lensR,
+    lensOn,
+    tapRipple,
+    rippleX,
+    rippleY,
+    burstProg,
+  ]);
 
   const animateComets = !reduced && !paused && art.recentCoords.length > 0 && !(still && !width);
   useFrameCallback((frame) => {
@@ -372,6 +406,24 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
   });
   const rippleOp = useDerivedValue(() => shockwaveEnvelope(tapRipple.value).opacity * 0.72 * lensOn.value);
   const rippleW = useDerivedValue(() => shockwaveEnvelope(tapRipple.value).width);
+  const lensUniforms = useDerivedValue(() => {
+    const dx = targetLensX.value - lensX.value;
+    const dy = targetLensY.value - lensY.value;
+    const squash = Math.max(-0.18, Math.min(0.18, (-dy + Math.abs(dx) * 0.25) * 0.0022));
+    return {
+      uSize: [Math.max(1, worldW), Math.max(1, worldH)] as [number, number],
+      uCoordScale: 1,
+      uCenter: [lensX.value, lensY.value] as [number, number],
+      uRadius: Math.max(1, lensR.value),
+      uRefraction: 1.0,
+      uGlow: 1.0,
+      uSquash: squash,
+      uRipple: tapRipple.value,
+      uRippleCenter: [rippleX.value, rippleY.value] as [number, number],
+      uDark: darkFlag,
+      uActive: lensOn.value,
+    };
+  });
 
   const gesture = useMemo(() => {
     const pan = Gesture.Pan()
@@ -421,19 +473,6 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
             <Group opacity={lit}>
               <Path path={art.quiet} color={ink.dot} opacity={ink.dotDim} />
               <Path path={art.bright} color={ink.hot} />
-              <Group opacity={lensOn}>
-                <Circle cx={lensX} cy={lensY} r={lensGlowR} color={ink.glow} />
-                <Circle cx={lensX} cy={lensY} r={lensR} style="stroke" strokeWidth={1.6} color={ink.ring} />
-                <Circle
-                  cx={lensX}
-                  cy={lensY}
-                  r={rippleR}
-                  style="stroke"
-                  strokeWidth={rippleW}
-                  color={ink.hot}
-                  opacity={rippleOp}
-                />
-              </Group>
               <Path
                 path={cometTailsPath}
                 style="stroke"
@@ -443,6 +482,23 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
                 opacity={0.5}
               />
               <Path path={cometHeadsPath} color={scheme === "dark" ? "#E2FF98" : "#9CFA05"} />
+              {lensEffect && !reduced ? (
+                <BackdropFilter filter={<RuntimeShader source={lensEffect} uniforms={lensUniforms} />} />
+              ) : (
+                <Group opacity={lensOn}>
+                  <Circle cx={lensX} cy={lensY} r={lensGlowR} color={ink.glow} />
+                  <Circle cx={lensX} cy={lensY} r={lensR} style="stroke" strokeWidth={1.6} color={ink.ring} />
+                  <Circle
+                    cx={lensX}
+                    cy={lensY}
+                    r={rippleR}
+                    style="stroke"
+                    strokeWidth={rippleW}
+                    color={ink.hot}
+                    opacity={rippleOp}
+                  />
+                </Group>
+              )}
             </Group>
           </Canvas>
           <Animated.View style={[StyleSheet.absoluteFill, spots]} pointerEvents="box-none">

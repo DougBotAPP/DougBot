@@ -1,13 +1,19 @@
 import { describe, expect, test } from "bun:test";
+import { launchOrbFrame, switchOrbFrame } from "../src/features/launch/curtain";
 import {
+  CONSTELLATION_LENS_FILTER_SHADER,
   clamp01W,
   DICTATION_BRIDGE_SHADER,
   HOLD_LIQUID_SHADER,
   ISLAND_BEVEL_SHADER,
+  ISLAND_OUTER_SHADER,
+  PULL_DROP_SHADER,
+  SEND_SHOCKWAVE_SHADER,
   shockwaveEnvelope,
   sminPoly,
   smoothstepW,
   stageRadialStops,
+  VIDRO_ORB_REFRACT_SHADER,
   VIDRO_ORB_SHADER,
   VOICE_METABALL_SHADER,
   vidroLaunchCurve,
@@ -114,10 +120,15 @@ describe("vidro-lima worklet curves & color shifts", () => {
   test("all SkSL shader sources expose half4 main(float2 p) without WebGL headers", () => {
     for (const src of [
       VIDRO_ORB_SHADER,
+      VIDRO_ORB_REFRACT_SHADER,
+      CONSTELLATION_LENS_FILTER_SHADER,
       VOICE_METABALL_SHADER,
       HOLD_LIQUID_SHADER,
       DICTATION_BRIDGE_SHADER,
       ISLAND_BEVEL_SHADER,
+      ISLAND_OUTER_SHADER,
+      PULL_DROP_SHADER,
+      SEND_SHOCKWAVE_SHADER,
     ]) {
       expect(src).toContain("half4 main(float2 p)");
       expect(src).not.toContain("#version");
@@ -130,5 +141,40 @@ describe("vidro-lima worklet curves & color shifts", () => {
     expect(VIDRO_ORB_SHADER).toContain("canvasEdge");
     expect(VIDRO_ORB_SHADER).toContain("haloTaper");
     expect(VIDRO_ORB_SHADER).toContain("smoothstep(safeR + haloSpan");
+  });
+
+  test("launchOrbFrame opens into translucent crystal orb mid-contraction, seals back, and guards NaN", () => {
+    const start = launchOrbFrame(0, 390, 844, 32, 74, 32);
+    const mid = launchOrbFrame(0.45, 390, 844, 32, 74, 32);
+    const end = launchOrbFrame(0.95, 390, 844, 32, 74, 32);
+
+    expect(start.glassBody).toBeGreaterThan(0.9);
+    expect(mid.glassBody).toBeLessThan(0.65);
+    expect(mid.squash).toBeGreaterThan(0);
+    expect(end.glassBody).toBeGreaterThan(0.9);
+
+    const safe = launchOrbFrame(Number.NaN, Number.NaN, 844, 32, Number.NaN, 32);
+    expect(Number.isFinite(safe.cx)).toBe(true);
+    expect(Number.isFinite(safe.cy)).toBe(true);
+    expect(Number.isFinite(safe.radius)).toBe(true);
+    expect(Number.isFinite(safe.glassBody)).toBe(true);
+  });
+
+  test("switchOrbFrame swells into translucent orb then condenses cleanly onto dock badge", () => {
+    const mid = switchOrbFrame(0.45, 390, 844, 32, 76, 32);
+    const docked = switchOrbFrame(0.92, 390, 844, 32, 76, 32);
+
+    expect(mid.radius).toBeGreaterThan(80);
+    expect(mid.cornerRatio).toBe(0.5);
+    expect(mid.glassBody).toBeLessThan(0.65);
+
+    expect(docked.radius).toBeLessThan(26);
+    expect(docked.cornerRatio).toBeCloseTo(0.28, 2);
+
+    const safe = switchOrbFrame(Number.NaN, Number.NaN, 844, Number.NaN, 76, 32);
+    expect(Number.isFinite(safe.cx)).toBe(true);
+    expect(Number.isFinite(safe.cy)).toBe(true);
+    expect(Number.isFinite(safe.radius)).toBe(true);
+    expect(Number.isFinite(safe.cornerRatio)).toBe(true);
   });
 });

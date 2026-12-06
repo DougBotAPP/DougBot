@@ -100,7 +100,7 @@ export const BottomEdgeGlow = memo(function BottomEdgeGlow({
     };
   });
   const impulseStyle = useAnimatedStyle(() => ({
-    opacity: pulse.value * (scheme === "dark" ? 0.55 : 0.42),
+    opacity: pulse.value * (scheme === "dark" ? 0.88 : 0.72),
     transform: [{ scaleX: 0.4 + 0.6 * (1 - (1 - pulse.value) * (1 - pulse.value)) }],
   }));
 

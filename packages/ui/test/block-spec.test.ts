@@ -907,6 +907,8 @@ describe("expanded visual studio & ops blocks (ADR doug-0138 Ideas #1-#12)", () 
           type: "channel_draft",
           name: "rascunho",
           channel: "email",
+          from: "info@zimcontent.com",
+          to: "zimdesigntb@gmail.com",
           subject: "Convite VIP",
           text: "Olá!",
           tones: [{ label: "Caloroso", text: "Tudo bem?", subject: "Seu convite VIP" }],
@@ -955,6 +957,14 @@ describe("expanded visual studio & ops blocks (ADR doug-0138 Ideas #1-#12)", () 
     expect(hooks.majorityLabel).toContain("A");
     expect(hooks.items[0]?.voters.map((v) => v.initials)).toEqual(["AS", "BI"]);
     expect(draft.edited).toBe(true);
+    expect(draft.from).toBe("info@zimcontent.com");
+    expect(draft.to).toBe("zimdesigntb@gmail.com");
+    expect(draft.words.fromLabel).toBe("De");
+    expect(draft.words.toLabel).toBe("Para");
+    expect(draft.words.draftBadge).toBe("Rascunho");
+    expect(copyStudioWords("en").fromLabel).toBe("From");
+    expect(copyStudioWords("en").toLabel).toBe("To");
+    expect(copyStudioWords("en").draftBadge).toBe("Draft");
     expect(draft.approveSay).toContain("OiVIP editado");
     expect(meet.commitSay).toContain("Fechar capa");
     if (cmp?.kind !== "compare" || chk?.kind !== "checklist" || refs?.kind !== "references")

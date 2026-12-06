@@ -980,6 +980,8 @@ function RowBody({
         </Text>
       </View>
     ) : null;
+  // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
+  const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
   // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
@@ -1030,8 +1032,6 @@ function RowBody({
       {saying(body)}
     </ClippedMessage>
   ) : null;
-  // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
-  const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
   // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
   // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
