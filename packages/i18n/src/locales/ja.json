@@ -2457,7 +2457,7 @@
       "notHost": "エージェントの声を開けるのは通話の進行役だけです。",
       "ended": "この通話は終了しました。",
       "notIn": "この通話にはもう参加していません。",
-      "noCredits": "1分間の通話に必要なクレジットが足りません。メディアのページで購入してください。",
+      "noCredits": "1分間の通話に必要なクレジットが足りません。Doug Wallet でクレジットを追加してください。",
       "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › AI とプラン › 音声」で引き上げられます。",
       "updateApp": "ここの通話は標準の音声を使います。通話するにはアプリを更新してください。",
       "noHouse": "ここでは標準の音声を使えません。",
@@ -5007,12 +5007,14 @@
       "waiting": "{{amount}} のチャージが支払い待ちです",
       "kinds": {
         "topup": "チャージ",
+        "welcome": "ウェルカムクレジット",
         "reserve": "画像または動画",
         "release": "画像または動画の返金",
         "adjust": "調整",
         "call": "電話",
         "ai": "予備の AI",
-        "usage": "サービス"
+        "usage": "サービス",
+        "other": "取引"
       }
     },
     "brains": "エージェントの頭脳 (Claude、ChatGPT、Gemini…) は別に接続します。",
@@ -5023,6 +5025,13 @@
       "open": "Doug Wallet を開く"
     },
     "rail": "Doug Wallet · {{credits}} クレジット",
+    "alert": {
+      "low": "クレジットが残りわずかです",
+      "empty": "クレジットがなくなりました",
+      "topUp": "チャージ",
+      "lowNotice": "Doug Wallet のクレジットが残りわずかです（残り {{credits}}）",
+      "emptyNotice": "Doug Wallet のクレジットがなくなりました"
+    },
     "card": {
       "pays": "ここでは Doug Wallet がこれを支払います。",
       "paysPrice": "ここでは Doug Wallet がこれを支払います: {{price}}。",
@@ -26442,7 +26451,7 @@
     "title": "予備のAI",
     "lead": "ここのAIがすべて止まっても、DougとWhatsAppはDeepSeekで返信を続けます（クレジットで支払い）。",
     "on": "予備のAIを使う",
-    "price": "メディアのクレジットから使った分だけ支払います。",
+    "price": "Doug Wallet のクレジットから使った分だけ支払います。",
     "buy": "クレジットを購入",
     "monthly": "月の上限（クレジット）",
     "monthlyNone": "上限なし",

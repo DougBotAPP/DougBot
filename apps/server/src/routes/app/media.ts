@@ -121,7 +121,7 @@ const Topup = z.object({
 });
 const LedgerRow = z.object({
   id: z.number(),
-  kind: z.enum(["topup", "reserve", "release", "adjust", "call", "ai", "usage"]),
+  kind: z.enum(["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"]),
   /** A `usage` row's service (docs/adr/doug-0135-doug-wallet.md §4). */
   service: z.string().nullable().optional(),
   credits: z.number(),
@@ -145,7 +145,12 @@ export function mediaRoutes(deps: AppDeps) {
 
   const mediaDeps = (): MediaDeps | null =>
     adapters.zimMedia && deps.extras?.artifacts
-      ? { db, zimMedia: adapters.zimMedia, artifacts: deps.extras.artifacts }
+      ? {
+          db,
+          zimMedia: adapters.zimMedia,
+          artifacts: deps.extras.artifacts,
+          observeWallet: deps.extras.wallet?.wallet.observe ?? null,
+        }
       : null;
   /** `unreached`: its media goes through DougBot's wallet relay, which never answered: said as that, not as unset. */
   const mediaOff = <C extends Context>(c: C, unreached = false) =>

@@ -6447,7 +6447,7 @@
     "value": "You're not in this call anymore."
   },
   "liveVoice.errors.noCredits": {
-    "value": "Not enough credits for a minute of call. Buy credits on the Media page."
+    "value": "Not enough credits for a minute of call. Add credits in Doug Wallet."
   },
   "liveVoice.errors.monthLimit": {
     "value": "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice."
@@ -13010,6 +13010,9 @@
   "wallet.history.kinds.topup": {
     "value": "Top-up"
   },
+  "wallet.history.kinds.welcome": {
+    "value": "Welcome credit"
+  },
   "wallet.history.kinds.reserve": {
     "value": "Image or video"
   },
@@ -13028,6 +13031,9 @@
   "wallet.history.kinds.usage": {
     "value": "Service"
   },
+  "wallet.history.kinds.other": {
+    "value": "Wallet entry"
+  },
   "wallet.brains": {
     "value": "The agents' brains (Claude, ChatGPT, Gemini…) are connected apart."
   },
@@ -13045,6 +13051,21 @@
   },
   "wallet.rail": {
     "value": "Doug Wallet · {{credits}} credits"
+  },
+  "wallet.alert.low": {
+    "value": "Credits are running low"
+  },
+  "wallet.alert.empty": {
+    "value": "Credits ran out"
+  },
+  "wallet.alert.topUp": {
+    "value": "Top up"
+  },
+  "wallet.alert.lowNotice": {
+    "value": "Your Doug Wallet credits are running low ({{credits}} left)"
+  },
+  "wallet.alert.emptyNotice": {
+    "value": "Your Doug Wallet credits ran out"
   },
   "wallet.card.pays": {
     "value": "Doug Wallet pays for this here."
@@ -66185,7 +66206,7 @@
     "value": "Use the reserve AI"
   },
   "houseAi.price": {
-    "value": "Paid per use from the Media credits."
+    "value": "Paid per use from Doug Wallet credits."
   },
   "houseAi.buy": {
     "value": "Buy credits"

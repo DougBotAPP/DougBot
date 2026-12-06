@@ -62,7 +62,7 @@ const History = z
     ledger: z.array(
       z.object({
         id: z.number(),
-        kind: z.enum(["topup", "reserve", "release", "adjust", "call", "ai", "usage"]),
+        kind: z.enum(["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"]),
         service: z.string().nullable(),
         credits: z.number(),
         balanceAfter: z.number(),

@@ -4,11 +4,14 @@ import {
   creditsPlace,
   hasWallet,
   lastTopup,
+  ledgerKindWord,
   marginPercent,
   packBonus,
   sayablePrice,
+  WALLET_LOW_CREDITS,
   type WalletServiceView,
   type WalletView,
+  walletAlert,
   walletPace,
   walletRows,
   walletServiceOf,
@@ -107,6 +110,21 @@ test("the pace only with a week gone, some spend and some balance; never a guess
   expect(walletPace({ balance: 2100, month: month(700) }, at(8))).toEqual({ unit: "weeks", count: 3 });
   expect(walletPace({ balance: 9000, month: month(700) }, at(8))).toEqual({ unit: "months", count: 3 });
   expect(walletPace({ balance: 40_000, month: month(700) }, at(8))).toEqual({ unit: "year" });
+});
+
+test("running low or out (addendum 2026-12-06): under the server's line, never while the wallet is silent", () => {
+  expect(walletAlert({ available: true, balance: 0 })).toBe("empty");
+  expect(walletAlert({ available: true, balance: WALLET_LOW_CREDITS - 1 })).toBe("low");
+  expect(walletAlert({ available: true, balance: WALLET_LOW_CREDITS })).toBeNull();
+  expect(walletAlert({ available: false, balance: 0 })).toBeNull();
+  expect(walletAlert({ available: true, balance: null })).toBeNull();
+  expect(walletAlert(undefined)).toBeNull();
+});
+
+test("a ledger kind the apps don't know yet reads as a plain entry, the welcome credit by its word", () => {
+  expect(ledgerKindWord("welcome")).toBe("welcome");
+  expect(ledgerKindWord("topup")).toBe("topup");
+  expect(ledgerKindWord("gift_from_the_future")).toBe("other");
 });
 
 test("prices said only in units the apps have words for; the wallet's presence and a service of it", () => {

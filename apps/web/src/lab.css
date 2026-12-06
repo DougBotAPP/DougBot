@@ -1385,6 +1385,14 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   border: 1.5px solid currentColor;
   border-radius: 999px;
 }
+/* Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): the coin and the number in the
+   attention or the danger colour, the label says it and offers the top-up. */
+.lab-rail__button.lab-rail-wallet[data-alert="low"] {
+  color: var(--attention);
+}
+.lab-rail__button.lab-rail-wallet[data-alert="empty"] {
+  color: var(--danger);
+}
 .lab-rail--inline .lab-rail__button.lab-rail-wallet {
   margin: 0 0 0 auto;
   align-self: center;

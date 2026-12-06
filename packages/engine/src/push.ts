@@ -525,6 +525,7 @@ export async function deliverPush(
     still: latest.still ?? null,
     status: latest.statusTo ?? null,
     percent: latest.percent ?? null,
+    credits: latest.credits ?? null,
     reason: typeof latest.reason === "string" ? latest.reason : null,
     // Read once for every device: only the words change (ADR 0159), never who is told or when.
     personal: await isPersonalWorkspace(db, row.orgId),

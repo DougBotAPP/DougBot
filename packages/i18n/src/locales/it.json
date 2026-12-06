@@ -2638,7 +2638,7 @@
       "notHost": "Solo chi conduce la chiamata apre le voci degli agenti.",
       "ended": "Questa chiamata è terminata.",
       "notIn": "Non sei più in questa chiamata.",
-      "noCredits": "Non ci sono crediti per un minuto di chiamata. Compra crediti nella pagina Media.",
+      "noCredits": "Crediti insufficienti per un minuto di chiamata. Aggiungi crediti in Doug Wallet.",
       "monthLimit": "Le chiamate hanno raggiunto il limite di crediti del mese. Chi configura il workspace può alzarlo in Impostazioni › IA e piano › Voce.",
       "updateApp": "Qui le chiamate usano la voce della casa. Aggiorna l’app per chiamare.",
       "noHouse": "La voce della casa non è disponibile qui.",
@@ -5518,12 +5518,14 @@
       "waiting": "Ricarica di {{amount}} in attesa del pagamento",
       "kinds": {
         "topup": "Ricarica",
+        "welcome": "Credito di benvenuto",
         "reserve": "Immagine o video",
         "release": "Immagine o video restituito",
         "adjust": "Rettifica",
         "call": "Telefonata",
         "ai": "IA di riserva",
-        "usage": "Servizio"
+        "usage": "Servizio",
+        "other": "Movimento"
       }
     },
     "brains": "I cervelli degli agenti (Claude, ChatGPT, Gemini…) si collegano a parte.",
@@ -5534,6 +5536,13 @@
       "open": "Apri Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} crediti",
+    "alert": {
+      "low": "I crediti stanno finendo",
+      "empty": "I crediti sono finiti",
+      "topUp": "Ricarica",
+      "lowNotice": "I tuoi crediti Doug Wallet stanno finendo (ne restano {{credits}})",
+      "emptyNotice": "I tuoi crediti Doug Wallet sono finiti"
+    },
     "card": {
       "pays": "Doug Wallet paga questo qui.",
       "paysPrice": "Doug Wallet paga questo qui: {{price}}.",
@@ -28045,7 +28054,7 @@
     "title": "IA di riserva",
     "lead": "Quando tutte le IA di qui cadono, il Doug e WhatsApp continuano a rispondere con DeepSeek, pagata in crediti.",
     "on": "Usa l'IA di riserva",
-    "price": "Pagata a consumo con i crediti dei Media.",
+    "price": "Pagata a consumo con i crediti di Doug Wallet.",
     "buy": "Compra crediti",
     "monthly": "Limite mensile in crediti",
     "monthlyNone": "Nessun limite",

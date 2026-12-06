@@ -59,6 +59,8 @@ export interface PushTextInput {
   /** `usage_limit`: what happened (`latest.statusTo`) and the share of the limit used. */
   status?: string | null;
   percent?: number | null;
+  /** `wallet_credits`: the credits the wallet had left (`latest.credits`). */
+  credits?: number | null;
   /** `widget_failed`: its coded reason (ADR 0135 §6); `agent_reported` sends the agent's words in `text`. */
   reason?: string | null;
   /** The workspace is personal (ADR 0159): the words for one person and their agents, where a team's would differ. */
@@ -143,6 +145,11 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
         s.planResetUnknownTitle(input.title?.trim() || "AI"),
         s.planResetUnknownBody(input.label?.trim() || actor),
       );
+    case "wallet_credits":
+      // Low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): topping up happens in the app.
+      return input.status === "empty"
+        ? out(s.walletEmptyTitle, s.walletEmptyBody)
+        : out(s.walletLowTitle(Math.max(0, Math.floor(input.credits ?? 0))), s.walletLowBody);
     case "ai_limit":
       // `title`: the account's name.
       return out(s.aiLimitTitle(input.title?.trim() || "AI"), s.aiLimitBody);

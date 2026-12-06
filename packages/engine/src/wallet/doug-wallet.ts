@@ -38,6 +38,11 @@ export interface DougWallet {
   balance(orgId: string): Promise<number | null>;
   /** Forgets a workspace's switches and balance (it just changed them). */
   forget(orgId: string): void;
+  /**
+   * What the wallet can still spend, as a call just learned it (`ready`, a generation's answer): the low and empty
+   * notices (addendum 2026-12-06). Never waits, never throws.
+   */
+  observe(orgId: string, spendable: number): void;
 }
 
 const SWITCH_TTL_MS = 10_000;
@@ -52,6 +57,11 @@ export function createDougWallet(deps: {
   charges?: WalletCharges | null;
   /** Direct servers: one predicate per service id, whether its house key is set. */
   served: Partial<Record<WalletServiceId, () => boolean>>;
+  /**
+   * Told what the wallet can still spend each time a service asks (`ready`), from what was read anyway: the low and
+   * empty notices (`createWalletAlerts`, addendum 2026-12-06). Never awaited.
+   */
+  observe?: (orgId: string, spendable: number) => void;
   now?: () => number;
 }): DougWallet {
   const now = deps.now ?? Date.now;
@@ -60,6 +70,14 @@ export function createDougWallet(deps: {
   const switches = new Map<string, { off: Set<string>; at: number }>();
   const balances = new Map<string, { balance: number; at: number }>();
   let pricing: { value: WalletPricing; at: number } | null = null;
+
+  function observe(orgId: string, spendable: number) {
+    try {
+      deps.observe?.(orgId, spendable);
+    } catch {
+      // The notices never stand in a service's way.
+    }
+  }
 
   async function offOf(orgId: string): Promise<Set<string>> {
     const seen = switches.get(orgId);
@@ -121,8 +139,10 @@ export function createDougWallet(deps: {
       if (!(await wallet.on(orgId, service))) return "off";
       const left = await balance(orgId);
       if (left === null) return "unavailable";
-      // A direct server takes what its unsent calls will cost off the balance (§6).
-      if (charges ? !(await charges.canPay(orgId)) : left <= 0) return "empty";
+      // A direct server takes what its unsent calls will cost off the balance (§6); null there can't pay either.
+      const spendable = charges ? await charges.available(orgId) : left;
+      if (spendable !== null) observe(orgId, spendable);
+      if (charges ? spendable === null || spendable < 1 : left <= 0) return "empty";
       return "ready";
     },
     pricing: currentPricing,
@@ -134,6 +154,7 @@ export function createDougWallet(deps: {
       switches.delete(orgId);
       balances.delete(orgId);
     },
+    observe,
   };
   return wallet;
 }

@@ -688,12 +688,15 @@ export const ptBRRest = {
       waiting: "Recarga de {{amount}} esperando o pagamento",
       kinds: {
         topup: "Recarga",
+        welcome: "Crédito de boas-vindas",
         reserve: "Imagem ou vídeo",
         release: "Imagem ou vídeo devolvido",
         adjust: "Ajuste",
         call: "Ligação",
         ai: "IA reserva",
         usage: "Serviço",
+        /** A kind the wallet service adds later, until the apps have its word. */
+        other: "Movimento",
       },
     },
     brains: "Os cérebros dos agentes (Claude, ChatGPT, Gemini…) se conectam à parte.",
@@ -704,6 +707,14 @@ export const ptBRRest = {
       open: "Abrir a Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} créditos",
+    alert: {
+      /** Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): the rail, Uso's entry, the notice. */
+      low: "Os créditos estão acabando",
+      empty: "Os créditos acabaram",
+      topUp: "Recarregar",
+      lowNotice: "Seus créditos da Doug Wallet estão acabando (restam {{credits}})",
+      emptyNotice: "Os créditos da Doug Wallet acabaram",
+    },
     card: {
       pays: "A Doug Wallet paga isto aqui.",
       paysPrice: "A Doug Wallet paga isto aqui: {{price}}.",
@@ -12709,7 +12720,7 @@ export const ptBRRest = {
       notHost: "Só quem está conduzindo a chamada abre as vozes dos agentes.",
       ended: "Esta chamada terminou.",
       notIn: "Você não está mais nesta chamada.",
-      noCredits: "Não há créditos para um minuto de chamada. Compre créditos na página Mídia.",
+      noCredits: "Não há créditos para um minuto de chamada. Adicione créditos na Doug Wallet.",
       monthLimit:
         "As chamadas chegaram ao limite de créditos deste mês. Quem configura o workspace pode aumentar em Ajustes › IA e plano › Voz.",
       updateApp: "As chamadas daqui usam a voz da casa. Atualize o app para ligar.",
@@ -26304,7 +26315,7 @@ export const ptBRRest = {
     title: "IA reserva",
     lead: "Quando todas as IAs daqui caem, o Doug e o WhatsApp seguem respondendo com a DeepSeek, paga em créditos.",
     on: "Usar a IA reserva",
-    price: "Paga por uso com os créditos da Mídia.",
+    price: "Paga por uso com os créditos da Doug Wallet.",
     buy: "Comprar créditos",
     monthly: "Limite por mês em créditos",
     monthlyNone: "Sem limite",

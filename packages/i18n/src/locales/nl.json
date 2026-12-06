@@ -2558,7 +2558,7 @@
       "notHost": "Alleen wie de oproep leidt, opent de stemmen van de agents.",
       "ended": "Deze oproep is beëindigd.",
       "notIn": "Je zit niet meer in deze oproep.",
-      "noCredits": "Niet genoeg credits voor een minuut bellen. Koop credits op de pagina Media.",
+      "noCredits": "Niet genoeg credits voor een minuut bellen. Voeg credits toe in Doug Wallet.",
       "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › AI en abonnement › Spraak.",
       "updateApp": "Gesprekken hier gebruiken de huisstem. Werk de app bij om te bellen.",
       "noHouse": "De huisstem is hier niet beschikbaar.",
@@ -5319,12 +5319,14 @@
       "waiting": "Opwaardering van {{amount}} wacht op de betaling",
       "kinds": {
         "topup": "Opwaardering",
+        "welcome": "Welkomstkrediet",
         "reserve": "Afbeelding of video",
         "release": "Afbeelding of video teruggestort",
         "adjust": "Correctie",
         "call": "Telefoongesprek",
         "ai": "Reserve-AI",
-        "usage": "Dienst"
+        "usage": "Dienst",
+        "other": "Boeking"
       }
     },
     "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
@@ -5335,6 +5337,13 @@
       "open": "Doug Wallet openen"
     },
     "rail": "Doug Wallet · {{credits}} credits",
+    "alert": {
+      "low": "De credits raken op",
+      "empty": "De credits zijn op",
+      "topUp": "Opwaarderen",
+      "lowNotice": "Je Doug Wallet-credits raken op (nog {{credits}})",
+      "emptyNotice": "Je Doug Wallet-credits zijn op"
+    },
     "card": {
       "pays": "Doug Wallet betaalt dit hier.",
       "paysPrice": "Doug Wallet betaalt dit hier: {{price}}.",
@@ -27388,7 +27397,7 @@
     "title": "Reserve-AI",
     "lead": "Als hier elke AI uitvalt, blijven de Doug en WhatsApp antwoorden met DeepSeek, betaald met credits.",
     "on": "Reserve-AI gebruiken",
-    "price": "Per gebruik betaald met de Media-credits.",
+    "price": "Per gebruik betaald met de credits van Doug Wallet.",
     "buy": "Credits kopen",
     "monthly": "Maandlimiet in credits",
     "monthlyNone": "Geen limiet",

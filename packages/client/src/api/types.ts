@@ -8046,6 +8046,11 @@ export type NotificationKind =
   /** ADR 0107 §7: the workspace used its Composio calls for the month (connector admins). `latest.title`: the month. */
   | "composio_limit"
   /**
+   * docs/adr/doug-0135-doug-wallet.md (addendum 2026-12-06): the Doug Wallet runs low (`latest.statusTo` `low`) or ran
+   * out (`empty`), to who may top it up. Waiting; `latest.credits` what was left. Opens the Wallet.
+   */
+  | "wallet_credits"
+  /**
    * ADR 0110: an agent's owner asks for one more browser profile for it (the people who grant profiles). Waiting;
    * `source.agentId` and its name in `source.label`. Opens the agent's page.
    */
@@ -8308,6 +8313,8 @@ export interface NotificationLatest {
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
+  /** `wallet_credits`: the credits the wallet had left when it was told. */
+  credits?: number;
   /** `app_created`: how many of each kind (`agent`, `routine`, `skill`, `memory`, `channel`). */
   created?: Record<string, number>;
   /** `run_failed`: every run the row stands for, failed for one cause close together (`latest.reason`). */

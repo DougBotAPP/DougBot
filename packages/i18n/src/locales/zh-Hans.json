@@ -2471,7 +2471,7 @@
       "notHost": "只有主持通话的人才能开启智能体的声音。",
       "ended": "此通话已结束。",
       "notIn": "你已不在此通话中。",
-      "noCredits": "点数不足以通话一分钟。请在“媒体”页面购买点数。",
+      "noCredits": "积分不足以支付一分钟通话。请在 Doug Wallet 中添加积分。",
       "monthLimit": "通话已达到本月的点数上限。负责配置工作区的人可以在“设置 › AI 和套餐 › 语音”中调高。",
       "updateApp": "这里的通话使用内置语音。请更新应用后再拨打。",
       "noHouse": "此处无法使用内置语音。",
@@ -5069,12 +5069,14 @@
       "waiting": "{{amount}} 的充值正在等待付款",
       "kinds": {
         "topup": "充值",
+        "welcome": "欢迎积分",
         "reserve": "图片或视频",
         "release": "图片或视频退回",
         "adjust": "调整",
         "call": "电话",
         "ai": "备用 AI",
-        "usage": "服务"
+        "usage": "服务",
+        "other": "变动"
       }
     },
     "brains": "智能体的大脑（Claude、ChatGPT、Gemini…）需另外连接。",
@@ -5085,6 +5087,13 @@
       "open": "打开 Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} 积分",
+    "alert": {
+      "low": "积分快用完了",
+      "empty": "积分已用完",
+      "topUp": "充值",
+      "lowNotice": "你的 Doug Wallet 积分快用完了（剩余 {{credits}}）",
+      "emptyNotice": "你的 Doug Wallet 积分已用完"
+    },
     "card": {
       "pays": "在这里由 Doug Wallet 支付。",
       "paysPrice": "在这里由 Doug Wallet 支付：{{price}}。",
@@ -26628,7 +26637,7 @@
     "title": "备用 AI",
     "lead": "这里的所有 AI 都失效时，Doug 和 WhatsApp 会继续用 DeepSeek 回复，用积分付费。",
     "on": "使用备用 AI",
-    "price": "按用量从媒体积分中扣费。",
+    "price": "按用量从 Doug Wallet 积分中扣费。",
     "buy": "购买积分",
     "monthly": "每月积分上限",
     "monthlyNone": "不设上限",
