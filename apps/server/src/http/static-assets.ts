@@ -284,24 +284,23 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
     const stamp = `${serveStat.mtimeMs}:${serveStat.size}`;
     const encKey = chosenEncoding ?? "raw";
     const etag = `W/"${Math.round(serveStat.mtimeMs * 1000).toString(36)}-${serveStat.size.toString(36)}${chosenEncoding ? `-${chosenEncoding}` : ""}"`;
-    const headers = new Headers();
-    headers.set("content-type", contentTypeFor(basePath));
-    headers.set("vary", "Accept-Encoding");
-    headers.set("etag", etag);
-    if (chosenEncoding) headers.set("content-encoding", chosenEncoding);
+    c.header("content-type", contentTypeFor(basePath));
+    c.header("vary", "Accept-Encoding", { append: true });
+    c.header("etag", etag);
+    if (chosenEncoding) c.header("content-encoding", chosenEncoding);
 
     if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
-      return new Response(null, { status: 304, headers });
+      return c.newResponse(null, 304);
     }
 
     if (method === "HEAD") {
-      headers.set("content-length", String(serveStat.size));
-      return new Response(null, { status: 200, headers });
+      c.header("content-length", String(serveStat.size));
+      return c.newResponse(null, 200);
     }
 
     if (serveStat.size > maxCacheBytes) {
-      headers.set("content-length", String(serveStat.size));
-      return new Response(Bun.file(servePath), { status: 200, headers });
+      c.header("content-length", String(serveStat.size));
+      return c.newResponse(Bun.file(servePath).stream(), 200);
     }
 
     const cacheKey = `${basePath}\0${encKey}`;
@@ -313,7 +312,7 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       setCached(cacheKey, entry);
     }
 
-    headers.set("content-length", String(entry.bytes.byteLength));
-    return new Response(entry.bytes, { status: 200, headers });
+    c.header("content-length", String(entry.bytes.byteLength));
+    return c.newResponse(entry.bytes as Uint8Array<ArrayBuffer>, 200);
   };
 }

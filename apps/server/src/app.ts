@@ -5,7 +5,6 @@ import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
-import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
 import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
@@ -20,6 +19,7 @@ import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/e
 import { createLocalizedPage } from "./http/page-lang";
 import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
+import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
@@ -626,13 +626,13 @@ export function createApp(options: AppOptions) {
   );
 
   if (options.webDir) {
-    // The build leaves a `.br` and a `.gz` beside each text file (apps/web/vite-precompress.ts): sent as they are to
-    // a browser that takes them, so nothing is compressed per request. A file with no copy goes as it is.
-    const assets = serveStatic({ root: options.webDir, precompressed: true });
+    // The build leaves a `.zst`, `.br` and `.gz` beside each text file (apps/web/vite-precompress.ts): sent from
+    // memory as they are (`createPrecompressedStatic`), spending zero time reading or compressing per request.
+    const assets = createPrecompressedStatic({ root: options.webDir });
     // Client-side routing: unknown non-API paths render the web app.
-    const spa = serveStatic({ root: options.webDir, path: "index.html", precompressed: true });
+    const spa = createPrecompressedStatic({ root: options.webDir, path: "index.html" });
     const isApi = (path: string) => path.startsWith("/api/");
-    const isSourceMap = (path: string) => /\.map(?:\.(?:br|gz))?$/i.test(path);
+    const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
     const setupFile = join(options.webDir, "install", "setup.js");
@@ -706,7 +706,7 @@ export function createApp(options: AppOptions) {
     app.get("/assets/*", (c) => c.text("Not found", 404, { "cache-control": "no-store" }));
     // Source maps are never served from static roots even if present in WEB_DIR; workspace routes keep working.
     app.get("/*", (c, next) =>
-      /^\/[^/]+\.map(?:\.(?:br|gz))?$/i.test(c.req.path)
+      /^\/[^/]+\.map(?:\.(?:zst|br|gz))?$/i.test(c.req.path)
         ? c.text("Not found", 404, { "cache-control": "no-store" })
         : next(),
     );
