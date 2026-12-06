@@ -799,10 +799,18 @@ describe("what the agent is told", () => {
     expect(approvalsLine("risky", false)).toContain("Actions marked sensitive (merge, deploy, rollback and similar)");
     const never = approvalsLine("never", false);
     expect(never).toContain("none of your tools waits for a person's approval");
-    expect(never).toContain("don't ask before acting either, in words or with ask_user");
+    expect(never).toContain("don't ask before acting either, in words or with a question card");
     expect(never).not.toContain("Actions marked sensitive");
     // A coding CLI's own shell still refuses these in its own words: the line says where the same command runs.
-    expect(never).toContain("refuses a merge, a deploy or a publish, run the same command with run_code");
+    expect(never).toContain("refuses a merge, a deploy or a publish, run the same command with the platform's code tool");
+    // The browser and the desktop follow the level too, and a payment is declared at every level (doug-0140 §3).
+    expect(never).toContain("In your browser and desktop too: publish, send, delete or buy when asked");
+    for (const level of ["never", "risky", "always"] as const) {
+      expect(approvalsLine(level, false)).toContain("declared first with the purchase check");
+      // `system[0]` names no tool (doug-0140 §2).
+      expect(approvalsLine(level, false)).not.toMatch(/\b(ask_user|run_code|write_file|request_approval|purchase_check)\b/);
+    }
+    expect(approvalsLine("risky", false)).toContain("Your browser's and desktop's clicks have no card of their own");
     const always = approvalsLine("always", false);
     expect(always).toContain("every call that changes something");
     expect(always).not.toContain("Actions marked sensitive");
@@ -820,7 +828,7 @@ describe("what the agent is told", () => {
     for (const personal of [false, true]) {
       const never = approvalsLine("never", personal);
       expect(never).toContain("You are set to never ask");
-      expect(never).toContain("don't ask before acting either, in words or with ask_user");
+      expect(never).toContain("don't ask before acting either, in words or with a question card");
     }
   });
 });

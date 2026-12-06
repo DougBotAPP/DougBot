@@ -343,6 +343,7 @@ export * from "./house-ai";
 export * from "./id-refs";
 export * from "./imports";
 export * from "./instinct";
+export * from "./instruction-audit";
 export * from "./instinct-check-in";
 export * from "./integrations";
 export * from "./invite-choices";

@@ -421,9 +421,10 @@ async function snapshot() {
   const profiles: ReturnType<typeof measure>[] = [];
   const extra: Record<string, unknown> = {};
   const say = async (w: Awaited<ReturnType<typeof conductWorld>>, body: string) => {
+    const before = w.provider.calls.length;
     await postPersonMessage({ db: w.db, pubsub: w.pubsub }, w.owner.id, w.org.id, w.dm.id, { body });
     await drainOutbox(w.db, w.handlers);
-    const req = firstAgentRequest(w.provider.calls, "dev");
+    const req = firstAgentRequest(w.provider.calls.slice(before), "dev");
     if (!req) throw new Error("no agent request");
     return req;
   };
@@ -485,7 +486,7 @@ async function snapshot() {
     await f.close();
   }
   // 6. CLI lean with H1 headings inside the organization's context, the common and the group instructions.
-  {
+  const h1World = async (cliSession: boolean) => {
     const w = await conductWorld(base, {
       conductJudges: false,
       toolsOnDemand: false,
@@ -502,15 +503,25 @@ async function snapshot() {
       .returning();
     await w.db
       .update(schema.agents)
-      .set({ groupId: group?.id, instructions: H1_AGENT })
+      .set({ groupId: group?.id, instructions: H1_AGENT, cliSession } as never)
       .where(eq(schema.agents.id, w.agent.id));
-    const req = await say(w, "oi");
-    profiles.push(measure("H1 in org/common/group (API)", req));
-    const stable = (Array.isArray(req.system) ? req.system : [])
+    return w;
+  };
+  {
+    const api = await h1World(false);
+    profiles.push(measure("H1 in org/common/group (API)", await say(api, "oi")));
+    await api.close();
+    // As a CLI session reads it (doug-0068): the same agent thinking as a CLI session gets the compact "What you can do".
+    const w = await h1World(true);
+    const cliReq = await say(w, "oi");
+    const stable = (Array.isArray(cliReq.system) ? cliReq.system : [])
       .filter((b) => !(b as { turn?: boolean }).turn)
       .map((b) => b.text)
       .join("\n\n");
     const cli = forComputerBrain(stable);
+    // The whole text beside the snapshot, to read what each section holds.
+    const outPath = arg("out");
+    if (outPath) writeFileSync(`${outPath}.cli-h1.txt`, cli);
     const lean = leanSystem([cli, DELIVERY_RULE].join("\n\n"));
     const headings = [...cli.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
     const embedded = ["Preços", "Atendimento", "Tom de voz", "Regras do time de marketing", "Rotina"];
@@ -519,6 +530,8 @@ async function snapshot() {
       inputChars: cli.length,
       leanChars: lean.text.length,
       dropped: lean.dropped,
+      cut: lean.cut,
+      sections: Object.fromEntries([...contextSections(cli)].map(([h, t]) => [h || "(preamble)", t.length])),
       embeddedAsTopLevel: embedded.filter((h) => headings.includes(h)),
       embeddedDropped: embedded.filter((h) => lean.dropped.includes(h)),
       orgApprovalsMergedIntoSystemApprovals: (contextSections(cli).get("Approvals") ?? "").includes(
@@ -584,7 +597,15 @@ async function snapshot() {
     extra.liveVoice = {
       chars: text.length,
       tokensEst: tokens(text.length),
-      cutMidWord: /[A-Za-zÀ-ú]…/.test(text),
+      // Mid-word: where the source text goes on, right after what was kept, with another letter of the same word.
+      cutMidWord: [...text.matchAll(/([^\n]{12})…/g)].some((m) => {
+        const kept = (m[1] ?? "").trimEnd();
+        for (const source of [H1_ORG, H1_COMMON, H1_GROUP, longInstructions]) {
+          const at = source.indexOf(kept);
+          if (at >= 0) return /[A-Za-zÀ-ú]/.test(source.charAt(at + kept.length));
+        }
+        return false;
+      }),
       firstCut: cutAt >= 0 ? text.slice(Math.max(0, cutAt - 30), cutAt + 1) : null,
       topLevelHeadings: [...text.matchAll(/^# (.+)$/gm)].map((m) => m[1]),
     };

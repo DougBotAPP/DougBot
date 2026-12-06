@@ -18,7 +18,8 @@ import path from "node:path";
 import { writeSkillsPlugin } from "../../../apps/server/runner/cli-skills";
 import { leanSystem } from "../src/cli-session/lean";
 import { AGENT_CONDUCT_POLICY, FOLLOW_THROUGH } from "../src/conduct-policy";
-import { chatFormatBlock, demoteEmbeddedH1 } from "../src/context";
+import { demoteEmbeddedH1 } from "../src/common-instructions";
+import { chatFormatBlock } from "../src/context";
 
 type TrackId = "rosa" | "general";
 type ArmId =

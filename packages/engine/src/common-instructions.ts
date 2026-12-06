@@ -88,7 +88,27 @@ export async function groupInstructionsForAgent(
 /** Formats the `# Instructions for all agents` prompt section, or empty string when blank. */
 export function commonInstructionsBlock(text: string): string {
   const clean = text.trim();
-  return clean ? `# Instructions for all agents\n${clean}` : "";
+  return clean ? `# Instructions for all agents\n${demoteEmbeddedH1(clean)}` : "";
+}
+
+/**
+ * Shifts top-level `# ` headings inside embedded text (an agent's, the workspace's or a group's instructions, the
+ * organization's context) to `## `, outside fenced code blocks, so `contextSections` keeps the whole text under its
+ * parent heading: a CLI session never drops or reorders a part of it, and a "# Approvals" written there never merges
+ * into the system's own (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §4).
+ */
+export function demoteEmbeddedH1(text: string): string {
+  let fenced = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) {
+        fenced = !fenced;
+        return line;
+      }
+      return !fenced && /^# /.test(line) ? `#${line}` : line;
+    })
+    .join("\n");
 }
 
 /** Formats the `# Instructions for <group.name>` prompt section, or empty string when blank. */
@@ -96,7 +116,7 @@ export function groupInstructionsBlock(group: Pick<GroupInstructionsInfo, "name"
   if (!group) return "";
   const clean = group.instructions.trim();
   if (!clean) return "";
-  return `# Instructions for ${group.name.trim() || "this group"}\n${clean}`;
+  return `# Instructions for ${group.name.trim() || "this group"}\n${demoteEmbeddedH1(clean)}`;
 }
 
 /** Reads workspace common instructions for any member, along with whether the caller can edit them. */
