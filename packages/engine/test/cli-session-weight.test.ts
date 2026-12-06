@@ -16,6 +16,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   SANDBOX_SCOPE,
+  TOOLS_LIST_HEAVIEST,
   type ToolDefinition,
   type ToolSource,
   toolsListWeight,
@@ -216,6 +217,22 @@ test("a typical agent: what its first turn sends, and the weight kept on its con
   expect(system).toContain('- Asana: 30 tools (tool_search "Asana" lists them)');
   expect(report.systemChars).toBeLessThanOrEqual(CEILING.agent.system);
   expect(report.tools.chars).toBeLessThanOrEqual(CEILING.agent.tools);
+});
+
+test("the weight kept on the context step: the 20 heaviest tools, each its name and size alone", () => {
+  const listed = Array.from({ length: 30 }, (_, i) => ({
+    name: `tool_${i}`,
+    description: `secret-ish description ${"x".repeat(i * 10)}`,
+    inputSchema: { type: "object" as const, properties: {} },
+  }));
+  const weight = toolsListWeight(listed);
+  expect(TOOLS_LIST_HEAVIEST).toBe(20);
+  expect(weight.count).toBe(30);
+  expect(weight.heaviest).toHaveLength(20);
+  // Heaviest first, and nothing but the name and the size: no description reaches the step.
+  expect(weight.heaviest[0]).toEqual(["tool_29", expect.any(Number)]);
+  expect(weight.heaviest.every((t) => t.length === 2 && typeof t[1] === "number")).toBe(true);
+  expect(JSON.stringify(weight)).not.toContain("secret-ish");
 });
 
 test("an agent with no computer: no computer or browser tool in its list, found by no search either", async () => {
