@@ -130,3 +130,16 @@ reports `busy: false`.
 - Google Calendar opt-in (`ask_first`) moves to V1.1 with a dedicated reader supporting personal connections, `eventId`,
   `attendees`, and full location URLs.
 - Voice interjection (V2) reuses the same PulseAudio container and `MeetingBridge` by adding a virtual mic source.
+
+## Addendum 2026-12-06: the images are published
+
+The compose file's `meetings` profile pulled `ghcr.io/dougbotapp/meeting-egress` and `ghcr.io/dougbotapp/meeting-bot`,
+but nothing built or published them, so no server could turn the bot on, dougbot.app included, and the Meetings page
+only said the bot wasn't on. `deploy/publish-meeting-images.sh` now builds both from `deploy/meeting-egress` and
+`deploy/meeting-bot` for amd64 and arm64 in the same buildx builder as `deploy/publish-image.sh`, tagged
+`doug-<commit>` and `latest`, and dougbot.app's update runs it beside the app's image. dougbot.app runs the profile
+since this date (`MEETING_BRIDGE_URL=http://meeting-egress:8090`, a generated `MEETING_BRIDGE_KEY`).
+
+Turning it on still takes the profile and the two variables by hand. Doing it with no configuration (the key made and
+shared by the containers, the app finding the bridge itself, a button in the Meetings page through the updater, a
+question in the installer, the "Doug entra" switch off while there is no bot) is the next step, in its own addendum.
