@@ -658,6 +658,9 @@
     "runRefused": "{{agent}} tidak menjawab. {{reason}}",
     "runFailedNoReason": "{{agent}} tidak bisa menjawab. Coba lagi.",
     "copyRunDetails": "Salin detail",
+    "retry": "Coba lagi",
+    "retryOther": "Coba model lain",
+    "retryWith": "Mencoba lagi dengan {{model}}",
     "runDetailsCopied": "Detail disalin.",
     "runBusy": "{{agent}} tidak bisa menjawab: komputernya terus sibuk dengan tugas lain. Coba lagi sebentar lagi.",
     "waitingApproval": "menunggu persetujuan",
@@ -770,7 +773,11 @@
     "backOnline": "Terhubung lagi",
     "sendingOffline": "terkirim saat koneksi kembali",
     "endOfReply": "Akhir balasan",
-    "mentionSuggestions": "Saran sebutan"
+    "mentionSuggestions": "Saran sebutan",
+    "askDock": {
+      "see": "Lihat kartu",
+      "hint": "↑ dari kotak kosong untuk menjawab di sini · 1–9 memilih · Enter mengonfirmasi · Esc kembali"
+    }
   },
   "home": {
     "apps": {
@@ -18421,6 +18428,7 @@
     },
     "replyGone": "Pesan yang kamu balas sudah tidak ada.",
     "attachmentGone": "File yang dilampirkan di sini sudah tidak ada di Drive. Hapus lalu lampirkan lagi.",
+    "searchTimeout": "Pencarian terlalu lama. Coba kata yang lebih spesifik.",
     "wallet": {
       "off": "Doug Wallet tidak tersedia di sini. Kunci sendiri, jika ada, tetap berfungsi.",
       "unavailable": "Doug Wallet tidak menjawab saat ini. Coba lagi sebentar lagi.",
@@ -18699,6 +18707,12 @@
       "notContinuable": "Jawaban ini sudah tidak bisa dilanjutkan.",
       "agentBusy": "Agen sedang bekerja di percakapan ini. Tunggu sampai selesai untuk melanjutkan.",
       "continueForbidden": "Hanya orang yang meminta, pemilik agen, atau Admin yang bisa melanjutkannya.",
+      "notRetryable": "Tugas ini tidak bisa dicoba lagi.",
+      "retryForbidden": "Hanya yang meminta, pemilik agen, atau admin yang bisa mencobanya lagi.",
+      "retryChoiceForbidden": "Hanya pemilik agen atau admin yang bisa memilih AI lain untuknya.",
+      "retryModelUnknown": "Model itu tidak tersedia di sini.",
+      "retryAccountUnknown": "Agen ini tidak bisa memakai akun AI itu.",
+      "retryNoKey": "Workspace tidak punya kunci untuk model ini.",
       "notRestartable": "Jawaban ini sudah dimulai, jadi tidak bisa diulang dari awal. Kirim lagi pesanmu.",
       "notRestartableVoice": "Jawaban ini sudah dimulai, jadi tidak bisa diulang dari awal. Rekam lagi pesanmu.",
       "cancelForbidden": "Hanya orang yang meminta, pemilik agen, atau Admin yang bisa menghentikannya.",
@@ -25437,6 +25451,7 @@
       "compactionStopped": "{{name}} menjeda ringkasan konteks otomatis setelah beberapa kali gagal.",
       "providerRetrying": "Penyedia model {{name}} sedang mencoba ulang giliran ini.",
       "providerRetryingCompact": "Penyedia model {{name}} sedang mencoba ulang giliran ini. Giliran berikutnya akan meringkas konteks terlebih dahulu.",
+      "retried": "{{name}} meminta untuk mencoba lagi",
       "github": {
         "comment": "{{who}} berkomentar di PR #{{number}} ({{repo}}) di GitHub",
         "commentIssue": "{{who}} berkomentar di issue #{{number}} ({{repo}}) di GitHub",
@@ -26006,6 +26021,10 @@
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
       "stuck": "Aku macet dan berhenti sebelum selesai."
+    },
+    "retry": {
+      "next": "Penyedia tidak tersedia · mencoba lagi dalam {{seconds}} dtk (percobaan {{attempt}})",
+      "trying": "Penyedia tidak tersedia · mencoba lagi (percobaan {{attempt}}, selama {{elapsed}})"
     }
   },
   "contextMenu": {

@@ -1781,6 +1781,15 @@
   "channel.copyRunDetails": {
     "value": "Copy details"
   },
+  "channel.retry": {
+    "value": "Try again"
+  },
+  "channel.retryOther": {
+    "value": "Try another model"
+  },
+  "channel.retryWith": {
+    "value": "Trying again with {{model}}"
+  },
   "channel.runDetailsCopied": {
     "value": "Details copied."
   },
@@ -46035,6 +46044,9 @@
   "errors.attachmentGone": {
     "value": "A file attached here isn't in the Drive anymore. Remove it and attach it again."
   },
+  "errors.searchTimeout": {
+    "value": "The search took too long. Try more specific words."
+  },
   "errors.wallet.off": {
     "value": "Doug Wallet isn't available here. Keys of your own, where set, still work."
   },
@@ -46682,6 +46694,24 @@
   },
   "errors.run.continueForbidden": {
     "value": "Only who asked, the agent's owner or an admin can continue it."
+  },
+  "errors.run.notRetryable": {
+    "value": "This task can't be tried again anymore."
+  },
+  "errors.run.retryForbidden": {
+    "value": "Only who asked, the agent's owner or an admin can try it again."
+  },
+  "errors.run.retryChoiceForbidden": {
+    "value": "Only the agent's owner or an admin can choose another AI for it."
+  },
+  "errors.run.retryModelUnknown": {
+    "value": "That model isn't available here."
+  },
+  "errors.run.retryAccountUnknown": {
+    "value": "This agent can't use that AI account."
+  },
+  "errors.run.retryNoKey": {
+    "value": "The workspace has no key that answers this model."
   },
   "errors.run.notRestartable": {
     "value": "This answer had already started, so it can't start over. Send your message again."
@@ -63063,6 +63093,12 @@
   "chat.wait.said": {
     "value": "“{{text}}”"
   },
+  "chat.retry.next": {
+    "value": "Provider unavailable · trying again in {{seconds}} s (attempt {{attempt}})"
+  },
+  "chat.retry.trying": {
+    "value": "Provider unavailable · trying again (attempt {{attempt}}, for {{elapsed}})"
+  },
   "chat.consult.asking": {
     "value": "{{from}} is asking {{to}}"
   },
@@ -66816,5 +66852,14 @@
   },
   "arrival.connect.later": {
     "value": "Not now"
+  },
+  "chat.notice.retried": {
+    "value": "{{name}} asked to try again"
+  },
+  "channel.askDock.see": {
+    "value": "See card"
+  },
+  "channel.askDock.hint": {
+    "value": "↑ from an empty box to answer here · 1–9 to choose · Enter to confirm · Esc to go back"
   }
 }

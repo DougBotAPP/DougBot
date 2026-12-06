@@ -16708,6 +16708,7 @@ export const ptBRRest = {
     },
     replyGone: "A mensagem que você estava respondendo não está mais aqui.",
     attachmentGone: "Um arquivo anexado aqui não está mais no Drive. Remova e anexe de novo.",
+    searchTimeout: "A busca demorou demais. Tente palavras mais específicas.",
     /** A Doug Wallet (docs/adr/doug-0135-doug-wallet.md). */
     wallet: {
       off: "A Doug Wallet não está disponível aqui. As chaves próprias, onde houver, continuam valendo.",
@@ -17007,6 +17008,12 @@ export const ptBRRest = {
       notContinuable: "Esta resposta não pode mais ser continuada.",
       agentBusy: "O agente já está trabalhando nesta conversa. Espere ele terminar para continuar.",
       continueForbidden: "Só quem pediu, o dono do agente ou um admin pode continuar.",
+      notRetryable: "Esta tarefa não pode mais ser tentada de novo.",
+      retryForbidden: "Só quem pediu, o dono do agente ou um admin pode tentar de novo.",
+      retryChoiceForbidden: "Só o dono do agente ou um admin pode escolher outra IA para ele.",
+      retryModelUnknown: "Esse modelo não está disponível aqui.",
+      retryAccountUnknown: "Este agente não pode usar essa conta de IA.",
+      retryNoKey: "O workspace não tem uma chave que atenda esse modelo.",
       notRestartable: "Esta resposta já tinha começado, então não dá para recomeçar. Mande a mensagem de novo.",
       /** The same refusal for a voice message: its words are never sent again as text. */
       notRestartableVoice: "Esta resposta já tinha começado, então não dá para recomeçar. Grave a mensagem de novo.",
@@ -24994,6 +25001,11 @@ export const ptBRRest = {
       /** The agent's own words for its step (what it wrote before the call), quoted. */
       said: "“{{text}}”",
     },
+    /** The provider failed the turn for now and the brain asks again: the attempt and the wait. */
+    retry: {
+      next: "Provedor indisponível · tentando de novo em {{seconds}} s (tentativa {{attempt}})",
+      trying: "Provedor indisponível · tentando de novo (tentativa {{attempt}}, há {{elapsed}})",
+    },
     /** The working line while an agent asks another one (names come in bold). */
     consult: {
       asking: "{{from}} está perguntando para {{to}}",
@@ -25127,6 +25139,7 @@ export const ptBRRest = {
       providerRetrying: "O provedor do modelo de {{name}} está tentando este turno novamente.",
       providerRetryingCompact:
         "O provedor do modelo de {{name}} está tentando este turno novamente. O próximo turno vai resumir o contexto antes.",
+      retried: "{{name}} pediu para tentar de novo",
       /**
        * O que aconteceu no GitHub num item em que um agente trabalhou, ou que chamou o app: `who` é o nome do membro
        * ou o login no GitHub, `name` o do agente. "Ver" abre o que a pessoa escreveu lá e o link.

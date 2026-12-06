@@ -1,0 +1,64 @@
+/*
+ * The request docked above the composer (AskDock): the composer's width, on the 4px grid with 12px sides, its parts 8
+ * apart. Flat as a request card (a hairline, the raised surface), its buttons the kit's small ones, 8 apart and wrapping.
+ */
+.ask-dock {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line2);
+  border-radius: 12px;
+}
+.ask-dock__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.ask-dock__kind {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ask-dock__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ask-dock__see {
+  flex: none;
+}
+.ask-dock__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.ask-dock__option {
+  max-width: 100%;
+}
+.ask-dock__option .ac-btn__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-dock__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+@media (hover: none) {
+  .ask-dock__hint {
+    display: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { and, asc, type Database, desc, eq, gte, inArray, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gte, inArray, lt, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { contentWords } from "./stopwords";
 
 export type SearchKind = "message" | "context_item" | "issue" | "file" | "wiki" | "action";
@@ -59,6 +59,29 @@ export interface SearchQuery {
    * document that passes the filters when there is no text (no text and `relevance` lists the newest).
    */
   sort?: "relevance" | "newest" | "oldest";
+  /** The asker went away (the HTTP request closed): the search stops between its queries. */
+  signal?: AbortSignal;
+}
+
+/** How long one search query may run before Postgres cancels it: a search that broad needs more specific words. */
+export const SEARCH_TIMEOUT_MS = 15_000;
+
+/** A search cancelled for taking longer than `SEARCH_TIMEOUT_MS`; the apps ask for more specific words. */
+export class SearchTimeoutError extends Error {
+  readonly code = "search.timeout";
+  constructor() {
+    super("The search took too long. Try more specific words.");
+    this.name = "SearchTimeoutError";
+  }
+}
+
+/** Postgres's `query_canceled` (57014), on the error or the driver's cause. */
+export function isStatementTimeout(error: unknown): boolean {
+  for (let e = error, depth = 0; e && typeof e === "object" && depth < 4; depth++) {
+    if ((e as { code?: unknown }).code === "57014") return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 /** What a message has (ADR 0123): a link in its text, a file, an image (an image file, a GIF or a sticker), a card. */
@@ -180,6 +203,10 @@ const vectorLiteral = (v: number[]) => `[${v.map((x) => (Number.isFinite(x) ? x 
  */
 const ITERATIVE_SCAN = sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true),
   set_config('hnsw.ef_search', '100', true)`;
+/** `SET LOCAL` in its function form: the timeout lasts the transaction only (Postgres and PGlite alike). */
+const STATEMENT_TIMEOUT = sql`select set_config('statement_timeout', ${`${SEARCH_TIMEOUT_MS}`}, true)`;
+
+type SearchTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /**
  * Hybrid search on Postgres (`search_documents`): full-text with
@@ -203,6 +230,22 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           return false;
         },
       ));
+  /**
+   * One search query in a transaction of its own, under `statement_timeout` (ADR 0167): a query that runs past it is
+   * cancelled by Postgres and becomes `SearchTimeoutError`. Each query has its own, so the text and vector rankings
+   * still run side by side.
+   */
+  const bounded = <T>(signal: AbortSignal | undefined, run: (tx: SearchTx) => Promise<T>, before?: SQL) =>
+    db
+      .transaction(async (tx) => {
+        signal?.throwIfAborted();
+        await tx.execute(STATEMENT_TIMEOUT);
+        if (before) await tx.execute(before);
+        return run(tx);
+      })
+      .catch((e: unknown) => {
+        throw isStatementTimeout(e) ? new SearchTimeoutError() : e;
+      });
   return {
     async forOrg(orgId) {
       return {
@@ -237,6 +280,7 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           }
         },
         async query(q) {
+          q.signal?.throwIfAborted();
           const limit = Math.min(q.limit ?? 20, 100);
           const text = q.text.trim();
           const filtered = Boolean(q.messages || q.after || q.before);
@@ -306,12 +350,14 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           // By date: the full-text matches (or everything the filters let through), no vectors.
           if ((!text && !q.embedding) || (q.sort && q.sort !== "relevance")) {
             if (text && q.match === "any" && !useAny) return [];
-            const rows = await db
-              .select()
-              .from(t)
-              .where(and(scope, text ? sql`${t.tsv} @@ ${tsQuery}` : undefined))
-              .orderBy(q.sort === "oldest" ? asc(t.sourceCreatedAt) : desc(t.sourceCreatedAt))
-              .limit(limit);
+            const rows = await bounded(q.signal, (tx) =>
+              tx
+                .select()
+                .from(t)
+                .where(and(scope, text ? sql`${t.tsv} @@ ${tsQuery}` : undefined))
+                .orderBy(q.sort === "oldest" ? asc(t.sourceCreatedAt) : desc(t.sourceCreatedAt))
+                .limit(limit),
+            );
             return rows.map((row) => toHit(row, 0));
           }
 
@@ -326,12 +372,14 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
           // Full-text and vector rankings run in parallel (one round trip each, not in sequence).
           const textRows =
             text && (q.match !== "any" || useAny)
-              ? db
-                  .select()
-                  .from(t)
-                  .where(and(scope, sql`${t.tsv} @@ ${tsQuery}`, relevant))
-                  .orderBy(desc(useAny ? anyRank : sql`ts_rank_cd(${t.tsv}, ${tsQuery})`), desc(t.sourceCreatedAt))
-                  .limit(50)
+              ? bounded(q.signal, (tx) =>
+                  tx
+                    .select()
+                    .from(t)
+                    .where(and(scope, sql`${t.tsv} @@ ${tsQuery}`, relevant))
+                    .orderBy(desc(useAny ? anyRank : sql`ts_rank_cd(${t.tsv}, ${tsQuery})`), desc(t.sourceCreatedAt))
+                    .limit(50),
+                )
               : Promise.resolve([]);
           const vectorRows = q.embedding
             ? (async () => {
@@ -344,21 +392,19 @@ export function createPostgresSearchResolver(db: Database): SearchIndexResolver 
                       ${q.embeddingModel ? sql`and ${t.embeddingModel} = ${q.embeddingModel}` : sql``}
                     order by distance limit 50
                   ) select id from nearest where distance < ${q.maxDistance ?? 0.75} order by distance + 0`;
-                const ids = rowsOf<{ id: string }>(
-                  (await iterativeScans())
-                    ? await db.transaction(async (tx) => {
-                        await tx.execute(ITERATIVE_SCAN);
-                        return tx.execute(nearest);
-                      })
-                    : await db.execute(nearest),
-                ).map((r) => r.id);
+                const scan = (await iterativeScans()) ? ITERATIVE_SCAN : undefined;
+                const ids = rowsOf<{ id: string }>(await bounded(q.signal, (tx) => tx.execute(nearest), scan)).map(
+                  (r) => r.id,
+                );
                 if (ids.length === 0) return [];
+                q.signal?.throwIfAborted();
                 const full = await db.select().from(t).where(inArray(t.id, ids));
                 const byId = new Map(full.map((r) => [r.id, r]));
                 return ids.flatMap((id) => (byId.get(id) ? [byId.get(id) as typeof t.$inferSelect] : []));
               })()
             : Promise.resolve([]);
           const [byText, byVector] = await Promise.all([textRows, vectorRows]);
+          q.signal?.throwIfAborted();
           add(byText);
           const passed = new Set(byText.map((r) => r.id));
           add(q.minTextRank ? byVector.filter((r) => passed.has(r.id)) : byVector);

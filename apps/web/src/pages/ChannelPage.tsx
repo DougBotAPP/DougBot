@@ -178,6 +178,7 @@ import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { calmProofOf, proofOf } from "@dougbot/client/lib/proof";
+import { retryWords } from "@dougbot/client/lib/provider-retry";
 import { reachHandoffs, reachOf } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
 import {
@@ -326,6 +327,7 @@ import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf }
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { AskDock } from "@/components/AskDock";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { objectUrls } from "@/components/artifacts/object-urls";
 import { BlockedFold, useBlockedFold } from "@/components/BlockedFold";
@@ -417,6 +419,7 @@ import {
   usePendingAsks,
   WaitMark,
 } from "@/components/RequestCard";
+import { RetryRunActions } from "@/components/RetryRun";
 import { ReturnLine } from "@/components/ReturnLine";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
@@ -772,6 +775,7 @@ const sameActivityRun = (a: LiveRun, b: LiveRun) =>
     a.step === b.step &&
     a.stopping === b.stopping &&
     a.browserWait === b.browserWait &&
+    a.retry === b.retry &&
     a.canceledBy === b.canceledBy &&
     a.code === b.code &&
     a.work === b.work &&
@@ -3482,6 +3486,7 @@ function ChannelView({
                               </p>
                             ) : (
                               <>
+                                <AskDock registry={askRegistry} asks={pendingAsks} onSee={seeAsk} />
                                 <ChannelComposerDock
                                   bridgeRef={draftBridgeRef}
                                   userId={me.user.id}
@@ -4774,14 +4779,18 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
   const { t } = useTranslation();
   const { org } = useOrg();
   const { canStop, stop } = useStopRun();
-  const now = useNow(true, 15_000);
+  // A retry counts down by the second; otherwise the line moves slowly.
+  const now = useNow(true, run.retry ? 1000 : 15_000);
   const work = run.work ?? [];
   const calls = toolCalls(toolItemsLive(work));
   const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
-  const look = liveLook(elapsed, calls);
+  // A provider retrying shows at once, even before the run's first call: the person sees why it takes longer.
+  const look = run.retry ? (liveLook(elapsed, calls) === "card" ? "card" : "line") : liveLook(elapsed, calls);
   // Calm chat (ADR doug-0046 addendum 2026-12-04): the dots under the last message say it is at work, nothing more.
   if (look === "none" || calmChat(org)) return null;
-  const said = waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
+  const said = run.retry
+    ? retryWords(t, run.retry, now)
+    : waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
   const steps = (
     <Suspense fallback={null}>
       <LazyLiveTools work={work} agentName={name} color={color} inDetails />
@@ -6517,6 +6526,9 @@ const TimelineRow = memo(function TimelineRow({
                     onClick={() => dismissRun(live.runId)}
                   />
                 </span>
+                {/* A turn that failed can be tried again, on the same AI or (its owner) another model. Last, so the
+                    grid places the actions above on the reason's line first. */}
+                {!refusal && <RetryRunActions run={live} agent={agent} />}
               </div>
             )}
             {workShown ? (

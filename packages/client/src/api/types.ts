@@ -2552,6 +2552,15 @@ export type ChannelEvent =
       runId: string;
       wait: BrowserProfileWait | null;
     }
+  /** Its provider failed the turn for now and its brain asks again; `retry: null` once it goes on. */
+  | {
+      type: "agent.retrying";
+      channelId: string;
+      threadId: string;
+      agentId: string;
+      runId: string;
+      retry: { attempt: number; delayMs: number | null; at: string } | null;
+    }
   /** The agent's first words arrived. */
   | { type: "agent.typing"; channelId: string; threadId: string; agentId: string; runId: string }
   /**

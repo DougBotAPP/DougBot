@@ -309,7 +309,19 @@ export function chooseOption(ref: string, wanted: string): { chosen: string } | 
  * Resolves once the page has been quiet for 120 ms (at most 2 s), as the agent's own browser waits
  * (`packages/engine/src/browser/surface.ts`); `lateMs`: time the page gets for its first change after a click.
  */
-export function settlePage(lateMs: number): Promise<boolean> {
+export function settlePage(lateMs: number, maxMs = 2000): Promise<boolean> {
+  // A short quiet of the DOM, and no visible placeholder saying the page is still loading: `aria-busy`, a skeleton or a
+  // shimmer (the same rule as the agent's own browser, `settleScript` in the engine). The tab's requests are the
+  // driver's to wait for (`network-watch.ts`): this script can't see them.
+  const BUSY = '[aria-busy="true"],[class*="skeleton" i],[class*="shimmer" i]';
+  const busy = () => {
+    for (const el of document.querySelectorAll(BUSY)) {
+      if (el.getClientRects().length === 0) continue;
+      const st = getComputedStyle(el);
+      if (st.visibility !== "hidden" && st.display !== "none") return true;
+    }
+    return false;
+  };
   return new Promise((resolve) => {
     const start = performance.now();
     let last = start;
@@ -322,7 +334,7 @@ export function settlePage(lateMs: number): Promise<boolean> {
     const tick = () => {
       const now = performance.now();
       const quiet = now - last;
-      if ((quiet >= 120 && (changed || now - start >= lateMs)) || now - start >= 2000) {
+      if ((quiet >= 80 && (changed || now - start >= lateMs) && !busy()) || now - start >= maxMs) {
         obs.disconnect();
         resolve(true);
       } else setTimeout(tick, 40);

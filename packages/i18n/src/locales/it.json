@@ -701,6 +701,9 @@
     "runRefused": "{{agent}} non ha risposto. {{reason}}",
     "runFailedNoReason": "{{agent}} non è riuscito a rispondere. Riprova.",
     "copyRunDetails": "Copia i dettagli",
+    "retry": "Riprova",
+    "retryOther": "Prova un altro modello",
+    "retryWith": "Nuovo tentativo con {{model}}",
     "runDetailsCopied": "Dettagli copiati.",
     "runBusy": "{{agent}} non è riuscito a rispondere: il computer è rimasto occupato con altre attività. Riprova tra un attimo.",
     "waitingApproval": "in attesa di approvazione",
@@ -822,7 +825,11 @@
     "backOnline": "Di nuovo connesso",
     "sendingOffline": "parte quando torna la connessione",
     "endOfReply": "Fine della risposta",
-    "mentionSuggestions": "Suggerimenti di menzione"
+    "mentionSuggestions": "Suggerimenti di menzione",
+    "askDock": {
+      "see": "Vedi scheda",
+      "hint": "↑ dalla casella vuota per rispondere qui · 1–9 scelgono · Invio conferma · Esc torna"
+    }
   },
   "home": {
     "apps": {
@@ -19605,6 +19612,7 @@
     },
     "replyGone": "Il messaggio a cui stavi rispondendo non c'è più.",
     "attachmentGone": "Un file allegato qui non è più nel Drive. Rimuovilo e allegalo di nuovo.",
+    "searchTimeout": "La ricerca ha richiesto troppo tempo. Prova con parole più specifiche.",
     "wallet": {
       "off": "Doug Wallet non è disponibile qui. Le chiavi proprie, dove ci sono, continuano a funzionare.",
       "unavailable": "Doug Wallet non ha risposto ora. Riprova tra un momento.",
@@ -19883,6 +19891,12 @@
       "notContinuable": "Questa risposta non può più essere continuata.",
       "agentBusy": "L'agente sta già lavorando in questa conversazione. Aspetta che finisca per continuare.",
       "continueForbidden": "Solo chi l'ha chiesto, il responsabile dell'agente o un admin può continuarla.",
+      "notRetryable": "Questa attività non può più essere ritentata.",
+      "retryForbidden": "Solo chi ha chiesto, il proprietario dell'agente o un admin può ritentare.",
+      "retryChoiceForbidden": "Solo il proprietario dell'agente o un admin può sceglierne un'altra IA.",
+      "retryModelUnknown": "Quel modello non è disponibile qui.",
+      "retryAccountUnknown": "Questo agente non può usare quell'account IA.",
+      "retryNoKey": "Il workspace non ha una chiave per questo modello.",
       "notRestartable": "Questa risposta era già iniziata, quindi non può ripartire da capo. Invia di nuovo il tuo messaggio.",
       "notRestartableVoice": "Questa risposta era già iniziata, quindi non può ripartire da capo. Registra di nuovo il tuo messaggio.",
       "cancelForbidden": "Solo chi l'ha chiesto, il responsabile dell'agente o un admin può fermarlo.",
@@ -26911,6 +26925,7 @@
       "compactionStopped": "{{name}} ha messo in pausa il riepilogo automatico del contesto dopo errori ripetuti.",
       "providerRetrying": "Il fornitore del modello di {{name}} sta riprovando questo turno.",
       "providerRetryingCompact": "Il fornitore del modello di {{name}} sta riprovando questo turno. Il prossimo turno riassumerà prima il contesto.",
+      "retried": "{{name}} ha chiesto di riprovare",
       "github": {
         "comment": "{{who}} ha commentato la PR #{{number}} ({{repo}}) su GitHub",
         "commentIssue": "{{who}} ha commentato la issue #{{number}} ({{repo}}) su GitHub",
@@ -27494,6 +27509,10 @@
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
       "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+    },
+    "retry": {
+      "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",
+      "trying": "Provider non disponibile · nuovo tentativo (tentativo {{attempt}}, da {{elapsed}})"
     }
   },
   "contextMenu": {

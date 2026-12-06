@@ -658,6 +658,9 @@
     "runRefused": "{{agent}} 没有回复。{{reason}}",
     "runFailedNoReason": "{{agent}} 无法回复，请重试。",
     "copyRunDetails": "复制详情",
+    "retry": "重试",
+    "retryOther": "换个模型试试",
+    "retryWith": "正在用 {{model}} 重试",
     "runDetailsCopied": "详情已复制。",
     "runBusy": "{{agent}} 无法回复：电脑一直忙于其他任务。请稍后再试。",
     "waitingApproval": "等待审批",
@@ -773,7 +776,11 @@
     "backOnline": "已重新连接",
     "sendingOffline": "恢复连接后发出",
     "endOfReply": "回复结束",
-    "mentionSuggestions": "提及建议"
+    "mentionSuggestions": "提及建议",
+    "askDock": {
+      "see": "查看卡片",
+      "hint": "在空输入框按 ↑ 在此回答 · 1–9 选择 · Enter 确认 · Esc 返回"
+    }
   },
   "home": {
     "apps": {
@@ -18435,6 +18442,7 @@
     },
     "replyGone": "你正在回复的消息已不存在。",
     "attachmentGone": "这里附加的一个文件已不在 Drive 中。请移除后重新附加。",
+    "searchTimeout": "搜索耗时过长。请尝试更具体的词语。",
     "wallet": {
       "off": "这里无法使用 Doug Wallet。如有自己的密钥，仍然可以使用。",
       "unavailable": "Doug Wallet 现在没有响应。请稍后再试。",
@@ -18713,6 +18721,12 @@
       "notContinuable": "这个回答已无法继续。",
       "agentBusy": "智能体已在这段对话中工作，请等它完成后再继续。",
       "continueForbidden": "只有提问者、智能体负责人或管理员可以让它继续。",
+      "notRetryable": "此任务已无法再重试。",
+      "retryForbidden": "只有提出请求的人、智能体的所有者或管理员可以重试。",
+      "retryChoiceForbidden": "只有智能体的所有者或管理员可以为它选择其他 AI。",
+      "retryModelUnknown": "该模型在这里不可用。",
+      "retryAccountUnknown": "此智能体无法使用该 AI 账户。",
+      "retryNoKey": "该工作区没有可用于此模型的密钥。",
       "notRestartable": "这个回答已经开始，无法重新开始。请重新发送你的消息。",
       "notRestartableVoice": "这个回答已经开始，无法重新开始。请重新录制你的消息。",
       "cancelForbidden": "只有提问者、智能体负责人或管理员可以停止它。",
@@ -25515,6 +25529,7 @@
       "compactionStopped": "{{name}} 在连续失败后已暂停自动上下文摘要。",
       "providerRetrying": "{{name}} 的模型提供商正在重试此轮。",
       "providerRetryingCompact": "{{name}} 的模型提供商正在重试此轮。下一轮将先摘要上下文。",
+      "retried": "{{name}} 请求重试",
       "github": {
         "comment": "{{who}} 在 GitHub 上评论了 PR #{{number}}（{{repo}}）",
         "commentIssue": "{{who}} 在 GitHub 上评论了 issue #{{number}}（{{repo}}）",
@@ -26085,6 +26100,10 @@
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
       "stuck": "我卡住了，在完成前停了下来。"
+    },
+    "retry": {
+      "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",
+      "trying": "服务商暂不可用 · 正在重试（第 {{attempt}} 次，已 {{elapsed}}）"
     }
   },
   "contextMenu": {

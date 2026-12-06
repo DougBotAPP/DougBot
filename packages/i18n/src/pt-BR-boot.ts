@@ -723,6 +723,13 @@ export const ptBRBoot = {
     runRefused: "{{agent}} não respondeu. {{reason}}",
     runFailedNoReason: "{{agent}} não conseguiu responder. Tente de novo.",
     copyRunDetails: "Copiar detalhes",
+    askDock: {
+      see: "Ver cartão",
+      hint: "↑ com a caixa vazia para responder aqui · 1–9 escolhem · Enter confirma · Esc volta",
+    },
+    retry: "Tentar novamente",
+    retryOther: "Tentar em outro modelo",
+    retryWith: "Tentando de novo com {{model}}",
     runDetailsCopied: "Detalhes copiados.",
     runBusy:
       "{{agent}} não conseguiu responder: o computador continuou ocupado com outras tarefas. Tente de novo daqui a pouco.",

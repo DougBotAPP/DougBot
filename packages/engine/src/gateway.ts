@@ -1510,6 +1510,14 @@ export async function assertLiveVoiceAllowed(db: Database, orgId: string, agent:
     throw new BudgetExceededError(agent.id, spentNanoUsd, budget);
 }
 
+/**
+ * A person's "Tentar novamente" on a failed run (`retryRun`): the checks a model call makes before it, made now, so a
+ * retry the workspace, the person or the agent can't afford is refused with its reason instead of failing again.
+ */
+export async function assertRunRetryAllowed(db: Database, orgId: string, agent: Agent, personId: string) {
+  await assertLiveVoiceAllowed(db, orgId, agent, personId);
+}
+
 export async function recordLiveVoiceUsage(
   db: Database,
   input: {

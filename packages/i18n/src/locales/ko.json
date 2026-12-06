@@ -658,6 +658,9 @@
     "runRefused": "{{agent}}이(가) 답하지 않았어요. {{reason}}",
     "runFailedNoReason": "{{agent}}이(가) 답하지 못했어요. 다시 시도하세요.",
     "copyRunDetails": "세부 정보 복사",
+    "retry": "다시 시도",
+    "retryOther": "다른 모델로 시도",
+    "retryWith": "{{model}}(으)로 다시 시도하는 중",
     "runDetailsCopied": "세부 정보를 복사했어요.",
     "runBusy": "{{agent}}이(가) 답하지 못했어요: 컴퓨터가 다른 작업으로 계속 바빴어요. 잠시 후 다시 시도하세요.",
     "waitingApproval": "승인 대기 중",
@@ -770,7 +773,11 @@
     "backOnline": "다시 연결됐어요",
     "sendingOffline": "연결되면 전송돼요",
     "endOfReply": "답변 끝",
-    "mentionSuggestions": "멘션 추천"
+    "mentionSuggestions": "멘션 추천",
+    "askDock": {
+      "see": "카드 보기",
+      "hint": "빈 입력창에서 ↑ 로 여기서 답하기 · 1–9 선택 · Enter 확인 · Esc 돌아가기"
+    }
   },
   "home": {
     "apps": {
@@ -18315,6 +18322,7 @@
     },
     "replyGone": "답장하려던 메시지가 더 이상 없습니다.",
     "attachmentGone": "여기에 첨부한 파일이 더 이상 Drive에 없습니다. 제거한 뒤 다시 첨부하세요.",
+    "searchTimeout": "검색 시간이 너무 오래 걸렸습니다. 더 구체적인 단어로 시도해 보세요.",
     "wallet": {
       "off": "여기서는 Doug Wallet을 사용할 수 없습니다. 자체 키가 있다면 그대로 사용할 수 있습니다.",
       "unavailable": "Doug Wallet이 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
@@ -18593,6 +18601,12 @@
       "notContinuable": "이 답변은 더 이상 이어서 할 수 없어요.",
       "agentBusy": "에이전트가 이미 이 대화에서 일하고 있어요. 계속하려면 끝날 때까지 기다리세요.",
       "continueForbidden": "요청한 사람, 에이전트 소유자 또는 관리자만 계속할 수 있어요.",
+      "notRetryable": "이 작업은 더 이상 다시 시도할 수 없습니다.",
+      "retryForbidden": "요청한 사람, 에이전트 소유자 또는 관리자만 다시 시도할 수 있습니다.",
+      "retryChoiceForbidden": "에이전트 소유자나 관리자만 다른 AI를 선택할 수 있습니다.",
+      "retryModelUnknown": "그 모델은 여기에서 사용할 수 없습니다.",
+      "retryAccountUnknown": "이 에이전트는 그 AI 계정을 사용할 수 없습니다.",
+      "retryNoKey": "워크스페이스에 이 모델을 쓸 수 있는 키가 없습니다.",
       "notRestartable": "이 답변은 이미 시작돼서 처음부터 다시 할 수 없어요. 메시지를 다시 보내세요.",
       "notRestartableVoice": "이 답변은 이미 시작돼서 처음부터 다시 할 수 없어요. 메시지를 다시 녹음하세요.",
       "cancelForbidden": "요청한 사람, 에이전트 소유자 또는 관리자만 멈출 수 있어요.",
@@ -25328,6 +25342,7 @@
       "compactionStopped": "{{name}}이(가) 반복된 실패 후 자동 컨텍스트 요약을 일시 중지했습니다.",
       "providerRetrying": "{{name}}의 모델 제공자가 이 턴을 다시 시도하고 있습니다.",
       "providerRetryingCompact": "{{name}}의 모델 제공자가 이 턴을 다시 시도하고 있습니다. 다음 턴에서는 먼저 컨텍스트를 요약합니다.",
+      "retried": "{{name}} 님이 다시 시도를 요청했습니다",
       "github": {
         "comment": "{{who}}이(가) GitHub의 PR #{{number}}({{repo}})에 댓글을 남겼어요",
         "commentIssue": "{{who}}이(가) GitHub의 이슈 #{{number}}({{repo}})에 댓글을 남겼어요",
@@ -25897,6 +25912,10 @@
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
       "stuck": "막혀서 끝내기 전에 멈췄어요."
+    },
+    "retry": {
+      "next": "제공업체를 사용할 수 없음 · {{seconds}}초 후 다시 시도 ({{attempt}}번째)",
+      "trying": "제공업체를 사용할 수 없음 · 다시 시도하는 중 ({{attempt}}번째, {{elapsed}} 동안)"
     }
   },
   "contextMenu": {

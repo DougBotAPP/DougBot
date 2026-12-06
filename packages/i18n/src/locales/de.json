@@ -680,6 +680,9 @@
     "runRefused": "{{agent}} hat nicht geantwortet. {{reason}}",
     "runFailedNoReason": "{{agent}} konnte nicht antworten. Versuch es noch einmal.",
     "copyRunDetails": "Details kopieren",
+    "retry": "Erneut versuchen",
+    "retryOther": "Anderes Modell versuchen",
+    "retryWith": "Neuer Versuch mit {{model}}",
     "runDetailsCopied": "Details kopiert.",
     "runBusy": "{{agent}} konnte nicht antworten: Der Computer war mit anderen Aufgaben beschäftigt. Versuch es gleich noch einmal.",
     "waitingApproval": "wartet auf Freigabe",
@@ -795,7 +798,11 @@
     "backOnline": "Wieder verbunden",
     "sendingOffline": "geht raus, sobald die Verbindung wieder da ist",
     "endOfReply": "Ende der Antwort",
-    "mentionSuggestions": "Vorschläge für Erwähnungen"
+    "mentionSuggestions": "Vorschläge für Erwähnungen",
+    "askDock": {
+      "see": "Karte ansehen",
+      "hint": "↑ im leeren Feld, um hier zu antworten · 1–9 wählen · Enter bestätigt · Esc zurück"
+    }
   },
   "home": {
     "apps": {
@@ -18958,6 +18965,7 @@
     },
     "replyGone": "Die Nachricht, auf die du geantwortet hast, ist nicht mehr da.",
     "attachmentGone": "Eine hier angehängte Datei ist nicht mehr im Drive. Entferne sie und hänge sie erneut an.",
+    "searchTimeout": "Die Suche hat zu lange gedauert. Versuch es mit genaueren Wörtern.",
     "wallet": {
       "off": "Doug Wallet ist hier nicht verfügbar. Eigene Schlüssel funktionieren weiterhin, wo es welche gibt.",
       "unavailable": "Doug Wallet hat gerade nicht geantwortet. Versuche es gleich noch einmal.",
@@ -19236,6 +19244,12 @@
       "notContinuable": "Diese Antwort kann nicht mehr fortgesetzt werden.",
       "agentBusy": "Der Agent arbeitet schon in dieser Unterhaltung. Warte, bis er fertig ist, um weiterzumachen.",
       "continueForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann fortsetzen.",
+      "notRetryable": "Diese Aufgabe kann nicht mehr erneut versucht werden.",
+      "retryForbidden": "Nur wer gefragt hat, der Besitzer des Agenten oder ein Admin kann es erneut versuchen.",
+      "retryChoiceForbidden": "Nur der Besitzer des Agenten oder ein Admin kann eine andere KI dafür wählen.",
+      "retryModelUnknown": "Dieses Modell ist hier nicht verfügbar.",
+      "retryAccountUnknown": "Dieser Agent kann dieses KI-Konto nicht nutzen.",
+      "retryNoKey": "Der Workspace hat keinen Schlüssel für dieses Modell.",
       "notRestartable": "Diese Antwort hatte schon begonnen und kann nicht neu starten. Sende deine Nachricht noch einmal.",
       "notRestartableVoice": "Diese Antwort hatte schon begonnen und kann nicht neu starten. Nimm deine Nachricht noch einmal auf.",
       "cancelForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann das stoppen.",
@@ -26087,6 +26101,7 @@
       "compactionStopped": "{{name}} hat das automatische Zusammenfassen des Kontexts nach wiederholten Fehlern pausiert.",
       "providerRetrying": "Der Modellanbieter von {{name}} versucht diesen Durchlauf erneut.",
       "providerRetryingCompact": "Der Modellanbieter von {{name}} versucht diesen Durchlauf erneut. Der nächste Durchlauf fasst zuerst den Kontext zusammen.",
+      "retried": "{{name}} hat um einen neuen Versuch gebeten",
       "github": {
         "comment": "{{who}} hat PR #{{number}} ({{repo}}) auf GitHub kommentiert",
         "commentIssue": "{{who}} hat Issue #{{number}} ({{repo}}) auf GitHub kommentiert",
@@ -26663,6 +26678,10 @@
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
       "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+    },
+    "retry": {
+      "next": "Anbieter nicht verfügbar · neuer Versuch in {{seconds}} s (Versuch {{attempt}})",
+      "trying": "Anbieter nicht verfügbar · neuer Versuch (Versuch {{attempt}}, seit {{elapsed}})"
     }
   },
   "contextMenu": {
