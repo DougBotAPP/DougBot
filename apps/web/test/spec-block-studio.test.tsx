@@ -1,0 +1,286 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@dougbot/ui/testing/dom";
+
+setupDom();
+
+import { cleanup, fireEvent, within } from "@testing-library/react";
+import { ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { renderApp, screen, settle } from "./render";
+
+afterEach(() => {
+  cleanup();
+});
+
+async function renderSpecBlock(title: string, spec: Record<string, unknown>) {
+  const state = seedState();
+  const api = createFakeApi(state);
+  const blockStates = new Map<string, { state: Record<string, unknown>; rev: number }>();
+  const replies: string[] = [];
+
+  api.artifacts.blockState = async (_orgId, id, version) => {
+    const entry = blockStates.get(`${id}@${version}`) ?? { state: {}, rev: 0 };
+    return { id, version, state: { ...entry.state }, changes: {}, rev: entry.rev };
+  };
+  api.artifacts.setBlockState = async (_orgId, id, version, values) => {
+    const key = `${id}@${version}`;
+    const prev = blockStates.get(key) ?? { state: {}, rev: 0 };
+    const next = { state: { ...prev.state, ...values }, rev: prev.rev + 1 };
+    blockStates.set(key, next);
+    return { id, version, state: { ...next.state }, changes: {}, rev: next.rev };
+  };
+  api.artifacts.reply = async (_orgId, _id, text) => {
+    replies.push(text);
+    return { id: `msg-${replies.length}` };
+  };
+
+  const created = await api.artifacts.create(ORG_ID, {
+    title,
+    channelId: ENG_ID,
+    content: { kind: "block", spec },
+  });
+  state.messages.push({
+    id: `m-${created.id}`,
+    channelId: ENG_ID,
+    threadId: null,
+    author: { type: "agent", id: ATLAS_ID },
+    body: "Pronto:",
+    mentionedAgentIds: [],
+    agentRunId: `r-${created.id}`,
+    meta: { artifacts: [{ id: created.id, version: 1 }] },
+    createdAt: new Date().toISOString(),
+  });
+
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  await settle(10);
+  const block = document.querySelector<HTMLElement>(".live-block");
+  if (!block) throw new Error("SpecBlock card did not render");
+  return { block, replies };
+}
+
+describe("CHESS creative studio UI in Web SpecBlock", () => {
+  test("IdeasDeck filters by format, toggles card selection and dispatches selected handoff", async () => {
+    const { block, replies } = await renderSpecBlock("Mesa de Pautas", {
+      parts: [
+        {
+          type: "ideas",
+          name: "pautas",
+          label: "Pautas da semana",
+          note: "14 referências",
+          items: [
+            {
+              id: "i1",
+              format: "Carrossel · 6 lâminas",
+              funnel: "Topo",
+              title: "Café gelado não é café velho com gelo.",
+              thesis: "Quebra objeção de amargor.",
+              signal: "Alta em buscas",
+              owner: "Rosa",
+              selected: true,
+            },
+            {
+              id: "i2",
+              format: "Reels · 36s",
+              funnel: "Meio",
+              title: "ASMR da extração de madrugada",
+              owner: "Sony",
+              selected: false,
+            },
+          ],
+        },
+      ],
+    });
+
+    const scope = within(block);
+    expect(scope.getByText("Desenvolver 1 pauta selecionada")).toBeTruthy();
+
+    // Filter to Reels only -> Carrossel card disappears from DOM
+    fireEvent.click(scope.getByRole("button", { name: "Reels" }));
+    await settle(4);
+    expect(scope.queryByText("Café gelado não é café velho com gelo.")).toBeNull();
+    expect(scope.getByText("ASMR da extração de madrugada")).toBeTruthy();
+
+    // Select Reels card while filtered -> count becomes 2
+    fireEvent.click(scope.getByRole("checkbox", { name: /ASMR da extração de madrugada/i }));
+    await settle(4);
+    expect(scope.getByText("2 de 2 selecionadas")).toBeTruthy();
+
+    const cta = scope.getByRole("button", { name: "Desenvolver 2 pautas selecionadas" });
+    fireEvent.click(cta);
+    await settle(4);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toContain("Café gelado não é café velho com gelo.");
+    expect(replies[0]).toContain("ASMR da extração de madrugada");
+  });
+
+  test("Hooks + editable Slides + Instagram Feed preview + inline caption editing work live", async () => {
+    const { block, replies } = await renderSpecBlock("Carrossel Cold Brew", {
+      parts: [
+        {
+          type: "hooks",
+          name: "gancho",
+          label: "Escolha o gancho",
+          items: [
+            { angle: "Contraintuitivo", text: "Gancho Alfa.", recommended: true },
+            { angle: "Curiosidade", text: "Gancho Beta." },
+          ],
+        },
+        {
+          type: "slides",
+          label: "Lâminas",
+          editable: true,
+          preview: "instagram",
+          account: "@cafeaurora",
+          items: [
+            { tag: "Capa", title: "{gancho}", text: "Cold brew 16h.", art: "copo macro" },
+            { tag: "Mito", title: "Gelo quente oxida", text: "Libera amargor.", art: "split" },
+          ],
+        },
+        {
+          type: "copy",
+          label: "Legenda",
+          editable: true,
+          preview: "instagram",
+          text: `{gancho}\n\n${"Extração lenta a frio sem ácido e sem açúcar. ".repeat(4)}`,
+        },
+        {
+          type: "actions",
+          buttons: [{ label: "Aprovar e mandar pra Rosa", say: "Enviar pra Rosa: {gancho}", primary: true }],
+        },
+      ],
+    });
+
+    const scope = within(block);
+    expect(scope.getAllByText("Gancho Alfa.").length).toBeGreaterThanOrEqual(2);
+
+    // Switch hook -> updates cover slide & caption live
+    fireEvent.click(scope.getByRole("radio", { name: /Curiosidade/i }));
+    await settle(4);
+    expect(scope.getAllByText("Gancho Beta.").length).toBeGreaterThanOrEqual(2);
+
+    // Click Slide 02 to open inline editor and update headline
+    fireEvent.click(scope.getByRole("button", { name: /02 · Mito/i }));
+    await settle(4);
+    const titleInput = screen().getByLabelText("Título na lâmina") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Expresso + gelo perde sabor" } });
+    await settle(4);
+    expect(scope.getByText("Expresso + gelo perde sabor")).toBeTruthy();
+
+    // Switch to Feed preview -> checks "... mais" truncation & full-hook visibility hint
+    fireEvent.click(scope.getByRole("radio", { name: "Preview Feed" }));
+    await settle(4);
+    expect(scope.getByText("@cafeaurora")).toBeTruthy();
+    expect(scope.getByRole("button", { name: "… mais" })).toBeTruthy();
+    expect(scope.getAllByText('Gancho inteiro visível antes do "… mais"').length).toBeGreaterThanOrEqual(1);
+
+    // Click handoff CTA -> sends selected hook + inline edit note
+    fireEvent.click(scope.getByRole("button", { name: "Aprovar e mandar pra Rosa" }));
+    await settle(4);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toContain("Enviar pra Rosa: Gancho Beta.");
+    expect(replies[0]).toContain("Expresso + gelo perde sabor");
+  });
+
+  test("Timeline switches cleanly between Storyboard and clean Teleprompter reading mode", async () => {
+    const { block } = await renderSpecBlock("Roteiro Reels", {
+      parts: [
+        {
+          type: "timeline",
+          label: "Reels · 36s",
+          pace: "Ritmo rápido",
+          style: "Estilo Sony",
+          teleprompter: true,
+          items: [
+            {
+              time: "00–03s",
+              stage: "Gancho",
+              text: "O problema não era o gelo.",
+              note: "Close no copo",
+              screen: "NÃO ERA O GELO",
+            },
+            { time: "03–12s", stage: "Prova", text: "Aqui extraímos por 16 horas.", note: "B-roll torre" },
+          ],
+        },
+      ],
+    });
+
+    const scope = within(block);
+    expect(scope.getByText("Close no copo")).toBeTruthy();
+    expect(scope.getByText("NÃO ERA O GELO")).toBeTruthy();
+
+    fireEvent.click(scope.getByRole("radio", { name: "Modo Teleprompter" }));
+    await settle(4);
+    expect(scope.queryByText("Close no copo")).toBeNull();
+    expect(scope.queryByText("NÃO ERA O GELO")).toBeNull();
+    expect(scope.getByText("O problema não era o gelo.")).toBeTruthy();
+    expect(scope.getByText("Aqui extraímos por 16 horas.")).toBeTruthy();
+  });
+
+  test("ScheduleGrid, ArtReview Safe Zone, ScopeBuilder, Checklist & MeetingActions render and respond interactively", async () => {
+    const { block, replies } = await renderSpecBlock("Estúdio Completo", {
+      compute: {
+        total: "round(escopo * (1 - desc / 100), 0)",
+      },
+      parts: [
+        {
+          type: "schedule_grid",
+          name: "grade",
+          label: "Semana",
+          account: "@cafeaurora",
+          days: ["Seg", "Ter", "Qua"],
+          published: [{ title: "Antigo 1" }],
+          items: [
+            { id: "g1", day: "Seg", title: "Post A", format: "Carrossel", selected: true },
+            { id: "g2", day: "Ter", title: "Post B", format: "Reels", selected: true },
+          ],
+        },
+        {
+          type: "art_review",
+          name: "arte",
+          label: "Prancheta Rosa",
+          variants: [
+            { id: "v1", label: "Editorial", title: "Cold Brew" },
+            { id: "v2", label: "Creme", title: "16h" },
+          ],
+        },
+        {
+          type: "scope_builder",
+          name: "escopo",
+          label: "Módulos",
+          items: [
+            { id: "m1", title: "Módulo Alpha", price: 1000, selected: true },
+            { id: "m2", title: "Módulo Beta", price: 2000, selected: true },
+          ],
+        },
+        { type: "slider", name: "desc", label: "Desconto", min: 0, max: 20, value: 0, format: "pct" },
+        { type: "stat", label: "Final", value: "total", format: "brl" },
+        {
+          type: "checklist",
+          name: "chk",
+          items: [{ id: "c1", text: "Subir arte", owner: "Rosa", status: "pending" }],
+        },
+      ],
+    });
+
+    const scope = within(block);
+    // Toggle ScheduleGrid -> Raio-X 3x3
+    fireEvent.click(scope.getByRole("radio", { name: "Raio-X 3x3" }));
+    await settle(4);
+    expect(scope.getByText("NOVA #1")).toBeTruthy();
+    expect(scope.getByText("Publicado")).toBeTruthy();
+
+    // Toggle ArtReview Safe Zone + drop quick pin + request revision
+    fireEvent.click(scope.getByRole("button", { name: "Mostrar Safe Zone" }));
+    await settle(4);
+    expect(scope.getByText("Topo HUD")).toBeTruthy();
+    fireEvent.click(scope.getByRole("button", { name: "Subir headline 12%" }));
+    await settle(4);
+    fireEvent.click(scope.getByRole("button", { name: "Pedir ajustes (1)" }));
+    await settle(4);
+    expect(replies[0]).toContain("Subir headline 12%");
+
+    // Toggle Checklist item pending -> done -> unlocks approve launch
+    fireEvent.click(scope.getByRole("button", { name: /Subir arte/i }));
+    await settle(4);
+    expect(scope.getByRole("button", { name: "Liberar publicação" })).toBeTruthy();
+  });
+});

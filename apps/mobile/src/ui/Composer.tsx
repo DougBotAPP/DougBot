@@ -1,6 +1,6 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
-import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
+import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -786,10 +786,15 @@ function SendButton({
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
   const held = useSharedValue(false);
+  const [turbo, setTurbo] = useState(0);
   const trackOpacity = useDerivedValue(() => (ring.value > 0.001 ? 1 : 0));
+  const tipX = useDerivedValue(() => RING / 2 + (RING / 2 - 2) * Math.cos(ring.value * Math.PI * 2));
+  const tipY = useDerivedValue(() => RING / 2 + (RING / 2 - 2) * Math.sin(ring.value * Math.PI * 2));
+  const tipOpacity = useDerivedValue(() => (ring.value > 0.01 && ring.value < 0.995 ? 1 : 0));
   const holdRef = useRef(hold);
   holdRef.current = hold;
   const holdNow = () => {
+    setTurbo((n) => n + 1);
     haptics.firm();
     holdRef.current?.onHold();
   };
@@ -860,7 +865,7 @@ function SendButton({
       exiting={instantExit ? undefined : reducedMotion ? SEND_FADE_OUT : SEND_OUT}
       style={styles.sendBox}
     >
-      <SendPop count={popped} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
+      <SendPop count={popped} turbo={turbo} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
         {hold ? (
           <>
             <Canvas style={styles.ring} pointerEvents="none">
@@ -869,11 +874,28 @@ function SendButton({
                 <Path
                   path={RING_PATH}
                   style="stroke"
+                  strokeWidth={5.5}
+                  strokeCap="round"
+                  color={scheme === "dark" ? "rgba(156, 250, 5, 0.30)" : "rgba(93, 190, 0, 0.25)"}
+                  start={0}
+                  end={ring}
+                  opacity={trackOpacity}
+                />
+                <Path
+                  path={RING_PATH}
+                  style="stroke"
                   strokeWidth={2.5}
                   strokeCap="round"
                   color={colors.greenText}
                   start={0}
                   end={ring}
+                />
+                <Circle
+                  cx={tipX}
+                  cy={tipY}
+                  r={3}
+                  color={scheme === "dark" ? "#E2FF98" : "#5DBE00"}
+                  opacity={tipOpacity}
                 />
               </Group>
             </Canvas>

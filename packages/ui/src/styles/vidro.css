@@ -44,6 +44,10 @@
   --vd-green: linear-gradient(135deg, #e2ff8f, #c5ff52 35%, #9cfa05 70%, #84e407);
   --vd-on-green: #0a0a0a;
   --vd-green-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 10px 24px -10px rgba(156, 250, 5, 0.6);
+  /* A plated button stands out of the ground and sinks into it when pressed: a shadow down and right, a light up and
+     left (`--vd-relief-out`), and the same two turned inward while it is held (`--vd-relief-press`). */
+  --vd-relief-out: 4px 4px 10px rgba(0, 0, 0, 0.6), -3px -3px 8px rgba(255, 255, 255, 0.045);
+  --vd-relief-press: inset 2px 2px 5px rgba(0, 0, 0, 0.65), inset -2px -2px 5px rgba(255, 255, 255, 0.05);
   /* The person's own bubble: a gray a step lighter than the panel so it stands off the ground (the owner's #232524). */
   --vd-mine: #232524;
   --vd-on-mine: #f2f3ef;
@@ -96,6 +100,8 @@
   --vd-green-shadow:
     inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.85), inset 0 0 12px rgba(255, 255, 255, 0.5),
     0 0 0 0.5px rgba(80, 150, 0, 0.35), 0 10px 22px -12px rgba(110, 200, 0, 0.6);
+  --vd-relief-out: 4px 4px 10px rgba(20, 24, 16, 0.1), -4px -4px 10px rgba(255, 255, 255, 0.95);
+  --vd-relief-press: inset 2px 2px 4px rgba(20, 24, 16, 0.09), inset -2px -2px 4px rgba(255, 255, 255, 0.85);
   --vd-mine: linear-gradient(160deg, rgba(214, 255, 120, 0.5), rgba(156, 250, 5, 0.2) 60%, rgba(200, 255, 110, 0.38));
   --vd-on-mine: #0d0e0c;
   --vd-card: linear-gradient(180deg, #fff, #fbfcfa);
@@ -4178,6 +4184,37 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
     ):hover:not(:disabled)
 ) {
   background: var(--vd-chosen);
+}
+/*
+ * Every plated button in relief (the owner's pass of 5 December 2026): the plate stands out of the ground and sinks into
+ * it while pressed. Ghost, icon, glyph and link buttons have no plate and stay flat (rule 8). Zero weight, so a
+ * component's own shadow (a toolbar's field look, which a scrolling row would cut) still wins.
+ */
+:where(
+  [data-theme]
+    .ac-btn:not(
+      .ac-btn--primary,
+      .ac-btn--ghost,
+      .ac-btn--link,
+      .ac-btn--icon,
+      .ac-btn--glyph,
+      :disabled,
+      [aria-disabled="true"]
+    )
+) {
+  box-shadow: var(--vd-pill-shadow), var(--vd-relief-out);
+}
+:where([data-theme] .ac-btn--primary:not(:disabled, [aria-disabled="true"])) {
+  box-shadow: var(--vd-green-shadow), var(--vd-relief-out);
+}
+:where(
+  [data-theme]
+    .ac-btn:not(.ac-btn--ghost, .ac-btn--link, .ac-btn--icon, .ac-btn--glyph):active:not(
+      :disabled,
+      [aria-disabled="true"]
+    )
+) {
+  box-shadow: var(--vd-relief-press);
 }
 /* A button floating over the conversation ("Fim da resposta", the jump to the latest) is opaque: clear glass let the
    words under it through its own. */

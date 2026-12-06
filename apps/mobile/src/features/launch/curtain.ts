@@ -1,3 +1,5 @@
+import { clamp01W, smoothstepW, vidroLaunchCurve } from "@/ui/motion/vidro-lima";
+
 /**
  * UI-thread worklet geometry for the Vidro Lima curtain entrance (`LaunchSplash`).
  * Every helper is declared above its caller and uses finite guards + literal defaults only.
@@ -139,5 +141,89 @@ export function curtainFrame(
     dougScale,
     dougTranslateY,
     done: p >= 1,
+  };
+}
+
+export interface LaunchOrbFrame {
+  cx: number;
+  cy: number;
+  radius: number;
+  cornerRatio: number;
+  orbOpacity: number;
+  dougScale: number;
+  dougTranslateX: number;
+  dougTranslateY: number;
+  dougOpacity: number;
+  peekDeg: number;
+  statusOpacity: number;
+}
+
+/**
+ * Continuous UI-thread frame for the crystal orb contraction into the rounded squircle logo (`63%` morph)
+ * and final dock on the header or auth stage logo.
+ */
+export function launchOrbFrame(
+  progress: number,
+  screenWidth: number,
+  screenHeight: number,
+  targetX: number,
+  targetY: number,
+  targetSize: number,
+  reduced = false,
+): LaunchOrbFrame {
+  "worklet";
+  const p = clamp01W(progress);
+  const w = Math.max(1, finiteNum(screenWidth, 390));
+  const h = Math.max(1, finiteNum(screenHeight, 844));
+  const sx = w * 0.5;
+  const sy = h * 0.5;
+  const tx = finiteNum(targetX, sx);
+  const ty = finiteNum(targetY, sy);
+  const ts = Math.max(8, finiteNum(targetSize, 32));
+
+  if (reduced) {
+    const fade = 1 - p;
+    return {
+      cx: sx,
+      cy: sy,
+      radius: Math.hypot(sx, sy) + 40,
+      cornerRatio: 0.5,
+      orbOpacity: fade,
+      dougScale: 1,
+      dougTranslateX: 0,
+      dougTranslateY: 0,
+      dougOpacity: fade,
+      peekDeg: 0,
+      statusOpacity: fade,
+    };
+  }
+
+  const startR = Math.hypot(sx, sy) + 48;
+  const endR = ts * 0.5;
+  const curve = vidroLaunchCurve(p, startR, endR);
+  const cx = sx + (tx - sx) * curve.u;
+  const cy = sy + (ty - sy) * curve.u;
+
+  const baseHead = 88;
+  const fitRatio = Math.min(1, (curve.radius * 1.42) / baseHead);
+  const targetRatio = ts / baseHead;
+  const scaleBlend = smoothstepW(0.54, 0.78, p);
+  const dougScale = fitRatio * (1 - scaleBlend) + targetRatio * scaleBlend;
+
+  const peekDeg = -18 * curve.peekMix;
+  const fadeOut = 1 - smoothstepW(0.84, 1, p);
+
+  return {
+    cx,
+    cy,
+    radius: curve.radius,
+    cornerRatio: curve.cornerRatio,
+    orbOpacity: fadeOut,
+    dougScale,
+    dougTranslateX: cx - sx,
+    dougTranslateY: cy - sy,
+    dougOpacity: fadeOut,
+    peekDeg,
+    statusOpacity: 1 - clamp01W(p / 0.22),
   };
 }

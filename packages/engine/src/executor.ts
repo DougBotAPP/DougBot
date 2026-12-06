@@ -3112,7 +3112,10 @@ async function executeRunInner(
           capabilities: Promise.resolve(judging).then(async () =>
             [
               // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
-              describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none"),
+              describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none", {
+                // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
+                compact: agent.cliSession === true,
+              }),
               browsers,
               repositories,
             ]
@@ -6792,6 +6795,9 @@ async function executeRunInner(
               : {}),
           }),
         );
+        // Where the weight is (cli-session/weight.ts): the sizes of what this session's turn sends, its first turn.
+        const cliWeight = sessionTurn.weight;
+        if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
           const skills = await jobSkills(db, run.orgId, agent.id);
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };

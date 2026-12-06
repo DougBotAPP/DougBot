@@ -70,7 +70,10 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   return (
-    <span className={cx("ac-searchfield", size === "sm" && "ac-searchfield--sm", className)}>
+    <span
+      className={cx("ac-searchfield", size === "sm" && "ac-searchfield--sm", className)}
+      data-filled={filled || undefined}
+    >
       <Icon name="search" size={16} className="ac-searchfield__icon" />
       <input
         ref={(node) => {

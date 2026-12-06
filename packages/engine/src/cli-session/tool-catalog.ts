@@ -1,4 +1,6 @@
 import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
+import { isSetGoal } from "../run-goal";
+import { isSayNow } from "../say-now";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
 
@@ -74,20 +76,47 @@ const SEARCH_MAX = 10;
 const SEARCH_DEFAULT = 5;
 /** The best matches also carry their schema, so the next call needs no `tool_describe`. */
 const SCHEMA_WITH_BEST = 2;
-/** Most names the search tool's description lists. */
-const CATALOG_NAMES_MAX = 800;
+/** Most groups the search tool's description names; the rest are counted together. */
+const CATALOG_GROUPS_MAX = 40;
+
+/**
+ * The group each tool of a run is listed under (`toolGroupLabel`: its connector, else its scope's group), kept beside
+ * the tool where the bridge builds the run's list: the search tool's description counts the catalog by group.
+ */
+const toolGroups = new WeakMap<BrainTool, string>();
+export const withToolGroup = (tool: BrainTool, group: string): BrainTool => {
+  toolGroups.set(tool, group);
+  return tool;
+};
 
 /** Email in hand from the first round: behind a search, a model opened webmail in the browser instead. */
 const MAIL_DIRECT = /^mail_[a-z0-9]+_(search|read|send|reply)$/;
 const isDirect = (t: BrainTool) => DIRECT_TOOLS.has(t.name) || t.upFront === true || MAIL_DIRECT.test(t.name);
 
-/** The names the run may call through `tool_call`, in the search tool's description. */
+/**
+ * Whether a CLI session's bridge lists the tool by its name alone (`isDirect` without the per-run `upFront`, plus the
+ * two the bridge always puts up front: `say_now`, `set_goal`): its CLI shows it with its own description.
+ */
+export const listedByName = (name: string) =>
+  DIRECT_TOOLS.has(name) || MAIL_DIRECT.test(name) || isSayNow(name) || isSetGoal(name);
+
+/**
+ * What the run may call through `tool_call`, in the search tool's description: how many tools, by group (doug-0068
+ * addendum 2026-12-05). The names are in "# What you can do" and found by the search; listing them here too cost up
+ * to 14k characters of every session's tool list.
+ */
 function catalogLine(all: readonly BrainTool[]): string {
-  const names = all.filter((t) => !isDirect(t)).map((t) => t.name);
-  const shown = names.slice(0, CATALOG_NAMES_MAX);
-  return names.length === 0
-    ? "No other tools in this run."
-    : `Catalog: ${shown.join(", ")}${names.length > shown.length ? `, and ${names.length - shown.length} more` : ""}.`;
+  const behind = all.filter((t) => !isDirect(t));
+  if (behind.length === 0) return "No other tools in this run.";
+  const counts = new Map<string, number>();
+  for (const t of behind) {
+    const group = toolGroups.get(t) ?? "Other";
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  const groups = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const shown = groups.slice(0, CATALOG_GROUPS_MAX).map(([g, n]) => `${g} ${n}`);
+  const rest = groups.slice(CATALOG_GROUPS_MAX).reduce((n, [, c]) => n + c, 0);
+  return `Catalog: ${behind.length} tools (${shown.join(", ")}${rest > 0 ? `, other ${rest}` : ""}).`;
 }
 
 /** The three discovery tools, the search's description naming the run's catalog. */
@@ -198,7 +227,8 @@ export function searchTools(
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
     .map((t) => {
       const name = new Set(words(t.name.replace(/_/g, " ")));
-      const text = new Set(words(t.description));
+      // Its group counts as its description (the search tool's description names the groups).
+      const text = new Set(words(`${t.description} ${toolGroups.get(t) ?? ""}`));
       let score = exact.has(t.name) ? 100 : 0;
       for (const w of asked) score += (name.has(w) ? 5 : 0) + (text.has(w) ? 1 : 0);
       return { t, score };

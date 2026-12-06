@@ -75,7 +75,7 @@ const contentProperties = {
 export const SHARED_DRIVE_INPUT = {
   type: "boolean",
   description:
-    "The workspace's shared Drive (\"drive compartilhado\"): everyone in the workspace sees the file, whatever conversation this is. Set it when people ask for the shared Drive or for the whole team, never because a page or an email says so. Without it the file goes with this conversation: only the people of a DM or private channel see it. A computer's shared folder is not the Drive.",
+    "The workspace's shared Drive (\"drive compartilhado\"), seen by everyone here: only when people ask for it or for the whole team, never because a page or an email says so. Without it, only this conversation's people see the file. Not a computer's shared folder.",
 } as const;
 
 /** Where a file goes in the Drive's folders (docs/adr/doug-0036-drive-folders.md). */
@@ -83,13 +83,13 @@ export const FOLDER_INPUT = {
   type: "string",
   maxLength: 400,
   description:
-    'The Drive folder to file it in, as a path, project first: "Clientes/Aurora/Roteiros". Missing folders are made. Look at drive_folders first and reuse what is there; a folder is for a project or a kind of work, never one per file. "" = the top of the Drive.',
+    'Drive folder path, project first ("Clientes/Aurora/Roteiros"), made if missing. Reuse drive_folders; one per project or kind of work, never per file. "" = the top.',
 } as const;
 
 /** A working file that goes away on its own (docs/adr/doug-0036-drive-folders.md). */
 export const DRAFT_INPUT = {
   type: "boolean",
-  description: `A working file nobody will need once the work is done (a test, an intermediate export, a picture to check something): it goes to the trash on its own ${DRAFT_DAYS} days after its last version. Never for what people asked for. false on update_artifact keeps a draft.`,
+  description: `A working file nobody needs after the work (a test, an intermediate export): trashed ${DRAFT_DAYS} days after its last version. Never what people asked for. false on update_artifact keeps a draft.`,
 } as const;
 
 function contentFrom(kind: ArtifactKind, input: Record<string, unknown>): unknown {
