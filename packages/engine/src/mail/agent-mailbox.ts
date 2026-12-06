@@ -37,7 +37,16 @@ import type { MailDeps } from "./accounts";
 import { ingestMail } from "./inbound";
 import { DEFAULT_MAIL_POLICY, setAgentMail } from "./policies";
 
-const { mailAccounts, agentMailMessages, mailWatches, routines, agents, agentScopes } = schema;
+const {
+  mailAccounts,
+  agentMailMessages,
+  mailWatches,
+  routines,
+  agents,
+  agentScopes,
+  organizations,
+  organizationSettings,
+} = schema;
 
 export const AGENT_MAIL_VIA = "agentmail";
 
@@ -427,26 +436,66 @@ export async function receiveAgentMail(
 
 // ── The agent's mailbox, for people ─────────────────────────────────────────
 
-/** Local parts nobody takes: the ones mail systems keep for themselves. */
-const RESERVED = new Set([
-  "abuse",
-  "admin",
-  "administrator",
-  "hostmaster",
-  "mailer-daemon",
-  "no-reply",
-  "noreply",
-  "postmaster",
-  "root",
-  "security",
-  "webmaster",
-]);
+/**
+ * The agent's own part of an address, before the workspace's (`rosa` in `rosa.acme@…`): letters, digits, hyphens and
+ * underscores, 1 to 32, no dot, so the part after the last dot is always the workspace's.
+ */
+export function agentMailAgentPart(input: string): string | null {
+  const part = input.trim().toLowerCase();
+  return /^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])?$/.test(part) ? part : null;
+}
 
-/** A local part as kept: lowercase letters, digits, dots, hyphens and underscores, 1 to 64, no dot at either end. */
-export function agentMailLocalPart(input: string): string | null {
-  const local = input.trim().toLowerCase();
-  if (!/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/.test(local) || local.includes("..")) return null;
-  return RESERVED.has(local) ? null : local;
+/**
+ * A workspace's part from its name: letters and digits only, accents dropped, up to 24 ("Zim Content" → `zimcontent`);
+ * a name with none of them gives null.
+ */
+export function agentMailNameFrom(name: string): string | null {
+  const part = name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 24);
+  return part || null;
+}
+
+/**
+ * Many workspaces have an agent called Rosa: an address is the agent's part and the workspace's (`rosa.acme@…`), so one
+ * workspace's names never take another's (doug-0134 addendum 2026-12-06). The workspace's part, chosen once from its
+ * name (`acme`, `acme2` when taken) and kept; `make: false` only says what it would be.
+ */
+async function workspaceMailName(db: Database, orgId: string, make: boolean): Promise<string> {
+  const [kept] = await db
+    .select({ name: organizationSettings.agentMailName })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.orgId, orgId));
+  if (kept?.name) return kept.name;
+  const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
+  const base = agentMailNameFrom(org?.name ?? "") ?? `w${orgId.replace(/-/g, "").slice(0, 6)}`;
+  for (let n = 1; n <= 50; n++) {
+    const candidate = n === 1 ? base : `${base}${n}`;
+    const [taken] = await db
+      .select({ orgId: organizationSettings.orgId })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.agentMailName, candidate));
+    if (taken) continue;
+    if (!make) return candidate;
+    try {
+      const [row] = await db
+        .insert(organizationSettings)
+        .values({ orgId, agentMailName: candidate })
+        .onConflictDoUpdate({
+          target: organizationSettings.orgId,
+          set: { agentMailName: sql`coalesce(${organizationSettings.agentMailName}, ${candidate})` },
+        })
+        .returning({ name: organizationSettings.agentMailName });
+      if (row?.name) return row.name;
+    } catch (error) {
+      // Another workspace took the same part at the same moment: the next one.
+      if (!String((error as { code?: string }).code ?? error).includes("23505")) throw error;
+    }
+  }
+  return `${base}${Bun.randomUUIDv7().slice(-6)}`;
 }
 
 export interface AgentMailboxView {
@@ -457,6 +506,8 @@ export interface AgentMailboxView {
   sends: boolean;
   /** A free address to offer when there is no mailbox yet. */
   suggested: string | null;
+  /** The workspace's part every new address here ends with (`acme` in `rosa.acme@…`); null with a mailbox or off. */
+  workspacePart: string | null;
   mailbox: {
     accountId: string;
     address: string;
@@ -493,13 +544,14 @@ async function addressFree(db: Database, address: string) {
   return !taken;
 }
 
-/** The agent's handle, else with the workspace's mark, else numbered: the first one free on this server. */
-async function suggestAddress(db: Database, domain: string, orgId: string, handle: string) {
-  const base = agentMailLocalPart(handle.replace(/[^a-z0-9._-]/gi, "")) ?? "agent";
-  const mark = orgId.replace(/-/g, "").slice(0, 4);
-  const candidates = [base, `${base}-${mark}`, ...Array.from({ length: 8 }, (_, i) => `${base}-${mark}${i + 2}`)];
-  for (const local of candidates) if (await addressFree(db, `${local}@${domain}`)) return `${local}@${domain}`;
-  return `${base}-${Bun.randomUUIDv7().slice(-8)}@${domain}`;
+/** The agent's handle with the workspace's part, numbered when the workspace already has it. */
+async function suggestAddress(db: Database, domain: string, workspace: string, handle: string) {
+  const base = agentMailAgentPart(handle.replace(/[^a-z0-9_-]/gi, "").slice(0, 32)) ?? "agent";
+  for (let n = 1; n <= 20; n++) {
+    const address = `${n === 1 ? base : `${base}${n}`}.${workspace}@${domain}`;
+    if (await addressFree(db, address)) return address;
+  }
+  return `${base}-${Bun.randomUUIDv7().slice(-6)}.${workspace}@${domain}`;
 }
 
 async function routineOf(db: Database, accountId: string, agentId: string) {
@@ -527,14 +579,16 @@ export async function agentMailboxView(
   const { agent } = await requireAgentManager(deps.db, actorId, orgId, agentId);
   const on = agentMailOf(deps);
   const row = await mailboxRow(deps.db, orgId, agentId);
-  if (!on) return { available: false, domain: null, sends: false, suggested: null, mailbox: null };
+  if (!on) return { available: false, domain: null, sends: false, suggested: null, workspacePart: null, mailbox: null };
   if (!row) {
     const [a] = await deps.db.select({ handle: agents.handle }).from(agents).where(eq(agents.id, agent.id));
+    const workspace = await workspaceMailName(deps.db, orgId, false);
     return {
       available: true,
       domain: on.domain,
       sends: on.sends,
-      suggested: await suggestAddress(deps.db, on.domain, orgId, a?.handle ?? "agent"),
+      suggested: await suggestAddress(deps.db, on.domain, workspace, a?.handle ?? "agent"),
+      workspacePart: workspace,
       mailbox: null,
     };
   }
@@ -553,6 +607,7 @@ export async function agentMailboxView(
     domain: on.domain,
     sends: on.sends,
     suggested: null,
+    workspacePart: null,
     mailbox: {
       accountId: row.id,
       address: row.address,
@@ -609,19 +664,21 @@ export async function createAgentMailbox(
     .select({ handle: agents.handle, name: agents.name })
     .from(agents)
     .where(eq(agents.id, agent.id));
+  // The person names only the agent's part; the workspace's always follows it (`rosa.acme@…`).
+  const workspace = await workspaceMailName(deps.db, orgId, true);
   let address: string;
   if (input.local?.trim()) {
-    const local = agentMailLocalPart(input.local);
+    const local = agentMailAgentPart(input.local);
     if (!local)
       throw new ValidationError(
-        "Use letters, numbers, dots, hyphens or underscores (up to 64)",
+        "Use letters, numbers, hyphens or underscores (up to 32)",
         "agent_mail.invalid_address",
       );
-    address = `${local}@${on.domain}`;
+    address = `${local}.${workspace}@${on.domain}`;
     if (!(await addressFree(deps.db, address)))
       throw new ConflictError("That address is taken", "agent_mail.address_taken", { address });
   } else {
-    address = await suggestAddress(deps.db, on.domain, orgId, a?.handle ?? "agent");
+    address = await suggestAddress(deps.db, on.domain, workspace, a?.handle ?? "agent");
   }
   let accountId: string;
   try {

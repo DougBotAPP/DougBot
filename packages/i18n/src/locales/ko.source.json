@@ -45414,7 +45414,7 @@
     "value": "That address belongs to another agent."
   },
   "mail.inbox.invalid": {
-    "value": "Use letters, numbers, dots, hyphens or underscores."
+    "value": "Use letters, numbers, hyphens or underscores."
   },
   "mail.inbox.createFailed": {
     "value": "Couldn't create the address. Try again."

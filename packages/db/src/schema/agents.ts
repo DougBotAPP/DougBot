@@ -657,6 +657,12 @@ export const organizationSettings = pgTable("organization_settings", {
   /** Names that belong to this workspace (clients, projects, people): they never reach a separate copy elsewhere. */
   keptNames: text().array().notNull().default(sql`'{}'::text[]`),
   /**
+   * The workspace's part of its agents' own addresses, `rosa.<this>@<AGENT_MAIL_DOMAIN>` (docs/adr/doug-0134-agent-mailbox.md
+   * addendum 2026-12-06): unique on the server, chosen from the workspace's name at its first mailbox and kept. Created
+   * by `EXTRA_COLUMNS`.
+   */
+  agentMailName: text(),
+  /**
    * How much the workspace's agents ask before acting (ADR 0173 addendum 2026-11-15): what every agent without its
    * own choice (`agents.approvals_level_own`) uses. A workspace with no row here is at `risky`.
    */

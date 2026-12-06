@@ -9260,6 +9260,8 @@ export interface AgentInbox {
   sends: boolean;
   /** A free address to offer when there is no mailbox yet. */
   suggested: string | null;
+  /** The workspace's part every new address here ends with (`acme` in `rosa.acme@…`), unique on the server. */
+  workspacePart: string | null;
   mailbox: {
     accountId: string;
     address: string;

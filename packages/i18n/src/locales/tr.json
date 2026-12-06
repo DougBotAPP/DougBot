@@ -18660,7 +18660,7 @@
       "copy": "Adresi kopyala",
       "copied": "Adres kopyalandı.",
       "taken": "Bu adres başka bir ajana ait.",
-      "invalid": "Harf, rakam, nokta, kısa çizgi veya alt çizgi kullanın.",
+      "invalid": "Harf, rakam, kısa çizgi veya alt çizgi kullanın.",
       "createFailed": "Adres oluşturulamadı. Tekrar deneyin.",
       "routineOn": "Her e-postayı ajana bildirir",
       "routinePaused": "Rutin duraklatıldı: ajana bildirilmez",

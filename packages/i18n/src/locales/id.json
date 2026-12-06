@@ -18190,7 +18190,7 @@
       "copy": "Salin alamat",
       "copied": "Alamat disalin.",
       "taken": "Alamat itu sudah milik agen lain.",
-      "invalid": "Gunakan huruf, angka, titik, tanda hubung, atau garis bawah.",
+      "invalid": "Gunakan huruf, angka, tanda hubung, atau garis bawah.",
       "createFailed": "Alamat tidak dapat dibuat. Coba lagi.",
       "routineOn": "Memberi tahu agen setiap ada email",
       "routinePaused": "Rutinitas dijeda: agen tidak diberi tahu",
