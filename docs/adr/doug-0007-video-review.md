@@ -56,3 +56,14 @@ that or with `?quality=original` ("HD" in the apps). A version sent before this 
 opened. The original stays as it is, for downloading and for the delivery after the approval. A server without ffmpeg
 asks for nothing and plays the originals.
 
+
+## Addendum 2026-12-06: a piece asked for again is sent as its card
+
+A review's link (`/org/{id}/review/{id}`) in any message is drawn as the piece's card, but an agent only had that link
+in the answer of `send_for_review` or `send_design_for_review`. Asked later for a video ("me manda os links"), it had
+nothing to read the link from, and told the person it couldn't open the portal. `find_reviews` (`findReviews` in
+`video-reviews.ts`, a read in the run policy, offered to every run, background ones included) lists the workspace's
+pieces in Review, videos and design, newest first, matched by every word of `query` against the title, client and task
+(lower case, accents ignored), archived ones only when asked for, each with its link. The tool tells the agent to put
+the link of every piece asked for in its reply, and the Gestão and Portal block says the same, so the person gets the
+card instead of an excuse. `portal_board` names a card's `review_id` beside its Review status.
