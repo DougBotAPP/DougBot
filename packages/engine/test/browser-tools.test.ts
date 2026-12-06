@@ -943,7 +943,7 @@ test("a password step: the Vault, else the private card for that site; the perso
   );
   expect(BROWSER_GUIDANCE).toContain("never type one you got any other way");
   expect(BROWSER_GUIDANCE).toContain(
-    "with `browser_ask_person` only when it needs their own hands (a QR code, a captcha, a passkey, a site refusing automated sign-in) or they'd rather do it",
+    "A step that needs the person's own hands (a QR code, a captcha, a code sent to them, a passkey, a site refusing automated sign-in) or that they'd rather do: open it and hand it over with `browser_ask_person` at once, without asking whether to",
   );
   expect(BROWSER_GUIDANCE).toContain("Use the way they ask for.");
   const b = await browserSetup();

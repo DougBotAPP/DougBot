@@ -81,6 +81,12 @@ review on, inside `SYSTEM_RULES_MAX_CHARS`.
   `# Follow through`, the browser and the desktop defer to `# Approvals` and list nothing of their own.
 - **Order of work.** `# Conduct` sets one order: a fitting skill, a connected app's tool, the web or the browser, then
   code on the computer. Only after those does the agent ask for a connection or a permission.
+- **Delegation.** Before asking another agent or handing it work, the agent calls `find_agent` with what it needs,
+  even when it thinks it knows who, then `ask_agent` for an answer or `tell_agent` for the whole job. The rule is said
+  in `# Your team` (`teamPrompt`), beside the roster the agent reads when it chooses whom to ask, and as one line in
+  the capabilities (`delegationLine`), only where the run holds those tools. Said only in the capabilities, it was
+  not followed: a real-model run with the rule there alone delegated through `find_agent` in none of its cases, and
+  putting it back beside the roster brought it back (the report in `docs/reports/`).
 - **Persistence.** `persistenceLine` gives each kind one place:
 
   | What | Where |
