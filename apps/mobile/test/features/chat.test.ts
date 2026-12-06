@@ -1103,7 +1103,7 @@ describe("an agent's turn: nothing drawn while it works, its work kept for the r
     expect(sig(true)).not.toBe(sig(false));
   });
 
-  test("its work in order, as the tool block's items: calls (running or done) and what it read, never what it said", () => {
+  test("its work in order, as the tool block's items: calls (running or done), never a message it read (the message says so)", () => {
     const items = turnItems(
       run({
         runId: "r",
@@ -1114,10 +1114,9 @@ describe("an agent's turn: nothing drawn while it works, its work kept for the r
         ],
       }),
     );
-    expect(items.map((x) => x.kind)).toEqual(["call", "steer", "call"]);
+    expect(items.map((x) => x.kind)).toEqual(["call", "call"]);
     expect(items[0]).toMatchObject({ kind: "call", line: { state: "done", kind: "consulting", app: "Sentry" } });
-    expect(items[1]).toMatchObject({ kind: "steer", messageId: "m2", now: true });
-    expect(items[2]).toMatchObject({ kind: "call", line: { state: "run" } });
+    expect(items[1]).toMatchObject({ kind: "call", line: { state: "run" } });
     expect(toolCalls(items)).toBe(2);
   });
 
@@ -1218,7 +1217,7 @@ describe("an agent's turn: nothing drawn while it works, its work kept for the r
 
   test("the saved reply finds the work its run did, heard a moment ago", () => {
     const items = turnItems(run({ runId: "r9", work: [call("1", "sentry_list_issues", false)] }));
-    rememberTurn("r9", { items, quotes: {}, at: 1000 });
+    rememberTurn("r9", { items, at: 1000 });
     expect(recentTurn("r9", 2000)?.items).toEqual(items);
     expect(recentTurn("r9", 1000 + 60_000)).toBeNull();
     expect(recentTurn("nope", 2000)).toBeNull();
