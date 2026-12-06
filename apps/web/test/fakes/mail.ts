@@ -29,6 +29,8 @@ export interface FakeMail {
   suggested: string[];
   /** Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md): off unless a test sets the domain. */
   inboxDomain: string | null;
+  /** The workspace's part of its agents' addresses (`rosa.<this>@…`). */
+  inboxWorkspace: string;
   inboxes: Map<string, AgentInbox>;
   inboxMessages: Map<string, AgentInboxMessage[]>;
 }
@@ -82,6 +84,7 @@ export function createFakeMail(
     agentMail: new Map(),
     suggested: [],
     inboxDomain: null,
+    inboxWorkspace: "acme",
     inboxes: new Map(),
     inboxMessages: new Map(),
     client: undefined as unknown as ApiClient["mail"],
@@ -212,13 +215,15 @@ export function createFakeMail(
     },
     inbox: async (_orgId, agentId) => {
       const domain = fake.inboxDomain;
-      if (!domain) return { available: false, domain: null, sends: false, suggested: null, mailbox: null };
+      if (!domain)
+        return { available: false, domain: null, sends: false, suggested: null, workspacePart: null, mailbox: null };
       return clone(
         fake.inboxes.get(agentId) ?? {
           available: true,
           domain,
           sends: true,
-          suggested: `agent@${domain}`,
+          suggested: `agent.${fake.inboxWorkspace}@${domain}`,
+          workspacePart: fake.inboxWorkspace,
           mailbox: null,
         },
       );
@@ -227,7 +232,7 @@ export function createFakeMail(
       log("mail.createInbox", orgId, agentId, input);
       const domain = fake.inboxDomain;
       if (!domain) throw new ApiError(404, "agent_mail.off", "Agent mailboxes are off");
-      const address = `${input.local?.trim().toLowerCase() || "agent"}@${domain}`;
+      const address = `${input.local?.trim().toLowerCase() || "agent"}.${fake.inboxWorkspace}@${domain}`;
       if ([...fake.inboxes.values()].some((x) => x.mailbox?.address === address))
         throw new ApiError(409, "agent_mail.address_taken", "That address is taken", { address });
       const inbox: AgentInbox = {
@@ -235,6 +240,7 @@ export function createFakeMail(
         domain,
         sends: true,
         suggested: null,
+        workspacePart: null,
         mailbox: { accountId: mockId("mail"), address, unread: 0, routine: { id: mockId("routine"), active: true } },
       };
       fake.inboxes.set(agentId, inbox);

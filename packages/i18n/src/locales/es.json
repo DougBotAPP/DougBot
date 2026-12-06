@@ -19270,7 +19270,7 @@
       "copy": "Copiar dirección",
       "copied": "Dirección copiada.",
       "taken": "Esa dirección ya es de otro agente.",
-      "invalid": "Usa letras, números, puntos, guiones o guiones bajos.",
+      "invalid": "Usa letras, números, guiones o guiones bajos.",
       "createFailed": "No se pudo crear la dirección. Inténtalo de nuevo.",
       "routineOn": "Avisa al agente de cada correo",
       "routinePaused": "Rutina en pausa: el agente no recibe aviso",

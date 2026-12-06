@@ -114,15 +114,35 @@ function InboxBody({ agentId, data }: { agentId: string; data: InboxData }) {
   return box ? (
     <Mailbox agentId={agentId} address={box.address} unread={box.unread} routine={box.routine} sends={data.sends} />
   ) : (
-    <NewAddress agentId={agentId} domain={data.domain ?? ""} suggested={data.suggested ?? ""} />
+    <NewAddress
+      agentId={agentId}
+      domain={data.domain ?? ""}
+      workspace={data.workspacePart ?? ""}
+      suggested={data.suggested ?? ""}
+    />
   );
 }
 
-function NewAddress({ agentId, domain, suggested }: { agentId: string; domain: string; suggested: string }) {
+/**
+ * The agent's part of its address; the workspace's follows it, fixed (`rosa.acme@…`, doug-0134 addendum 2026-12-06):
+ * many workspaces have a Rosa, and none takes another's.
+ */
+function NewAddress({
+  agentId,
+  domain,
+  workspace,
+  suggested,
+}: {
+  agentId: string;
+  domain: string;
+  workspace: string;
+  suggested: string;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { create } = useAgentInboxAction(org.id, agentId);
-  const [local, setLocal] = useState(suggested.split("@")[0] ?? "");
+  const tail = workspace ? `.${workspace}@${domain}` : `@${domain}`;
+  const [local, setLocal] = useState(suggested.endsWith(tail) ? suggested.slice(0, -tail.length) : "");
   const [error, setError] = useState<string | undefined>();
   const clean = local.trim().toLowerCase();
   const submit = () => {
@@ -154,14 +174,14 @@ function NewAddress({ agentId, domain, suggested }: { agentId: string; domain: s
         submit();
       }}
     >
-      <Field label={t("mail.inbox.address")} id="agent-inbox-local" example={`${clean || "…"}@${domain}`} error={error}>
+      <Field label={t("mail.inbox.address")} id="agent-inbox-local" example={`${clean || "…"}${tail}`} error={error}>
         <Input
           value={local}
-          maxLength={64}
+          maxLength={32}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
-            setLocal(e.target.value.replace(/\s+/g, ""));
+            setLocal(e.target.value.replace(/[\s.@]+/g, ""));
             setError(undefined);
           }}
         />

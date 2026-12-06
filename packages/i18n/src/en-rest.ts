@@ -16457,7 +16457,7 @@ export const enRest = {
       copy: "Copy address",
       copied: "Address copied.",
       taken: "That address belongs to another agent.",
-      invalid: "Use letters, numbers, dots, hyphens or underscores.",
+      invalid: "Use letters, numbers, hyphens or underscores.",
       createFailed: "Couldn't create the address. Try again.",
       routineOn: "Tells the agent about each email",
       routinePaused: "Routine paused: the agent isn't told",

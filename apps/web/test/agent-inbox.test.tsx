@@ -56,7 +56,8 @@ test("the agent gets its address, with the routine in the person's words; a take
     domain: "agents.example.com",
     sends: true,
     suggested: null,
-    mailbox: { accountId: "m0", address: "vendas@agents.example.com", unread: 0, routine: null },
+    workspacePart: null,
+    mailbox: { accountId: "m0", address: "vendas.acme@agents.example.com", unread: 0, routine: null },
   });
   await renderApp(PAGE, { api });
   await settle(10);
@@ -64,8 +65,11 @@ test("the agent gets its address, with the routine in the person's words; a take
   expect(row()?.textContent).toContain("Sem endereço ainda");
   await openBox();
   const field = within(card()).getByLabelText("Endereço");
+  // The field holds the agent's part, the agent's handle to start; the workspace's part follows it, fixed: many
+  // workspaces have a Vendas, and none takes another's.
+  expect((field as HTMLInputElement).value).toBe("agent");
   await type(field, "vendas");
-  expect(card().textContent).toContain("vendas@agents.example.com");
+  expect(card().textContent).toContain("vendas.acme@agents.example.com");
   await click(within(card()).getByRole("button", { name: "Criar endereço" }));
   await settle(4);
   expect(card().textContent).toContain("Esse endereço já é de outro agente.");
@@ -75,7 +79,7 @@ test("the agent gets its address, with the routine in the person's words; a take
   await settle(6);
   const call = state.calls.filter((c) => c.method === "mail.createInbox").at(-1);
   expect(call?.args[2]).toMatchObject({ local: "ada", routine: { name: "Novo email" } });
-  expect(card().textContent).toContain("ada@agents.example.com");
+  expect(card().textContent).toContain("ada.acme@agents.example.com");
   expect(card().textContent).toContain("Avisa o agente a cada email");
   expect(card().textContent).toContain("Nenhum email ainda.");
 });
@@ -87,6 +91,7 @@ test("what arrived lists newest first and opens in a dialog; removing asks first
     domain: "agents.example.com",
     sends: false,
     suggested: null,
+    workspacePart: null,
     mailbox: { accountId: "m1", address: "ada@agents.example.com", unread: 1, routine: null },
   });
   mail.inboxMessages.set(ADA_ID, [
@@ -170,7 +175,7 @@ test("the conversation's pane has an E-mail tab beside Agora, Tela and Arquivos,
   await type(field, "ada");
   await click(within(pane).getByRole("button", { name: "Criar endereço" }));
   await settle(8);
-  expect(pane.textContent).toContain("ada@agents.example.com");
+  expect(pane.textContent).toContain("ada.acme@agents.example.com");
 });
 
 test("a server without agent mailboxes has no E-mail tab in the pane", async () => {

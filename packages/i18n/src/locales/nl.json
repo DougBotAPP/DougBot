@@ -18828,7 +18828,7 @@
       "copy": "Adres kopiëren",
       "copied": "Adres gekopieerd.",
       "taken": "Dat adres is al van een andere agent.",
-      "invalid": "Gebruik letters, cijfers, punten, streepjes of underscores.",
+      "invalid": "Gebruik letters, cijfers, streepjes of underscores.",
       "createFailed": "Het adres kon niet worden gemaakt. Probeer het opnieuw.",
       "routineOn": "Meldt elke e-mail aan de agent",
       "routinePaused": "Routine gepauzeerd: de agent hoort het niet",
