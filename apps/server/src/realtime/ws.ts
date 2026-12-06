@@ -382,10 +382,30 @@ export async function currentSubscriptions(
 
 export function createRealtime(deps: RealtimeDeps) {
   const origins = allowedOrigins(deps.config);
-  const send = (ws: BrowserSocket, frame: unknown): void => {
+  const sendText = (ws: BrowserSocket, text: string): void => {
     // 0: Bun dropped it, past its backpressure limit (a frozen tab that stopped reading). The app would never learn
     // what it missed; closed, it reconnects and reads it.
-    if (ws.send(JSON.stringify(frame)) === 0 && ws.readyState === 1) ws.close(1013, "too far behind");
+    if (ws.send(text) === 0 && ws.readyState === 1) ws.close(1013, "too far behind");
+  };
+  const send = (ws: BrowserSocket, frame: unknown): void => sendText(ws, JSON.stringify(frame));
+  /**
+   * Each event's frame as text, made once for all the sockets it goes to: the pub/sub hands every subscriber of a topic
+   * the same event, so a broadcast to the workspace or a message in a busy channel is written out once, not per socket.
+   */
+  const eventTexts = new WeakMap<object, Map<string, string>>();
+  const sendEvent = (ws: BrowserSocket, event: object, at: { scope: "org" | "user" } | { channelId: string }) => {
+    const key = "scope" in at ? at.scope : at.channelId;
+    let texts = eventTexts.get(event);
+    if (!texts) {
+      texts = new Map<string, string>();
+      eventTexts.set(event, texts);
+    }
+    let text = texts.get(key);
+    if (text === undefined) {
+      text = JSON.stringify({ type: "event", ...at, event });
+      texts.set(key, text);
+    }
+    sendText(ws, text);
   };
   // A new message reaches its members' sockets on this replica as `channel.activity` (no content): their lists
   // count it as unread without subscribing to every channel. The author's own sockets never hear it.
@@ -414,7 +434,7 @@ export function createRealtime(deps: RealtimeDeps) {
             ws.data.user.id !== authorUserId &&
             userIds.has(ws.data.user.id)
           )
-            send(ws, { type: "event", scope: "user", event });
+            sendEvent(ws, event, { scope: "user" });
       })
       .catch(() => {});
   });
@@ -962,7 +982,7 @@ export function createRealtime(deps: RealtimeDeps) {
             const event = raw as unknown as OrgEvent;
             if (event.type === "channel.archived") return drop(event.channelId, "archived");
             if (event.type === "org.broadcast") {
-              if (ws.readyState === 1) send(ws, { type: "event", scope: "org", event: event.event });
+              if (ws.readyState === 1) sendEvent(ws, event.event, { scope: "org" });
               if (closesWorkspace(event.event) && ws.readyState === 1) ws.close(4403, "organization closed");
               return;
             }
@@ -977,7 +997,7 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           }),
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
-            if (ws.readyState === 1) send(ws, { type: "event", scope: "user", event });
+            if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
           }),
         );
         const wasConnected = await isConnected(deps.presence, orgId, user.id);
@@ -1075,7 +1095,7 @@ export function createRealtime(deps: RealtimeDeps) {
         if (ws.readyState !== 1) return;
         if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
         const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
-          if (ws.readyState === 1) send(ws, { type: "event", channelId, event });
+          if (ws.readyState === 1) sendEvent(ws, event, { channelId });
         });
         ws.data.subscriptions.set(channelId, off);
         send(ws, { type: "subscribed", channelId });
