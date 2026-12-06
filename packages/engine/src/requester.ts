@@ -137,7 +137,7 @@ export async function lineLocale(db: Executor, orgId: string, person: string | n
 export const visibleToField = {
   enum: ["conversation", "requester", "everyone"],
   description:
-    "Who sees it. Default conversation: the workspace from a public channel, the people here from a DM or private channel. requester: only who asked. everyone: when they want the whole team to see it.",
+    "Who sees it. conversation (default): the workspace from a public channel, the people here from a DM or private one. requester: only who asked. everyone: the whole team, when they want it.",
 };
 
 /**

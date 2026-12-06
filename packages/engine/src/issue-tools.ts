@@ -41,7 +41,7 @@ export const UPDATE_ISSUE_TOOL = "update_issue";
 const GITHUB_URL_FIELD = {
   type: "string",
   maxLength: 500,
-  description: 'Link of the GitHub issue or PR this is about; "" removes it',
+  description: 'The GitHub issue or PR this is about; "" removes it',
 };
 
 const filesField = (description: string) => ({
@@ -95,12 +95,11 @@ const line = (i: IssueView, names: Map<string, string>) =>
 const projectField = (unset: string) => ({
   type: "string",
   maxLength: 80,
-  description: `The task's one project, by the name of an existing one (list_issues shows them on its tasks). ${unset}`,
+  description: `The task's one project, an existing one's name (list_issues shows them). ${unset}`,
 });
 const newProjectField = {
   type: "boolean",
-  description:
-    "Creates the project named in `project` when none has that name. Only when the person asked for a new project.",
+  description: "Makes the project named in `project` if none has that name: only when the person asked for a new one.",
 };
 const projectOf = (input: Record<string, unknown>) => str(input.project).trim();
 
@@ -263,7 +262,7 @@ const assigneesField = {
   type: "array",
   items: { type: "string", minLength: 1, maxLength: 200 },
   maxItems: 20,
-  description: "Who has the issue, the whole list: \"me\", agents' or people's handles (@ana). [] for nobody.",
+  description: 'Who has it, the whole list: "me" or handles (@ana). [] for nobody.',
 };
 
 const STATUSES = ["todo", "in_progress", "in_review", "done", "canceled"];
@@ -512,7 +511,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "create_issue",
       description:
-        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). It takes a title, a description and acceptance criteria (a checklist), and optionally a priority, labels, a project, assignees and a due date. No permission needed: when work should be tracked, create it; the person sees it with Undo.",
+        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). A title, a description, acceptance criteria (a checklist), and optionally priority, labels, project, assignees and due date. No permission needed: when work should be tracked, create it; the person sees it with Undo.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -529,7 +528,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
           github_url: GITHUB_URL_FIELD,
           visible_to: visibleToField,
           files: filesField(
-            "File ids to attach; in text, name files, never ids. Left out: the files on the message you answer go too; [] for none.",
+            "File ids to attach (in text, name files, never ids). Left out: the files on the message you answer; [] for none.",
           ),
         },
         required: ["title"],
@@ -624,7 +623,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: UPDATE_ISSUE_TOOL,
       description:
-        "Change an issue's status, priority, title, description, assignees, labels, project or due date, check acceptance criteria you met, attach files or link a pull request to it. Linking a PR, attaching a final deliverable, sending for review, or portal transitions (client approval, adjustment, published) move the issue's status on their own — don't manually override automatic portal/review status moves unless explicitly asked. No permission needed: the person sees the change with Undo.",
+        "Change an issue's status, priority, title, description, assignees, labels, project or due date, check criteria you met, attach files or link a pull request. A linked PR, a final deliverable, a review or the portal's steps (client approval, adjustment, published) move its status on their own: don't override those unless asked. No permission needed: the person sees the change with Undo.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -655,7 +654,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             type: "array",
             items: { type: "integer", minimum: 1 },
             maxItems: 50,
-            description: "Acceptance criteria now met, by their number (1, 2…) as list_issues shows them.",
+            description: "Criteria now met, by number as list_issues shows them.",
           },
           files: filesField("File ids to attach."),
         },

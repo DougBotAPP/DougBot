@@ -438,3 +438,13 @@ Every CLI turn makes 3 to 8 model calls, and each one carries the session's syst
 - **What changes last.** The lean text puts the sections that follow the state of things ("Where you are", "Keeping your word", "Not set up yet", …) after the rest, so a new session's text starts with what every session of the agent shares and the provider's cached prefix reaches further.
 
 Nothing is hidden from the direct list in this round; which tools stay direct is decided after an A/B. `packages/engine/test/cli-session-weight.test.ts` measures a typical agent and the Doug with the fixtures and holds the ceilings.
+
+## Addendum 2026-12-06: the heaviest tools, and bounds left to the gateway
+
+After the cut of 2026-12-05 production's routine still listed 43 tools in 50.7 KB, `browser_do` (5.1 KB), `hand_off` (4.4 KB) and `run_code` (3.4 KB) first.
+
+- **The heaviest descriptions say each rule once, in fewer words.** `browser_do`, `hand_off`, `run_code`, `create_artifact`, `upload_file`, `create_issue`, `update_issue`, `request_approval`, `request_secret`, `ask_user`, `ask_choices`, `ask_agent`, `tell_agent`, `remember`, `browser_open`, and the `why` every request for a person carries. A step's or a field's long example goes when the refusal of a call that misses it already says it: `hand_off`'s `proposals` name each kind's fields once (a proposal missing one is told which), and `fill_contact`'s `fields` are one map whose names the description lists, instead of fifteen properties (`screenStepOf` keeps only those names).
+- **Bounds that tell the model nothing are left out of the listing.** `mcpListing` drops `minLength` 1 and any `maxLength` from 4,000 up (`listedSchema`, `LISTED_MAX_LENGTH_FROM`). The Tool Gateway still checks each call against the tool's own schema, and its refusal names the bound ("too long (at most 8000 characters)"). Bounds that guide (a 200-character summary, a 40-character `why`, an id's 36) stay.
+- **The browser, the desktop and the computer go only where the agent has them.** As before, a tool the agent's scopes or the run's policy don't allow is neither listed nor found by the search; the weight test now holds that for an agent with no computer.
+
+Measured with the weight test's fixtures (now with tasks and `request_approval`, as most agents have): a typical agent's list 33,390 → 29,946 characters with its computer, 25,883 → 23,676 without one, 37,837 → 32,499 with the browser in a routine's run; the Doug's 33,403 → 29,959. An A/B on Haiku (Claude Code, the bridge's real list, 9 requests that use the browser, `run_code` and `hand_off`, 5 runs each) went from 41 to 44 right calls of 45, and from 15 to 10 calls refused by a schema.
