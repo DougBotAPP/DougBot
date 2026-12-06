@@ -35,11 +35,14 @@ import {
   activeConnections,
   type ConnectorConnection,
   type ConnectorDeps,
+  connectionHeaders,
   connectionSecret,
 } from "./connectors/connections";
+import type { McpConnect } from "./connectors/mcp";
 import { GOOGLE_CALENDAR_SCOPE, googleCall, hasExternalGoogleAttendees } from "./connectors/native/google/oauth";
 import { NativeError } from "./connectors/native/types";
 import { presetForServer } from "./connectors/presets";
+import { zonedParts } from "./cron";
 import { openSecret, sealSecret } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -143,6 +146,8 @@ export interface ExternalCalendarCreate {
   createMeet: boolean;
   /** A call link the person pasted, written to the event's location. */
   meetingUrl: string | null;
+  /** The IANA zone the person picked the time in, kept on the event (default UTC). */
+  timeZone?: string;
 }
 
 export interface ExternalCalendarPatch {
@@ -169,8 +174,11 @@ export interface MeetingHubDeps {
   keyWrappers: Parameters<typeof openSecret>[0];
   pubsub?: CalendarDeps["pubsub"];
   publicUrl?: string;
-  /** How the native Google Workspace connection is reached; null: only DougBot's own calendar. */
-  connectors?: ConnectorDeps | null;
+  /**
+   * How the calendar connections are reached; null: only DougBot's own calendar. `connect` opens a session, also
+   * through Composio (ADR 0107): without it a Google Calendar connected through Composio is shown but not read.
+   */
+  connectors?: (ConnectorDeps & { connect?: McpConnect }) | null;
   /** The person's connected calendars, given in place of the connections' (tests, other deployments). */
   calendarClients?: (input: { orgId: string; userId: string }) => Promise<ExternalCalendarClient[]>;
   /** The meeting bot, to join a call; null or no bridge: the agenda works, joining doesn't. */
@@ -516,16 +524,29 @@ async function resolveCalendars(deps: MeetingHubDeps, userId: string, orgId: str
       personal: Boolean(native.ownerUserId),
     };
   } else {
-    const composio = connections.find(isComposioGoogleCalendar) ?? native;
-    if (composio) {
-      // Connected through Composio (or no connector deps here): shown, read by agents' own tools, not synced here.
+    const composio = connections.find(isComposioGoogleCalendar);
+    const connect = deps.connectors?.connect;
+    if (composio && connect && deps.connectors) {
+      // Through Composio: read and written with the preset's actions, the same calendar the agents' tools use.
+      clients.push(composioCalendarClient({ ...deps.connectors, connect }, composio));
+      google = {
+        provider: "google_calendar",
+        connected: true,
+        syncable: true,
+        canSchedule: true,
+        accountLabel: composio.accountLabel,
+        personal: Boolean(composio.ownerUserId),
+      };
+    } else if (composio ?? native) {
+      const shown = (composio ?? native) as ConnectorConnection;
+      // No way to reach it here (no connector deps): shown, read by agents' own tools, not synced here.
       google = {
         provider: "google_calendar",
         connected: true,
         syncable: false,
         canSchedule: false,
-        accountLabel: composio.accountLabel,
-        personal: Boolean(composio.ownerUserId),
+        accountLabel: shown.accountLabel,
+        personal: Boolean(shown.ownerUserId),
       };
     }
   }
@@ -641,8 +662,8 @@ export function googleCalendarClient(
     async create(input) {
       const payload: Record<string, unknown> = {
         summary: input.title,
-        start: { dateTime: input.start.toISOString() },
-        end: { dateTime: input.end.toISOString() },
+        start: { dateTime: input.start.toISOString(), ...(input.timeZone ? { timeZone: input.timeZone } : {}) },
+        end: { dateTime: input.end.toISOString(), ...(input.timeZone ? { timeZone: input.timeZone } : {}) },
       };
       if (input.description) payload.description = input.description;
       if (input.meetingUrl) payload.location = input.meetingUrl;
@@ -679,6 +700,139 @@ export function googleCalendarClient(
     },
     async cancel(eventId) {
       await call(`${events}/${encodeURIComponent(eventId)}?sendUpdates=all`, { method: "DELETE" }, true);
+    },
+  };
+}
+
+/** The event in a Composio answer, whatever wraps it (`response_data`, `data`), or null. */
+function composioEventIn(answer: unknown): Record<string, unknown> | null {
+  for (const path of [["response_data"], ["data", "response_data"], ["data"], []]) {
+    const v = get(answer, ...path);
+    if (v && typeof v === "object" && !Array.isArray(v) && str((v as Record<string, unknown>).id)) {
+      return v as Record<string, unknown>;
+    }
+  }
+  return null;
+}
+
+/** The events page in a Composio answer (`items` and `nextPageToken`, at the top or under `data`/`response_data`). */
+function composioPageIn(answer: unknown): { items: unknown[]; next: string } {
+  for (const path of [[], ["data"], ["response_data"], ["data", "response_data"]]) {
+    const v = get(answer, ...path, "items");
+    if (Array.isArray(v)) return { items: v, next: str(get(answer, ...path, "nextPageToken")) };
+  }
+  return { items: [], next: "" };
+}
+
+/** `YYYY-MM-DDTHH:MM:00`: the instant's wall-clock time in `zone`, as Composio's create takes it beside its zone. */
+export function wallClockIn(instant: Date, zone: string): string {
+  const p = zonedParts(instant, zone);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${p.year}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}:00`;
+}
+
+/** Whether the runtime knows the IANA zone (an unknown one would throw in every formatter). */
+export function runtimeTimeZone(zone: string | null | undefined): zone is string {
+  if (!zone || zone.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The person's Google Calendar through a Composio connection (ADR 0107; docs/adr/doug-0127-meetings-hub.md addendum
+ * 2026-12-06): the same primary calendar, read and written with the preset's actions, so what an agent made there with
+ * the connection's own tools shows in the hub and the hub schedules where the person's invites already go out.
+ */
+export function composioCalendarClient(
+  connectors: ConnectorDeps & { connect: McpConnect },
+  connection: ConnectorConnection,
+): ExternalCalendarClient {
+  const call = async (tool: string, args: Record<string, unknown>): Promise<unknown> => {
+    const session = await connectors.connect(connection, await connectionHeaders(connectors, connection));
+    try {
+      const res = await session.callTool(tool, args);
+      if (res.isError)
+        throw new NativeError("connector.refused", res.content.slice(0, 300) || "Google Calendar refused.");
+      if ((res as { data?: unknown }).data !== undefined) return (res as { data?: unknown }).data;
+      try {
+        return JSON.parse(res.content);
+      } catch {
+        return null;
+      }
+    } finally {
+      await session.close().catch(() => undefined);
+    }
+  };
+  const toEvent = (answer: unknown) => {
+    const raw = composioEventIn(answer);
+    const ev = raw ? googleEventToExternal(raw) : null;
+    if (!ev) throw new NativeError("connector.refused", "Google Calendar returned an event without times.");
+    return ev;
+  };
+  return {
+    provider: "google_calendar",
+    accountLabel: connection.accountLabel,
+    async list(from, to) {
+      const out: ExternalCalendarEvent[] = [];
+      let pageToken = "";
+      for (let page = 0; page < 4; page++) {
+        const answer = await call("events_list", {
+          calendarId: "primary",
+          timeMin: from.toISOString(),
+          timeMax: to.toISOString(),
+          singleEvents: true,
+          orderBy: "startTime",
+          maxResults: 100,
+          ...(pageToken ? { pageToken } : {}),
+        });
+        const { items, next } = composioPageIn(answer);
+        for (const item of items) {
+          if (!item || typeof item !== "object") continue;
+          const ev = googleEventToExternal(item as Record<string, unknown>);
+          if (ev?.id) out.push(ev);
+        }
+        pageToken = next;
+        if (!pageToken) break;
+      }
+      return out;
+    },
+    async create(input) {
+      const zone = runtimeTimeZone(input.timeZone) ? input.timeZone : "UTC";
+      return toEvent(
+        await call("create_event", {
+          calendar_id: "primary",
+          summary: input.title,
+          start_datetime: wallClockIn(input.start, zone),
+          end_datetime: wallClockIn(input.end, zone),
+          timezone: zone,
+          create_meeting_room: input.createMeet,
+          send_updates: input.attendees.length > 0 ? "all" : "none",
+          ...(input.description ? { description: input.description } : {}),
+          ...(input.meetingUrl ? { location: input.meetingUrl } : {}),
+          ...(input.attendees.length > 0 ? { attendees: input.attendees } : {}),
+        }),
+      );
+    },
+    async update(eventId, patch) {
+      return toEvent(
+        await call("patch_event", {
+          calendar_id: "primary",
+          event_id: eventId,
+          send_updates: "all",
+          ...(patch.title !== undefined ? { summary: patch.title } : {}),
+          ...(patch.description !== undefined ? { description: patch.description } : {}),
+          ...(patch.start ? { start_time: patch.start.toISOString() } : {}),
+          ...(patch.end ? { end_time: patch.end.toISOString() } : {}),
+          ...(patch.attendees ? { attendees: patch.attendees } : {}),
+        }),
+      );
+    },
+    async cancel(eventId) {
+      await call("delete_event", { calendar_id: "primary", event_id: eventId, send_updates: "all" });
     },
   };
 }
@@ -1090,6 +1244,8 @@ export interface ScheduleMeetingInput {
   createMeet?: boolean;
   /** A Meet or Teams link the person already has. */
   meetingUrl?: string | null;
+  /** The IANA zone the time was picked in (the person's browser, or the place an agent was told); default UTC. */
+  timeZone?: string | null;
   source: "ui" | "tool";
   runId?: string | null;
 }
@@ -1181,6 +1337,7 @@ export async function scheduleMeeting(deps: MeetingHubDeps, input: ScheduleMeeti
         attendees,
         createMeet: input.createMeet ?? !meetingUrl,
         meetingUrl: meetingUrl?.canonicalUrl ?? null,
+        ...(runtimeTimeZone(input.timeZone) ? { timeZone: input.timeZone } : {}),
       })
       .catch(calendarFailure);
   } else {
@@ -1572,7 +1729,7 @@ function scheduleTool(deps: MeetingHubDeps): ToolDefinition {
   return {
     name: MEETING_SCHEDULE_TOOL,
     description:
-      "Schedule a meeting for the person you are working for and invite attendees: on their Google Calendar (with a Google Meet link made automatically) when connected, else on DougBot's calendar. Inviting anyone asks the person first.",
+      "Schedule a meeting for the person you are working for and invite attendees: on their Google Calendar (with a Google Meet link made automatically; Google emails the invitations) when connected, else on DougBot's calendar. Use this, not a calendar connection's own create-event tool, for any meeting: it also shows in the person's Meetings page. Inviting anyone asks the person first.",
     scope: "calendar:write",
     sensitive: true,
     asksNobody: (input) => strings(input.attendees).length === 0,
@@ -1591,6 +1748,12 @@ function scheduleTool(deps: MeetingHubDeps): ToolDefinition {
           description: "Default: google_calendar when connected, else internal.",
         },
         meeting_url: { type: "string", maxLength: 2048, description: "A Meet or Teams link the person already has." },
+        time_zone: {
+          type: "string",
+          maxLength: 64,
+          description:
+            "IANA zone of the place the person gave the time in (e.g. America/New_York for Orlando), kept on the event.",
+        },
       },
       additionalProperties: false,
     },
@@ -1622,6 +1785,7 @@ function scheduleTool(deps: MeetingHubDeps): ToolDefinition {
           attendees: strings(input.attendees),
           calendar,
           meetingUrl: str(input.meeting_url) || null,
+          timeZone: str(input.time_zone) || null,
           source: "tool",
           runId: ctx.runId,
         });

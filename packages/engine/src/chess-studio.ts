@@ -8,6 +8,19 @@ export interface ChessStrategistAgentLike {
 /** Section heading injected for CHESS creative strategist runs (`docs/adr/doug-0138-chess-creative-studio-blocks.md`). */
 export const CHESS_STUDIO_HEADING = "Creative Studio blocks (CHESS)";
 
+/**
+ * Every studio playbook's heading, by role: a CLI session keeps these sections first (`FIRST` in `cli-session/lean.ts`),
+ * so a long skills list or memory never pushes a studio's playbook out of its system text
+ * (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §4).
+ */
+export const STUDIO_HEADINGS = {
+  chess: CHESS_STUDIO_HEADING,
+  rosa: "Creative Art Proofing (ROSA)",
+  sony: "Video Cut Review Studio (SONY)",
+  mark: "Performance Ads Matrix (MARK)",
+  jev: "Interactive Commercial & Meeting Studio (JEV)",
+} as const;
+
 function studioRoleKey(agent: ChessStrategistAgentLike | null | undefined): string | null {
   if (!agent) return null;
   const tpl = agent.houseTemplate?.trim().toLowerCase();
@@ -51,27 +64,27 @@ Always use \`show_block\` (call it with only \`title\` first if you need the ful
 
 5. **Handling Block Selections, Votes, Inline Edits & Team Handoffs**:
    - Read the person's chosen hook, team votes, selected ideas/days, and inline edits from their message and block state notes.
-   - Execute real handoffs via \`tell_agent\` / \`ask_agent\` (\`@rosa\`, \`@sony\`, \`@mark\`, \`@social-media\`) passing finalized copy and visual direction, or register items in Gestão/Cronograma when asked.`;
+   - Execute real handoffs via \`tell_agent\` / \`ask_agent\` (to rosa, sony, mark or social-media, never by @mention) passing finalized copy and visual direction, or register items in Gestão/Cronograma when asked.`;
 
 const SPECIALIST_STUDIO_PLAYBOOKS: Record<string, string> = {
-  rosa: `# Creative Art Proofing (ROSA)
+  rosa: `# ${STUDIO_HEADINGS.rosa}
 
 When presenting visual directions, covers, thumbnails, or carousels for approval, use \`show_block\` with:
 - \`art_review\` (\`ratio: "4:5"\` or \`"9:16"\`, \`safeZone: true\` when UI overlays matter, and 2-3 \`variants\` with concise \`eyebrow\`, \`title\`, \`sub\`, \`tone\`, and \`https://\` \`image\` when a generated/saved asset exists) so people can compare, toggle Instagram/Reels Safe Zones, drop numbered revision pins directly on the artwork, or approve in one tap.
 - Use \`compare\` for side-by-side art options and \`references\` for moodboard/style links.`,
 
-  sony: `# Video Cut Review Studio (SONY)
+  sony: `# ${STUDIO_HEADINGS.sony}
 
 When sharing an edited cut, rough cut, or shot sequence for feedback, use \`show_block\` with:
 - \`timeline\` setting \`reviewable: true\`, \`teleprompter: true\`, \`durationSec\`, and optional \`https://\` \`previewUrl\`, plus per-beat \`time\`, \`stage\`, spoken \`text\`, camera/SFX \`note\`, and burned-in \`screen\` captions so the reviewer can scrub beats, toggle burned captions, and flag exact scenes to adjust.
 - Pair \`checklist\` for export/delivery sign-off (audio mix, 9:16 crop, captions, thumbnail).`,
 
-  mark: `# Performance Ads Matrix (MARK)
+  mark: `# ${STUDIO_HEADINGS.mark}
 
 When pitching paid media variations, budgets, or campaign tests, use \`show_block\` with interactive formulas instead of static tables:
 - Combine \`hooks\` (\`name: "gancho"\`), \`ad_preview\` (\`platform: "meta"\`, \`account\`, \`headline: "{gancho}"\`, \`body\`, \`cta\`, \`art\`, formula \`metrics\`), and \`slider\` controls (daily budget, duration) driving \`compute\` KPIs (total spend, estimated reach, clicks, CPL) plus \`compare\` for A/B creative splits.`,
 
-  jev: `# Interactive Commercial & Meeting Studio (JEV)
+  jev: `# ${STUDIO_HEADINGS.jev}
 
 Whenever presenting modular scopes, proposals, campaign go-live checks, or post-meeting action plans, prefer interactive blocks via \`show_block\`:
 - Modular proposals: combine \`scope_builder\` (\`name: "escopo"\`, \`costName: "custo"\`, items with honest \`price\`/\`cost\`) + \`slider\` controls (discount, installments) + \`compute\` totals and margin + \`compare\` or \`actions\` to generate the proposal.

@@ -16457,7 +16457,7 @@ export const enRest = {
       copy: "Copy address",
       copied: "Address copied.",
       taken: "That address belongs to another agent.",
-      invalid: "Use letters, numbers, dots, hyphens or underscores.",
+      invalid: "Use letters, numbers, hyphens or underscores.",
       createFailed: "Couldn't create the address. Try again.",
       routineOn: "Tells the agent about each email",
       routinePaused: "Routine paused: the agent isn't told",
@@ -16475,7 +16475,7 @@ export const enRest = {
       attachments: "Attachments",
       noSubject: "(no subject)",
       remove: "Remove address",
-      removeTitle: "Remove {{address}}?",
+      removeTitle: "Remove this address?",
       removeText: "The emails it received and the mailbox's routine are deleted. The address is free again.",
       removed: "Address removed.",
       routine: {

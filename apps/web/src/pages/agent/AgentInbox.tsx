@@ -1,4 +1,4 @@
-import type { AgentInboxItem } from "@dougbot/client";
+import type { Agent, AgentInboxItem } from "@dougbot/client";
 import {
   ApiError,
   useAgentInbox,
@@ -71,11 +71,7 @@ export function MailNow() {
         width={560}
       >
         <DialogBody className="agent-inbox">
-          {box ? (
-            <Mailbox address={box.address} unread={box.unread} routine={box.routine} sends={inbox.data.sends} />
-          ) : (
-            <NewAddress domain={inbox.data.domain ?? ""} suggested={inbox.data.suggested ?? ""} />
-          )}
+          <InboxBody agentId={agent.id} data={inbox.data} />
         </DialogBody>
         <DialogFooter>
           <Button onClick={() => setOpen(false)}>{t("common.close")}</Button>
@@ -85,12 +81,68 @@ export function MailNow() {
   );
 }
 
-function NewAddress({ domain, suggested }: { domain: string; suggested: string }) {
+/**
+ * The conversation's right pane's "E-mail" tab (docs/adr/doug-0134-agent-mailbox.md, beside Agora, Tela and Arquivos):
+ * the same mailbox as the fact sheet's dialog, inline. The pane shows the tab only to who manages the agent on a server
+ * with agent mailboxes (`mailTabShown`).
+ */
+export function AgentMailPane({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { agent } = useAgentEdit();
-  const { create } = useAgentInboxAction(org.id, agent.id);
-  const [local, setLocal] = useState(suggested.split("@")[0] ?? "");
+  const inbox = useAgentInbox(org.id, agent.id, managesAgent(agent));
+  if (!inbox.data?.available) return null;
+  return (
+    <div className="agent-inbox agent-inbox--pane">
+      <p className="vd-muted">{t("mail.inbox.hint")}</p>
+      <InboxBody agentId={agent.id} data={inbox.data} />
+    </div>
+  );
+}
+
+/** Whether the pane offers the "E-mail" tab: who manages the agent, on a server with agent mailboxes. */
+export function useMailTab(agent: Agent): { shown: boolean; unread: number } {
+  const { org } = useOrg();
+  const manages = managesAgent(agent);
+  const inbox = useAgentInbox(org.id, agent.id, manages);
+  return { shown: manages && Boolean(inbox.data?.available), unread: inbox.data?.mailbox?.unread ?? 0 };
+}
+
+type InboxData = NonNullable<ReturnType<typeof useAgentInbox>["data"]>;
+
+function InboxBody({ agentId, data }: { agentId: string; data: InboxData }) {
+  const box = data.mailbox;
+  return box ? (
+    <Mailbox agentId={agentId} address={box.address} unread={box.unread} routine={box.routine} sends={data.sends} />
+  ) : (
+    <NewAddress
+      agentId={agentId}
+      domain={data.domain ?? ""}
+      workspace={data.workspacePart ?? ""}
+      suggested={data.suggested ?? ""}
+    />
+  );
+}
+
+/**
+ * The agent's part of its address; the workspace's follows it, fixed (`rosa.acme@…`, doug-0134 addendum 2026-12-06):
+ * many workspaces have a Rosa, and none takes another's.
+ */
+function NewAddress({
+  agentId,
+  domain,
+  workspace,
+  suggested,
+}: {
+  agentId: string;
+  domain: string;
+  workspace: string;
+  suggested: string;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { create } = useAgentInboxAction(org.id, agentId);
+  const tail = workspace ? `.${workspace}@${domain}` : `@${domain}`;
+  const [local, setLocal] = useState(suggested.endsWith(tail) ? suggested.slice(0, -tail.length) : "");
   const [error, setError] = useState<string | undefined>();
   const clean = local.trim().toLowerCase();
   const submit = () => {
@@ -122,14 +174,14 @@ function NewAddress({ domain, suggested }: { domain: string; suggested: string }
         submit();
       }}
     >
-      <Field label={t("mail.inbox.address")} id="agent-inbox-local" example={`${clean || "…"}@${domain}`} error={error}>
+      <Field label={t("mail.inbox.address")} id="agent-inbox-local" example={`${clean || "…"}${tail}`} error={error}>
         <Input
           value={local}
-          maxLength={64}
+          maxLength={32}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
-            setLocal(e.target.value.replace(/\s+/g, ""));
+            setLocal(e.target.value.replace(/[\s.@]+/g, ""));
             setError(undefined);
           }}
         />
@@ -144,11 +196,13 @@ function NewAddress({ domain, suggested }: { domain: string; suggested: string }
 }
 
 function Mailbox({
+  agentId,
   address,
   unread,
   routine,
   sends,
 }: {
+  agentId: string;
   address: string;
   unread: number;
   routine: { id: string; active: boolean } | null;
@@ -156,13 +210,12 @@ function Mailbox({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const { agent } = useAgentEdit();
   const toast = useToast();
-  const actions = useAgentInboxAction(org.id, agent.id);
+  const actions = useAgentInboxAction(org.id, agentId);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
-  const messages = useAgentInboxMessages(org.id, agent.id, { q: q.trim() || undefined });
+  const messages = useAgentInboxMessages(org.id, agentId, { q: q.trim() || undefined });
   const list = messages.data ?? [];
   const when = (iso: string) =>
     new Date(iso).toLocaleString(i18n.language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -181,15 +234,18 @@ function Mailbox({
         </span>
       </div>
       <div className="agent-inbox__routine ac-actline">
-        {routine?.active ? (
-          <Chip icon="check" tone="done">
-            {t("mail.inbox.routineOn")}
-          </Chip>
-        ) : (
-          <Chip icon="waiting" tone="waiting">
-            {routine ? t("mail.inbox.routinePaused") : t("mail.inbox.routineNone")}
-          </Chip>
-        )}
+        {/* The line's words slot grows (`.ac-actline`): the chip sits in it at its own width. */}
+        <span>
+          {routine?.active ? (
+            <Chip icon="check" tone="done">
+              {t("mail.inbox.routineOn")}
+            </Chip>
+          ) : (
+            <Chip icon="waiting" tone="waiting">
+              {routine ? t("mail.inbox.routinePaused") : t("mail.inbox.routineNone")}
+            </Chip>
+          )}
+        </span>
         <span className="ac-acts">
           {routine ? (
             <Link
@@ -252,15 +308,19 @@ function Mailbox({
           {t("mail.inbox.remove")}
         </Button>
       </div>
-      <MessageDialog messageId={open} onClose={() => setOpen(null)} when={when} />
+      <MessageDialog agentId={agentId} messageId={open} onClose={() => setOpen(null)} when={when} />
       <Dialog
         open={removing}
         onOpenChange={setRemoving}
         width={440}
-        title={t("mail.inbox.removeTitle", { address })}
+        title={t("mail.inbox.removeTitle")}
         description={t("mail.inbox.removeText")}
         closeLabel={t("common.close")}
       >
+        {/* The address under the question, read whole: in the title it broke mid-word at a phone's width. */}
+        <DialogBody>
+          <p className="agent-inbox__addr">{address}</p>
+        </DialogBody>
         <DialogFooter>
           <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
           <Button
@@ -284,10 +344,12 @@ function Mailbox({
 }
 
 function MessageDialog({
+  agentId,
   messageId,
   onClose,
   when,
 }: {
+  agentId: string;
   messageId: string | null;
   onClose: () => void;
   when: (iso: string) => string;
@@ -295,8 +357,7 @@ function MessageDialog({
   const { t } = useTranslation();
   const api = useApi();
   const { org } = useOrg();
-  const { agent } = useAgentEdit();
-  const message = useAgentInboxMessage(org.id, agent.id, messageId);
+  const message = useAgentInboxMessage(org.id, agentId, messageId);
   const m = message.data;
   const who = (a: { name?: string; address: string }) => (a.name ? `${a.name} <${a.address}>` : a.address);
   return (
@@ -322,7 +383,7 @@ function MessageDialog({
                 <li key={a.index}>
                   <a
                     className="ac-link ac-iconline"
-                    href={api.mail.inboxAttachmentUrl(org.id, agent.id, m.id, a.index)}
+                    href={api.mail.inboxAttachmentUrl(org.id, agentId, m.id, a.index)}
                     download={a.filename}
                   >
                     <Icon name="download" />

@@ -343,7 +343,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "save_how_to",
       description:
-        "Save how you did something non-trivial (retries, API, script) for next time: purpose, exact command/parameters/paths and any secret key name via request_secret (never its value). Write the method only, without private conversation details. Reusing a key replaces it. Save on your own before answering.",
+        "Save how you got something non-trivial working (retries, an API, a script) for next time: purpose, exact command/parameters/paths and any secret's key name (never its value). Write the method only, without private conversation details; facts go to remember, a task's rules to its skill. Reusing a key replaces it. Save on your own before answering.",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -677,7 +677,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save on your own: general preferences and a lasting fact about the company or its people; how its systems work is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task go in its skill (create_skill/update_skill). "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
+        'Save on your own: general preferences and a lasting fact about the company, its people or its systems (host/port/user/key path: a note). Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Not here: a rule for how to do one task goes in its skill (create_skill/update_skill), how you got something working in save_how_to. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets.',
       scope: "memory:write",
       inputSchema: {
         type: "object",

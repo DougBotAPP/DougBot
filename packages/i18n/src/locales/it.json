@@ -19358,7 +19358,7 @@
       "copy": "Copia indirizzo",
       "copied": "Indirizzo copiato.",
       "taken": "Questo indirizzo è già di un altro agente.",
-      "invalid": "Usa lettere, numeri, punti, trattini o trattini bassi.",
+      "invalid": "Usa lettere, numeri, trattini o trattini bassi.",
       "createFailed": "Non è stato possibile creare l'indirizzo. Riprova.",
       "routineOn": "Avvisa l'agente a ogni email",
       "routinePaused": "Routine in pausa: l'agente non viene avvisato",
@@ -19377,7 +19377,7 @@
       "attachments": "Allegati",
       "noSubject": "(senza oggetto)",
       "remove": "Rimuovi indirizzo",
-      "removeTitle": "Rimuovere {{address}}?",
+      "removeTitle": "Rimuovere questo indirizzo?",
       "removeText": "Le email ricevute e la routine della casella vengono eliminate. L'indirizzo torna libero.",
       "removed": "Indirizzo rimosso.",
       "routine": {

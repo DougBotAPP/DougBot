@@ -95,7 +95,13 @@
       "lead": "Du kannst das später ändern.",
       "own": "Mein Server",
       "ownText": "Der deiner Firma oder einer, den du installiert hast.",
-      "tagline": "Wo Menschen und KI-Agenten zusammenarbeiten."
+      "tagline": "Wo Menschen und KI-Agenten zusammenarbeiten.",
+      "ownContinue": "Weiter auf {{host}}",
+      "ownOther": "Anderer Server",
+      "cloud": "DougBot Cloud",
+      "cloudText": "Nur mit Einladung.",
+      "cloudSignIn": "Bei DougBot Cloud anmelden",
+      "neither": "Keins von beiden?"
     }
   },
   "org": {

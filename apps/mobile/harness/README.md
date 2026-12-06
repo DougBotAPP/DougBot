@@ -49,7 +49,8 @@ side-by-side photos.
 - **No portal here**: `HARNESS_PORTAL=elsewhere apps/mobile/harness/up.sh server` makes the server's approval portal
   another workspace's (`portal: false` in `GET /me`, the portal's routes 404 `portal.off`): Portal says "Em breve".
 - **Signed out**: `HARNESS_SIGNED_OUT=1 apps/mobile/harness/up.sh server` answers no session, so the app opens on
-  Entrar (its QR code first, the e-mail behind "Entrar com e-mail").
+  Entrar (its two doors first: one's own server and DougBot Cloud). With `HARNESS_CLOUD=1` too, the server says it is
+  DougBot Cloud, as the app's default server does.
 - **No file watching**: Metro runs in CI mode (a busy machine runs out of inotify instances). Run `up.sh` again after
   editing the app; its transform cache keeps that to seconds.
 - **The frame**: 390×844 at 3×, insets of the mockups' frame (52 on top, 34 at the bottom; `?top=47` for an iPhone

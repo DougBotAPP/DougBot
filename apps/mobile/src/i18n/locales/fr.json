@@ -95,7 +95,13 @@
       "lead": "Vous pourrez changer plus tard.",
       "own": "Mon serveur",
       "ownText": "Celui de votre entreprise, ou un que vous avez installé.",
-      "tagline": "Là où humains et agents IA travaillent ensemble."
+      "tagline": "Là où humains et agents IA travaillent ensemble.",
+      "ownContinue": "Continuer sur {{host}}",
+      "ownOther": "Autre serveur",
+      "cloud": "DougBot Cloud",
+      "cloudText": "Sur invitation uniquement.",
+      "cloudSignIn": "Se connecter à DougBot Cloud",
+      "neither": "Ni l'un ni l'autre ?"
     }
   },
   "org": {

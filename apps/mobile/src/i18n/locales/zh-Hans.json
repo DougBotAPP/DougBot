@@ -94,7 +94,13 @@
       "lead": "之后可以更改。",
       "own": "我的服务器",
       "ownText": "你公司的服务器，或你自己安装的服务器。",
-      "tagline": "人与 AI 智能体一起工作的地方。"
+      "tagline": "人与 AI 智能体一起工作的地方。",
+      "ownContinue": "在 {{host}} 继续",
+      "ownOther": "其他服务器",
+      "cloud": "DougBot Cloud",
+      "cloudText": "仅限受邀用户。",
+      "cloudSignIn": "登录 DougBot Cloud",
+      "neither": "两个都没有？"
     }
   },
   "org": {

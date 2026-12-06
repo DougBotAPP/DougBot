@@ -17,8 +17,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import path from "node:path";
 import { writeSkillsPlugin } from "../../../apps/server/runner/cli-skills";
 import { leanSystem } from "../src/cli-session/lean";
+import { demoteEmbeddedH1 } from "../src/common-instructions";
 import { AGENT_CONDUCT_POLICY, FOLLOW_THROUGH } from "../src/conduct-policy";
-import { chatFormatBlock, demoteEmbeddedH1 } from "../src/context";
+import { chatFormatBlock } from "../src/context";
 
 type TrackId = "rosa" | "general";
 type ArmId =
@@ -219,7 +220,7 @@ const REALISTIC_WORKSPACE_BLOCKS = {
 function buildSystemForTrack(track: TrackId, mode: "before" | "after"): ArmSpec["systemMeta"] & { prompt: string } {
   const preChatFormat =
     "# Chat format\n- Reply with message text only, no author prefix, about as short as the message you answer. Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.";
-  const postChatFormat = chatFormatBlock(true);
+  const postChatFormat = chatFormatBlock();
 
   const preCapabilities = [
     "# What you can do",

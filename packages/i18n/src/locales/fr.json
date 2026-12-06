@@ -19342,7 +19342,7 @@
       "copy": "Copier l'adresse",
       "copied": "Adresse copiée.",
       "taken": "Cette adresse appartient déjà à un autre agent.",
-      "invalid": "Utilisez des lettres, chiffres, points, tirets ou tirets bas.",
+      "invalid": "Utilisez des lettres, chiffres, tirets ou tirets bas.",
       "createFailed": "Impossible de créer l'adresse. Réessayez.",
       "routineOn": "Prévient l'agent à chaque e-mail",
       "routinePaused": "Routine en pause : l'agent n'est pas prévenu",
@@ -19361,7 +19361,7 @@
       "attachments": "Pièces jointes",
       "noSubject": "(sans objet)",
       "remove": "Retirer l'adresse",
-      "removeTitle": "Retirer {{address}} ?",
+      "removeTitle": "Retirer cette adresse ?",
       "removeText": "Les e-mails reçus et la routine de la boîte sont supprimés. L'adresse redevient libre.",
       "removed": "Adresse retirée.",
       "routine": {

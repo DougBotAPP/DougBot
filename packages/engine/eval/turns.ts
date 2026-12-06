@@ -34,9 +34,10 @@ export const AUTONOMY_PHRASES: string[] = [
   securityAndDataBlock(true, false),
   approvalsLine("risky", false),
   ASK_APPROVALS_TOGETHER,
-  chatFormatBlock(true),
-  "When you need another agent's answer for the task, ask it with `ask_agent`; to hand one work, use `tell_agent`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it.",
-  "- When something took figuring out (several tries, a new API, a script), save how you did it with `save_how_to` before you answer",
+  chatFormatBlock(),
+  "Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who",
+  "- Another agent's specialty or service: `find_agent` first with what you need, even when you think you know who",
+  "→ `save_how_to` before you answer",
   "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language (only skills you used).",
   "Search before saying you can't do something.",
 ];

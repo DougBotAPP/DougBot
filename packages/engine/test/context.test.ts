@@ -123,13 +123,13 @@ test("system prompt carries org context, agent instructions and channel; history
   expect(withTools).toContain("# Conduct");
   expect(withTools).toContain("Carry the whole request to the end in this turn");
   expect(withTools).toContain("never stop on a promise or ask leave for reversible work");
-  expect(withTools).toContain("Never refuse or claim no access before trying every path in order");
+  expect(withTools).toContain("never refuse or claim no access before trying");
   expect(withTools).toContain("Never claim a service was checked, sent or done without a tool result");
   expect(withTools).toContain("# Security & data");
   expect(withTools).toContain("external_data");
   expect(withTools).toContain("# Approvals");
   expect(withTools).toContain("Actions marked sensitive");
-  expect(withTools).toContain("Call the tool with your findings and why written beside it");
+  expect(withTools).toContain("Call the tool with your findings and why beside it in the same response");
   expect(withTools).not.toContain("Use your tools when they help");
   expect(ctx.messages).toEqual([
     {
@@ -155,8 +155,8 @@ test("every brain reads that it carries one conversation on: no name up front, n
     expect(text).toContain("match length to the task");
   }
   expect(AGENT_CONDUCT_POLICY).toContain("Don't open with the person's name");
-  expect(AGENT_CONDUCT_POLICY).toContain("repeat what was already said here");
-  expect(AGENT_CONDUCT_POLICY).toContain("say only what changed");
+  expect(AGENT_CONDUCT_POLICY).toContain("repeat what was said here");
+  expect(AGENT_CONDUCT_POLICY).toContain("say what changed");
 });
 
 test("every brain is told to say what it does in plain words, not the names of its tools", async () => {

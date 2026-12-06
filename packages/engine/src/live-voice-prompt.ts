@@ -1,4 +1,9 @@
-import { commonInstructionsBlock, type GroupInstructionsInfo, groupInstructionsBlock } from "./common-instructions";
+import {
+  commonInstructionsBlock,
+  demoteEmbeddedH1,
+  type GroupInstructionsInfo,
+  groupInstructionsBlock,
+} from "./common-instructions";
 import { HOUSE_SECRECY } from "./doug-team/protected";
 import { untrustedBlock } from "./untrusted";
 
@@ -8,7 +13,29 @@ import { untrustedBlock } from "./untrusted";
  * far. Words from the chat are outside text and go in `untrustedBlock`.
  */
 
-const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+/**
+ * Most characters of each part a call reads (GPT-Live takes its instructions once, and the house voice's model reads
+ * a short prompt best). The agent's own instructions can hold `INSTRUCTIONS_MAX` (cli-session/instructions.ts): past
+ * this, a call reads the start only, which `auditInstructions` reports
+ * (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §4).
+ */
+export const LIVE_VOICE_LIMITS = {
+  orgContext: 2_000,
+  common: 4_000,
+  group: 4_000,
+  teamMemory: 2_000,
+  instructions: 4_000,
+} as const;
+
+/** `text` up to `max` characters, cut at the last word that fits (never inside one), marked with "…". */
+export const cutAtWord = (text: string, max: number) => {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max - 1);
+  // The last whitespace in the second half: a text with no space there (a long link) is cut where it is.
+  const space = Math.max(head.lastIndexOf(" "), head.lastIndexOf("\n"));
+  return `${(space > max / 2 ? head.slice(0, space) : head).trimEnd()}…`;
+};
+const cut = cutAtWord;
 
 /** Each language's name as the model reads it best: in English. */
 const LANGUAGES: Record<string, string> = {
@@ -63,15 +90,18 @@ function whoYouAre(
 ) {
   return [
     `You are ${agent.name}${agent.role ? `, ${agent.role}` : ""}, an AI agent on the team at ${orgName}.`,
-    orgContext.trim() && `# About ${orgName}\n${cut(orgContext.trim(), 2000)}`,
-    shared?.commonInstructions?.trim() && commonInstructionsBlock(cut(shared.commonInstructions.trim(), 4000)),
+    orgContext.trim() &&
+      `# About ${orgName}\n${demoteEmbeddedH1(cut(orgContext.trim(), LIVE_VOICE_LIMITS.orgContext))}`,
+    shared?.commonInstructions?.trim() &&
+      commonInstructionsBlock(cut(shared.commonInstructions.trim(), LIVE_VOICE_LIMITS.common)),
     shared?.groupInstructions &&
       groupInstructionsBlock({
         name: shared.groupInstructions.name,
-        instructions: cut(shared.groupInstructions.instructions.trim(), 4000),
+        instructions: cut(shared.groupInstructions.instructions.trim(), LIVE_VOICE_LIMITS.group),
       }),
-    shared?.teamMemory?.trim() && cut(shared.teamMemory.trim(), 2000),
-    agent.instructions.trim() && `# Your standing instructions\n${cut(agent.instructions.trim(), 4000)}`,
+    shared?.teamMemory?.trim() && cut(shared.teamMemory.trim(), LIVE_VOICE_LIMITS.teamMemory),
+    agent.instructions.trim() &&
+      `# Your standing instructions\n${demoteEmbeddedH1(cut(agent.instructions.trim(), LIVE_VOICE_LIMITS.instructions))}`,
     agent.house && HOUSE_SECRECY,
   ]
     .filter(Boolean)

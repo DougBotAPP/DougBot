@@ -1,6 +1,8 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { STUDIO_HEADINGS } from "../chess-studio";
 import { memoryReviewSettingsOf } from "../context/memory-review";
 import { skillBodyOf } from "../doug-team/protected";
+import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { contextSections } from "./turn-context";
 
 /**
@@ -26,7 +28,7 @@ export const DELIVERY_RULE = `${DELIVERY_HEADING}
 A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
 
 /** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
-const LEFT_OUT = [
+const LEFT_OUT: readonly RegExp[] = [
   /^Available skills/i, // the CLI's own skills (§6)
   /^Team memory/i, // searchable with search_context; essentials are the agent's own
   /^(Your teammates now|The team now|Their agents now)/i, // changes every turn: asked when needed
@@ -50,6 +52,11 @@ const VOLATILE = [
 ];
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
+/** A section a CLI session never reads in its system text (`LEFT_OUT`): not dropped for want of room. */
+export const leftOutOfCli = (heading: string) => LEFT_OUT.some((r) => r.test(heading));
+
+const exactly = (heading: string) => new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+
 /** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
   /^Your (own )?instructions/i,
@@ -63,15 +70,29 @@ const FIRST = [
   /^How you work/i,
   /^Delivering files$/i,
   /^How you resolve/i,
+  // The rest of the system's own rules: short, and every agent's (doug-0142 §4).
+  /^(Chat format|How to reply)/i,
+  /^Instinct mode$/i,
   /^About (the organization|the person)/i,
   /^Instructions for /i,
   /^Rules people gave you/i,
   /^Where you are/i,
-  /^(Chat format|How to reply)/i,
-  /^Instinct mode$/i,
+  // The date and the person's language: a line, never dropped for a playbook.
+  /^Now$/i,
   /^What you can do/i,
-  /^Engineering & T3 Code orchestration$/i,
+  // A studio's or the coder's playbook (doug-0142 §4): kept before any unranked section (a long skills list, the
+  // team), and in part when the room runs out.
+  ...Object.values(STUDIO_HEADINGS).map(exactly),
+  exactly(T3_CODER_HEADING),
+  // Two short notes on the list above, before any unranked section.
+  /^Writing to the wiki$/i,
+  /^Your computer's tools$/i,
 ];
+
+/** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0142 §4). */
+const PART_MIN = 600;
+/** What ends a section kept only in part, so the agent knows the rest exists. */
+export const PART_CUT_MARK = "\n[… the rest of this section did not fit]";
 
 const rank = (heading: string) => {
   const i = FIRST.findIndex((r) => r.test(heading));
@@ -80,17 +101,20 @@ const rank = (heading: string) => {
 
 /**
  * The system text cut to its budget: the left-out sections gone, then sections kept by priority (the preamble and
- * the `FIRST` ones, then the rest in their own order) while they fit; what is kept stays in its original order, the
- * `VOLATILE` ones moved last, so the text is the same for the same inputs.
+ * the `FIRST` ones, then the rest in their own order) while they fit; a `FIRST` one that doesn't fit whole keeps its
+ * first lines and says the rest is missing (`cut`). What is kept stays in its original order, the `VOLATILE` ones
+ * moved last, so the text is the same for the same inputs.
  */
-export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[] } {
-  const sections = [...contextSections(system)].filter(([heading]) => !LEFT_OUT.some((r) => r.test(heading)));
+export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[]; cut: string[] } {
+  const sections = [...contextSections(system)].filter(([heading]) => !leftOutOfCli(heading));
   const order = sections
     .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))
     .sort((a, b) => a.r - b.r || a.i - b.i);
   let room = budget;
   const kept = new Map<number, string>();
   const dropped: string[] = [];
+  /** Ranked sections kept only in part. */
+  const cut: string[] = [];
   for (const s of order) {
     if (s.text.length + 2 <= room) {
       kept.set(s.i, s.text);
@@ -99,9 +123,16 @@ export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: stri
       // Never drop the agent's own instructions completely if they exceed the remaining budget.
       kept.set(s.i, s.text.slice(0, room - 2).trimEnd());
       room = 0;
+    } else if (s.r > 0 && s.r < FIRST.length && room >= PART_MIN) {
+      // A ranked section keeps its start, whole lines up to the room left, rather than vanishing (doug-0142 §4).
+      const head = s.text.slice(0, room - 2 - PART_CUT_MARK.length);
+      const text = `${head.slice(0, Math.max(head.lastIndexOf("\n"), 0)).trimEnd()}${PART_CUT_MARK}`;
+      kept.set(s.i, text);
+      cut.push(s.heading);
+      room -= text.length + 2;
     } else dropped.push(s.heading);
   }
-  const left = [...contextSections(system).keys()].filter((h) => LEFT_OUT.some((r) => r.test(h)));
+  const left = [...contextSections(system).keys()].filter(leftOutOfCli);
   const ordered = [
     ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => !volatile(h)),
     ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => volatile(h)),
@@ -114,6 +145,7 @@ export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: stri
       })
       .join("\n\n"),
     dropped: [...left, ...dropped],
+    cut,
   };
 }
 

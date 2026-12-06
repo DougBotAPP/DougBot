@@ -8,17 +8,20 @@ import {
 } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  agentMailAgentPart,
   agentMailboxView,
-  agentMailLocalPart,
+  agentMailNameFrom,
   ConflictError,
   createAgentMailAdapter,
   createAgentMailbox,
+  createOrganization,
   listAgentMail,
   readAgentMail,
   receiveAgentMail,
   removeAgentMailbox,
   restoreAgentMailRoutine,
 } from "../src";
+import { addUser } from "./fixtures";
 import { type MailFixture, mailSetup, runContext } from "./mail-fixtures";
 
 const SECRET = "k".repeat(40);
@@ -71,11 +74,12 @@ test("an agent gets its own address, and each message that arrives wakes it thro
   const org = m.f.org.id;
   const agent = m.f.agent.id;
   const before = await agentMailboxView(deps, owner, org, agent);
-  expect(before).toMatchObject({ available: true, domain: DOMAIN, sends: true, mailbox: null });
-  expect(before.suggested).toMatch(new RegExp(`@${DOMAIN.replace(/\./g, "\\.")}$`));
+  // Every address carries the workspace's part, from its name ("Acme"): the agent's handle before it.
+  expect(before).toMatchObject({ available: true, domain: DOMAIN, sends: true, mailbox: null, workspacePart: "acme" });
+  expect(before.suggested).toBe(`dev.acme@${DOMAIN}`);
 
   const view = await createAgentMailbox(deps, owner, org, agent, { local: "Vendas", routine: { name: "Novo e-mail" } });
-  const address = `vendas@${DOMAIN}`;
+  const address = `vendas.acme@${DOMAIN}`;
   expect(view.mailbox).toMatchObject({ address, unread: 0, routine: { active: true } });
   // One address per server and one mailbox per agent.
   await expect(createAgentMailbox(deps, owner, org, agent)).rejects.toBeInstanceOf(ConflictError);
@@ -108,10 +112,10 @@ test("an agent gets its own address, and each message that arrives wakes it thro
   expect(event.type).toBe("email.received");
   expect(event.messages.map((x) => x.subject)).toEqual(["Quote", "Quote, again"]);
   expect(event.summary).toContain(`2 new emails in ${address}`);
-  expect(event.summary).toContain("mail_vendas_read");
+  expect(event.summary).toContain("mail_vendasacme_read");
 
   // An address nobody has: the Worker bounces it. A bad signature: refused.
-  const stranger = delivery(`nobody@${DOMAIN}`, mime("Hi"));
+  const stranger = delivery(`nobody.acme@${DOMAIN}`, mime("Hi"));
   expect(await receiveAgentMail({ db: m.f.db, mail: m.mail }, stranger.headers, stranger.body)).toEqual({
     outcome: "unknown",
     fired: 0,
@@ -163,10 +167,10 @@ test("the agent reads its mailbox with the mail tools and its reply goes out as 
   const ctx = await runContext(m.f);
   const call = (name: string, input: Record<string, unknown>) =>
     m.tools.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name, input });
-  const found = await call("mail_doug_search", {});
+  const found = await call("mail_dougacme_search", {});
   if (found.type !== "result") throw new Error("expected a result");
   expect(found.output.content).toContain(`id: ${got.messageId}`);
-  const read = await call("mail_doug_read", { message_id: got.messageId });
+  const read = await call("mail_dougacme_read", { message_id: got.messageId });
   if (read.type !== "result") throw new Error("expected a result");
   expect(read.output.content).toContain("Olá, pode mandar o orçamento?");
 
@@ -190,7 +194,8 @@ test("the agent reads its mailbox with the mail tools and its reply goes out as 
 test("a deleted routine can be made again, and a bad address is refused", async () => {
   const { deps } = await setupAgentMail();
   const { owner, org, agent } = { owner: m.f.owner.id, org: m.f.org.id, agent: m.f.agent.id };
-  await expect(createAgentMailbox(deps, owner, org, agent, { local: "postmaster" })).rejects.toMatchObject({
+  // A dot would let the agent's part pass for another workspace's: refused.
+  await expect(createAgentMailbox(deps, owner, org, agent, { local: "rosa.globex" })).rejects.toMatchObject({
     code: "agent_mail.invalid_address",
   });
   const view = await createAgentMailbox(deps, owner, org, agent, { local: "ops" });
@@ -202,14 +207,36 @@ test("a deleted routine can be made again, and a bad address is refused", async 
   expect((await restoreAgentMailRoutine(deps, owner, org, agent)).mailbox?.routine?.active).toBe(true);
 });
 
-test("local parts: letters, digits, dots, hyphens, underscores; never a reserved one", () => {
-  expect(agentMailLocalPart("Vendas.Time")).toBe("vendas.time");
-  expect(agentMailLocalPart("a")).toBe("a");
-  expect(agentMailLocalPart(".a")).toBeNull();
-  expect(agentMailLocalPart("a..b")).toBeNull();
-  expect(agentMailLocalPart("a b")).toBeNull();
-  expect(agentMailLocalPart("abuse")).toBeNull();
-  expect(agentMailLocalPart("x".repeat(65))).toBeNull();
+test("the agent's part: letters, digits, hyphens, underscores, no dot; the workspace's from its name", () => {
+  expect(agentMailAgentPart("Rosa")).toBe("rosa");
+  expect(agentMailAgentPart("rosa_2-b")).toBe("rosa_2-b");
+  expect(agentMailAgentPart("a")).toBe("a");
+  expect(agentMailAgentPart("rosa.acme")).toBeNull();
+  expect(agentMailAgentPart("-a")).toBeNull();
+  expect(agentMailAgentPart("a b")).toBeNull();
+  expect(agentMailAgentPart("x".repeat(33))).toBeNull();
+  expect(agentMailNameFrom("Zim Content")).toBe("zimcontent");
+  expect(agentMailNameFrom("Padaria São João")).toBe("padariasaojoao");
+  expect(agentMailNameFrom("株式会社")).toBeNull();
+});
+
+test("two workspaces with the same name both have their Dev: the second's part is numbered, and kept", async () => {
+  const { deps } = await setupAgentMail();
+  const first = await createAgentMailbox(deps, m.f.owner.id, m.f.org.id, m.f.agent.id, { local: "dev" });
+  expect(first.mailbox?.address).toBe(`dev.acme@${DOMAIN}`);
+  // Another account's workspace, also called Acme, with its own Doug.
+  const bia = await addUser(m.f.db, "bia");
+  const { organization: other } = await createOrganization(m.f.db, bia.id, { name: "Acme" });
+  const [doug] = await m.f.db.select().from(schema.agents).where(eq(schema.agents.orgId, other.id));
+  if (!doug) throw new Error("no right hand");
+  const view = await agentMailboxView(deps, bia.id, other.id, doug.id);
+  expect(view.workspacePart).toBe("acme2");
+  const second = await createAgentMailbox(deps, bia.id, other.id, doug.id, { local: "dev" });
+  expect(second.mailbox?.address).toBe(`dev.acme2@${DOMAIN}`);
+  // Renamed later, the workspace keeps its part: the addresses don't move.
+  await m.f.db.update(schema.organizations).set({ name: "Globex" }).where(eq(schema.organizations.id, other.id));
+  await removeAgentMailbox(deps, bia.id, other.id, doug.id);
+  expect((await agentMailboxView(deps, bia.id, other.id, doug.id)).workspacePart).toBe("acme2");
 });
 
 test("the news that a message arrived carries the message: its text and its attachments' names", async () => {

@@ -817,6 +817,8 @@ export interface ScheduleMeetingInput {
   calendar: "internal" | "google_calendar";
   createMeet?: boolean;
   meetingUrl?: string | null;
+  /** The IANA zone the time was picked in (the browser's); the calendar keeps the event in it. */
+  timeZone?: string;
 }
 
 export interface ScheduledMeetingPatch {

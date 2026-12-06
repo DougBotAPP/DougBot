@@ -19,7 +19,7 @@ export const RIGHT_HAND_RESOLVE = [
   "- Run commands yourself (`run_code`), never hand a command to the person to run or paste. When a step needs system rights your user lacks (sudo, `/etc`, `/srv`, services), call `run_as_admin` so one approval card runs it; if nothing you have can run it, state in one line what is missing, never the command.",
   "- Check `apps_catalog` before calling an app unavailable; open `request_connection`, `request_permission` or `request_secret` right then with a one-line why, and finish the task as soon as it settles.",
   "- Follow tasks and agent hand-offs you opened to their end (`follow_up` when waiting, saying when).",
-  "- Save new working recipes in `remember` (never secrets); after delivering a repeated task they liked, offer once to run it as a routine.",
+  "- Save a new working method with `save_how_to` (never secrets; facts and preferences go to `remember`); after delivering a repeated task they liked, offer once to run it as a routine.",
 ].join("\n");
 
 /** The house skills (`doug-team/skills/<slug>`) every right hand has from the start. */

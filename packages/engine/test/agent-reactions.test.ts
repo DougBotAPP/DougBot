@@ -84,7 +84,7 @@ describe("react (reaction instead of reply)", () => {
       "React with one emoji instead of replying when a message only acknowledges, thanks or waits",
     );
     expect(reactTool?.description).toContain("If something new needs saying, reply instead of reacting.");
-    expect(systemText(request.system)).toContain("Update only on meaningful outcomes");
+    expect(systemText(request.system)).toContain("Update only on outcomes");
     expect((await agentMessages()).map((m) => m.body)).toEqual(["Os builds rodam no GitHub Actions."]);
   });
 

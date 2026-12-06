@@ -9,6 +9,7 @@ import {
   createAskUserToolSource,
   createReactToolSource,
   insertMessage,
+  MENTION_RULE,
   openAgentDm,
   postPersonMessage,
   WHY_AN_AGENT_CALLED,
@@ -37,8 +38,8 @@ async function channelRun(body = "@dev quantos pedidos entraram hoje?") {
 
 test("an approval is asked with the action itself: its card is the question, never a text before it", async () => {
   const approvals = approvalsLine("risky", false);
-  expect(approvals).toContain("Call the tool with your findings and why written beside it");
-  expect(approvals).toContain("a yes in the chat approves nothing, and they would be asked twice");
+  expect(approvals).toContain("Call the tool with your findings and why beside it in the same response");
+  expect(approvals).toContain("a yes in the chat approves nothing");
   expect(approvals).not.toContain("don't call its tool or `ask_user` for it");
   const [askUser] = await createAskUserToolSource().tools({} as never);
   expect(askUser?.description).toContain("Never to approve an action whose own card asks: call it.");
@@ -64,8 +65,9 @@ test("with tools: a chart without being asked, earlier messages linked, question
   expect(text).toContain(
     "In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block",
   );
-  expect(text).toContain("to a message, paste its link (search_context gives it)");
-  expect(text).toContain("Mention another agent with @handle only to ask it to act; to credit or cite it, write its");
+  expect(text).toContain("to a message, paste its link (a memory search gives it)");
+  // One rule on mentions (doug-0142 §3): asking and handing work go through the tools, credit is a plain name.
+  expect(text).toContain(MENTION_RULE);
   const [askUser] = await createAskUserToolSource().tools({} as never);
   expect(askUser?.description).toContain("never write any of them in your text too");
   expect(askUser?.description).toContain("Never to approve an action whose own card asks");
@@ -92,9 +94,10 @@ test("with other agents in the channel: ask them with ask_agent, never restate, 
   const run = await channelRun();
   const context = await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true });
   const text = systemText(context.system);
-  expect(text).toContain("Ask another agent with ask_agent and hand it work with tell_agent, not with an @mention");
-  expect(text).toContain("Never restate or confirm another agent's answer to the person: add only what is new");
-  expect(text).toContain("tell an agent whose answer is wrong privately (tell_agent), not here");
+  expect(text).toContain("ask it yourself with your tools when you need its answer (never by @mention)");
+  expect(text).toContain(MENTION_RULE);
+  expect(text).toContain("Never restate or confirm another agent's answer: add only what is new");
+  expect(text).toContain("tell an agent whose answer is wrong privately, not here");
   expect(text).not.toContain("never to thank or confirm");
 });
 

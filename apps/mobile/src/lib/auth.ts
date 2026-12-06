@@ -89,8 +89,14 @@ export async function signInWithBrowser(
     ...request,
     additionalData: { ...request.additionalData, challenge: challengeOf(verifier) },
   });
-  if (!res.error) await client.$fetch("/phone/redeem", { method: "POST", body: { verifier } }).catch(() => null);
-  return res;
+  if (res.error) return res;
+  const redeemed = await client
+    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", { method: "POST", body: { verifier } })
+    .catch(() => null);
+  // Refused at the provider's return (an account this server doesn't make): the server's code, which the Expo plugin
+  // drops from the link, so the screen says why instead of "it didn't finish".
+  const refused = redeemed?.data?.error;
+  return refused ? { ...res, error: { status: 403, code: refused, message: "", statusText: "" } } : res;
 }
 
 const cookies = new Map<string, string>();

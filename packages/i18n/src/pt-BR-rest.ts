@@ -16436,7 +16436,7 @@ export const ptBRRest = {
       copy: "Copiar endereço",
       copied: "Endereço copiado.",
       taken: "Esse endereço já é de outro agente.",
-      invalid: "Use letras, números, ponto, hífen ou sublinhado.",
+      invalid: "Use letras, números, hífen ou sublinhado.",
       createFailed: "Não deu para criar o endereço. Tente de novo.",
       routineOn: "Avisa o agente a cada email",
       routinePaused: "Rotina pausada: o agente não é avisado",
@@ -16454,7 +16454,7 @@ export const ptBRRest = {
       attachments: "Anexos",
       noSubject: "(sem assunto)",
       remove: "Remover endereço",
-      removeTitle: "Remover {{address}}?",
+      removeTitle: "Remover este endereço?",
       removeText: "Os emails recebidos e a rotina da caixa são apagados. O endereço fica livre.",
       removed: "Endereço removido.",
       routine: {
