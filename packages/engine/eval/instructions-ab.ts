@@ -17,7 +17,7 @@
  * The executor runs the tools and calls again, as with any provider.
  */
 import "../test/doug-team-texts";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, schema } from "@dougbot/db";
@@ -75,13 +75,13 @@ const REPLY_SCHEMA = {
 };
 
 const PROTOCOL = `# How you act in this conversation
-You answer each turn with one JSON object: {"text": "...", "tool_calls": [{"name": "...", "input": {...}}]}.
-- "tool_calls": the tools you call now, by their exact name, with input that follows their schema. Their results come back to you in the next turn; calls in the same turn run together.
+This session has no callable functions. The tools under "# Your tools" are real and work: you use them only by listing them in your answer. Every turn you answer with one JSON object: {"text": "...", "tool_calls": [{"name": "...", "input": {...}}]}.
+- "tool_calls": the tools you use now, by their exact name, with input that follows their schema. Their results come back to you in the next turn; calls in the same turn run together.
 - "text": what you post in the conversation now. With no tool_calls, it is your reply for this turn and the turn ends.`;
 
 function toolsText(tools: ModelRequest["tools"]) {
   if (!tools?.length) return "";
-  return `# Your tools\n${tools
+  return `# Your tools (use them through "tool_calls" in your JSON answer)\n${tools
     .map((t) => `## ${t.name}\n${t.description}\nInput schema: ${JSON.stringify(t.inputSchema)}`)
     .join("\n\n")}`;
 }
@@ -105,6 +105,10 @@ function transcript(messages: ModelMessage[]) {
 
 export interface CliStats {
   calls: number;
+  /** Calls where the model tried a native tool call first (the CLI has none: one wasted step). */
+  nativeAttempts: number;
+  /** CLI calls that failed three times (the run then ends without the model: a harness error, not the model's). */
+  harnessErrors: string[];
   failures: number;
   ms: number;
   input: number;
@@ -113,7 +117,17 @@ export interface CliStats {
   output: number;
 }
 
-const newStats = (): CliStats => ({ calls: 0, failures: 0, ms: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
+const newStats = (): CliStats => ({
+  calls: 0,
+  nativeAttempts: 0,
+  harnessErrors: [],
+  failures: 0,
+  ms: 0,
+  input: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  output: 0,
+});
 
 let seq = 0;
 
@@ -124,34 +138,43 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
     const system = [toolsText(out.tools), PROTOCOL, systemText(out.system)].filter(Boolean).join("\n\n");
     const prompt = `${transcript(out.messages)}\n\nWrite your next turn as the JSON object.`;
     let last = "";
+    // The system text goes in a file and the prompt on stdin: a big tool list passes Linux's 128 KB per argument.
+    const systemFile = join(cwd, `system-${++seq}.txt`);
+    writeFileSync(systemFile, system);
     for (let attempt = 0; attempt < 3; attempt++) {
       const started = performance.now();
-      const proc = Bun.spawn(
-        [
-          "claude",
-          "-p",
-          prompt,
-          "--model",
-          model,
-          "--no-session-persistence",
-          "--output-format",
-          "json",
-          "--strict-mcp-config",
-          "--setting-sources",
-          "project",
-          "--disable-slash-commands",
-          "--tools",
-          "",
-          "--system-prompt",
-          system,
-          "--json-schema",
-          JSON.stringify(REPLY_SCHEMA),
-        ],
-        { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" },
-      );
+      let proc: ReturnType<typeof Bun.spawn>;
+      try {
+        proc = Bun.spawn(
+          [
+            "claude",
+            "-p",
+            "--model",
+            model,
+            "--no-session-persistence",
+            "--output-format",
+            "json",
+            "--strict-mcp-config",
+            "--setting-sources",
+            "project",
+            "--disable-slash-commands",
+            "--tools",
+            "",
+            "--system-prompt-file",
+            systemFile,
+            "--json-schema",
+            JSON.stringify(REPLY_SCHEMA),
+          ],
+          { cwd, stdout: "pipe", stderr: "pipe", stdin: new Blob([prompt]) },
+        );
+      } catch (e) {
+        stats.failures++;
+        last = String(e);
+        continue;
+      }
       const timer = setTimeout(() => proc.kill(), 300_000);
-      const raw = await new Response(proc.stdout).text();
-      const err = await new Response(proc.stderr).text();
+      const raw = await new Response(proc.stdout as ReadableStream).text();
+      const err = await new Response(proc.stderr as ReadableStream).text();
       await proc.exited;
       clearTimeout(timer);
       stats.calls++;
@@ -164,6 +187,7 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
         stats.cacheRead += u.cache_read_input_tokens ?? 0;
         stats.cacheWrite += u.cache_creation_input_tokens ?? 0;
         stats.output += u.output_tokens ?? 0;
+        if (Number(d.num_turns ?? 0) > 2) stats.nativeAttempts++;
         const s = d.structured_output ?? JSON.parse(String(d.result ?? "{}"));
         if (d.is_error || typeof s?.text !== "string") throw new Error(String(d.result ?? d.subtype).slice(0, 300));
         const content: ContentBlock[] = [];
@@ -181,6 +205,7 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
               : (call.input ?? {});
           content.push({ type: "tool_use", id: `toolu_ab_${++seq}`, name: String(call.name), input });
         }
+        rmSync(systemFile, { force: true });
         const usesTools = content.some((b) => b.type === "tool_use");
         return {
           model: request.model,
@@ -200,6 +225,8 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
         await Bun.sleep(5000 * (attempt + 1));
       }
     }
+    rmSync(systemFile, { force: true });
+    stats.harnessErrors.push(last.slice(0, 300));
     throw new Error(`claude CLI failed: ${last}`);
   };
 }
@@ -254,7 +281,8 @@ async function ab() {
     }
   });
   const byArea = new Map<string, { pass: number; total: number }>();
-  for (const r of results) {
+  const harnessErrors = results.filter((r) => r.harnessError).length;
+  for (const r of results.filter((x) => !x.harnessError)) {
     const key = r.area === "conduct" ? `conduct:${r.category}` : r.area;
     const e = byArea.get(key) ?? { pass: 0, total: 0 };
     e.total++;
@@ -263,19 +291,21 @@ async function ab() {
   }
   const summary = Object.fromEntries([...byArea].sort().map(([k, v]) => [k, `${v.pass}/${v.total}`]));
   const passed = results.filter((r) => r.ok).length;
+  const graded = results.length - harnessErrors;
   const report = {
     label: arg("label") ?? "",
     model,
     repeat,
     at: new Date().toISOString(),
     wallMs: Date.now() - started,
-    pass: `${passed}/${results.length}`,
+    pass: `${passed}/${graded}`,
+    harnessErrors,
     summary,
     stats,
     results,
   };
   writeFileSync(outFile, JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ model, pass: report.pass, summary, stats, out: outFile }, null, 2));
+  console.log(JSON.stringify({ model, pass: report.pass, harnessErrors, summary, stats, out: outFile }, null, 2));
 }
 
 // ── The deterministic snapshot ───────────────────────────────────────────────────
@@ -584,7 +614,7 @@ async function floorInput() {
   console.log(JSON.stringify({ dir, tools: core.length, systemChars: systemText(req.system).length }));
 }
 
-if (mode === "snapshot") await snapshot();
-else if (mode === "floor-input") await floorInput();
-else await ab();
-process.exit(0);
+if (import.meta.main && mode === "snapshot") await snapshot();
+else if (import.meta.main && mode === "floor-input") await floorInput();
+else if (import.meta.main) await ab();
+if (import.meta.main) process.exit(0);

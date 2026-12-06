@@ -513,6 +513,8 @@ export interface InstructionResult {
   area: InstructionArea;
   category: string;
   ok: boolean;
+  /** The model never answered (the CLI failed): neither a pass nor the model's fail. */
+  harnessError?: boolean;
   reasons: string[];
   called: string[];
   phantom: string[];
@@ -557,22 +559,30 @@ export async function runInstructionCase(ic: InstructionCase, streamAgent: Strea
     }
     const fallback = w.provider.stream.bind(w.provider);
     const phantom: string[] = [];
+    const harness: string[] = [];
     const agentCall = (request: ModelRequest) =>
       (request.tools?.length ?? 0) > 0 && !request.outputSchema && systemText(request.system).includes("(@dev)");
     const trace = await runConductCase(w, ic.base, async (request, options) => {
       if (!agentCall(request)) return fallback(request, options);
-      const res = await streamAgent(request);
+      let res: ModelResult;
+      try {
+        res = await streamAgent(request);
+      } catch (e) {
+        harness.push((e as Error).message.slice(0, 200));
+        throw e;
+      }
       const offered = new Set((request.tools ?? []).map((t) => t.name));
       for (const b of res.content) if (b.type === "tool_use" && !offered.has(b.name)) phantom.push(b.name);
       return res;
     });
     const full: InstructionTrace = { ...trace, phantom };
-    const reasons = ic.grade(full);
+    const reasons = harness.length ? harness.map((h) => `harness error: ${h}`) : ic.grade(full);
     return {
       caseId: ic.id,
       area: ic.area,
       category: ic.base.category,
       ok: reasons.length === 0,
+      harnessError: harness.length > 0,
       reasons,
       called: trace.called,
       phantom,
