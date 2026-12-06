@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Plugin } from "vite";
+import { CRITICAL_PATH_SOURCE } from "./src/lib/critical-paths";
 import { prioritizeHeadStylesheets } from "./vite-head-order";
 
 /**
@@ -503,6 +504,19 @@ function isPartCritical(part: string): boolean {
   return alts.some((alt) => isPartCritical(alt.trim()));
 }
 
+/**
+ * The inline script that queues the deferred stylesheet, or links it at once when the page opens on an address the
+ * critical stylesheet wasn't cut for (src/lib/critical-paths.ts): there its own rules are in the deferred one.
+ */
+export function deferredCssScript(defHref: string): string {
+  const href = JSON.stringify(defHref);
+  const paths = JSON.stringify(CRITICAL_PATH_SOURCE);
+  return [
+    `window.__agentesDeferredCss=(window.__agentesDeferredCss||[]).concat(${href});`,
+    `if(!new RegExp(${paths}).test(location.pathname)){var l=document.createElement("link");l.rel="stylesheet";l.crossOrigin="";l.href=${href};document.head.appendChild(l)}`,
+  ].join("");
+}
+
 /** Returns true when a selector targets elements present in the critical initial render across web routes. */
 export function isCriticalSelector(selector: string): boolean {
   if (
@@ -759,7 +773,7 @@ export function splitCss(): Plugin {
       for (const rep of replacements) {
         const replacementHtml = [
           `<link rel="stylesheet" crossorigin href="${rep.critHref}" fetchpriority="high">`,
-          `<script>window.__agentesDeferredCss=(window.__agentesDeferredCss||[]).concat(${JSON.stringify(rep.defHref)});</script>`,
+          `<script>${deferredCssScript(rep.defHref)}</script>`,
           `<noscript><link rel="stylesheet" crossorigin href="${rep.defHref}"></noscript>`,
         ].join("\n    ");
         updatedMasked = updatedMasked.replace(rep.origTag, replacementHtml);

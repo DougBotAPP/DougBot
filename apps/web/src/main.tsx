@@ -36,6 +36,7 @@ import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, wit
 import { reloadForNewVersion } from "./lib/app-version";
 import { holdBootCover, onBootCoverRemoved } from "./lib/boot-cover";
 import { withComposerDraftsSignOut } from "./lib/composer-draft-signout";
+import { paintsFromCriticalCss } from "./lib/critical-paths";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -423,11 +424,13 @@ void arrived
       let delayTimer: ReturnType<typeof setTimeout> | null = null;
       let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
       let offBoot = () => {};
+      let offNavigate = () => {};
       const interactions = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
       const fire = (fromInteraction = false) => {
         if (triggered) return;
         triggered = true;
         offBoot();
+        offNavigate();
         if (delayTimer !== null) {
           clearTimeout(delayTimer);
           delayTimer = null;
@@ -458,6 +461,14 @@ void arrived
       };
       for (const ev of interactions) window.addEventListener(ev, onInteract, { capture: true, passive: true });
       fallbackTimer = setTimeout(() => fire(false), 11000);
+      // Another screen than the first one the critical stylesheet was cut for: its rules come now.
+      offNavigate = router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (!paintsFromCriticalCss(toLocation.pathname)) fire(false);
+      });
+      if (!paintsFromCriticalCss(window.location.pathname)) {
+        fire(false);
+        return;
+      }
       offBoot = onBootCoverRemoved(() => {
         if (triggered) return;
         delayTimer = setTimeout(kick, 5000);
