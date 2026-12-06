@@ -481,3 +481,12 @@ After the cut of 2026-12-05 production's routine still listed 43 tools in 50.7 K
 - **The browser, the desktop and the computer go only where the agent has them.** As before, a tool the agent's scopes or the run's policy don't allow is neither listed nor found by the search; the weight test now holds that for an agent with no computer.
 
 Measured with the weight test's fixtures (now with tasks and `request_approval`, as most agents have): a typical agent's list 33,390 → 29,946 characters with its computer, 25,883 → 23,676 without one, 37,837 → 32,499 with the browser in a routine's run; the Doug's 33,403 → 29,959. An A/B on Haiku (Claude Code, the bridge's real list, 9 requests that use the browser, `run_code` and `hand_off`, 5 runs each) went from 41 to 44 right calls of 45, and from 15 to 10 calls refused by a schema.
+
+## Addendum 2026-12-06: a routine's report never behind ToolSearch
+
+Our tools outside the runner's `ALWAYS_LOADED` wait behind Claude Code's ToolSearch. Since a routine resumes its session
+up to a cap, each new session of it (one every few firings) spent its first call finding `hand_off`: 5 routine runs of
+the 68 after 05:20 on 2026-12-06 searched, all on their first call, for `hand_off` (3), `create_issue`, `update_issue` and
+the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly in a CLI session (`DIRECT_TOOLS`), are
+always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
+`transcript.toolHunt`, which every API run with tool calls writes.

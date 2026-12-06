@@ -878,6 +878,10 @@ test("MCP JSON-RPC with the bridge's list: tools/list is the run's; a name it la
     "work_in_background",
     "web_search",
     "find_tools",
+    // A routine's report and its tasks: never one ToolSearch round away, whatever the session's window.
+    "hand_off",
+    "create_issue",
+    "update_issue",
   ])
     expect(ALWAYS_LOADED.has(name)).toBe(true);
   for (const name of ["send_sticker", "set_status", "github_get_pr"]) expect(ALWAYS_LOADED.has(name)).toBe(false);
