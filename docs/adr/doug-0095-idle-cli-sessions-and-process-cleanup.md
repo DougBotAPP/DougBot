@@ -154,3 +154,21 @@ cap of one process.
   sessions bound there whose last turn is under 6 h old, on a computer that is on at protocol 79 or later.
 - **Measured** on a development computer with the real CLI (`claude` 2.1, the time from the turn's message to
   `system/init`, 8 runs each): cold p50 709 ms, p95 797 ms; started 3 s ahead p50 173 ms, p95 255 ms.
+
+## Addendum 2026-12-06: a launch outlives the runner, for a day
+
+**Context.** No turn was warm in production after the pre-warm shipped. Of the 14 DM runs from 05:20 to 13:05 on
+2026-12-06, 12 were started by an agent's notice or question (nobody types there) and the 2 a person started were a
+Grok session and a Claude Code session last used 14 h before, with a runner restart (01:12) in between. The runner never
+received a `brain.prewarm`. Over the week before, of the people who came back to a Claude Code agent's DM between 10 min
+and 24 h later, 51 found the conditions met; 5 more came after a runner restart (it restarted 15 times in a week, its
+updates) and 14 after 6 h.
+
+**Decision.**
+
+- The runner keeps each launch on disk too (`<brains root>/launches`, one file per session, mode 600): the request
+  without the turn's prompt and run token. After a restart, `prewarm` places it again as its next turn will be
+  (`placeTurn`: the folder it names, the account's sign-in) from the agent's context its handler gives (`PrewarmBase`),
+  so the process is the one that turn keeps. A chat turn's gets neither secrets nor folders, as the turn.
+- Both sides keep a session for 24 h (`PREWARM_LAUNCH_MS`, `PREWARM_RECENT_MS`).
+- Measuring it: `timings.warm` only counts on turns a person's message started; a notice's turn has no typing before it.
