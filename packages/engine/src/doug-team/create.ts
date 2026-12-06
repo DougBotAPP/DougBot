@@ -104,8 +104,13 @@ export interface DougTemplateView {
    * listed unchecked; docs/adr/doug-0051-team-by-business.md).
    */
   picks: Record<Business, string[]>;
-  /** The workspace has the Doug team already: using it, or a business of it, is refused (`doug_team.made`). */
+  /**
+   * The workspace has the Doug team already: using it again, or a business of it, is refused (`doug_team.made`); its
+   * missing agents still come one by one (`add`).
+   */
   made: boolean;
+  /** The handles of the team's agents this workspace has now (the right hand's when it took the DOUG's role). */
+  present: string[];
 }
 
 /** A channel name in one language, or its English one where that language's isn't a valid name. */
@@ -326,6 +331,7 @@ export async function dougTemplateView(
     needsComputer: all.filter((a) => a.needsComputer).map((a) => a.handle),
     picks: dougPicks(),
     made: live !== null,
+    present: live ? [...(await liveDougHandles(deps.db, orgId, live)).keys()] : [],
   };
 }
 
@@ -369,6 +375,31 @@ async function liveDougTeam(db: Database, orgId: string) {
     .where(and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.archivedAt)))
     .limit(1);
   return left ? team : null;
+}
+
+/**
+ * The team's agents still here, by template handle: those of `team.agents` not archived, the right hand's only while it
+ * holds the DOUG's role (it is never archived).
+ */
+async function liveDougHandles(
+  db: Database,
+  orgId: string,
+  team: { agents: Record<string, string>; rightHand: boolean },
+): Promise<Map<string, string>> {
+  const entries = Object.entries(team.agents).filter(([handle]) => handle !== DOUG_RIGHT_HAND);
+  const out = new Map<string, string>();
+  const ids = entries.map(([, id]) => id);
+  if (ids.length > 0) {
+    const rows = await db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.archivedAt)));
+    const here = new Set(rows.map((r) => r.id));
+    for (const [handle, id] of entries) if (here.has(id)) out.set(handle, id);
+  }
+  const doug = team.agents[DOUG_RIGHT_HAND];
+  if (team.rightHand && doug) out.set(DOUG_RIGHT_HAND, doug);
+  return out;
 }
 
 /**
@@ -464,6 +495,11 @@ function madeSkillGroups(chosen: readonly DougAgentTemplate[], byTemplate: Recor
  * job, from their public links. The DOUG is the right hand that is already here: its instructions become its role in
  * this workspace. Skills are an admin's (`manage_agents`) and the right hand's routines are for who manages them:
  * without that right they are left out, named on the receipt (`skipped`), and the rest is made.
+ *
+ * `add` (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06): a workspace that has the team already gets the
+ * chosen agents it lacks, from the onboarding's list or the Marketplace's highlight, on a card of their own (whose
+ * Desfazer takes back only them); the ones it has are left alone, and the DOUG's role only if the right hand lacks it.
+ * Nothing missing among them: `doug_team.made`.
  */
 export async function useDougTeam(
   deps: TeamDeps & { context?: ContextDeps },
@@ -476,6 +512,8 @@ export async function useDougTeam(
     activateProactive?: boolean;
     rondaSchedule?: Exclude<RondaSchedule, "off">;
     proactivityLevel?: Exclude<ProactivityLevel, "off">;
+    /** Add the chosen agents the workspace's Doug team lacks, instead of refusing a team made already. */
+    add?: boolean;
   } = {},
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "create_agents");
@@ -483,10 +521,14 @@ export async function useDougTeam(
   if (!dougTeamTextsLoaded())
     throw new ConflictError("The Doug team isn't available on this server", "doug_team.unavailable");
   const admin = can(membership, "manage_agents");
-  const chosen = chosenTemplates(input.handles);
+  const asked = chosenTemplates(input.handles);
   // Made once, while its agents are still here; after Desfazer (or with every one archived) it may be made again.
   const had = await liveDougTeam(deps.db, orgId);
-  if (had) throw new ConflictError("This workspace already has the Doug team", "doug_team.made");
+  if (had && !input.add) throw new ConflictError("This workspace already has the Doug team", "doug_team.made");
+  // Adding: what the team has already is left out, and the rest made beside it.
+  const present = had ? await liveDougHandles(deps.db, orgId, had) : new Map<string, string>();
+  const chosen = asked.filter((a) => !present.has(a.handle));
+  if (chosen.length === 0) throw new ConflictError("This workspace already has these agents", "doug_team.made");
   const [locale, { lodi, dm }] = await Promise.all([
     personLocale(deps.db, userId, input.locale),
     rightHandDm(deps.db, orgId, userId),
@@ -524,8 +566,15 @@ export async function useDougTeam(
       const tx = raw as unknown as Database;
       // Two clicks at once: the second waits here, then finds the team already made and makes none of it.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`doug-team:${orgId}`}, 0))`);
-      if (await liveDougTeam(tx, orgId))
+      const now = await liveDougTeam(tx, orgId);
+      // Made meanwhile by another click: a team that wasn't there, or one of the agents being added.
+      if (now && (!had || now.cardId !== had.cardId))
         throw new ConflictError("This workspace already has the Doug team", "doug_team.made");
+      if (now && had) {
+        const nowHere = await liveDougHandles(tx, orgId, now);
+        if (chosen.some((a) => nowHere.has(a.handle)))
+          throw new ConflictError("This workspace already has these agents", "doug_team.made");
+      }
       const out: Made = { agentIds: [], channelIds: [], routineIds: [], skillIds: [], agents: [], byTemplate: {} };
       const names = [...new Set(channelOf.values())];
       const channelStep = names.map((n) => `#${n}`).join(", ");
@@ -616,7 +665,8 @@ export async function useDougTeam(
       // The QG de Tráfego's agents answer to its MARK (one level, `reporting.ts`).
       const channelSupervisors = new Map<string, Set<string>>();
       for (const a of members) {
-        const lead = a.reportsTo ? out.byTemplate[a.reportsTo] : undefined;
+        // The lead may be one the team had already (an agent added under the MARK made before).
+        const lead = a.reportsTo ? (out.byTemplate[a.reportsTo] ?? present.get(a.reportsTo)) : undefined;
         const id = out.byTemplate[a.handle];
         if (lead && id) {
           await tx.update(agents).set({ reportsToAgentId: lead }).where(eq(agents.id, id));
@@ -647,7 +697,8 @@ export async function useDougTeam(
         // A team made again (after Desfazer, or with every agent of the last one archived) must not leave the last
         // one's routines on the right hand, which is never archived: the ones the last card made there go first. Their
         // ids are the card's own list, so a routine the right hand had by another name is no business of this one.
-        const previous = await dougTeamOf(tx, orgId);
+        // Adding to a team that is here: its routines are its own, none goes.
+        const previous = had ? null : await dougTeamOf(tx, orgId);
         const made = previous ? await cardRoutineIds(tx, orgId, previous.cardId) : [];
         if (made.length > 0) {
           const theirs = await tx
@@ -718,7 +769,14 @@ export async function useDougTeam(
             .onConflictDoUpdate({ target: [agentSkills.agentId, agentSkills.skillId], set: { enabled: true } });
         }
       }
-      const dougTeam = { cardId: card.id, agents: out.byTemplate, rightHand: rightHand !== null };
+      // Added to a team that is here: the first card stays the team's, its agents joined by these.
+      const dougTeam = had
+        ? {
+            cardId: had.cardId,
+            agents: { ...Object.fromEntries(present), ...out.byTemplate },
+            rightHand: had.rightHand || rightHand !== null,
+          }
+        : { cardId: card.id, agents: out.byTemplate, rightHand: rightHand !== null };
       await tx
         .insert(organizationSettings)
         .values({ orgId, dougTeam })

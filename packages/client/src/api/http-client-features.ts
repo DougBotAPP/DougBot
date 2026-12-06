@@ -698,7 +698,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }>(`${org(orgId)}/team-templates`, { query: { with: "doug", ...(locale ? { locale } : {}) } });
         return { ...(doug ? { doug } : {}), ...(dougUnavailable ? { unavailable: dougUnavailable } : {}) };
       },
-      applyTeamTemplate: (orgId, templateId, locale, handles, basic) =>
+      applyTeamTemplate: (orgId, templateId, locale, handles, basic, add) =>
         request<{
           channelId: string;
           messageId: string;
@@ -707,7 +707,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           needsComputer?: { agentId: string; handle: string; name: string }[];
           brandPending?: boolean;
         }>(`${org(orgId)}/team-templates/${enc(templateId)}/use`, {
-          json: { ...(locale ? { locale } : {}), ...(handles ? { handles } : {}), ...(basic ? { basic } : {}) },
+          json: {
+            ...(locale ? { locale } : {}),
+            ...(handles ? { handles } : {}),
+            ...(basic ? { basic } : {}),
+            ...(add ? { add } : {}),
+          },
         }),
       decideCostly: (orgId, signalId, decision) =>
         request<{ state: CostlyDecision }>(`${org(orgId)}/autonomy-proposals/${enc(signalId)}`, {
