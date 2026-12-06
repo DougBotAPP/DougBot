@@ -6766,10 +6766,14 @@ async function executeRunInner(
         const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
         // Deterministic replacement-session history handoff (<= 32,000 chars, docs/adr/doug-0092-history-recall-and-session-handoff.md).
         const needsHandoff = turnPlan.kind !== "model" && !turnPlan.session?.resume;
+        // A conversation's session replaced at its cap (doug-0068 addendum 2026-12-06): the handoff adds the
+        // conversation's summary and the work in progress here.
+        const sessionCap = turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
         const builtHandoff = needsHandoff
           ? await buildReplacementHandoff(db, run, {
               excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
               routine: Boolean(viaRoutine) || run.background,
+              ...(sessionCap ? { capped: true } : {}),
             }).catch(() => null)
           : null;
         const handoffReason = builtHandoff
@@ -6779,6 +6783,7 @@ async function executeRunInner(
               lockedStandIn: Boolean(transcript.lockedStandIn),
               spill: Boolean(transcript.spill),
               accountMove: Boolean(transcript.accountMove),
+              sessionCap,
             }).catch((): HandoffReason => "first")
           : null;
         const idleTier: BrainIdleTier | undefined =
