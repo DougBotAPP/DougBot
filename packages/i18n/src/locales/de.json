@@ -6754,7 +6754,6 @@
         "serverTitle": "Auf deinem Server oder VPS",
         "serverNote": "Der Installer stellt ein paar Fragen (Enter übernimmt den Standard), und der Server aktualisiert sich selbst, wenn eine neue Version erscheint.",
         "desktopTitle": "Die App für {{system}}",
-        "githubNote": "Der Code, die Issues und die Pull Requests",
         "docs": "Dokumentation"
       },
       "manifesto": "Du sprichst mit Doug. Er verteilt die Arbeit, hält das Team auf Kurs und holt dich nur für das Wichtige dazu.",

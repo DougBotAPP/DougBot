@@ -7050,7 +7050,6 @@
         "serverTitle": "Sur votre serveur ou VPS",
         "serverNote": "L'installateur pose quelques questions (Entrée garde la valeur par défaut), et le serveur se met à jour tout seul quand une nouvelle version sort.",
         "desktopTitle": "L'app pour {{system}}",
-        "githubNote": "Le code, les issues et les pull requests",
         "docs": "La documentation"
       },
       "manifesto": "Vous parlez à Doug. Il répartit le travail, fait avancer l'équipe et ne vous appelle que pour l'essentiel.",

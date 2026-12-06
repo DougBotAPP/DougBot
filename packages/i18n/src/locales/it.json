@@ -7068,7 +7068,6 @@
         "serverTitle": "Sul tuo server o VPS",
         "serverNote": "Il programma di installazione fa qualche domanda (Invio accetta il valore predefinito), e il server si aggiorna da solo quando esce una nuova versione.",
         "desktopTitle": "L'app per {{system}}",
-        "githubNote": "Il codice, le issue e le pull request",
         "docs": "Documentazione"
       },
       "manifesto": "Tu parli con Doug. Lui divide il lavoro, tiene il team in carreggiata e ti chiama solo per ciò che conta.",

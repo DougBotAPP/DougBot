@@ -2474,7 +2474,6 @@ export const ptBRRest = {
         serverNote:
           "O instalador faz algumas perguntas (Enter aceita o padrão), e o servidor se atualiza sozinho quando sai uma versão nova.",
         desktopTitle: "O app para {{system}}",
-        githubNote: "O código, as issues e os pull requests",
         docs: "Documentação",
       },
       manifesto: "Você fala com o Doug. Ele divide o trabalho, cobra o time e só te chama para o que importa.",

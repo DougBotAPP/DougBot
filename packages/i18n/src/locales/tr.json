@@ -6727,7 +6727,6 @@
         "serverTitle": "Kendi sunucunda ya da VPS'inde",
         "serverNote": "Kurulum programı birkaç soru sorar (Enter varsayılanı seçer) ve yeni bir sürüm çıktığında sunucu kendini günceller.",
         "desktopTitle": "{{system}} için uygulama",
-        "githubNote": "Kod, issue'lar ve pull request'ler",
         "docs": "Belgeler"
       },
       "manifesto": "Sen Doug’la konuşursun. O işi dağıtır, ekibi takipte tutar ve seni yalnızca önemli şeyler için çağırır.",

@@ -1876,19 +1876,10 @@ html:not([data-pointer]) .cl-repo:focus-visible {
   flex: none;
   color: var(--muted);
 }
-.cl-repo__words {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
 .cl-repo__name {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-weight: 600;
-}
-.cl-repo__note {
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 @media (max-width: 480px) {
   .cl-start__card {

@@ -6811,7 +6811,6 @@
         "serverTitle": "Op je server of VPS",
         "serverNote": "Het installatieprogramma stelt een paar vragen (Enter kiest de standaard), en de server werkt zichzelf bij als er een nieuwe versie uitkomt.",
         "desktopTitle": "De app voor {{system}}",
-        "githubNote": "De code, de issues en de pull requests",
         "docs": "Documentatie"
       },
       "manifesto": "Jij praat met Doug. Hij verdeelt het werk, houdt het team scherp en roept je alleen voor wat telt.",

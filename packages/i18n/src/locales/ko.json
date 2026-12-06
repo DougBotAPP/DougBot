@@ -6435,7 +6435,6 @@
         "serverTitle": "내 서버나 VPS에",
         "serverNote": "설치 프로그램이 몇 가지를 물어보고(Enter를 누르면 기본값), 새 버전이 나오면 서버가 알아서 업데이트돼요.",
         "desktopTitle": "{{system}}용 앱",
-        "githubNote": "코드, 이슈, 풀 리퀘스트",
         "docs": "문서"
       },
       "manifesto": "여러분은 Doug와만 이야기하면 돼요. 일을 나누고, 팀을 챙기고, 중요한 일에만 여러분을 불러요.",

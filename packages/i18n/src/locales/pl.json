@@ -7329,7 +7329,6 @@
         "serverTitle": "Na twoim serwerze lub VPS",
         "serverNote": "Instalator zada kilka pytań (Enter wybiera domyślną opcję), a serwer sam się aktualizuje, gdy wychodzi nowa wersja.",
         "desktopTitle": "Aplikacja na {{system}}",
-        "githubNote": "Kod, zgłoszenia i pull requesty",
         "docs": "Dokumentacja"
       },
       "manifesto": "Rozmawiasz z Dougiem. On dzieli pracę, pilnuje zespołu i woła cię tylko w ważnych sprawach.",

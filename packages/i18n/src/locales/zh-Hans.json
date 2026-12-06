@@ -6498,7 +6498,6 @@
         "serverTitle": "在你的服务器或 VPS 上",
         "serverNote": "安装程序会问几个问题（按 Enter 使用默认值），有新版本发布时服务器会自动更新。",
         "desktopTitle": "{{system}} 版应用",
-        "githubNote": "代码、Issue 和 Pull Request",
         "docs": "文档"
       },
       "manifesto": "你只需和 Doug 沟通。他分派工作、盯紧团队，只在要紧的事上找你。",

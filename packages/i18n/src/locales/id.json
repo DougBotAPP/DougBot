@@ -6511,7 +6511,6 @@
         "serverTitle": "Di server atau VPS milikmu",
         "serverNote": "Penginstal akan mengajukan beberapa pertanyaan (Enter memakai pilihan bawaan), dan server memperbarui dirinya sendiri saat versi baru keluar.",
         "desktopTitle": "Aplikasi untuk {{system}}",
-        "githubNote": "Kode, issue, dan pull request",
         "docs": "Dokumentasi"
       },
       "manifesto": "Kamu cukup bicara dengan Doug. Ia membagi pekerjaan, menjaga tim tetap jalan dan hanya memanggilmu untuk hal penting.",

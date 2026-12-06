@@ -16675,9 +16675,6 @@
   "companies.landing.start.desktopTitle": {
     "value": "The app for {{system}}"
   },
-  "companies.landing.start.githubNote": {
-    "value": "The code, the issues and the pull requests"
-  },
   "companies.landing.start.docs": {
     "value": "Documentation"
   },

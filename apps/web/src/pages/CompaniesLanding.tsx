@@ -823,10 +823,7 @@ function GetStarted() {
         <div className="cl-start__get">
           <a className="cl-repo cl-glass" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
             <ProviderLogo id="github" size="sm" />
-            <span className="cl-repo__words">
-              <span className="cl-repo__name">DougBotAPP/DougBot</span>
-              <span className="cl-repo__note">{t("companies.landing.start.githubNote")}</span>
-            </span>
+            <span className="cl-repo__name">DougBotAPP/DougBot</span>
             <Icon name="external" size={16} />
           </a>
           <AppStoreBadge />

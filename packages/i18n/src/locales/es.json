@@ -7040,7 +7040,6 @@
         "serverTitle": "En tu servidor o VPS",
         "serverNote": "El instalador hace algunas preguntas (Enter acepta la opción predeterminada), y el servidor se actualiza solo cuando sale una versión nueva.",
         "desktopTitle": "La app para {{system}}",
-        "githubNote": "El código, los issues y los pull requests",
         "docs": "Documentación"
       },
       "manifesto": "Hablas con Doug. Él reparte el trabajo, mantiene al equipo en marcha y solo te llama para lo importante.",

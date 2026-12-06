@@ -2449,7 +2449,6 @@ export const enRest = {
         serverNote:
           "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out.",
         desktopTitle: "The app for {{system}}",
-        githubNote: "The code, the issues and the pull requests",
         docs: "Documentation",
       },
       manifesto: "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters.",
