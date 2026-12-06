@@ -13,6 +13,7 @@ import {
   liveVoiceView,
   openHouseRelay,
   removeAgentFromLiveRoom,
+  removeLiveVoiceKey,
   saveLiveVoiceKey,
   setAgentVoice,
   setLiveVoiceEngine,
@@ -217,6 +218,18 @@ describe("which voice a workspace's calls use", () => {
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     await expect(setLiveVoiceEngine(d, bia.id, f.org.id, "gpt-live")).rejects.toThrow();
     await expect(setLiveVoiceEngine(deps(), f.owner.id, f.org.id, "house")).rejects.toThrow("no house voice");
+  });
+
+  test("a workspace with a GPT-Live key of its own stays on GPT-Live by default; it can still pick the house voice", async () => {
+    f = await setup();
+    const fetch = (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+    const d = deps({ fetch, house: { apiKey: "k", media: wallet(1000).media, open: model().open } });
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, "sk-proj-live-voice-test-key-9f3c");
+    expect(await liveVoiceView(d, f.owner.id, f.org.id)).toMatchObject({ engine: "gpt-live", chosenEngine: null });
+    expect((await setLiveVoiceEngine(d, f.owner.id, f.org.id, "house")).engine).toBe("house");
+    expect((await setLiveVoiceEngine(d, f.owner.id, f.org.id, null)).engine).toBe("gpt-live");
+    await removeLiveVoiceKey(d, f.owner.id, f.org.id);
+    expect((await liveVoiceView(d, f.owner.id, f.org.id)).engine).toBe("house");
   });
 
   test("each agent has a house voice of its own, like its GPT-Live one; its owner or an admin picks another", async () => {
