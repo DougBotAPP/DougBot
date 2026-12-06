@@ -40,6 +40,10 @@ const Mailbox = z
     domain: z.string().nullable(),
     sends: z.boolean().openapi({ description: "Whether replies can go out (the server's email sender delivers)." }),
     suggested: z.string().nullable().openapi({ description: "A free address to offer when there is no mailbox yet." }),
+    workspacePart: z.string().nullable().openapi({
+      description:
+        "The workspace's part every new address here ends with (`acme` in `rosa.acme@…`), unique on the server; null with a mailbox or when mailboxes are off.",
+    }),
     mailbox: z
       .object({
         accountId: z.uuid(),
@@ -129,7 +133,7 @@ export function agentMailRoutes(deps: AppDeps) {
       security,
       summary: "Give the agent its own email address",
       description:
-        "Who manages the agent. `local` is the part before the @ (letters, numbers, dots, hyphens, underscores); absent: the suggested one. The agent may read, draft, organize and send there (a send asks a person, as in any mailbox), and a routine wakes it on each message. 409 `agent_mail.address_taken` when the address is someone else's.",
+        "Who manages the agent. `local` is the agent's part, before the workspace's (`rosa` in `rosa.acme@…`: letters, numbers, hyphens, underscores, up to 32); absent: the suggested one. The agent may read, draft, organize and send there (a send asks a person, as in any mailbox), and a routine wakes it on each message. 409 `agent_mail.address_taken` when the address is someone else's.",
       request: {
         params: AgentParams,
         body: body(z.object({ local: z.string().max(64).nullable().optional(), routine: RoutineText })),

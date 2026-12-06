@@ -19926,7 +19926,7 @@
       "copy": "Kopiuj adres",
       "copied": "Skopiowano adres.",
       "taken": "Ten adres należy już do innego agenta.",
-      "invalid": "Użyj liter, cyfr, kropek, łączników lub podkreśleń.",
+      "invalid": "Użyj liter, cyfr, łączników lub podkreśleń.",
       "createFailed": "Nie udało się utworzyć adresu. Spróbuj ponownie.",
       "routineOn": "Powiadamia agenta o każdym e-mailu",
       "routinePaused": "Rutyna wstrzymana: agent nie dostaje powiadomień",

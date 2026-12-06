@@ -19358,7 +19358,7 @@
       "copy": "Copia indirizzo",
       "copied": "Indirizzo copiato.",
       "taken": "Questo indirizzo è già di un altro agente.",
-      "invalid": "Usa lettere, numeri, punti, trattini o trattini bassi.",
+      "invalid": "Usa lettere, numeri, trattini o trattini bassi.",
       "createFailed": "Non è stato possibile creare l'indirizzo. Riprova.",
       "routineOn": "Avvisa l'agente a ogni email",
       "routinePaused": "Routine in pausa: l'agente non viene avvisato",
