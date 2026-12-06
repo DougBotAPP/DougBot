@@ -2459,7 +2459,7 @@
       "notHost": "Hanya orang yang memandu panggilan yang bisa membuka suara agen.",
       "ended": "Panggilan ini sudah berakhir.",
       "notIn": "Kamu sudah tidak ada di panggilan ini.",
-      "noCredits": "Kredit tidak cukup untuk satu menit panggilan. Beli kredit di halaman Media.",
+      "noCredits": "Kredit tidak cukup untuk satu menit panggilan. Tambahkan kredit di Doug Wallet.",
       "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
@@ -5078,12 +5078,14 @@
       "waiting": "Isi ulang {{amount}} menunggu pembayaran",
       "kinds": {
         "topup": "Isi ulang",
+        "welcome": "Kredit sambutan",
         "reserve": "Gambar atau video",
         "release": "Gambar atau video dikembalikan",
         "adjust": "Penyesuaian",
         "call": "Panggilan telepon",
         "ai": "AI cadangan",
-        "usage": "Layanan"
+        "usage": "Layanan",
+        "other": "Transaksi"
       }
     },
     "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
@@ -5094,6 +5096,13 @@
       "open": "Buka Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredit",
+    "alert": {
+      "low": "Kredit hampir habis",
+      "empty": "Kredit sudah habis",
+      "topUp": "Isi ulang",
+      "lowNotice": "Kredit Doug Wallet kamu hampir habis (sisa {{credits}})",
+      "emptyNotice": "Kredit Doug Wallet kamu sudah habis"
+    },
     "card": {
       "pays": "Doug Wallet membayar ini di sini.",
       "paysPrice": "Doug Wallet membayar ini di sini: {{price}}.",
@@ -9723,6 +9732,9 @@
       "holdSend": "Tahan untuk mengirim",
       "holdPublish": "Tahan untuk memposting",
       "holdAll": "Tahan untuk menyetujui semua",
+      "slideSend": "Geser untuk mengirim",
+      "slidePublish": "Geser untuk memposting",
+      "slideAll": "Geser untuk menyetujui semua",
       "edited": "Diedit oleh Anda, belum disetujui",
       "position": "{{n}} dari {{total}}",
       "previous": "Sebelumnya",
@@ -9992,6 +10004,12 @@
     "holdLabel": "{{action}}: tahan untuk mengonfirmasi",
     "holdHint": "Tahan tombolnya untuk menyetujui. Tindakan berisiko tinggi: satu klik saja tidak cukup.",
     "holdNote": "Risiko tinggi: tahan tombolnya untuk mengonfirmasi.",
+    "slide": "Geser untuk menyetujui",
+    "slideDelete": "Geser untuk menghapus",
+    "slideLabel": "{{action}}: geser sampai ujung atau tekan Enter untuk mengonfirmasi",
+    "slideHint": "Geser sampai ujung untuk menyetujui. Tindakan berisiko tinggi: satu klik saja tidak cukup.",
+    "slideNote": "Risiko tinggi: geser sampai ujung untuk mengonfirmasi.",
+    "sliding": "Menyetujui…",
     "clickNote": "Menyetujui akan langsung menjalankan tindakan.",
     "clickNoteAhead": "Menyetujui sekarang mencakup {{when}}.",
     "details": "Detail",
@@ -26565,7 +26583,7 @@
     "title": "AI cadangan",
     "lead": "Saat semua AI di sini gagal, Doug dan WhatsApp tetap menjawab dengan DeepSeek, dibayar dengan kredit.",
     "on": "Gunakan AI cadangan",
-    "price": "Dibayar per pemakaian dari kredit Media.",
+    "price": "Dibayar per pemakaian dari kredit Doug Wallet.",
     "buy": "Beli kredit",
     "monthly": "Batas bulanan dalam kredit",
     "monthlyNone": "Tanpa batas",

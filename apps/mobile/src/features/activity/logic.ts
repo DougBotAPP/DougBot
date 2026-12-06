@@ -236,7 +236,13 @@ const APPROVE: ReadonlySet<string> = new Set([
   "dashboard_proposal",
   "skill_update",
 ]);
-const SPEND: ReadonlySet<string> = new Set(["usage_limit", "usage_cap", "composio_limit", "org_standing"]);
+const SPEND: ReadonlySet<string> = new Set([
+  "usage_limit",
+  "usage_cap",
+  "composio_limit",
+  "wallet_credits",
+  "org_standing",
+]);
 const CONNECT: ReadonlySet<string> = new Set([
   "browser_handoff",
   "secret_request",

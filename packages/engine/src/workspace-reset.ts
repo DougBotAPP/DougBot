@@ -95,6 +95,9 @@ export const RESET_KEEPS = [
   "live_voice_sessions",
   // The house AI's calls (docs/adr/doug-0047-house-ai.md): usage, the month's credits are summed from them.
   "house_ai_uses",
+  // Whether the Doug Wallet's low and empty notices were told (docs/adr/doug-0135-doug-wallet.md, addendum
+  // 2026-12-06): the wallet and its balance outlive a reset, so what its people heard of it does too.
+  "wallet_alerts",
   // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md): who may report, as the workspace's invitations.
   "bug_report_invites",
   // Purchases agents declared before paying (docs/adr/doug-0080-instinct-mode.md): money's history, and what the owner's

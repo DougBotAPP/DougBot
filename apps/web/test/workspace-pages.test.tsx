@@ -52,9 +52,13 @@ describe("Aprovações", () => {
     expect(merge.textContent).toContain("Ada");
     expect(merge.querySelector(".ap-li__when")?.textContent).toBeTruthy();
     expect(merge.querySelector(".ap-li__left")).toBeNull();
-    // Deploy, closest to expiring, opens first. It is high risk: the button asks for a hold.
+    // Deploy, closest to expiring, opens first. It is high risk: the control asks for a slide.
     const deploy = pane("Fazer um deploy");
-    expect(within(deploy).getByRole("button", { name: "Aprovar deploy: segure para confirmar" })).toBeTruthy();
+    expect(
+      within(deploy).getByRole("slider", {
+        name: "Aprovar deploy: deslize até o fim ou pressione Enter para confirmar",
+      }),
+    ).toBeTruthy();
     expect(deploy.querySelector(".ac-facts")?.textContent).toContain("Vai para produção");
     // Whether it can be undone is a chip after the title, not a fact taking a column of the strip.
     expect(deploy.querySelector(".ap-review__title + .ap-review__undo")?.textContent).toBe("Reversível");

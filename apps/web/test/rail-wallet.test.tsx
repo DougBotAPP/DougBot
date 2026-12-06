@@ -51,6 +51,32 @@ describe("the balance on the rail", () => {
     expect(document.querySelector(".wallet-hero__number")?.textContent).toBe("0");
   });
 
+  test("running low or out it says so, and takes who may add credits straight to the packs", async () => {
+    const api = createFakeApi(lab());
+    withWallet(api, walletView({ balance: 32, canTopUp: true }));
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+    expect(balance()?.dataset.alert).toBe("low");
+    expect(balance()?.getAttribute("aria-label")).toBe(
+      "Doug Wallet · 32 créditos · Os créditos estão acabando · Recarregar",
+    );
+    expect(balance()?.getAttribute("href")).toBe(`/org/${ORG_ID}/wallet?add=1`);
+    cleanup();
+    const reader = createFakeApi(lab());
+    withWallet(reader, walletView({ balance: 0, canTopUp: false }));
+    await renderApp(`/org/${ORG_ID}/home`, { api: reader });
+    await settle(8);
+    expect(balance()?.dataset.alert).toBe("empty");
+    expect(balance()?.getAttribute("aria-label")).toBe("Doug Wallet · 0 créditos · Os créditos acabaram");
+    expect(balance()?.getAttribute("href")).toBe(`/org/${ORG_ID}/wallet`);
+    cleanup();
+    const plenty = createFakeApi(lab());
+    withWallet(plenty, walletView({ balance: 500 }));
+    await renderApp(`/org/${ORG_ID}/home`, { api: plenty });
+    await settle(8);
+    expect(balance()?.dataset.alert).toBeUndefined();
+  });
+
   test("nothing with no wallet, nor while the wallet didn't answer", async () => {
     const none = createFakeApi(lab(null));
     withWallet(none);

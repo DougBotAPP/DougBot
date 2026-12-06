@@ -157,7 +157,7 @@ function PostDraftButtons({ approval }: { approval: Draft }) {
       <ApproveButton
         approval={approval}
         label={t(`approval.post.${verb}`)}
-        hold={verb === "post" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend")}
+        hold={verb === "post" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend")}
       />
     </div>
   );

@@ -75,8 +75,8 @@ describe("drafts on cards", () => {
     expect(first.textContent).toContain("@acme");
     expect(third.textContent).toContain("Mensagem direta");
     expect(third.textContent).toContain("Para @ana");
-    // A message is high risk: held to send, in the card's own words, never "Segure para aprovar".
-    expect(within(third).getByRole("button", { name: /Enviar/ }).textContent).toContain("Segure para enviar");
+    // A message is high risk: slid to send, in the card's own words, never "Deslize para aprovar".
+    expect(third.querySelector(".ac-slide")?.textContent).toContain("Deslize para enviar");
     expect(decided(state).every(([, s]) => s === "pending")).toBe(true);
 
     await click(within(second).getByRole("button", { name: "Descartar" }));

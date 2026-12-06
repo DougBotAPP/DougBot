@@ -1,6 +1,7 @@
 import {
   isWalletServiceId,
   lastTopup,
+  ledgerKindWord,
   marginPercent,
   sayablePrice,
   useSetWalletService,
@@ -25,7 +26,7 @@ import { walletEmptyText } from "@dougbot/client/lib/wallet-words";
 import { Button, Card, CardHeader, cx, EmptyState, Icon, type IconName, Meter, PageHeader, Switch } from "@dougbot/ui";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -103,7 +104,7 @@ export function WalletPage() {
   const wallet = useWallet(org.id);
   const billing = can(org, "manage_billing");
   const history = useWalletHistory(org.id, billing && wallet.data?.available === true);
-  const search = useSearch({ strict: false }) as { topup?: string };
+  const search = useSearch({ strict: false }) as { topup?: string; add?: 1 };
   const { pending } = useTopupReturnHere(search.topup, "/org/$orgId/wallet");
   const packsRef = useRef<HTMLDivElement>(null);
   const view = wallet.data;
@@ -113,6 +114,13 @@ export function WalletPage() {
     const pack = box?.querySelector<HTMLButtonElement>(".wallet-pack--top") ?? box?.querySelector(".wallet-pack");
     pack?.focus({ preventScroll: true });
   };
+  // `?add=1` (the rail's "Recarregar", a low-balance notice): straight to the packs, once they are drawn.
+  const canTopUp = view?.canTopUp === true;
+  const wantsPacks = search.add === 1;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the packs first show
+  useEffect(() => {
+    if (wantsPacks && canTopUp) toPacks();
+  }, [wantsPacks, canTopUp]);
   return (
     <div className="page page--narrow wallet-page">
       {/* The page's title on the line every page's starts on; the workspace it is for beside it, as the mockup's pill. */}
@@ -374,7 +382,7 @@ function HistoryCard({ history }: { history: WalletHistory }) {
   const when = (iso: string) => `${formatShortDate(lang, iso)} ${formatTime(lang, iso)}`;
   // A charge by its service's name; one under an id outside the list by its home's (`phone`: the house voice).
   const what = (row: WalletHistory["ledger"][number]) => {
-    if (row.kind !== "usage" || !row.service) return t(`wallet.history.kinds.${row.kind}`);
+    if (row.kind !== "usage" || !row.service) return t(`wallet.history.kinds.${ledgerKindWord(row.kind)}`);
     const id = isWalletServiceId(row.service) ? row.service : (WALLET_SPEND_HOME[row.service] ?? "other");
     return t(`wallet.services.${id}.name`);
   };

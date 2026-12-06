@@ -380,13 +380,16 @@ describe("git requests", () => {
     expect(approveCalls(state)).toEqual([[ORG_ID, "ap-merge", undefined, true]]);
   });
 
-  test("deleting branches: the batch in the open request, held to approve, never Always approve", async () => {
+  test("deleting branches: the batch in the open request, slide to delete, never Always approve", async () => {
     await renderApp(`/org/${ORG_ID}/approvals?open=ap-merge`, { api: createFakeApi(withGit(remove)) });
     await settle(4);
     const card = screen().getByRole("region", { name: "Apagar 7 branches em acme/app" });
     expect(card.textContent).toContain("old-1, old-2, old-3");
     expect(within(card).queryByRole("button", { name: "Aprovar sempre" })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Aprovar exclusão: segure para confirmar" })).toBeTruthy();
+    const slider = within(card).getByRole("slider", {
+      name: "Aprovar exclusão: deslize até o fim ou pressione Enter para confirmar",
+    });
+    expect(slider.classList.contains("ac-slide--danger")).toBe(true);
   });
 
   test("Ferramentas e acesso: a remembered push reads as its branch, and × takes it back", async () => {

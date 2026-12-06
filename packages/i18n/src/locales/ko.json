@@ -2457,7 +2457,7 @@
       "notHost": "통화를 진행하는 사람만 에이전트의 목소리를 열 수 있어요.",
       "ended": "이 통화는 끝났어요.",
       "notIn": "이제 이 통화에 있지 않아요.",
-      "noCredits": "1분 통화에 필요한 크레딧이 부족합니다. 미디어 페이지에서 크레딧을 구매하세요.",
+      "noCredits": "1분 통화에 필요한 크레딧이 부족합니다. Doug Wallet에서 크레딧을 추가하세요.",
       "monthLimit": "통화가 이번 달 크레딧 한도에 도달했습니다. 워크스페이스 설정 담당자가 설정 › AI와 요금제 › 음성에서 올릴 수 있습니다.",
       "updateApp": "이곳의 통화는 기본 음성을 사용합니다. 통화하려면 앱을 업데이트하세요.",
       "noHouse": "여기서는 기본 음성을 사용할 수 없습니다.",
@@ -5002,12 +5002,14 @@
       "waiting": "{{amount}} 충전이 결제를 기다리는 중",
       "kinds": {
         "topup": "충전",
+        "welcome": "환영 크레딧",
         "reserve": "이미지 또는 동영상",
         "release": "이미지 또는 동영상 환불",
         "adjust": "조정",
         "call": "전화",
         "ai": "예비 AI",
-        "usage": "서비스"
+        "usage": "서비스",
+        "other": "내역"
       }
     },
     "brains": "에이전트의 두뇌(Claude, ChatGPT, Gemini…)는 따로 연결합니다.",
@@ -5018,6 +5020,13 @@
       "open": "Doug Wallet 열기"
     },
     "rail": "Doug Wallet · {{credits}} 크레딧",
+    "alert": {
+      "low": "크레딧이 얼마 남지 않았습니다",
+      "empty": "크레딧이 모두 소진되었습니다",
+      "topUp": "충전",
+      "lowNotice": "Doug Wallet 크레딧이 얼마 남지 않았습니다 ({{credits}} 남음)",
+      "emptyNotice": "Doug Wallet 크레딧이 모두 소진되었습니다"
+    },
     "card": {
       "pays": "여기서는 Doug Wallet이 이것을 지불합니다.",
       "paysPrice": "여기서는 Doug Wallet이 이것을 지불합니다: {{price}}.",
@@ -9642,6 +9651,9 @@
       "holdSend": "길게 눌러 보내기",
       "holdPublish": "길게 눌러 게시",
       "holdAll": "길게 눌러 모두 승인",
+      "slideSend": "밀어서 보내기",
+      "slidePublish": "밀어서 게시",
+      "slideAll": "밀어서 모두 승인",
       "edited": "내가 편집함, 아직 승인 전",
       "position": "{{n}}/{{total}}",
       "previous": "이전",
@@ -9911,6 +9923,12 @@
     "holdLabel": "{{action}}: 길게 눌러 확인",
     "holdHint": "버튼을 길게 눌러 승인하세요. 고위험 작업이라 한 번 클릭으로는 부족해요.",
     "holdNote": "고위험: 버튼을 길게 눌러 확인하세요.",
+    "slide": "밀어서 승인",
+    "slideDelete": "밀어서 삭제",
+    "slideLabel": "{{action}}: 끝까지 밀거나 Enter 키를 눌러 확인",
+    "slideHint": "끝까지 밀어 승인하세요. 고위험 작업이라 한 번 클릭으로는 부족해요.",
+    "slideNote": "고위험: 끝까지 밀어 확인하세요.",
+    "sliding": "승인 중…",
     "clickNote": "승인하면 작업이 바로 실행돼요.",
     "clickNoteAhead": "지금 승인하면 {{when}}까지 적용돼요.",
     "details": "세부 정보",
@@ -26454,7 +26472,7 @@
     "title": "예비 AI",
     "lead": "이곳의 모든 AI가 멈춰도 Doug와 WhatsApp은 DeepSeek로 계속 답합니다. 크레딧으로 결제됩니다.",
     "on": "예비 AI 사용",
-    "price": "미디어 크레딧에서 사용한 만큼 결제됩니다.",
+    "price": "Doug Wallet 크레딧에서 사용한 만큼 결제됩니다.",
     "buy": "크레딧 구매",
     "monthly": "월 한도(크레딧)",
     "monthlyNone": "한도 없음",

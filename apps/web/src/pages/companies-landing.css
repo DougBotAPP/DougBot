@@ -3251,3 +3251,8 @@ html:not([data-pointer]) .cl-repo:focus-visible {
     transform: translateX(-50%) translateZ(90px);
   }
 }
+/* Geometry: the "more" card's sentence takes the whole row, on one line, its plug beside it as on every other card
+   (wrapped in one column, the plug sat between its two lines). */
+.cl-conn__item--more {
+  grid-column: 1 / -1;
+}
