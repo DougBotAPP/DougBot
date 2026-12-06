@@ -128,6 +128,9 @@ export const LONG_JOB_KINDS = [
 ];
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
+const LONG_KINDS = new Set(LONG_JOB_KINDS);
+/** The only kinds `backgroundJobSql` can take (both long). */
+const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute"]);
 
 /**
  * Kinds only a process serving the app runs (`SERVER_ROLE=all`), never a worker: a push waits while its person has the
@@ -188,12 +191,19 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const now = options.now ?? new Date();
   const batch = options.batchSize ?? 20;
   const lanes = laneJobs(options.skipKinds);
+  // A lane is claimed only when a job of its kinds may be due: most rounds of a pump (every job that ends starts one)
+  // find nothing, and each lane's claim is a statement that ranks workspaces' turns.
+  const due = await dueKinds(db, now, options.skipKinds);
+  if (due.length === 0) return [];
+  const anyQuick = due.some((kind) => !LONG_KINDS.has(kind));
+  const anyLong = due.some((kind) => LONG_KINDS.has(kind));
+  const anyBackground = due.some((kind) => BACKGROUND_KINDS.has(kind));
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
-  const quick = quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
+  const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
-  const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom) : [];
+  const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom) : [];
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
-  const background = room > 0 ? await claimWhere(db, options, now, lanes.background, room) : [];
+  const background = room > 0 && anyBackground ? await claimWhere(db, options, now, lanes.background, room) : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -222,6 +232,22 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
     }
   }
   return runnable;
+}
+
+/**
+ * The kinds of the jobs that may be due at `now`, less `skipKinds`: every job a claim could take is of one of them
+ * (pending and due, or leased past its lease). Read on the outbox's two partial indexes of open jobs.
+ */
+async function dueKinds(db: Database, now: Date, skipKinds: string[] = []): Promise<string[]> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const rows = await db
+    .selectDistinct({ kind: outbox.kind })
+    .from(outbox)
+    .where(
+      sql`(${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
+        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})`,
+    );
+  return rows.map((row) => row.kind).filter((kind) => !skipKinds.includes(kind));
 }
 
 /**

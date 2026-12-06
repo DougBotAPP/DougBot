@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Database, eq, inArray, schema } from "@dougbot/db";
+import { countQueries, type Database, eq, inArray, schema } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import {
   APP_JOB_KINDS,
@@ -75,6 +75,71 @@ test("claimed jobs are leased: a second worker gets nothing until the lease expi
   // Worker a finishing late doesn't overwrite b's ownership.
   expect(await completeJob(db, a[0] as NonNullable<(typeof a)[0]>)).toBe(false);
   expect(await completeJob(db, b[0] as NonNullable<(typeof b)[0]>)).toBe(true);
+});
+
+test("a claim with nothing due reads the outbox once and claims nothing: no lane's turns are ranked", async () => {
+  // Not due yet, done, failed, leased and still held: none of them is a job a claim could take.
+  await enqueue(db, job("later", { runAt: at(60_000) }));
+  await enqueue(db, job("finished"));
+  await enqueue(db, job("broken"));
+  await enqueue(db, job("held"));
+  await db.update(schema.outbox).set({ status: "done" }).where(eq(schema.outbox.kind, "finished"));
+  await db.update(schema.outbox).set({ status: "failed" }).where(eq(schema.outbox.kind, "broken"));
+  await db
+    .update(schema.outbox)
+    .set({ status: "processing", lockedUntil: at(60_000), lockedBy: "b" })
+    .where(eq(schema.outbox.kind, "held"));
+  const { result, queries } = await countQueries(() => claimJobs(db, { workerId: "a" }));
+  expect(result).toEqual([]);
+  expect(queries).toBe(1);
+});
+
+test("a claim ranks only the lanes with a due job, and takes the same jobs as one that ranks them all", async () => {
+  const claim = (options: Partial<Parameters<typeof claimJobs>[1]> = {}) =>
+    countQueries(() => claimJobs(db, { workerId: "a", ...options }));
+  await enqueue(db, job("test.job"));
+  const quick = await claim();
+  expect(quick.result.map((j) => [j.kind, j.long, j.background])).toEqual([["test.job", false, false]]);
+  expect(quick.queries).toBe(2);
+
+  await enqueue(db, job("org.delete"));
+  const long = await claim();
+  expect(long.result.map((j) => [j.kind, j.long, j.background])).toEqual([["org.delete", true, false]]);
+  expect(long.queries).toBe(2);
+
+  // A routine's firing may be background work or a draft widget's (a person's long slot): both lanes look.
+  await enqueue(db, job("routine.run", { payload: { routineRunId: crypto.randomUUID() } }));
+  const background = await claim();
+  expect(background.result.map((j) => [j.kind, j.long, j.background])).toEqual([["routine.run", true, true]]);
+  expect(background.queries).toBe(3);
+
+  // Every lane due: all three claims, quick first, as before.
+  await enqueue(db, job("test.job"));
+  await enqueue(db, job("org.delete"));
+  await enqueue(db, job("routine.run", { payload: { routineRunId: crypto.randomUUID() } }));
+  const all = await claim();
+  expect(all.result.map((j) => j.kind)).toEqual(["test.job", "org.delete", "routine.run"]);
+  expect(all.queries).toBe(4);
+
+  // Leases that expired are due again, and their lanes are ranked.
+  const leased = await claim({ now: at(DEFAULT_LEASE_MS + 1000) });
+  expect(leased.result.map((j) => j.kind)).toEqual([
+    "test.job",
+    "test.job",
+    "org.delete",
+    "org.delete",
+    "routine.run",
+    "routine.run",
+  ]);
+  expect(leased.queries).toBe(4);
+});
+
+test("a claim leaves the kinds this process skips to the others, and ranks no lane for them alone", async () => {
+  await enqueue(db, job("push.send"));
+  const skipped = await countQueries(() => claimJobs(db, { workerId: "worker", skipKinds: APP_JOB_KINDS }));
+  expect(skipped.result).toEqual([]);
+  expect(skipped.queries).toBe(1);
+  expect((await claimJobs(db, { workerId: "app" })).map((j) => j.kind)).toEqual(["push.send"]);
 });
 
 test("a running job's lease is renewed: a handler that outlives the lease is not re-claimed", async () => {
