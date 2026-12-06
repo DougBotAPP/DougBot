@@ -1,6 +1,6 @@
 import { useIssues, useOverview, useRoutines } from "@dougbot/client";
 import { labShape } from "@dougbot/client/lib/simple-mode";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -33,8 +33,12 @@ export function ToolsScreen() {
   const routines = useRoutines(orgId).data;
   const overview = useOverview(orgId).data;
   const agenda = useAgenda();
+  const todayCount = useMemo(
+    () => (agenda.query.data ? todayGlance(agenda.scheduleItems, agenda.today, new Date()).count : null),
+    [agenda.query.data, agenda.scheduleItems, agenda.today],
+  );
   const facts = {
-    today: agenda.query.data ? todayGlance(agenda.items, agenda.today, new Date()).count : null,
+    today: todayCount,
     doing: issues ? issues.filter((i) => i.status === "in_progress").length : null,
     automatic: routines ? routines.filter((r) => r.state === "active" || r.state === "running").length : null,
     agents: overview?.agents ?? null,

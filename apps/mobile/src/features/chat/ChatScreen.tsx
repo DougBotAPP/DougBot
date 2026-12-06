@@ -2261,8 +2261,8 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
-        subtitleDot={Boolean(!dmDoing && !sessionWords && unreadTopics)}
+        subtitle={dmAgentId ? undefined : (dmLine ?? dmDoing ?? subtitle)}
+        subtitleDot={Boolean(!dmAgentId && !dmDoing && !sessionWords && unreadTopics)}
         working={Boolean(dmDoing)}
         chevron={Boolean(dmAgentId)}
         buttons={barButtons}
