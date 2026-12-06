@@ -38,6 +38,16 @@ export function checkMigrations(applied: AppliedMigration[], known: KnownMigrati
     }
   }
   if (applied.length > known.length) {
+    // Same history up to here, then another one: a build of another lineage (agentes.chat, a fork, a
+    // feature branch) migrated this database, so no newer release of this one will ever open it.
+    const split = known.findIndex((k, i) => {
+      const a = applied[i] as AppliedMigration;
+      return a.hash !== k.hash || a.createdAt !== k.when;
+    });
+    if (split !== -1) {
+      const shared = split === 0 ? "no migration" : `migrations up to ${(known[split - 1] as KnownMigration).tag}`;
+      return `The database has ${applied.length} migrations that share ${shared} with this build, then differ from ${(known[split] as KnownMigration).tag} on: it was migrated by another build (such as agentes.chat or a fork) using the same data folder, not by a newer version of this one. Run the build that migrated it, or move its data folder aside to start this one with a fresh database.`;
+    }
     return `The database has ${applied.length} migrations but this build knows ${known.length}: it was migrated by a newer version. Deploy that version (or newer) instead.`;
   }
   for (let i = 0; i < applied.length; i++) {
