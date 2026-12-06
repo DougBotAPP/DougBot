@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, countQueries, type Database, eq, schema, sql } from "@dougbot/db";
+import { and, countQueries, type Database, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   createChannel,
   createIssue,
@@ -20,7 +20,14 @@ import {
   resolvePermissions,
 } from "../src/permissions";
 import { accountInUse, readRefusal, STANDING_COLUMNS } from "../src/standing";
-import { fileConversationReaderSql, taskReaderSql } from "../src/task-access";
+import {
+  channelReaderSql,
+  channelReadersOfKindSql,
+  channelReadersSql,
+  fileConversationReaderSql,
+  memberConversationReaderSql,
+  taskReaderSql,
+} from "../src/task-access";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { makeLiveFile } from "./live-fixtures";
 
@@ -207,5 +214,60 @@ describe("reading a channel (requireChannelAccess)", () => {
     expect(await statements(people.caio, here.secretTask)).toBe(2);
     expect(await statements(people.bia, here.secretFile)).toBe(2);
     expect(await statements(people.owner, here.trashedFile)).toBe(2);
+  });
+});
+
+describe("who reads a conversation, by its kind's rule (the run's context)", () => {
+  const holds = (v: unknown) => v === true || v === "t";
+
+  test("a conversation's readers by its kind's rule are those of every kind's rule", async () => {
+    f = await setup();
+    const { channels: here } = await places();
+    const org = sql`${f.org.id}::uuid`;
+    for (const [where, channelId] of Object.entries(here)) {
+      if (where === "missing") continue;
+      const [row] = await f.db.select({ kind: channels.kind }).from(channels).where(eq(channels.id, channelId));
+      const kind = row?.kind as string;
+      const readers = async (subquery: ReturnType<typeof sql>) =>
+        rowsOf<{ user_id: string }>(await f.db.execute(sql`select r.user_id from ${subquery} r order by 1`)).map(
+          (r) => r.user_id,
+        );
+      const every = await readers(channelReadersSql(org, sql`${channelId}::uuid`));
+      expect({
+        where,
+        kind,
+        readers: await readers(channelReadersOfKindSql(org, sql`${channelId}::uuid`, kind)),
+      }).toEqual({ where, kind, readers: every });
+    }
+  });
+
+  test("where a person is a member, members and a channel's administrators read it, as every kind's rule says", async () => {
+    f = await setup();
+    const { people, channels: here } = await places();
+    let compared = 0;
+    for (const [where, channelId] of Object.entries(here)) {
+      if (where === "missing") continue;
+      const [members] = rowsOf<{ n: number }>(
+        await f.db.execute(
+          sql`select count(*)::int as n from channel_members where channel_id = ${channelId}::uuid and user_id is not null`,
+        ),
+      );
+      for (const [who, userId] of Object.entries(people)) {
+        const [row] = rowsOf<{ member: unknown; every: unknown }>(
+          await f.db.execute(sql`select ${memberConversationReaderSql("c", sql`${userId}::text`)} as member,
+            ${channelReaderSql(sql`c.id`, sql`${userId}::text`)} as every
+            from channels c where c.id = ${channelId}::uuid`),
+        );
+        // People are members of channels and DMs alone: there the two rules say the same.
+        if ((members?.n ?? 0) > 0) {
+          expect({ where, who, reads: holds(row?.member) }).toEqual({ where, who, reads: holds(row?.every) });
+          compared++;
+        }
+        // Anywhere else it is never wider.
+        if (holds(row?.member)) expect({ where, who, every: holds(row?.every) }).toEqual({ where, who, every: true });
+      }
+    }
+    // The general channel, the private one, the archived one and the DM, for everyone.
+    expect(compared).toBe(4 * Object.keys(people).length);
   });
 });
