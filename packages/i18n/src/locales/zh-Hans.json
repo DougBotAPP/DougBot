@@ -18213,7 +18213,7 @@
       "attachments": "附件",
       "noSubject": "（无主题）",
       "remove": "删除地址",
-      "removeTitle": "删除 {{address}}？",
+      "removeTitle": "删除这个地址？",
       "removeText": "收到的邮件和邮箱的例行任务都会被删除。该地址将重新可用。",
       "removed": "地址已删除。",
       "routine": {

@@ -19289,7 +19289,7 @@
       "attachments": "Adjuntos",
       "noSubject": "(sin asunto)",
       "remove": "Quitar dirección",
-      "removeTitle": "¿Quitar {{address}}?",
+      "removeTitle": "¿Quitar esta dirección?",
       "removeText": "Se borran los correos recibidos y la rutina del buzón. La dirección queda libre.",
       "removed": "Dirección quitada.",
       "routine": {

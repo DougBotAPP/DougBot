@@ -18846,7 +18846,7 @@
       "attachments": "Bijlagen",
       "noSubject": "(geen onderwerp)",
       "remove": "Adres verwijderen",
-      "removeTitle": "{{address}} verwijderen?",
+      "removeTitle": "Dit adres verwijderen?",
       "removeText": "De ontvangen e-mails en de routine van de mailbox worden verwijderd. Het adres komt weer vrij.",
       "removed": "Adres verwijderd.",
       "routine": {

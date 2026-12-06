@@ -19946,7 +19946,7 @@
       "attachments": "Załączniki",
       "noSubject": "(bez tematu)",
       "remove": "Usuń adres",
-      "removeTitle": "Usunąć {{address}}?",
+      "removeTitle": "Usunąć ten adres?",
       "removeText": "Otrzymane e-maile i rutyna skrzynki zostaną usunięte. Adres znów będzie wolny.",
       "removed": "Usunięto adres.",
       "routine": {
