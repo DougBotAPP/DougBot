@@ -220,7 +220,7 @@ const REALISTIC_WORKSPACE_BLOCKS = {
 function buildSystemForTrack(track: TrackId, mode: "before" | "after"): ArmSpec["systemMeta"] & { prompt: string } {
   const preChatFormat =
     "# Chat format\n- Reply with message text only, no author prefix, about as short as the message you answer. Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.";
-  const postChatFormat = chatFormatBlock(true);
+  const postChatFormat = chatFormatBlock();
 
   const preCapabilities = [
     "# What you can do",

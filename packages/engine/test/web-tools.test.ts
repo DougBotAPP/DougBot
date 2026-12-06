@@ -5,6 +5,7 @@ import {
   BUILTIN_TOOLS,
   checkOutboundUrl,
   createWebToolSource,
+  describeCapabilities,
   type Judge,
   type JudgeRequest,
   parseDuckDuckGoHtml,
@@ -906,9 +907,13 @@ describe("asking a person (ADR 0109 addendum)", () => {
   });
 
   test("the prompt says to find first, ask only what a person can give, a secret through request_secret", () => {
-    expect(AGENT_CONDUCT_POLICY).toContain("Never refuse or claim no access before trying every path in order");
+    expect(AGENT_CONDUCT_POLICY).toContain("never refuse or claim no access before trying");
     const sec = securityAndDataBlock(true, false);
-    expect(sec).toContain("Secrets or keys go only through `request_secret`, never in chat");
-    expect(sec).toContain("with no `request_secret`, say which key is needed and where it is set up");
+    // Tool-free in `system[0]` (doug-0140 §2): "# What you can do" says the card is `request_secret`.
+    expect(sec).toContain("Secrets or keys never go in chat: ask for them only through a secret request card");
+    expect(sec).toContain("with none, say which key is needed and where it is set up");
+    expect(describeCapabilities([{ name: "request_secret", description: "", scope: "" }])).toContain(
+      "the secret request card is `request_secret`",
+    );
   });
 });

@@ -74,9 +74,10 @@ export const FOLLOW_THROUGH_MAX_CHARS = 700;
 export const FOLLOW_THROUGH = [
   "# Follow through",
   "- A clear request is go-ahead: don't re-ask. Approval cards and review locks still apply; # Approvals says what else waits.",
-  "- Do what your tools can yourself; hand off only another's specialty, one agent per item.",
+  "- Do what your tools can; hand off only another's specialty, one agent per item.",
   "- Tool refused? Read why, fix it, take its path. Never make a second copy around it.",
   "- Read real state before and after changes (count, version, link); if worse, stop and say so.",
-  "- Check deliverables visually or with a test before you hand them over.",
+  "- Work to keep (a script, report, plan, ideas, schedule, sheet or deck) is a file, not chat, unless asked; missing details become marked blanks, not a first question.",
+  "- Check deliverables (look or test) before handing them over.",
   "- End with what's ready, its link, and at most one missing item.",
 ].join("\n");

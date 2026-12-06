@@ -107,6 +107,8 @@ export interface CliStats {
   calls: number;
   /** Calls where the model tried a native tool call first (the CLI has none: one wasted step). */
   nativeAttempts: number;
+  /** Of those, the calls asked again (a turn's answer is kept only after a clean call or the third try). */
+  nativeRetries: number;
   /** CLI calls that failed three times (the run then ends without the model: a harness error, not the model's). */
   harnessErrors: string[];
   failures: number;
@@ -120,6 +122,7 @@ export interface CliStats {
 const newStats = (): CliStats => ({
   calls: 0,
   nativeAttempts: 0,
+  nativeRetries: 0,
   harnessErrors: [],
   failures: 0,
   ms: 0,
@@ -187,8 +190,16 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
         stats.cacheRead += u.cache_read_input_tokens ?? 0;
         stats.cacheWrite += u.cache_creation_input_tokens ?? 0;
         stats.output += u.output_tokens ?? 0;
-        if (Number(d.num_turns ?? 0) > 2) stats.nativeAttempts++;
         const s = d.structured_output ?? JSON.parse(String(d.result ?? "{}"));
+        if (Number(d.num_turns ?? 0) > 2) {
+          // The model reached for a native tool first: the CLI here has none, so its answer is written around a
+          // failure the product never has. Asked again (both arms alike); the third answer stands.
+          stats.nativeAttempts++;
+          if (attempt < 2) {
+            stats.nativeRetries++;
+            continue;
+          }
+        }
         if (d.is_error || typeof s?.text !== "string") throw new Error(String(d.result ?? d.subtype).slice(0, 300));
         const content: ContentBlock[] = [];
         if (s.text.trim()) content.push({ type: "text", text: s.text });

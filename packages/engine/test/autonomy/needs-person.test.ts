@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   AGENT_CONDUCT_POLICY,
   askVerdict,
+  BROWSER_GUIDANCE,
   type Judge,
   securityAndDataBlock,
   type ToolSource,
@@ -137,13 +138,15 @@ for (const c of CASES) {
 
 describe("a step that needs the person is never a blocker", () => {
   test("the prompt carries the rule and the consent of a person's own request", () => {
-    expect(AGENT_CONDUCT_POLICY).toContain("Sign-in, QR, CAPTCHA or 2FA is no stop");
-    expect(AGENT_CONDUCT_POLICY).toContain("browser_ask_person");
+    expect(AGENT_CONDUCT_POLICY).toContain("A sign-in, QR, CAPTCHA or 2FA is no stop");
+    // The rule names no tool (doug-0140 §2); the browser's guidance names the one that hands a step over.
+    expect(AGENT_CONDUCT_POLICY).toContain("else hand that step to the person and wait");
+    expect(BROWSER_GUIDANCE).toContain("browser_ask_person");
     expect(AGENT_CONDUCT_POLICY).toContain("say in one line what you tried and the one action that unblocks it");
     const sec = securityAndDataBlock(true, false);
     expect(sec).toContain("Asking for one's own messages, account or files consents to that access");
     expect(sec).toContain("someone else's account is not consent");
-    expect(sec).toContain("Secrets or keys go only through `request_secret`, never in chat");
+    expect(sec).toContain("Secrets or keys never go in chat: ask for them only through a secret request card");
   });
 
   test("an approval the person gives is no `request_approval`, which asks someone else", () => {
