@@ -10066,6 +10066,26 @@
       "steps": "Nachrichten zum Prüfen",
       "withFile": "Mit angehängter Datei"
     },
+    "post": {
+      "row": "Entwürfe",
+      "lead": "Nichts geht raus, bevor du den Knopf auf einer Karte drückst.",
+      "message": "Direktnachricht",
+      "to": "An {{to}}",
+      "media": "Mit Bildern oder Video",
+      "copy": "Text kopieren",
+      "copied": "Kopiert",
+      "discard": "Verwerfen",
+      "post": "Posten",
+      "send": "Senden",
+      "sent": "Gesendet",
+      "posted": "Gepostet",
+      "discarded": "Verworfen",
+      "expired": "Abgelaufen",
+      "canceled": "Abgebrochen",
+      "failed": "Nicht rausgegangen",
+      "approved": "Genehmigt",
+      "see": "Auf {{network}} ansehen"
+    },
     "seeDetails": "Details ansehen",
     "go": {
       "post": "Posten",

@@ -292,7 +292,11 @@ function HoldLiquidCanvas({
     <Canvas
       ref={canvasRef}
       pointerEvents="none"
-      style={[styles.bleedCanvas, { left: -BLEED_X, top: -BLEED_Y, width: w + BLEED_X * 2, height: h + BLEED_Y * 2 }]}
+      // One object, never a list: on the web Skia's canvas is a plain element, whose style can't take a list.
+      style={StyleSheet.flatten([
+        styles.bleedCanvas,
+        { left: -BLEED_X, top: -BLEED_Y, width: w + BLEED_X * 2, height: h + BLEED_Y * 2 },
+      ])}
     >
       <Fill>
         <Shader source={effect} uniforms={holdUniforms} />

@@ -10461,6 +10461,26 @@
       "steps": "Messaggi da rivedere",
       "withFile": "Con un file allegato"
     },
+    "post": {
+      "row": "Bozze",
+      "lead": "Non esce nulla finché non premi il pulsante di una scheda.",
+      "message": "Messaggio diretto",
+      "to": "A {{to}}",
+      "media": "Con foto o video",
+      "copy": "Copia testo",
+      "copied": "Copiato",
+      "discard": "Scarta",
+      "post": "Pubblica",
+      "send": "Invia",
+      "sent": "Inviato",
+      "posted": "Pubblicato",
+      "discarded": "Scartato",
+      "expired": "Scaduto",
+      "canceled": "Annullato",
+      "failed": "Non è uscito",
+      "approved": "Approvato",
+      "see": "Vedi su {{network}}"
+    },
     "seeDetails": "Vedi i dettagli",
     "go": {
       "post": "Pubblica",

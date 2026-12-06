@@ -278,7 +278,8 @@ describe("performance, animation lifecycle, and safety guards", () => {
     expect(tab).toContain("tint={barTint(scheme, true)}");
     expect(tab).toContain("androidGlassBarTint(scheme)");
     expect(tab).not.toContain("{ backgroundColor: barTint(scheme, false) }");
-    expect(tab).toContain("<HeaderCarbonBackdrop");
+    // All tab screens sit directly on the clean Stage ambient surface without carbon-fiber weave texture.
+    expect(tab).not.toContain("<HeaderCarbonBackdrop");
     expect(tab).toContain("<BottomEdgeGlow");
     expect(tab).toContain("tabBarUnderGlowLayout");
     expect(tab).toContain("searchTabShown");

@@ -1,6 +1,5 @@
 import { parseChart } from "@dougbot/client/lib/chart";
 import { radius } from "@dougbot/tokens";
-import type { AgentColorName } from "@dougbot/ui/agent/engine";
 import { createContext, memo, useContext, useMemo, useState } from "react";
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
@@ -58,7 +57,7 @@ export const MessageText = memo(function MessageText({
    */
   selectable?: boolean;
   /** The writing agent's color: its charts take its tones. */
-  accent?: AgentColorName;
+  accent?: string;
   /** The message's `meta.channelRefs`: the channel each `#name` meant when written. */
   channelRefs?: Record<string, string>;
   /** The message's `meta.mentionsEveryone`: its `@todos` shows in the reader's language, like a mention of them. */
@@ -224,7 +223,7 @@ const SMALL_LINE = 18;
 const headingOf = (text: ChatText) => ({ fontSize: text.fontSize + 2, lineHeight: text.lineHeight + 1 });
 
 /** A fenced block: a ```chart that reads as one is drawn; anything else is a code card. */
-function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: AgentColorName }) {
+function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: string }) {
   const isChart = lang.toLowerCase() === "chart";
   const chart = useMemo(() => (isChart ? parseChart(text) : null), [isChart, text]);
   if (chart) return <ChartCard spec={chart} {...(accent ? { accent } : {})} />;
@@ -243,7 +242,7 @@ function Details({
   summary: Inline[];
   body: string;
   muted: boolean;
-  accent?: AgentColorName;
+  accent?: string;
   channelRefs?: Record<string, string>;
   answers?: ReplyAnswers | undefined;
 }) {

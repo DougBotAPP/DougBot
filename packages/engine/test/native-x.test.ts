@@ -1,11 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
 import {
   type ConnectorDeps,
   completeOAuth,
   connectorListing,
   createFileArtifact,
   createNativeConnectorToolSource,
+  decideApproval,
+  listApprovals,
   orgLimitsView,
   revokeAtProvider,
   setOrgLimits,
@@ -52,12 +54,16 @@ function fakeX(answers: Record<string, (req: { body: unknown; headers: Headers }
         access_token: "fake-access",
         refresh_token: "fake-refresh",
         expires_in: 7200,
-        scope: "tweet.read tweet.write users.read media.write offline.access",
+        scope: "tweet.read tweet.write users.read media.write dm.read dm.write offline.access",
       });
     }
     if (key === "GET /2/users/me") return Response.json({ data: { id: "1234", username: "acme", name: "Acme" } });
     if (key === "POST /2/media/upload") return Response.json({ data: { id: "555" } });
     if (key === "POST /2/tweets") return Response.json({ data: { id: "9876", text: "x" } });
+    if (key === "GET /2/users/by/username/ana") return Response.json({ data: { id: "777", username: "ana" } });
+    if (key === "POST /2/dm_conversations/with/777/messages") {
+      return Response.json({ data: { dm_event_id: "e1", dm_conversation_id: "c1" } });
+    }
     if (key === "GET /2/users/1234/mentions") return Response.json({ data: [{ id: "1", text: "@acme oi" }] });
     if (key === "POST /2/oauth2/revoke") return Response.json({ revoked: true });
     return Response.json({ title: "Not Found" }, { status: 404 });
@@ -102,6 +108,18 @@ async function call(ctx: ToolContext, name: string, input: Record<string, unknow
   return r.output;
 }
 
+const WHY = "The person asked for posts about today's launch, so here is one to review.";
+
+/** A draft (docs/adr/doug-0140-post-draft-cards.md): it asks, the owner presses Post, and it runs as approved. */
+async function sent(ctx: ToolContext, name: string, input: Record<string, unknown>) {
+  const r = await f.tools?.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name, input: { ...input, why: WHY } });
+  if (r?.type !== "approval") throw new Error(`expected a card, got ${r?.type}`);
+  await decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, r.approval.id, { decision: "approve" });
+  const [row] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.id, r.approval.id));
+  if (!row || !f.tools) throw new Error("no approval");
+  return f.tools.executeApproved(ctx, row);
+}
+
 test("X signs in with PKCE, its client in HTTP Basic only, and the row names the account", async () => {
   const x = fakeX();
   await world(x.http);
@@ -131,7 +149,7 @@ test("a post with a picture from the Drive: uploaded, then posted with its media
     contentType: "image/png",
     channelId: f.general.id,
   });
-  const out = await call(ctx, "x_create_post", { text: "Lançamos hoje!", media: [picture.id] });
+  const out = await sent(ctx, "x_create_post", { text: "Lançamos hoje!", media: [picture.id] });
   expect(out.content).toBe("Posted on X: https://x.com/acme/status/9876.");
   expect(x.calls.find((c) => c.key === "POST /2/tweets")?.body).toEqual({
     text: "Lançamos hoje!",
@@ -150,7 +168,7 @@ test("X's limits and refusals in words, the workspace's monthly cap, deleting as
   });
   const ctx = await world(x.http, { x: 2 });
   const { connection } = await connectX(x.http);
-  const limited = await call(ctx, "x_create_post", { text: "oi" });
+  const limited = await sent(ctx, "x_create_post", { text: "oi" });
   expect(limited).toMatchObject({ isError: true, data: { code: "connector.rate_limited" } });
   expect(limited.content).toBe("X takes no more of this from the account until 14:32 UTC. Nothing was posted.");
   const ask = await f.tools?.invoke(ctx, {
@@ -179,11 +197,11 @@ test("X calls priced by what X answered, and refused before a call that could pa
   await connectX(x.http);
   const none = { members: null, membersMax: null, payerUserId: null, storageBytes: null, uploadBytesPerDay: null };
   await setOrgLimits(f.db, f.org.id, { ...none, platformUsdPerMonth: null, connectorUsdPerMonth: 0.2 });
-  expect((await call(ctx, "x_create_post", { text: "Lançamos hoje!" })).isError).toBeUndefined();
+  expect((await sent(ctx, "x_create_post", { text: "Lançamos hoje!" })).isError).toBeUndefined();
   expect((await call(ctx, "x_get_mentions", {})).isError).toBeUndefined();
   expect((await call(ctx, "x_get_post", { id: "404" })).isError).toBe(true);
   const posts = x.calls.filter((c) => c.key === "POST /2/tweets").length;
-  const link = await call(ctx, "x_create_post", { text: "Read it at example.com" });
+  const link = await sent(ctx, "x_create_post", { text: "Read it at example.com" });
   expect(link).toMatchObject({ isError: true, data: { code: "connector.capped" } });
   expect(link.content).toStartWith("X budget for this month used:");
   expect(link.content).toContain("US$ 0.02 of its US$ 0.20");
@@ -192,6 +210,63 @@ test("X calls priced by what X answered, and refused before a call that could pa
   // A post (US$ 0.015), one mention returned (US$ 0.005), a failed read and a refused post: nothing.
   expect(rows.reduce((sum, r) => sum + r.costNanoUsd, 0)).toBe(20_000_000);
   expect((await orgLimitsView(f.db, f.owner.id, f.org.id)).connectors).toEqual({ usedUsd: 0.02, limitUsd: 0.2 });
+});
+
+test("posts and direct messages are drafts on cards: they ask even an agent that never asks, never 'Aprovar sempre'", async () => {
+  const x = fakeX();
+  const ctx = await world(x.http);
+  await connectX(x.http);
+  await f.db.update(schema.agents).set({ approvalsLevel: "never" }).where(eq(schema.agents.id, f.agent.id));
+  const post = await f.tools?.invoke(ctx, {
+    toolUseId: "tu_post",
+    name: "x_create_post",
+    input: { text: "Quality-of-life updates are live.", why: WHY },
+  });
+  expect(post?.type).toBe("approval");
+  const dm = await f.tools?.invoke(ctx, {
+    toolUseId: "tu_dm",
+    name: "x_send_direct_message",
+    input: { to: "@ana", text: "Oi Ana, o lançamento saiu!", why: WHY },
+  });
+  expect(dm?.type).toBe("approval");
+  expect(x.calls.some((c) => c.key === "POST /2/tweets" || c.key.startsWith("POST /2/dm_conversations"))).toBe(false);
+  const rows = await f.db.select().from(schema.approvals);
+  expect(rows.every((r) => r.approveAlways === null)).toBe(true);
+  // The card draws them as the post and the message they will be.
+  const views = await listApprovals(f.db, f.owner.id, f.org.id, { status: "pending" });
+  const posts = views.map((v) => v.post).sort((a, b) => (a?.kind ?? "").localeCompare(b?.kind ?? ""));
+  expect(posts).toEqual([
+    {
+      network: "x",
+      kind: "message",
+      account: "@acme",
+      to: "@ana",
+      text: "Oi Ana, o lançamento saiu!",
+      media: 0,
+      link: null,
+    },
+    {
+      network: "x",
+      kind: "post",
+      account: "@acme",
+      to: null,
+      text: "Quality-of-life updates are live.",
+      media: 0,
+      link: null,
+    },
+  ]);
+});
+
+test("a direct message finds the account by its @username and goes once its card is approved", async () => {
+  const x = fakeX();
+  const ctx = await world(x.http);
+  const { authorizeUrl } = await connectX(x.http);
+  expect(authorizeUrl.searchParams.get("scope")).toContain("dm.write");
+  const out = await sent(ctx, "x_send_direct_message", { to: "ana", text: "Oi Ana!" });
+  expect(out.content).toBe("Sent to @ana on X.");
+  expect(x.calls.find((c) => c.key === "POST /2/dm_conversations/with/777/messages")?.body).toEqual({
+    text: "Oi Ana!",
+  });
 });
 
 test("without its app a self-hosted server says what's missing; the Cloud keeps it unavailable", () => {

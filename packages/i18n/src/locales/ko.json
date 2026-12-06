@@ -9649,6 +9649,26 @@
       "steps": "검토할 메시지",
       "withFile": "파일 첨부됨"
     },
+    "post": {
+      "row": "초안",
+      "lead": "카드의 버튼을 누르기 전에는 아무것도 나가지 않아요.",
+      "message": "다이렉트 메시지",
+      "to": "받는 사람: {{to}}",
+      "media": "사진 또는 동영상 포함",
+      "copy": "텍스트 복사",
+      "copied": "복사됨",
+      "discard": "버리기",
+      "post": "게시",
+      "send": "보내기",
+      "sent": "보냄",
+      "posted": "게시됨",
+      "discarded": "버림",
+      "expired": "만료됨",
+      "canceled": "취소됨",
+      "failed": "나가지 않음",
+      "approved": "승인됨",
+      "see": "{{network}}에서 보기"
+    },
     "seeDetails": "자세히 보기",
     "go": {
       "post": "올려도 돼요",

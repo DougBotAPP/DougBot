@@ -24576,6 +24576,60 @@
   "approval.draft.withFile": {
     "value": "With a file attached"
   },
+  "approval.post.row": {
+    "value": "Drafts"
+  },
+  "approval.post.lead": {
+    "value": "Nothing goes out until you press its button on a card."
+  },
+  "approval.post.message": {
+    "value": "Direct message"
+  },
+  "approval.post.to": {
+    "value": "To {{to}}"
+  },
+  "approval.post.media": {
+    "value": "With pictures or a video"
+  },
+  "approval.post.copy": {
+    "value": "Copy text"
+  },
+  "approval.post.copied": {
+    "value": "Copied"
+  },
+  "approval.post.discard": {
+    "value": "Discard"
+  },
+  "approval.post.post": {
+    "value": "Post"
+  },
+  "approval.post.send": {
+    "value": "Send"
+  },
+  "approval.post.sent": {
+    "value": "Sent"
+  },
+  "approval.post.posted": {
+    "value": "Posted"
+  },
+  "approval.post.discarded": {
+    "value": "Discarded"
+  },
+  "approval.post.expired": {
+    "value": "Expired"
+  },
+  "approval.post.canceled": {
+    "value": "Canceled"
+  },
+  "approval.post.failed": {
+    "value": "Didn't go out"
+  },
+  "approval.post.approved": {
+    "value": "Approved"
+  },
+  "approval.post.see": {
+    "value": "See on {{network}}"
+  },
   "approval.seeDetails": {
     "value": "See details"
   },
