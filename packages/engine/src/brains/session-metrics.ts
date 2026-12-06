@@ -12,7 +12,9 @@ export type SessionStartReason =
   | "account-switch"
   | "manual-reset"
   | "parallel-work"
-  | "background-run";
+  | "background-run"
+  /** A conversation's session past `CONVERSATION_SESSION_CAP` (doug-0068 addendum 2026-12-06). */
+  | "session-cap";
 
 export type SessionReplacementReason = SessionStartReason;
 

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isBunfsPath, isCompiled, selfCommand } from "../../runner/launch";
-import { acquireLock, bootId, LOCK_FILE, readLock } from "../../runner/lock";
+import { acquireLock, bootId, LOCK_FILE, pidNamespace, processStartedAt, readLock } from "../../runner/lock";
 import {
   launchdPlist,
   launchdPlistPath,
@@ -111,6 +111,52 @@ test("lock: one taken before the computer restarted is stale, whichever process 
   left();
   expect(acquireLock(home, "start", { alive, boot: "this-boot" }).ok).toBe(false);
   if (process.platform === "linux" || process.platform === "darwin") expect(bootId()).toMatch(/^[\w-]{8,}$/);
+});
+
+test("lock: one an earlier box wrote is stale though its pid is alive here; this namespace's live one is held", () => {
+  const home = tempDir("home-");
+  dirs.push(home);
+  // Each box numbers its processes from 1: pid 18 of the box before is a live process of this one.
+  const left = (over: Record<string, unknown>) =>
+    writeFileSync(
+      path.join(home, LOCK_FILE),
+      JSON.stringify({ pid: 18, mode: "start", startedAt: new Date().toISOString(), boot: "this-boot", ...over }),
+    );
+  const here = { alive: () => true, boot: "this-boot", pidNs: "pid:[4026532900]", startedAt: () => null };
+  const lines: string[] = [];
+  left({ pidNs: "pid:[4026532111]" });
+  const taken = acquireLock(home, "start", { ...here, log: (l) => lines.push(l) });
+  expect(taken.ok).toBe(true);
+  expect(readLock(home)).toMatchObject({ pid: process.pid, pidNs: "pid:[4026532900]" });
+  expect(lines).toEqual([expect.stringContaining("lock of an earlier box (another PID namespace)")]);
+  expect(lines[0]).toContain("taken");
+  if (taken.ok) taken.release();
+
+  // The same namespace, alive: held.
+  left({ pidNs: "pid:[4026532900]" });
+  expect(acquireLock(home, "start", here)).toMatchObject({ ok: false, holder: { pid: 18 } });
+
+  // Another boot: still taken, whatever its namespace.
+  left({ pidNs: "pid:[4026532900]", boot: "earlier-boot" });
+  const again = acquireLock(home, "start", here);
+  expect(again.ok).toBe(true);
+  if (again.ok) again.release();
+
+  // An older lock that doesn't say its namespace: its pid is now a process that started after it was written.
+  left({ startedAt: new Date(Date.now() - 3_600_000).toISOString() });
+  const later = acquireLock(home, "start", { ...here, startedAt: () => Date.now() - 60_000 });
+  expect(later.ok).toBe(true);
+  if (later.ok) later.release();
+  // …and one whose process started before it was written is held.
+  left({ startedAt: new Date(Date.now() - 60_000).toISOString() });
+  expect(acquireLock(home, "start", { ...here, startedAt: () => Date.now() - 3_600_000 }).ok).toBe(false);
+
+  if (process.platform === "linux") {
+    expect(pidNamespace()).toMatch(/^pid:\[\d+\]$/);
+    const started = processStartedAt(process.pid);
+    expect(started).not.toBeNull();
+    expect(Math.abs((started ?? 0) - (Date.now() - performance.now()))).toBeLessThan(10_000);
+  }
 });
 
 test("lock: processes that try at the same moment, on a new home or a stale lock, get it once", async () => {
