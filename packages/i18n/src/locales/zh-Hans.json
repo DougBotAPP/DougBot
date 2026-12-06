@@ -7350,7 +7350,8 @@
         "hermes": "在终端中运行 `hermes profile export` 加上配置文件名，然后把 .tar.gz 拖到这里。也可以拖入 `~/.hermes` 文件夹，一次带上所有配置文件。",
         "openclaw": "拖入整个 `~/.openclaw` 文件夹（会带上所有智能体），或者只拖一个工作区。在 Mac 上，在文件选择器中按 ⌘⇧. 可以显示隐藏文件夹。",
         "paperclip": "拖入包文件夹（包含 COMPANY.md 的那个），拖入它的 .zip，或者粘贴它的 GitHub 链接。",
-        "agenteschat": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
+        "agenteschat": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。",
+        "agentes-chat": "在 agentes.chat 中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
       },
       "whereOther": "从另一个工作区下载文件，然后把 .json 拖到这里。",
       "whereOtherLink": "从 {{org}} 下载",

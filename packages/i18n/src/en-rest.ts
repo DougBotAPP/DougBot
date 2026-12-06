@@ -3403,6 +3403,7 @@ export const enRest = {
         paperclip: "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link.",
         agenteschat:
           "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here.",
+        "agentes-chat": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here.",
       },
       whereOther: "Download the file from the other workspace and drop the .json here.",
       whereOtherLink: "Download from {{org}}",
