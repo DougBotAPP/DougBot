@@ -42,6 +42,8 @@ import { Glass } from "./Glass";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
+import { BottomEdgeGlow } from "./motion/BottomEdgeGlow";
+import { BOTTOM_GLOW_HALO_H } from "./motion/header-polish";
 import { SendPop, useSendPop } from "./motion/send-pop";
 import { PressScale } from "./PressScale";
 import { spliceWords } from "./splice-words";
@@ -608,6 +610,7 @@ export function Composer({
            * surface: it sits on this same glass on every platform (iOS 26's Liquid Glass, the blur, Android's color).
            */}
           <Glass liquid style={styles.fieldGlass} />
+          <BottomEdgeGlow insetFraction={0.1} impulse={sendPop.count} style={styles.fieldGlow} />
           {/* The "+" button, inside the field at its start. */}
           {onPlus ? (
             <PressScale
@@ -1033,6 +1036,7 @@ const styles = StyleSheet.create({
     paddingVertical: INSET - EDGE_BORDER,
   },
   fieldGlass: { ...StyleSheet.absoluteFill, borderRadius: FIELD_RADIUS - EDGE_BORDER, borderCurve: "circular" },
+  fieldGlow: { position: "absolute", left: 0, right: 0, bottom: -BOTTOM_GLOW_HALO_H },
   idle: { alignItems: "center", justifyContent: "center" },
   holdHint: { paddingTop: 8, minHeight: 20, alignItems: "center" },
   sendBox: { width: SEND, height: SEND },

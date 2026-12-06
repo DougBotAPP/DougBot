@@ -150,6 +150,8 @@ export interface LaunchOrbFrame {
   radius: number;
   cornerRatio: number;
   orbOpacity: number;
+  glassBody: number;
+  squash: number;
   dougScale: number;
   dougTranslateX: number;
   dougTranslateY: number;
@@ -160,7 +162,7 @@ export interface LaunchOrbFrame {
 
 /**
  * Continuous UI-thread frame for the crystal orb contraction into the rounded squircle logo (`63%` morph)
- * and final dock on the header or auth stage logo.
+ * and final dock on the header or auth stage logo, tracking glass translucency and motion squash.
  */
 export function launchOrbFrame(
   progress: number,
@@ -189,6 +191,8 @@ export function launchOrbFrame(
       radius: Math.hypot(sx, sy) + 40,
       cornerRatio: 0.5,
       orbOpacity: fade,
+      glassBody: 0.96,
+      squash: 0,
       dougScale: 1,
       dougTranslateX: 0,
       dougTranslateY: 0,
@@ -198,11 +202,13 @@ export function launchOrbFrame(
     };
   }
 
-  const startR = Math.hypot(sx, sy) + 48;
+  const startR = Math.hypot(sx, sy) * 0.96 + 24;
   const endR = ts * 0.5;
   const curve = vidroLaunchCurve(p, startR, endR);
-  const cx = sx + (tx - sx) * curve.u;
-  const cy = sy + (ty - sy) * curve.u;
+  const travel = smoothstepW(0.1, 0.92, p);
+  const arcLift = Math.sin(travel * Math.PI);
+  const cx = sx + (tx - sx) * travel - arcLift * Math.min(28, Math.abs(tx - sx) * 0.14);
+  const cy = sy + (ty - sy) * travel - arcLift * Math.min(34, Math.abs(ty - sy) * 0.12);
 
   const baseHead = 88;
   const fitRatio = Math.min(1, (curve.radius * 1.42) / baseHead);
@@ -210,20 +216,108 @@ export function launchOrbFrame(
   const scaleBlend = smoothstepW(0.54, 0.78, p);
   const dougScale = fitRatio * (1 - scaleBlend) + targetRatio * scaleBlend;
 
+  const openCrystal = smoothstepW(0.06, 0.34, p);
+  const sealCrystal = smoothstepW(0.72, 0.92, p);
+  const glassBody = 0.96 * (1 - openCrystal) + 0.2 * openCrystal * (1 - sealCrystal) + 0.95 * sealCrystal;
+  const squash = Math.sin(travel * Math.PI) * 0.11;
+
   const peekDeg = -18 * curve.peekMix;
-  const fadeOut = 1 - smoothstepW(0.84, 1, p);
+  const orbFade = 1 - smoothstepW(0.9, 1, p);
+  const headFade = 1 - smoothstepW(0.91, 1, p);
 
   return {
     cx,
     cy,
     radius: curve.radius,
     cornerRatio: curve.cornerRatio,
+    orbOpacity: orbFade,
+    glassBody,
+    squash,
+    dougScale,
+    dougTranslateX: cx - sx,
+    dougTranslateY: cy - sy,
+    dougOpacity: headFade,
+    peekDeg,
+    statusOpacity: 1 - clamp01W(p / 0.22),
+  };
+}
+
+/**
+ * Continuous UI-thread frame for workspace switching: swells from the header logo into a floating crystal orb,
+ * holds the workspace announcement over refracted UI, then condenses cleanly back onto the header badge.
+ */
+export function switchOrbFrame(
+  progress: number,
+  screenWidth: number,
+  screenHeight: number,
+  dockX: number,
+  dockY: number,
+  dockSize: number,
+): LaunchOrbFrame {
+  "worklet";
+  const p = clamp01W(progress);
+  const w = Math.max(1, finiteNum(screenWidth, 390));
+  const h = Math.max(1, finiteNum(screenHeight, 844));
+  const dx = finiteNum(dockX, 32);
+  const dy = finiteNum(dockY, 76);
+  const ds = Math.max(12, finiteNum(dockSize, 32));
+  const sx = w * 0.5;
+  const sy = h * 0.44;
+  const baseHead = 88;
+
+  if (p < 0.48) {
+    const tOut = clamp01W(p / 0.48);
+    const radius = ds * 0.5 + 88 * (1 - (1 - tOut) ** 1.85);
+    const moveT = smoothstepW(0, 0.36, p);
+    const cx = dx + (sx - dx) * moveT;
+    const cy = dy + (sy - dy) * moveT;
+    const roundMix = smoothstepW(0, 0.18, p);
+    const cornerRatio = 0.28 + 0.22 * roundMix;
+    const glassBody = 0.94 - 0.72 * smoothstepW(0.08, 0.32, p);
+    const fitRatio = Math.min(1, (radius * 1.38) / baseHead);
+    return {
+      cx,
+      cy,
+      radius,
+      cornerRatio,
+      orbOpacity: smoothstepW(0, 0.08, p),
+      glassBody,
+      squash: Math.sin(tOut * Math.PI) * 0.1,
+      dougScale: fitRatio,
+      dougTranslateX: cx - sx,
+      dougTranslateY: cy - sy,
+      dougOpacity: smoothstepW(0.06, 0.16, p),
+      peekDeg: -18 * (1 - roundMix),
+      statusOpacity: smoothstepW(0.18, 0.32, p),
+    };
+  }
+
+  const tIn = clamp01W((p - 0.48) / 0.52);
+  const radius = ds * 0.5 + 88 * (1 - smoothstepW(0.56, 0.96, p));
+  const moveBack = smoothstepW(0.6, 0.96, p);
+  const cx = sx + (dx - sx) * moveBack;
+  const cy = sy + (dy - sy) * moveBack;
+  const morphMix = smoothstepW(0.74, 0.9, p);
+  const cornerRatio = 0.5 - 0.22 * morphMix;
+  const glassBody = 0.22 + 0.73 * smoothstepW(0.78, 0.95, p);
+  const fitRatio = Math.min(1, (radius * 1.38) / baseHead);
+  const targetRatio = ds / baseHead;
+  const dougScale = fitRatio * (1 - morphMix) + targetRatio * morphMix;
+  const fadeOut = 1 - smoothstepW(0.92, 1, p);
+
+  return {
+    cx,
+    cy,
+    radius,
+    cornerRatio,
     orbOpacity: fadeOut,
+    glassBody,
+    squash: Math.sin(tIn * Math.PI) * 0.1,
     dougScale,
     dougTranslateX: cx - sx,
     dougTranslateY: cy - sy,
     dougOpacity: fadeOut,
-    peekDeg,
-    statusOpacity: 1 - clamp01W(p / 0.22),
+    peekDeg: -18 * morphMix,
+    statusOpacity: 1 - smoothstepW(0.62, 0.76, p),
   };
 }

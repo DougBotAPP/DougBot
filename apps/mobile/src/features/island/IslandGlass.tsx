@@ -1,8 +1,8 @@
-import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
+import { Canvas, type CanvasRef, Fill, Shader } from "@shopify/react-native-skia";
 import { BlurView } from "expo-blur";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue } from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { useTheme } from "@/ui";
 import { ISLAND_BEVEL_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
@@ -30,7 +30,25 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
   const bevelEffect = getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER);
   const useBevelShader =
     active && !solid && !reduced && Boolean(bevelEffect) && Boolean(w && h && r && sweep && ripple);
+  const canvasRef = useRef<CanvasRef>(null);
   const darkFlag = scheme === "dark" ? 1 : 0;
+  const darkSv = useSharedValue(darkFlag);
+
+  useEffect(() => {
+    darkSv.value = darkFlag;
+    if (!useBevelShader) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        canvasRef.current?.redraw();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [useBevelShader, darkFlag, darkSv]);
 
   const deeper = useAnimatedStyle(() => ({ opacity: dim.value }));
   const uniforms = useDerivedValue(() => ({
@@ -39,7 +57,7 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
     uSweep: sweep ? sweep.value : 1,
     uRipple: ripple ? ripple.value : 1,
     uActive: dim.value,
-    uDark: darkFlag,
+    uDark: darkSv.value,
     uGlow: active ? 1 : 0.4,
   }));
 
@@ -47,7 +65,7 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
   return (
     <>
       {Platform.OS === "ios" ? (
-        <BlurView intensity={40} tint="systemUltraThinMaterialDark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={50} tint="systemUltraThinMaterialDark" style={StyleSheet.absoluteFill} />
       ) : Platform.OS === "web" ? (
         <View style={[StyleSheet.absoluteFill, styles.webBlur]} />
       ) : null}
@@ -59,7 +77,7 @@ export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, acti
       />
       <Animated.View style={[StyleSheet.absoluteFill, styles.notice, deeper]} />
       {useBevelShader && bevelEffect ? (
-        <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Canvas ref={canvasRef} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Fill>
             <Shader source={bevelEffect} uniforms={uniforms} />
           </Fill>
@@ -91,11 +109,10 @@ const styles = StyleSheet.create({
   solid: { backgroundColor: "#000" },
   // `backdropFilter` is the browser's (react-native-web passes it through).
   webBlur: { backdropFilter: "blur(18px) saturate(160%)" } as object,
-  // On the dark stage the screen shows through more; on light it takes 60%, so the signature's #EDEDED keeps 4.5:1
-  // over a white screen.
-  rest: { backgroundColor: "rgba(10,10,10,0.42)" },
-  restLight: { backgroundColor: "rgba(10,10,10,0.6)" },
-  androidRest: { backgroundColor: "rgba(10,10,10,0.86)" },
-  // Over the rest's 42%: about 82% in all, the old solid island's legibility for a notice's words.
-  notice: { backgroundColor: "rgba(0,0,0,0.68)" },
+  // Translucent obsidian smoked layers over BlurView so background bokeh breathes through while white copy keeps >7:1.
+  rest: { backgroundColor: "rgba(10,14,10,0.24)" },
+  restLight: { backgroundColor: "rgba(10,14,10,0.42)" },
+  androidRest: { backgroundColor: "rgba(10,14,10,0.86)" },
+  // Smoked tint darkening just enough for notice legibility without sealing off outer bevel glow or bokeh.
+  notice: { backgroundColor: "rgba(6,10,6,0.34)" },
 });

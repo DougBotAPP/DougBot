@@ -1,6 +1,6 @@
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
-import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
-import { useEffect, useId, useLayoutEffect, useSyncExternalStore } from "react";
+import { Canvas, Circle, Fill, Shader } from "@shopify/react-native-skia";
+import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Dimensions, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -15,7 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DougFace } from "../motion/DougFace";
-import { VIDRO_ORB_SHADER, warningShiftRgb } from "../motion/vidro-lima";
+import { shockwaveEnvelope, VIDRO_ORB_SHADER, warningShiftRgb } from "../motion/vidro-lima";
 import { getVidroEffect } from "../motion/vidro-skia";
 import { Text } from "../Text";
 import { useReducedMotion, useTheme } from "../theme";
@@ -76,6 +76,8 @@ const stage = {
   errorPulse: makeMutable(0),
   /** Subtle horizontal damped shake paired with `errorPulse`. */
   shakeX: makeMutable(0),
+  /** Event-driven optical transition ripple on auth step/mood change. */
+  stepRipple: makeMutable(0),
 };
 
 /** The logo scrolls with the page that asked for it (`AuthScaffold`'s scroll). */
@@ -120,8 +122,15 @@ export function useStageRequest(request: StageRequest | null, priority: number =
   const mood = request?.mood;
   const titled = shape?.kind === "cover" && Boolean(request?.caption?.title);
   const big = shape?.kind === "header" && shape.big === true;
+  const prevKey = useRef<string | null>(null);
   useEffect(() => {
     if (!active || target === null || !mood) return;
+    const stepKey = `${shape?.kind ?? ""}:${mood}`;
+    if (!reduced && prevKey.current !== null && prevKey.current !== stepKey) {
+      stage.stepRipple.value = 0.001;
+      stage.stepRipple.value = withTiming(1, { duration: 480, easing: OUT });
+    }
+    prevKey.current = stepKey;
     stage.edge.value = reduced ? target : withSpring(target, MOVE_SPRING);
     stage.face.value = moodFace(mood);
     const soft = { duration: reduced ? 0 : FACE_MS, easing: OUT };
@@ -144,7 +153,7 @@ export function useStageRequest(request: StageRequest | null, priority: number =
       stage.errorPulse.value = 0;
       stage.shakeX.value = 0;
     }
-  }, [active, target, mood, reduced, titled, big]);
+  }, [active, target, mood, reduced, titled, big, shape?.kind]);
   return active;
 }
 
@@ -177,6 +186,14 @@ export function StageBlock() {
     uTint: warningShiftRgb(stage.errorPulse.value, darkFlag > 0.5),
   }));
 
+  const rippleR = useDerivedValue(() => {
+    const env = shockwaveEnvelope(stage.stepRipple.value);
+    const baseR = LOGO_BIG * 0.5;
+    return Math.min(AURA_SIDE * 0.48, baseR * (0.95 + 0.34 * (env.scale - 1)));
+  });
+  const rippleOp = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).opacity * 0.78);
+  const rippleW = useDerivedValue(() => shockwaveEnvelope(stage.stepRipple.value).width);
+  const rippleColor = moodFace(request?.mood ?? "idle") === "surprised" ? "#FB7185" : "#9CFA05";
   const logoStyle = useAnimatedStyle(() => {
     const frame = logoFrame(stage.edge.value - stage.lift.value, height, top, stage.max.value);
     return {
@@ -198,6 +215,15 @@ export function StageBlock() {
               <Fill>
                 <Shader source={auraEffect} uniforms={auraUniforms} />
               </Fill>
+              <Circle
+                cx={AURA_SIDE / 2}
+                cy={AURA_SIDE / 2}
+                r={rippleR}
+                style="stroke"
+                strokeWidth={rippleW}
+                color={rippleColor}
+                opacity={rippleOp}
+              />
             </Canvas>
           ) : (
             <View
