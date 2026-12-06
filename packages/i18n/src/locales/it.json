@@ -2638,7 +2638,7 @@
       "notHost": "Solo chi conduce la chiamata apre le voci degli agenti.",
       "ended": "Questa chiamata è terminata.",
       "notIn": "Non sei più in questa chiamata.",
-      "noCredits": "Non ci sono crediti per un minuto di chiamata. Compra crediti nella pagina Media.",
+      "noCredits": "Crediti insufficienti per un minuto di chiamata. Aggiungi crediti in Doug Wallet.",
       "monthLimit": "Le chiamate hanno raggiunto il limite di crediti del mese. Chi configura il workspace può alzarlo in Impostazioni › IA e piano › Voce.",
       "updateApp": "Qui le chiamate usano la voce della casa. Aggiorna l’app per chiamare.",
       "noHouse": "La voce della casa non è disponibile qui.",
@@ -5518,12 +5518,14 @@
       "waiting": "Ricarica di {{amount}} in attesa del pagamento",
       "kinds": {
         "topup": "Ricarica",
+        "welcome": "Credito di benvenuto",
         "reserve": "Immagine o video",
         "release": "Immagine o video restituito",
         "adjust": "Rettifica",
         "call": "Telefonata",
         "ai": "IA di riserva",
-        "usage": "Servizio"
+        "usage": "Servizio",
+        "other": "Movimento"
       }
     },
     "brains": "I cervelli degli agenti (Claude, ChatGPT, Gemini…) si collegano a parte.",
@@ -5534,6 +5536,13 @@
       "open": "Apri Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} crediti",
+    "alert": {
+      "low": "I crediti stanno finendo",
+      "empty": "I crediti sono finiti",
+      "topUp": "Ricarica",
+      "lowNotice": "I tuoi crediti Doug Wallet stanno finendo (ne restano {{credits}})",
+      "emptyNotice": "I tuoi crediti Doug Wallet sono finiti"
+    },
     "card": {
       "pays": "Doug Wallet paga questo qui.",
       "paysPrice": "Doug Wallet paga questo qui: {{price}}.",
@@ -10454,6 +10463,9 @@
       "holdSend": "Tieni premuto per inviare",
       "holdPublish": "Tieni premuto per pubblicare",
       "holdAll": "Tieni premuto per approvare tutto",
+      "slideSend": "Scorri per inviare",
+      "slidePublish": "Scorri per pubblicare",
+      "slideAll": "Scorri per approvare tutto",
       "edited": "Modificato da te, non ancora approvato",
       "position": "{{n}} di {{total}}",
       "previous": "Precedente",
@@ -10740,6 +10752,12 @@
     "holdLabel": "{{action}}: tieni premuto per confermare",
     "holdHint": "Tieni premuto il pulsante per approvare. Azione ad alto rischio: un solo clic non basta.",
     "holdNote": "Alto rischio: tieni premuto il pulsante per confermare.",
+    "slide": "Scorri per approvare",
+    "slideDelete": "Scorri per eliminare",
+    "slideLabel": "{{action}}: scorri fino in fondo o premi Invio per confermare",
+    "slideHint": "Scorri fino in fondo per approvare. Azione ad alto rischio: un solo clic non basta.",
+    "slideNote": "Alto rischio: scorri fino in fondo per confermare.",
+    "sliding": "Approvazione…",
     "clickNote": "Approvando, l'azione viene eseguita subito.",
     "clickNoteAhead": "Approvare ora vale per {{when}}.",
     "details": "Dettagli",
@@ -28065,7 +28083,7 @@
     "title": "IA di riserva",
     "lead": "Quando tutte le IA di qui cadono, il Doug e WhatsApp continuano a rispondere con DeepSeek, pagata in crediti.",
     "on": "Usa l'IA di riserva",
-    "price": "Pagata a consumo con i crediti dei Media.",
+    "price": "Pagata a consumo con i crediti di Doug Wallet.",
     "buy": "Compra crediti",
     "monthly": "Limite mensile in crediti",
     "monthlyNone": "Nessun limite",

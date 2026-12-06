@@ -6,6 +6,7 @@ import type { TFunction } from "i18next";
 import {
   balanceSub,
   creditsHref,
+  entryTopUp,
   entryWords,
   historyLines,
   packOptions,
@@ -321,6 +322,47 @@ describe("Doug Wallet's way in", () => {
       sub: "A carteira não respondeu agora. Tente de novo em instantes.",
     });
     expect(entryWords(pt, undefined, "pt-BR")).toEqual({ value: null, sub: null });
+    // Running low or out (addendum 2026-12-06): said under the balance, "Recarregar" only where this phone adds credits.
+    expect(entryWords(pt, view({ balance: 32 }), "pt-BR")).toEqual({
+      value: "32 créditos",
+      sub: "Os créditos estão acabando",
+      alert: "low",
+    });
+    expect(entryWords(pt, view({ balance: 0 }), "pt-BR").sub).toBe("Os créditos acabaram");
+    expect(entryTopUp(view({ balance: 32 }), addsCredits("android"))).toBe(true);
+    expect(entryTopUp(view({ balance: 32 }), addsCredits("ios"))).toBe(false);
+    expect(entryTopUp(view({ balance: 32, canTopUp: false }), true)).toBe(false);
+    expect(entryTopUp(view(), true)).toBe(false);
+    // A welcome credit by its word, a kind the apps don't know yet as a plain entry.
+    const history: WalletHistory = {
+      balance: 100,
+      topups: [],
+      ledger: [
+        {
+          id: 2,
+          kind: "mystery" as never,
+          service: null,
+          credits: 1,
+          balanceAfter: 101,
+          generationId: null,
+          note: null,
+          createdAt: "2026-12-06T10:00:00Z",
+        },
+        {
+          id: 1,
+          kind: "welcome",
+          service: null,
+          credits: 100,
+          balanceAfter: 100,
+          generationId: null,
+          note: null,
+          createdAt: "2026-12-06T09:00:00Z",
+        },
+      ],
+    };
+    const said = historyLines(pt, history, "pt-BR").map((l) => l.what);
+    expect(said).toContain("Crédito de boas-vindas");
+    expect(said).toContain("Movimento");
     // On top of Uso, for every member.
     const usage = src("features/usage/UsageScreen.tsx");
     expect(usage.indexOf("<WalletEntry />")).toBeGreaterThan(-1);

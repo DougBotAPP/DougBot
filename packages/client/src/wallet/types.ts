@@ -57,7 +57,7 @@ export interface WalletHistory {
   balance: number;
   ledger: {
     id: number;
-    kind: "topup" | "reserve" | "release" | "adjust" | "call" | "ai" | "usage";
+    kind: "topup" | "welcome" | "reserve" | "release" | "adjust" | "call" | "ai" | "usage";
     /** A `usage` row's service. */
     service: string | null;
     credits: number;

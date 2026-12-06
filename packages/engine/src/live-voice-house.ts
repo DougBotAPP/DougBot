@@ -21,7 +21,8 @@ export interface LiveDialectEvent {
   type: string;
   delta?: string;
   reason?: string;
-  delegation?: { id: string; target?: string };
+  /** `request`: what the model itself says was asked (the house voice). */
+  delegation?: { id: string; target?: string; request?: string };
   usage?: { seconds?: number };
 }
 
@@ -59,7 +60,7 @@ const WORK_TOOL_SPEC = {
   type: "function",
   name: WORK_TOOL,
   description:
-    'Hands what the person asked to your real self in the chat, with your tools: to look something up, check, do, write or send. Always call it at once when they ask you to write, draft or leave a text, an email, a message, code, a list or a document: it gets written in the chat, never dictated or recited aloud. Say one short natural line first ("já vejo"). The result comes back to you to tell; for something written, confirm briefly in the first person ("Pronto, deixei o rascunho no chat pra você").',
+    'Hands work to your real self in the chat, with your tools: data, files or systems of the team, the web, or something to do, write or send. Always call it at once when they ask you to write, draft or leave a text, an email, a message, code, a list or a document: it gets written in the chat, never dictated or recited aloud. Never for a sum, general knowledge, the time or small talk: answer those yourself. Say one short natural line first ("já vejo"). The result comes back to you to tell; for something written, confirm briefly in the first person ("Pronto, deixei o rascunho no chat pra você").',
   parameters: {
     type: "object",
     properties: {
@@ -119,6 +120,16 @@ export function houseSessionUpdate(setup: HouseSessionSetup, instructions = setu
   };
 }
 
+/** What the model wrote in the function's arguments, if it reads. */
+function requestOf(args: string | undefined): string {
+  try {
+    const request = (JSON.parse(args ?? "") as { request?: unknown }).request;
+    return typeof request === "string" ? request.trim().slice(0, 2000) : "";
+  } catch {
+    return "";
+  }
+}
+
 const delegateLine = `\n\n# Doing work\nTo delegate, call the ${WORK_TOOL} tool with what was asked, right after your short line. Anything to be written goes through it: never say a draft, code or a list aloud.`;
 
 /** The longest instructions a session ever sends: the base at its cap, the delegation line and what was added. */
@@ -132,7 +143,7 @@ type ModelEvent = {
   error?: { message?: string; code?: string };
   response?: {
     status?: string;
-    output?: { type?: string; call_id?: string; name?: string }[];
+    output?: { type?: string; call_id?: string; name?: string; arguments?: string }[];
     usage?: {
       input_tokens_details?: { text_tokens?: number; audio_tokens?: number };
       output_tokens_details?: { text_tokens?: number; audio_tokens?: number };
@@ -140,9 +151,36 @@ type ModelEvent = {
   };
 };
 
-export function houseSession(setup: HouseSessionSetup, out: HouseSessionOut) {
+const baseInstructions = (setup: HouseSessionSetup) => {
   const own = setup.instructions.slice(0, HOUSE_BASE_INSTRUCTIONS_MAX_CHARS);
-  const base = setup.delegate ? `${own}${delegateLine}` : own;
+  return setup.delegate ? `${own}${delegateLine}` : own;
+};
+
+/** The model answers only once the conversation has a person's message: a cue, said by nobody. */
+const speakFirstCue = () => [
+  {
+    type: "conversation.item.create",
+    item: { type: "message", role: "user", content: [{ type: "input_text", text: START_CUE }] },
+  },
+  { type: "response.create" },
+];
+
+/**
+ * What the model is told before the app's socket comes (`warmModel` in `live-voice.ts`): the session and, for a voice
+ * that speaks first, its first words asked for. The session that takes it over is made with `begun`.
+ */
+export const houseOpening = (setup: HouseSessionSetup): object[] => [
+  houseSessionUpdate(setup, baseInstructions(setup)),
+  ...(setup.speakFirst ? speakFirstCue() : []),
+];
+
+export function houseSession(
+  setup: HouseSessionSetup,
+  out: HouseSessionOut,
+  /** `begun`: the model already took `houseOpening`. */
+  options: { begun?: boolean } = {},
+) {
+  const base = baseInstructions(setup);
   let added: string[] = [];
   let started = false;
   let closed = false;
@@ -188,13 +226,9 @@ export function houseSession(setup: HouseSessionSetup, out: HouseSessionOut) {
           if (started) return;
           started = true;
           out.event({ type: "session.started" });
-          if (setup.speakFirst) {
-            // The model answers only once the conversation has a person's message: a cue, said by nobody.
-            out.upstream({
-              type: "conversation.item.create",
-              item: { type: "message", role: "user", content: [{ type: "input_text", text: START_CUE }] },
-            });
-            answer();
+          if (setup.speakFirst && !options.begun) {
+            for (const event of speakFirstCue()) out.upstream(event);
+            answering = true;
           }
           return;
         case "response.output_audio.delta":
@@ -232,8 +266,13 @@ export function houseSession(setup: HouseSessionSetup, out: HouseSessionOut) {
           }
           out.event({ type: "session.output.done" });
           for (const item of e.response?.output ?? [])
-            if (item.type === "function_call" && item.name === WORK_TOOL && item.call_id)
-              out.event({ type: "session.delegation.created", delegation: { id: item.call_id } });
+            if (item.type === "function_call" && item.name === WORK_TOOL && item.call_id) {
+              const request = requestOf(item.arguments);
+              out.event({
+                type: "session.delegation.created",
+                delegation: { id: item.call_id, ...(request ? { request } : {}) },
+              });
+            }
           if (wantAnswer) answer();
           return;
         }

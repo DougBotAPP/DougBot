@@ -246,6 +246,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   border-radius: 999px;
   font-size: 13px;
 }
+.dc-row :is(.dc-row__act .ac-slide, .ac-slide.dc-row__act, .dc-row__acts > .ac-slide) {
+  --slide-h: 34px;
+  min-width: 184px;
+}
 .dc-item__card {
   margin-top: 8px;
 }
@@ -346,6 +350,9 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     padding-inline: 12px;
     font-size: 12.5px;
   }
+  .dc-row :is(.dc-row__act .ac-slide, .ac-slide.dc-row__act, .dc-row__acts > .ac-slide) {
+    --slide-h: 44px;
+  }
   /* A row is pressed as a whole (it opens its card): 44 px at least, the change requests' too (WCAG 2.5.5). */
   .dc-row__main {
     min-height: 44px;
@@ -391,6 +398,9 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     flex: 1 1 100%;
   }
   .dc-row :is(.dc-row__act, .dc-row__acts) > .ac-btn:only-child {
+    flex: 1 1 auto;
+  }
+  .dc-row :is(.dc-row__act .ac-slide, .ac-slide.dc-row__act, .dc-row__acts > .ac-slide) {
     flex: 1 1 auto;
   }
 }

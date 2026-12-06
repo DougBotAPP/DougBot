@@ -58,6 +58,7 @@ export * from "./video-reviews";
 export * from "./voice";
 export * from "./waitlist";
 export * from "./wallet";
+export * from "./wallet-alerts";
 export * from "./whatsapp";
 export * from "./wiki";
 export * from "./work";

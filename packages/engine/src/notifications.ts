@@ -136,6 +136,13 @@ export const NOTIFICATION_KINDS = [
    */
   "composio_limit",
   /**
+   * The workspace's Doug Wallet runs low or ran out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): who may
+   * top it up (`manage_billing`), once per crossing (`wallet_credits:{level}:{ms}`), waiting, `latest.statusTo` `low`
+   * or `empty` and `latest.credits` what was left. Done once a top-up lifts it over the line, or `low` once `empty`
+   * is told.
+   */
+  "wallet_credits",
+  /**
    * An agent's owner asks for one more browser profile for it (ADR 0110): the people who can grant profiles
    * (`manage_connectors`), one row per agent, `source.agentId` and its name in `source.label`. Waiting until seen.
    */
@@ -438,6 +445,8 @@ export interface NotificationLatest {
   suggestedBy?: string;
   /** `composio_limit`: the calls a month allows. */
   calls?: number;
+  /** `wallet_credits`: the credits the wallet had left when it was told. */
+  credits?: number;
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;

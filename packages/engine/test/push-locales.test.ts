@@ -19,6 +19,7 @@ const KINDS = [
   "routine_waiting_plan",
   "plan_reset_unknown",
   "ai_limit",
+  "wallet_credits",
   "machine_connected",
   "computer_ready",
   "browser_handoff",

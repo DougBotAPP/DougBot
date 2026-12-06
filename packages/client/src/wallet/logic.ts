@@ -220,3 +220,27 @@ export function walletServiceOf(view: WalletView | undefined, id: WalletServiceI
   const s = view?.services.find((x) => x.id === id);
   return s?.served ? s : null;
 }
+
+/**
+ * Under this many credits the wallet "runs low" (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): the same line
+ * the server's notices use (`WALLET_LOW_CREDITS` in `packages/engine/src/wallet/alerts.ts`), so the rail and the
+ * notice never disagree.
+ */
+export const WALLET_LOW_CREDITS = 50;
+
+/** Whether the balance asks for a top-up: `empty` below one credit, `low` under the line, else null. */
+export function walletAlert(
+  view: Pick<WalletView, "available" | "balance"> | null | undefined,
+): "low" | "empty" | null {
+  if (!view?.available || view.balance === null) return null;
+  if (view.balance < 1) return "empty";
+  return view.balance < WALLET_LOW_CREDITS ? "low" : null;
+}
+
+/** The ledger kinds the apps have words for; a kind the wallet service adds later reads as a plain entry. */
+export const WALLET_LEDGER_KINDS = ["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"] as const;
+export type WalletLedgerKind = (typeof WALLET_LEDGER_KINDS)[number];
+
+/** A ledger row's kind as the apps word it: `other` for one they don't know yet, never a raw key. */
+export const ledgerKindWord = (kind: string): WalletLedgerKind | "other" =>
+  (WALLET_LEDGER_KINDS as readonly string[]).includes(kind) ? (kind as WalletLedgerKind) : "other";

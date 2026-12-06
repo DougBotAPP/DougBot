@@ -2329,3 +2329,34 @@ button.sb-compare-side {
     grid-template-columns: auto minmax(0, 1fr);
   }
 }
+
+/* Geometry (320 px): a block's buttons are sentences ("Jogar 2 posts no Cronograma", "Desenvolver 2 pautas
+   selecionadas"); where the card is narrower than one, its words wrap inside the button instead of running out of the
+   card. */
+.spec-block__actions > .ac-btn,
+.spec-block__ideas-btns > .ac-btn,
+.sb-studio-foot > .ac-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  white-space: normal;
+  text-align: center;
+}
+.spec-block__actions > .ac-btn:not(.ac-btn--sm),
+.spec-block__ideas-btns > .ac-btn:not(.ac-btn--sm),
+.sb-studio-foot > .ac-btn:not(.ac-btn--sm) {
+  min-height: 36px;
+  padding-block: 8px;
+}
+/* The safe zone's right band is a fifth of a small preview: its word goes down the band, not cut across it. */
+.sb-sz-right {
+  padding: 6px 2px;
+  writing-mode: vertical-rl;
+}
+/* A feed cell's day and kind stay on one line, cut with an ellipsis in the narrowest grid. */
+.sb-feed-cell small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

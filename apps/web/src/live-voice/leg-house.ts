@@ -92,6 +92,9 @@ export class HouseLeg {
   private queue: string[] = [];
   private closing: Promise<void> | null = null;
   private ended = false;
+  /** Not open yet: a close is the failure to open, told by `open`, not a call that ended. */
+  private opening = true;
+  private closedEarly = false;
 
   private constructor(
     session: HouseLiveSession,
@@ -111,39 +114,52 @@ export class HouseLeg {
     ws.addEventListener("close", () => this.finish("connection_lost"));
   }
 
-  /** Opens the relay socket of a session the server started, and starts sending the microphone. */
+  /**
+   * Opens the relay socket of a session the server started, and starts sending the microphone. Everything that can be
+   * ready on this side is made at once, and the page listens from the socket's first moment: the server has the model
+   * ready and may say so right away.
+   */
   static async open(input: MediaStreamTrack, session: HouseLiveSession, handlers: LegHandlers): Promise<HouseLeg> {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${scheme}//${location.host}${session.path}?ticket=${encodeURIComponent(session.ticket)}`);
+    const ws = new WebSocket(
+      `${scheme}//${location.host}${session.path}?ticket=${encodeURIComponent(session.ticket)}&early=1`,
+    );
     const ctx = new AudioContext();
+    const leg = new HouseLeg(session, ws, ctx, handlers);
     try {
+      const played = echoSafe(leg.out.stream).then((p) => {
+        leg.loop = p;
+        handlers.voice?.(p.stream);
+      });
+      const worklet = ctx.audioWorklet
+        .addModule(URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" })))
+        .then(async () => {
+          if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+          leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
+            processorOptions: { rate: session.sampleRate },
+            numberOfInputs: 1,
+            numberOfOutputs: 0,
+          });
+          leg.capture.port.onmessage = (e) => {
+            if (leg.started && ws.readyState === WebSocket.OPEN) ws.send(e.data as ArrayBuffer);
+          };
+          leg.replaceInput(input);
+        });
       await Promise.all([
         new Promise<void>((done, fail) => {
           ws.addEventListener("open", () => done(), { once: true });
           ws.addEventListener("error", () => fail(new Error("relay")), { once: true });
           ws.addEventListener("close", () => fail(new Error("relay")), { once: true });
         }),
-        ctx.audioWorklet.addModule(
-          URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "application/javascript" })),
-        ),
+        worklet,
+        played,
       ]);
-      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
-      const leg = new HouseLeg(session, ws, ctx, handlers);
-      leg.capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
-        processorOptions: { rate: session.sampleRate },
-        numberOfInputs: 1,
-        numberOfOutputs: 0,
-      });
-      leg.capture.port.onmessage = (e) => {
-        if (leg.started && ws.readyState === WebSocket.OPEN) ws.send(e.data as ArrayBuffer);
-      };
-      leg.replaceInput(input);
-      leg.loop = await echoSafe(leg.out.stream).then((played) => {
-        handlers.voice?.(played.stream);
-        return played;
-      });
+      leg.opening = false;
+      if (leg.closedEarly) throw new Error("relay");
       return leg;
     } catch (error) {
+      leg.ended = true;
+      leg.loop?.close();
       ws.close();
       void ctx.close().catch(() => {});
       throw error;
@@ -233,6 +249,10 @@ export class HouseLeg {
 
   private finish(reason: string) {
     if (this.ended) return;
+    if (this.opening) {
+      this.closedEarly = true;
+      return;
+    }
     this.ended = true;
     this.hush();
     this.handlers.closed?.(reason);

@@ -63,6 +63,9 @@ export interface LiveHostDeps {
 }
 
 const AGENT_LINE_IDLE_MS = 1300;
+/** A delegation waits for the ask's last words until they stop coming, up to the limit. */
+const ASK_QUIET_MS = 300;
+const ASK_WAIT_MS = 700;
 const JUDGE_WAIT_MS = 900;
 /** With one person the judge only picks who answers: no wait for more words. */
 const JUDGE_WAIT_SOLO_MS = 150;
@@ -94,6 +97,8 @@ export class LiveHost {
   private switchedTo: string | null = null;
   private answers: { agentId: string; delegationId: string; text: string | null; at: number }[] = [];
   private lastSoundAt = 0;
+  /** The last time the people said something, as the agent with the word heard it. */
+  private lastHeardAt = 0;
   private stopped = false;
 
   constructor(private readonly d: LiveHostDeps) {}
@@ -200,19 +205,25 @@ export class LiveHost {
 
   /** The agent delegated ("já vejo"): what was being asked goes to the conversation for it to work on. */
   delegated(agentId: string, delegationId: string) {
-    // Its last words and the person's arrive just after the delegation: wait for them.
-    setTimeout(() => {
+    // Its last words and the person's arrive just after the delegation: until they stop coming.
+    const began = Date.now();
+    const ask = () => {
+      const quiet = Date.now() - Math.max(this.lastHeardAt, began);
+      if (quiet < ASK_QUIET_MS && Date.now() - began < ASK_WAIT_MS) {
+        setTimeout(ask, 50);
+        return;
+      }
       if (this.stopped) return;
       const recent = this.lines.slice(-6);
       const lastPerson = [...recent].reverse().find((l) => l.who.type === "person")?.text ?? "";
       const now = this.personText.trim();
-      const ask = [
+      const request = [
         now || lastPerson,
         `(Pedido feito na chamada de voz. O que se disse por último:\n${this.format(recent)}${now ? `\n${this.d.nameOf(`person:${this.d.loudestPerson()}`)}: ${now}` : ""})`,
       ]
         .filter(Boolean)
         .join("\n\n");
-      this.d.api.ask(this.d.orgId, this.d.roomId, { agentId, ask, delegationId }).catch(() => {
+      this.d.api.ask(this.d.orgId, this.d.roomId, { agentId, ask: request, delegationId }).catch(() => {
         this.d
           .leg(agentId)
           ?.answer(
@@ -220,7 +231,8 @@ export class LiveHost {
             "That couldn't be started right now. Say so briefly, and that it can be asked in the chat.",
           );
       });
-    }, 700);
+    };
+    ask();
   }
 
   /** The answer to work asked on the call came (`live.answer`): told at the next pause. */
@@ -254,6 +266,7 @@ export class LiveHost {
   // ── The people's words, as the agent with the word hears them ──
   private peopleSaid(delta: string) {
     this.personText += delta;
+    this.lastHeardAt = Date.now();
     this.lastSoundAt = this.now();
     const who = this.d.loudestPerson();
     this.d.onLiveCaption(`person:${who}`, this.personText.trim());

@@ -6302,6 +6302,7 @@ html:not([data-pointer]) .cflow__more summary:focus-visible {
 }
 .mail-list__clear {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

@@ -585,6 +585,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
 .rq__foot > .ac-btn {
   height: 32px;
 }
+.rq__foot > .ac-slide {
+  flex: 0 1 auto;
+}
 /* Under a heading (an approval, a secret) the decision stands right under what it decides: no hairline over it. */
 .rq--headed .rq__foot:not(.rq__answer) {
   min-height: 0;
@@ -640,6 +643,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
     :has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost))
   )::after {
     flex-grow: 0;
+  }
+  .rq__foot > .ac-slide {
+    flex: 1 1 100%;
   }
 }
 /*
@@ -942,6 +948,9 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   .rq__item > :is(.rq__item-acts, .rq__item-outcome) {
     margin-inline-start: 0;
   }
+  .rq__item-acts > .ac-slide {
+    flex: 1 1 100%;
+  }
 }
 /* "Ver os outros N" under a long group's first rows: on the words' edge, as "Ver …" under an item's words. */
 .rq__item > .rq__more {
@@ -982,6 +991,9 @@ html:not([data-pointer]) .rq__choice:focus-visible {
 }
 .rq__item-acts > .ac-btn {
   height: 32px;
+}
+.rq__item-acts > .ac-slide {
+  flex: 0 1 auto;
 }
 .rq__item-outcome {
   margin: 4px 0 0 32px;

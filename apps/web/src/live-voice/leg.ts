@@ -22,7 +22,8 @@ export interface LegHandlers {
   delegation?(delegationId: string): void;
 }
 
-const ICE_WAIT_MS = 2500;
+// OpenAI answers on a public address: it learns this side from its packets, so a slow candidate is not worth a wait.
+const ICE_WAIT_MS = 400;
 
 /** Waits for the offer's candidates, so one HTTP round trip carries them all (no trickling through the server). */
 function gathered(pc: RTCPeerConnection) {
@@ -181,15 +182,20 @@ type StartExtra = Pick<LiveSessionInput, "sdp" | "transports">;
  * browser's WebRTC offer when the workspace is on GPT-Live.
  */
 export async function openVoiceLeg(
-  input: MediaStreamTrack,
+  /** The microphone, or the promise of it: the server starts the session while the browser opens it. */
+  input: MediaStreamTrack | Promise<MediaStreamTrack>,
   start: (extra: StartExtra) => Promise<LiveSessionStart>,
   handlers: LegHandlers,
 ): Promise<VoiceLeg> {
   const transports: ("webrtc" | "relay")[] = ["relay", "webrtc"];
-  const first = await start({ transports });
-  if (first.transport === "relay") return HouseLeg.open(input, first, handlers);
+  const asked = Date.now();
+  const [track, opened] = await Promise.all([input, start({ transports })]);
+  let first = opened;
+  // The person took long to allow the microphone: the session's ticket is about to expire.
+  if (first.transport === "relay" && Date.now() - asked > TICKET_KEPT_MS) first = await start({ transports });
+  if (first.transport === "relay") return HouseLeg.open(track, first, handlers);
   return LiveLeg.open(
-    input,
+    track,
     async (sdp) => {
       const session = await start({ sdp, transports: ["webrtc"] });
       if (session.transport === "relay" || session.transport === "offer" || !("sdp" in session))
@@ -199,3 +205,6 @@ export async function openVoiceLeg(
     handlers,
   );
 }
+
+/** The server keeps a session's ticket for a minute. */
+const TICKET_KEPT_MS = 45_000;

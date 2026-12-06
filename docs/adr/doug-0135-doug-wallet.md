@@ -835,3 +835,29 @@ this". Where speech is missing only because the wallet is `empty` (§7), the set
 phone's microphone and the talk button's dictation say it with the balance and offer the same, except the iPhone app,
 which adds no credits (§9) and shows the reason and the balance alone.
 
+
+## Addendum 2026-12-06: telling people to top up, and the welcome credit
+
+A wallet that runs dry stops calls, images and the rest with nobody warned. Every wallet now starts with a one-time
+welcome credit (100 credits on dougbot.app), which the wallet service writes as a ledger row of kind `welcome`; the
+history words it ("Crédito de boas-vindas"), and a kind the apps don't know yet reads as a plain entry, never a key.
+
+Who may add credits (`manage_billing`, the view's `canTopUp`) hears it twice per dip: "running low" once the credits
+are under 50 (`WALLET_LOW_CREDITS`: half the welcome credit, about two and a half minutes of the house voice at 20 a
+minute, a handful of images), and "ran out" once under one. Each is a waiting `wallet_credits` notification with a push,
+opening the wallet's page on its packs (`?add=1`); "ran out" closes "running low". A top-up that lifts the credits to 50
+or more clears both and closes the open one, so the next dip is told again. The state is one row per workspace,
+`wallet_alerts` (`low_at`, `empty_at`, kept by a reset, as the wallet itself is), each step one conditional write, so
+processes at once tell it once (`noteWalletLevel` in `packages/engine/src/wallet/alerts.ts`).
+
+Nothing new asks the wallet: the level is read from what a call already learned, `DougWallet.ready` (what a direct
+server's charges can still spend, or the balance a relay installation reads through the relay) and a generation's
+answer or its refusal for credits (`MediaDeps.observeWallet`). `createWalletAlerts` remembers each workspace's level
+in memory, so only a change reaches the database, never awaited by the call. The wallet's page re-arms on a balance
+over the line it reads anyway. A workspace that never spends from the wallet is never told.
+
+In the apps the rail's balance turns the attention colour when low and the danger colour when out, its label saying so
+with "Recarregar" (straight to the packs) for who may; the phone's entry on Uso says it under the balance and adds a
+"Recarregar" row, except on the iPhone app, which adds no credits (§9) and shows the state alone. The out-of-credits
+words that still sent people to the Mídia page (a call's minute, the reserve AI's price, the agents' note on a refused
+generation) now name Doug Wallet.

@@ -25,7 +25,7 @@
 .pd-row--one .pd-card {
   width: min(420px, 100%);
 }
-/* A column too narrow for a peek and "Segure para enviar" both (a 320 window with the members column): each card takes it all. */
+/* A column too narrow for a peek and "Deslize para enviar" both (a 320 window with the members column): each card takes it all. */
 @container pd-row (width < 240px) {
   .pd-card {
     width: 100%;

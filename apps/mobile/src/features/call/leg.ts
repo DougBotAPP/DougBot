@@ -21,7 +21,8 @@ export interface LegHandlers {
   delegation?(delegationId: string): void;
 }
 
-const ICE_WAIT_MS = 2500;
+// OpenAI answers on a public address: it learns this side from its packets, so a slow candidate is not worth a wait.
+const ICE_WAIT_MS = 400;
 
 function gathered(pc: RTCPeerConnection) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();

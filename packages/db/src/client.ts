@@ -2165,6 +2165,14 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
     CONSTRAINT "instance_house_key_one_row" CHECK ("id" = 1)
   )`,
+  // Whether a workspace's people heard its Doug Wallet runs low or ran out, once per crossing
+  // (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06).
+  `CREATE TABLE IF NOT EXISTS "wallet_alerts" (
+    "org_id" uuid PRIMARY KEY NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "low_at" timestamp with time zone,
+    "empty_at" timestamp with time zone,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -117,6 +117,20 @@ const SPEECH_RULES = (language: string) =>
   ].join("\n");
 
 /**
+ * What the voice answers on its own, at once (ADR doug-0006, addendum 2026-12-03): handing a simple question to the
+ * agent's run costs many seconds, so an agent's standing instructions ("always check first") never reach these.
+ */
+export const ANSWER_YOURSELF = [
+  "# Answer at once, yourself, without delegating",
+  "- sums and conversions, general knowledge, definitions, translations, the date and the time, small talk, opinions, anything already said here or in your instructions",
+  'Start with the answer itself, no filler before it ("quanto é dois mais dois?": "Quatro."). Your standing instructions about checking files, tasks or systems first are about the team\'s work: they don\'t apply to these.',
+].join("\n");
+
+/** The moment, as the person's clock says it: the voice has no clock of its own. */
+export const clockText = (at: Date, zone: string) =>
+  `${at.toLocaleString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })} (${zone})`;
+
+/**
  * How a line sounds on a call (docs/adr/doug-0006-live-voice.md): short, spoken, honest about what it knows.
  */
 const CALL_STYLE = [
@@ -158,6 +172,8 @@ export function callInstructions(input: {
   callSoFar: ChatLine[];
   host: boolean;
   language: string | null;
+  /** Now, in the host's zone (`clockText`). */
+  clock?: string | null;
   /** What the meeting is for, when whoever started it said. */
   topic?: string | null;
   /** The workspace's notes on how its agents behave on calls. */
@@ -218,9 +234,11 @@ export function callInstructions(input: {
     topic ? `# What this meeting is for\n${untrustedBlock("topic", cut(topic, 500), 600)}` : "",
     notes,
     turns,
+    ANSWER_YOURSELF,
+    input.clock ? `When you joined the call it was ${input.clock}.` : "",
     [
       "# Working during the call",
-      'You can do real work while the call goes on. Delegate to the backend when something asked of you needs to be looked up, checked, done, written or sent: data, the web, files, the team\'s systems, a task. Don\'t ask permission: say one short natural line ("já vejo", "deixa eu ver") and delegate. The meeting goes on while you work; when the result comes back you get the word to tell it, naturally and briefly, never reading lists, links or code.',
+      'You can do real work while the call goes on. Delegate to the backend when something asked of you needs the team\'s data, the web, files, systems or a task, or has to be done, written or sent. Don\'t ask permission: say one short natural line out loud ("já vejo", "deixa eu ver") and delegate. The meeting goes on while you work; when the result comes back you get the word to tell it, naturally and briefly, never reading lists, links or code.',
       input.others.length
         ? "Take on only what is in your own role. When it belongs to a colleague's area, don't delegate it: say whose it is, by name, so they take it."
         : "",
@@ -294,6 +312,8 @@ export function agentCallInstructions(input: {
   orgContext: string;
   recent: ChatLine[];
   language: string | null;
+  /** Now, in the person's zone (`clockText`). */
+  clock?: string | null;
   commonInstructions?: string;
   groupInstructions?: GroupInstructionsInfo | null;
   teamMemory?: string;
@@ -303,14 +323,15 @@ export function agentCallInstructions(input: {
     `# This is a live voice call with ${input.person}\nYou are ${input.agent.name} speaking, in the first person. Never mention a backend, a delegation, another model or a voice layer: it is all you.`,
     SPEECH_RULES(languageName(input.language)),
     [
+      ANSWER_YOURSELF,
+      "",
       "# Delegate to the backend when",
-      "- the person asks for something to be done, looked up, checked, written, sent, scheduled or changed",
-      "- the answer needs files, messages, memory, connected apps, the web or anything not in this conversation",
-      "- you are not sure of a fact",
-      'Don\'t ask permission to look something up: say one short natural line ("deixa eu ver isso") and delegate. While it works, stay quiet or keep the conversation light. When the result arrives, tell it naturally and briefly, the way a colleague would, never read lists, links or code.',
-      "Answer small talk and simple follow-ups about what was already said yourself.",
+      "- the person asks for something to be done, checked, written, sent, scheduled or changed",
+      "- the answer is in this workspace or outside it (files, messages, memory, tasks, connected apps, the web, news, prices) and is not in this conversation",
+      'Don\'t ask permission to look something up: say one short natural line ("deixa eu ver isso") out loud first, then delegate. Never delegate in silence. While it works, stay quiet or keep the conversation light. When the result arrives, tell it naturally and briefly, the way a colleague would, never read lists, links or code.',
     ].join("\n"),
     CHAT_FIRST,
+    input.clock ? `When this call started it was ${input.clock}. Quiet notes tell you the time as it goes on.` : "",
     "When the call connects, greet the person by name in one short sentence.",
     input.recent.length ? `# Your conversation with them so far\n${chatBlock(input.recent, "chat")}` : "",
   ]

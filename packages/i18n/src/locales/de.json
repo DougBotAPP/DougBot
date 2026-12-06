@@ -2545,7 +2545,7 @@
       "notHost": "Nur wer den Anruf leitet, öffnet die Stimmen der Agenten.",
       "ended": "Dieser Anruf ist beendet.",
       "notIn": "Du bist nicht mehr in diesem Anruf.",
-      "noCredits": "Nicht genug Credits für eine Minute Anruf. Kauf Credits auf der Seite Medien.",
+      "noCredits": "Nicht genug Credits für eine Minute Anruf. Lade Credits in der Doug Wallet auf.",
       "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › KI und Tarif › Sprachnachrichten erhöhen.",
       "updateApp": "Anrufe hier nutzen die Hausstimme. Aktualisiere die App, um anzurufen.",
       "noHouse": "Die Hausstimme ist hier nicht verfügbar.",
@@ -5258,12 +5258,14 @@
       "waiting": "Aufladung über {{amount}} wartet auf die Zahlung",
       "kinds": {
         "topup": "Aufladung",
+        "welcome": "Willkommensguthaben",
         "reserve": "Bild oder Video",
         "release": "Bild oder Video erstattet",
         "adjust": "Korrektur",
         "call": "Telefonanruf",
         "ai": "Reserve-KI",
-        "usage": "Dienst"
+        "usage": "Dienst",
+        "other": "Buchung"
       }
     },
     "brains": "Die Gehirne der Agenten (Claude, ChatGPT, Gemini…) werden separat verbunden.",
@@ -5274,6 +5276,13 @@
       "open": "Doug Wallet öffnen"
     },
     "rail": "Doug Wallet · {{credits}} Credits",
+    "alert": {
+      "low": "Die Credits gehen zur Neige",
+      "empty": "Die Credits sind aufgebraucht",
+      "topUp": "Aufladen",
+      "lowNotice": "Deine Doug-Wallet-Credits gehen zur Neige (noch {{credits}})",
+      "emptyNotice": "Deine Doug-Wallet-Credits sind aufgebraucht"
+    },
     "card": {
       "pays": "Doug Wallet bezahlt das hier.",
       "paysPrice": "Doug Wallet bezahlt das hier: {{price}}.",
@@ -10059,6 +10068,9 @@
       "holdSend": "Zum Senden halten",
       "holdPublish": "Zum Posten halten",
       "holdAll": "Zum Genehmigen aller halten",
+      "slideSend": "Zum Senden wischen",
+      "slidePublish": "Zum Posten wischen",
+      "slideAll": "Zum Genehmigen aller wischen",
       "edited": "Von dir bearbeitet, noch nicht genehmigt",
       "position": "{{n}} von {{total}}",
       "previous": "Zurück",
@@ -10336,6 +10348,12 @@
     "holdLabel": "{{action}}: zum Bestätigen halten",
     "holdHint": "Halte die Taste gedrückt, um freizugeben. Riskante Aktion: Ein einfacher Klick reicht nicht.",
     "holdNote": "Hohes Risiko: Halte die Taste gedrückt, um zu bestätigen.",
+    "slide": "Zum Freigeben wischen",
+    "slideDelete": "Zum Löschen wischen",
+    "slideLabel": "{{action}}: bis zum Ende wischen oder Enter drücken zum Bestätigen",
+    "slideHint": "Wische bis zum Ende, um freizugeben. Riskante Aktion: Ein einfacher Klick reicht nicht.",
+    "slideNote": "Hohes Risiko: Wische bis zum Ende, um zu bestätigen.",
+    "sliding": "Wird freigegeben…",
     "clickNote": "Mit der Freigabe wird die Aktion sofort ausgeführt.",
     "clickNoteAhead": "Eine Freigabe jetzt gilt für {{when}}.",
     "details": "Details",
@@ -27224,7 +27242,7 @@
     "title": "Reserve-KI",
     "lead": "Wenn hier jede KI ausfällt, antworten der Doug und WhatsApp weiter mit DeepSeek, bezahlt mit Credits.",
     "on": "Reserve-KI nutzen",
-    "price": "Pro Nutzung mit den Medien-Credits bezahlt.",
+    "price": "Pro Nutzung mit den Credits der Doug Wallet bezahlt.",
     "buy": "Credits kaufen",
     "monthly": "Monatslimit in Credits",
     "monthlyNone": "Kein Limit",
