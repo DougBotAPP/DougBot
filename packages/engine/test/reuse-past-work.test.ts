@@ -142,8 +142,7 @@ describe("agents reuse past work", () => {
     expect(first).toContain("- NPM_TOKEN: the file .npmrc");
     expect(first).not.toContain("OLD_TOKEN");
     // The prompt says to save what took figuring out and reuse it; `search_context` tells it to look first (ADR doug-0098).
-    expect(first).toContain("save how you did it with `save_how_to`");
-    expect(first).toContain("Next time, find it there and reuse it.");
+    expect(first).toContain("how you got something working → `save_how_to` before you answer");
     expect(f.provider.calls.at(-1)?.request.tools?.find((t) => t.name === "search_context")?.description).toContain(
       "before a task you or a teammate may have done before",
     );

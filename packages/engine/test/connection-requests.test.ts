@@ -284,7 +284,7 @@ describe("the prompt and the turn-end judge", () => {
     // Conduct names no tool (doug-0141 §2): it says when, and "# What you can do" names the card.
     expect(AGENT_CONDUCT_POLICY).toContain("ask for a connection or permission only after");
     expect(describeCapabilities([{ name: "request_connection", description: "", scope: "" }])).toContain(
-      "a missing app or access is `request_connection`, only after the other ways failed",
+      "missing app or access `request_connection`, only after the other ways failed",
     );
   });
 

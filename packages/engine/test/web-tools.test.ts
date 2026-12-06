@@ -913,7 +913,7 @@ describe("asking a person (ADR 0109 addendum)", () => {
     expect(sec).toContain("Secrets or keys never go in chat: ask for them only through a secret request card");
     expect(sec).toContain("with none, say which key is needed and where it is set up");
     expect(describeCapabilities([{ name: "request_secret", description: "", scope: "" }])).toContain(
-      "the secret request card is `request_secret`",
+      "secret request card `request_secret`",
     );
   });
 });

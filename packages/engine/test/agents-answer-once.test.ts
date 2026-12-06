@@ -94,7 +94,7 @@ test("with other agents in the channel: ask them with ask_agent, never restate, 
   const run = await channelRun();
   const context = await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true });
   const text = systemText(context.system);
-  expect(text).toContain("ask it yourself when you need its answer (# Chat format says how, never by @mention)");
+  expect(text).toContain("ask it yourself with your tools when you need its answer (never by @mention)");
   expect(text).toContain(MENTION_RULE);
   expect(text).toContain("Never restate or confirm another agent's answer: add only what is new");
   expect(text).toContain("tell an agent whose answer is wrong privately, not here");
