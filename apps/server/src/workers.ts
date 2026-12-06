@@ -231,8 +231,8 @@ export const WORKER_INTERVALS_MS = {
   partitions: 24 * 3600_000,
   /**
    * The built-in database's tables past autovacuum's thresholds are vacuumed and analyzed: autovacuum's own
-   * `autovacuum_naptime` (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
-   * docs/adr/doug-0143-built-in-database-vacuums-its-tables.md).
+   * `autovacuum_naptime` (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+   * docs/adr/doug-0145-built-in-database-vacuums-its-tables.md).
    */
   autovacuum: 60_000,
   approvals: 60_000,
@@ -466,8 +466,8 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   // No autovacuum runs in the built-in database (PGlite): its vacuum and analyze run here, as Postgres's autovacuum
-  // decides them (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
-  // docs/adr/doug-0143-built-in-database-vacuums-its-tables.md). A Postgres server's own autovacuum does it there.
+  // decides them (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+  // docs/adr/doug-0145-built-in-database-vacuums-its-tables.md). A Postgres server's own autovacuum does it there.
   if (deps.builtInDatabase)
     every("autovacuum", WORKER_INTERVALS_MS.autovacuum, async () => {
       const round = await autovacuum(db);

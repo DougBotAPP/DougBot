@@ -78,8 +78,8 @@ export interface AutovacuumRound {
 }
 
 /**
- * Autovacuum for the built-in database (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
- * docs/adr/doug-0143-built-in-database-vacuums-its-tables.md): PGlite runs Postgres alone in the server's process, where
+ * Autovacuum for the built-in database (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+ * docs/adr/doug-0145-built-in-database-vacuums-its-tables.md): PGlite runs Postgres alone in the server's process, where
  * no autovacuum worker ever starts, so without this none of its tables would ever be analyzed (the planner would plan a
  * 20,000-message conversation as an empty table) nor vacuumed (every row an update or a delete left behind would stay in
  * its table's indexes, read again by every scan). Each table autovacuum would vacuum or analyze now is, one statement

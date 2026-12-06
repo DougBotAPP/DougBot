@@ -1,6 +1,6 @@
-# ADR doug-0142: The built-in database analyzes its tables
+# ADR doug-0144: The built-in database analyzes its tables
 
-- Status: Accepted (its tick vacuums too since doug-0143)
+- Status: Accepted (its tick vacuums too since doug-0145)
 - Date: 2026-12-06
 
 ## Context

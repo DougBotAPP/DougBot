@@ -6,7 +6,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 // A message is written by one statement whose parts each find what the message does (`insertMessageWithRuns`). A part
 // that can find no row for a message is left out of its statement, so the database starts nothing for it on every call
-// (docs/adr/doug-0141-built-in-database-keeps-its-statements.md). What each part does is held by the tests of each
+// (docs/adr/doug-0143-built-in-database-keeps-its-statements.md). What each part does is held by the tests of each
 // flow (mentions, questions, missions, threads, steering, resends); these hold which parts a message's statement has.
 
 let f: Fixture;

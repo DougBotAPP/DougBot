@@ -1,4 +1,4 @@
-# ADR doug-0141: The built-in database keeps its statements
+# ADR doug-0143: The built-in database keeps its statements
 
 - Status: Accepted
 - Date: 2026-12-06

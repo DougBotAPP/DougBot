@@ -4,8 +4,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import { autovacuum } from "../src/autovacuum";
 import type { Database } from "../src/client";
 
-// The built-in database's autovacuum (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
-// docs/adr/doug-0143-built-in-database-vacuums-its-tables.md): what autovacuum would vacuum and analyze, as it decides
+// The built-in database's autovacuum (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
+// docs/adr/doug-0145-built-in-database-vacuums-its-tables.md): what autovacuum would vacuum and analyze, as it decides
 // it.
 let pg: PGlite;
 let db: Database;

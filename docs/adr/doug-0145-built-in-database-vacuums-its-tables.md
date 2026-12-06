@@ -1,4 +1,4 @@
-# ADR doug-0143: The built-in database vacuums its tables
+# ADR doug-0145: The built-in database vacuums its tables
 
 - Status: Accepted
 - Date: 2026-12-06
@@ -9,7 +9,7 @@ An update or a delete leaves the row it replaced behind as a dead row, in its ta
 it. A Postgres server's autovacuum removes them once enough of a table is dead, and an index scan stops reading them.
 
 The built-in database (ADR 0060 §2) is PGlite: Postgres alone in the server's process, in single-user mode, where no
-autovacuum worker ever starts. doug-0142 had the server run autovacuum's analyze itself and left vacuum out, so nothing
+autovacuum worker ever starts. doug-0144 had the server run autovacuum's analyze itself and left vacuum out, so nothing
 vacuums the built-in database: Postgres only prunes a page's dead rows as it reads the page, and the indexes keep their
 entries for every dead row until a vacuum.
 
@@ -22,14 +22,14 @@ them again. It only grows with the server's uptime.
 
 ## Decision
 
-1. The workers' tick that analyzed the built-in database (`autoanalyze`, doug-0142) is now `autovacuum`
+1. The workers' tick that analyzed the built-in database (`autoanalyze`, doug-0144) is now `autovacuum`
    (`autovacuum` in `packages/db/src/autovacuum.ts`, every minute, autovacuum's `autovacuum_naptime`, only when the
    database is the built-in one), and runs autovacuum's whole decision for each table, Postgres's own rule
    (`relation_needs_vacanalyze`): vacuum a table whose dead rows pass `autovacuum_vacuum_threshold` plus
    `autovacuum_vacuum_scale_factor` times its rows (at most `autovacuum_vacuum_max_threshold`), or whose rows inserted
    since its last vacuum pass `autovacuum_vacuum_insert_threshold` plus `autovacuum_vacuum_insert_scale_factor` times
    its rows not yet frozen, and, whatever its settings, one older than `autovacuum_freeze_max_age` or
-   `autovacuum_multixact_freeze_max_age`; analyze as doug-0142 does, never `pg_statistic` (Postgres's analyze skips it,
+   `autovacuum_multixact_freeze_max_age`; analyze as doug-0144 does, never `pg_statistic` (Postgres's analyze skips it,
    so it was due again every minute). Each table's own settings come first; a TOAST table is vacuumed by its own rule,
    with its own settings or else its table's.
 2. As autovacuum runs it: one statement per table, so the server's other queries take their turns between them;

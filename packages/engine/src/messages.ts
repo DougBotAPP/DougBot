@@ -860,7 +860,7 @@ export async function insertMessageWithRuns(
    * A part that can find no row for this message (what decides it is known here: who writes it, where, whom it names,
    * whether it starts or reaches runs) is no rows of its columns: Postgres plans and starts nothing for it, and what
    * reads it reads no rows, as it would have. Its kept plan is started on every call, so each part costs every call
-   * (docs/adr/doug-0141-built-in-database-keeps-its-statements.md).
+   * (docs/adr/doug-0143-built-in-database-keeps-its-statements.md).
    */
   const only = (on: boolean, part: SQL, columns: string) => (on ? part : sql.raw(`select ${columns} where false`));
   /**

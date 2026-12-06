@@ -10,7 +10,7 @@ import {
 } from "@electric-sql/pglite";
 
 /**
- * PGlite keeping its statements (docs/adr/doug-0141-built-in-database-keeps-its-statements.md). PGlite sends every
+ * PGlite keeping its statements (docs/adr/doug-0143-built-in-database-keeps-its-statements.md). PGlite sends every
  * query as Postgres's unnamed statement, which Postgres parses and plans again on each call; in WebAssembly, planning
  * the server's larger statements (a message's insert, a chat's page, an outbox claim, a member's permissions) costs
  * more than running them. Here a data statement (select, insert, update, delete, with, values) is prepared once under
