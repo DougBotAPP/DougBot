@@ -8,7 +8,7 @@ import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
 import { systemText } from "./Text";
 import { type Theme, useTheme } from "./theme";
-import { CHROME_MAX_SCALE, weights } from "./type-scale";
+import { weights } from "./type-scale";
 
 /** `text`: the ghost's words with no side padding, so they start where the text above does (under a message). */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "text";
@@ -44,6 +44,13 @@ const GLOW = {
   dark: "0px 10px 24px -10px rgba(156, 250, 5, 0.7)",
   light: "0px 10px 22px -12px rgba(110, 200, 0, 0.55)",
 } as const;
+
+/**
+ * A button label's text props, shared by every button of the kit (`Button`, `HoldButton`, `RowAction`): it scales with
+ * the system's text size all the way (no `maxFontSizeMultiplier`, which left "Ler QR code" small among huge words) and
+ * may take more lines than one, so nothing is cut. `apps/mobile/test/button-text-scale.test.ts` holds it.
+ */
+export const BUTTON_LABEL = { allowFontScaling: true } as const;
 
 /** In a card or a row: 32 tall and round (the mockups' `.sbn`), its target grown to 44 past it (`slopOf`). */
 const SMALL = { height: TOOL_H, radius: TOOL_H / 2, padding: 14, text: "subhead", icon: 16 } as const;
@@ -135,11 +142,9 @@ export function Button({
       >
         {glass ? <GlassFill look={glass} /> : null}
         {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
-        <RNText
-          numberOfLines={1}
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[systemText(s.text, weights.semibold), { color: textColor }]}
-        >
+        {/* A button's words are what it does, read at the person's text size as the words around it: never capped
+            (`BUTTON_LABEL`). At the largest sizes they wrap and the button grows (`minHeight`). */}
+        <RNText {...BUTTON_LABEL} style={[systemText(s.text, weights.semibold), styles.label, { color: textColor }]}>
           {label}
         </RNText>
       </View>
@@ -158,4 +163,6 @@ const styles = StyleSheet.create({
     gap: 8,
     overflow: "hidden",
   },
+  // Wrapped lines stay centred and leave the plate's height a little room above and below.
+  label: { flexShrink: 1, textAlign: "center", paddingVertical: 4 },
 });

@@ -33,8 +33,8 @@ ask.
 **Who can act hears it, until it is done.** `GET /me` carries `updateAvailable { current, latest, notes, howTo }` for
 whoever owns or configures a workspace on the server (or is its pinned owner), while the stored newest commit differs
 from the one the server runs. `GET /api/instance` is public and never says. The comparison is made on each read
-against the running commit, so updating takes the notice away at once. A server whose image doesn't say its commit is
-older than any that does.
+against the running commit, so updating takes the notice away at once. A server that doesn't know its commit is never
+told (addendum 2026-12-06).
 
 **Always shown.** The web app (and so the desktop app's window) puts a line on top of the work area, with the newest
 version, "Como atualizar" (the command, what's new, the guide) and a ×. The × hides it only until the page loads
@@ -74,3 +74,11 @@ the server it asks.
 An install made with sudo (`/opt/dougbot`) keeps its folder and `.env` to the administrator, so the plain command
 answered "permission denied" with no word of why. The words over every command that updates a server (held on a
 version or not) and the guide's "Upgrades" now say to put `sudo` before each `docker compose`.
+
+## Addendum 2026-12-06: no commit, no notice
+
+A server run from source has no `DOUG_COMMIT`, and it showed "DougBot … is here, your server doesn't run it yet"
+while it ran that very code. Images have carried their commit for a long time, so "a server whose image doesn't say
+its commit is older than any that does" now mostly caught servers that can't know. Without a known commit
+`serverUpdateNotice` says nothing, whatever the stored newest version and the build's date: the notice only speaks
+when it can compare two commits.
