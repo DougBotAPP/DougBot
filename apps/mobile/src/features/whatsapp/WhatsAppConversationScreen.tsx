@@ -50,6 +50,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
 import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToast } from "@/ui";
+import { spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
@@ -1019,7 +1020,8 @@ const Bubble = memo(function Bubble({
       <Pressable
         onLongPress={menu}
         delayLongPress={320}
-        accessibilityHint={w.reply.swipe}
+        // Its words, quote, pictures and files are each their own element; the menu rides on the words.
+        accessible={false}
         style={[
           styles.row,
           mine ? styles.rowMine : null,
@@ -1083,7 +1085,12 @@ const Bubble = memo(function Bubble({
             </RNText>
           ) : null}
           {m.body ? (
-            <Words text={m.body} style={[styles.words, { color: wa.ink }, media ? styles.caption : null]}>
+            <Words
+              text={m.body}
+              style={[styles.words, { color: wa.ink }, media ? styles.caption : null]}
+              hint={w.reply.swipe}
+              actions={spokenActions([{ name: "longpress", label: w.menu.open, run: menu }])}
+            >
               {room}
             </Words>
           ) : shape === "row" ? (
@@ -1213,14 +1220,27 @@ function FileRow({ message: m, gone = false }: { message: WhatsAppMessage; gone?
  * the app's browser, the mail and the phone in the system's), a long press copies them. Words with
  * no address stay selectable; with one they aren't, as a selectable text takes the taps meant for its links on iOS.
  */
-function Words({ text, style, children }: { text: string; style: StyleProp<TextStyle>; children: React.ReactNode }) {
+function Words({
+  text,
+  style,
+  hint,
+  actions,
+  children,
+}: {
+  text: string;
+  style: StyleProp<TextStyle>;
+  /** The message's menu, offered to a screen reader on its words (`spokenActions`). */
+  hint?: string;
+  actions?: ReturnType<typeof spokenActions>;
+  children: React.ReactNode;
+}) {
   const wa = useWa();
   const w = useWhatsAppWords();
   const toast = useToast();
   const parts = useMemo(() => linkParts(text), [text]);
   const linked = parts.some((part) => part.href);
   return (
-    <RNText selectable={!linked} style={style}>
+    <RNText selectable={!linked} style={style} accessibilityHint={hint} {...actions}>
       {parts.map((part, i) =>
         part.href ? (
           <RNText

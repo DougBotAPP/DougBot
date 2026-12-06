@@ -36,6 +36,7 @@ import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { Assinatura, haptics, Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { clamp01W } from "@/ui/motion/vidro-lima";
 import { router } from "@/ui/navigation";
 import { variantStyle } from "@/ui/Text";
@@ -494,6 +495,8 @@ function Pill({
       accessibilityRole="button"
       accessibilityLabel={[title, line].filter(Boolean).join(", ")}
       accessibilityHint={t("island.expand")}
+      // Its "Ver" is the pill's action, never swallowed.
+      {...spokenActions([opener.canOpen ? { name: "see", label: t("island.see"), run: opener.open } : null])}
     >
       <IslandFace n={item.n} size={40} round />
       <View style={styles.grow}>
@@ -511,7 +514,11 @@ function Pill({
           </Text>
         </View>
       ) : null}
-      {opener.canOpen ? <Chip label={t("island.see")} onPress={opener.open} /> : null}
+      {opener.canOpen ? (
+        <View {...SPOKEN_ELSEWHERE}>
+          <Chip label={t("island.see")} onPress={opener.open} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }

@@ -104,6 +104,7 @@ import {
   useToast,
 } from "@/ui";
 import { AppMark } from "@/ui/AppMark";
+import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
@@ -177,7 +178,7 @@ import {
   workStepsOf,
 } from "./logic";
 import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
-import { MessageText } from "./MessageText";
+import { MessageSpokenContext, MessageText, NO_SPOKEN_MENU } from "./MessageText";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
@@ -211,12 +212,45 @@ const TRAIL_RECENT_MS = 12 * 60 * 60_000;
  * action's line) faded in again on every scroll. What changes while the row shows still fades in.
  */
 export const MessageRow = memo(function MessageRow(props: RowProps) {
+  const spoken = useSpokenMenu(props);
   return (
     <LayoutAnimationConfig skipEntering>
-      <RowBody {...props} />
+      <MessageSpokenContext.Provider value={spoken}>
+        <RowBody {...props} />
+      </MessageSpokenContext.Provider>
     </LayoutAnimationConfig>
   );
 });
+
+/**
+ * The message's menu for a screen reader. The row's press area steps aside for one (`accessible={false}`): read whole,
+ * it took its words and every file, card and link inside as one element, and a double tap landed in its middle. Its
+ * words are their own elements and carry the menu as an action (`MessageSpokenContext`, read by `MessageText`), the
+ * files and cards are theirs; a finger still holds the row anywhere (ADR 0035, nested-presses test).
+ */
+function useSpokenMenu({ message, readOnly = false, onLongPress, onActions }: RowProps) {
+  const { t } = useTranslation();
+  const open = readOnly ? undefined : (onLongPress ?? onActions);
+  return useMemo(
+    () =>
+      open
+        ? {
+            accessibilityHint: t("mobile.chat.longPressHint"),
+            ...spokenActions([
+              {
+                name: "longpress",
+                label: t("mobile.files.more"),
+                run: () => {
+                  tapHaptic();
+                  open(message);
+                },
+              },
+            ]),
+          }
+        : NO_SPOKEN_MENU,
+    [open, message, t],
+  );
+}
 
 interface RowProps {
   message: Message;
@@ -237,6 +271,11 @@ interface RowProps {
   replying?: string | undefined;
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
+  /**
+   * The app's sheet of the message's actions, for a screen reader where the hold is the system's menu (iOS): offered on
+   * its words as an action (`useSpokenMenu`).
+   */
+  onActions?: (m: Message) => void;
   onRetry?: (m: Message) => void;
   /** A tap on what it answers. */
   onQuote?: (reply: ReplyRef) => void;
@@ -747,7 +786,8 @@ function RowBody({
         onPress={onTap}
         onLongPress={press}
         delayLongPress={380}
-        accessibilityHint={press ? t("mobile.chat.longPressHint") : undefined}
+        // Its words, files and cards are each their own element; the menu rides on the words (`useSpokenMenu`).
+        accessible={false}
         style={({ pressed }) => [styles.me, rowFrame(rhythm.block, rowGap), pressed && press && styles.mePressed]}
       >
         <RowPartContext.Provider value={cardTop}>
@@ -1026,7 +1066,8 @@ function RowBody({
         onPress={onTap}
         onLongPress={press}
         delayLongPress={380}
-        accessibilityHint={press ? t("mobile.chat.longPressHint") : undefined}
+        // Its words, files and cards are each their own element; the menu rides on the words (`useSpokenMenu`).
+        accessible={false}
         style={({ pressed }) => [
           styles.msg,
           bubbled && lookRows.bubblesRow,

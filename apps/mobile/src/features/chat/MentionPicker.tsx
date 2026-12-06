@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 import { Icon, OPTION_ROW, PressScale, Text, useTheme, useToast } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type MentionOption, mentionOptions, splitMatch } from "./mentions";
@@ -122,6 +123,12 @@ export function MentionPicker({
               onPress={() => pick(o.handle)}
               accessibilityRole="button"
               accessibilityLabel={`${o.name}, @${o.handle}`}
+              // Its "Adicionar" is offered as an action, never swallowed (`spokenActions`).
+              {...spokenActions([
+                outside
+                  ? { name: "add", label: t("mobile.mention.addA11y", { name: o.name }), run: () => addAndPick(o) }
+                  : null,
+              ])}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.sunken }]}
             >
               {i > 0 && !heading ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
@@ -140,6 +147,7 @@ export function MentionPicker({
               </Text>
               {outside ? (
                 <PressScale
+                  {...SPOKEN_ELSEWHERE}
                   to={0.94}
                   onPress={() => addAndPick(o)}
                   disabled={add.isPending}

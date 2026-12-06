@@ -22,6 +22,7 @@ import {
   MisconfiguredError,
   postPersonMessage,
   revokeConnection,
+  SERVE_STALE_MS,
   setAgentScopes,
   startOAuth,
   TokenRefused,
@@ -860,7 +861,7 @@ describe("listing a server's tools", () => {
     expect(failures).toBe(1);
   });
 
-  test("a list older than ten minutes isn't served: the claim waits for a new listing", async () => {
+  test("a list older than an hour isn't served: the claim waits for a new listing", async () => {
     f = await setup();
     const mcp = fakeGithubMcp();
     let down = false;
@@ -873,8 +874,66 @@ describe("listing a server's tools", () => {
     expect((await source.tools(ctxOf(f))).length).toBeGreaterThan(0);
 
     down = true;
-    setSystemTime(new Date(Date.now() + 601_000));
+    setSystemTime(new Date(Date.now() + SERVE_STALE_MS + 1000));
     expect(await source.tools(ctxOf(f))).toEqual([]);
+  });
+
+  test("a routine every 15 minutes never waits on the listing: a list up to an hour old comes at once", async () => {
+    f = await setup();
+    const mcp = fakeGithubMcp();
+    let hold: Promise<void> | null = null;
+    const connect: typeof mcp.connect = async (c, headers) => {
+      await hold;
+      return mcp.connect(c, headers);
+    };
+    await github(f);
+    const source = createConnectorToolSource({ ...depsOf(f), connect });
+    const listed = (await source.tools(ctxOf(f))).map((t) => t.name);
+    let release = () => {};
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const listedAt = Date.now();
+    for (const minutes of [15, 30, 45]) {
+      setSystemTime(new Date(listedAt + minutes * 60_000));
+      // The server hangs: the claim still gets the list it had, without waiting.
+      const started = performance.now();
+      expect((await source.tools(ctxOf(f))).map((t) => t.name)).toEqual(listed);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+    release();
+  });
+
+  test("a call the server refuses for a tool it no longer has drops the list: the next turn lists again", async () => {
+    f = await setup();
+    const mcp = fakeGithubMcp();
+    let gone = false;
+    let lists = 0;
+    const connect: typeof mcp.connect = async (c, headers) => {
+      const session = await mcp.connect(c, headers);
+      return {
+        ...session,
+        listTools: () => {
+          lists++;
+          return session.listTools();
+        },
+        callTool: gone ? async (name) => ({ content: `Tool ${name} not found`, isError: true }) : session.callTool,
+      };
+    };
+    await github(f);
+    const source = createConnectorToolSource({ ...depsOf(f), connect });
+    const ctx = ctxOf(f);
+    const read = (await source.tools(ctx)).find((t) => t.name === "github_issue_read");
+    expect(lists).toBe(1);
+    // An error of the tool's own ("boom") says nothing of the list: it stays.
+    expect((await read?.execute({ number: 1 }, ctx))?.isError).toBe(true);
+    await source.tools(ctx);
+    expect(lists).toBe(1);
+
+    gone = true;
+    expect((await read?.execute({ number: 1 }, ctx))?.isError).toBe(true);
+    await source.tools(ctx);
+    expect(lists).toBe(2);
   });
 
   test("a failed listing is tried twice, believed for a short while, then asked again", async () => {

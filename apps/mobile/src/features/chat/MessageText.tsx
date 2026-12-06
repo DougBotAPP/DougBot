@@ -1,8 +1,8 @@
 import { parseChart } from "@dougbot/client/lib/chart";
 import { radius } from "@dougbot/tokens";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { createContext, memo, useContext, useMemo, useState } from "react";
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
@@ -14,6 +14,15 @@ import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline } f
 import { useRowLook } from "./look";
 import { Spans } from "./MessageSpans";
 import { TableCard } from "./TableCard";
+
+/** What a screen reader is offered on each block of a message's words: its menu (`useSpokenMenu` in `MessageRow`). */
+export interface MessageSpoken {
+  accessibilityHint?: string;
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
+}
+export const NO_SPOKEN_MENU: MessageSpoken = {};
+export const MessageSpokenContext = createContext<MessageSpoken>(NO_SPOKEN_MENU);
 
 /** The invisible copy of the stamp's room, ending a text line (`stampRoom`). */
 function Room({ text }: { text: string }) {
@@ -76,6 +85,9 @@ export const MessageText = memo(function MessageText({
 }) {
   const c = useColors();
   const look = useRowLook();
+  // Each text block is an element of its own to a screen reader, the row around it stepping aside: the message's menu
+  // rides on it.
+  const spoken = useContext(MessageSpokenContext);
   // Kept for the texts read lately (`blocksOf`): a row scrolled back into view doesn't parse its text again.
   const blocks = useMemo(() => blocksOf(body), [body]);
   const inked = ink ? { color: ink } : undefined;
@@ -85,6 +97,9 @@ export const MessageText = memo(function MessageText({
   const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;
   const line = small ? undefined : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  // A text block's own props: its size cap and, to a screen reader, the message's menu.
+  const said = { ...fit, ...spoken };
+  const plain = { ...said, selectable };
   const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
   const tone = muted ? "muted" : "ink";
   const last = blocks.length - 1;
@@ -108,7 +123,7 @@ export const MessageText = memo(function MessageText({
               </View>
             ) : (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
+              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
                 {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
               </Text>
             );
@@ -129,7 +144,7 @@ export const MessageText = memo(function MessageText({
           case "heading":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
+              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...said}>
                 {spans(b.inline)}
                 {tail(i)}
               </Text>
@@ -148,7 +163,7 @@ export const MessageText = memo(function MessageText({
                     <View style={[styles.square, { backgroundColor: ink ?? c.faint }]} />
                   </View>
                 )}
-                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...fit}>
+                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
@@ -174,7 +189,7 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <View key={i} style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}>
-                <Text variant={variant} tone="muted" style={[line, inked]} {...fit}>
+                <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
@@ -183,7 +198,7 @@ export const MessageText = memo(function MessageText({
           default:
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
+              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
                 {spans(b.inline)}
                 {tail(i)}
               </Text>

@@ -22,7 +22,7 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
-import { caches } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
@@ -1917,7 +1917,7 @@ export async function retrieveForRun(
   if (input.text.trim()) {
     const hits = await searchVisible(deps, {
       orgId: input.orgId,
-      text: input.text.slice(0, 500),
+      text: memoryQueryOf(input.text),
       visibleChannelIds: allowed,
       kinds: ["context_item"],
       limit: 15,
@@ -1981,6 +1981,25 @@ export async function retrieveForRun(
     : "";
   if (also && used + also.length <= budget) lines.push(also);
   return { text: lines.join("\n"), itemIds: [...seen], matchedIds: [...seen].filter((id) => matched.has(id)) };
+}
+
+/** What `retrieveForRun` searches its memory with: the run's text, cut where the search reads it. */
+const memoryQueryOf = (text: string) => text.slice(0, 500);
+
+/**
+ * Starts embedding what `retrieveForRun` will search for, beside a run's other reads (its tools are listed meanwhile):
+ * the vector waits in `caches.queryVectors` when the retrieval asks for it. It asks exactly what the retrieval asks
+ * (`searchVisible`'s query, kind `context_item`) and only where the retrieval would, so it never pays for a vector
+ * nothing reads. Without the caches there is nothing to keep it in: it does nothing.
+ */
+export function warmMemoryQuery(deps: Pick<ContextDeps, "db" | "gateway">, orgId: string, text: string) {
+  const query = memoryQueryOf(text);
+  if (!cachesEnabled() || !query.trim()) return;
+  void orgHasMemory(deps.db, orgId)
+    .then((has) =>
+      has ? deps.gateway.embed({ orgId, texts: [query], inputType: "query", kinds: ["context_item"] }) : null,
+    )
+    .catch(() => {});
 }
 
 /** An org with no memory yet (most early ones) costs every run one cached lookup, not memory's queries. */
