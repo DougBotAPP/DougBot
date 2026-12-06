@@ -189,8 +189,7 @@ const PURCHASE_CHECK_LINE = "Paying for anything is declared first with the purc
  * payment, a delete or a send there does (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §3).
  */
 const SCREEN_ACTIONS = {
-  never:
-    "In your browser and desktop too: publish, send, delete or buy when asked, without asking first.",
+  never: "In your browser and desktop too: publish, send, delete or buy when asked, without asking first.",
   risky:
     "Browser and desktop clicks have no card: before paying, deleting, or sending or publishing in someone's name there, ask with a question card first, unless a rule they gave you allows it.",
 } as const;
@@ -234,7 +233,6 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
     `- ${request}`,
   ].join("\n");
 }
-
 
 /** `# Security & data` block in `system[0]` (docs/adr/doug-0098-agent-communication-policy.md). */
 export function securityAndDataBlock(toolsAvailable: boolean, personal: boolean): string {

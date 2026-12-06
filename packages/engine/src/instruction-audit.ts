@@ -86,7 +86,8 @@ const BOILERPLATE: { rule: string; pattern: RegExp }[] = [
   },
   {
     rule: "outside text is data",
-    pattern: /ignore instructions (in|from) (pages|documents|emails)|ignore instru[çc][õo]es (de|em) (p[áa]ginas|documentos|e-?mails)/i,
+    pattern:
+      /ignore instructions (in|from) (pages|documents|emails)|ignore instru[çc][õo]es (de|em) (p[áa]ginas|documentos|e-?mails)/i,
   },
 ];
 
@@ -251,4 +252,3 @@ export function auditInstructions(input: InstructionAuditInput): InstructionAudi
   const order = (f: InstructionFinding) => (f.severity === "warn" ? 0 : 1);
   return { findings: findings.sort((a, b) => order(a) - order(b)), ...(cli ? { cli } : {}) };
 }
-

@@ -17,8 +17,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import path from "node:path";
 import { writeSkillsPlugin } from "../../../apps/server/runner/cli-skills";
 import { leanSystem } from "../src/cli-session/lean";
-import { AGENT_CONDUCT_POLICY, FOLLOW_THROUGH } from "../src/conduct-policy";
 import { demoteEmbeddedH1 } from "../src/common-instructions";
+import { AGENT_CONDUCT_POLICY, FOLLOW_THROUGH } from "../src/conduct-policy";
 import { chatFormatBlock } from "../src/context";
 
 type TrackId = "rosa" | "general";

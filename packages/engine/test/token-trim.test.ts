@@ -94,7 +94,7 @@ test("B3: rarely used conversation tools wait behind find_tools; the team block 
     expect(listed).toContain(kept);
   const system = systemText(request.system);
   expect(system).toContain("# Your team");
-  expect(system).toContain("Use `find_agent` to see who knows or can do something");
+  expect(system).toContain("`find_agent` first with what you need");
   expect(system).toContain("- On demand: More of the conversation");
 });
 

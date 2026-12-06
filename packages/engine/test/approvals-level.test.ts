@@ -802,13 +802,17 @@ describe("what the agent is told", () => {
     expect(never).toContain("don't ask before acting either, in words or with a question card");
     expect(never).not.toContain("Actions marked sensitive");
     // A coding CLI's own shell still refuses these in its own words: the line says where the same command runs.
-    expect(never).toContain("refuses a merge, a deploy or a publish, run the same command with the platform's code tool");
+    expect(never).toContain(
+      "refuses a merge, a deploy or a publish, run the same command with the platform's code tool",
+    );
     // The browser and the desktop follow the level too, and a payment is declared at every level (doug-0140 §3).
     expect(never).toContain("In your browser and desktop too: publish, send, delete or buy when asked");
     for (const level of ["never", "risky", "always"] as const) {
       expect(approvalsLine(level, false)).toContain("declared first with the purchase check");
       // `system[0]` names no tool (doug-0140 §2).
-      expect(approvalsLine(level, false)).not.toMatch(/\b(ask_user|run_code|write_file|request_approval|purchase_check)\b/);
+      expect(approvalsLine(level, false)).not.toMatch(
+        /\b(ask_user|run_code|write_file|request_approval|purchase_check)\b/,
+      );
     }
     expect(approvalsLine("risky", false)).toContain("Browser and desktop clicks have no card");
     const always = approvalsLine("always", false);

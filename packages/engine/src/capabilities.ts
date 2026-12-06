@@ -383,13 +383,12 @@ export const SHOW_BLOCK_GUIDANCE =
 function cardsLine(names: ReadonlySet<string>, compact: boolean): string {
   const q = (n: string) => (compact ? n : `\`${n}\``);
   const parts: string[] = [];
-  if (names.has("ask_user")) parts.push(`the question card is ${q("ask_user")}`);
-  if (names.has("request_approval"))
-    parts.push(`an approval request to the people a rule names (the owner, a role) is ${q("request_approval")}`);
-  if (names.has("purchase_check")) parts.push(`the purchase check is ${q("purchase_check")}, before any payment`);
-  if (names.has("request_secret")) parts.push(`the secret request card is ${q("request_secret")}`);
+  if (names.has("ask_user")) parts.push(`question card ${q("ask_user")}`);
+  if (names.has("request_approval")) parts.push(`approval request to whom a rule names ${q("request_approval")}`);
+  if (names.has("purchase_check")) parts.push(`purchase check ${q("purchase_check")}, before any payment`);
+  if (names.has("request_secret")) parts.push(`secret request card ${q("request_secret")}`);
   const asks = ["request_connection", "request_permission"].filter((n) => names.has(n)).map(q);
-  if (asks.length > 0) parts.push(`a missing app or access is ${asks.join(" or ")}, only after the other ways failed`);
+  if (asks.length > 0) parts.push(`missing app or access ${asks.join(" or ")}, only after the other ways failed`);
   return parts.length > 0 ? `- Cards that ask: ${parts.join("; ")}.` : "";
 }
 
@@ -403,12 +402,15 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
   const tell = names.has("tell_agent");
   if (!ask && !tell) return "";
   const find = names.has("find_agent")
-    ? `call ${q("find_agent")} first with what you need, even when you think you know who (it says who owns it and whom you can reach here; in a channel, only its members), then `
+    ? `${q("find_agent")} first with what you need, even when you think you know who (it says who owns it and whom you can reach here; in a channel, only its members), then `
     : "";
-  const how = [ask ? `${q("ask_agent")} for an answer you need` : "", tell ? `${q("tell_agent")} to hand it the work` : ""]
+  const how = [
+    ask ? `${q("ask_agent")} for an answer` : "",
+    tell ? `${q("tell_agent")} to hand it the whole job with what it needs` : "",
+  ]
     .filter(Boolean)
     .join(" or ");
-  return `- Another agent's specialty, or a service it may own: ${find}${how}; never back to whoever asked you, and never by @mention.`;
+  return `- Another agent's specialty or service: ${find}${how}; never back to whoever asked you, never by @mention.`;
 }
 
 /**
@@ -429,8 +431,7 @@ function persistenceLine(names: ReadonlySet<string>, compact: boolean): string {
         .filter(Boolean)
         .join(", or ")})`,
     );
-  if (names.has("save_how_to"))
-    parts.push(`how you got something working (several tries, an API, a script) → ${q("save_how_to")} before you answer`);
+  if (names.has("save_how_to")) parts.push(`how you got something working → ${q("save_how_to")} before you answer`);
   if (names.has("edit_instructions")) parts.push(`a general rule for how you work → ${q("edit_instructions")}`);
   return parts.length > 0 ? `- What to keep, one place each: ${parts.join("; ")}. Never a secret.` : "";
 }
@@ -482,11 +483,11 @@ export const DESKTOP_GUIDANCE = [
  * the next message costs the person more than saying once what can't be done and doing the rest).
  */
 export const CAPABILITIES_LIMIT =
-  "Beyond this, you can't. Never say you did or can do, offer or promise something that isn't on this list, and don't deny what is on it. Say something is made, sent or done only when a call of yours did it. A step needing a person (a sign-in, a QR code, an approval) is not a can't: hand it to them. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
+  "Beyond this, you can't. Never say you did or can do, offer or promise something that isn't on this list, and don't deny what is on it. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
 
 /** The same line for a computer brain: its computer's own tools are not on the list but are allowed. */
 const COMPUTER_CAPABILITIES_LIMIT =
-  "Beyond this list and your computer's own tools, you can't. Never say you did or can do, offer or promise something that isn't on this list or among those tools, and don't deny what is. Say something is made, sent or done only when a call of yours did it. A step needing a person (a sign-in, a QR code, an approval) is not a can't: hand it to them. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
+  "Beyond this list and your computer's own tools, you can't. Never say you did or can do, offer or promise something that isn't on this list or among those tools, and don't deny what is. If you can't do something or a part of it, say so once, clearly, do the rest and suggest who can, by name: a person in the channel or another agent.";
 
 /**
  * What a computer brain (Claude Code, Codex) is told about its own tools. Its git's `core.hooksPath` is the runner's
@@ -519,7 +520,7 @@ export const VAULT_LIST_GUIDANCE =
  * shared browser profile takes only the logins every agent granted it may use.
  */
 export const VAULT_GUIDANCE = [
-  "- The Vault holds logins, keys and contact details people saved for you. Look there with `vault_list` before asking a person for a password, a key, or the name, company, tax id, email, phone or address a page or form needs (`kind: \"contact\"` for details); ask only for what is missing.",
+  '- The Vault holds logins, keys and contact details people saved for you. Look there with `vault_list` before asking a person for a password, a key, or the name, company, tax id, email, phone or address a page or form needs (`kind: "contact"` for details); ask only for what is missing.',
   "  - Fill every field it holds: a `fill_contact` step with the contact's id, or `fill`. Contact details aren't secret: read them and type them.",
   "  - Sign in with a saved login by a `type_secret` step (or `browser_type_secret`) with its `login` id in the password field, and type its username with a `fill` step; in a shared browser profile, only a team login shared with every agent of that profile is typed.",
   "  - Give a saved key to a command only through `run_code`'s `keys` (by its variable name): set for that one command, it never reaches any other shell; in work a routine started, only the keys its creator listed for that routine go.",

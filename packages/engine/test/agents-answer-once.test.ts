@@ -4,12 +4,12 @@ import { systemText } from "@dougbot/providers";
 import {
   AGENT_CONDUCT_POLICY,
   approvalsLine,
-  MENTION_RULE,
   buildRunContext,
   createAgent,
   createAskUserToolSource,
   createReactToolSource,
   insertMessage,
+  MENTION_RULE,
   openAgentDm,
   postPersonMessage,
   WHY_AN_AGENT_CALLED,

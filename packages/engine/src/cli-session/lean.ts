@@ -103,10 +103,7 @@ const rank = (heading: string) => {
  * first lines and says the rest is missing (`cut`). What is kept stays in its original order, the `VOLATILE` ones
  * moved last, so the text is the same for the same inputs.
  */
-export function leanSystem(
-  system: string,
-  budget = SYSTEM_BUDGET,
-): { text: string; dropped: string[]; cut: string[] } {
+export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[]; cut: string[] } {
   const sections = [...contextSections(system)].filter(([heading]) => !leftOutOfCli(heading));
   const order = sections
     .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))

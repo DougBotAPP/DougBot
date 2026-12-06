@@ -145,7 +145,7 @@ describe("one rule per question", () => {
   test("delegation: who owns it first, then a question or the work, never an @mention", () => {
     const tool = (name: string) => ({ name, description: "", scope: "" });
     const text = describeCapabilities(["find_agent", "ask_agent", "tell_agent"].map(tool));
-    expect(text).toContain("call `find_agent` first");
+    expect(text).toContain("`find_agent` first, even when you think you know who");
     expect(text).toContain("never by @mention");
     expect(describeCapabilities([tool("ask_agent")])).not.toContain("find_agent");
   });
@@ -154,7 +154,9 @@ describe("one rule per question", () => {
 describe("what a CLI session keeps", () => {
   test("a studio's or the coder's playbook outranks unranked sections, and a ranked section is kept in part", () => {
     for (const heading of [...Object.values(STUDIO_HEADINGS), T3_CODER_HEADING]) {
-      const system = [`# Conduct\nRules.`, `# ${heading}\nPlaybook.`, `# Extra notes\n${"x".repeat(2_000)}`].join("\n\n");
+      const system = [`# Conduct\nRules.`, `# ${heading}\nPlaybook.`, `# Extra notes\n${"x".repeat(2_000)}`].join(
+        "\n\n",
+      );
       const lean = leanSystem(system, 600);
       expect(lean.text).toContain(`# ${heading}\nPlaybook.`);
       expect(lean.dropped).toContain("Extra notes");

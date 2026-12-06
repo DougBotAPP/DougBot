@@ -70,7 +70,9 @@ describe("conduct policy (doug-0098)", () => {
 
     // 5. Sign-in: a saved login or a mailbox code, else the person's hands; no takeover window after an error; a
     // routine reports it.
-    expect(AGENT_CONDUCT_POLICY).toContain("use a saved login or a mailbox code, else hand that step to the person and wait");
+    expect(AGENT_CONDUCT_POLICY).toContain(
+      "use a saved login or a mailbox code, else hand that step to the person and wait",
+    );
     expect(AGENT_CONDUCT_POLICY).toContain("(a routine reports it)");
     expect(AGENT_CONDUCT_POLICY).toContain("After an error, cancel or timeout, never point to a takeover window.");
 
@@ -128,7 +130,9 @@ describe("conduct policy (doug-0098)", () => {
     for (const text of [AGENT_CONDUCT_POLICY, AGENT_CONDUCT_POLICY_PERSONAL, FOLLOW_THROUGH]) {
       // A tool name is a snake_case word in backticks or bare (`load_skill`, find_agent, mail_*).
       expect(text).not.toMatch(/`[a-z]+_[a-z_*]+`/);
-      expect(text).not.toMatch(/\b(load_skill|find_agent|ask_agent|tell_agent|vault_list|browser_ask_person|desktop_ask_person|hand_off|request_connection|request_permission|mail_\*?)\b/);
+      expect(text).not.toMatch(
+        /\b(load_skill|find_agent|ask_agent|tell_agent|vault_list|browser_ask_person|desktop_ask_person|hand_off|request_connection|request_permission|mail_\*?)\b/,
+      );
     }
     // Follow through defers to # Approvals instead of listing what waits (an agent set to never ask waits for none).
     expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
