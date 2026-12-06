@@ -173,6 +173,8 @@ export interface FrameSocketData {
 export interface RelaySocketData {
   kind: "live.relay";
   ticket: string;
+  /** The page listens from the socket's first moment (`early=1`). */
+  early: boolean;
   relay: ReturnType<typeof openHouseRelay>;
   pinger?: ReturnType<typeof setInterval>;
 }
@@ -600,26 +602,33 @@ export function createRealtime(deps: RealtimeDeps) {
 
   /** `GET /api/live-voice/relay?ticket=`: a house voice session's socket (docs/adr/doug-0036-house-voice.md). */
   function upgradeRelay(req: Request, server: Bun.Server<SocketData>): Response | undefined {
-    const ticket = new URL(req.url).searchParams.get("ticket") ?? "";
+    const query = new URL(req.url).searchParams;
+    const ticket = query.get("ticket") ?? "";
     if (!ticket || !houseRelayWaiting(ticket)) return new Response("Unknown or expired ticket", { status: 403 });
-    const data: RelaySocketData = { kind: "live.relay", ticket, relay: null };
+    const data: RelaySocketData = { kind: "live.relay", ticket, early: query.get("early") === "1", relay: null };
     return server.upgrade(req, { data }) ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
   }
 
   const relaySocket = {
     open(socket: Bun.ServerWebSocket<RelaySocketData>) {
       if (!deps.liveVoice) return socket.close(1011, "no live voice");
-      socket.data.relay = openHouseRelay(deps.liveVoice, socket.data.ticket, {
-        text: (data) => {
-          if (socket.readyState === 1) socket.send(data);
+      socket.data.relay = openHouseRelay(
+        deps.liveVoice,
+        socket.data.ticket,
+        {
+          text: (data) => {
+            if (socket.readyState === 1) socket.send(data);
+          },
+          binary: (pcm) => {
+            if (socket.readyState === 1) socket.sendBinary(pcm);
+          },
+          close: () => {
+            if (socket.readyState === 1) socket.close(1000, "ended");
+          },
         },
-        binary: (pcm) => {
-          if (socket.readyState === 1) socket.sendBinary(pcm);
-        },
-        close: () => {
-          if (socket.readyState === 1) socket.close(1000, "ended");
-        },
-      });
+        // A page opened before this was deployed listens only after its audio is set up.
+        { holdMs: socket.data.early ? 0 : 1000 },
+      );
       if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
       socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
     },

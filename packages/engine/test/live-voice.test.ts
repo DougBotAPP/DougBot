@@ -5,7 +5,9 @@ import { LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers
 import {
   addAgentsToLiveRoom,
   addLiveLines,
+  agentAnswer,
   askFromLiveRoom,
+  askOf,
   callInstructions,
   createChannel,
   endLiveRoom,
@@ -202,7 +204,7 @@ describe("Ouvir: a message told by voice", () => {
     const fake = openai({ refuseVoice: true });
     const d = deps(fake.fetch);
     await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
-    const s = await startLiveSession(d, f.owner.id, f.org.id, { kind: "sample", sdp: "v=0", voice: "quartz" });
+    const s = await webrtc(d, { kind: "sample", sdp: "v=0", voice: "quartz" });
     expect(s.voice).toBe("marin");
   });
 });
@@ -587,7 +589,7 @@ describe("a call with one agent (single-agent voice call)", () => {
     await expect(
       startLiveSession(d, f.owner.id, f.org.id, { kind: "agent", sdp: "v=0", agentId: f.agent.id }),
     ).rejects.toThrow();
-    const session = await startLiveSession(d, f.owner.id, f.org.id, {
+    const session = await webrtc(d, {
       kind: "agent",
       sdp: "v=0",
       agentId: f.agent.id,
@@ -596,6 +598,8 @@ describe("a call with one agent (single-agent voice call)", () => {
     });
     expect(session.maxSeconds).toBe(3600);
     expect(fake.sessions[0]?.instructions).toContain("Delegate to the backend when");
+    expect(fake.sessions[0]?.instructions).toContain("Answer at once, yourself, without delegating");
+    expect(fake.sessions[0]?.instructions).toContain("When this call started it was");
 
     emit({ type: "session.input_transcript.delta", delta: "Faz o relatório " });
     emit({ type: "session.input_transcript.delta", delta: "de vendas da semana" });
@@ -622,6 +626,68 @@ describe("a call with one agent (single-agent voice call)", () => {
     expect(summary?.body).toContain("Faz o relatório de vendas da semana");
     expect(summary?.body).toContain("Pronto, mandei no chat.");
   }, 30_000);
+
+  test("the answer is told as soon as its run ends; the line before the work is no answer", async () => {
+    f = await setup();
+    const d = deps(openai().fetch);
+    const brain = { orgId: f.org.id, userId: f.owner.id, channelId: f.general.id, agentId: f.agent.id };
+    const [ask] = await f.db
+      .insert(schema.messages)
+      .values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "person",
+        authorUserId: f.owner.id,
+        body: "Quantas tarefas?",
+      })
+      .returning();
+    if (!ask) throw new Error("no message");
+    const since = new Date(Date.now() - 1000);
+    const says = (body: string, meta: Record<string, unknown> = {}) =>
+      f.db.insert(schema.messages).values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "agent",
+        authorAgentId: f.agent.id,
+        body,
+        meta,
+      });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: ask.id,
+        triggerMessageId: ask.id,
+        trigger: "dm",
+        hop: 0,
+        status: "running",
+      })
+      .returning();
+    if (!run) throw new Error("no run");
+    await says("Deixa comigo.", { ack: { runId: run.id } });
+    const answer = agentAnswer(d, brain, ask.id, since, () => {});
+    await new Promise((done) => setTimeout(done, 4000));
+    await says("São **12** tarefas.");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
+    const posted = Date.now();
+    expect((await answer)?.map((m) => m.body)).toEqual(["São **12** tarefas."]);
+    expect(Date.now() - posted).toBeLessThan(1500);
+    // A run that ended with nothing to say doesn't keep the voice waiting.
+    await f.db.delete(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    const silent = Date.now();
+    expect(await agentAnswer(d, brain, ask.id, since, () => {})).toBeNull();
+    expect(Date.now() - silent).toBeLessThan(5000);
+  }, 20_000);
+
+  test("only the latest question is handed over, a short one with what it is about", () => {
+    expect(askOf(["Quanto é dois mais dois?", "Vê as tarefas abertas do time, por favor."])).toBe(
+      "Vê as tarefas abertas do time, por favor.",
+    );
+    expect(askOf(["Quantas vendas tivemos hoje?", "E ontem?"])).toBe("Quantas vendas tivemos hoje? E ontem?");
+    expect(askOf([])).toBe("");
+  });
 
   test("an answer for a screen becomes something to say", () => {
     expect(speakable("## Pronto\n- um `item`\n```ts\ncode()\n```\nveja https://a.b/c")).toBe(
