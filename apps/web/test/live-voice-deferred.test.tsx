@@ -8,7 +8,11 @@ setupDom();
  * says whether live voice works here waits for that answer, and never reads the wait as "this workspace has no key".
  */
 let sync: ((api: import("../src/live-voice/live-voice-context").LiveVoiceApi) => void) | null = null;
-mock.module(new URL("../src/live-voice/LiveVoice.tsx", import.meta.url).pathname, () => ({
+// The real module's other exports stay, so later test files in the same process still get them.
+const liveVoicePath = new URL("../src/live-voice/LiveVoice.tsx", import.meta.url).pathname;
+const realLiveVoice = await import(liveVoicePath);
+mock.module(liveVoicePath, () => ({
+  ...realLiveVoice,
   LiveVoiceBridge: ({ onSync }: { onSync: typeof sync }) => {
     sync = onSync;
     return null;
