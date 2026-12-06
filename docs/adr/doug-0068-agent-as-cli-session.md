@@ -481,3 +481,55 @@ After the cut of 2026-12-05 production's routine still listed 43 tools in 50.7 K
 - **The browser, the desktop and the computer go only where the agent has them.** As before, a tool the agent's scopes or the run's policy don't allow is neither listed nor found by the search; the weight test now holds that for an agent with no computer.
 
 Measured with the weight test's fixtures (now with tasks and `request_approval`, as most agents have): a typical agent's list 33,390 → 29,946 characters with its computer, 25,883 → 23,676 without one, 37,837 → 32,499 with the browser in a routine's run; the Doug's 33,403 → 29,959. An A/B on Haiku (Claude Code, the bridge's real list, 9 requests that use the browser, `run_code` and `hand_off`, 5 runs each) went from 41 to 44 right calls of 45, and from 15 to 10 calls refused by a schema.
+
+## Addendum 2026-12-06: a conversation's session up to a cap
+
+**Context.** The cap of the routines (addendum above) left conversations as they were. In production one Claude Code DM
+read 338k tokens a call (11 calls, 47 s). Over 14 days of interactive computer turns, the model's time per call (p50)
+holds at ~3.6–3.9 s from 20k to 100k of context, then 5.3 s at 100–120k, 7.3 s at 140–160k and 10.2 s past 160k;
+a run grows its session by 7.6k tokens (p50), 14.6k (p75). Claude Code compacts on its own only near its window, too
+late for speed, and the engine can't ask it to compact earlier (`native`, doug-0093 §5).
+
+**Decision.**
+
+- **The cap.** A DM, a mention's thread, a task's or a file's conversation resumes its session while it holds less
+  than `CONVERSATION_SESSION_CAP` (80k tokens); past it the next run starts a new session (`conversationResumes`,
+  start reason `session-cap`, in `brains/select.ts`; the bound path of a CLI-session agent and the conversation path of
+  any other). At 80k the run after a resume stays under the ~100k knee at p75 growth; a new session with its handoff
+  starts at ~56k (p50 measured). The size is the same one the routines read (`sessionSize`: `brain_sessions.last_used_tokens`
+  or the latest run's largest `maxContext`); an unknown size keeps the session.
+- **Only between runs.** A run keeps its session to its end: `sessionFor` reads `run.brainSessionId` first, so a pause
+  (an approval, an answer, a wait) and every turn of a long run resume the same session whatever its size.
+- **Only where the engine can't shrink the session.** Claude Code (`native`) and the brains that report no compaction
+  (`unsupported`: Cursor, OpenCode, Grok) are capped (`conversationCapped`). Codex (`events`) and Antigravity
+  (`handoff`) keep doug-0093's pre-turn compaction or rotation at 80% of their window.
+- **The handoff.** The new session gets the replacement handoff (doug-0092: the newest messages, older excerpts, the
+  captured steps of the last runs), plus, for this reason only, a line saying the previous session was closed for
+  its size, the conversation's saved summary (`thread_summary`, read as it is, no model call, at most 2,000
+  characters) and the goals (`set_goal`) of the agent's last runs here with how each stands (at most 1,000), both taken
+  from the recent messages' budget (`renderReplacementHandoff`'s `capped`, `buildReplacementHandoff`'s `capped`). The
+  step records the reason `session_cap`.
+
+**Why this isn't the cut doug-0093 removed.** That cut summed every call's tokens of a turn (a five-call turn of 30k
+"reached" 150k) and also dropped a session after an hour idle, so sessions restarted without being large and lost the
+provider's cache for nothing. This cap reads occupancy, the largest context one call read, applies only at a run's
+start, and leaves the brains that compact themselves alone.
+
+**Measured** (`conversation-session-cap.test.ts`, "twenty messages"): twenty messages of one conversation through a
+fake CLI in production's shape (~45k of system text and tools on every call, 7.6k of growth a run, 3 calls a resumed
+turn and 4 a new one, an 8k-token handoff, Claude Code's own compaction at 160k, each call timed by the measured p50 of
+its context). Before (no cap): 19 of 20 resumed, 61 calls, 5,890,655 input tokens, 285 s of model time, largest call
+159k. With the cap: 15 resumed, 65 calls (+4), 4,224,726 tokens (−28%), 247 s (−13%), largest call 82k.
+
+**Risks.** A new session re-reads what it needs: one more call on about 1 run in 5 of a long conversation (4 of 19 here). What the old
+session knew beyond the handoff (32,000 characters) is reached through `history_search`/`history_read`. A reply in
+flight when the next message comes keeps its session (`busy` → `parallel-work`, as before).
+
+## Addendum 2026-12-06: a routine's report never behind ToolSearch
+
+Our tools outside the runner's `ALWAYS_LOADED` wait behind Claude Code's ToolSearch. Since a routine resumes its session
+up to a cap, each new session of it (one every few firings) spent its first call finding `hand_off`: 5 routine runs of
+the 68 after 05:20 on 2026-12-06 searched, all on their first call, for `hand_off` (3), `create_issue`, `update_issue` and
+the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly in a CLI session (`DIRECT_TOOLS`), are
+always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
+`transcript.toolHunt`, which every API run with tool calls writes.

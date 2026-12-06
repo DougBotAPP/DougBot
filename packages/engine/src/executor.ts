@@ -2545,7 +2545,8 @@ async function executeRunInner(
   judging?.catch(() => {});
   // The first words (docs/adr/doug-0037): a person who asks for work hears a line in about a second, while the run
   // reads its context. Posted the moment the judge says so, never once the first model call is on its way
-  // (`ackClosed`); one message that started several runs gets none (two agents would both say it).
+  // (`ackClosed`); one message that started several runs gets none (two agents would both say it). A CLI session gets
+  // it too (doug-0037 addendum 2026-12-06): every computer agent runs as one, and its "# This turn" carries the note.
   /** The line posted, read by the first model call as already said. */
   let ackLine: string | null = null;
   let ackClosed = false;
@@ -2554,7 +2555,6 @@ async function executeRunInner(
     needsContext &&
     deps.quickAck &&
     judge &&
-    !cliPure &&
     trigger &&
     asker &&
     !smallTalkWords &&
@@ -6766,10 +6766,14 @@ async function executeRunInner(
         const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
         // Deterministic replacement-session history handoff (<= 32,000 chars, docs/adr/doug-0092-history-recall-and-session-handoff.md).
         const needsHandoff = turnPlan.kind !== "model" && !turnPlan.session?.resume;
+        // A conversation's session replaced at its cap (doug-0068 addendum 2026-12-06): the handoff adds the
+        // conversation's summary and the work in progress here.
+        const sessionCap = turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
         const builtHandoff = needsHandoff
           ? await buildReplacementHandoff(db, run, {
               excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
               routine: Boolean(viaRoutine) || run.background,
+              ...(sessionCap ? { capped: true } : {}),
             }).catch(() => null)
           : null;
         const handoffReason = builtHandoff
@@ -6779,6 +6783,7 @@ async function executeRunInner(
               lockedStandIn: Boolean(transcript.lockedStandIn),
               spill: Boolean(transcript.spill),
               accountMove: Boolean(transcript.accountMove),
+              sessionCap,
             }).catch((): HandoffReason => "first")
           : null;
         const idleTier: BrainIdleTier | undefined =

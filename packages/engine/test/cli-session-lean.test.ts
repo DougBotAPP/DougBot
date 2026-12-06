@@ -159,7 +159,9 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   expect(turn?.system).toContain("# Delivering files");
   expect(turn?.system).toContain("upload_file");
   expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda", "editar-video"]);
-  expect((f.context.judge as unknown as { calls: unknown[] }).calls).toEqual([]);
+  // No judge sizes the turn; the first words' (doug-0037 addendum 2026-12-06) is the only one asked.
+  const kinds = (f.context.judge as unknown as { calls: { kind: string }[] }).calls.map((c) => c.kind);
+  expect(kinds.filter((k) => k !== "quick_ack")).toEqual([]);
 });
 
 test("edit_instructions: in place, for a person who may edit the agent, audited and undone; never unattended", async () => {
