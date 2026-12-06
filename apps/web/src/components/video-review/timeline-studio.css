@@ -86,7 +86,13 @@
 }
 .vr-tl-banner > .ac-icon {
   flex: none;
-  margin-block-start: calc(0.5lh - 7px);
+  /* The 14px glyph centred on the first line: the body's 22px line where lh is unknown. */
+  margin-block-start: calc(11px - 7px);
+}
+@supports (top: 1lh) {
+  .vr-tl-banner > .ac-icon {
+    margin-block-start: calc(0.5lh - 7px);
+  }
 }
 
 /* Monitor and inspector. */
@@ -482,7 +488,7 @@
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--ink);
 }
-.vr-tl-toggle:focus-visible {
+html:not([data-pointer]) .vr-tl-toggle:focus-visible {
   outline: 2px solid var(--focus-color, var(--agent));
   outline-offset: -2px;
 }
@@ -496,7 +502,7 @@
   cursor: ew-resize;
   touch-action: none;
 }
-.vr-tl-ruler:focus-visible {
+html:not([data-pointer]) .vr-tl-ruler:focus-visible {
   outline: 2px solid var(--focus-color, var(--agent));
   outline-offset: -2px;
 }
@@ -566,7 +572,7 @@
   border-color: color-mix(in srgb, var(--ink) 34%, transparent);
 }
 .vr-tl-clip[data-selected],
-.vr-tl-clip:focus-visible {
+html:not([data-pointer]) .vr-tl-clip:focus-visible {
   outline: 2px solid var(--focus-color, var(--agent));
   outline-offset: -2px;
 }

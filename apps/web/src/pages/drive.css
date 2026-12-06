@@ -718,7 +718,10 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   --fold-up: 0 -8px 14px rgba(20, 24, 16, 0.1);
 }
 .drive-folder:hover {
-  transform: translateY(-2px);
+  /* Hover darkens the rim, never lifts: a lifted card leaves a pointer on its bottom edge blinking. */
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--fold-shadow);
 }
 .drive-folder--over {
   box-shadow:
