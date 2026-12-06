@@ -808,23 +808,133 @@ function timelineTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
+export const FIND_REVIEWS_TOOL = "find_reviews";
+/** The most pieces `find_reviews` answers with, and how many of the newest it looks among. */
+export const FIND_REVIEWS_SHOWN = 10;
+const FIND_REVIEWS_AMONG = 1000;
+
+/** Lower case without accents, for matching a person's words to a title ("Painéis" finds "paineis"). */
+const folded = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+
+const REVIEW_STATUS_WORDS: Record<VideoReviewStatus, string> = {
+  in_review: "waiting for the team's decision",
+  changes: "changes asked",
+  approved: "approved",
+  archived: "archived",
+};
+
+/**
+ * The workspace's pieces in Review (videos and design pieces) whose title, client or task match every word of
+ * `query`, newest first, each with its link: the link in a reply is drawn as the piece's card in every app, so an
+ * agent asked for a video sends it again without the portal or a guess (docs/adr/doug-0007-video-review.md, addendum
+ * 2026-12-06). Archived pieces only when asked for.
+ */
+export async function findReviews(
+  deps: Pick<VideoReviewDeps, "db" | "publicUrl">,
+  orgId: string,
+  input: { query?: string; status?: VideoReviewStatus; limit?: number },
+): Promise<{ total: number; reviews: (VideoReviewSummary & { link: string })[] }> {
+  const words = folded(input.query ?? "")
+    .split(/[^\p{L}\p{N}-]+/u)
+    .map((w) => w.replace(/^#/, ""))
+    .filter((w) => w.length > 0);
+  const all = await summaries(deps.db, orgId, undefined, FIND_REVIEWS_AMONG);
+  const found = all.filter((r) => {
+    if (input.status ? r.status !== input.status : r.status === "archived") return false;
+    if (words.length === 0) return true;
+    const hay = folded(
+      [r.id, r.title, r.client, r.taskTitle ?? "", r.taskNumber ? `#${r.taskNumber} ${r.taskNumber}` : ""].join(" "),
+    );
+    return words.every((w) => hay.includes(w));
+  });
+  const base = deps.publicUrl.replace(/\/+$/, "");
+  const shown = Math.min(Math.max(input.limit ?? FIND_REVIEWS_SHOWN, 1), FIND_REVIEWS_SHOWN);
+  return {
+    total: found.length,
+    reviews: found.slice(0, shown).map((r) => ({ ...r, link: base + reviewPath(orgId, r.id) })),
+  };
+}
+
+const reviewLine = (r: VideoReviewSummary & { link: string }) =>
+  `- ${r.medium === "design" ? "design piece" : "video"} "${r.title}"` +
+  (r.client ? ` for ${r.client}` : "") +
+  `, V${r.version}, ${REVIEW_STATUS_WORDS[r.status]}` +
+  (r.taskNumber ? `, task #${r.taskNumber}${r.taskTitle ? ` "${r.taskTitle}"` : ""}` : "") +
+  (r.agent ? `, by @${r.agent.handle}` : r.sender ? `, by ${r.sender.name}` : "") +
+  ` (review_id ${r.id}): ${r.link}`;
+
+function findTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: FIND_REVIEWS_TOOL,
+    description:
+      "Find videos and design pieces of the team's Review (what was sent with `send_for_review` or `send_design_for_review`, by any agent or person), newest first, each with its link. Whenever someone asks for a piece (to see it again, review it, its link, how it stands), find it here and put its link in your reply, one per line: every app draws the link as that piece's card, with its player and its approve button. Never answer that you can't open the portal for it, never send a file or a portal address in its place, and never build a link yourself. `query`: words of its title, client or task (e.g. 'Fontes v2', 'Aurora reel', '#12'); none: the newest.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", maxLength: 200 },
+        status: {
+          enum: ["in_review", "changes", "approved", "archived"],
+          description: "Only pieces in this state. Archived ones show only when asked for here.",
+        },
+        limit: { type: "integer", minimum: 1, maximum: FIND_REVIEWS_SHOWN },
+      },
+      additionalProperties: false,
+    },
+    describe: (input) => ({
+      title: toolText(input.query) ? `Find "${toolText(input.query)}" in Review` : "Find pieces in Review",
+    }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      const status = toolText(input.status) as VideoReviewStatus;
+      const query = toolText(input.query).trim();
+      const { total, reviews } = await findReviews(deps, ctx.orgId, {
+        query,
+        status: status in REVIEW_STATUS_WORDS ? status : undefined,
+        limit: typeof input.limit === "number" ? input.limit : undefined,
+      });
+      if (total === 0) {
+        return {
+          content: query
+            ? `Nothing in Review matches "${query}". Try fewer or other words (a client, a word of the title), or no query for the newest.`
+            : "Nothing in Review yet.",
+          data: { reviews: [] },
+        };
+      }
+      return {
+        content:
+          `${total} ${total === 1 ? "piece" : "pieces"} in Review${query ? ` match "${query}"` : ""}` +
+          (total > reviews.length ? ` (the newest ${reviews.length} shown; more words narrow it)` : "") +
+          ":\n" +
+          reviews.map(reviewLine).join("\n") +
+          "\nPut the link of each piece asked for in your reply, on a line of its own: it shows as the piece's card.",
+        data: { reviews: reviews.map((r) => ({ reviewId: r.id, link: r.link })) },
+      };
+    },
+  };
+}
+
 /**
  * `send_for_review`, `set_review_brief` and `set_review_timeline`, for agents in a run (a routine's background run
- * sends nothing).
+ * sends nothing), and `find_reviews` for any run.
  */
 export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "video-review",
     async tools(ctx) {
-      if (!deps || !ctx.runId || ctx.background) return [];
-      return [sendTool(deps), briefTool(deps), timelineTool(deps)];
+      if (!deps || !ctx.runId) return [];
+      if (ctx.background) return [findTool(deps)];
+      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps)];
     },
   };
 }
 
 // ---------- reading ----------
 
-async function summaries(db: Database, orgId: string, ids?: string[]): Promise<VideoReviewSummary[]> {
+async function summaries(db: Database, orgId: string, ids?: string[], newest = 200): Promise<VideoReviewSummary[]> {
   const rows = await db
     .select({
       review: videoReviews,
@@ -840,7 +950,7 @@ async function summaries(db: Database, orgId: string, ids?: string[]): Promise<V
     .leftJoin(schema.issues, eq(schema.issues.id, videoReviews.taskId))
     .where(and(eq(videoReviews.orgId, orgId), ids ? inArray(videoReviews.id, ids) : undefined))
     .orderBy(desc(videoReviews.updatedAt))
-    .limit(ids ? ids.length : 200);
+    .limit(ids ? ids.length : newest);
   if (rows.length === 0) return [];
   const reviewIds = rows.map((r) => r.review.id);
   const versions = await db
