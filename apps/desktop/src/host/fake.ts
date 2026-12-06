@@ -68,6 +68,8 @@ export interface HereOptions {
   hold?: SetupStep;
   /** Each setup step's time in ms (the tests' 10); a little over a second by default. */
   pace?: number;
+  /** Another build migrated the folder's database: the server here doesn't start, and a setup fails at its first step. */
+  otherBuild?: boolean;
 }
 
 const LOCAL_URL = "http://127.0.0.1:4310";
@@ -221,7 +223,8 @@ export function createFakeHost(
   const platform: Platform = scenario === "windows" ? "windows" : scenario === "linux" ? "linux" : "mac";
   const here = options.here ?? {};
   // With no account left, the app opens the welcome window on Run here's form once.
-  let ownerMode = here.owner === false;
+  let ownerMode = here.owner === false || (scenario === "here" && !!here.otherBuild);
+  let otherBuild = !!here.otherBuild;
   const tailnet: Tailnet =
     here.tailscale === "missing"
       ? { state: "missing" }
@@ -239,12 +242,14 @@ export function createFakeHost(
           installed: "app" as const,
           run: running,
           owner: here.owner !== false,
-          phase: running ? (here.phase ?? "running") : "off",
+          phase: running ? (here.phase ?? (here.otherBuild ? "failing" : "running")) : "off",
+          otherBuild: !!here.otherBuild,
           url: LOCAL_URL,
           publicUrl: here.reach ? TAILNET_URL : LOCAL_URL,
           reach: !!here.reach,
           installedVersion: LOCAL_BUNDLE_VERSION,
-          serverVersion: running && (here.phase ?? "running") === "running" ? LOCAL_SERVER_VERSION : null,
+          serverVersion:
+            running && !here.otherBuild && (here.phase ?? "running") === "running" ? LOCAL_SERVER_VERSION : null,
           backTo: here.back ?? null,
           awake: running,
           eraseTo: "/Users/voce/DougBot erased 2026-11-14",
@@ -654,8 +659,9 @@ export function createFakeHost(
           say({ step, state: "warn", reason });
           continue;
         }
-        if (here.fail === step) {
+        if (here.fail === step || (step === "database" && otherBuild)) {
           say({ step, state: "failed" });
+          if (otherBuild) setLocal({ installed: "app", otherBuild: true });
           throw new Error(step);
         }
         say({ step, state: "done" });
@@ -676,6 +682,19 @@ export function createFakeHost(
       await host.chooseServer(local.publicUrl ?? LOCAL_URL, "/desktop/handover#token=fake");
     },
     cancelLocalSetup: async () => cancelSetup?.(),
+    settleOtherBuild: async (choice) => {
+      if (!local.otherBuild) throw "none";
+      await wait(500);
+      otherBuild = false;
+      if (choice === "keep") {
+        if (local.run) await host.removeServer(local.publicUrl ?? LOCAL_URL);
+        setLocal({ otherBuild: false, run: false, phase: "off" });
+        return null;
+      }
+      const to = `${local.dir}/db-other-app-2026-12-06`;
+      setLocal({ otherBuild: false, keptDb: to, owner: false, phase: local.run ? "stopped" : local.phase });
+      return to;
+    },
     startLocalServer: async () => {
       setLocal({ run: true, phase: "starting", backTo: null, held: false, heldUntil: null });
       await wait(1200);

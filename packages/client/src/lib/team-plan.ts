@@ -2,7 +2,9 @@ import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
   Agent,
+  DougTeamTemplate,
   DougTeamUnavailable,
+  DougTemplateMember,
   FormerAgent,
   Message,
   ReplyChips,
@@ -40,6 +42,81 @@ export const isTemplateBusiness = (b: BusinessType): b is Exclude<BusinessType, 
  */
 export function pickerTeams<T extends { id: string }>(doug: T | null | undefined, gallery: readonly T[]): T[] {
   return doug ? [doug, ...gallery.filter((x) => x.id !== doug.id)] : [...gallery];
+}
+
+/**
+ * The Doug team agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06), as the onboarding lists it
+ * on the web and the phone: the right hand is never a box (it is always there); the business's agents come checked and
+ * first (every one when the company named no business or the server sends no picks), the rest after, each in the
+ * material's order; the ones the workspace has already are `present`, shown and never pressed. A lead's people (MARK's
+ * HQ of traffic) are no cards of their own: they come with their lead's card.
+ */
+export function dougPickList(
+  doug: Pick<DougTeamTemplate, "members" | "picks" | "present">,
+  business: string | null,
+): {
+  members: DougTemplateMember[];
+  checked: string[];
+  present: Set<string>;
+  rightHand: string[];
+  /** Who comes with a lead (MARK's HQ): one card for the lead, its people added with it. */
+  crew: Record<string, DougTemplateMember[]>;
+} {
+  const present = new Set(doug.present ?? []);
+  const crew = dougCrews(doug.members);
+  const free = doug.members.filter((m) => !m.rightHand && !inCrew(crew, m.handle));
+  const picks = business ? doug.picks?.[business] : undefined;
+  const first = picks ? free.filter((m) => picks.includes(m.handle)) : free;
+  const firstSet = new Set(first.map((m) => m.handle));
+  const list = { present, crew };
+  return {
+    members: [...first, ...free.filter((m) => !firstSet.has(m.handle))],
+    checked: first.map((m) => m.handle).filter((h) => !dougLeadHere(list, h)),
+    present,
+    rightHand: doug.members.filter((m) => m.rightHand).map((m) => m.handle),
+    crew,
+  };
+}
+
+/** Each lead's people: the members that report to another member who is not the right hand. */
+function dougCrews(members: readonly DougTemplateMember[]): Record<string, DougTemplateMember[]> {
+  const leads = new Set(members.filter((m) => !m.rightHand).map((m) => m.handle));
+  const crew: Record<string, DougTemplateMember[]> = {};
+  for (const m of members) {
+    if (m.rightHand || !m.reportsTo || !leads.has(m.reportsTo) || m.reportsTo === m.handle) continue;
+    crew[m.reportsTo] = [...(crew[m.reportsTo] ?? []), m];
+  }
+  return crew;
+}
+
+const inCrew = (crew: Record<string, DougTemplateMember[]>, handle: string) =>
+  Object.values(crew).some((c) => c.some((m) => m.handle === handle));
+
+type DougPresence = { present: ReadonlySet<string>; crew: Record<string, DougTemplateMember[]> };
+
+/** The handles one card adds: its agent and its people, those the workspace lacks. */
+export const dougCardHandles = (list: DougPresence, handle: string) =>
+  [handle, ...(list.crew[handle] ?? []).map((m) => m.handle)].filter((h) => !list.present.has(h));
+
+/** A card whose agent and people are all in the workspace already. */
+export const dougLeadHere = (list: DougPresence, handle: string) => dougCardHandles(list, handle).length === 0;
+
+/** The handles "Criar" sends: the right hand's role first, then what the checked cards add, in list order. */
+export const dougPickHandles = (list: ReturnType<typeof dougPickList>, checked: ReadonlySet<string>) => [
+  ...list.rightHand,
+  ...list.members.filter((m) => checked.has(m.handle)).flatMap((m) => dougCardHandles(list, m.handle)),
+];
+
+/**
+ * The Doug team's cards this workspace lacks, whole or in part: the Marketplace's highlight (who the onboarding left
+ * out), each with the handles its "Adicionar" sends and how many people come with it.
+ */
+export function missingDougAgents(doug: Pick<DougTeamTemplate, "members" | "present"> | null | undefined) {
+  if (!doug) return [];
+  const list = dougPickList({ members: doug.members, present: doug.present }, null);
+  return list.members
+    .filter((m) => !dougLeadHere(list, m.handle))
+    .map((m) => ({ ...m, adds: dougCardHandles(list, m.handle), crew: list.crew[m.handle]?.length ?? 0 }));
 }
 
 /**

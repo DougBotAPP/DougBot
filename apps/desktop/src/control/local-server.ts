@@ -53,6 +53,13 @@ export interface LocalServerStatus {
   eraseTo: string | null;
   /** Where an erase moved its folder, until a new setup makes one again. */
   erased: string | null;
+  /**
+   * Another build (agentes.chat, a fork) migrated the folder's database, so DougBot can't open it: the welcome window
+   * asks whether DougBot starts with a new database or the other app keeps this one.
+   */
+  otherBuild: boolean;
+  /** Where "Start DougBot with a new database" kept the other build's database. */
+  keptDb: string | null;
 }
 
 export interface LocalBackups {
@@ -149,6 +156,8 @@ export const NO_SERVER: LocalServerStatus = {
   awake: false,
   eraseTo: null,
   erased: null,
+  otherBuild: false,
+  keptDb: null,
 };
 
 /** "Setting it up", in order; access from other devices only when it was asked for. */
@@ -200,6 +209,8 @@ export const FAIL_TEXT: Record<SetupStep, string> = {
 
 /** What "Run DougBot on this computer" shows. */
 export type HereView =
+  /** Another build migrated the folder's database: a new one for DougBot, or the other app keeps it. */
+  | { kind: "otherBuild" }
   /** The form; `ask`: the owner's name and email (no owner yet). */
   | { kind: "form"; ask: boolean }
   /** The app runs it already: open it. */
@@ -220,6 +231,7 @@ export const ownerless = (status: LocalServerStatus) => status.installed === "ap
  * app doesn't run one itself.
  */
 export function hereView(status: LocalServerStatus, answering: string | null): HereView {
+  if (status.otherBuild && status.installed === "app") return { kind: "otherBuild" };
   if (ownerless(status)) return { kind: "form", ask: true };
   if (status.run) return { kind: "running", server: status.publicUrl ?? status.url ?? "" };
   if (status.installed === "terminal")
@@ -261,9 +273,9 @@ export function hereLine(status: LocalServerStatus): string {
 }
 
 /** The popover's banner about the server here: stopped (Start it), not starting (Copy details), or an update that went back. */
-export function hereBanner(status: LocalServerStatus): "stopped" | "failing" | "back" | null {
+export function hereBanner(status: LocalServerStatus): "stopped" | "otherBuild" | "failing" | "back" | null {
   if (!status.run) return null;
-  if (status.phase === "failing") return "failing";
+  if (status.phase === "failing") return status.otherBuild ? "otherBuild" : "failing";
   if (status.phase === "stopped") return "stopped";
   return status.backTo ? "back" : null;
 }
@@ -290,12 +302,12 @@ export function coverHere(
   status: LocalServerStatus,
   current: string | null,
   reachable: boolean,
-): "starting" | "migrating" | "stopped" | "failing" | "tailnetOff" | null {
+): "starting" | "migrating" | "stopped" | "otherBuild" | "failing" | "tailnetOff" | null {
   if (!isHereServer(status, current)) return null;
   // Starting again by itself: the same wait as a start, never "stopped".
   if (status.phase === "starting" || status.phase === "restarting") return "starting";
   if (status.phase === "updating") return "migrating";
-  if (status.phase === "failing") return "failing";
+  if (status.phase === "failing") return status.otherBuild ? "otherBuild" : "failing";
   if (status.phase !== "running") return "stopped";
   return status.reach && current === status.publicUrl && !reachable ? "tailnetOff" : null;
 }

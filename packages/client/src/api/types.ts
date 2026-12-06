@@ -1705,6 +1705,11 @@ export interface DougTeamTemplate extends TeamTemplate {
    * Absent from an older server, which says so only on the click.
    */
   made?: boolean;
+  /**
+   * The handles of the team's agents this workspace has now (the right hand's while it holds the DOUG's role): the rest
+   * can be added one by one (`applyTeamTemplate`'s `add`). Absent from an older server.
+   */
+  present?: string[];
 }
 
 /** One agent of the Doug team's template, as the gallery lists it (docs/adr/doug-0030-time-doug.md). */
