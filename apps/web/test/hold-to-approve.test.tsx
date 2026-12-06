@@ -101,3 +101,70 @@ test("sliding selects no text and a finger drag isn't taken for a scroll", async
     ]),
   );
 });
+
+test("confirming one approval resets the next slider cleanly and mixed batches keep approve tone", async () => {
+  const s = seedState();
+  const baseDeploy = s.approvals.find((a) => a.id === "ap-deploy");
+  const baseMerge = s.approvals.find((a) => a.id === "ap-merge");
+  if (!baseDeploy || !baseMerge) throw new Error("expected seed approvals");
+  const now = Date.now();
+  s.approvals = [
+    {
+      ...baseDeploy,
+      runId: "run-batch",
+      threadId: "m-1",
+      messageId: "msg-batch",
+      createdAt: new Date(now - 30 * 60_000).toISOString(),
+      expiresAt: new Date(now + 20 * 60_000).toISOString(),
+    },
+    {
+      ...baseDeploy,
+      id: "ap-delete",
+      tool: "github_delete_branch",
+      scope: "git:delete",
+      title: "Apagar branches antigas",
+      detail: "git.delete_branch · legacy",
+      runId: "run-batch",
+      threadId: "m-1",
+      messageId: "msg-batch",
+      createdAt: new Date(now - 20 * 60_000).toISOString(),
+      expiresAt: new Date(now + 40 * 60_000).toISOString(),
+    },
+    {
+      ...baseMerge,
+      agentId: baseDeploy.agentId,
+      channelId: baseDeploy.channelId,
+      runId: "run-batch",
+      threadId: "m-1",
+      messageId: "msg-batch",
+      createdAt: new Date(now - 10 * 60_000).toISOString(),
+      expiresAt: new Date(now + 60 * 60_000).toISOString(),
+    },
+  ];
+
+  await renderApp(`/org/${ORG_ID}/approvals?open=ap-deploy`, { api: createFakeApi(s) });
+  await settle(8);
+
+  const batchBefore = document.querySelector<HTMLElement>('.ac-slide[data-approve^="all-"]') as HTMLElement;
+  expect(batchBefore.classList.contains("ac-slide--approve")).toBe(true);
+  expect(batchBefore.classList.contains("ac-slide--danger")).toBe(false);
+
+  const deploySlider = document.querySelector<HTMLElement>(
+    '.ap-review .ac-slide[data-approve="ap-deploy"]',
+  ) as HTMLElement;
+  await act(async () => fireEvent.keyDown(deploySlider, { key: "Enter" }));
+  await settle(8);
+
+  const nextSlider = document.querySelector<HTMLElement>(
+    '.ap-review .ac-slide[data-approve="ap-delete"]',
+  ) as HTMLElement;
+  expect(nextSlider).not.toBeNull();
+  expect(nextSlider.getAttribute("aria-valuenow")).toBe("0");
+  expect(nextSlider.classList.contains("is-confirmed")).toBe(false);
+  expect(nextSlider.classList.contains("ac-slide--danger")).toBe(true);
+
+  // Mixed remaining batch (delete + merge) must stay approve tone rather than danger.
+  const batchAfter = document.querySelector<HTMLElement>('.ac-slide[data-approve^="all-"]') as HTMLElement;
+  expect(batchAfter.classList.contains("ac-slide--approve")).toBe(true);
+  expect(batchAfter.classList.contains("ac-slide--danger")).toBe(false);
+});

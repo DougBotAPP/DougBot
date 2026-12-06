@@ -310,6 +310,7 @@ export function HoldToApprove({
     );
   return tipped(
     <SlideToApprove
+      key={id}
       label={holdLabel ?? t("approvals.slide")}
       pendingLabel={t("approvals.sliding")}
       ariaLabel={t("approvals.slideLabel", { action: label })}
@@ -349,14 +350,14 @@ export function ApproveAll({
   const [confirmRefuse, setConfirmRefuse] = useState(false);
   const [reason, setReason] = useState("");
   if (ids.length < 2) return null;
-  const highItems = items.filter((a) => ids.includes(a.id) && approvalRisk(a) === "high");
-  const high = highItems.length > 0;
-  const allDelete = high && highItems.every((a) => approvalAction(a) === "delete");
+  const selected = items.filter((a) => ids.includes(a.id));
+  const high = selected.some((a) => approvalRisk(a) === "high");
+  const allDelete = high && selected.length > 0 && selected.every((a) => approvalAction(a) === "delete");
   return (
     <>
       <HoldToApprove
         label={label ?? t("approval.all.approve")}
-        holdLabel={holdLabel}
+        holdLabel={holdLabel ?? (allDelete ? t("approvals.slideDelete") : undefined)}
         tone={allDelete ? "danger" : "approve"}
         high={high}
         id={`all-${ids[0]}`}
