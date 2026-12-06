@@ -646,7 +646,9 @@ export async function readableChannelIds(
  * without joining it but never someone else's DM (ADR 0151).
  */
 export async function requireChannelAccess(db: Database, userId: string, orgId: string, channelId: string) {
-  // One round trip: membership of the org, the channel, and membership of the channel.
+  // One round trip: membership of the org, the channel, and membership of the channel. A task's or a live file's
+  // conversation takes a second one (`readsConversation`): their rules in this statement would cost every other
+  // channel on each read, set up and never run (some 120 subplans, about twice the time of the rest of it).
   const [row] = await db
     .select({
       role: organizationMembers.role,
@@ -658,8 +660,6 @@ export async function requireChannelAccess(db: Database, userId: string, orgId: 
       channel: channels,
       memberId: channelMembers.id,
       overrides: channelOverridesSql(organizationMembers.orgId, sql`${channelId}::uuid`, organizationMembers.userId),
-      taskReader: sql<boolean>`${channels.kind} = 'task' and ${taskReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)}`,
-      fileReader: sql<boolean>`${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)}`,
     })
     .from(organizationMembers)
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
@@ -676,15 +676,13 @@ export async function requireChannelAccess(db: Database, userId: string, orgId: 
   const channel = row.channel;
   if (!channel || channel.archivedAt) throw new NotFoundError("Channel not found");
   const permissions = resolvePermissions(row.role === "owner", row.keys);
-  const reads = row.memberId || (channel.kind === "channel" && permissions.has("administrator"));
   // A task's conversation is read by whoever sees the task (ADR 0145), a live file's by whoever reads the file (ADR
   // 0199), always checked again: people are never their members.
-  const conversationReader =
-    channel.kind === "task"
-      ? row.taskReader === true || String(row.taskReader) === "t"
-      : row.fileReader === true || String(row.fileReader) === "t";
-  if (channel.kind === "task" || channel.kind === "file" ? !conversationReader : !reads)
-    throw new ForbiddenError("Join this channel first");
+  const reads =
+    channel.kind === "task" || channel.kind === "file"
+      ? await readsConversation(db, channel.kind, channelId, userId)
+      : row.memberId || (channel.kind === "channel" && permissions.has("administrator"));
+  if (!reads) throw new ForbiddenError("Join this channel first");
   const workspace: Membership = {
     orgId,
     orgName: row.orgName,
@@ -700,6 +698,16 @@ export async function requireChannelAccess(db: Database, userId: string, orgId: 
     permissions: channelPermissions(workspace.permissions, parseOverrides(row.overrides)),
   };
   return { channel, membership, workspace };
+}
+
+/** Whether `userId` reads the conversation `channelId` of a task or of a live file (`requireChannelAccess`). */
+async function readsConversation(db: Executor, kind: "task" | "file", channelId: string, userId: string) {
+  const reader =
+    kind === "task"
+      ? taskReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)
+      : fileConversationReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`);
+  const [row] = rowsOf<{ reads: unknown }>(await db.execute(sql`select ${reader} as reads`));
+  return row?.reads === true || String(row?.reads) === "t";
 }
 
 /** The refusal to post for someone `requireChannelAccess` found can't: `channel.post_denied` when only this channel's exceptions stop them. */
