@@ -135,11 +135,11 @@ const instructions = agentCallInstructions({
     instructions:
       "Você cuida da operação. Sempre confira as tarefas e os arquivos antes de responder sobre o trabalho.",
   },
-  person: "Gabriel",
+  person: "Ana",
   orgName: "Zim",
   orgContext: "Agência de conteúdo.",
   recent: [
-    { author: "Gabriel", text: "Manda o relatório amanhã" },
+    { author: "Ana", text: "Manda o relatório amanhã" },
     { author: "Doug", text: "Pode deixar." },
   ],
   language: "pt-BR",
