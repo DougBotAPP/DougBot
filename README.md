@@ -29,6 +29,12 @@ Two ways to get it:
 - **Have our team implement it in your company,** on a server that is yours alone, with support: join the list at
   [dougbot.app/#lista](https://dougbot.app/#lista).
 
+On your phone: DougBot for iPhone is on the [App Store](https://apps.apple.com/us/app/dougbot/id6834280635).
+
+<p align="center">
+  <a href="https://apps.apple.com/us/app/dougbot/id6834280635"><img src="https://img.shields.io/badge/Download_on_the-App_Store-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download DougBot on the App Store"></a>
+</p>
+
 How the code is organized, for people and coding agents: [CLAUDE.md](CLAUDE.md). Help:
 [issues](https://github.com/DougBotAPP/dougbot/issues) or [dev@dougbot.app](mailto:dev@dougbot.app)
 ([SUPPORT.md](SUPPORT.md)); security reports: [SECURITY.md](SECURITY.md).
