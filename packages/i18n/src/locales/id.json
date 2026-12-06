@@ -9730,6 +9730,26 @@
       "steps": "Pesan untuk ditinjau",
       "withFile": "Dengan file terlampir"
     },
+    "post": {
+      "row": "Draf",
+      "lead": "Tidak ada yang keluar sebelum kamu menekan tombol di kartu.",
+      "message": "Pesan langsung",
+      "to": "Kepada {{to}}",
+      "media": "Dengan foto atau video",
+      "copy": "Salin teks",
+      "copied": "Disalin",
+      "discard": "Buang",
+      "post": "Posting",
+      "send": "Kirim",
+      "sent": "Terkirim",
+      "posted": "Diposting",
+      "discarded": "Dibuang",
+      "expired": "Kedaluwarsa",
+      "canceled": "Dibatalkan",
+      "failed": "Tidak terkirim",
+      "approved": "Disetujui",
+      "see": "Lihat di {{network}}"
+    },
     "seeDetails": "Lihat detail",
     "go": {
       "post": "Boleh posting",

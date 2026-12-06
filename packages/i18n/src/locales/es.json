@@ -10433,6 +10433,26 @@
       "steps": "Mensajes por revisar",
       "withFile": "Con un archivo adjunto"
     },
+    "post": {
+      "row": "Borradores",
+      "lead": "Nada sale hasta que pulses el botón de una tarjeta.",
+      "message": "Mensaje directo",
+      "to": "Para {{to}}",
+      "media": "Con fotos o video",
+      "copy": "Copiar texto",
+      "copied": "Copiado",
+      "discard": "Descartar",
+      "post": "Publicar",
+      "send": "Enviar",
+      "sent": "Enviado",
+      "posted": "Publicado",
+      "discarded": "Descartado",
+      "expired": "Venció",
+      "canceled": "Cancelado",
+      "failed": "No salió",
+      "approved": "Aprobado",
+      "see": "Ver en {{network}}"
+    },
     "seeDetails": "Ver detalles",
     "go": {
       "post": "Puedes publicar",

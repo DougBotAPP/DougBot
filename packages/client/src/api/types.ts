@@ -2783,6 +2783,21 @@ export type UserEvent =
 export type ApprovalStatus = "pending" | "approved" | "refused" | "expired" | "canceled";
 
 /** What its approver may edit of an outbound message before approving it, with each field's whole current value. */
+/** A post or a direct message drafted on a social network, as its card shows it (docs/adr/doug-0140-post-draft-cards.md). */
+export interface PostDraft {
+  network: "x" | "instagram" | "linkedin";
+  kind: "post" | "message";
+  /** The account it goes from (`@acme`), or null. */
+  account: string | null;
+  /** Who a message goes to; null for a post. */
+  to: string | null;
+  text: string;
+  /** Pictures and videos it carries. */
+  media: number;
+  /** The link a LinkedIn share carries. */
+  link: string | null;
+}
+
 export interface ApprovalDraft {
   /** Null: this call's subject can't change (a reply or a forward keeps its thread's). */
   subject: { value: string; maxLength: number; required: boolean } | null;
@@ -2881,6 +2896,11 @@ export interface Approval {
    * Null or absent: nothing.
    */
   editableDraft?: ApprovalDraft | null;
+  /**
+   * A post or a direct message an agent drafted on X, Instagram or LinkedIn, drawn like the post it will be (the
+   * server's `post-drafts.ts`, docs/adr/doug-0140-post-draft-cards.md); null or absent for any other request.
+   */
+  post?: PostDraft | null;
 }
 
 /** A kind of call the agent runs without asking, approved for good by someone who decides its approvals. */

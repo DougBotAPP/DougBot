@@ -43,6 +43,7 @@ import {
 import { joinNames, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
+import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -65,6 +66,7 @@ import {
 import { router } from "@/ui/navigation";
 import { ApprovalDraftPreview, useMobileDraftButton } from "../approvals/ApprovalDraftSheet";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
+import { PostDraftsAsk } from "../approvals/PostDraftCards";
 import {
   ApprovalAheadLine,
   ApprovalChangePreview,
@@ -120,6 +122,9 @@ export function ApprovalInline({ approvalId, messageId }: { approvalId: string; 
   const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, a).map((x) =>
     asOfNow(x),
   );
+  // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
+  const drafts = postDraftsOf(items.length > 1 ? items : [a]);
+  if (drafts) return <PostDraftsAsk items={drafts} />;
   if (items.length > 1) return <ApprovalGroupAsk items={items} />;
   return <ApprovalAsk approval={a} />;
 }

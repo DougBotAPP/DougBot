@@ -10124,6 +10124,26 @@
       "steps": "Berichten om te controleren",
       "withFile": "Met een bijgevoegd bestand"
     },
+    "post": {
+      "row": "Concepten",
+      "lead": "Er gaat niets uit tot je op de knop van een kaart drukt.",
+      "message": "Direct bericht",
+      "to": "Aan {{to}}",
+      "media": "Met foto's of een video",
+      "copy": "Tekst kopiëren",
+      "copied": "Gekopieerd",
+      "discard": "Weggooien",
+      "post": "Plaatsen",
+      "send": "Versturen",
+      "sent": "Verstuurd",
+      "posted": "Geplaatst",
+      "discarded": "Weggegooid",
+      "expired": "Verlopen",
+      "canceled": "Geannuleerd",
+      "failed": "Niet verstuurd",
+      "approved": "Goedgekeurd",
+      "see": "Bekijk op {{network}}"
+    },
     "seeDetails": "Details bekijken",
     "go": {
       "post": "Plaatsen",

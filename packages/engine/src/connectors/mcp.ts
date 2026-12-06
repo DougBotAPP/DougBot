@@ -76,7 +76,7 @@ import {
 } from "./mcp-recovery";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
-import { composioAction, presetForServer } from "./presets";
+import { composioAction, composioToolName, presetForServer } from "./presets";
 import type { McpServerInfo } from "./server-icon";
 import { toolInputSchema, usableTools } from "./tool-schema";
 
@@ -1039,6 +1039,10 @@ export function createConnectorToolSource(
         // The executor names what each call does. A Composio action, and a custom server's own tool, is one action.
         // "Aprovar sempre" keeps either by the server's own name.
         rememberAs: tool.name,
+        // A post or a direct message: a draft a person sends from its card (docs/adr/doug-0140-post-draft-cards.md).
+        ...(composio && (composio.way.drafts ?? []).some((a) => composioToolName(composio.way, a) === tool.name)
+          ? { drafts: true as const }
+          : {}),
         ...(executor ? { actions: composioActions, readScope: customScope(connection.id, "read") } : {}),
         ...(sqlArg ? { sqlReads: { tool: tool.name, arg: sqlArg } } : {}),
         describe: (input) => {
