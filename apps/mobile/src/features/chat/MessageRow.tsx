@@ -127,6 +127,7 @@ import { ReviewChatCards } from "../review/ReviewChatCard";
 import { SettingsProposals } from "../right-hand/SettingsCard";
 import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
 import { TeamWeek } from "../right-hand/TeamWeekCard";
+import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, withAgentFaces } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useMyHandle, useNamesComputers, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -325,7 +326,7 @@ function RowBody({
   const when = useWhen();
   const isAgent = m.author.type === "agent";
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
-  const accent = agent ? agentLook(agent).color : undefined;
+  const accent = agent ? botColor(agentLook(agent)) : undefined;
   const color = agentLook(agent).color;
   const meta = m.meta;
   // An integration app's message (ADR 0251): its mark, its name and an "App" tag, never a person's face or profile.

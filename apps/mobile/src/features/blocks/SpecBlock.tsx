@@ -2149,6 +2149,7 @@ function Result({ label, text, change }: { label: string; text: string; change: 
 
 /** A chart in the block, drawn like a message's chart. Too few points to draw shows nothing. */
 function BlockChart({ part, accent }: { part: Extract<BlockViewPart, { kind: "chart" }>; accent: AgentColorName }) {
+  const copy = useContext(Copy);
   const values = part.chart === "pie" ? part.values.map((v) => Math.max(0, v)) : part.values;
   const spec: ChartSpec = {
     type: part.chart,
@@ -2165,7 +2166,7 @@ function BlockChart({ part, accent }: { part: Extract<BlockViewPart, { kind: "ch
   return (
     <View>
       {part.label ? <Label text={part.label} /> : null}
-      <ChartView spec={spec} accent={accent} still />
+      <ChartView spec={spec} accent={copy.accent || accent} still />
     </View>
   );
 }
