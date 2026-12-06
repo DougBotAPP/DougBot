@@ -19,6 +19,10 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.apple.com/us/app/dougbot/id6834280635"><img src="https://img.shields.io/badge/Download_on_the-App_Store-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download DougBot on the App Store"></a>
+</p>
+
+<p align="center">
   <a href="https://dougbot.app">Website</a> ·
   <a href="#install-on-your-server">Install</a> ·
   <a href="#what-makes-dougbot-different">Features</a> ·
@@ -161,6 +165,10 @@ More of what DougBot does:
 **On your phone.** The same DougBot in your pocket: conversations, approvals, your team and notifications, on iPhone
 and Android. Your clients approve from theirs, with no account.
 
+<p align="center">
+  <a href="https://apps.apple.com/us/app/dougbot/id6834280635"><img src="https://img.shields.io/badge/Download_on_the-App_Store-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download DougBot for iPhone on the App Store"></a>
+</p>
+
 <table>
   <tr>
     <td width="20%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/en/phone-home.png" alt="Home on the phone"></td>
@@ -225,9 +233,9 @@ stop at their next step, and goes back to the previous version if the new one do
 
 **The apps.** Desktop apps for [Mac](https://dougbot.app/download?system=mac),
 [Windows](https://dougbot.app/download?system=windows) and [Linux](https://dougbot.app/download?system=linux) open
-your server in a window of their own. On your phone, open [dougbot.app/download](https://dougbot.app/download): the
-iPhone app comes through TestFlight and the Android app as an APK. Point either at your server with the QR code from
-the install.
+your server in a window of their own. On your phone, the iPhone app is on the
+[App Store](https://apps.apple.com/us/app/dougbot/id6834280635), and [dougbot.app/download](https://dougbot.app/download)
+has the Android app as an APK. Point either at your server with the QR code from the install.
 
 <details>
 <summary><b>Install tips</b></summary>

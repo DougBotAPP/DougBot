@@ -1,5 +1,6 @@
 import { useDesktopLatest } from "@dougbot/client";
 import { downloadHref } from "@dougbot/client/lib/machines";
+import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo, ProviderLogo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -398,6 +399,7 @@ function Hero() {
             <ProviderLogo id="github" size="xs" />
             GitHub
           </a>
+          <AppStoreBadge />
         </div>
         <p className="cl-note cl-rise" style={{ "--d": 4 } as CSSProperties}>
           <Icon name="lock" size={16} />
@@ -818,14 +820,14 @@ function GetStarted() {
         </div>
       </div>
       <div className="cl-start__more" data-reveal>
-        <a className="cl-repo cl-glass" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-          <ProviderLogo id="github" size="sm" />
-          <span className="cl-repo__words">
+        <div className="cl-start__get">
+          <a className="cl-repo cl-glass" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+            <ProviderLogo id="github" size="sm" />
             <span className="cl-repo__name">DougBotAPP/DougBot</span>
-            <span className="cl-repo__note">{t("companies.landing.start.githubNote")}</span>
-          </span>
-          <Icon name="external" size={16} />
-        </a>
+            <Icon name="external" size={16} />
+          </a>
+          <AppStoreBadge />
+        </div>
         <p className="cl-start__links">
           <Link className="ac-link" to="/docs">
             {t("companies.landing.start.docs")}
@@ -900,6 +902,30 @@ function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
         )}
       </p>
     </div>
+  );
+}
+
+/**
+ * The iPhone app on the App Store, as the store's own badge reads ("Download on the" over "App Store", Apple's mark
+ * before them), on the landing's glass.
+ */
+function AppStoreBadge() {
+  const { t } = useTranslation();
+  if (!PHONE_STORES.appStore) return null;
+  return (
+    <a
+      className="cl-store cl-glass"
+      href={PHONE_STORES.appStore}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={t("companies.landing.appStore.label")}
+    >
+      <ProviderLogo id="apple" size="xs" className="cl-store__mark" />
+      <span className="cl-store__words">
+        <span className="cl-store__small">{t("companies.landing.appStore.small")}</span>
+        <span className="cl-store__name">App Store</span>
+      </span>
+    </a>
   );
 }
 
