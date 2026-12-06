@@ -55,9 +55,20 @@ describe("createPrecompressedStatic", () => {
     return full;
   }
 
-  test("negotiates zstd -> br -> gzip -> raw sidecars with accurate headers", async () => {
+  test("picks smallest sidecar in top weight tier and respects q weights and fallbacks", async () => {
     const jsBody = `export const msg = "${"hello-world-".repeat(120)}";\n`;
     writeWithSidecars("assets/app.js", jsBody);
+    // Deliberately make .br smaller in one asset and .zst smaller in another to verify smallest-bytes selection.
+    writeFileSync(join(dir, "assets/br-smaller.js"), "plain-payload");
+    writeFileSync(join(dir, "assets/br-smaller.js.br"), Buffer.from("br"));
+    writeFileSync(join(dir, "assets/br-smaller.js.zst"), Buffer.from("zstd-larger"));
+    writeFileSync(join(dir, "assets/br-smaller.js.gz"), Buffer.from("gzip-largest"));
+
+    writeFileSync(join(dir, "assets/zst-smaller.js"), "plain-payload");
+    writeFileSync(join(dir, "assets/zst-smaller.js.br"), Buffer.from("br-larger"));
+    writeFileSync(join(dir, "assets/zst-smaller.js.zst"), Buffer.from("z"));
+    writeFileSync(join(dir, "assets/zst-smaller.js.gz"), Buffer.from("gzip-largest"));
+
     writeWithSidecars("assets/gz-only.css", `body { color: red; /* ${"a".repeat(1200)} */ }`, ["gz"]);
     writeWithSidecars("assets/raw-only.svg", "<svg></svg>", []);
 
@@ -65,15 +76,34 @@ describe("createPrecompressedStatic", () => {
     app.use("/*", createPrecompressedStatic({ root: dir }));
     app.all("*", (c) => c.text("Not found", 404));
 
-    const zstdRes = await app.request("/assets/app.js", {
+    const smallBr = await app.request("/assets/br-smaller.js", {
       headers: { "accept-encoding": "gzip, deflate, br, zstd" },
     });
-    expect(zstdRes.status).toBe(200);
-    expect(zstdRes.headers.get("content-encoding")).toBe("zstd");
-    expect(zstdRes.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
-    expect(zstdRes.headers.get("vary")).toBe("Accept-Encoding");
-    expect(zstdRes.headers.get("etag")).toMatch(/^W\/".*-zstd"$/);
-    expect(zstdDecompressSync(Buffer.from(await zstdRes.arrayBuffer())).toString("utf8")).toBe(jsBody);
+    expect(smallBr.status).toBe(200);
+    expect(smallBr.headers.get("content-encoding")).toBe("br");
+    expect(smallBr.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(smallBr.headers.get("vary")).toBe("Accept-Encoding");
+    expect(smallBr.headers.get("etag")).toMatch(/^W\/".*-br"$/);
+
+    const smallZst = await app.request("/assets/zst-smaller.js", {
+      headers: { "accept-encoding": "gzip, deflate, br, zstd" },
+    });
+    expect(smallZst.status).toBe(200);
+    expect(smallZst.headers.get("content-encoding")).toBe("zstd");
+    expect(smallZst.headers.get("etag")).toMatch(/^W\/".*-zstd"$/);
+
+    // Explicit higher weight beats smaller size in a lower weight tier.
+    const zstdPreferred = await app.request("/assets/app.js", {
+      headers: { "accept-encoding": "zstd;q=1.0, br;q=0.5, gzip" },
+    });
+    expect(zstdPreferred.headers.get("content-encoding")).toBe("zstd");
+    expect(zstdDecompressSync(Buffer.from(await zstdPreferred.arrayBuffer())).toString("utf8")).toBe(jsBody);
+
+    const zstdOnly = await app.request("/assets/app.js", {
+      headers: { "accept-encoding": "br;q=0, zstd, gzip" },
+    });
+    expect(zstdOnly.headers.get("content-encoding")).toBe("zstd");
+    expect(zstdDecompressSync(Buffer.from(await zstdOnly.arrayBuffer())).toString("utf8")).toBe(jsBody);
 
     const brRes = await app.request("/assets/app.js", {
       headers: { "accept-encoding": "zstd;q=0, br, gzip" },
@@ -159,13 +189,13 @@ describe("createPrecompressedStatic", () => {
     app.get("/assets/*", (c) => c.text("Not found", 404));
     app.get("*", createPrecompressedStatic({ root: dir, path: "index.html" }));
 
-    // SPA mode serves index.html for arbitrary routes.
+    // SPA mode serves index.html for arbitrary routes (smallest / br on equal weights).
     const spaRes = await app.request("/org/acme/channels/general", {
       headers: { "accept-encoding": "zstd, br, gzip" },
     });
     expect(spaRes.status).toBe(200);
     expect(spaRes.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(spaRes.headers.get("content-encoding")).toBe("zstd");
+    expect(["br", "zstd"]).toContain(spaRes.headers.get("content-encoding") ?? "");
     const etag = spaRes.headers.get("etag");
     expect(etag).toBeTruthy();
 

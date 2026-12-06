@@ -13,7 +13,7 @@ export interface PrecompressedStaticOptions {
 }
 
 const DEFAULT_MAX_CACHE_BYTES = 32 * 1024 * 1024;
-const ENCODING_ORDER: readonly SupportedEncoding[] = ["zstd", "br", "gzip"];
+const ENCODING_ORDER: readonly SupportedEncoding[] = ["br", "zstd", "gzip"];
 const ENCODING_EXT: Record<SupportedEncoding, string> = {
   zstd: ".zst",
   br: ".br",
@@ -109,8 +109,8 @@ export function pickEncoding<T extends string>(header: string | undefined, avail
   return best;
 }
 
-/** Return accepted encodings from `ENCODING_ORDER`, sorted by descending weight with `zstd -> br -> gzip` tie-break. */
-function acceptedEncodingsInOrder(header: string | undefined): SupportedEncoding[] {
+/** Return accepted encodings from `ENCODING_ORDER` grouped into descending `q`-weight tiers (`br -> zstd -> gzip` tie-break). */
+function acceptedEncodingTiers(header: string | undefined): SupportedEncoding[][] {
   if (!header) return [];
   const parsed = parseAcceptEncoding(header);
   const scored: Array<{ encoding: SupportedEncoding; weight: number; rank: number }> = [];
@@ -119,7 +119,17 @@ function acceptedEncodingsInOrder(header: string | undefined): SupportedEncoding
     if (weight > 0) scored.push({ encoding, weight, rank });
   }
   scored.sort((a, b) => b.weight - a.weight || a.rank - b.rank);
-  return scored.map((item) => item.encoding);
+  const tiers: SupportedEncoding[][] = [];
+  let prevWeight: number | null = null;
+  for (const item of scored) {
+    if (prevWeight === null || item.weight !== prevWeight) {
+      tiers.push([item.encoding]);
+      prevWeight = item.weight;
+    } else {
+      tiers[tiers.length - 1]?.push(item.encoding);
+    }
+  }
+  return tiers;
 }
 
 function contentTypeFor(filePath: string): string {
@@ -265,18 +275,34 @@ export function createPrecompressedStatic(options: PrecompressedStaticOptions): 
       return;
     }
 
-    const accepted = acceptedEncodingsInOrder(c.req.header("accept-encoding"));
+    const tiers = acceptedEncodingTiers(c.req.header("accept-encoding"));
     let chosenEncoding: SupportedEncoding | null = null;
     let servePath = basePath;
     let serveStat = baseStat;
 
-    for (const encoding of accepted) {
-      const sidecarPath = `${basePath}${ENCODING_EXT[encoding]}`;
-      const sidecarStat = await statFile(sidecarPath);
-      if (sidecarStat && !sidecarStat.isDirectory) {
-        chosenEncoding = encoding;
-        servePath = sidecarPath;
-        serveStat = sidecarStat;
+    for (const tier of tiers) {
+      const candidates = await Promise.all(
+        tier.map(async (encoding) => {
+          const sidecarPath = `${basePath}${ENCODING_EXT[encoding]}`;
+          const sidecarStat = await statFile(sidecarPath);
+          return sidecarStat && !sidecarStat.isDirectory ? { encoding, sidecarPath, sidecarStat } : null;
+        }),
+      );
+      let best: {
+        encoding: SupportedEncoding;
+        sidecarPath: string;
+        sidecarStat: { mtimeMs: number; size: number; isDirectory: boolean };
+      } | null = null;
+      for (const candidate of candidates) {
+        if (!candidate) continue;
+        if (!best || candidate.sidecarStat.size < best.sidecarStat.size) {
+          best = candidate;
+        }
+      }
+      if (best) {
+        chosenEncoding = best.encoding;
+        servePath = best.sidecarPath;
+        serveStat = best.sidecarStat;
         break;
       }
     }

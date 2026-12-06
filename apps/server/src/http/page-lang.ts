@@ -23,7 +23,7 @@ const BY_ADDRESS: Record<string, AppLocale> = {
 const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 const zstd = promisify(zstdCompress);
-const PAGE_ENCODINGS = ["zstd", "br", "gzip"] as const;
+const PAGE_ENCODINGS = ["br", "zstd", "gzip"] as const;
 const ZSTD_PAGE_LEVEL = 19;
 
 async function inLanguage(html: string, locale: AppLocale) {

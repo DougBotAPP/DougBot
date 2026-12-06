@@ -87,7 +87,7 @@ test("compressJson prefers zstd when accepted and respects q=0 fallback to gzip"
   expect(noneAccepted.headers.get("vary")).toContain("Accept-Encoding");
 });
 
-test("createLocalizedPage negotiates zstd -> br -> gzip -> plain and respects q=0", async () => {
+test("createLocalizedPage negotiates br -> zstd -> gzip -> plain and respects q weights", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dougbot-page-lang-zstd-"));
   try {
     const html = `<!doctype html><html lang="en"><body>${"hello ".repeat(300)}</body></html>`;
@@ -97,21 +97,35 @@ test("createLocalizedPage negotiates zstd -> br -> gzip -> plain and respects q=
     const app = new Hono();
     app.get("*", async (c) => (await page(c)) ?? c.text("fallback"));
 
-    const zstdRes = await app.request("/docs", {
+    const brEqual = await app.request("/docs", {
       headers: { "accept-language": "pt-BR", "accept-encoding": "gzip, deflate, br, zstd" },
     });
-    expect(zstdRes.headers.get("content-encoding")).toBe("zstd");
-    expect(zstdDecompressSync(Buffer.from(await zstdRes.arrayBuffer())).toString("utf8")).toContain(
+    expect(brEqual.headers.get("content-encoding")).toBe("br");
+    expect(brotliDecompressSync(Buffer.from(await brEqual.arrayBuffer())).toString("utf8")).toContain(
       '<html lang="pt-BR">',
     );
 
-    const brFallback = await app.request("/docs", {
-      headers: { "accept-language": "pt-BR", "accept-encoding": "zstd;q=0, br, gzip" },
+    const zstdPreferred = await app.request("/docs", {
+      headers: { "accept-language": "pt-BR", "accept-encoding": "zstd;q=1, br;q=0.5, gzip" },
     });
-    expect(brFallback.headers.get("content-encoding")).toBe("br");
-    expect(brotliDecompressSync(Buffer.from(await brFallback.arrayBuffer())).toString("utf8")).toContain(
+    expect(zstdPreferred.headers.get("content-encoding")).toBe("zstd");
+    expect(zstdDecompressSync(Buffer.from(await zstdPreferred.arrayBuffer())).toString("utf8")).toContain(
       '<html lang="pt-BR">',
     );
+
+    const zstdNoBr = await app.request("/docs", {
+      headers: { "accept-language": "pt-BR", "accept-encoding": "gzip, zstd" },
+    });
+    expect(zstdNoBr.headers.get("content-encoding")).toBe("zstd");
+    expect(zstdDecompressSync(Buffer.from(await zstdNoBr.arrayBuffer())).toString("utf8")).toContain(
+      '<html lang="pt-BR">',
+    );
+
+    const gzFallback = await app.request("/docs", {
+      headers: { "accept-language": "pt-BR", "accept-encoding": "br;q=0, zstd;q=0, gzip" },
+    });
+    expect(gzFallback.headers.get("content-encoding")).toBe("gzip");
+    expect(gunzipSync(Buffer.from(await gzFallback.arrayBuffer())).toString("utf8")).toContain('<html lang="pt-BR">');
 
     const plainFallback = await app.request("/docs", {
       headers: { "accept-language": "pt-BR", "accept-encoding": "*;q=0" },
