@@ -23,7 +23,8 @@ import { loadCapturedWorkSteps } from "./work-steps";
  *   - 2,000 chars instructions, header, and messageId references (`HEADER_CHARACTERS`)
  * - Unused steps/header/older budget goes to recent messages (expanding the latest user & assistant messages with
  *   head+tail preservation via `historyExcerpt`).
- * - Routine runs in their own room use an 8,000-character cap (`ROUTINE_HANDOFF_CHARACTERS`, 2,000 chars per message).
+ * - Routine runs in their own room use an 8,000-character cap (`ROUTINE_HANDOFF_CHARACTERS`, 2,000 chars per message),
+ *   up to 3,000 of them the last firing's steps (`ROUTINE_STEPS_CHARACTERS`, doug-0068 addendum 2026-12-06).
  * - Zero model calls; stops paging database history as soon as `RECENT_CHARACTERS + OLDER_CHARACTERS` (28,000 chars)
  *   is reached; reads captured work steps from `agent_run_steps` without spawning any old provider process.
  */
@@ -35,6 +36,11 @@ export const STEPS_CHARACTERS = 2_000;
 export const HEADER_CHARACTERS = 2_000;
 export const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 export const ROUTINE_MESSAGE_CHARACTERS = 2_000;
+export const ROUTINE_STEPS_CHARACTERS = 3_000;
+/** A command of the last firing kept whole up to this (a routine's own commands run 100–400 characters). */
+export const ROUTINE_COMMAND_CHARACTERS = 600;
+export const ROUTINE_STEPS_HEADER =
+  "--- the last firing's steps (they worked: reuse them instead of looking for the way again) ---";
 
 export const HANDOFF_START = "Continue this DougBot conversation.";
 export const HANDOFF_END = "--- end previous transcript ---";
@@ -290,11 +296,77 @@ export function renderReplacementHandoff(
   };
 }
 
+/** A `[work steps]` block cut at a line to `limit` characters, marked when cut. */
+function clipSteps(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const tail = "(later steps left out)\n[end work steps]";
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let size = tail.length + 1;
+  for (const line of lines) {
+    if (line === "[end work steps]") break;
+    if (size + line.length + 1 > limit) break;
+    out.push(line);
+    size += line.length + 1;
+  }
+  return [...out, tail].join("\n");
+}
+
+/**
+ * The last firing's steps of the routine `run` works for (docs/adr/doug-0068-agent-as-cli-session.md, addendum
+ * 2026-12-06): the latest finished run of the same agent and routine with steps, its commands whole up to
+ * `ROUTINE_COMMAND_CHARACTERS`. A new session of a routine reads them instead of finding its way again. Null when the
+ * run isn't a routine's or no earlier firing ran a step.
+ */
+export async function lastFiringSteps(
+  db: Executor,
+  run: { id: string; orgId: string; agentId: string; triggerMessageId: string },
+): Promise<string | null> {
+  const [trigger] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
+    .limit(1);
+  const meta = (trigger?.meta ?? {}) as { routineBrief?: { routineId?: unknown }; routine?: { id?: unknown } };
+  const routineId =
+    typeof meta.routineBrief?.routineId === "string"
+      ? meta.routineBrief.routineId
+      : typeof meta.routine?.id === "string"
+        ? meta.routine.id
+        : null;
+  if (!routineId) return null;
+  const { agentRuns, agentRunSteps, messages } = schema;
+  const [last] = await db
+    .select({ id: agentRuns.id, channelId: agentRuns.channelId })
+    .from(agentRuns)
+    .innerJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(
+      and(
+        eq(agentRuns.orgId, run.orgId),
+        eq(agentRuns.agentId, run.agentId),
+        ne(agentRuns.id, run.id),
+        eq(agentRuns.status, "done"),
+        sql`coalesce(${messages.meta}->'routineBrief'->>'routineId', ${messages.meta}->'routine'->>'id') = ${routineId}`,
+        sql`exists (select 1 from ${agentRunSteps} s where s.run_id = ${agentRuns.id} and s.kind = 'tool_call')`,
+      ),
+    )
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(1);
+  if (!last) return null;
+  const steps = await loadCapturedWorkSteps(
+    db,
+    { orgId: run.orgId, channelId: last.channelId, runIds: [last.id] },
+    { commandMax: ROUTINE_COMMAND_CHARACTERS, withCode: true },
+  );
+  return steps.get(last.id) ?? null;
+}
+
 /**
  * Renders the <= 8,000-character routine handoff packet for a routine's own conversation room.
  */
-export function renderRoutineHandoff(history: HandoffHistory): BuiltHandoff | null {
-  if (history.recent.length === 0) return null;
+export function renderRoutineHandoff(history: HandoffHistory, lastSteps?: string | null): BuiltHandoff | null {
+  const steps = lastSteps ? clipSteps(lastSteps, ROUTINE_STEPS_CHARACTERS) : null;
+  if (history.recent.length === 0 && !steps) return null;
   const header = [
     HANDOFF_START,
     "This routine run has its own session. These are the newest messages of your conversation. Do not repeat completed work.",
@@ -302,7 +374,14 @@ export function renderRoutineHandoff(history: HandoffHistory): BuiltHandoff | nu
     "Omitted details remain available: discover history_search and history_read.",
   ].join("\n");
   const chatHeader = "--- recent messages ---";
-  const budget = ROUTINE_HANDOFF_CHARACTERS - header.length - chatHeader.length - HANDOFF_END.length - 8;
+  const stepsBlock = steps ? `${ROUTINE_STEPS_HEADER}\n\n${steps}` : null;
+  const budget =
+    ROUTINE_HANDOFF_CHARACTERS -
+    header.length -
+    chatHeader.length -
+    HANDOFF_END.length -
+    8 -
+    (stepsBlock ? stepsBlock.length + 2 : 0);
 
   const kept = new Map<string, string>();
   let size = 0;
@@ -312,11 +391,16 @@ export function renderRoutineHandoff(history: HandoffHistory): BuiltHandoff | nu
     kept.set(row.id, text);
     size += text.length + 2;
   }
-  if (kept.size === 0) return null;
+  if (kept.size === 0 && !stepsBlock) return null;
 
   const ordered = sortChronological(history.recent);
   const recentText = ordered.flatMap((row) => (kept.has(row.id) ? [kept.get(row.id)] : [])).join("\n\n");
-  const packet = [header, chatHeader, recentText, HANDOFF_END].join("\n\n");
+  const packet = [
+    header,
+    ...(kept.size > 0 ? [chatHeader, recentText] : []),
+    ...(stepsBlock ? [stepsBlock] : []),
+    HANDOFF_END,
+  ].join("\n\n");
   if (packet.length > ROUTINE_HANDOFF_CHARACTERS) {
     throw new Error("The routine history handoff exceeds its character budget.");
   }
@@ -327,7 +411,7 @@ export function renderRoutineHandoff(history: HandoffHistory): BuiltHandoff | nu
       chars: packet.length,
       recent: kept.size,
       older: 0,
-      steps: 0,
+      steps: steps ? steps.split("\n").filter((l) => l.startsWith("$ ") || l.startsWith("tool ")).length : 0,
       hasOlder: kept.size < history.recent.length || history.hasOlder,
     },
   };
@@ -375,7 +459,7 @@ export async function buildReplacementHandoff(
   });
 
   if (isRoutine) {
-    return renderRoutineHandoff(history);
+    return renderRoutineHandoff(history, await lastFiringSteps(db, run).catch(() => null));
   }
 
   // Batch-load captured work steps for the recent messages' runs without spawning any provider process.

@@ -438,3 +438,36 @@ Every CLI turn makes 3 to 8 model calls, and each one carries the session's syst
 - **What changes last.** The lean text puts the sections that follow the state of things ("Where you are", "Keeping your word", "Not set up yet", …) after the rest, so a new session's text starts with what every session of the agent shares and the provider's cached prefix reaches further.
 
 Nothing is hidden from the direct list in this round; which tools stay direct is decided after an A/B. `packages/engine/test/cli-session-weight.test.ts` measures a typical agent and the Doug with the fixtures and holds the ceilings.
+
+## Addendum 2026-12-06: a routine resumes its session up to a cap
+
+**Context.** With a session per firing (addendum 2026-12-05), production's routine every 15 minutes read far less a
+call (`maxContext` p50 141k → 47k) and 32% fewer tokens a run, but each run took 61% longer (p50 14.3 s → 23 s): the
+turn went from 4 model calls to 6. The steps show why (tool names and order only, commands compared by hash): resumed,
+every firing ran the same 3 commands, the same length each time, a recipe the session had learned; a new session ran
+4 to 5 different commands every firing, finding its way again, and lost the provider's cached prefix.
+
+**Decision.**
+
+- **The cap.** A firing resumes the routine's bound session while it holds less than `ROUTINE_SESSION_CAP` (60k
+  tokens), and binds a new one past it (`routineBinding`, `routineSessionSize`, `routineResumes` in
+  `brains/select.ts`). The size is the session's own budget (`brain_sessions.last_used_tokens`, the last call's
+  occupancy) or, without it, the largest `maxContext` of a call of its latest run; unknown starts afresh, as on
+  2026-12-05. The binding must still be resumable (`boundSession`: same computer and account, not busy, no "Nova
+  sessão"). With production's ~47k a new session and ~1.6k of growth a firing, about one firing in eight starts a session.
+- **The last firing's steps in the new session.** A new session of a routine gets, in its handoff, the steps of the
+  latest finished run of the same agent and routine (`lastFiringSteps` in `history/handoff.ts`): its commands whole up
+  to 600 characters, the code `run_code` ran, credentials redacted as every captured step (`work-steps.ts`), at most
+  3,000 of the handoff's 8,000 characters (`ROUTINE_STEPS_CHARACTERS`), headed to reuse them instead of looking for
+  the way again. The state the CLI fetched isn't copied there: what it read changes every firing; the way to read it
+  doesn't.
+- **A fix on the way.** The history scope checked a routine room's key against `a:<agent>|r:` while the key is
+  `routine|a:<agent>|r:<routine>` (`routineRoomKey`), so no routine room's history or handoff was ever read: a routine's
+  new session never got its handoff. It reads `routineRoomKey(agent, "")` now (`history/queries.ts`).
+- Conversations, tasks and files don't change; neither does a pause of the same run.
+
+**Measured** (`cli-session-pieces.test.ts`, "ten routine firings"): the same ten firings run twice through a fake CLI
+in production's shape (~45k of system text and tools on every call, 1.6k of growth a firing, 6 calls a turn on a new
+session and 4 on a resumed one). Front A, a session per firing: 60 calls, 2,843,704 input tokens, 483,284 of them past
+the cached prefix, largest call 47k. This addendum: 8 of 10 firings resumed, 44 calls (−27%), 2,349,464 tokens (−17%),
+123,284 past the cache (−74%), largest call 61k (under the cap plus one firing).
