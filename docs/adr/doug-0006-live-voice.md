@@ -247,3 +247,35 @@ also lost speech on the way: a line was cut at 2,000 characters, one past 4,000 
 
 Telling a written text from a spoken answer is a rule on its shape and length, not a judgment: a short draft written as
 plain prose is still read, which the instructions above are there to prevent.
+
+### Addendum 2026-12-03: how fast a voice answers
+
+People felt 3 to 5 seconds before an answer, also to "quanto é dois mais dois?". Measured per step (the house voice on
+the real model, `packages/engine/eval/voice/latency.ts`; delegations with a fake model and a real database; GPT-Live's
+own steps were not measured, no key for it here; production's past calls, all on GPT-Live, by their rows alone):
+
+- **A simple question answered by the voice itself** is quick: on the house voice the first audio comes 1.2 to 1.4 s
+  after the last word, 1.1 s of it the model's own decision that the person finished. It costs seconds only when it is
+  delegated.
+- **Delegating** cost 0.7 s before the ask went out and 3.6 to 4.1 s after the agent had already answered (a poll every
+  1.5 s, then 3 s of silence), on top of the agent's run (8.6, 17 and 52 s at the quartiles of 29 real asks).
+
+So:
+
+1. **The voice answers simple things itself.** `ANSWER_YOURSELF` names them (sums, general knowledge, the date and the
+   time, small talk, what was already said) and says the agent's "always check first" is about the team's work. "You
+   are not sure of a fact" is no longer a reason to delegate. The voice is told the time when the call starts
+   (`clockText`, the person's zone) and, on a call with one agent, quietly every 5 minutes.
+2. **The answer goes back as soon as its run ends** (`agentAnswer`, looked at every 0.3 s). The 3 s of silence stay only
+   for an ask that joined a run already going. A quick first line ("Deixa comigo", `meta.ack`) or `say_now` line is
+   never taken for the answer, which it could be before.
+3. **The ask goes out at once** on the house voice, whose function call says what was asked; on GPT-Live, once the words
+   stop coming for 0.3 s (0.7 s at most). Only the person's latest question goes (`askOf`), not the ones the voice
+   already answered.
+4. **Nothing in a row that can go together**: what a session's start reads, the page's microphone and the session, the
+   relay's socket and the audio. A candidate wait on WebRTC is 0.4 s at most (was 2.5 s). A GPT-Live call nobody opened
+   in 2.5 s is asked to greet, as a room's was.
+5. **Each call logs its own speed** when it ends (`live voice: call timings`, numbers only): the person's last word to
+   the voice's first, and each delegation's ask and answer. It is how GPT-Live is measured from now on.
+
+A person's `say_now`, the cards and the conversation stay as they were: only the voice's waits changed.
