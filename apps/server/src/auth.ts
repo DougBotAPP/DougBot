@@ -12,6 +12,7 @@ import {
   askEmailChange,
   CODE_LIMITS,
   ConflictError,
+  cachesEnabled,
   changeAsked,
   clearPassword,
   countUsers,
@@ -222,8 +223,9 @@ export function createAuth(deps: {
     },
     session: {
       additionalFields: { activeOrganizationId: { type: "string", required: false, input: false } },
-      // No signed cookie cache: every request reads its session from the database (once, `sessionOf`), so a session
-      // that ends (signing out, a new password, "This wasn't me", a block) stops working at once everywhere.
+      // No signed cookie cache: requests read their session from the database (`sessionOf`, kept a few seconds by its
+      // cookie and forgotten by every way one ends, `invalidateAuthSessionCache`), so a session that ends (signing
+      // out, a new password, "This wasn't me", a block) stops working at once everywhere.
       cookieCache: { enabled: false },
     },
     emailAndPassword: {
@@ -587,7 +589,13 @@ export function authHandler(auth: Auth, db: Database) {
   return (request: Request) => {
     const seen: { startedAt: number; email?: string } = { startedAt: Date.now() };
     return authRequest.run(seen, async () => {
-      const res = await auth.handler(request);
+      let res: Response;
+      try {
+        res = await auth.handler(request);
+      } finally {
+        // A sign-in, sign-out, new password or address, a session left: what was kept of any session may be gone.
+        if (request.method !== "GET" && request.method !== "HEAD") invalidateAuthSessionCache(auth);
+      }
       const location = res.headers.get("location");
       if (!seen.email || !location) return res;
       const back = new URL(location, "http://localhost");
@@ -749,6 +757,7 @@ export async function switchDeviceAccount(auth: Auth, headers: Headers, userId: 
   const moved = await auth.api
     .setActiveSession({ headers, body: { sessionToken: target.token }, returnHeaders: true })
     .catch(() => null);
+  invalidateAuthSessionCache(auth);
   return moved ? [...cookies, ...moved.headers.getSetCookie()] : null;
 }
 
@@ -770,20 +779,115 @@ export async function signOutDeviceAccount(
     body: { sessionToken: target.token, ...(next ? { nextToken: next.token } : {}) },
     returnHeaders: true,
   });
+  invalidateAuthSessionCache(auth);
   // The leaving account's cookie was renewed a moment before: its removal comes after, so it wins.
   return { cookies: [...cookies, ...left.headers.getSetCookie()], signedIn: left.response.signedIn };
 }
 
-const sessionReads = new WeakMap<Headers, ReturnType<Auth["api"]["getSession"]>>();
+type SessionRead = Awaited<ReturnType<Auth["api"]["getSession"]>>;
+const sessionReads = new WeakMap<Headers, Promise<SessionRead>>();
+
+/** How long a session read is kept for the next request with the same cookie, and how many are kept. */
+const SESSION_CACHE_TTL_MS = 5_000;
+const SESSION_CACHE_MAX = 2048;
+
+interface SessionCache {
+  entries: Map<string, { read: NonNullable<SessionRead>; userId: string; expires: number }>;
+  /** Moved by every invalidation, so a read that began before one is never kept. */
+  generation: number;
+}
+const sessionCaches = new WeakMap<Auth, SessionCache>();
+
+function sessionCacheOf(auth: Auth): SessionCache {
+  let cache = sessionCaches.get(auth);
+  if (!cache) {
+    cache = { entries: new Map(), generation: 0 };
+    sessionCaches.set(auth, cache);
+  }
+  return cache;
+}
 
 /**
- * The session of the request whose `headers` these are, read from the database once for the whole request: its
- * middleware and route share the read. Only a request's own `headers`, never a set kept across requests.
+ * What names the request's session: its session cookies' values, exactly as sent (`better-auth.session_token`, with
+ * or without `__Secure-`). Null when there is none, or when the request also carries a bearer token, which is read
+ * another way.
+ */
+function sessionCacheKey(headers: Headers): string | null {
+  if (headers.has("authorization")) return null;
+  const cookie = headers.get("cookie");
+  if (!cookie) return null;
+  const tokens: string[] = [];
+  for (const [name, value] of parseCookies(cookie))
+    if (/(?:^|\.)session_token$/.test(name)) tokens.push(`${name}=${value}`);
+  return tokens.length > 0 ? tokens.sort().join("; ") : null;
+}
+
+/**
+ * Forgets the sessions kept across requests (`sessionOf`): `userId`'s, or every one. Called on anything that can end
+ * or change a session: a request to `/api/auth/*` that changes something, a change to the account, a membership
+ * revoked or an account blocked.
+ */
+export function invalidateAuthSessionCache(auth: Auth, userId?: string) {
+  const cache = sessionCaches.get(auth);
+  if (!cache) return;
+  cache.generation++;
+  if (!userId) {
+    cache.entries.clear();
+    return;
+  }
+  for (const [key, entry] of cache.entries) if (entry.userId === userId) cache.entries.delete(key);
+}
+
+/** Whether a session read may be kept: a live session of an account neither blocked nor waiting for its deletion. */
+function keepable(read: SessionRead, now: number): read is NonNullable<SessionRead> {
+  if (!read?.session || !read.user) return false;
+  const user = read.user as { blockedAt?: unknown; deletionDueAt?: unknown };
+  if (user.blockedAt || user.deletionDueAt) return false;
+  return new Date(read.session.expiresAt).getTime() > now + SESSION_CACHE_TTL_MS;
+}
+
+/**
+ * The session for these headers: kept for `SESSION_CACHE_TTL_MS` by its cookie once Better Auth found it valid, so a
+ * burst of reads (a workspace's first screen, a page of lists) reads it from the database once. Only while the
+ * server's caches are on (`cachesEnabled`): tests write sessions directly. A failed or empty read is never kept, and
+ * every way a session ends forgets it at once (`invalidateAuthSessionCache`); the short life covers another process.
+ */
+function readSession(auth: Auth, headers: Headers): Promise<SessionRead> {
+  const key = cachesEnabled() ? sessionCacheKey(headers) : null;
+  if (!key) return auth.api.getSession({ headers });
+  const cache = sessionCacheOf(auth);
+  const now = Date.now();
+  const kept = cache.entries.get(key);
+  if (kept && kept.expires > now) {
+    cache.entries.delete(key);
+    cache.entries.set(key, kept);
+    return Promise.resolve(kept.read);
+  }
+  if (kept) cache.entries.delete(key);
+  const generation = cache.generation;
+  const read = auth.api.getSession({ headers });
+  return read.then((session) => {
+    const at = Date.now();
+    if (cache.generation === generation && keepable(session, at)) {
+      cache.entries.set(key, { read: session, userId: session.user.id, expires: at + SESSION_CACHE_TTL_MS });
+      for (const oldest of cache.entries.keys()) {
+        if (cache.entries.size <= SESSION_CACHE_MAX) break;
+        cache.entries.delete(oldest);
+      }
+    }
+    return session;
+  });
+}
+
+/**
+ * The session of the request whose `headers` these are, read once for the whole request: its middleware and route
+ * share the read, and requests with the same cookie share it for a few seconds (`readSession`). Only a request's own
+ * `headers`, never a set kept across requests.
  */
 export function sessionOf(auth: Auth, headers: Headers) {
   let read = sessionReads.get(headers);
   if (!read) {
-    read = auth.api.getSession({ headers });
+    read = readSession(auth, headers);
     sessionReads.set(headers, read);
   }
   return read;

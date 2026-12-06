@@ -18,6 +18,7 @@ import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { createLocalizedPage } from "./http/page-lang";
+import { createReadCache } from "./http/read-cache";
 import type { RouteTimings } from "./http/route-timings";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
@@ -567,6 +568,12 @@ export function createApp(options: AppOptions) {
     registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
+  // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them
+  // (`http/read-cache.ts`). Last before the routes: the headers above are set on a kept answer as on a fresh one.
+  if (options.services) {
+    const readCache = createReadCache({ auth: options.services.auth, pubsub: options.services.adapters.pubsub });
+    app.use("/api/*", readCache.middleware);
+  }
   app.route("/api", api);
   if (options.services) {
     registerConnectScripts(app, { log, ...options.services });
