@@ -32,6 +32,14 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 - A smaller unread badge on the faces in the conversation list.
 - Motion is quicker and smoother across the app, and respects Reduce Motion.
 
+## 0.8.24
+
+- Visual polish: tactile buttons, smoother search bar hover, and animated Drive folders.
+- Creative studio blocks in chat: interactive cards for campaigns, carousels, calendars, and video previews.
+- Faster agent browsing: pages open sooner and wait for live content before reading prices and answers.
+- Workspace governance controls: pause agents or turn on safety guardrails anytime from Settings (all off by default).
+- Cleaner updates: self-hosted servers no longer show false update banners, plus reliability fixes across the app.
+
 ## 0.8.23
 
 - First screen: use your own server, or install yours for free. Signing in to dougbot.app is a small link for those who already have an account.
