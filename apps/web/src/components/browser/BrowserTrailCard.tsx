@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOrg } from "../org-context";
 import { botColorOf, colorOf } from "../Sky";
-import { stepText, useHeldTakeover } from "./BrowserCard";
+import { stepText, useHeldTakeover } from "./held-takeover";
 import { SiteIcon } from "./SiteIcon";
 import { screenIcon, screenT } from "./screen";
 import "./browser.css";

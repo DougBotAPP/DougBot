@@ -6,15 +6,18 @@ import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } f
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
+import { type CSSProperties, Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
-import { MermaidOrCode } from "@/components/artifacts/Mermaid";
-import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
 import { TableCard } from "@/components/TableCard";
 import { besideClick } from "@/lib/extension";
+
+const LazyMermaidOrCode = lazy(() =>
+  import("@/components/artifacts/Mermaid").then((m) => ({ default: m.MermaidOrCode })),
+);
+const LazyChartOrCode = lazy(() => import("@/components/ChartBlock").then((m) => ({ default: m.ChartOrCode })));
 
 /**
  * A small, safe Markdown renderer for chat messages and artifact documents
@@ -335,8 +338,20 @@ export function Markdown({
         return <p key={k}>{inline(b.text, k)}</p>;
       case "code": {
         const lang = b.lang.toLowerCase();
-        if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
-        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
+        if (lang === "chart") {
+          return (
+            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+              <LazyChartOrCode text={b.text} />
+            </Suspense>
+          );
+        }
+        if (lang === "mermaid" && !excerpt) {
+          return (
+            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+              <LazyMermaidOrCode text={b.text} />
+            </Suspense>
+          );
+        }
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
       case "list": {

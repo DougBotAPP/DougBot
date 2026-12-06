@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useState } from "react";
 import { cx } from "../cx";
-import { Spinner } from "./Skeleton";
+import { Spinner } from "./Spinner";
 
 export interface WorkStep {
   key: string;

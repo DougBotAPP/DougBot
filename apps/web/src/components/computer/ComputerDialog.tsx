@@ -1,29 +1,19 @@
 import type { Agent } from "@dougbot/client";
 import { entryLine, entryState } from "@dougbot/client/lib/agent-computer";
 import { computerName } from "@dougbot/client/lib/computer";
-import { type Seat, screenId } from "@dougbot/client/lib/seat";
-import { SeatContext } from "@dougbot/client/lib/seat-context";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, gradientOf } from "@dougbot/ui";
-import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { type EntrySignal, QueueButton, useAgentMachineId } from "@/components/ComputerQueue";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOrg } from "../org-context";
 import { colorOf } from "../Sky";
+import { ComputerDialog, ComputerDialogProvider } from "./ComputerDialogProvider";
 import { type AgentComputerView, useAgentComputer } from "./facts";
-import { type OpenComputer, OpenComputerContext, OpenedComputerContext, useOpenComputer } from "./open";
+import { useOpenComputer } from "./open";
 
-const LazyComputerDialog = lazy(() => import("./ComputerDialogModal").then((m) => ({ default: m.ComputerDialog })));
-
-export function ComputerDialog(props: { agent: Agent; open: boolean; onClose: () => void }) {
-  if (!props.open) return null;
-  return (
-    <Suspense fallback={null}>
-      <LazyComputerDialog {...props} />
-    </Suspense>
-  );
-}
+export { ComputerDialog, ComputerDialogProvider };
 
 /**
  * The computer in the agent's DM header: while turns wait for its computer, "Computador · 4 aguardando" opening the
@@ -93,34 +83,5 @@ function WatchButton({ agent, signal }: { agent: Agent; signal: EntrySignal }) {
       style={signal.style}
       onClick={() => openComputer(agent.id)}
     />
-  );
-}
-
-/**
- * One computer dialog for the workspace: its agent page's entry, the DM's button, a computer's page and the
- * chat's cards open an agent's computer here, in place.
- */
-export function ComputerDialogProvider({ children }: { children: ReactNode }) {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const [opened, setOpened] = useState<{ agentId: string; seat?: Seat } | null>(null);
-  const agent = opened ? dir.agentById.get(opened.agentId) : undefined;
-  const open = useCallback<OpenComputer>((agentId, seat) => setOpened({ agentId, ...(seat ? { seat } : {}) }), []);
-  const close = useCallback(() => setOpened(null), []);
-  const seatOf = useMemo(
-    () => (opened?.seat ? { agentId: opened.agentId, seat: opened.seat } : undefined),
-    [opened?.agentId, opened?.seat],
-  );
-  return (
-    <OpenComputerContext.Provider value={open}>
-      <OpenedComputerContext.Provider value={agent ? agent.id : null}>{children}</OpenedComputerContext.Provider>
-      {agent && (
-        // The right hand's shared place is another screen than the viewer's own: everything the dialog reads and does
-        // goes to the one it was opened for.
-        <SeatContext.Provider value={seatOf}>
-          <ComputerDialog key={screenId(agent.id, opened?.seat)} agent={agent} open onClose={close} />
-        </SeatContext.Provider>
-      )}
-    </OpenComputerContext.Provider>
   );
 }

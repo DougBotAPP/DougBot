@@ -5,7 +5,7 @@ import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { Button, CountBadge, CountChip, cx } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, type PointerEvent, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
@@ -15,8 +15,10 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { nearerEsc } from "@/hooks/useEscClose";
 import { useSideColumn } from "@/hooks/useMembersColumn";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
-import { ThreadPage } from "@/pages/ThreadPage";
 import { useChannelEvents } from "@/realtime/context";
+
+const LazyThreadPage = lazy(() => import("@/pages/ThreadPage").then((m) => ({ default: m.ThreadPage })));
+
 import "@/components/threads/threads.css";
 import "@/pages/issues.css";
 
@@ -137,7 +139,9 @@ export function FileConversationPanel({
   const { t } = useTranslation();
   const label = t(`live.conversation.title.${kind}` as "live.conversation.title.file");
   const body = rootId ? (
-    <ThreadPage threadId={rootId} focusMessageId={focusMessageId} onClose={onClose} escInside={docked} />
+    <Suspense fallback={<ChannelSkeleton thread panel />}>
+      <LazyThreadPage threadId={rootId} focusMessageId={focusMessageId} onClose={onClose} escInside={docked} />
+    </Suspense>
   ) : (
     <ChannelSkeleton thread panel />
   );

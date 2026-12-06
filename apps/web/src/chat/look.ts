@@ -1,8 +1,10 @@
-import { type ChatPrefs, chatLookOf, facesShown, textSizeOf } from "@dougbot/client/lib/chat-look";
+import { chatLookOf, facesShown } from "@dougbot/client/lib/chat-look";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { type AgentColor, agentGradient, MessageLookContext } from "@dougbot/ui";
-import { useContext, useLayoutEffect, useMemo } from "react";
+import { type AgentColor, agentGradient, MessageLookContext } from "@dougbot/ui/boot";
+import { useContext, useMemo } from "react";
 import { useOrg } from "@/components/org-context";
+
+export { usePageTextSize } from "./page-text-size";
 
 /** The deep end of an agent's color: what my bubbles take in a DM. */
 const deepOf = (color: AgentColor) => agentGradient(color)[1];
@@ -25,20 +27,4 @@ export function useConversationLook(dm: boolean, agentColor?: AgentColor) {
     () => ({ style, tone, mine, names: !inDm, faces: agentDm || facesShown(style, inDm) }),
     [style, tone, mine, inDm, agentDm],
   );
-}
-
-/**
- * My Tamanho do texto on the page (`html[data-text-size]`, packages/ui's components.css), so every conversation on
- * screen, the panels and the floating thread included, takes a new choice at once. Set before the first paint: rows
- * already in the cache (the device snapshot) would otherwise show at the default for a frame, then jump.
- */
-export function usePageTextSize(prefs: ChatPrefs | undefined) {
-  const size = textSizeOf(prefs);
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.textSize = size;
-    return () => {
-      delete root.dataset.textSize;
-    };
-  }, [size]);
 }

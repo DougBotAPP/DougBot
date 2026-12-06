@@ -17,7 +17,7 @@ import type { TFunction } from "i18next";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOpenComputer } from "@/components/computer/open";
 import { useOrg } from "@/components/org-context";

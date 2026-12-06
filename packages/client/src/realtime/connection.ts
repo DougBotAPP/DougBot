@@ -2,6 +2,7 @@ import { notifyManager } from "@tanstack/react-query";
 import type { ChannelEvent, UserEvent } from "../api/types";
 import { decodeBrowserFrameBytes } from "../browser/frame-bytes";
 import { type BrowserWatcher, createBrowserWatches } from "../browser/watches";
+import { type SocketBase, socketUrl } from "./socket-url";
 import { steerStore } from "./steer";
 import type { TypingKind } from "./typing";
 
@@ -92,18 +93,7 @@ export const MISSED_MESSAGE_GRACE_MS = 3000;
 const HEARD_LIMIT = 500;
 const OPEN = 1;
 
-/** Where the server is: the page's location (web) or the server's origin, e.g. "https://app.agentes.chat" (phone app). */
-export type SocketBase = string | { protocol: string; host: string };
-
-/** A WebSocket address on the server: `path` with `params` as its query. */
-export function socketUrl(base: SocketBase, path: string, params: Record<string, string | number>) {
-  const origin = typeof base === "string" ? originOf(base) : base;
-  const protocol = origin.protocol === "https:" ? "wss:" : "ws:";
-  const query = Object.entries(params)
-    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
-    .join("&");
-  return `${protocol}//${origin.host}${path}?${query}`;
-}
+export { type SocketBase, socketUrl };
 
 /** The socket URL for an organization. */
 export function realtimeUrl(base: SocketBase, orgId: string) {
@@ -114,13 +104,6 @@ export function realtimeUrl(base: SocketBase, orgId: string) {
 export function framesUrl(url: string, ticket: string) {
   const m = /^(wss?:\/\/[^/?#]+)/i.exec(url);
   return `${m ? m[1] : ""}${BROWSER_FRAMES_PATH}?ticket=${encodeURIComponent(ticket)}`;
-}
-
-/** "https://app.agentes.chat/x" → { protocol: "https:", host: "app.agentes.chat" } (no `URL`: React Native's is partial). */
-function originOf(base: string): { protocol: string; host: string } {
-  const m = /^([a-z][a-z0-9+.-]*:)\/\/([^/?#]+)/i.exec(base.trim());
-  if (!m) throw new Error(`socketUrl: not an absolute URL: ${base}`);
-  return { protocol: (m[1] as string).toLowerCase(), host: m[2] as string };
 }
 
 /** A frame socket's binary message as bytes over an `ArrayBuffer`; null for anything else. */

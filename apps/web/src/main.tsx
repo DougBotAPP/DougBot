@@ -1,6 +1,6 @@
 import { notifyManager } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, startTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 // Doug: ahead of styles.css, the stylesheets in their old order (vite-boot-styles.ts).
@@ -12,46 +12,29 @@ import {
   authConfigQuery,
   createApiClient,
   createSnapshot,
+  instanceQuery,
   keys,
   type Me,
   meQuery,
   notifyOncePerFrame,
   outbox,
-} from "@dougbot/client";
+  readBoot,
+  type WorkspaceBoot,
+} from "@dougbot/client/boot";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
-import { errorText } from "@dougbot/client/lib/errors";
-import {
-  holdSkies,
-  installHoverPill,
-  installLiquidGlass,
-  installTitleTips,
-  SKELETON_DELAY_MS,
-  setClientProductName,
-  sight,
-  trackInput,
-  watchSight,
-} from "@dougbot/ui";
+import { installTitleTips, SKELETON_DELAY_MS, setClientProductName, trackInput, watchSight } from "@dougbot/ui/boot";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
-import { createBetterAuthClient } from "./auth/better-auth";
+import type { AuthClient } from "./auth/client";
 import { copyPillAddresses } from "./chat/link-pill-copy";
 import { ErrorScreen } from "./components/ErrorScreen";
 import { PagePending } from "./components/PagePending";
-import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
-import { loadI18n, rebrandLoaded, savedLocale, translateTabTitle } from "./i18n";
+import { ensureFullLocale, type LocaleCode, loadI18n, rebrandLoaded, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
-import { startAppIcon } from "./lib/app-icon";
-import {
-  checkAppVersion,
-  createVersionWatch,
-  fetchIndexHtml,
-  loadedEntry,
-  reloadForNewVersion,
-  startVersionWatch,
-  VERSION_CHECK_MS,
-} from "./lib/app-version";
-import { holdBootCover } from "./lib/boot-cover";
+import { reloadForNewVersion } from "./lib/app-version";
+import { holdBootCover, onBootCoverRemoved } from "./lib/boot-cover";
+import { withComposerDraftsSignOut } from "./lib/composer-draft-signout";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -59,22 +42,16 @@ import {
   desktopPlatform,
   desktopRenderer,
   inDesktopApp,
-} from "./lib/desktop";
+} from "./lib/desktop-env";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
-import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
-import { startExtensionBridge } from "./lib/extension";
 import { pageScrollReset } from "./lib/page-scroll";
-import { fetchUpdate, loadedCommit, updateCard } from "./lib/release-notes";
-import { showReturnNotices } from "./lib/return-notices";
 import { installScrollingMark } from "./lib/scrolling-mark";
 import { bindPollingToSight } from "./lib/sight-polling";
 import { snapshotStore } from "./lib/snapshot-store";
-import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
 import { noteSnapshotRestore, startVitals } from "./lib/vitals";
-import { withWebPushSignOut } from "./lib/web-push";
 import { resumeWorkspaceSwitch } from "./lib/workspace-switch";
 import { routeTree } from "./routeTree.gen";
 
@@ -83,7 +60,25 @@ import { routeTree } from "./routeTree.gen";
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient();
+const earlyFetchStore = (window as { __agentesEarlyFetch?: Record<string, Promise<Response>> }).__agentesEarlyFetch;
+const api = createApiClient({
+  fetch: earlyFetchStore
+    ? (input, init) => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (
+          method === "GET" &&
+          typeof input === "string" &&
+          Object.hasOwn(earlyFetchStore, input) &&
+          !init?.signal?.aborted
+        ) {
+          const pending = earlyFetchStore[input];
+          delete earlyFetchStore[input];
+          if (pending) return pending;
+        }
+        return fetch(input, init);
+      }
+    : undefined,
+});
 const authConfig = api.account.authConfig();
 void authConfig.then(
   (config) => startErrorReports(config.errorReports ?? null),
@@ -95,7 +90,29 @@ void authConfig.then(
 // Public, one request, asked before the language's file so both travel together: a server with a client sets the name, rebrands
 // the bundles already loaded (`rebrandLoaded`, which rewrites the tab's title too) and leaves its answer in the
 // cache. A server with no client, or one that doesn't answer, changes nothing at all.
+function capturePromise<T>(promise: Promise<T>): () => Promise<T> {
+  const settled = promise.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  return () =>
+    settled.then((result) => {
+      if (result.ok) return result.value;
+      throw result.error;
+    });
+}
+
 const instanceAnswer = api.system.instance();
+const asAccountEarly = accountInLink(window.location.search);
+const skipsEarlyMe =
+  /^\/(?:forgot-password|reset-password|invite|terms|privacy|termos|privacidade|download|empresas)(?:\/|$)/.test(
+    window.location.pathname,
+  );
+const earlyOrgId = /^\/org\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? null;
+// Overlap auth/workspace metadata fetches with locale chunk download so boot avoids a client waterfall.
+const readEarlyMe = !asAccountEarly && !skipsEarlyMe ? capturePromise(api.account.me()) : null;
+const readEarlyBoot =
+  !asAccountEarly && earlyOrgId && api.orgs.boot ? capturePromise<WorkspaceBoot>(api.orgs.boot(earlyOrgId)) : null;
 const i18n = await loadI18n(savedLocale()).catch((error: unknown) => {
   window.__agentesBootFailed?.();
   throw error;
@@ -113,44 +130,38 @@ if (platform) {
   // desktop.css drops the blurs and endless loops.
   const renderer = desktopRenderer();
   if (renderer) document.documentElement.dataset.desktopRenderer = renderer;
-  if (renderer === "cpu") holdSkies();
+  if (renderer === "cpu") void import("@dougbot/ui/sky/engine").then((m) => m.holdSkies());
 }
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 // Focus rings follow keyboard navigation; `watchSight` pauses idle loops when nobody is looking (ADR 0228).
 watchSight();
 bindPollingToSight();
 trackInput();
-// Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
-// Doug: the glass pieces' rims bend what is behind them where the browser can (Chromium); elsewhere, blur only.
-installLiquidGlass();
-installHoverPill();
+document.addEventListener("copy", copyPillAddresses);
 // The agent's side shows its scrollbar only while it scrolls (lab.css).
 installScrollingMark();
 const toasts = createToastStore();
-// The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
-installSounds();
-// The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.
-startAppIcon();
 
 const onUnauthorized = () => backToSignIn({ router, queryClient, toasts, i18n });
 
 const queryClient = createQueryClient({
   onUnauthorized,
   onMutationError: (message) => toasts.show(message, "error"),
-  describeError: (error) => errorText(i18n.t, error, i18n.language),
+  describeError: (error) => import("@dougbot/client/lib/errors").then((m) => m.errorText(i18n.t, error, i18n.language)),
 });
 if (!(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT) {
   notifyManager.setScheduler(notifyOncePerFrame());
+  notifyManager.setBatchNotifyFunction((callback) => startTransition(callback));
 }
 startVitals(api, queryClient);
 
 // The answers above are the cache's: the sign-in guards don't ask again, and the first render's `useClientLook` reads
 // the client's name without a second request.
 void queryClient.prefetchQuery({ ...authConfigQuery(api), queryFn: () => authConfig });
+void queryClient.prefetchQuery({ ...instanceQuery(api), queryFn: () => instanceAnswer });
 void instanceAnswer.then(
   (instance) => {
-    queryClient.setQueryData(keys.instance, instance);
     // The language's bundle was branded when it downloaded, before the answer was here (ADR doug-0032): the bundles
     // already in the instance are branded again, so every string drawn from now on reads the client's name — and the
     // tab's title, already written as the build's, follows. A second call (the render's `ClientBrand`) is a no-op.
@@ -170,8 +181,21 @@ snapshot.start();
 const accountMoved = takeAccountMove();
 const asAccount = accountInLink(window.location.search);
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
-// In the browser extension's side panel: the bridge to the tab beside it (docs/adr/doug-0078-browser-extension.md).
-startExtensionBridge();
+// In the browser extension's side panel: load extension bridge only when embedded inside an extension frame.
+if (
+  typeof window !== "undefined" &&
+  window.parent !== window &&
+  (new URLSearchParams(window.location.search).get("surface") === "extension" ||
+    (() => {
+      try {
+        return window.sessionStorage.getItem("doug.surface") === "extension";
+      } catch {
+        return false;
+      }
+    })())
+) {
+  void import("./lib/extension").then((m) => m.startExtensionBridge());
+}
 followAccountChanges();
 // A workspace switch that loaded this page (another account): its curtain goes on here.
 resumeWorkspaceSwitch();
@@ -204,7 +228,10 @@ const router = createRouter({
   // stalled mid-slide). Each page's main fades in on mount instead (layout.css).
 });
 
-router.subscribe("onBeforeLoad", pageScroll.track);
+router.subscribe("onBeforeLoad", (event) => {
+  pageScroll.track(event);
+  if (event.fromLocation && event.pathChanged) void ensureFullLocale(i18n, i18n.language as LocaleCode);
+});
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -222,48 +249,40 @@ router.subscribe("onResolved", () => {
   });
 });
 
-// A deploy while this tab is open: say so, and the next page change loads the new app.
-const versionWatch = startVersionWatch(
-  createVersionWatch({
-    loaded: loadedEntry(),
-    fetchHtml: fetchIndexHtml,
-    // What the new version brings when the server says (release.json), else the plain toast.
-    onStale: () =>
-      void fetchUpdate(loadedCommit()).then((update) => {
-        if (update) updateCard.show(update);
-        else
-          toasts.show(i18n.t("common.newVersion"), "info", {
-            label: i18n.t("common.reload"),
-            run: () => window.location.reload(),
-          });
-      }),
-  }),
-);
-router.subscribe("onBeforeNavigate", ({ toLocation, fromLocation }) => {
-  if (versionWatch.stale && fromLocation && toLocation.href !== fromLocation.href) {
-    window.location.assign(toLocation.href);
-  }
-});
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") void checkAppVersion();
-});
-window.addEventListener("online", () => void checkAppVersion());
-document.addEventListener("copy", copyPillAddresses);
-setInterval(() => {
-  if (sight() === "present") void checkAppVersion();
-}, VERSION_CHECK_MS);
-
 // Back from a provider's sign-in that didn't connect (a connector, the GitHub App, a mailbox): why, once.
-showReturnNotices(i18n.t, toasts.show);
+if (/[?&](?:connector_error|github_app_error|github_app|mail)=/.test(window.location.search)) {
+  void import("./lib/return-notices").then((m) => m.showReturnNotices(i18n.t, toasts.show));
+}
+
+function createLazyBetterAuthClient(origin: string, language: () => string): AuthClient {
+  let promise: Promise<AuthClient> | null = null;
+  const load = () => {
+    promise ??= import("./auth/better-auth").then((m) => m.createBetterAuthClient(origin, language));
+    return promise;
+  };
+  return new Proxy({} as AuthClient, {
+    get(_target, prop) {
+      return (...args: unknown[]) =>
+        load().then((client) => (client[prop as keyof AuthClient] as (...a: unknown[]) => unknown)(...args));
+    },
+  });
+}
+
+function withLazyWebPushSignOut(client: AuthClient): AuthClient {
+  return {
+    ...client,
+    async signOut() {
+      const mod = await import("./lib/web-push").catch(() => null);
+      return mod ? mod.withWebPushSignOut(client, api).signOut() : client.signOut();
+    },
+  };
+}
 
 const services: AppServices = {
   api,
   // Signing out also stops this browser's notifications for the account (ADR 0071) and forgets unsent texts.
   auth: withComposerDraftsSignOut(
-    withWebPushSignOut(
-      createBetterAuthClient(window.location.origin, () => i18n.language),
-      api,
-    ),
+    withLazyWebPushSignOut(createLazyBetterAuthClient(window.location.origin, () => i18n.language)),
   ),
   queryClient,
   i18n,
@@ -271,14 +290,17 @@ const services: AppServices = {
 };
 
 // The confirmation email's link: wherever `/` then goes, the person hears how it went.
-const confirmation = emailConfirmedToast(window.location.search);
-if (confirmation) {
-  window.history.replaceState(null, "", window.location.pathname);
-  void announceConfirmation(confirmation, {
-    auth: services.auth,
-    t: i18n.t,
-    show: toasts.show,
-    me: () => queryClient.fetchQuery({ ...meQuery(api), staleTime: 0 }),
+if (/[?&]email_confirmed(?:=|&|$)/.test(window.location.search)) {
+  void import("./lib/email-confirmation").then(({ emailConfirmedToast, announceConfirmation }) => {
+    const confirmation = emailConfirmedToast(window.location.search);
+    if (!confirmation) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void announceConfirmation(confirmation, {
+      auth: services.auth,
+      t: i18n.t,
+      show: toasts.show,
+      me: () => queryClient.fetchQuery({ ...meQuery(api), staleTime: 0 }),
+    });
   });
 }
 
@@ -297,21 +319,62 @@ if (asAccount) {
 }
 const arrived =
   asAccount && inDesktopApp() ? api.account.switchDeviceAccount(asAccount).catch(() => {}) : Promise.resolve();
+const hasSavedSnapshot = (() => {
+  try {
+    return typeof localStorage === "undefined" || localStorage.getItem("agentes.snapshot.v1") === "1";
+  } catch {
+    return true;
+  }
+})();
+let earlyMeStarted = false;
+let earlyBootStarted = false;
+const startEarlyMe = () => {
+  if (!readEarlyMe || earlyMeStarted) return;
+  earlyMeStarted = true;
+  void queryClient.prefetchQuery({ ...meQuery(api), queryFn: readEarlyMe });
+};
+const startEarlyBoot = () => {
+  if (!earlyOrgId || !readEarlyBoot || earlyBootStarted) return;
+  earlyBootStarted = true;
+  void readBoot(queryClient, api, earlyOrgId, { prefetched: readEarlyBoot() });
+};
+if (!accountMoved && !asAccount && !hasSavedSnapshot) {
+  startEarlyMe();
+  startEarlyBoot();
+}
 const restoreStartedAt = performance.now();
+let revalidatedMe = false;
 const restored = arrived
-  .then(() => (accountMoved || asAccount ? snapshotStore.remove().then(() => false) : snapshot.restore()))
+  .then(() =>
+    accountMoved || asAccount
+      ? snapshotStore.remove().then(() => false)
+      : hasSavedSnapshot
+        ? snapshot.restore()
+        : false,
+  )
   .catch(() => false)
   .then((found) => {
     noteSnapshotRestore({ hit: Boolean(found), parseMs: Math.round(performance.now() - restoreStartedAt) });
-    // The saved `me` let the app open without asking: ask now (no session: sign-in, and the snapshot goes).
-    if (!found) return;
+    if (!found) {
+      if (!queryClient.getQueryState(keys.me)) startEarlyMe();
+      startEarlyBoot();
+      return;
+    }
     outbox.show(queryClient);
+    const recheckMe = () => {
+      if (readEarlyMe && !revalidatedMe) {
+        revalidatedMe = true;
+        return readEarlyMe();
+      }
+      return api.account.me();
+    };
     void queryClient
-      .fetchQuery({ ...meQuery(api), staleTime: 0 })
+      .fetchQuery({ ...meQuery(api), queryFn: recheckMe, staleTime: 0 })
       .then((me) => {
         if (!me) onUnauthorized();
       })
       .catch(() => {});
+    startEarlyBoot();
   });
 /** A render error a boundary caught (the error screen) or none did: logged as React would, and reported. */
 const renderError = (error: unknown) => {
@@ -351,4 +414,99 @@ void arrived
         </ErrorBoundary>
       </StrictMode>,
     );
+    const loadDeferredCss = () => {
+      const list = (window as { __agentesDeferredCss?: unknown }).__agentesDeferredCss;
+      if (!Array.isArray(list) || list.length === 0) return;
+      for (const item of list) {
+        if (typeof item !== "string" || !item) continue;
+        if (document.querySelector(`link[rel="stylesheet"][href="${item}"]`)) continue;
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.crossOrigin = "";
+        link.href = item;
+        document.head.appendChild(link);
+      }
+    };
+    const scheduleDeferredCss = () => {
+      let triggered = false;
+      let delayTimer: ReturnType<typeof setTimeout> | null = null;
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+      let offBoot = () => {};
+      const interactions = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+      const fire = (fromInteraction = false) => {
+        if (triggered) return;
+        triggered = true;
+        offBoot();
+        if (delayTimer !== null) {
+          clearTimeout(delayTimer);
+          delayTimer = null;
+        }
+        if (fallbackTimer !== null) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        for (const ev of interactions) window.removeEventListener(ev, onInteract, true);
+        if (fromInteraction && typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => setTimeout(loadDeferredCss, 0));
+        } else {
+          loadDeferredCss();
+        }
+      };
+      const onInteract = (e: Event) => {
+        const target = e.target;
+        if (target instanceof Element && target.closest("input, textarea, [contenteditable='true']")) return;
+        fire(true);
+      };
+      const kick = () => {
+        if (triggered) return;
+        if (typeof window.requestIdleCallback === "function") {
+          window.requestIdleCallback(() => fire(false), { timeout: 1500 });
+        } else {
+          fire(false);
+        }
+      };
+      for (const ev of interactions) window.addEventListener(ev, onInteract, { capture: true, passive: true });
+      fallbackTimer = setTimeout(() => fire(false), 11000);
+      offBoot = onBootCoverRemoved(() => {
+        if (triggered) return;
+        delayTimer = setTimeout(kick, 5000);
+      });
+    };
+    const schedulePostBoot = () => {
+      let scheduled = false;
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+      const kick = () => {
+        void import("./app/post-boot").then((m) => m.startPostBoot({ i18n, toasts, router }));
+      };
+      const trigger = () => {
+        if (scheduled) return;
+        scheduled = true;
+        if (fallbackTimer !== null) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        setTimeout(() => {
+          if (typeof window.requestIdleCallback === "function") {
+            window.requestIdleCallback(kick, { timeout: 2500 });
+          } else {
+            kick();
+          }
+        }, 5800);
+      };
+      fallbackTimer = setTimeout(trigger, 13000);
+      onBootCoverRemoved(trigger);
+    };
+    if (document.readyState === "complete") {
+      scheduleDeferredCss();
+      schedulePostBoot();
+    } else {
+      window.addEventListener(
+        "load",
+        () => {
+          scheduleDeferredCss();
+          schedulePostBoot();
+        },
+        { once: true },
+      );
+    }
   });

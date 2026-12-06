@@ -1,5 +1,5 @@
-import type { DesktopMode, DesktopViewState } from "@dougbot/client";
-import { DESKTOP_CLOSE, desktopCloseState, desktopRetryMs, desktopSocketUrl } from "@dougbot/client";
+import type { DesktopMode, DesktopViewState } from "@dougbot/client/desktop/protocol";
+import { DESKTOP_CLOSE, desktopCloseState, desktopRetryMs, desktopSocketUrl } from "@dougbot/client/desktop/protocol";
 import type RFB from "@novnc/novnc";
 import type { RfbChannel } from "@novnc/novnc";
 import { type DesktopChannel, DesktopLink } from "../components/desktop/link";

@@ -16,7 +16,7 @@ import { requestBrowserCard } from "@/components/browser/open";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOpenComputer } from "@/components/computer/open";
 import { OpenDetailsContext } from "@/components/details-link";
-import { deviceTarget } from "@/components/devices/DeviceNotice";
+import { deviceTarget } from "@/components/devices/device-target";
 import { LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { fallbackTarget, type PushOpenData, setPushOpenHandler } from "@/lib/push-open";

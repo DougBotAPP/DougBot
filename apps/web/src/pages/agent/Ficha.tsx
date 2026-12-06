@@ -30,7 +30,7 @@ import { usePersonalView } from "@/hooks/usePersonalView";
 import type { Field, Viewer } from "@/lib/agent-edit";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
-import { useRoutineControls } from "@/pages/RoutinesPage";
+import { useRoutineControls } from "@/pages/routines-helpers";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";

@@ -67,19 +67,29 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
-import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { useOrg } from "@/components/org-context";
-import { ScheduleDialog } from "@/components/portal/ScheduleDialog";
 import { useQueueDrag } from "@/components/queue-drag";
-import { usePortalOn } from "@/components/SidebarSetup";
+import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { useReviewWords } from "@/components/video-review/words";
 import { HomeRoster } from "@/components/widgets/HomeRoster";
-import { WidgetBoard } from "@/components/widgets/WidgetBoard";
-import { WidgetPanel } from "@/components/widgets/WidgetPanel";
+
+const LazyNewWidgetDialog = lazy(() =>
+  import("@/components/dashboards/NewWidgetDialog").then((m) => ({ default: m.NewWidgetDialog })),
+);
+const LazyScheduleDialog = lazy(() =>
+  import("@/components/portal/ScheduleDialog").then((m) => ({ default: m.ScheduleDialog })),
+);
+const LazyWidgetBoard = lazy(() =>
+  import("@/components/widgets/WidgetBoard").then((m) => ({ default: m.WidgetBoard })),
+);
+const LazyWidgetPanel = lazy(() =>
+  import("@/components/widgets/WidgetPanel").then((m) => ({ default: m.WidgetPanel })),
+);
+
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenParam } from "@/lib/open-param";
 import "@/pages/portal.css";
@@ -430,26 +440,38 @@ export function LabHome() {
                   {t("dashboards.seeAll")}
                 </Link>
               </div>
-              <WidgetBoard
-                orgId={orgId}
-                board={activeBoard}
-                arranging={arranging && activeBoard.canEdit}
-                onOpen={(id) => setWidgetId(id)}
-              />
+              <Suspense fallback={null}>
+                <LazyWidgetBoard
+                  orgId={orgId}
+                  board={activeBoard}
+                  arranging={arranging && activeBoard.canEdit}
+                  onOpen={(id) => setWidgetId(id)}
+                />
+              </Suspense>
             </section>
           )}
         </div>
       </div>
 
-      <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
-      <WidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
-      {hasDashboards && (
-        <NewWidgetDialog
-          orgId={orgId}
-          open={adding}
-          onClose={() => setAdding(false)}
-          dashboardId={home.chosen ? home.chosen.id : null}
-        />
+      {scheduling && (
+        <Suspense fallback={null}>
+          <LazyScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
+        </Suspense>
+      )}
+      {widgetId && (
+        <Suspense fallback={null}>
+          <LazyWidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
+        </Suspense>
+      )}
+      {hasDashboards && adding && (
+        <Suspense fallback={null}>
+          <LazyNewWidgetDialog
+            orgId={orgId}
+            open={adding}
+            onClose={() => setAdding(false)}
+            dashboardId={home.chosen ? home.chosen.id : null}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { Spinner } from "./Skeleton";
+import { Spinner } from "./Spinner";
 
 export type WorkLineTone = "working" | "waiting" | "queued" | "done" | "failed" | "stopped";
 

@@ -1,8 +1,7 @@
-import type { Agent, AgentBrain, AgentBrainInput, Message } from "@dougbot/client";
+import type { Agent, AgentBrain, AgentBrainInput } from "@dougbot/client";
 import {
   keys,
   useAgentBrain,
-  useAiAccounts,
   useApi,
   useCredentials,
   useModels,
@@ -30,8 +29,7 @@ import {
 } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
-import { modelStandInKey, planMeterText } from "@dougbot/client/lib/plan-usage";
-import { planOf } from "@dougbot/client/lib/plans";
+import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { modelChoices } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
@@ -40,8 +38,6 @@ import {
   cx,
   Dialog,
   EffortPixels,
-  EventPill,
-  EventPillAction,
   Icon,
   Input,
   Popover,
@@ -61,7 +57,6 @@ import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
-import { UseKeyForAll } from "./UseKeyForAll";
 import "./model-picker.css";
 
 /** Past this many models the list gets a search field. */
@@ -128,7 +123,7 @@ export function ModelPickerButton({
 }
 
 /** The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"). */
-function ModelPickerPopover({
+export function ModelPickerPopover({
   agent,
   trigger,
   target,
@@ -159,57 +154,7 @@ function ModelPickerPopover({
   );
 }
 
-/**
- * Under a reply "Automático" gave with another model because the plan refused the one it maps to
- * (`meta.modelStandIn`), naming neither. Whoever may change the agent gets "Usar o que respondeu em todos" (the key's
- * dialog, on that model) when the key is theirs to share, and "Escolher modelo" (the picker).
- */
-export function ModelStandInLine({
-  text,
-  agent,
-  meta,
-}: {
-  text: string;
-  agent?: Agent | undefined;
-  meta: Message["meta"];
-}) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
-  const key = may ? modelStandInKey(meta) : null;
-  const ai = useAiAccounts(org.id, Boolean(key));
-  const account = key
-    ? ai.data?.accounts.find((a) => a.id === key.account && a.machineId === key.machineId && a.status === "active")
-    : undefined;
-  const [all, setAll] = useState(false);
-  return (
-    <>
-      <EventPill
-        className="cn-pill cn-pill--part"
-        mark={<Icon name="info" size={14} />}
-        actions={
-          may &&
-          agent && (
-            <>
-              {key && account && planOf(account.provider) && (
-                <EventPillAction onClick={() => setAll(true)}>{t("chat.modelStandIn.useAnswered")}</EventPillAction>
-              )}
-              <ModelPickerPopover
-                agent={agent}
-                trigger={(open) => (
-                  <EventPillAction aria-expanded={open}>{t("chat.modelStandIn.pick")}</EventPillAction>
-                )}
-              />
-            </>
-          )
-        }
-      >
-        {text}
-      </EventPill>
-      {all && account && key && <UseKeyForAll account={account} model={key.model} onClose={() => setAll(false)} />}
-    </>
-  );
-}
+export { ModelStandInLine } from "./ModelStandInLine";
 
 function ModelPickerPanel({
   agent,

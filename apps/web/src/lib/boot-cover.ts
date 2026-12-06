@@ -29,6 +29,27 @@ const browserEnv = (): CoverEnv => ({
 /** Whether the app has drawn something of its own in `root`. */
 export const appDrawn = (root: Element) => root.childElementCount > 0 && !root.querySelector(NOT_YET);
 
+const coverRemovedListeners = new Set<() => void>();
+
+function notifyCoverRemoved() {
+  if (coverRemovedListeners.size === 0) return;
+  const listeners = [...coverRemovedListeners];
+  coverRemovedListeners.clear();
+  for (const listener of listeners) listener();
+}
+
+/** Runs `cb` once the initial `body > .boot` cover has been lifted (or immediately when absent). */
+export function onBootCoverRemoved(cb: () => void): () => void {
+  if (typeof document === "undefined" || !document.querySelector("body > .boot")) {
+    cb();
+    return () => {};
+  }
+  coverRemovedListeners.add(cb);
+  return () => {
+    coverRemovedListeners.delete(cb);
+  };
+}
+
 /**
  * Lifts the boot screen beside `root` once the app has drawn something of its own: after two frames, so that is on the
  * glass, a fade of `COVER_FADE_MS` from where the screen's own entrance is (one still invisible, a fast load, goes at
@@ -36,7 +57,10 @@ export const appDrawn = (root: Element) => root.childElementCount > 0 && !root.q
  */
 export function holdBootCover(root: HTMLElement, env: CoverEnv = browserEnv()): () => void {
   const cover = root.ownerDocument.querySelector<HTMLElement>("body > .boot");
-  if (!cover) return () => {};
+  if (!cover) {
+    notifyCoverRemoved();
+    return () => {};
+  }
   // The app has started: a file that fails to load from now on is its own to say (index.html's `failed`).
   cover.dataset.held = "";
   let lifted = false;
@@ -49,6 +73,7 @@ export function holdBootCover(root: HTMLElement, env: CoverEnv = browserEnv()): 
     const shown = Number(getComputedStyle(cover).opacity || "0");
     if (shown < 0.05 || env.still()) {
       cover.remove();
+      notifyCoverRemoved();
       return;
     }
     cover.style.pointerEvents = "none";
@@ -57,7 +82,10 @@ export function holdBootCover(root: HTMLElement, env: CoverEnv = browserEnv()): 
     void cover.offsetWidth;
     cover.style.transition = `opacity ${COVER_FADE_MS}ms cubic-bezier(0.23, 1, 0.32, 1)`;
     cover.style.opacity = "0";
-    env.later(() => cover.remove(), COVER_FADE_MS + 40);
+    env.later(() => {
+      cover.remove();
+      notifyCoverRemoved();
+    }, COVER_FADE_MS + 40);
   };
   const check = () => {
     if (lifted || !appDrawn(root)) return;

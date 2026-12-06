@@ -46,7 +46,7 @@ import { CreditsLink, useWalletService } from "@/components/wallet/wallet-links"
 import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
 import { PhoneLineCard } from "./PhoneLineCard";
-import { type VoicePreview, voiceRefused } from "./preview";
+import { type VoicePreviewLike, voiceRefused } from "./preview";
 
 /*
  * Configurações › Voz (ADR doug-0006): which voice calls use (the house voice paid in credits, or GPT-Live on the
@@ -567,7 +567,7 @@ function VoicePicker({
   /** The house voice's own voices instead of GPT-Live's. */
   house: boolean;
   current: string;
-  preview: VoicePreview;
+  preview: VoicePreviewLike;
   mayEdit: boolean;
   onClose: () => void;
   onPick: (voice: string) => void;

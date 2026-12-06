@@ -1,21 +1,8 @@
 import type { ArtifactContent, ArtifactKind, ArtifactRef } from "../api/types";
 import { isLiveFileKind } from "../live/types";
+import { ARTIFACT_KINDS, isArtifactKind } from "./artifact-kinds";
 
-/**
- * What the Drive filters by, in its order (the server's `sort: "kind"` mirrors it): a block or a poll lives in its
- * conversation (ADR 0113); spreadsheets, presentations and canvases are files like the rest (ADR 0196 §9).
- */
-export const ARTIFACT_KINDS: ArtifactKind[] = [
-  "document",
-  "spreadsheet",
-  "slides",
-  "canvas",
-  "table",
-  "diff",
-  "diagram",
-  "html",
-  "file",
-];
+export { ARTIFACT_KINDS, isArtifactKind };
 
 /** Each kind's design system icon (names from `@dougbot/ui`'s `IconName`). */
 export const KIND_ICON = {
@@ -32,8 +19,6 @@ export const KIND_ICON = {
   slides: "slides",
   canvas: "canvas",
 } as const satisfies Record<ArtifactKind, string>;
-
-export const isArtifactKind = (v: unknown): v is ArtifactKind => ARTIFACT_KINDS.includes(v as ArtifactKind);
 
 /**
  * The whole text a viewer's "Copiar texto" takes: a document's Markdown, an HTML page's source, a diagram's Mermaid,

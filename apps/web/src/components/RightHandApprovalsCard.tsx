@@ -12,7 +12,7 @@ import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
-import { ConnectorMark, useApprovalVias } from "@/pages/ApprovalsPage";
+import { ConnectorMark, useApprovalVias } from "@/pages/approvals-helpers";
 import { RequestCard, RequestMore } from "./RequestCard";
 
 /**

@@ -509,3 +509,28 @@ export function findingRefUrl(ref: string, repo: string | null): string | null {
   }
   return `https://github.com/${repo}/blob/HEAD/${path}${m[2] ? `#L${m[2]}` : ""}`;
 }
+
+/** Auto approvals in a row, a minute apart at most from the first: one line (first id → the group; the rest hidden). */
+export function groupAutoApproved<T extends Pick<Message, "id" | "meta" | "createdAt">>(list: T[]) {
+  const groups = new Map<string, T[]>();
+  const hidden = new Set<string>();
+  let current: T[] | null = null;
+  for (const m of list) {
+    const a = missionAutoApprovedOf(m.meta);
+    const head = current?.[0];
+    if (
+      a &&
+      current &&
+      head &&
+      missionAutoApprovedOf(head.meta)?.missionId === a.missionId &&
+      Date.parse(m.createdAt) - Date.parse(head.createdAt) <= 60_000
+    ) {
+      current.push(m);
+      hidden.add(m.id);
+      continue;
+    }
+    current = a ? [m] : null;
+    if (current) groups.set(m.id, current);
+  }
+  return { groups, hidden };
+}

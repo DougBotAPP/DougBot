@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { authConfigQuery } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
-import { authConfigQuery } from "../api/queries";
 import { WALLET_UNREACHED_ASK_MS, walletUnreached } from "./logic";
 import type { WalletServiceId, WalletView } from "./types";
 

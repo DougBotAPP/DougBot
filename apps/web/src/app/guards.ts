@@ -1,4 +1,4 @@
-import { authConfigQuery, instanceQuery, type Me, meQuery } from "@dougbot/client";
+import { authConfigQuery, instanceQuery, type Me, meQuery } from "@dougbot/client/boot";
 import { landingFor, settingUp } from "@dougbot/client/lib/guards";
 import { redirect } from "@tanstack/react-router";
 import type { RouterContext } from "./router-context";

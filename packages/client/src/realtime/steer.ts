@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { ActiveRun, Message, WaitMessageOutcome } from "../api/types";
+import { registerRealtimeSeedHooks } from "./seed-hooks";
 
 /**
  * What became of a message a person sent while an agent worked or waited (it
@@ -391,6 +392,11 @@ export const steerStore = {
   subscribe,
   reset: () => update(emptySteer),
 };
+
+registerRealtimeSeedHooks({
+  reconcileRuns: (channelId, runs, askedAt) => steerStore.reconcile(channelId, runs, askedAt),
+  seedMessages: (channelId, list) => steerStore.seed(channelId, list),
+});
 
 /** The steer state of a message right now (outside React). */
 export const steerStateOf = (messageId: string) => steerStateIn(current, messageId);

@@ -1,10 +1,10 @@
 import type { TFunction } from "i18next";
 import type { Agent, AiStatus, Model, OrgSummary } from "../api/types";
 import { type EffortLevel, effortOf } from "./brain-advanced";
-import type { ChatPrefs } from "./chat-look";
 import { planLabel, planOfAccount } from "./no-ai";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
 import { showsActivity } from "./work";
+import { labShape, showsAdvanced } from "./workspace-shape";
 
 /**
  * Whether this person's screens stay simple: no code, no tool names, no raw values a tool got or gave, only what an
@@ -30,21 +30,7 @@ export const calmChat = (org: Pick<OrgSummary, "showActivity"> | null | undefine
  * here changes what exists or who may do what: it only picks what shows first. Every address still opens what it names.
  */
 
-/**
- * Whether every option shows here: the person chose it (`advanced`); unset, simple mode. A server from before the
- * choice sends no `chatPrefs` and can't keep it, so there the screens stay as they were, with everything.
- */
-export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
-  !org || org.chatPrefs === undefined || org.chatPrefs.advanced === true;
-
-/**
- * The lab's shape (doug-0045's addendum of 2026-11-26): the conversations on the left, a slim rail of pages on the
- * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's by
- * default, in a team's workspace and a personal one alike; Modo Dev keeps the full app, and a server from before the
- * choice everything as it was.
- */
-export const labShape = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
-  Boolean(org) && !showsAdvanced(org);
+export { labShape, showsAdvanced };
 
 /**
  * Modo Dev (doug-0045's addendum of 2026-11-21, docs/adr/doug-0055-redesign-vidro.md): the same choice, "Mostrar opções

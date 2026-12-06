@@ -91,7 +91,7 @@ import { Link } from "@tanstack/react-router";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { HouseLine } from "@/components/HouseTexts";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
 import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";

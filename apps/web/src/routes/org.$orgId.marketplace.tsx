@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
-import { isMarketplaceTab, MarketplacePage, type MarketplaceTab } from "@/pages/MarketplacePage";
+import { MarketplacePage } from "@/pages/MarketplacePage";
+import { isMarketplaceTab, type MarketplaceTab } from "@/pages/marketplace-tabs";
 
 interface MarketplaceSearch {
   tab?: MarketplaceTab;

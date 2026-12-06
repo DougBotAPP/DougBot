@@ -26,9 +26,9 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import "./marketplace.css";
 
-export const MARKETPLACE_TABS = ["all", "bots", "skills"] as const;
-export type MarketplaceTab = (typeof MARKETPLACE_TABS)[number];
-export const isMarketplaceTab = (v: unknown): v is MarketplaceTab => MARKETPLACE_TABS.includes(v as MarketplaceTab);
+import { isMarketplaceTab, MARKETPLACE_TABS, type MarketplaceTab } from "./marketplace-tabs";
+
+export { isMarketplaceTab, MARKETPLACE_TABS, type MarketplaceTab };
 
 /**
  * The Marketplace (docs/adr/doug-0114-marketplace-bots-skills.md): the ready-made bots and skills, and what this

@@ -37,9 +37,14 @@ const samePlace = (a: Place, b: Place) =>
  * `data-float`, a phone's drawer) has no edge.
  */
 export function SidebarResizer({ shape }: { shape: SidebarShape }) {
+  const compact = useMediaQuery(COMPACT_QUERY);
+  if (compact) return null;
+  return <DesktopSidebarResizer shape={shape} />;
+}
+
+function DesktopSidebarResizer({ shape }: { shape: SidebarShape }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
-  const compact = useMediaQuery(COMPACT_QUERY);
   const fine = useMediaQuery(FINE_POINTER);
   const width = useSidebarWidth(shape);
   const [collapsed] = useSidebarCollapsed();
@@ -49,21 +54,20 @@ export function SidebarResizer({ shape }: { shape: SidebarShape }) {
 
   const shell = () => ref.current?.parentElement ?? null;
 
-  // The width on the shell, for every rule that sizes the sidebar. A phone's drawer keeps its own.
+  // The width on the shell, for every rule that sizes the sidebar. Unmounting clears it on compact viewports.
   useLayoutEffect(() => {
     const el = ref.current?.parentElement;
     if (!el) return;
-    if (compact) el.style.removeProperty("--side-w");
-    else el.style.setProperty("--side-w", `${width}px`);
+    el.style.setProperty("--side-w", `${width}px`);
     return () => {
       el.style.removeProperty("--side-w");
     };
-  }, [width, compact]);
+  }, [width]);
 
   // Over the gap: from the sidebar's right edge to the page's left one, measured whenever either moves.
   useLayoutEffect(() => {
     const el = ref.current?.parentElement;
-    if (!el || compact || !fine) {
+    if (!el || !fine) {
       setPlace(null);
       return;
     }
@@ -101,7 +105,7 @@ export function SidebarResizer({ shape }: { shape: SidebarShape }) {
       sizes.disconnect();
       children.disconnect();
     };
-  }, [compact, fine]);
+  }, [fine]);
 
   const limits = () => widthLimits(shape, window.innerWidth);
   const now = (): SidebarSize => ({ width, rail: collapsed });

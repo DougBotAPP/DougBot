@@ -1,4 +1,3 @@
-import { prefetchDmRoute } from "@dougbot/client";
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
@@ -18,7 +17,7 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
     ...(isPaidReturn(search) ? { paid: true as const } : {}),
   }),
   loader: ({ context: { queryClient, api }, params: { orgId, agentId } }) => {
-    prefetchDmRoute(queryClient, api, orgId, "agent", agentId);
+    void import("@/lib/chat-route-prefetch").then((m) => m.prefetchDmRoute(queryClient, api, orgId, "agent", agentId));
   },
   component: function AgentDm() {
     const { agentId } = Route.useParams();

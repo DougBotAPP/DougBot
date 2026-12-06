@@ -119,7 +119,7 @@ import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
-import { ApproveButton } from "./ApprovalsPage";
+import { ApproveButton } from "./approvals-helpers";
 import { approvalPictureId, DecisionLead, DecisionsHead, TeamIdeas, usePictureUrl } from "./Decisions";
 import "./notifications.css";
 

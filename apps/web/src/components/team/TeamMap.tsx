@@ -13,7 +13,7 @@ import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
-import { useWhen } from "@/pages/RoutinesPage";
+import { useWhen } from "@/pages/routines-helpers";
 import { useSetReportsTo } from "./ReportsTo";
 import { ChannelName, useTeamLookups } from "./shared";
 

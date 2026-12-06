@@ -41,6 +41,32 @@ function isMacDesktop(): boolean {
 function isCpuDesktopRenderer(): boolean {
   return typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
 }
+let hardwareWebGL2: boolean | undefined;
+/** Cached check for hardware WebGL2 acceleration; software rasterizers (SwiftShader/llvmpipe) stay on static BotFace. */
+function hasHardwareWebGL2(): boolean {
+  if (hardwareWebGL2 !== undefined) return hardwareWebGL2;
+  try {
+    if (typeof document === "undefined") {
+      hardwareWebGL2 = false;
+      return false;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const gl = canvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) as WebGL2RenderingContext | null;
+    if (!gl) {
+      hardwareWebGL2 = false;
+      return false;
+    }
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const raw = String((dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "") || gl.getParameter(gl.RENDERER) || "");
+    const software = /swiftshader|llvmpipe|softpipe|software rasterizer|subzero|basic render driver/i.test(raw);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    hardwareWebGL2 = !software;
+  } catch {
+    hardwareWebGL2 = false;
+  }
+  return hardwareWebGL2;
+}
 function BotVivoWithFundo(props: Omit<ComponentProps<typeof BotVivo>, "fundo">) {
   const fundo = useDocumentFundo();
   return <BotVivo {...props} fundo={fundo} />;
@@ -296,9 +322,21 @@ export function Avatar({
   // face at work keeps the glass first, then the larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
-  const macIdle =
+  const staticFallback =
     (isCpuDesktopRenderer() && parado !== false) ||
+    (!hasHardwareWebGL2() && parado !== false) ||
     (isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo"));
+  const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+  const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");
+  const [idleVivoReady, setIdleVivoReady] = useState(!deferIdleVivo);
+  useEffect(() => {
+    if (!deferIdleVivo) {
+      setIdleVivoReady(true);
+      return;
+    }
+    const id = setTimeout(() => setIdleVivoReady(true), 1500);
+    return () => clearTimeout(id);
+  }, [deferIdleVivo]);
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
@@ -353,7 +391,7 @@ export function Avatar({
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
-        ) : canDrawPortraits() && size !== "xs" && !macIdle ? (
+        ) : canDrawPortraits() && size !== "xs" && !staticFallback && idleVivoReady ? (
           <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} />}>
             <BotVivoWithFundo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} guess={GUESS[size]} />
           </Suspense>

@@ -21,6 +21,7 @@ import {
 } from "../api/types";
 import { type PhoneCallMeta, phoneCallOf } from "../conversation/types";
 import type { Level } from "./access-levels";
+import { cardSendsMail, listed, mailedBy } from "./action-card-mail";
 import { workspaceActionContext, workspaceActionWords } from "./actions";
 import { type AppPage, isAppPage } from "./app-pages";
 import type { ConnectedItem } from "./connected";
@@ -805,18 +806,7 @@ export interface CardMailRow {
   url: string | null;
 }
 
-/** Whom an applied card's emails were for: an invitation sent, sent again, or a request let in. */
-const mailedBy = (card: WorkspaceActionCard): string[] => {
-  if (card.state !== "applied") return [];
-  const { action, words } = card.params;
-  if (action === "invite_people") return listed(words.invited);
-  if (action === "resend_invitation" || (action === "decide_join_request" && words.variant === "approve"))
-    return listed(words.email);
-  return [];
-};
-
-/** Whether a card sent email at all: whoever may invite then reads how its invitations stand. */
-export const cardSendsMail = (card: WorkspaceActionCard) => mailedBy(card).length > 0;
+export { cardSendsMail };
 
 /**
  * The addresses whose email didn't go (or hasn't yet, or never will on a server that sends none), so the card never
@@ -978,8 +968,6 @@ export function actionCardDetail(card: WorkspaceActionCard, t: TFunction, locale
  * `already_invited` comes only in the answer to the tap of whoever applied it: the stored card never says it.
  */
 const INVITE_LEFT_OUT = ["already_invited", "already_member", "invalid_email"] as const;
-/** The addresses of one of the server's words ("a@example.com, b@example.com"). */
-const listed = (word: string | undefined) => (word ? word.split(", ").filter(Boolean) : []);
 
 /** The mark beside the card's sentence, by what it changes: a channel, people, an AI key, else the workspace. */
 export const actionCardMark = (card: WorkspaceActionCard): "channel" | "members" | "key" | "shield" => {

@@ -23,3 +23,18 @@ export const loadStrings: Record<AppLocale, () => Promise<LocaleStrings>> = {
   pl: json("pl", () => import("./locales/pl.json")),
   ru: json("ru", () => import("./locales/ru.json")),
 };
+
+/** Default references of `loadStrings` so callers can tell when a test replaces `loadStrings[code]`. */
+export const defaultLoadStrings: Record<AppLocale, () => Promise<LocaleStrings>> = { ...loadStrings };
+
+/** Initial-paint namespace subset for first boot, keeping full locale strings lazy until needed or idle. */
+export const loadBootStrings: Partial<Record<AppLocale, () => Promise<LocaleStrings>>> = {
+  en: () => import("./en-boot").then((m) => brandTree(m.enBoot)),
+  "pt-BR": () => import("./pt-BR-boot").then((m) => brandTree(fillPluralGaps("pt-BR", m.ptBRBoot))),
+};
+
+/** Remaining non-boot namespaces merged into i18next after first paint or upon navigation. */
+export const loadRestStrings: Partial<Record<AppLocale, () => Promise<LocaleStrings>>> = {
+  en: () => import("./en-rest").then((m) => brandTree(m.enRest)),
+  "pt-BR": () => import("./pt-BR-rest").then((m) => brandTree(fillPluralGaps("pt-BR", m.ptBRRest))),
+};

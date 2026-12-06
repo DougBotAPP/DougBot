@@ -1,6 +1,6 @@
 import { AGENT_COLORS, AGENT_SHAPES, type AgentAppearance, type AgentColor } from "@dougbot/tokens/look";
 import type { CSSProperties } from "react";
-import { gradientOf } from "../agent/engine.js";
+import { gradientOf } from "../agent/gradients";
 
 export {
   AGENT_ACCESSORIES,

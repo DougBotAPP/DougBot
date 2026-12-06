@@ -8,8 +8,8 @@ import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef
 import { useTranslation } from "react-i18next";
 import { useRestoreChannel } from "@/components/entity-menus";
 import { useOrg } from "@/components/org-context";
-import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { ChannelPhoto } from "@/components/ProfilePhoto";
+import { HOVER_OPEN_MS } from "@/components/ProfileTrigger";
 
 /**
  * `#name` in a message: a link to the channel it means (`resolveChannelRef`), with its card on hover or keyboard

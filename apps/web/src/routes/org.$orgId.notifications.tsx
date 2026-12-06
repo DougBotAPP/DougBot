@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { OpeningNotification } from "@/components/NotificationOpen";
-import { notificationsSearch } from "@/lib/push-open";
+import { notificationsSearch } from "@/lib/push-open-core";
 import { NotificationsPage } from "@/pages/NotificationsPage";
 
 /**

@@ -85,6 +85,11 @@ export function preloadRoutes(): Plugin {
           if (!pattern) continue;
           const own = new Set<string>();
           walk(chunk.fileName, own, first);
+          // Mega-routes (e.g. agent config with 200+ chunks) bloat index.html's inline ROUTE_FILES table; preload only their entry chunk.
+          if (own.size > 45) {
+            own.clear();
+            own.add(chunk.fileName);
+          }
           const mine = [...own].flatMap((name) => [
             at(base + name),
             ...[...(chunks.get(name)?.viteMetadata?.importedCss ?? [])].map((css) => at(base + css)),

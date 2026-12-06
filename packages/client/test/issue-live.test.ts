@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
-import { applyIssueActivityEvent } from "../src/api/queries";
 import type { IssueActivity } from "../src/api/types";
+import { applyIssueActivityEvent } from "../src/api/work-queries";
 
 const line = (id: string, kind: IssueActivity["kind"] = "comment"): IssueActivity => ({
   id,

@@ -1,12 +1,11 @@
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Button, brandName, OPEN_LAYER, subscribeBrand } from "@dougbot/ui";
+import { Button, brandName, OPEN_LAYER, subscribeBrand } from "@dougbot/ui/boot";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  createContext,
+  lazy,
   type ReactNode,
-  type TouchEvent,
+  Suspense,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -14,68 +13,27 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { inDesktopApp } from "@/lib/desktop";
-import { AccountSheet } from "./AccountSheet";
+import { inDesktopApp } from "@/lib/desktop-env";
+import {
+  COMPACT_QUERY,
+  DESKTOP_QUERY,
+  NAV_ID,
+  type NavDrawer,
+  NavDrawerContext,
+  NavToggle,
+  PHONE_QUERY,
+  useMediaQuery,
+  useNavDrawer,
+} from "./nav-id";
 import { useOrg } from "./org-context";
 import { PhoneNotices } from "./PhoneNotices";
-import { MyFace, OrgMark } from "./ProfilePhoto";
+import { MyFace, OrgMark } from "./ProfilePhotoView";
 import { openPalette } from "./shell-events"; // Doug: not CommandMenu.tsx, see shell-events.ts
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
-/**
- * Breakpoints (layout.css keeps the same numbers):
- * phone ≤ 640px · compact ≤ 760px (sidebar = drawer, panels = full-screen sheets)
- * · tablet 761–1199px (sidebar = icon rail) · desktop ≥ 1200px.
- */
-export const PHONE_QUERY = "(max-width: 640px)";
-export const COMPACT_QUERY = "(max-width: 760px)";
-export const DESKTOP_QUERY = "(min-width: 1200px)";
-/** The sidebar's id: the menu buttons control it. */
-export const NAV_ID = "app-nav";
+const LazyAccountSheet = lazy(() => import("./AccountSheet").then((m) => ({ default: m.AccountSheet })));
 
-/** A CSS media query, live (false where `matchMedia` is missing). */
-export function useMediaQuery(query: string) {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
-      const list = window.matchMedia(query);
-      list.addEventListener?.("change", onChange);
-      return () => list.removeEventListener?.("change", onChange);
-    },
-    [query],
-  );
-  return useSyncExternalStore(
-    subscribe,
-    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches,
-    () => false,
-  );
-}
-
-interface NavDrawer {
-  /** The sidebar is a drawer (narrow screen). */
-  compact: boolean;
-  /** Phone browser layout: single bottom tab bar + account sheet, no sidebar drawer toggle. */
-  mobileWeb: boolean;
-  open: boolean;
-  show: () => void;
-  /** `restoreFocus`: back to the button that opened it (Esc, the scrim), not after navigating. */
-  close: (options?: { restoreFocus?: boolean }) => void;
-  toggle: () => void;
-  /** Handlers for the sidebar: a link closes it; swiping left closes it. */
-  navProps: {
-    id: string;
-    "data-open": boolean;
-    tabIndex: -1;
-    onClick: (e: { target: EventTarget }) => void;
-    onTouchStart: (e: TouchEvent) => void;
-    onTouchEnd: (e: TouchEvent) => void;
-  };
-}
-
-const NavDrawerContext = createContext<NavDrawer | null>(null);
-
-/** The drawer state, or null outside the workspace shell. */
-export const useNavDrawer = () => useContext(NavDrawerContext);
+export { COMPACT_QUERY, DESKTOP_QUERY, NAV_ID, NavToggle, PHONE_QUERY, useMediaQuery, useNavDrawer };
 
 /** Swipes shorter than this (px) don't close the drawer. */
 const SWIPE = 48;
@@ -190,25 +148,6 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
   return <NavDrawerContext.Provider value={value}>{children}</NavDrawerContext.Provider>;
 }
 
-/** "Abrir menu": only in a narrow desktop window (phone browsers use the single bottom tab bar). */
-export function NavToggle({ className }: { className?: string }) {
-  const { t } = useTranslation();
-  const drawer = useNavDrawer();
-  if (!drawer?.compact || drawer.mobileWeb) return null;
-  return (
-    <Button
-      variant="ghost"
-      iconOnly
-      icon="menu"
-      className={className ? `nav-toggle ${className}` : "nav-toggle"}
-      aria-label={t("shell.openNav")}
-      aria-controls={NAV_ID}
-      aria-expanded={drawer.open}
-      onClick={drawer.toggle}
-    />
-  );
-}
-
 /**
  * A conversation's way out on a phone: a back arrow to Conversas (`/home`), since the floating
  * tab bar steps aside inside an open conversation. In a narrow desktop app window with a personal
@@ -262,6 +201,7 @@ export function ShellBar() {
   const drawer = useNavDrawer();
   const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   const [account, setAccount] = useState(false);
+  const [everAccount, setEverAccount] = useState(false);
   if (!drawer?.compact) return null;
   if (drawer.mobileWeb || !isPersonal(org))
     return (
@@ -288,19 +228,29 @@ export function ShellBar() {
             title={me.user.name}
             aria-haspopup="dialog"
             aria-expanded={account}
-            onClick={() => setAccount(true)}
+            onClick={() => {
+              setEverAccount(true);
+              setAccount(true);
+            }}
           >
             <MyFace size="sm" />
           </button>
         </span>
-        <AccountSheet
-          open={account}
-          onOpenChange={setAccount}
-          // "Trocar": the switcher's own list, once the sheet has let go of the focus.
-          onSwitch={() =>
-            window.setTimeout(() => document.querySelector<HTMLElement>(".shell__bar .vd-wspill--phone")?.click(), 0)
-          }
-        />
+        {everAccount && (
+          <Suspense fallback={null}>
+            <LazyAccountSheet
+              open={account}
+              onOpenChange={setAccount}
+              // "Trocar": the switcher's own list, once the sheet has let go of the focus.
+              onSwitch={() =>
+                window.setTimeout(
+                  () => document.querySelector<HTMLElement>(".shell__bar .vd-wspill--phone")?.click(),
+                  0,
+                )
+              }
+            />
+          </Suspense>
+        )}
       </header>
     );
   return (

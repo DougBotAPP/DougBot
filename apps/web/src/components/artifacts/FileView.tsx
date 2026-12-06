@@ -18,21 +18,16 @@ import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
 import { useOrg } from "@/components/org-context";
 import { ImageZoom } from "./ImageZoom";
+import { objectUrls } from "./object-urls";
+
+export { objectUrls };
 
 // The Office viewers draw on the spreadsheet and slides engines: they load when an Office file opens, not with the app.
 const OfficePreview = lazy(() =>
   import("@/components/live/office/OfficePreview").then((m) => ({ default: m.OfficePreview })),
 );
 
-/** Object URLs for blobs (swappable: test DOMs may lack `URL.createObjectURL`). */
-export const objectUrls = {
-  create(blob: Blob): string | null {
-    return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
-  },
-  revoke(url: string) {
-    if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
-  },
-};
+// Loaded on demand when an Office file opens.
 
 /** "relatorio.pdf · 1,2 MB" with the type's icon. */
 export function FileSummary({ content }: { content: ArtifactFileContent }) {

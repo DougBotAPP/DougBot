@@ -1,28 +1,7 @@
-import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
-import { useOrg } from "@/components/org-context";
-import { useDirectory } from "@/hooks/useDirectory";
-import { SettingsPage } from "@/pages/SettingsPage";
-import {
-  isSettingsSection,
-  MOVED_SETTINGS_SECTIONS,
-  RIGHT_HAND_SECTION,
-  settingsSearch,
-} from "@/pages/settings-sections";
-
-/** The right hand's settings are its own page: its old settings address opens that, the settings while it loads. */
-function RightHandRedirect() {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const agent = dir.agents.find(isRightHand);
-  if (dir.loading) return null;
-  return agent ? (
-    <Navigate to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId: agent.id }} replace />
-  ) : (
-    <Navigate to="/org/$orgId/settings" params={{ orgId: org.id }} replace />
-  );
-}
+import { RightHandSettingsRedirect, SettingsPage } from "@/pages/SettingsPage";
+import { isSettingsSection, MOVED_SETTINGS_SECTIONS, RIGHT_HAND_SECTION, settingsSearch } from "@/pages/settings-route";
 
 /** One settings section per URL: `/settings/connectors` (OAuth returns here with `?connected`/`?review=1`/`?mail`). */
 export const Route = createFileRoute("/org/$orgId/settings_/$section")({
@@ -47,7 +26,7 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
   component: function SettingsSectionRoute() {
     const { section } = Route.useParams();
     const { connected, outcome, review, mail, account, install, skill, agent, person, create } = Route.useSearch();
-    if (section === RIGHT_HAND_SECTION) return <RightHandRedirect />;
+    if (section === RIGHT_HAND_SECTION) return <RightHandSettingsRedirect />;
     return (
       <Main>
         <SettingsPage

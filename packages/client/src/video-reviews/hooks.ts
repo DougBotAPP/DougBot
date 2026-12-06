@@ -27,12 +27,13 @@ function reviewsOf(api: ApiClient): NonNullable<ApiClient["videoReviews"]> {
 }
 
 /** The videos in review this person may see, newest first. */
-export function useVideoReviews(orgId: string) {
+export function useVideoReviews(orgId: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: reviewKeys.all(orgId),
     queryFn: async () => (await reviewsOf(api).list(orgId)).reviews,
-    enabled: Boolean(orgId) && Boolean(api.videoReviews),
+    enabled: enabled && Boolean(orgId) && Boolean(api.videoReviews),
+    staleTime: 30_000,
     refetchInterval: 30_000,
   });
 }

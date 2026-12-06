@@ -1,8 +1,49 @@
-import { Logo } from "@dougbot/ui";
-import { type ReactNode, useRef } from "react";
-import { AuthHorizon } from "@/components/Sky";
-import { LanguageSelect } from "./LanguageSelect";
+import { isAppLocale } from "@dougbot/i18n/locale";
+import { Logo } from "@dougbot/ui/boot";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { detectedLocale, locales, readLocaleState } from "@/i18n";
+import { onBootCoverRemoved } from "@/lib/boot-cover";
 import "./auth.css";
+
+const LazyAuthHorizon = lazy(() => import("@/components/AuthHorizon").then((m) => ({ default: m.AuthHorizon })));
+const LazyLanguageSelect = lazy(() =>
+  import("@/components/LanguageSelect").then((m) => ({ default: m.LanguageSelect })),
+);
+
+function AuthLanguageSelect() {
+  const { t, i18n } = useTranslation();
+  const [activated, setActivated] = useState(false);
+  const { stored } = readLocaleState();
+  const code = stored && stored !== "auto" ? stored : isAppLocale(i18n.language) ? i18n.language : detectedLocale();
+  const label = locales.find((l) => l.code === code)?.label ?? code;
+  if (activated) {
+    return (
+      <Suspense fallback={null}>
+        <LazyLanguageSelect signedIn={false} align="end" />
+      </Suspense>
+    );
+  }
+  return (
+    <div className="ac-select ac-select--sm">
+      <button
+        type="button"
+        className="ac-select__trigger"
+        aria-label={t("shell.language")}
+        onPointerEnter={() => void import("@/components/LanguageSelect")}
+        onFocus={() => setActivated(true)}
+        onClick={() => setActivated(true)}
+      >
+        <span className="ac-select__value">
+          <span className="ac-select__text">{label}</span>
+        </span>
+        <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m6 8 4 4 4-4" />
+        </svg>
+      </button>
+    </div>
+  );
+}
 
 /**
  * Sign in, sign up and new password: one calm question at a time in a narrow
@@ -11,15 +52,36 @@ import "./auth.css";
  */
 export function AuthShell({ children, languages = true }: { children: ReactNode; languages?: boolean }) {
   const col = useRef<HTMLElement>(null);
+  const [horizonReady, setHorizonReady] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = onBootCoverRemoved(() => {
+      timer = setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") {
+          window.requestIdleCallback(() => setHorizonReady(true), { timeout: 2000 });
+        } else {
+          setHorizonReady(true);
+        }
+      }, 5500);
+    });
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
   return (
     <div className="auth">
-      <AuthHorizon clear={() => [col.current]} />
+      {horizonReady && (
+        <Suspense fallback={null}>
+          <LazyAuthHorizon clear={() => [col.current]} />
+        </Suspense>
+      )}
       <span className="auth__logo">
         <Logo size={24} />
       </span>
       {languages && (
         <span className="auth__lang">
-          <LanguageSelect signedIn={false} align="end" />
+          <AuthLanguageSelect />
         </span>
       )}
       <main className="auth__col" ref={col}>

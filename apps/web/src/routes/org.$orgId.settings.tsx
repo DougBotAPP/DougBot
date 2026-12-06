@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { SettingsPage } from "@/pages/SettingsPage";
-import { settingsSearch } from "@/pages/settings-sections";
+import { settingsSearch } from "@/pages/settings-route";
 
 /**
  * Settings, no section named: Geral for who opens it. Older OAuth returns (`/settings?connected=…`, `?review=1`)

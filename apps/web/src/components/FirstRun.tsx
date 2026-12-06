@@ -1,39 +1,30 @@
 import type { Agent } from "@dougbot/client";
 import {
   useAgentBrain,
-  useAiStatus,
   useAuthConfig,
   useCatalog,
   useConfirmSetup,
   useConnections,
-  useInvitations,
   useInviteMany,
-  useMembers,
   useMessages,
-  useSettings,
   useUpdateSettings,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { emailName, joinNames } from "@dougbot/client/lib/format";
+import { joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { emailNotOut, sendingNews } from "@dougbot/client/lib/join-requests";
-import { aiStateOf } from "@dougbot/client/lib/no-ai";
+import { sendingNews } from "@dougbot/client/lib/join-requests";
 import { can } from "@dougbot/client/lib/permissions";
-import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { connectorName } from "@dougbot/client/lib/scopes";
 import {
   beatRow,
-  type FirstRunFacts,
   type FirstRunStep,
   firstRunAiLabel,
   firstRunAppList,
   firstRunBeats,
-  firstRunDone,
   firstRunFact,
   firstRunRow,
   firstRunRowState,
   firstRunSayKey,
-  firstRunSteps,
 } from "@dougbot/client/lib/setup-checklist";
 import {
   aboutYouContext,
@@ -46,20 +37,24 @@ import {
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Field, Icon, type IconName, Input, Locked } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SetupCardView, StepDialog, useDoneSay } from "@/components/AgentSetup";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
-import { useFirstRunPowers } from "@/components/Standing";
-import { TeamTemplatesDialog } from "@/components/TeamPlan";
+import { useFirstRun, useFirstRunSteps } from "@/components/useFirstRun";
+
+const LazyTeamTemplatesDialog = lazy(() =>
+  import("@/components/TeamPlan").then((m) => ({ default: m.TeamTemplatesDialog })),
+);
+
 import { useAgentThinks } from "@/hooks/useAgentThinks";
-import { useDirectory } from "@/hooks/useDirectory";
+
+export { useFirstRun, useFirstRunSteps };
 
 /*
  * The right hand's first run (ADR 0155 §6, ADR 0162): one checklist card inside its greeting, drawn by the app and
@@ -78,59 +73,6 @@ const ROW_ICON: Record<FirstRunStep, IconName> = {
   apps: "plug",
   people: "personAdd",
 };
-
-/** The rows this person sees on the right hand's card (none: the card isn't theirs). */
-export function useFirstRunSteps(agent: Agent | undefined): FirstRunStep[] {
-  const powers = useFirstRunPowers();
-  return agent ? firstRunSteps(agent, powers) : [];
-}
-
-/** Where the card stands for this person: `open` while a row is left, `complete`, or `none` (not theirs). */
-export function useFirstRun(agent: Agent | undefined) {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const steps = useFirstRunSteps(agent);
-  const status = useAiStatus(org.id);
-  const members = useMembers(org.id);
-  const detail = useSettings(org.id);
-  const invitations = useInvitations(org.id, steps.includes("people"));
-  const connections = useConnections(org.id, steps.includes("apps"));
-  const live = (connections.data ?? []).filter((c) => !c.revokedAt);
-  const held = usePlanHold() !== null;
-  const team = dir.agents.filter((a) => !isRightHand(a));
-  const aiState = agent ? aiStateOf(status.data, agent.id) : undefined;
-  const waiting = invitations.data ?? [];
-  const facts: FirstRunFacts = {
-    context: Boolean(detail.data?.context?.trim()),
-    team: team.length > 0,
-    ai: !held && (aiState === "ready" || aiState === "waiting"),
-    // A person's own connection isn't the team's apps.
-    apps: live.some((c) => !c.ownerUserId),
-    people: (members.data?.length ?? 1) > 1 || waiting.length > 0,
-  };
-  const done = agent?.setup && steps.length > 0 ? firstRunDone(agent.setup, facts) : new Set<FirstRunStep>();
-  const ready =
-    status.isSuccess &&
-    members.isSuccess &&
-    (!steps.includes("about") || detail.isSuccess) &&
-    (!steps.includes("apps") || connections.isSuccess) &&
-    (!steps.includes("people") || !invitations.isPending);
-  const left = steps.filter((s) => !done.has(s));
-  return {
-    steps,
-    done,
-    facts,
-    ready,
-    held,
-    team,
-    connections: live,
-    members: members.data?.length ?? 1,
-    context: detail.data?.context ?? "",
-    invited: waiting.map((i) => emailName(i.email)),
-    unsent: waiting.filter((i) => emailNotOut(i.delivery)).map((i) => emailName(i.email)),
-    state: steps.length === 0 ? ("none" as const) : left.length > 0 ? ("open" as const) : ("complete" as const),
-  };
-}
 
 /**
  * The card, under the right hand's greeting. `channelId`: its DM, where what the person already typed to it fills in a
@@ -284,7 +226,11 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
         />
       )}
       {open === "apps" && <AppsDialog team={team} onClose={() => setOpen(null)} />}
-      <TeamTemplatesDialog open={templates !== null} initial={templates?.initial} onClose={() => setTemplates(null)} />
+      {templates !== null && (
+        <Suspense fallback={null}>
+          <LazyTeamTemplatesDialog open initial={templates.initial} onClose={() => setTemplates(null)} />
+        </Suspense>
+      )}
     </SetupCardView>
   );
 }

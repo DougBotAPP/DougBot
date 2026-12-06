@@ -36,6 +36,7 @@ import {
   findingRefUrl,
   findingsRepo,
   formatSpan,
+  groupAutoApproved,
   lastLines,
   machineTaskOf,
   missionAutoApprovedOf,
@@ -47,6 +48,9 @@ import {
   taskNoticeOf,
   viaText,
 } from "@dougbot/client/lib/missions";
+
+export { groupAutoApproved };
+
 import {
   Button,
   Checkbox,
@@ -536,31 +540,6 @@ export function AutoApprovedLine({ messages }: { messages: Message[] }) {
       {items.length === 1 ? <code>{first.command}</code> : t("missions.auto.many", { count: items.length })} · {reason}
     </EventPill>
   );
-}
-
-/** Auto approvals in a row, a minute apart at most from the first: one line (first id → the group; the rest hidden). */
-export function groupAutoApproved(list: Message[]) {
-  const groups = new Map<string, Message[]>();
-  const hidden = new Set<string>();
-  let current: Message[] | null = null;
-  for (const m of list) {
-    const a = missionAutoApprovedOf(m.meta);
-    const head = current?.[0];
-    if (
-      a &&
-      current &&
-      head &&
-      missionAutoApprovedOf(head.meta)?.missionId === a.missionId &&
-      Date.parse(m.createdAt) - Date.parse(head.createdAt) <= 60_000
-    ) {
-      current.push(m);
-      hidden.add(m.id);
-      continue;
-    }
-    current = a ? [m] : null;
-    if (current) groups.set(m.id, current);
-  }
-  return { groups, hidden };
 }
 
 // ── Decision card ─────────────────────────────────────────────────────────────

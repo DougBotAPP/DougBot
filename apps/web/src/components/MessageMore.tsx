@@ -4,15 +4,14 @@ import { messagePath } from "@dougbot/client/lib/message-links";
 import { can } from "@dougbot/client/lib/permissions";
 import { canReport } from "@dougbot/client/lib/safety";
 import { listedText } from "@dougbot/client/lib/voice";
-import { Button, EmojiPickerPopover, Menu } from "@dougbot/ui";
+import { Button, Menu } from "@dougbot/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChannelActions } from "@/components/channel-actions";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
-import { PinToDashboard } from "@/components/widgets/PinToDashboard";
 import {
   contextMenuHandler,
   copyText,
@@ -23,10 +22,17 @@ import {
 } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
-import { CorrectionDialog } from "./MessageFeedback";
-import { DOWN, ReactButton, reactionOf, UP, useEmojiLabels, useMessageReactions } from "./Reactions";
-import { ReportMessageDialog } from "./ReportMessageDialog";
-import { SaveToWikiDialog } from "./SaveToWiki";
+import { DOWN, ReactButton, reactionOf, UP, useMessageReactions } from "./Reactions";
+
+const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
+const LazyPinToDashboard = lazy(() =>
+  import("@/components/widgets/PinToDashboard").then((m) => ({ default: m.PinToDashboard })),
+);
+const LazyCorrectionDialog = lazy(() => import("./MessageFeedback").then((m) => ({ default: m.CorrectionDialog })));
+const LazyReportMessageDialog = lazy(() =>
+  import("./ReportMessageDialog").then((m) => ({ default: m.ReportMessageDialog })),
+);
+const LazySaveToWikiDialog = lazy(() => import("./SaveToWiki").then((m) => ({ default: m.SaveToWikiDialog })));
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -114,7 +120,6 @@ export function useMessageMenu(
   const [picking, setPicking] = useState(false);
   const [reporting, setReporting] = useState(false);
   const meId = useMe().data?.user.id ?? null;
-  const labels = useEmojiLabels();
   const pin = usePinMessage(org.id);
   // "Criar tarefa" (ADR doug-0018): the message's thread becomes the task's conversation, nothing moves.
   const toTask = useTaskFromMessage(org.id);
@@ -307,43 +312,54 @@ export function useMessageMenu(
   const dialog = (
     <>
       {saving !== null && (
-        <SaveToWikiDialog
-          open
-          onClose={() => setSaving(null)}
-          text={saving}
-          source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
-          from={t("wiki.fromMessage", { channel: channelName })}
-        />
+        <Suspense fallback={null}>
+          <LazySaveToWikiDialog
+            open
+            onClose={() => setSaving(null)}
+            text={saving}
+            source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
+            from={t("wiki.fromMessage", { channel: channelName })}
+          />
+        </Suspense>
       )}
       {pinningChart && chart && message.author.id && (
-        <PinToDashboard
-          orgId={org.id}
-          messageId={message.id}
-          agentId={message.author.id}
-          block={chart}
-          onClose={() => setPinningChart(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyPinToDashboard
+            orgId={org.id}
+            messageId={message.id}
+            agentId={message.author.id}
+            block={chart}
+            onClose={() => setPinningChart(false)}
+          />
+        </Suspense>
       )}
-      {reporting && <ReportMessageDialog open onOpenChange={setReporting} message={message} />}
+      {reporting && (
+        <Suspense fallback={null}>
+          <LazyReportMessageDialog open onOpenChange={setReporting} message={message} />
+        </Suspense>
+      )}
       {correcting && (
-        <CorrectionDialog
-          open
-          onOpenChange={setCorrecting}
-          messageId={message.id}
-          agentName={options.agentName ?? ""}
-        />
+        <Suspense fallback={null}>
+          <LazyCorrectionDialog
+            open
+            onOpenChange={setCorrecting}
+            messageId={message.id}
+            agentName={options.agentName ?? ""}
+          />
+        </Suspense>
       )}
       {picking && (
-        <EmojiPickerPopover
-          open
-          onOpenChange={setPicking}
-          labels={labels}
-          onPick={(emoji) => reactions.toggle(reactionOf(emoji))}
-          side="bottom"
-          align="end"
-          // The whole row's box (`.ac-msg` is positioned): the picker opens beside the row, as its menu did.
-          trigger={<span aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />}
-        />
+        <Suspense fallback={null}>
+          <LazyReactionsPopover
+            open
+            onOpenChange={setPicking}
+            onPick={(emoji) => reactions.toggle(reactionOf(emoji))}
+            side="bottom"
+            align="end"
+            // The whole row's box (`.ac-msg` is positioned): the picker opens beside the row, as its menu did.
+            trigger={<span aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />}
+          />
+        </Suspense>
       )}
     </>
   );

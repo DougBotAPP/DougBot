@@ -15,10 +15,10 @@ import type {
 import { CUSTOM_PROVIDER } from "./endpoints";
 import { agentGrammar } from "./grammar";
 import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
+import { isRightHand, rightHandOf } from "./right-hand-id";
 import { answerAfter } from "./team-plan";
 
-/** The workspace's right hand (ADR 0137): every surface that treats it apart asks here. */
-export const isRightHand = (agent: Pick<Agent, "builtin"> | null | undefined) => agent?.builtin === "right_hand";
+export { isRightHand, rightHandOf };
 
 /**
  * Whether an @mention in a conversation of `kind` reaches the agent though it isn't a member there: the right hand, in
@@ -175,9 +175,6 @@ export function firstVisitOf(dms: readonly DirectMessage[] | undefined, agentId:
   const dm = dms?.find((d) => d.with.type === "agent" && d.with.id === agentId);
   return dm ? dm.everRead === false : undefined;
 }
-
-/** The workspace's right hand among its agents, when this person may see it. */
-export const rightHandOf = <A extends Pick<Agent, "builtin">>(agents: readonly A[]) => agents.find(isRightHand);
 
 /** The agents a scene of the team shows: the right hand in front (second in the row), then the others, four at most. */
 export function sceneTeam<A extends { id: string }>(agents: readonly A[], lead: A | undefined): A[] {

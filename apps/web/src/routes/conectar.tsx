@@ -1,4 +1,4 @@
-import { normalizeUserCode } from "@dougbot/client/lib/machines";
+import { normalizeUserCode } from "@dougbot/client/lib/device-code";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUser } from "@/app/guards";
 import { ConnectPage } from "@/pages/ConnectPage";

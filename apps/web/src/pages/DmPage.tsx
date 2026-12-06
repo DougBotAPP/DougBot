@@ -29,6 +29,7 @@ import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
+import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
@@ -38,6 +39,9 @@ import { ChannelPage, type DmSideControl } from "./ChannelPage";
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
   const { t } = useTranslation();
   const headerSearch = useHeaderSearch();
+  useEffect(() => {
+    requestHeaderSearch();
+  }, []);
   const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();

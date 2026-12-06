@@ -64,7 +64,8 @@ describe("@dougbot/client stays platform-neutral", () => {
   });
 
   test.each([
-    ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards"]],
+    ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts"]],
+    ["code-words-parts.ts", []],
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["answer/cards.ts", []],

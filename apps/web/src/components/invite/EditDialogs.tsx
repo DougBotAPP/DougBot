@@ -9,8 +9,8 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { useCopied } from "./copied";
-import { LinkLimits } from "./InviteDialog";
 import { AgentsField, ChannelsField, changedChoices, FieldLine, RoleField, useInviteChoices } from "./InviteFields";
+import { LinkLimits } from "./InviteLinkLimits";
 import "./invite.css";
 
 /** An agent's page opens over the dialog's place: the dialog closes for it. */

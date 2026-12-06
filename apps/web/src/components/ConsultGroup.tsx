@@ -35,10 +35,10 @@ import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
-import { useNow } from "@/components/missions/MissionBits";
+import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { askOf, usePendingAsks, WaitMark } from "@/components/RequestCard";
-import { rowTip } from "@/components/tasks/TaskBits";
+import { rowTip } from "@/components/tasks/row-tip";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useChannelEvents } from "@/realtime/context";
 

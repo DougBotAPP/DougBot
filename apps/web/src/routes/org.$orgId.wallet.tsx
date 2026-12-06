@@ -1,7 +1,7 @@
-import { authConfigQuery, hasWallet, useWalletReach, walletUnreached } from "@dougbot/client";
+import { authConfigQuery, hasWallet, walletUnreached } from "@dougbot/client/boot";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
-import { WalletPage, WalletUnreachedPage } from "@/pages/WalletPage";
+import { WalletRouteView } from "@/pages/WalletPage";
 
 /**
  * Doug Wallet (docs/adr/doug-0135-doug-wallet.md §9): the workspace's credits and what they pay; `?topup=<id>` is a
@@ -20,6 +20,9 @@ export const Route = createFileRoute("/org/$orgId/wallet")({
 });
 
 function Wallet() {
-  const reach = useWalletReach();
-  return <Main>{walletUnreached(reach.data) ? <WalletUnreachedPage {...reach} /> : <WalletPage />}</Main>;
+  return (
+    <Main>
+      <WalletRouteView />
+    </Main>
+  );
 }

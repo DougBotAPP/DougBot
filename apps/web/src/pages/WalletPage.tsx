@@ -6,6 +6,7 @@ import {
   useSetWalletService,
   useWallet,
   useWalletHistory,
+  useWalletReach,
   WALLET_COUNT_UNIT,
   WALLET_SPEND_HOME,
   type WalletHistory,
@@ -14,6 +15,7 @@ import {
   type WalletView,
   walletPace,
   walletRows,
+  walletUnreached,
   walletWorthBrl,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -414,4 +416,10 @@ function HistoryCard({ history }: { history: WalletHistory }) {
       )}
     </Card>
   );
+}
+
+/** Route body kept with `WalletPage` so the route file avoids pulling `@dougbot/client` into the initial entry. */
+export function WalletRouteView() {
+  const reach = useWalletReach();
+  return walletUnreached(reach.data) ? <WalletUnreachedPage {...reach} /> : <WalletPage />;
 }

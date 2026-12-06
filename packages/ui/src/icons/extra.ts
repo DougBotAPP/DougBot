@@ -1,3 +1,4 @@
+import { bootExtraIcons } from "./boot-icons";
 import type { IconShape } from "./types";
 
 /**
@@ -49,6 +50,7 @@ const BRAIN_AGENT: IconShape[] = [
 ];
 
 export const extraIcons = {
+  ...bootExtraIcons,
   /**
    * The Doug (the right hand) as a line: his head with its curl, from the identity's own path (`CABECA` in
    * dougbot-avatar.js) on this grid, and his two eyes. Where a glyph stands for the Doug himself; `agent` stays every
@@ -100,8 +102,6 @@ export const extraIcons = {
     ["circle", { cx: "8", cy: "7", r: "2.8" }],
     ["path", { d: "M3 16c.6-2.6 2.5-4 5-4s4.4 1.4 5 4M13.5 4.5a2.6 2.6 0 0 1 0 5M15 12.3c1.1.6 1.8 1.9 2 3.7" }],
   ],
-  /** Sidebar: Criar agente. */
-  plus: [["path", { d: "M10 4.5v11M4.5 10h11" }]],
   /** The stages of a task, a circle that fills as the work goes (to do, doing, review, done). */
   stageTodo: [["circle", { cx: "10", cy: "10", r: "6.75" }]],
   stageProgress: [
@@ -115,17 +115,6 @@ export const extraIcons = {
   stageDone: [
     ["circle", { cx: "10", cy: "10", r: "6.75", fill: "currentColor" }],
     ["path", { d: "m7.2 10.2 2 2 3.6-3.9", stroke: "var(--bg)", strokeWidth: "1.8" }],
-  ],
-  /** Onboarding / Agente dialogs: remove, close. */
-  close: [["path", { d: "m6 6 8 8M14 6l-8 8" }]],
-  /** Select: trigger chevron. */
-  chevronDown: [["path", { d: "m6 8 4 4 4-4" }]],
-  /** Channel: approved chip; select: selected option. */
-  check: [["path", { d: "m5.5 10.5 3 3 6-7" }]],
-  /** Sign-in: error alert. */
-  alert: [
-    ["circle", { cx: "10", cy: "10", r: "7" }],
-    ["path", { d: "M10 6.5v4M10 13.5v.01" }],
   ],
   /** A pull request of a code host, beside its number: two branches, the way code hosts draw it. */
   gitPull: [
@@ -159,11 +148,6 @@ export const extraIcons = {
   ],
   /** The workspace's owner beside their name (the members column). */
   crown: [["path", { d: "M4.5 14.5h11M4.8 12.5 3.6 6.4l3.7 2.8L10 4.8l2.7 4.4 3.7-2.8-1.2 6.1z" }]],
-  /** Memory: fact. */
-  info: [
-    ["circle", { cx: "10", cy: "10", r: "7" }],
-    ["path", { d: "M10 9v4.5M10 6.5v.01" }],
-  ],
   /** Memory: preference. */
   preference: [
     ["circle", { cx: "8", cy: "7", r: "2.8" }],
@@ -176,8 +160,6 @@ export const extraIcons = {
   ],
   /** Memory: "Sempre no contexto". */
   pin: [["path", { d: "M7 3h6l-1 5 3 3H5l3-3zM10 11v6" }]],
-  /** Memory, proposals: back link. */
-  chevronLeft: [["path", { d: "M12 5 7 10l5 5" }]],
   /** Receipts: an agent answered (two checks, same stroke as `check`). */
   checks: [["path", { d: "m2 10.5 3 3 6-7M10 12.5l1 1 7-8" }]],
   /** Feedback on an agent reply: helpful. Not in the screens yet; drawn on the same grid. */
@@ -335,8 +317,6 @@ export const extraIcons = {
   ],
   /** Routines: event trigger. */
   bolt: [["path", { d: "M11 3 5 11h5l-1 6 6-8h-5z" }]],
-  /** Issues: high priority. */
-  arrowUp: [["path", { d: "M10 15V5M5.5 9.5 10 5l4.5 4.5" }]],
   /** Drive: a folder's card opens it (↗). */
   arrowUpRight: [["path", { d: "M6 14 14 6M7.5 6H14v6.5" }]],
   /** Conversation: back to the latest messages. */
@@ -386,19 +366,12 @@ export const extraIcons = {
     ["path", { d: "M3.5 8v4h3l4 3.5v-11L6.5 8z" }],
     ["path", { d: "M13.5 7.5a3.5 3.5 0 0 1 0 5M15.75 5.25a6.75 6.75 0 0 1 0 9.5" }],
   ],
-  /** "Lembrete" (a reminder routine). */
-  bell: [["path", { d: "M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.2 1.5H4.3zM8.5 17h3" }]],
   /** Something is in progress (spins unless reduced motion). */
   spinner: [["path", { d: "M10 3.5a6.5 6.5 0 1 1-6.5 6.5" }]],
   /** "Quem pode falar": restricted agent. */
   lock: [
     ["rect", { x: "4.5", y: "9", width: "11", height: "8", rx: "2" }],
     ["path", { d: "M7 9V6.5a3 3 0 0 1 6 0V9" }],
-  ],
-  /** "Duplicar", "Copiar". */
-  copy: [
-    ["rect", { x: "7", y: "7", width: "9.5", height: "9.5", rx: "2" }],
-    ["path", { d: "M13 7V5.5a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2V11a2 2 0 0 0 2 2H7" }],
   ],
   /** "Tela cheia": two corners pulled apart. */
   expand: [["path", { d: "M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5 11.25 8.75M3.5 16.5l5.25-5.25" }]],
@@ -420,8 +393,6 @@ export const extraIcons = {
   ],
   /** "Filtros". */
   filter: [["path", { d: "M3.5 5h13M6 10h8M8.5 15h3" }]],
-  /** Opens the workspace navigation on narrow screens (the last line is shorter). */
-  menu: [["path", { d: "M3.5 5.5h13M3.5 10h13M3.5 14.5h8" }]],
   /** Side panel toggle. */
   sidebar: [
     ["rect", { x: "3", y: "4", width: "14", height: "12", rx: "2.5" }],
@@ -471,13 +442,6 @@ export const extraIcons = {
   ],
   /** "Enviar arquivo". */
   upload: [["path", { d: "M10 13V4M6 7.5 10 3.5l4 4M4.5 16.5h11" }]],
-  /** A connected computer. */
-  computer: [
-    ["rect", { x: "3", y: "4", width: "14", height: "9.5", rx: "2" }],
-    ["path", { d: "M7.5 16.5h5M10 13.5v3" }],
-  ],
-  /** A cloud (agentes.chat Cloud, status). */
-  cloud: [["path", { d: "M6 15.5a3.5 3.5 0 0 1-.4-7 4.5 4.5 0 0 1 8.7-.9A3.5 3.5 0 0 1 14 15.5z" }]],
   /** "Abrir no celular". */
   phone: [
     ["rect", { x: "5.5", y: "2.5", width: "9", height: "15", rx: "2" }],
@@ -643,8 +607,6 @@ export const extraIcons = {
     ["circle", { cx: "7.5", cy: "15", r: "0.6" }],
     ["circle", { cx: "12.5", cy: "15", r: "0.6" }],
   ],
-  /** Threads: "Reabrir". */
-  refresh: [["path", { d: "M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.8h-3.8" }]],
   /** Threads: "Arquivar" a thread (a box; `archive` is a zip file). */
   archiveBox: [
     ["rect", { x: "3", y: "3.75", width: "14", height: "3.3", rx: "1" }],
@@ -690,11 +652,6 @@ export const extraIcons = {
     ["path", { d: "M5 4.3A1.3 1.3 0 0 1 6.3 3H15v11.5H6.3A1.3 1.3 0 0 0 5 15.8Z" }],
     ["path", { d: "M5 15.8A1.3 1.3 0 0 0 6.3 17H15v-2.5M8 6.5h4" }],
   ],
-  /** Repositories: every repository; a public one. */
-  globe: [
-    ["circle", { cx: "10", cy: "10", r: "7" }],
-    ["path", { d: "M3 10h14M10 3a10.5 10.5 0 0 1 0 14M10 3a10.5 10.5 0 0 0 0 14" }],
-  ],
   /** The special keys (Tab, Enter, Apagar, Esc) of the agent's browser. */
   keyboard: [
     ["rect", { x: "2.5", y: "5", width: "15", height: "10", rx: "2" }],
@@ -704,30 +661,6 @@ export const extraIcons = {
   pointer: [
     ["path", { d: "m5 4 10 4.17-4.17 1.66L9.17 14 5 4Z" }],
     ["path", { d: "m11 11 3.5 3.5" }],
-  ],
-  /** Entrar: show the password. */
-  eye: [
-    [
-      "path",
-      { d: "M2.5 10c.42-2.08 3.33-5.83 7.5-5.83s7.08 3.75 7.5 5.83c-.42 2.08-3.33 5.83-7.5 5.83S2.92 12.08 2.5 10Z" },
-    ],
-    ["circle", { cx: "10", cy: "10", r: "2.4" }],
-  ],
-  /** Consultations: a talk only between two agents (the consultation card's footer). */
-  eyeOff: [
-    ["path", { d: "M3.3 3.3 16.7 16.7" }],
-    [
-      "path",
-      {
-        d: "M8.25 4.33A8 8 0 0 1 10 4.17c4.17 0 7.08 3.75 7.5 5.83a9 9 0 0 1-2 3M5.33 5.5C3.58 6.67 2.67 8.42 2.5 10c.42 2.08 3.33 5.83 7.5 5.83a7.75 7.75 0 0 0 3.5-.83",
-      },
-    ],
-    ["path", { d: "M8.33 8.5a2.17 2.17 0 0 0 3.08 3.08" }],
-  ],
-  /** Email (ADR 0038): an envelope, for "Outro email" and routines started by an email. */
-  mail: [
-    ["rect", { x: "2.75", y: "4.5", width: "14.5", height: "11", rx: "2.25" }],
-    ["path", { d: "m3.5 6 6.5 5 6.5-5" }],
   ],
   /** A database (ADR 0039): the Postgres connector's card, row and steps. */
   database: [
@@ -808,11 +741,6 @@ export const extraIcons = {
     ["rect", { x: "11", y: "3.5", width: "5.5", height: "5.5", rx: "1.6" }],
     ["rect", { x: "3.5", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
     ["rect", { x: "11", y: "11", width: "5.5", height: "5.5", rx: "1.6" }],
-  ],
-  /** Decisões: a check in a circle. */
-  decide: [
-    ["circle", { cx: "10", cy: "10", r: "6.75" }],
-    ["path", { d: "m7.2 10.1 2 2 3.8-4.4" }],
   ],
   /** Marketplace: a market stall, its striped awning over the counter and a door. */
   store: [

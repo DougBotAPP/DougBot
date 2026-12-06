@@ -13,9 +13,9 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ChannelPhoto } from "@/components/ProfilePhoto";
-import { ClientFaces } from "@/components/Sidebar";
-import { usePortalOn, useTeamFirst } from "@/components/SidebarSetup";
+import { ChannelPhoto } from "@/components/ProfilePhotoView";
+import { ClientFaces } from "@/components/sidebar-helpers";
+import { usePortalOn, useTeamFirst } from "@/components/sidebar-setup-hooks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
 

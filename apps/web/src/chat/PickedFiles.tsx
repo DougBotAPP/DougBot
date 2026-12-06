@@ -2,11 +2,14 @@ import type { ArtifactRef, Message } from "@dougbot/client";
 import { filesShown } from "@dougbot/client/lib/artifacts";
 import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
-import { createContext, useContext } from "react";
+import { createContext, lazy, Suspense, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { ImageSet, useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { useChannelActions } from "@/components/channel-actions";
+
+const LazyArtifactCard = lazy(() =>
+  import("@/components/artifacts/ArtifactCard").then((m) => ({ default: m.ArtifactCard })),
+);
 
 /** The conversation's open offer (`openPickOf`): the only message whose options show "Usar a 1ª" and "Mudar algo". */
 export const OpenPickContext = createContext<string | null>(null);
@@ -41,10 +44,14 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
         <div className="artifact-cards" data-options={options || undefined}>
           {shown.map((r) =>
             !options ? (
-              <ArtifactCard key={`${r.id}@${r.version}`} artifact={r} />
+              <Suspense key={`${r.id}@${r.version}`} fallback={null}>
+                <LazyArtifactCard artifact={r} />
+              </Suspense>
             ) : (
               <div key={`${r.id}@${r.version}`} className="pick-file" data-picked={r === chosen || undefined}>
-                <ArtifactCard artifact={r} />
+                <Suspense fallback={null}>
+                  <LazyArtifactCard artifact={r} />
+                </Suspense>
                 {r === chosen && (
                   <span className="pick-file__check" role="img" aria-label={t("places.pick.use", { n })}>
                     <Icon name="check" size={14} />

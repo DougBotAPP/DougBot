@@ -1,5 +1,5 @@
 import type { Message, ComputerQueue as Queue, QueueWhere } from "@dougbot/client";
-import { receiptView, useAiAccounts, useChannels, useDms, useMachineQueue, useMachines } from "@dougbot/client";
+import { receiptView, useAiAccounts, useChannels, useDms, useMachineQueue } from "@dougbot/client";
 import {
   type ConversationWait,
   conversationWaits,
@@ -53,33 +53,10 @@ import { useOrg } from "@/components/org-context";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLive } from "@/realtime/context";
+import { useAgentMachineId, useAgentsMachineId } from "./computer/agent-machine";
 import "./computer-queue.css";
 
-/**
- * A shared computer's line (ADR 0032, "Calm waits"): the dialog every member can open in place, the waiting agent's
- * turn after the message it answers, the strip under an agent's message that called several agents, and the
- * conversation header's button while anyone waits. Every time is an estimate ("~N min").
- */
-
-/** The computer an agent runs on, from the computers list (every member reads it). */
-export function useAgentMachineId(agentId: string | null | undefined) {
-  const { org } = useOrg();
-  const machines = useMachines(org.id, Boolean(agentId));
-  return machines.data?.find((m) => m.agents.some((a) => a.id === agentId))?.id ?? null;
-}
-
-/** The computer most of these agents share (a channel's agents nearly always share one). */
-export function useAgentsMachineId(agentIds: readonly string[]) {
-  const { org } = useOrg();
-  const machines = useMachines(org.id, agentIds.length > 0);
-  // ponytail: one computer per conversation; a channel whose agents split over several shows the busiest share only.
-  let best: { id: string; n: number } | null = null;
-  for (const m of machines.data ?? []) {
-    const n = m.agents.filter((a) => agentIds.includes(a.id)).length;
-    if (n > 0 && (!best || n > best.n)) best = { id: m.id, n };
-  }
-  return best?.id ?? null;
-}
+export { useAgentMachineId, useAgentsMachineId };
 
 function useQueueNames(): QueueNames & { place: (w: QueueWhere) => QueuePlace } {
   const { org, me } = useOrg();

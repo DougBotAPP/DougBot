@@ -3,7 +3,6 @@ import { keys } from "@dougbot/client";
 import { APP_BRANDS } from "@dougbot/client/lib/apps";
 import { seesDetails } from "@dougbot/client/lib/audience";
 import { pairItemOf } from "@dougbot/client/lib/consult-group";
-import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime } from "@dougbot/client/lib/format";
 import {
   consultationOfNotice,
@@ -19,30 +18,25 @@ import { type RoutineReply, routineReportOf } from "@dougbot/client/lib/routines
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
-import {
-  cx,
-  EventPill,
-  EventPillAction,
-  EventPillMore,
-  Icon,
-  type IconName,
-  PixelStop,
-  ProviderLogo,
-} from "@dougbot/ui";
+import { cx, EventPill, EventPillAction, EventPillMore, Icon, type IconName, PixelStop } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MessageBody } from "@/chat/MessageBody";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
-import { ConsultPairRow } from "@/components/ConsultGroup";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
-import { RoutineReportCard } from "@/components/RoutineReportCard";
-import { SayWhy } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./chat-notices.css";
+
+const LazyProviderLogo = lazy(() => import("@dougbot/ui").then((m) => ({ default: m.ProviderLogo })));
+const LazyConsultPairRow = lazy(() => import("@/components/ConsultGroup").then((m) => ({ default: m.ConsultPairRow })));
+const LazyRoutineReportCard = lazy(() =>
+  import("@/components/RoutineReportCard").then((m) => ({ default: m.RoutineReportCard })),
+);
+const LazySayWhy = lazy(() => import("@/components/tasks/TaskBits").then((m) => ({ default: m.SayWhy })));
 
 const NOTICE_ICON: Record<string, IconName> = {
   routine_handoff: "routines",
@@ -154,7 +148,11 @@ export function NoticeLine({ message }: { message: Message }) {
   if (consulted)
     return (
       <div data-message-id={message.id}>
-        {!calmChat(org) && <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />}
+        {!calmChat(org) && (
+          <Suspense fallback={null}>
+            <LazyConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />
+          </Suspense>
+        )}
       </div>
     );
   const view = noticeView(message, {
@@ -168,12 +166,14 @@ export function NoticeLine({ message }: { message: Message }) {
   if (parts && typeof routineId === "string")
     return (
       <div data-message-id={message.id}>
-        <RoutineReportCard
-          routineId={routineId}
-          name={typeof notice.refs.routineName === "string" ? notice.refs.routineName : ""}
-          parts={parts}
-          text={message.body.trim() || notice.text}
-        />
+        <Suspense fallback={null}>
+          <LazyRoutineReportCard
+            routineId={routineId}
+            name={typeof notice.refs.routineName === "string" ? notice.refs.routineName : ""}
+            parts={parts}
+            text={message.body.trim() || notice.text}
+          />
+        </Suspense>
       </div>
     );
   return (
@@ -181,7 +181,9 @@ export function NoticeLine({ message }: { message: Message }) {
       message={message}
       mark={
         notice.kind === "github_event" ? (
-          <ProviderLogo id="github" size="xs" />
+          <Suspense fallback={null}>
+            <LazyProviderLogo id="github" size="xs" />
+          </Suspense>
         ) : (
           <Icon name={NOTICE_ICON[notice.kind] ?? "info"} size={14} />
         )
@@ -283,17 +285,19 @@ export function StopPill({
       }
       below={
         notice && asking && !reason ? (
-          <SayWhy
-            runId={notice.runId}
-            className="cn-stopped__why"
-            autoFocus
-            onCancel={() => setAsking(false)}
-            onSent={(why) => {
-              setSent(why);
-              setAsking(false);
-              void qc.invalidateQueries({ queryKey: keys.messages(org.id, channelId) });
-            }}
-          />
+          <Suspense fallback={null}>
+            <LazySayWhy
+              runId={notice.runId}
+              className="cn-stopped__why"
+              autoFocus
+              onCancel={() => setAsking(false)}
+              onSent={(why) => {
+                setSent(why);
+                setAsking(false);
+                void qc.invalidateQueries({ queryKey: keys.messages(org.id, channelId) });
+              }}
+            />
+          </Suspense>
         ) : undefined
       }
     >
@@ -391,7 +395,10 @@ function AnswerGitHub({ messageId }: { messageId: string }) {
         setBusy(true);
         void api.chat
           .answerGitHub(org.id, messageId)
-          .catch((error: unknown) => toast.show(errorText(t, error), "error"))
+          .catch(
+            (error: unknown) =>
+              void import("@dougbot/client/lib/errors").then((m) => toast.show(m.errorText(t, error), "error")),
+          )
           .finally(() => setBusy(false));
       }}
     >
@@ -461,7 +468,13 @@ export function AppViaTag({ via, person }: { via: AppVia; person: string }) {
   const mark = via.brand ? APP_BRANDS[via.brand] : undefined;
   return (
     <span className="msg-reminder msg-via" title={t("apps.viaTip", { person, name: via.name })}>
-      {mark ? <ProviderLogo id={mark} size="xs" /> : <Icon name="link" size={14} />}
+      {mark ? (
+        <Suspense fallback={null}>
+          <LazyProviderLogo id={mark} size="xs" />
+        </Suspense>
+      ) : (
+        <Icon name="link" size={14} />
+      )}
       {t("apps.via", { name: via.name })}
     </span>
   );

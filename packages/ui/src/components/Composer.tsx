@@ -1,9 +1,12 @@
 import { Popover as RPopover } from "radix-ui";
 import {
+  type ComponentProps,
   type DragEvent,
   type KeyboardEvent,
+  lazy,
   type ReactNode,
   type RefObject,
+  Suspense,
   useEffect,
   useId,
   useImperativeHandle,
@@ -29,12 +32,39 @@ import { Icon, type IconName } from "../icons/Icon";
 import { selectionRect } from "../selection-rect";
 import { typedArrow } from "../typed-arrow";
 import { Button } from "./Button";
-import { type EmojiPickerLabels, EmojiPickerPopover, type PickerTab } from "./EmojiPicker";
+import type { EmojiPickerLabels, EmojiPickerPopover as EmojiPickerPopoverType, PickerTab } from "./EmojiPicker";
+
+const LazyEmojiPickerPopover = lazy(() => import("./EmojiPicker").then((m) => ({ default: m.EmojiPickerPopover })));
+
+function LazyComposerEmoji({
+  emoji,
+  ...rest
+}: {
+  emoji: (EmojiPickerLabels & { button: string }) | { button: string; loadLabels: () => Promise<EmojiPickerLabels> };
+} & Omit<ComponentProps<typeof EmojiPickerPopoverType>, "labels" | "align">) {
+  const [resolved, setResolved] = useState<EmojiPickerLabels | null>("loadLabels" in emoji ? null : emoji);
+  useEffect(() => {
+    if (!("loadLabels" in emoji)) {
+      setResolved(emoji);
+      return;
+    }
+    let alive = true;
+    void emoji.loadLabels().then((labels) => {
+      if (alive) setResolved(labels);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [emoji]);
+  if (!resolved) return <>{rest.trigger}</>;
+  return <LazyEmojiPickerPopover {...rest} align="start" labels={resolved} />;
+}
+
 import { useAutoGrow, useLocked, useStillDefaultText } from "./Field";
 import { modKey } from "./Kbd";
 import { Menu, MenuItem } from "./Menu";
 import { PixelStop } from "./PixelMarks";
-import { Spinner } from "./Skeleton";
+import { Spinner } from "./Spinner";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
 
 /** Names of the formatting buttons (also their tooltips, with the shortcut). */
@@ -216,7 +246,7 @@ export interface ComposerProps {
   /** Formatting (bold, italic, lists…) in a bar that floats over selected text, and its ⌘/Ctrl shortcuts, writing Markdown. */
   format?: ComposerFormatLabels;
   /** The emoji button: the picker inserts at the caret. `button` names it ("Emoji"). */
-  emoji?: EmojiPickerLabels & { button: string };
+  emoji?: (EmojiPickerLabels & { button: string }) | { button: string; loadLabels: () => Promise<EmojiPickerLabels> };
   /**
    * More tabs in the emoji button's picker, after Emojis (GIFs and stickers, ADR 0091): one picker with tabs, named
    * by `pickerLabels`. What a tab picks it sends itself.
@@ -605,6 +635,8 @@ export function Composer({
   const keyOwner = useRef<(e: globalThis.KeyboardEvent) => boolean>(() => false);
   const rec = useVoiceRecorder(voice && { ...voice, onKey: (e) => keyOwner.current(e) }, wave);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiLoaded, setEmojiLoaded] = useState(false);
+  if (emojiOpen && !emojiLoaded) setEmojiLoaded(true);
   const recording = rec.active;
   if (asking && !recording) setAsking(false);
   const { discard } = rec;
@@ -1236,30 +1268,43 @@ export function Composer({
                     }}
                   />
                 )}
-                {emoji && emojiOn && (
-                  <EmojiPickerPopover
-                    labels={emoji}
-                    onPick={insertEmoji}
-                    tabs={pickerTabs}
-                    tabLabels={pickerLabels}
-                    align="start"
-                    open={emojiOpen}
-                    onOpenChange={setEmojiOpen}
-                    // Back to the text box (the caret after the emoji), not to the button.
-                    onCloseAutoFocus={(e) => {
-                      e.preventDefault();
-                      ref.current?.focus();
-                    }}
-                    trigger={
-                      plusMenu ? (
-                        <span className="ac-composer__emoji-anchor" aria-hidden="true" />
-                      ) : (
-                        // No "+" to hold it (a box that attaches nothing): its own button, as before.
-                        <Button variant="ghost" iconOnly size="sm" icon="smile" aria-label={emoji.button} />
-                      )
-                    }
-                  />
-                )}
+                {emoji &&
+                  emojiOn &&
+                  (() => {
+                    const trigger = plusMenu ? (
+                      <span className="ac-composer__emoji-anchor" aria-hidden="true" />
+                    ) : (
+                      // No "+" to hold it (a box that attaches nothing): its own button, as before.
+                      <Button
+                        variant="ghost"
+                        iconOnly
+                        size="sm"
+                        icon="smile"
+                        aria-label={emoji.button}
+                        onClick={() => {
+                          if (!emojiLoaded) setEmojiOpen(true);
+                        }}
+                      />
+                    );
+                    if (!emojiLoaded) return trigger;
+                    return (
+                      <Suspense fallback={trigger}>
+                        <LazyComposerEmoji
+                          emoji={emoji}
+                          onPick={insertEmoji}
+                          tabs={pickerTabs}
+                          tabLabels={pickerLabels}
+                          open={emojiOpen}
+                          onOpenChange={setEmojiOpen}
+                          onCloseAutoFocus={(e) => {
+                            e.preventDefault();
+                            ref.current?.focus();
+                          }}
+                          trigger={trigger}
+                        />
+                      </Suspense>
+                    );
+                  })()}
               </div>
               <div className="ac-composer__text">
                 {textarea}
