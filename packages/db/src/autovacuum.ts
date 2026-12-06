@@ -142,12 +142,12 @@ export interface AutovacuumRound {
  * docs/adr/doug-0145-built-in-database-vacuums-its-tables.md): PGlite runs Postgres alone in the server's process, where
  * no autovacuum worker ever starts, so without this none of its tables would ever be analyzed (the planner would plan a
  * 20,000-message conversation as an empty table) nor vacuumed (every row an update or a delete left behind would stay in
- * its table's indexes, read again by every scan). Each table autovacuum would vacuum or analyze now is, one statement
- * each, so the server's other queries take their turns between them, as autovacuum runs them: a table's vacuum leaves
- * its TOAST table to that table's own turn and the database's oldest transaction is updated once, after the round.
- * Postgres counts a table's changes about a second after they are made. A table dropped since it was listed is skipped.
- * First, the tables of `targets` get their statistics target where they lack it, so their analyze reads its smaller
- * sample from the first round on.
+ * its table's indexes, read again by every scan). Each table autovacuum would vacuum or analyze now is, a statement for
+ * each (a table due for both is vacuumed, then analyzed in a second one), so the server's other queries take their
+ * turns between them, as autovacuum runs them: a table's vacuum leaves its TOAST table to that table's own turn and the
+ * database's oldest transaction is updated once, after the round. Postgres counts a table's changes about a second
+ * after they are made. A table dropped since it was listed is skipped. First, the tables of `targets` get their
+ * statistics target where they lack it, so their analyze reads its smaller sample from the first round on.
  */
 export async function autovacuum(
   db: Database,
@@ -172,14 +172,14 @@ export async function autovacuum(
     try {
       // From the catalog, quoted by `format('%I.%I')`.
       if (vacuum) {
-        await db.execute(
-          sql.raw(`vacuum (${analyze ? "analyze, " : ""}process_toast false, skip_database_stats) ${name}`),
-        );
+        await db.execute(sql.raw(`vacuum (process_toast false, skip_database_stats) ${name}`));
         round.vacuumed.push(name);
-      } else {
-        await db.execute(sql.raw(`analyze ${name}`));
       }
-      if (analyze) round.analyzed.push(name);
+      // After its vacuum, in a statement of its own: the server's other queries take a turn between the two.
+      if (analyze) {
+        await db.execute(sql.raw(`analyze ${name}`));
+        round.analyzed.push(name);
+      }
     } catch (error) {
       if (!undefinedTable(error)) throw error;
     }

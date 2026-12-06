@@ -166,12 +166,23 @@ test("rows inserted past autovacuum's insert threshold vacuum a table too", asyn
   expect(await vacuumOf("log")).toMatchObject({ vacuumed: 1 });
   expect(await round()).toEqual({ vacuumed: [], analyzed: [] });
 
-  // Analyzed with it when both are due, in one statement.
+  // When both are due: vacuumed, then analyzed in a statement of its own, so the event loop takes a turn between them.
   await changed(`
     create table feed (id int, v text);
     insert into feed select g, 'x' from generate_series(1, 1500) g;
   `);
+  const statements: string[] = [];
+  const query = pg.query.bind(pg);
+  pg.query = ((text: string, ...rest: unknown[]) => {
+    statements.push(text);
+    return query(text, ...(rest as []));
+  }) as typeof pg.query;
   expect(await round()).toEqual({ vacuumed: ["public.feed"], analyzed: ["public.feed"] });
+  pg.query = query;
+  expect(statements.filter((text) => text.endsWith(" public.feed"))).toEqual([
+    "vacuum (process_toast false, skip_database_stats) public.feed",
+    "analyze public.feed",
+  ]);
   expect(await vacuumOf("feed")).toMatchObject({ vacuumed: 1 });
   expect(await statsOf("feed")).toMatchObject({ analyzed: 1, tuples: 1500 });
 });

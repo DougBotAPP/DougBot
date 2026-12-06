@@ -33,9 +33,12 @@ them again. It only grows with the server's uptime.
    so it was due again every minute). Each table's own settings come first; a TOAST table is vacuumed by its own rule,
    with its own settings or else its table's.
 2. As autovacuum runs it: one statement per table, so the server's other queries take their turns between them;
-   `VACUUM (PROCESS_TOAST false, SKIP_DATABASE_STATS)`, with `ANALYZE` when both are due; the TOAST tables after the
-   tables; the database's oldest unfrozen transaction updated once after a round that vacuumed
-   (`VACUUM (ONLY_DATABASE_STATS)`).
+   `VACUUM (PROCESS_TOAST false, SKIP_DATABASE_STATS)`; the TOAST tables after the tables; the database's oldest
+   unfrozen transaction updated once after a round that vacuumed (`VACUUM (ONLY_DATABASE_STATS)`). A table due for
+   both is vacuumed, then analyzed in a statement of its own, where autovacuum runs the two in one command: the event
+   loop takes a turn between them. On a busy conversation's partition of 20,000 messages (analyzed on 3,000 rows,
+   doug-0144 §4), the one statement held the loop 11 to 16 ms; apart, the vacuum takes 3.5 to 4.1 ms and the
+   analyze 8 to 10.
 3. A Postgres server is unchanged: its autovacuum does this.
 
 ## Consequences
@@ -45,6 +48,8 @@ them again. It only grows with the server's uptime.
 - A vacuum runs on the event loop: after the busy minute, 4.9 ms for the outbox with its 7,504 dead rows, 2.5 ms for
   agent runs, under 1.5 ms for the rest; the check of what is due takes about 4 ms once a minute (2.4 ms with analyze
   alone).
+- A table vacuumed and analyzed in the same round has its indexes' row counts from the analyze's sample, as after any
+  analyze alone, where autovacuum's one command keeps the vacuum's exact counts.
 - Left out of autovacuum: its cost-based delay (one process with nothing to yield to inside a statement), skipping a
   table another session holds (there is no other session), and the multixact age's own lowering when multixact
   members run short (the setting is read as set).
