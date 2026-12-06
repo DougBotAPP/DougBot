@@ -7581,7 +7581,8 @@
     },
     "ficha": {
       "with": "Z kim",
-      "computer": "Komputer"
+      "computer": "Komputer",
+      "mail": "E-mail"
     },
     "changed": "Zmieniono",
     "undo": "Cofnij",
@@ -18294,6 +18295,49 @@
       "later": "Możesz to później zmienić w sekcji Adresy.",
       "saved": "Zapisano adresy {{address}}."
     },
+    "inbox": {
+      "title": "Skrzynka",
+      "hint": "Adres tylko dla agenta. Każdy przychodzący e-mail budzi agenta przez rutynę skrzynki.",
+      "create": "Utwórz adres",
+      "creating": "Tworzenie…",
+      "address": "Adres",
+      "copy": "Kopiuj adres",
+      "copied": "Skopiowano adres.",
+      "taken": "Ten adres należy już do innego agenta.",
+      "invalid": "Użyj liter, cyfr, kropek, łączników lub podkreśleń.",
+      "createFailed": "Nie udało się utworzyć adresu. Spróbuj ponownie.",
+      "routineOn": "Powiadamia agenta o każdym e-mailu",
+      "routinePaused": "Rutyna wstrzymana: agent nie dostaje powiadomień",
+      "routineNone": "Brak rutyny: agent nie dostaje powiadomień",
+      "routineMake": "Powiadamiaj o każdym e-mailu",
+      "seeRoutine": "Zobacz rutynę",
+      "noSend": "E-maile nie wychodzą jeszcze stąd: agent czyta, ale nie odpowiada.",
+      "empty": "Nie ma jeszcze e-maili.",
+      "noAddress": "Jeszcze bez adresu",
+      "search": "Szukaj w e-mailach",
+      "unread_one": "{{count}} nieprzeczytany",
+      "unread_few": "{{count}} nieprzeczytane",
+      "unread_many": "{{count}} nieprzeczytanych",
+      "unread_other": "{{count}} nieprzeczytanego",
+      "from": "Od",
+      "to": "Do",
+      "attachments": "Załączniki",
+      "noSubject": "(bez tematu)",
+      "remove": "Usuń adres",
+      "removeTitle": "Usunąć {{address}}?",
+      "removeText": "Otrzymane e-maile i rutyna skrzynki zostaną usunięte. Adres znów będzie wolny.",
+      "removed": "Usunięto adres.",
+      "routine": {
+        "name": "Nowy e-mail",
+        "prompt": "Do twojej skrzynki przyszedł e-mail. Przeczytaj go, zajmij się tym, co należy do ciebie, i daj znać osobom, które powinny wiedzieć. Zanim odpowiesz komuś spoza zespołu, poproś o zgodę."
+      },
+      "folder": {
+        "inbox": "Odebrane",
+        "sent": "Wysłane",
+        "archive": "Zarchiwizowane",
+        "trash": "Kosz"
+      }
+    },
     "agent": {
       "title": "Poczta",
       "none": "{{org}} nie ma jeszcze podłączonej poczty.",
@@ -21791,6 +21835,10 @@
         "creatingVideo": "Utworzono film",
         "readingWhatsApp": "Przejrzano WhatsApp",
         "sendingWhatsApp": "Wysłano wiadomość na WhatsApp",
+        "joiningMeeting": "Dołączono do spotkania",
+        "followingMeeting": "Prześledzono spotkanie",
+        "leavingMeeting": "Opuszczono spotkanie",
+        "retryingThread": "Ponowiono rozmowę",
         "readingBoards": "Przejrzano tablice",
         "updatingBoard": "Zaktualizowano tablicę",
         "usingCrm": "Pracowano z kontaktami i firmami",
@@ -21818,11 +21866,7 @@
         "thinking": "Myślenie",
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
-        "writing": "Pisanie",
-        "joiningMeeting": "Dołączono do spotkania",
-        "followingMeeting": "Prześledzono spotkanie",
-        "leavingMeeting": "Opuszczono spotkanie",
-        "retryingThread": "Ponowiono rozmowę"
+        "writing": "Pisanie"
       }
     },
     "activity": {
@@ -21928,6 +21972,10 @@
       "creatingVideo": "tworzenie filmu",
       "readingWhatsApp": "przeglądanie WhatsApp",
       "sendingWhatsApp": "wysyłanie wiadomości na WhatsApp",
+      "joiningMeeting": "dołączanie do spotkania",
+      "followingMeeting": "śledzenie spotkania",
+      "leavingMeeting": "opuszczanie spotkania",
+      "retryingThread": "ponawianie rozmowy",
       "readingBoards": "przeglądanie tablic",
       "updatingBoard": "praca nad tablicą",
       "usingCrm": "praca z kontaktami i firmami",
@@ -21951,11 +21999,7 @@
       "updatingThread": "aktualizowanie wątku",
       "addingAgent": "dodawanie agenta do kanału",
       "readingConversation": "czytanie rozmowy",
-      "usingTool": "korzystanie z narzędzia",
-      "joiningMeeting": "dołączanie do spotkania",
-      "followingMeeting": "śledzenie spotkania",
-      "leavingMeeting": "opuszczanie spotkania",
-      "retryingThread": "ponawianie rozmowy"
+      "usingTool": "korzystanie z narzędzia"
     },
     "tokens": "{{value}} tokenów",
     "sayHiAgent": "Przywitaj się z {{name}}",

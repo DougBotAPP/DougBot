@@ -102,6 +102,8 @@ import type {
   AgentDatabaseInput,
   AgentGroup,
   AgentGroupPatch,
+  AgentInboxFolder,
+  AgentInboxRoutineText,
   AgentInput,
   AgentLineChange,
   AgentMailbox,
@@ -3697,6 +3699,78 @@ export const useAgentMail = (orgId: string, agentId: string, enabled = true) => 
     retry: false,
   });
 };
+
+/** The agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): its address, routine and unread count. */
+export const useAgentInbox = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentInbox(orgId, agentId),
+    queryFn: () => api.mail.inbox(orgId, agentId),
+    enabled,
+    retry: false,
+  });
+};
+
+/** What arrived in the agent's mailbox, newest first; read again every minute while shown. */
+export const useAgentInboxMessages = (
+  orgId: string,
+  agentId: string,
+  query: { folder?: AgentInboxFolder; q?: string } = {},
+  enabled = true,
+) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.agentInbox(orgId, agentId), "messages", query.folder ?? "inbox", query.q ?? ""],
+    queryFn: () => api.mail.inboxMessages(orgId, agentId, query),
+    enabled,
+    refetchInterval: 60_000,
+    placeholderData: (previous) => previous,
+  });
+};
+
+/** One message of the agent's mailbox; opening it marks it read, so the mailbox reads again. */
+export const useAgentInboxMessage = (orgId: string, agentId: string, messageId: string | null) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [...keys.agentInbox(orgId, agentId), "message", messageId ?? ""],
+    queryFn: async () => {
+      const message = await api.mail.inboxMessage(orgId, agentId, messageId ?? "");
+      void qc.invalidateQueries({ queryKey: keys.agentInbox(orgId, agentId), exact: true });
+      return message;
+    },
+    enabled: Boolean(messageId),
+  });
+};
+
+/** Make, take away, or make again the routine of the agent's mailbox; the mailbox and Rotinas read again. */
+export function useAgentInboxAction(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: keys.agentInbox(orgId, agentId) });
+    void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+  };
+  return {
+    create: useMutation({
+      mutationFn: (input: { local?: string | null; routine?: AgentInboxRoutineText }) =>
+        api.mail.createInbox(orgId, agentId, input),
+      onSuccess: (inbox) => qc.setQueryData(keys.agentInbox(orgId, agentId), inbox),
+      onSettled: done,
+      // The card says why (the address is taken, or not valid).
+      meta: { silent: true },
+    }),
+    restoreRoutine: useMutation({
+      mutationFn: (routine?: AgentInboxRoutineText) => api.mail.restoreInboxRoutine(orgId, agentId, routine),
+      onSuccess: (inbox) => qc.setQueryData(keys.agentInbox(orgId, agentId), inbox),
+      onSettled: done,
+    }),
+    remove: useMutation({
+      mutationFn: () => api.mail.removeInbox(orgId, agentId),
+      onSettled: done,
+    }),
+  };
+}
 
 /** Connect, rename or reconnect, and disconnect a mailbox; each refreshes every mailbox read. */
 export function useMailAction(orgId: string) {

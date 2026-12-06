@@ -17414,6 +17414,9 @@
   "agentPage.ficha.computer": {
     "value": "Computer"
   },
+  "agentPage.ficha.mail": {
+    "value": "Email"
+  },
   "agentPage.changed": {
     "value": "Changed"
   },
@@ -41810,6 +41813,111 @@
   "mail.addresses.saved": {
     "value": "Addresses of {{address}} saved."
   },
+  "mail.inbox.title": {
+    "value": "Mailbox"
+  },
+  "mail.inbox.hint": {
+    "value": "An address of the agent's own. Each email that arrives wakes the agent through the mailbox's routine."
+  },
+  "mail.inbox.create": {
+    "value": "Create address"
+  },
+  "mail.inbox.creating": {
+    "value": "Creating…"
+  },
+  "mail.inbox.address": {
+    "value": "Address"
+  },
+  "mail.inbox.copy": {
+    "value": "Copy address"
+  },
+  "mail.inbox.copied": {
+    "value": "Address copied."
+  },
+  "mail.inbox.taken": {
+    "value": "That address belongs to another agent."
+  },
+  "mail.inbox.invalid": {
+    "value": "Use letters, numbers, dots, hyphens or underscores."
+  },
+  "mail.inbox.createFailed": {
+    "value": "Couldn't create the address. Try again."
+  },
+  "mail.inbox.routineOn": {
+    "value": "Tells the agent about each email"
+  },
+  "mail.inbox.routinePaused": {
+    "value": "Routine paused: the agent isn't told"
+  },
+  "mail.inbox.routineNone": {
+    "value": "No routine: the agent isn't told"
+  },
+  "mail.inbox.routineMake": {
+    "value": "Tell it about each email"
+  },
+  "mail.inbox.seeRoutine": {
+    "value": "See routine"
+  },
+  "mail.inbox.noSend": {
+    "value": "Email can't go out from here yet: the agent reads, but can't reply."
+  },
+  "mail.inbox.empty": {
+    "value": "No email yet."
+  },
+  "mail.inbox.noAddress": {
+    "value": "No address yet"
+  },
+  "mail.inbox.search": {
+    "value": "Search the emails"
+  },
+  "mail.inbox.unread": {
+    "value": {
+      "one": "{{count}} unread",
+      "other": "{{count}} unread"
+    }
+  },
+  "mail.inbox.from": {
+    "value": "From"
+  },
+  "mail.inbox.to": {
+    "value": "To"
+  },
+  "mail.inbox.attachments": {
+    "value": "Attachments"
+  },
+  "mail.inbox.noSubject": {
+    "value": "(no subject)"
+  },
+  "mail.inbox.remove": {
+    "value": "Remove address"
+  },
+  "mail.inbox.removeTitle": {
+    "value": "Remove {{address}}?"
+  },
+  "mail.inbox.removeText": {
+    "value": "The emails it received and the mailbox's routine are deleted. The address is free again."
+  },
+  "mail.inbox.removed": {
+    "value": "Address removed."
+  },
+  "mail.inbox.routine.name": {
+    "value": "New email"
+  },
+  "mail.inbox.routine.prompt": {
+    "value": "An email arrived in your mailbox. Read it, handle what is yours to handle, and tell the people who need to know. Ask before you reply to anyone outside the team."
+  },
+  "mail.inbox.folder.inbox": {
+    "value": "Inbox"
+  },
+  "mail.inbox.folder.sent": {
+    "value": "Sent"
+  },
+  "mail.inbox.folder.archive": {
+    "value": "Archived"
+  },
+  "mail.inbox.folder.trash": {
+    "value": "Trash"
+  },
   "mail.agent.title": {
     "value": "Email"
   },
@@ -50269,6 +50377,18 @@
   "chat.work.step.sendingWhatsApp": {
     "value": "Sent a WhatsApp message"
   },
+  "chat.work.step.joiningMeeting": {
+    "value": "Joined a meeting"
+  },
+  "chat.work.step.followingMeeting": {
+    "value": "Followed the meeting"
+  },
+  "chat.work.step.leavingMeeting": {
+    "value": "Left the meeting"
+  },
+  "chat.work.step.retryingThread": {
+    "value": "Tried the conversation again"
+  },
   "chat.work.step.readingBoards": {
     "value": "Looked at the boards"
   },
@@ -50658,6 +50778,18 @@
   },
   "chat.activity.sendingWhatsApp": {
     "value": "sending a WhatsApp message"
+  },
+  "chat.activity.joiningMeeting": {
+    "value": "joining a meeting"
+  },
+  "chat.activity.followingMeeting": {
+    "value": "following the meeting"
+  },
+  "chat.activity.leavingMeeting": {
+    "value": "leaving the meeting"
+  },
+  "chat.activity.retryingThread": {
+    "value": "trying the conversation again"
   },
   "chat.activity.readingBoards": {
     "value": "looking at the boards"
@@ -64266,29 +64398,5 @@
   },
   "meetings.settings.transcript": {
     "value": "Transcript →"
-  },
-  "chat.activity.joiningMeeting": {
-    "value": "joining a meeting"
-  },
-  "chat.work.step.joiningMeeting": {
-    "value": "Joined a meeting"
-  },
-  "chat.activity.followingMeeting": {
-    "value": "following the meeting"
-  },
-  "chat.work.step.followingMeeting": {
-    "value": "Followed the meeting"
-  },
-  "chat.activity.leavingMeeting": {
-    "value": "leaving the meeting"
-  },
-  "chat.work.step.leavingMeeting": {
-    "value": "Left the meeting"
-  },
-  "chat.activity.retryingThread": {
-    "value": "trying the conversation again"
-  },
-  "chat.work.step.retryingThread": {
-    "value": "Tried the conversation again"
   }
 }

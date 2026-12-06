@@ -22,6 +22,7 @@ import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
+import { agentMailRoutes } from "./routes/app/agent-mail";
 import { agentRoutes } from "./routes/app/agents";
 import { answerRoutes } from "./routes/app/answers";
 import { approvalRoutes } from "./routes/app/approvals";
@@ -341,6 +342,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", agentMailRoutes(deps));
     api.route("/app", commonInstructionsRoutes(deps));
     api.route("/app", memoryReviewRoutes(deps));
     api.route("/app", channelLeadRoutes(deps));

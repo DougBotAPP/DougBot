@@ -1,5 +1,11 @@
 import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
-import { ComposioSignatureError, type ComposioWebhookEvent, WhatsAppGatewayError } from "@dougbot/adapters";
+import {
+  AGENT_MAIL_MAX_BYTES,
+  AgentMailSignatureError,
+  ComposioSignatureError,
+  type ComposioWebhookEvent,
+  WhatsAppGatewayError,
+} from "@dougbot/adapters";
 import { connectorOAuthApps } from "@dougbot/config";
 import {
   addGitHubRepoHook,
@@ -26,6 +32,7 @@ import {
   pollGoogleMailboxByAddress,
   portalNoticeRecipients,
   portalTasksNow,
+  receiveAgentMail,
   receiveRoutineHook,
   sendPortalWhatsApp,
   setWebhookSecret,
@@ -221,6 +228,23 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     }
     portalTasksNow({ db: deps.db, pubsub: deps.adapters.pubsub, log: deps.log }, portal, () => deps.wakeWorkers?.());
     return c.json({ ok: true }, 202);
+  });
+  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md): one message from the Cloudflare Email Worker, signed
+  // with AGENT_MAIL_SECRET. 404 says the address doesn't exist (the Worker bounces it); 503 that mailboxes are off here
+  // (the Worker keeps the message and tries again).
+  api.post("/webhooks/agent-mail", async (c) => {
+    if (!deps.adapters.mail?.agentMail) return c.json({ error: "agent mailboxes are off" }, 503);
+    const raw = await readWebhookBytes(c.req.raw, AGENT_MAIL_MAX_BYTES);
+    if (raw === null) return c.json({ error: "too large" }, 413);
+    try {
+      const r = await receiveAgentMail({ db: deps.db, mail: deps.adapters.mail }, c.req.raw.headers, raw);
+      if (r.outcome === "unknown") return c.json({ error: "unknown address" }, 404);
+      if (r.fired > 0) deps.wakeWorkers?.();
+      return c.json({ ok: true, outcome: r.outcome, id: r.messageId }, 200);
+    } catch (error) {
+      if (error instanceof AgentMailSignatureError) return c.json({ error: "invalid signature" }, 401);
+      throw error;
+    }
   });
   // Composio (ADR 0038): new mail for routines, expired accounts. One endpoint for the whole server,
   // signed with the subscription's secret (checked by the Composio client). Before the generic route.

@@ -6890,7 +6890,8 @@
     },
     "ficha": {
       "with": "함께 일하는 사람",
-      "computer": "컴퓨터"
+      "computer": "컴퓨터",
+      "mail": "메일"
     },
     "changed": "변경됨",
     "undo": "실행 취소",
@@ -16602,6 +16603,46 @@
       "later": "나중에 주소에서 바꿀 수 있어요.",
       "saved": "{{address}}의 주소를 저장했어요."
     },
+    "inbox": {
+      "title": "메일함",
+      "hint": "에이전트 전용 주소입니다. 메일이 도착할 때마다 메일함의 루틴이 에이전트를 깨웁니다.",
+      "create": "주소 만들기",
+      "creating": "만드는 중…",
+      "address": "주소",
+      "copy": "주소 복사",
+      "copied": "주소를 복사했습니다.",
+      "taken": "이 주소는 이미 다른 에이전트가 쓰고 있습니다.",
+      "invalid": "영문자, 숫자, 마침표, 하이픈 또는 밑줄을 사용하세요.",
+      "createFailed": "주소를 만들지 못했습니다. 다시 시도하세요.",
+      "routineOn": "메일마다 에이전트에게 알립니다",
+      "routinePaused": "루틴 일시 중지: 에이전트에게 알리지 않습니다",
+      "routineNone": "루틴 없음: 에이전트에게 알리지 않습니다",
+      "routineMake": "메일마다 알리기",
+      "seeRoutine": "루틴 보기",
+      "noSend": "아직 여기서 메일을 보낼 수 없습니다: 에이전트는 읽지만 답장하지 못합니다.",
+      "empty": "아직 메일이 없습니다.",
+      "noAddress": "아직 주소가 없습니다",
+      "search": "메일 검색",
+      "unread_other": "읽지 않음 {{count}}개",
+      "from": "보낸 사람",
+      "to": "받는 사람",
+      "attachments": "첨부 파일",
+      "noSubject": "(제목 없음)",
+      "remove": "주소 삭제",
+      "removeTitle": "{{address}}을(를) 삭제할까요?",
+      "removeText": "받은 메일과 메일함의 루틴이 삭제됩니다. 주소는 다시 쓸 수 있게 됩니다.",
+      "removed": "주소를 삭제했습니다.",
+      "routine": {
+        "name": "새 메일",
+        "prompt": "메일함에 메일이 도착했습니다. 읽고, 당신이 맡은 일을 처리하고, 알아야 할 사람에게 알리세요. 팀 밖의 사람에게 답장하기 전에 허락을 받으세요."
+      },
+      "folder": {
+        "inbox": "받은편지함",
+        "sent": "보낸편지함",
+        "archive": "보관됨",
+        "trash": "휴지통"
+      }
+    },
     "agent": {
       "title": "이메일",
       "none": "{{org}}에 아직 연결된 이메일이 없어요.",
@@ -19947,6 +19988,10 @@
         "creatingVideo": "동영상을 만들었어요",
         "readingWhatsApp": "WhatsApp을 확인했어요",
         "sendingWhatsApp": "WhatsApp 메시지를 보냈어요",
+        "joiningMeeting": "회의에 참여했어요",
+        "followingMeeting": "회의를 따라갔어요",
+        "leavingMeeting": "회의에서 나갔어요",
+        "retryingThread": "대화를 다시 시도했어요",
         "readingBoards": "보드를 확인했어요",
         "updatingBoard": "보드를 수정했어요",
         "usingCrm": "연락처와 회사 정보로 작업했어요",
@@ -19974,11 +20019,7 @@
         "thinking": "생각했어요",
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
-        "writing": "작성했어요",
-        "joiningMeeting": "회의에 참여했어요",
-        "followingMeeting": "회의를 따라갔어요",
-        "leavingMeeting": "회의에서 나갔어요",
-        "retryingThread": "대화를 다시 시도했어요"
+        "writing": "작성했어요"
       }
     },
     "activity": {
@@ -20084,6 +20125,10 @@
       "creatingVideo": "동영상을 만드는 중",
       "readingWhatsApp": "WhatsApp을 확인하는 중",
       "sendingWhatsApp": "WhatsApp 메시지를 보내는 중",
+      "joiningMeeting": "회의에 참여하는 중",
+      "followingMeeting": "회의를 따라가는 중",
+      "leavingMeeting": "회의에서 나가는 중",
+      "retryingThread": "대화를 다시 시도하는 중",
       "readingBoards": "보드를 확인하는 중",
       "updatingBoard": "보드를 수정하는 중",
       "usingCrm": "연락처와 회사 정보로 작업하는 중",
@@ -20107,11 +20152,7 @@
       "updatingThread": "스레드를 업데이트하는 중",
       "addingAgent": "에이전트를 채널에 추가하는 중",
       "readingConversation": "대화를 읽는 중",
-      "usingTool": "도구를 사용하는 중",
-      "joiningMeeting": "회의에 참여하는 중",
-      "followingMeeting": "회의를 따라가는 중",
-      "leavingMeeting": "회의에서 나가는 중",
-      "retryingThread": "대화를 다시 시도하는 중"
+      "usingTool": "도구를 사용하는 중"
     },
     "tokens": "토큰 {{value}}개",
     "sayHiAgent": "{{name}}에게 인사하기",

@@ -7105,7 +7105,8 @@
     },
     "ficha": {
       "with": "Kimlerle",
-      "computer": "Bilgisayar"
+      "computer": "Bilgisayar",
+      "mail": "E-posta"
     },
     "changed": "Değiştirildi",
     "undo": "Geri al",
@@ -17125,6 +17126,47 @@
       "later": "Bunu daha sonra Adresler bölümünden değiştirebilirsiniz.",
       "saved": "{{address}} adresleri kaydedildi."
     },
+    "inbox": {
+      "title": "Posta kutusu",
+      "hint": "Yalnızca ajana ait bir adres. Gelen her e-posta, posta kutusunun rutiniyle ajanı uyandırır.",
+      "create": "Adres oluştur",
+      "creating": "Oluşturuluyor…",
+      "address": "Adres",
+      "copy": "Adresi kopyala",
+      "copied": "Adres kopyalandı.",
+      "taken": "Bu adres başka bir ajana ait.",
+      "invalid": "Harf, rakam, nokta, kısa çizgi veya alt çizgi kullanın.",
+      "createFailed": "Adres oluşturulamadı. Tekrar deneyin.",
+      "routineOn": "Her e-postayı ajana bildirir",
+      "routinePaused": "Rutin duraklatıldı: ajana bildirilmez",
+      "routineNone": "Rutin yok: ajana bildirilmez",
+      "routineMake": "Her e-postayı bildir",
+      "seeRoutine": "Rutini gör",
+      "noSend": "E-postalar henüz buradan gönderilemiyor: ajan okur ama yanıt veremez.",
+      "empty": "Henüz e-posta yok.",
+      "noAddress": "Henüz adres yok",
+      "search": "E-postalarda ara",
+      "unread_one": "{{count}} okunmamış",
+      "unread_other": "{{count}} okunmamış",
+      "from": "Kimden",
+      "to": "Kime",
+      "attachments": "Ekler",
+      "noSubject": "(konu yok)",
+      "remove": "Adresi kaldır",
+      "removeTitle": "{{address}} kaldırılsın mı?",
+      "removeText": "Gelen e-postalar ve posta kutusunun rutini silinir. Adres yeniden boşa çıkar.",
+      "removed": "Adres kaldırıldı.",
+      "routine": {
+        "name": "Yeni e-posta",
+        "prompt": "Posta kutuna bir e-posta geldi. Oku, sana düşeni hallet ve bilmesi gerekenlere haber ver. Ekip dışından birine yanıt vermeden önce izin iste."
+      },
+      "folder": {
+        "inbox": "Gelen kutusu",
+        "sent": "Gönderilenler",
+        "archive": "Arşivlenenler",
+        "trash": "Çöp kutusu"
+      }
+    },
     "agent": {
       "title": "E-posta",
       "none": "{{org}} henüz hiç e-posta bağlamadı.",
@@ -20514,6 +20556,10 @@
         "creatingVideo": "Bir video oluşturdu",
         "readingWhatsApp": "WhatsApp’a baktı",
         "sendingWhatsApp": "WhatsApp mesajı gönderdi",
+        "joiningMeeting": "Bir toplantıya katıldı",
+        "followingMeeting": "Toplantıyı takip etti",
+        "leavingMeeting": "Toplantıdan ayrıldı",
+        "retryingThread": "Konuşmayı yeniden denedi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
@@ -20541,11 +20587,7 @@
         "thinking": "Düşündü",
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
-        "writing": "Yazdı",
-        "joiningMeeting": "Bir toplantıya katıldı",
-        "followingMeeting": "Toplantıyı takip etti",
-        "leavingMeeting": "Toplantıdan ayrıldı",
-        "retryingThread": "Konuşmayı yeniden denedi"
+        "writing": "Yazdı"
       }
     },
     "activity": {
@@ -20651,6 +20693,10 @@
       "creatingVideo": "video oluşturuyor",
       "readingWhatsApp": "WhatsApp’a bakıyor",
       "sendingWhatsApp": "WhatsApp mesajı gönderiyor",
+      "joiningMeeting": "bir toplantıya katılıyor",
+      "followingMeeting": "toplantıyı takip ediyor",
+      "leavingMeeting": "toplantıdan ayrılıyor",
+      "retryingThread": "konuşmayı yeniden deniyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",
@@ -20674,11 +20720,7 @@
       "updatingThread": "bir ileti dizisini güncelliyor",
       "addingAgent": "bir kanala ajan ekliyor",
       "readingConversation": "sohbeti okuyor",
-      "usingTool": "bir araç kullanıyor",
-      "joiningMeeting": "bir toplantıya katılıyor",
-      "followingMeeting": "toplantıyı takip ediyor",
-      "leavingMeeting": "toplantıdan ayrılıyor",
-      "retryingThread": "konuşmayı yeniden deniyor"
+      "usingTool": "bir araç kullanıyor"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "{{name}} ajanına merhaba deyin",

@@ -6892,7 +6892,8 @@
     },
     "ficha": {
       "with": "一緒に働く人",
-      "computer": "コンピューター"
+      "computer": "コンピューター",
+      "mail": "メール"
     },
     "changed": "変更済み",
     "undo": "元に戻す",
@@ -16608,6 +16609,46 @@
       "later": "あとで「アドレス」で変更できます。",
       "saved": "{{address}}のアドレスを保存しました。"
     },
+    "inbox": {
+      "title": "メールボックス",
+      "hint": "エージェント専用のアドレスです。メールが届くたびに、メールボックスのルーティンがエージェントを起こします。",
+      "create": "アドレスを作成",
+      "creating": "作成中…",
+      "address": "アドレス",
+      "copy": "アドレスをコピー",
+      "copied": "アドレスをコピーしました。",
+      "taken": "そのアドレスは別のエージェントが使っています。",
+      "invalid": "英字、数字、ピリオド、ハイフン、アンダースコアを使ってください。",
+      "createFailed": "アドレスを作成できませんでした。もう一度お試しください。",
+      "routineOn": "メールごとにエージェントに知らせます",
+      "routinePaused": "ルーティン停止中：エージェントには知らされません",
+      "routineNone": "ルーティンなし：エージェントには知らされません",
+      "routineMake": "メールごとに知らせる",
+      "seeRoutine": "ルーティンを見る",
+      "noSend": "まだここからメールを送れません：エージェントは読めますが、返信できません。",
+      "empty": "まだメールはありません。",
+      "noAddress": "アドレスはまだありません",
+      "search": "メールを検索",
+      "unread_other": "未読 {{count}} 件",
+      "from": "差出人",
+      "to": "宛先",
+      "attachments": "添付ファイル",
+      "noSubject": "（件名なし）",
+      "remove": "アドレスを削除",
+      "removeTitle": "{{address}} を削除しますか？",
+      "removeText": "受信したメールとメールボックスのルーティンが削除されます。アドレスは再び使えるようになります。",
+      "removed": "アドレスを削除しました。",
+      "routine": {
+        "name": "新着メール",
+        "prompt": "あなたのメールボックスにメールが届きました。読んで、自分の担当分を片付け、知るべき人に伝えてください。チーム外の人に返信する前に許可を求めてください。"
+      },
+      "folder": {
+        "inbox": "受信トレイ",
+        "sent": "送信済み",
+        "archive": "アーカイブ",
+        "trash": "ゴミ箱"
+      }
+    },
     "agent": {
       "title": "メール",
       "none": "{{org}}はまだメールを接続していません。",
@@ -19955,6 +19996,10 @@
         "creatingVideo": "動画を作成しました",
         "readingWhatsApp": "WhatsAppを確認しました",
         "sendingWhatsApp": "WhatsAppでメッセージを送りました",
+        "joiningMeeting": "会議に参加しました",
+        "followingMeeting": "会議を確認しました",
+        "leavingMeeting": "会議から退出しました",
+        "retryingThread": "会話を再試行しました",
         "readingBoards": "ボードを確認しました",
         "updatingBoard": "ボードを更新しました",
         "usingCrm": "連絡先と会社で作業しました",
@@ -19982,11 +20027,7 @@
         "thinking": "考えました",
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
-        "writing": "書きました",
-        "joiningMeeting": "会議に参加しました",
-        "followingMeeting": "会議を確認しました",
-        "leavingMeeting": "会議から退出しました",
-        "retryingThread": "会話を再試行しました"
+        "writing": "書きました"
       }
     },
     "activity": {
@@ -20092,6 +20133,10 @@
       "creatingVideo": "動画を作成中",
       "readingWhatsApp": "WhatsAppを確認中",
       "sendingWhatsApp": "WhatsAppでメッセージを送信中",
+      "joiningMeeting": "会議に参加中",
+      "followingMeeting": "会議を確認中",
+      "leavingMeeting": "会議から退出中",
+      "retryingThread": "会話を再試行中",
       "readingBoards": "ボードを確認中",
       "updatingBoard": "ボードを更新中",
       "usingCrm": "連絡先と会社で作業中",
@@ -20115,11 +20160,7 @@
       "updatingThread": "スレッドを更新中",
       "addingAgent": "エージェントをチャンネルに追加中",
       "readingConversation": "会話を読み中",
-      "usingTool": "ツールを使用中",
-      "joiningMeeting": "会議に参加中",
-      "followingMeeting": "会議を確認中",
-      "leavingMeeting": "会議から退出中",
-      "retryingThread": "会話を再試行中"
+      "usingTool": "ツールを使用中"
     },
     "tokens": "{{value}}トークン",
     "sayHiAgent": "{{name}}にあいさつしましょう",

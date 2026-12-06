@@ -6907,7 +6907,8 @@
     },
     "ficha": {
       "with": "Bekerja dengan siapa",
-      "computer": "Komputer"
+      "computer": "Komputer",
+      "mail": "Surel"
     },
     "changed": "Diubah",
     "undo": "Urungkan",
@@ -16662,6 +16663,46 @@
       "later": "Kamu bisa mengubah ini nanti di Alamat.",
       "saved": "Alamat {{address}} tersimpan."
     },
+    "inbox": {
+      "title": "Kotak surat",
+      "hint": "Alamat khusus agen. Setiap email yang masuk membangunkan agen lewat rutinitas kotak surat.",
+      "create": "Buat alamat",
+      "creating": "Membuat…",
+      "address": "Alamat",
+      "copy": "Salin alamat",
+      "copied": "Alamat disalin.",
+      "taken": "Alamat itu sudah milik agen lain.",
+      "invalid": "Gunakan huruf, angka, titik, tanda hubung, atau garis bawah.",
+      "createFailed": "Alamat tidak dapat dibuat. Coba lagi.",
+      "routineOn": "Memberi tahu agen setiap ada email",
+      "routinePaused": "Rutinitas dijeda: agen tidak diberi tahu",
+      "routineNone": "Tanpa rutinitas: agen tidak diberi tahu",
+      "routineMake": "Beri tahu setiap email",
+      "seeRoutine": "Lihat rutinitas",
+      "noSend": "Email belum bisa dikirim dari sini: agen membaca, tetapi tidak bisa membalas.",
+      "empty": "Belum ada email.",
+      "noAddress": "Belum ada alamat",
+      "search": "Cari di email",
+      "unread_other": "{{count}} belum dibaca",
+      "from": "Dari",
+      "to": "Kepada",
+      "attachments": "Lampiran",
+      "noSubject": "(tanpa subjek)",
+      "remove": "Hapus alamat",
+      "removeTitle": "Hapus {{address}}?",
+      "removeText": "Email yang diterima dan rutinitas kotak surat dihapus. Alamat itu bebas lagi.",
+      "removed": "Alamat dihapus.",
+      "routine": {
+        "name": "Email baru",
+        "prompt": "Ada email masuk di kotak suratmu. Baca, selesaikan bagianmu, dan beri tahu orang yang perlu tahu. Minta izin sebelum membalas seseorang di luar tim."
+      },
+      "folder": {
+        "inbox": "Kotak masuk",
+        "sent": "Terkirim",
+        "archive": "Diarsipkan",
+        "trash": "Sampah"
+      }
+    },
     "agent": {
       "title": "Email",
       "none": "{{org}} belum menghubungkan email apa pun.",
@@ -20009,6 +20050,10 @@
         "creatingVideo": "Membuat video",
         "readingWhatsApp": "Melihat WhatsApp",
         "sendingWhatsApp": "Mengirim pesan WhatsApp",
+        "joiningMeeting": "Bergabung ke rapat",
+        "followingMeeting": "Mengikuti rapat",
+        "leavingMeeting": "Keluar dari rapat",
+        "retryingThread": "Mencoba ulang percakapan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20036,11 +20081,7 @@
         "thinking": "Berpikir",
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
-        "writing": "Menulis",
-        "joiningMeeting": "Bergabung ke rapat",
-        "followingMeeting": "Mengikuti rapat",
-        "leavingMeeting": "Keluar dari rapat",
-        "retryingThread": "Mencoba ulang percakapan"
+        "writing": "Menulis"
       }
     },
     "activity": {
@@ -20146,6 +20187,10 @@
       "creatingVideo": "membuat video",
       "readingWhatsApp": "melihat WhatsApp",
       "sendingWhatsApp": "mengirim pesan WhatsApp",
+      "joiningMeeting": "bergabung ke rapat",
+      "followingMeeting": "mengikuti rapat",
+      "leavingMeeting": "keluar dari rapat",
+      "retryingThread": "mencoba ulang percakapan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
@@ -20169,11 +20214,7 @@
       "updatingThread": "memperbarui utas",
       "addingAgent": "menambahkan agen ke kanal",
       "readingConversation": "membaca percakapan",
-      "usingTool": "memakai alat",
-      "joiningMeeting": "bergabung ke rapat",
-      "followingMeeting": "mengikuti rapat",
-      "leavingMeeting": "keluar dari rapat",
-      "retryingThread": "mencoba ulang percakapan"
+      "usingTool": "memakai alat"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Sapa {{name}}",

@@ -7352,7 +7352,8 @@
     },
     "ficha": {
       "with": "Con chi",
-      "computer": "Computer"
+      "computer": "Computer",
+      "mail": "Posta"
     },
     "changed": "Modificato",
     "undo": "Annulla",
@@ -17746,6 +17747,48 @@
       "later": "Puoi cambiarlo più tardi in Indirizzi.",
       "saved": "Indirizzi di {{address}} salvati."
     },
+    "inbox": {
+      "title": "Casella email",
+      "hint": "Un indirizzo tutto dell'agente. Ogni email che arriva sveglia l'agente con la routine della casella.",
+      "create": "Crea indirizzo",
+      "creating": "Creazione…",
+      "address": "Indirizzo",
+      "copy": "Copia indirizzo",
+      "copied": "Indirizzo copiato.",
+      "taken": "Questo indirizzo è già di un altro agente.",
+      "invalid": "Usa lettere, numeri, punti, trattini o trattini bassi.",
+      "createFailed": "Non è stato possibile creare l'indirizzo. Riprova.",
+      "routineOn": "Avvisa l'agente a ogni email",
+      "routinePaused": "Routine in pausa: l'agente non viene avvisato",
+      "routineNone": "Nessuna routine: l'agente non viene avvisato",
+      "routineMake": "Avvisa a ogni email",
+      "seeRoutine": "Vedi routine",
+      "noSend": "Le email non partono ancora da qui: l'agente legge, ma non risponde.",
+      "empty": "Ancora nessuna email.",
+      "noAddress": "Ancora nessun indirizzo",
+      "search": "Cerca nelle email",
+      "unread_one": "{{count}} non letta",
+      "unread_many": "{{count}} non lette",
+      "unread_other": "{{count}} non lette",
+      "from": "Da",
+      "to": "A",
+      "attachments": "Allegati",
+      "noSubject": "(senza oggetto)",
+      "remove": "Rimuovi indirizzo",
+      "removeTitle": "Rimuovere {{address}}?",
+      "removeText": "Le email ricevute e la routine della casella vengono eliminate. L'indirizzo torna libero.",
+      "removed": "Indirizzo rimosso.",
+      "routine": {
+        "name": "Nuova email",
+        "prompt": "È arrivata un'email nella tua casella. Leggila, risolvi ciò che spetta a te e avvisa chi deve saperlo. Prima di rispondere a qualcuno fuori dal team, chiedi l'autorizzazione."
+      },
+      "folder": {
+        "inbox": "In arrivo",
+        "sent": "Inviate",
+        "archive": "Archiviate",
+        "trash": "Cestino"
+      }
+    },
     "agent": {
       "title": "Email",
       "none": "{{org}} non ha ancora collegato nessuna email.",
@@ -21193,6 +21236,10 @@
         "creatingVideo": "Ha creato un video",
         "readingWhatsApp": "Ha guardato WhatsApp",
         "sendingWhatsApp": "Ha inviato un messaggio su WhatsApp",
+        "joiningMeeting": "È entrato in una riunione",
+        "followingMeeting": "Ha seguito la riunione",
+        "leavingMeeting": "È uscito dalla riunione",
+        "retryingThread": "Ha riprovato la conversazione",
         "readingBoards": "Ha guardato le bacheche",
         "updatingBoard": "Ha lavorato su una bacheca",
         "usingCrm": "Ha lavorato con contatti e aziende",
@@ -21220,11 +21267,7 @@
         "thinking": "Ha pensato",
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
-        "writing": "Ha scritto",
-        "joiningMeeting": "È entrato in una riunione",
-        "followingMeeting": "Ha seguito la riunione",
-        "leavingMeeting": "È uscito dalla riunione",
-        "retryingThread": "Ha riprovato la conversazione"
+        "writing": "Ha scritto"
       }
     },
     "activity": {
@@ -21330,6 +21373,10 @@
       "creatingVideo": "creando un video",
       "readingWhatsApp": "guardando WhatsApp",
       "sendingWhatsApp": "inviando un messaggio su WhatsApp",
+      "joiningMeeting": "entrando in una riunione",
+      "followingMeeting": "seguendo la riunione",
+      "leavingMeeting": "uscendo dalla riunione",
+      "retryingThread": "riprovando la conversazione",
       "readingBoards": "guardando le bacheche",
       "updatingBoard": "lavorando su una bacheca",
       "usingCrm": "lavorando con contatti e aziende",
@@ -21353,11 +21400,7 @@
       "updatingThread": "aggiornando un thread",
       "addingAgent": "aggiungendo un agente a un canale",
       "readingConversation": "leggendo la conversazione",
-      "usingTool": "usando uno strumento",
-      "joiningMeeting": "entrando in una riunione",
-      "followingMeeting": "seguendo la riunione",
-      "leavingMeeting": "uscendo dalla riunione",
-      "retryingThread": "riprovando la conversazione"
+      "usingTool": "usando uno strumento"
     },
     "tokens": "{{value}} token",
     "sayHiAgent": "Saluta {{name}}",

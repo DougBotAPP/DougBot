@@ -1,0 +1,65 @@
+/* An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): its address, routine and what arrived. */
+.agent-inbox__new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+}
+
+.agent-inbox__address,
+.agent-inbox__routine {
+  margin-block-end: var(--space-3);
+}
+
+/* An address is read and copied whole: it wraps at its dots and @, never cut. */
+.agent-inbox__addr {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.agent-inbox__list {
+  margin-block-start: var(--space-2);
+}
+
+.agent-inbox__row--unread .ac-row__title {
+  font-weight: 600;
+}
+
+.agent-inbox__foot {
+  margin-block-start: var(--space-3);
+}
+
+.agent-inbox__message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.agent-inbox__people {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.agent-inbox__people dt {
+  color: var(--muted);
+}
+
+.agent-inbox__people dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-inbox__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-inbox__files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -8884,6 +8884,51 @@ export interface AgentMailboxInput {
   policy: MailPolicy;
 }
 
+// ── An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md) ─────────────
+
+/** An agent's own address and the routine that wakes it on each message; `available` false: the server has none. */
+export interface AgentInbox {
+  available: boolean;
+  domain: string | null;
+  /** Whether replies can go out (the server's email sender delivers). */
+  sends: boolean;
+  /** A free address to offer when there is no mailbox yet. */
+  suggested: string | null;
+  mailbox: {
+    accountId: string;
+    address: string;
+    unread: number;
+    routine: { id: string; active: boolean } | null;
+  } | null;
+}
+
+export type AgentInboxFolder = "inbox" | "sent" | "drafts" | "archive" | "trash";
+
+/** One message of an agent's mailbox. */
+export interface AgentInboxItem {
+  id: string;
+  folder: string;
+  from: { name?: string; address: string } | null;
+  to: { name?: string; address: string }[];
+  subject: string;
+  date: string;
+  snippet: string;
+  unread: boolean;
+  attachments: { index: number; filename: string; contentType: string; size: number }[];
+}
+
+export interface AgentInboxMessage extends AgentInboxItem {
+  text: string;
+  cc: { name?: string; address: string }[];
+  replyTo: { name?: string; address: string }[];
+}
+
+/** The routine made with the mailbox, in the person's words. */
+export interface AgentInboxRoutineText {
+  name?: string;
+  prompt?: string;
+}
+
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────
 
 /** Where the database lives (only for the help when connecting). */

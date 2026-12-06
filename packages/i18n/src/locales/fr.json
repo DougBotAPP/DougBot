@@ -7350,7 +7350,8 @@
     },
     "ficha": {
       "with": "Avec qui",
-      "computer": "Ordinateur"
+      "computer": "Ordinateur",
+      "mail": "E-mail"
     },
     "changed": "Modifié",
     "undo": "Annuler",
@@ -17732,6 +17733,48 @@
       "later": "Vous pourrez changer cela plus tard dans Adresses.",
       "saved": "Adresses de {{address}} enregistrées."
     },
+    "inbox": {
+      "title": "Boîte mail",
+      "hint": "Une adresse rien qu'à l'agent. Chaque e-mail qui arrive réveille l'agent par la routine de la boîte.",
+      "create": "Créer l'adresse",
+      "creating": "Création…",
+      "address": "Adresse",
+      "copy": "Copier l'adresse",
+      "copied": "Adresse copiée.",
+      "taken": "Cette adresse appartient déjà à un autre agent.",
+      "invalid": "Utilisez des lettres, chiffres, points, tirets ou tirets bas.",
+      "createFailed": "Impossible de créer l'adresse. Réessayez.",
+      "routineOn": "Prévient l'agent à chaque e-mail",
+      "routinePaused": "Routine en pause : l'agent n'est pas prévenu",
+      "routineNone": "Pas de routine : l'agent n'est pas prévenu",
+      "routineMake": "Prévenir à chaque e-mail",
+      "seeRoutine": "Voir la routine",
+      "noSend": "Les e-mails ne partent pas encore d'ici : l'agent lit, mais ne répond pas.",
+      "empty": "Aucun e-mail pour l'instant.",
+      "noAddress": "Pas encore d'adresse",
+      "search": "Chercher dans les e-mails",
+      "unread_one": "{{count}} non lu",
+      "unread_many": "{{count}} non lus",
+      "unread_other": "{{count}} non lus",
+      "from": "De",
+      "to": "À",
+      "attachments": "Pièces jointes",
+      "noSubject": "(sans objet)",
+      "remove": "Retirer l'adresse",
+      "removeTitle": "Retirer {{address}} ?",
+      "removeText": "Les e-mails reçus et la routine de la boîte sont supprimés. L'adresse redevient libre.",
+      "removed": "Adresse retirée.",
+      "routine": {
+        "name": "Nouvel e-mail",
+        "prompt": "Un e-mail est arrivé dans ta boîte. Lis-le, règle ce qui te revient et préviens les personnes concernées. Avant de répondre à quelqu'un hors de l'équipe, demande l'autorisation."
+      },
+      "folder": {
+        "inbox": "Réception",
+        "sent": "Envoyés",
+        "archive": "Archivés",
+        "trash": "Corbeille"
+      }
+    },
     "agent": {
       "title": "E-mail",
       "none": "{{org}} n'a encore connecté aucune messagerie.",
@@ -21185,6 +21228,10 @@
         "creatingVideo": "A créé une vidéo",
         "readingWhatsApp": "A consulté WhatsApp",
         "sendingWhatsApp": "A envoyé un message WhatsApp",
+        "joiningMeeting": "A rejoint une réunion",
+        "followingMeeting": "A suivi la réunion",
+        "leavingMeeting": "A quitté la réunion",
+        "retryingThread": "A relancé la conversation",
         "readingBoards": "A consulté les tableaux",
         "updatingBoard": "A travaillé sur un tableau",
         "usingCrm": "A travaillé sur les contacts et entreprises",
@@ -21212,11 +21259,7 @@
         "thinking": "A réfléchi",
         "typing": "A écrit",
         "recordingVoice": "A enregistré un audio",
-        "writing": "A écrit",
-        "joiningMeeting": "A rejoint une réunion",
-        "followingMeeting": "A suivi la réunion",
-        "leavingMeeting": "A quitté la réunion",
-        "retryingThread": "A relancé la conversation"
+        "writing": "A écrit"
       }
     },
     "activity": {
@@ -21322,6 +21365,10 @@
       "creatingVideo": "création d’une vidéo",
       "readingWhatsApp": "consultation de WhatsApp",
       "sendingWhatsApp": "envoi d’un message WhatsApp",
+      "joiningMeeting": "connexion à une réunion",
+      "followingMeeting": "suivi de la réunion",
+      "leavingMeeting": "départ de la réunion",
+      "retryingThread": "nouvelle tentative de la conversation",
       "readingBoards": "consultation des tableaux",
       "updatingBoard": "travail sur un tableau",
       "usingCrm": "travail sur les contacts et entreprises",
@@ -21345,11 +21392,7 @@
       "updatingThread": "mise à jour d'un fil",
       "addingAgent": "ajout d'un agent à un canal",
       "readingConversation": "lecture de la conversation",
-      "usingTool": "utilisation d'un outil",
-      "joiningMeeting": "connexion à une réunion",
-      "followingMeeting": "suivi de la réunion",
-      "leavingMeeting": "départ de la réunion",
-      "retryingThread": "nouvelle tentative de la conversation"
+      "usingTool": "utilisation d'un outil"
     },
     "tokens": "{{value}} jetons",
     "sayHiAgent": "Dites bonjour à {{name}}",
