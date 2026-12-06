@@ -161,6 +161,60 @@ function candidatesFor(words: string, use: TargetUse, o: ScreenObservation, max:
     .sort((a, b) => a.index - b.index);
 }
 
+/**
+ * Role words an agent writes beside an element's exact name ("the Load prices button", "the Blue kettle link",
+ * "the Email field", "o botão Salvar"): matched deterministically only when both role and exact name pick one
+ * element, so anything ambiguous still goes to the judge (ADR 0054). Multi-word phrases come first.
+ */
+const ROLE_WORDS: readonly (readonly [string, ReadonlySet<string>])[] = [
+  ["radio button", new Set(["radio"])],
+  ["check box", new Set(["checkbox"])],
+  ["text box", FIELDS],
+  ["text field", FIELDS],
+  ["input field", FIELDS],
+  ["combo box", new Set(["combobox", "listbox"])],
+  ["button", new Set(["button"])],
+  ["btn", new Set(["button"])],
+  ["botao", new Set(["button"])],
+  ["link", new Set(["link"])],
+  ["tab", new Set(["tab"])],
+  ["aba", new Set(["tab"])],
+  ["checkbox", new Set(["checkbox"])],
+  ["radio", new Set(["radio"])],
+  ["switch", new Set(["switch"])],
+  ["toggle", new Set(["switch"])],
+  ["textbox", FIELDS],
+  ["field", FIELDS],
+  ["input", FIELDS],
+  ["box", FIELDS],
+  ["campo", FIELDS],
+  ["caixa", FIELDS],
+  ["dropdown", new Set(["combobox", "listbox"])],
+  ["select", new Set(["combobox", "listbox"])],
+  ["combobox", new Set(["combobox", "listbox"])],
+  ["slider", new Set(["slider"])],
+];
+
+/** Phrases that name a page's search field without quoting its exact label ("the search box"). */
+const SEARCH_BOX_PHRASES = new Set([
+  "searchbox",
+  "search box",
+  "search bar",
+  "search field",
+  "search input",
+  "campo de busca",
+  "barra de busca",
+  "caixa de busca",
+  "campo de pesquisa",
+  "barra de pesquisa",
+  "caixa de pesquisa",
+]);
+const SEARCH_WORDS = new Set(["search", "busca", "buscar", "pesquisa", "pesquisar"]);
+const wordTokens = (s: string) =>
+  normalizeWords(s)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
 /** The one element with exactly these words as its name (and a fitting role), if there is exactly one. */
 function exactMatch(words: string, use: TargetUse, o: ScreenObservation): ScreenElement | null {
   const w = normalizeWords(words.replace(/^(the|o|a|os|as)\s+/i, ""));
@@ -176,6 +230,31 @@ function exactMatch(words: string, use: TargetUse, o: ScreenObservation): Screen
     const role = (m[1] as string).toLowerCase();
     const name = normalizeWords(m[2] as string);
     const hits = o.elements.filter((e) => e.role.toLowerCase() === role && normalizeWords(e.name) === name);
+    if (hits.length === 1) return hits[0] as ScreenElement;
+  }
+  // "the search box": unambiguous only when exactly one field is a searchbox or carries a search label/landmark.
+  // Never skips the judge for `type_secret` (secrets require an exact label or the judge).
+  if (use !== "type_secret" && SEARCH_BOX_PHRASES.has(w)) {
+    const fields = o.elements.filter((e) => fits(use, e) && FIELDS.has(e.role.toLowerCase()));
+    const searchFields = fields.filter(
+      (e) =>
+        e.role.toLowerCase() === "searchbox" ||
+        wordTokens(e.name).some((t) => SEARCH_WORDS.has(t)) ||
+        e.context.some((c) => c.startsWith('search "')),
+    );
+    return searchFields.length === 1 ? (searchFields[0] as ScreenElement) : null;
+  }
+  // Role word + exact name ("the Load prices button", "the Blue kettle link", "the Email field", "o botão Salvar").
+  for (const [phrase, roles] of ROLE_WORDS) {
+    const name = w.endsWith(` ${phrase}`)
+      ? w.slice(0, -(phrase.length + 1)).trim()
+      : w.startsWith(`${phrase} `)
+        ? w.slice(phrase.length + 1).trim()
+        : "";
+    if (!name) continue;
+    const hits = o.elements.filter(
+      (e) => fits(use, e) && roles.has(e.role.toLowerCase()) && normalizeWords(e.name) === name,
+    );
     if (hits.length === 1) return hits[0] as ScreenElement;
   }
   return null;

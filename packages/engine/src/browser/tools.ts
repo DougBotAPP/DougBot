@@ -753,7 +753,13 @@ const STEP_SCHEMA: JsonSchema = {
       description: "`wait`: until this is true on the page, in words (`the export finished`).",
       maxLength: 500,
     },
-    seconds: { type: "integer", minimum: 1, maximum: MAX_WAIT_SECONDS, description: "`wait`: at most this long." },
+    seconds: {
+      type: "integer",
+      minimum: 1,
+      maximum: MAX_WAIT_SECONDS,
+      description:
+        "`wait`: at most this long, with `until` or `text`; alone, a pause of exactly this long. Every click, key and open already waits for what the page loads in answer (its requests, then a quiet page): no wait after them.",
+    },
     find: {
       type: "string",
       description:

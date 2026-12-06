@@ -28,7 +28,15 @@ interface Ids {
 export const TRUE_AT = 0.6;
 const FALSE_BELOW = 0.35;
 
-export type ConditionResult = { met: true; p: number } | { met: false; p: number } | { met: null; p: number };
+/**
+ * Whether the screen shows a condition. `unchecked`: nobody could judge it (no judge on the workspace's keys, or the
+ * judge failed): neither true nor false, so a plan goes on and says so instead of stopping on a step that went
+ * through (ADR 0054).
+ */
+export type ConditionResult =
+  | { met: true; p: number }
+  | { met: false; p: number }
+  | { met: null; p: number; unchecked?: string };
 
 const changesText = (c: ScreenChanges | null | undefined) =>
   c && !c.newPage
