@@ -128,7 +128,7 @@ describe("a personal workspace's settings list", () => {
     expect(rows()).not.toContain("Plano e cobrança");
   });
 
-  test("a team's settings are the five sections (docs/adr/doug-0055-redesign-vidro.md), in a team's words", async () => {
+  test("a team's settings are the five sections (docs/adr/doug-0055-redesign-vidro.md) and Governança (docs/adr/doug-0136-guardrails-and-governance.md), in a team's words", async () => {
     await go(seedState());
     expect(nav().querySelector(".settings__group-label")).toBeNull();
     expect(within(nav()).queryByRole("button", { name: "Avançado" })).toBeNull();
@@ -136,6 +136,7 @@ describe("a personal workspace's settings list", () => {
     expect(rows()).toEqual([
       "Geral",
       "Pessoas e agentes",
+      "Governança",
       "Apps conectados",
       "IA e plano",
       "Sua conta",
