@@ -234,7 +234,8 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
       const front = png(Doug.iconSvg(Doug.READY_ICONS[id].light, "front"), side);
       expect(readFileSync(join(ASSETS, id, "android-foreground.png")).equals(front)).toBe(true);
     }
-  }, 30_000);
+    // Rasterizes 37 icons plus committed Android foregrounds with resvg; can cross 30 s on EAS's builder.
+  }, 90_000);
 
   test("every icon has the files the app and the plugin read", () => {
     const missing: string[] = [];
