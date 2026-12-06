@@ -797,7 +797,9 @@ const REVIEW_WORDS: Record<CardReview["status"], string> = {
   changes: "the team asked for changes in Review",
   approved: "approved by the team in Review, ready to send for the client's approval",
 };
-const reviewNote = (review: CardReview | null | undefined) => (review ? `, ${REVIEW_WORDS[review.status]}` : "");
+// The review's id, so `find_reviews` gives its link (the card in the chat) when someone asks for the piece.
+const reviewNote = (review: CardReview | null | undefined) =>
+  review ? `, ${REVIEW_WORDS[review.status]} (review_id ${review.reviewId}, its link: \`find_reviews\`)` : "";
 
 /** `cardReviews` for the run's workspace (none for a context with no database to read). */
 const reviewsIn =
