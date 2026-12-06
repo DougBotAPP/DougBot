@@ -71,3 +71,11 @@ The workspace already has a credit wallet for media (ADR doug-0011), which phone
   Until then a workspace on the house voice calls from the phone only with a GPT-Live key.
 - Empirio Labs receives the call's audio, the agent's instructions and what was said, while the call lasts. The privacy
   policy lists it when the server has the house voice (`svc.houseVoice`).
+
+## Addendum 2026-12-06: a key of one's own keeps GPT-Live
+
+The house voice is the default only for a workspace that picked no engine **and** has no GPT-Live key of its own (its
+own or the owner's OpenAI speech key). Before, a server that gained `EMPIRIO_API_KEY` moved every workspace without a
+choice onto the house voice, paid in credits, including those that had brought a key and paid nothing; with an empty
+wallet their calls stopped. A key of one's own comes before the wallet (docs/adr/doug-0135-doug-wallet.md §1).
+Picking the house voice still works with a key (`liveVoiceEngineOf`).

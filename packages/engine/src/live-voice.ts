@@ -346,11 +346,17 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
   return s?.engine === "house" || s?.engine === "gpt-live" ? s.engine : null;
 }
 
-/** The voice calls use here: the one picked, the house voice by default where this server has it, else GPT-Live. */
+/**
+ * The voice calls use here: the one picked; with none picked, GPT-Live where the workspace has a key of its own (it
+ * pays nothing for it, and a key of one's own comes before the wallet: docs/adr/doug-0135-doug-wallet.md §1), else the
+ * house voice where this server has it, else GPT-Live. A server that gains the house voice never moves a workspace
+ * that brought its own key onto credits.
+ */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
   const chosen = await chosenEngineOf(deps, orgId);
   if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
-  return "house";
+  if (chosen === "house") return "house";
+  return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
 }
 
 /** Credits the voices took from the wallet this month: the house voice and wallet-paid GPT-Live (their one limit). */
