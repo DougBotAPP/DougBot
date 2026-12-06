@@ -24579,6 +24579,15 @@
   "approval.draft.holdAll": {
     "value": "Hold to approve all"
   },
+  "approval.draft.slideSend": {
+    "value": "Slide to send"
+  },
+  "approval.draft.slidePublish": {
+    "value": "Slide to post"
+  },
+  "approval.draft.slideAll": {
+    "value": "Slide to approve all"
+  },
   "approval.draft.edited": {
     "value": "Edited by you, not approved yet"
   },
@@ -25265,6 +25274,24 @@
   },
   "approvals.holdNote": {
     "value": "High risk: hold the button to confirm."
+  },
+  "approvals.slide": {
+    "value": "Slide to approve"
+  },
+  "approvals.slideDelete": {
+    "value": "Slide to delete"
+  },
+  "approvals.slideLabel": {
+    "value": "{{action}}: slide to the end or press Enter to confirm"
+  },
+  "approvals.slideHint": {
+    "value": "Slide to the end to approve. High-risk action: a single click isn't enough."
+  },
+  "approvals.slideNote": {
+    "value": "High risk: slide to the end to confirm."
+  },
+  "approvals.sliding": {
+    "value": "Approving…"
   },
   "approvals.clickNote": {
     "value": "Approving runs the action right away."

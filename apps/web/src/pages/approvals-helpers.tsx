@@ -11,7 +11,6 @@ import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
   Chip,
-  cx,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -22,19 +21,14 @@ import {
   limitShown,
   modKey,
   overLimit,
+  SlideToApprove,
+  type SlideToApproveTone,
   Textarea,
   Tip,
 } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactElement,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import type { ReactElement, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { editedWords, useDraftButton } from "@/components/ApprovalDraft";
 import { ConnectorIcon } from "@/components/connector-icon";
@@ -216,7 +210,7 @@ export function ExactAction({
   );
 }
 
-/** Approve: one click, or a hold for high risk (let go early and nothing happens). */
+/** Approve: one click, or slide-to-confirm for high risk (let go early and nothing happens). */
 export function ApproveButton({
   approval,
   block,
@@ -232,7 +226,7 @@ export function ApproveButton({
   once?: boolean;
   /** Its words where a card says them its own way (the conversation's "Pode postar"). */
   label?: string;
-  /** Its words while it must be held, where a card says them its own way ("Segure para enviar"). */
+  /** Its words while it must be slid, where a card says them its own way ("Deslize para enviar"). */
   hold?: string;
 }) {
   const { t } = useTranslation();
@@ -240,10 +234,12 @@ export function ApproveButton({
   const decide = useDecideApproval(org.id);
   const draft = useDraftButton(approval);
   const edited = draft.edited ? editedWords(t, approval) : null;
+  const action = approvalAction(approval);
   return (
     <HoldToApprove
-      label={edited?.label ?? label ?? (once ? t("approval.once") : t(`approval.approve.${approvalAction(approval)}`))}
-      holdLabel={edited?.hold ?? hold}
+      label={edited?.label ?? label ?? (once ? t("approval.once") : t(`approval.approve.${action}`))}
+      holdLabel={edited?.slide ?? hold ?? (action === "delete" ? t("approvals.slideDelete") : undefined)}
+      tone={action === "delete" ? "danger" : "approve"}
       blocked={draft.blocked}
       quiet={once}
       high={approvalRisk(approval) === "high"}
@@ -253,15 +249,15 @@ export function ApproveButton({
       pending={decide.isPending}
       onGo={(el) => {
         const burst = prepareBurst(el);
-        decide.mutate({ id: approval.id, decision: "approve" }, { onSuccess: burst });
+        return decide.mutateAsync({ id: approval.id, decision: "approve" }).then(burst);
       }}
     />
   );
 }
 
 /**
- * The approve button itself: one click, or held for `high` risk; `id` lets A focus it. `tip`: what approving does, in
- * its tip (the bar under a request holds only its buttons).
+ * The approve control itself: one click, or Vidro Lima slide-to-confirm for `high` risk; `id` lets A focus it.
+ * `tip`: what approving does, in its tip (the bar under a request holds only its actions).
  */
 export function HoldToApprove({
   label,
@@ -274,6 +270,7 @@ export function HoldToApprove({
   quiet,
   blocked,
   holdLabel,
+  tone = "approve",
 }: {
   label: string;
   blocked?: boolean;
@@ -284,26 +281,18 @@ export function HoldToApprove({
   id: string;
   tip?: string;
   pending: boolean;
-  onGo: (el: HTMLElement) => void;
+  onGo: (el: HTMLElement) => void | Promise<unknown>;
+  tone?: SlideToApproveTone;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const tipped = (button: ReactElement) =>
+  const tipped = (control: ReactElement) =>
     tip ? (
       <Tip tip={tip} look="ac-hint__bubble ac-glass" align="center" button>
-        {button}
+        {control}
       </Tip>
     ) : (
-      button
+      control
     );
   if (!high)
     return tipped(
@@ -315,72 +304,35 @@ export function HoldToApprove({
         data-approve={id}
         disabled={pending || blocked}
         loading={pending}
-        onClick={(e) => onGo(e.currentTarget)}
+        onClick={(e) => {
+          void Promise.resolve(onGo(e.currentTarget)).catch(() => {});
+        }}
       >
         {label}
       </Button>,
     );
-  const start = (el: HTMLElement) => {
-    if (timer.current || pending || blocked) return;
-    held.current = false;
-    setHolding(true);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      held.current = true;
-      setHolding(false);
-      onGo(el);
-    }, 1100);
-  };
-  const stop = () => {
-    if (!timer.current) return;
-    clearTimeout(timer.current);
-    timer.current = null;
-    setHolding(false);
-  };
   return tipped(
-    <Button
-      variant="primary"
+    <SlideToApprove
+      key={id}
+      label={holdLabel ?? t("approvals.slide")}
+      pendingLabel={t("approvals.sliding")}
+      ariaLabel={t("approvals.slideLabel", { action: label })}
+      tone={tone}
       size="sm"
       block={block}
-      icon="check"
-      className={cx("ap-hold", holding && "is-holding")}
+      disabled={blocked}
+      pending={pending}
+      className="ap-slide"
       data-approve={id}
-      aria-label={t("approvals.holdLabel", { action: label })}
-      disabled={pending || blocked}
-      loading={pending}
-      onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-        if (e.button > 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start(e.currentTarget);
-      }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-      onLostPointerCapture={stop}
-      onContextMenu={(e) => {
-        if (timer.current) e.preventDefault();
-      }}
-      onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
-        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-          e.preventDefault();
-          start(e.currentTarget);
-        }
-      }}
-      onKeyUp={(e: KeyboardEvent<HTMLButtonElement>) => {
-        if (e.key === " " || e.key === "Enter") stop();
-      }}
-      onClick={(e) => {
-        if (e.detail > 0 && !held.current && !timer.current && !pending) toast.show(t("approvals.holdHint"), "info");
-        held.current = false;
-      }}
-    >
-      {holdLabel ?? t("approvals.hold")}
-    </Button>,
+      onConfirm={(el) => onGo(el)}
+      onIncomplete={() => toast.show(t("approvals.slideHint"), "info")}
+    />,
   );
 }
 
 /**
  * "Aprovar tudo" / "Agora não para todos" over one card's requests: exactly the ones listed now that this person
- * may decide (one joining during the click is never approved unseen). Held when any of them is high risk.
+ * may decide (one joining during the click is never approved unseen). Slide-to-confirm when any of them is high risk.
  */
 export function ApproveAll({
   items,
@@ -401,19 +353,22 @@ export function ApproveAll({
   const [confirmRefuse, setConfirmRefuse] = useState(false);
   const [reason, setReason] = useState("");
   if (ids.length < 2) return null;
-  const high = items.some((a) => ids.includes(a.id) && approvalRisk(a) === "high");
+  const selected = items.filter((a) => ids.includes(a.id));
+  const high = selected.some((a) => approvalRisk(a) === "high");
+  const allDelete = high && selected.length > 0 && selected.every((a) => approvalAction(a) === "delete");
   return (
     <>
       <HoldToApprove
         label={label ?? t("approval.all.approve")}
-        holdLabel={holdLabel}
+        holdLabel={holdLabel ?? (allDelete ? t("approvals.slideDelete") : undefined)}
+        tone={allDelete ? "danger" : "approve"}
         high={high}
         id={`all-${ids[0]}`}
         pending={decide.isPending}
         blocked={drafts.blocked > 0}
         onGo={(el) => {
           const burst = prepareBurst(el);
-          decide.mutate({ ids, decision: "approve" }, { onSuccess: burst });
+          return decide.mutateAsync({ ids, decision: "approve" }).then(burst);
         }}
       />
       {children}

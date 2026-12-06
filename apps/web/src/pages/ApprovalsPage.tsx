@@ -1236,7 +1236,7 @@ function DecisionBar({
   const forGood = approveAlwaysOffered(a) && Boolean(a.approveAlways?.routineId) && approvalRisk(a) !== "high";
   const note =
     approvalRisk(a) === "high"
-      ? t("approvals.holdNote")
+      ? t("approvals.slideNote")
       : a.runAt
         ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt) })
         : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
