@@ -83,9 +83,6 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      // One refusal for who isn't in the workspace, rather than one per part.
-      if (!(await getMembership(deps.db, c.get("user").id, orgId)))
-        return apiError(c, 404, "not_found", "Organization not found");
       const asked = c.req
         .valid("query")
         .parts?.split(",")
@@ -112,7 +109,15 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
           return [part, { status: 500, body: null }] as const;
         }
       };
-      const parts = Object.fromEntries(await Promise.all(wanted.map(read)));
+      // The membership and the parts side by side: each part checks the membership itself, so nothing it says
+      // reaches who isn't in the workspace, and the one refusal below replaces their answers.
+      const [member, answers] = await Promise.all([
+        getMembership(deps.db, c.get("user").id, orgId),
+        Promise.all(wanted.map(read)),
+      ]);
+      // One refusal for who isn't in the workspace, rather than one per part.
+      if (!member) return apiError(c, 404, "not_found", "Organization not found");
+      const parts = Object.fromEntries(answers);
       return c.json({ parts }, 200);
     },
   );
