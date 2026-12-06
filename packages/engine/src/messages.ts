@@ -732,8 +732,9 @@ export async function insertMessageWithRuns(
   /**
    * `deliver: false`: a person's message written on their behalf (a routine's trigger) answers no open
    * question and joins no run in progress; only the runs its caller starts read it.
+   * `kind`: the conversation's kind, when the caller has read it (it never changes): see `kindIs`.
    */
-  options: { startRuns: boolean; deliver?: boolean },
+  options: { startRuns: boolean; deliver?: boolean; kind?: (typeof schema.channels.$inferSelect)["kind"] },
 ): Promise<{
   message: Message;
   /** `replyInThread`: it answers under the message (ADR 0214). */
@@ -862,6 +863,21 @@ export async function insertMessageWithRuns(
    * (docs/adr/doug-0141-built-in-database-keeps-its-statements.md).
    */
   const only = (on: boolean, part: SQL, columns: string) => (on ? part : sql.raw(`select ${columns} where false`));
+  /**
+   * SQL: the conversation is of one of `kinds` (`kindIs`), or of none of them (`kindIsNot`). With the kind the caller
+   * read it is a constant, and the parts only another kind can find rows for are left out (`kindMay`): their rules (a
+   * task's or a live file's readers, a DM's) cost every other conversation's plan otherwise, as in
+   * `requireChannelAccess`.
+   */
+  const { kind } = options;
+  const kindCheck = (kinds: string[], not: boolean) =>
+    kind !== undefined
+      ? sql.raw(String(kinds.includes(kind) !== not))
+      : sql`exists (select 1 from ${channels} kc where kc.id = ${input.channelId}::uuid
+          and kc.kind ${sql.raw(not ? "not in" : "in")} (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))}))`;
+  const kindIs = (...kinds: string[]) => kindCheck(kinds, false);
+  const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
+  const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
   const rows = rowsOf<RawMessage>(
     await tx.execute(sql`with archived as (${only(
       speaker && threadId !== null,
@@ -888,14 +904,14 @@ export async function insertMessageWithRuns(
         -- The write goes ahead: no client id, or this send claimed it.
         select 1 where ${clientId}::text is null or exists (select 1 from claimed)
       ), task_readers_named as (${only(
-        mentions.length > 0,
+        mentions.length > 0 && kindMay("task", "file"),
         sql`
         -- A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them: who is named there and
         -- sees the task, or reads the file, is mentioned.
         select om.user_id from ${schema.organizationMembers} om
         where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
           and om.handle = any(${handles}::text[])
-          and exists (select 1 from ${channels} tc where tc.id = ${input.channelId}::uuid and tc.kind in ('task', 'file'))
+          and ${kindIs("task", "file")}
           and ${conversationReaderSql(sql`${input.channelId}::uuid`, sql`om.user_id`)}`,
         "null::text as user_id",
       )}
@@ -917,11 +933,11 @@ export async function insertMessageWithRuns(
         "null::uuid as mission_id, null::uuid as agent_id, null::boolean as outsider",
       )}
       ), everyone as (${only(
-        everyone,
+        everyone && kind !== "dm",
         sql`
         select 1 where ${everyone}::boolean
           and ${maySql(sql`${input.orgId}::uuid`, sql`${userId}::text`, "mention_everyone")}
-          and exists (select 1 from ${channels} ec where ec.id = ${input.channelId}::uuid and ec.kind <> 'dm')`,
+          and ${kindIsNot("dm")}`,
         "1",
       )}
       ), named as (${only(
@@ -967,7 +983,7 @@ export async function insertMessageWithRuns(
           and ((pcm.id is not null and (om.handle = any(${handles}::text[]) or exists (select 1 from everyone)))
             -- Named, an administrator hears it from a channel they read without being in it (ADR 0151).
             or (om.handle = any(${handles}::text[])
-              and exists (select 1 from ${channels} mc where mc.id = ${input.channelId}::uuid and mc.kind = 'channel')
+              and ${kindIs("channel")}
               and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")}))`,
         "null::text as user_id",
       )}
@@ -988,7 +1004,7 @@ export async function insertMessageWithRuns(
               -- In a channel's main timeline many talk at once: who it is for or who asked the agent answers it,
               -- or whoever addresses it.
               and (${threadId}::uuid is not null or oq.requested_for_user_id = ${userId}
-                or not exists (select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'channel')
+                or not ${kindIs("channel")}
                 -- Named: a mention of everyone is no answer to whatever each agent asked.
                 or oq.agent_id in (select id from named)
                 or exists (select 1 from ${agentRuns} ar join ${messages} tm on tm.id = ar.trigger_message_id
@@ -1002,7 +1018,7 @@ export async function insertMessageWithRuns(
         "null::uuid as id, null::uuid as run_id, null::uuid as agent_id",
       )}
       ), work_thread as (${only(
-        startRuns && threadId !== null,
+        startRuns && threadId !== null && kindMay("channel"),
         sql`
         -- A person's reply in the thread where an agent's background work posts (its anchor's, or the thread it was
         -- asked in) is for that agent, as a reply in a thread an agent works in always was: a reply turn of its own
@@ -1017,12 +1033,12 @@ export async function insertMessageWithRuns(
           and ((w.own_thread and w.anchor_message_id = ${threadId}::uuid)
             or (not w.own_thread and w.home_thread_id = ${threadId}::uuid))
           and not ${forAnother(sql`w.agent_id`)}
-          and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
+          and ${kindIs("channel")}
           and ${audienceSql("wa", sql`${userId}::text`, inChannel)}`,
         "null::uuid as agent_id",
       )}
       ), task_agent as (${only(
-        startRuns,
+        startRuns && kindMay("task"),
         sql`
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
@@ -1031,7 +1047,7 @@ export async function insertMessageWithRuns(
         where ${startRuns}::boolean and not exists (select 1 from mentioned)
           and not exists (select 1 from mentioned_people) and not exists (select 1 from task_readers_named)
           and (${quotedAgentId}::uuid is null or t.agent_id = ${quotedAgentId}::uuid)
-          and exists (select 1 from ${channels} tc where tc.id = ${input.channelId}::uuid and tc.kind = 'task')`,
+          and ${kindIs("task")}`,
         "null::uuid as agent_id",
       )}
       ), addressed as (${only(
@@ -1050,15 +1066,14 @@ export async function insertMessageWithRuns(
           and a.id <> all(${referenced}::uuid[])
           and (a.id in (select id from mentioned) or a.id in (select agent_id from work_thread)
             or a.id in (select agent_id from task_agent)
-            or (not exists (select 1 from mentioned) and not exists (select 1 from answered) and exists (
-              select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'dm')))`,
+            or (not exists (select 1 from mentioned) and not exists (select 1 from answered) and ${kindIs("dm")}))`,
         "null::uuid as agent_id, null::text as trig, null::boolean as allowed",
       )}
       ), answering as (
         -- Who can talk to the agent: the others get no run, only a notice for the sender.
         select agent_id, trig from addressed where allowed and agent_id not in (select agent_id from muted)
       ), floor_runs as (${only(
-        startRuns && !threadId && deliver,
+        startRuns && !threadId && deliver && kindMay("channel"),
         sql`
         -- The floor (a follow-up without @ in a channel's main timeline): it goes to the agent still
         -- answering this same person there (who asked it: askedBy), asked within the last minutes. Deterministic,
@@ -1077,7 +1092,7 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`r.agent_id`)}
           and r.created_at > now() - ${FLOOR_WINDOW_MS / 1000}::int * interval '1 second'
           and ra.archived_at is null
-          and exists (select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'channel')
+          and ${kindIs("channel")}
           and ${audienceSql("ra", sql`${userId}::text`, inChannel)}`,
         "null::uuid as id, null::uuid as agent_id",
       )}
@@ -1124,8 +1139,7 @@ export async function insertMessageWithRuns(
                 or ${
                   threadId
                     ? sql`false`
-                    : sql`(${joinsRun(sql`r`, main)} and exists (
-                select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'dm'))
+                    : sql`(${joinsRun(sql`r`, main)} and ${kindIs("dm")})
                 or (r.status in ('queued', 'running') and ${joinsRun(sql`r`, main)})
                 or (r.status = 'waiting_input' and (r.waiting_machine_id is not null or ${waitsOnUsage(sql`r`)})
                   and ${joinsRun(sql`r`, main)})`
@@ -1297,8 +1311,7 @@ export async function insertMessageWithRuns(
           'notifications.message:' || m.id, 4 from m
           where not ${silent}::boolean and (cardinality(m.mentioned_user_ids) > 0 or m.thread_id is not null
             or m.agent_run_id is not null or m.meta -> 'routine' is not null
-            or (m.author_type = 'person' and exists (
-              select 1 from ${channels} dc where dc.id = ${input.channelId}::uuid and dc.kind = 'dm')))
+            or (m.author_type = 'person' and ${kindIs("dm")}))
         union all
         -- An agent's message where an integration app reads, for the app's webhook (ADR 0251). Notices and a
         -- confidential thread's words never leave.
@@ -1585,7 +1598,7 @@ export async function postPersonMessage(
             }
           : undefined,
     },
-    { startRuns: true },
+    { startRuns: true, kind: channel.kind },
   );
   if (duplicate) return resendView(deps, orgId, message);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
