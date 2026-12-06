@@ -89,6 +89,20 @@ describe("drafts on cards", () => {
     expect(decided(state)[0]).toEqual(["ap-p1", "approved"]);
   });
 
+  test("the agent's words stay over its drafts while any waits, after the card that carried them is decided", async () => {
+    const state = seeded(["First."], ["Second."]);
+    const first = state.approvals.find((a) => a.id === "ap-p1");
+    if (first) first.why = "Aqui estão dois posts. Nada sai até você apertar Postar.";
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    expect(document.body.textContent).toContain("Aqui estão dois posts.");
+    const [card] = [...document.querySelectorAll(".pd-card")] as HTMLElement[];
+    if (!card) throw new Error("no card");
+    await click(within(card).getByRole("button", { name: "Descartar" }));
+    expect(decided(state)[0]).toEqual(["ap-p1", "refused"]);
+    expect(document.body.textContent).toContain("Aqui estão dois posts.");
+  });
+
   test("one draft alone is one card, full width", async () => {
     const state = seeded(["Just this one."]);
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });

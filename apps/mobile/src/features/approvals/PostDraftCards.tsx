@@ -36,7 +36,8 @@ export function PostDraftsAsk({ items }: { items: Draft[] }) {
   if (!first) return null;
   const waiting = items.filter((a) => a.status === "pending");
   const mine = waiting.some((a) => a.canDecide);
-  const lead = waiting.find((a) => a.why)?.why ?? (waiting.length > 0 ? t("approval.post.lead") : "");
+  // The agent's words over its drafts stay while any waits, whichever card carried them; none waiting, none.
+  const lead = waiting.length > 0 ? (items.find((a) => a.why)?.why ?? t("approval.post.lead")) : "";
   return (
     <AskCard
       id={first.id}
@@ -136,9 +137,12 @@ function PostDraftCard({ approval: a }: { approval: Draft }) {
           <Text variant="title" tone="ink">
             {post.account ?? network}
           </Text>
-          <Text variant="footnote" tone="muted">
-            {post.kind === "message" ? t("approval.post.message") : network}
-          </Text>
+          {/* The mark says the network: a message says what it is, a post says nothing more (as on the web). */}
+          {post.kind === "message" ? (
+            <Text variant="footnote" tone="muted">
+              {t("approval.post.message")}
+            </Text>
+          ) : null}
         </View>
         {!editing && post.text ? <CopyText text={post.text} /> : null}
       </View>
@@ -208,11 +212,19 @@ function PostDraftButtons({ approval: a }: { approval: Draft }) {
       },
     );
   return (
-    <View style={styles.acts}>
-      <View style={styles.act}>
-        <Button variant="secondary" size="card" label={t("approval.post.discard")} disabled={busy} onPress={discard} />
+    // Side by side, each half the row; a held button's longer words ("Segure para enviar") take a row of their own.
+    <View style={high ? styles.actsStacked : styles.acts}>
+      <View style={high ? null : styles.act}>
+        <Button
+          variant="secondary"
+          size="card"
+          wide
+          label={t("approval.post.discard")}
+          disabled={busy}
+          onPress={discard}
+        />
       </View>
-      <View style={styles.act}>
+      <View style={high ? null : styles.act}>
         {high ? (
           <HoldButton
             size="card"
@@ -224,6 +236,7 @@ function PostDraftButtons({ approval: a }: { approval: Draft }) {
           <Button
             variant="primary"
             size="card"
+            wide
             label={t(`approval.post.${verb}`)}
             disabled={busy || draft.blocked}
             onPress={() => approve()}
@@ -276,6 +289,7 @@ const styles = StyleSheet.create({
   who: { flex: 1, minWidth: 0 },
   foot: { marginTop: "auto", paddingTop: 4 },
   acts: { flexDirection: "row", gap: 8 },
+  actsStacked: { gap: 8 },
   act: { flex: 1, minWidth: 0 },
   state: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 12, rowGap: 4 },
   semibold: { fontWeight: "600" },

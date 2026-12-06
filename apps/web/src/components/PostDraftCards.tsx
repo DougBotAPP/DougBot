@@ -29,7 +29,8 @@ export function PostDraftsAsk({ items, agent }: { items: Draft[]; agent: Agent |
   if (!first) return null;
   const waiting = items.filter((a) => a.status === "pending");
   const mine = waiting.some((a) => a.canDecide);
-  const lead = waiting.find((a) => a.why)?.why ?? (waiting.length > 0 ? t("approval.post.lead") : undefined);
+  // The agent's words over its drafts stay while any waits, whichever card carried them; none waiting, none.
+  const lead = waiting.length > 0 ? (items.find((a) => a.why)?.why ?? t("approval.post.lead")) : undefined;
   const cards = items.map((a) => <PostDraftCard key={a.id} approval={a} />);
   return (
     <RequestCard
