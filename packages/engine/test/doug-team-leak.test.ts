@@ -151,12 +151,24 @@ describe("the Doug team's material", () => {
     const root = join(import.meta.dir, "../../..");
     const hits: string[] = [];
     // The i18n files hold example addresses for the whole app; only the Doug team's block is the material's words.
-    for (const file of ["packages/i18n/src/en.ts", "packages/i18n/src/pt-BR.ts"]) {
+    // en and pt-BR are split in a first-screen part and the rest (Core Web Vitals): scan every part, so no block hides
+    // in a file this list forgot.
+    const files = ["en", "pt-BR"].flatMap((lang) => [
+      `packages/i18n/src/${lang}-boot.ts`,
+      `packages/i18n/src/${lang}-rest.ts`,
+    ]);
+    let blocks = 0;
+    for (const file of files) {
       const text = await Bun.file(join(root, file)).text();
       // Both `dougTeam` blocks (the messages' and the words'): from each `dougTeam: {` to its closing brace at the
       // same depth. A simple brace counter over the file's text finds both.
-      for (const block of dougTeamBlocks(text)) await scan(file, block, hits, file);
+      for (const block of dougTeamBlocks(text)) {
+        blocks++;
+        await scan(file, block, hits, file);
+      }
     }
+    // The scan saw the Doug team's words at all (a list of files that holds none would pass empty).
+    expect(blocks).toBeGreaterThanOrEqual(2);
     await scan(
       "docs/adr/doug-0030-time-doug.md",
       await Bun.file(join(root, "docs/adr/doug-0030-time-doug.md")).text(),
