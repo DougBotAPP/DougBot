@@ -6362,8 +6362,7 @@
       "github": "GitHubのDougBot（新しいタブで開きます）",
       "appStore": {
         "small": "ダウンロード",
-        "label": "iPhone 版 DougBot を App Store でダウンロード(新しいタブで開きます)",
-        "note": "iPhone 用アプリ"
+        "label": "iPhone 版 DougBot を App Store でダウンロード(新しいタブで開きます)"
       },
       "self": {
         "title": "自分のサーバーで使いますか？",

@@ -16522,9 +16522,6 @@
   "companies.landing.appStore.label": {
     "value": "Download DougBot for iPhone on the App Store (opens in a new tab)"
   },
-  "companies.landing.appStore.note": {
-    "value": "The app for iPhone"
-  },
   "companies.landing.self.title": {
     "value": "Prefer your own server?"
   },

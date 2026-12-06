@@ -6649,8 +6649,7 @@
       "github": "GitHub'da DougBot (yeni sekmede açılır)",
       "appStore": {
         "small": "İndirin",
-        "label": "iPhone için DougBot’u App Store’dan indirin (yeni sekmede açılır)",
-        "note": "iPhone uygulaması"
+        "label": "iPhone için DougBot’u App Store’dan indirin (yeni sekmede açılır)"
       },
       "self": {
         "title": "Kendi sunucunuzu mu tercih edersiniz?",

@@ -7283,8 +7283,7 @@
       "github": "DougBot на GitHub (откроется в новой вкладке)",
       "appStore": {
         "small": "Загрузите в",
-        "label": "Загрузить DougBot для iPhone в App Store (откроется в новой вкладке)",
-        "note": "Приложение для iPhone"
+        "label": "Загрузить DougBot для iPhone в App Store (откроется в новой вкладке)"
       },
       "self": {
         "title": "Хотите на своём сервере?",

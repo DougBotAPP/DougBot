@@ -2400,7 +2400,6 @@ export const ptBRRest = {
       appStore: {
         small: "Baixar na",
         label: "Baixar o DougBot para iPhone na App Store (abre em outra aba)",
-        note: "O app para iPhone",
       },
       self: {
         title: "Prefere no seu servidor?",

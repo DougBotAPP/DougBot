@@ -6676,8 +6676,7 @@
       "github": "DougBot auf GitHub (öffnet in einem neuen Tab)",
       "appStore": {
         "small": "Laden im",
-        "label": "DougBot für iPhone im App Store laden (öffnet in einem neuen Tab)",
-        "note": "Die App für iPhone"
+        "label": "DougBot für iPhone im App Store laden (öffnet in einem neuen Tab)"
       },
       "self": {
         "title": "Lieber auf deinem eigenen Server?",

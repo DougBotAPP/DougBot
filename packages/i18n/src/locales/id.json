@@ -6433,8 +6433,7 @@
       "github": "DougBot di GitHub (terbuka di tab baru)",
       "appStore": {
         "small": "Download di",
-        "label": "Download DougBot untuk iPhone di App Store (terbuka di tab baru)",
-        "note": "Aplikasi untuk iPhone"
+        "label": "Download DougBot untuk iPhone di App Store (terbuka di tab baru)"
       },
       "self": {
         "title": "Lebih suka server sendiri?",

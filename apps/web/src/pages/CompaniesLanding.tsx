@@ -829,7 +829,7 @@ function GetStarted() {
             </span>
             <Icon name="external" size={16} />
           </a>
-          <AppStoreBadge note />
+          <AppStoreBadge />
         </div>
         <p className="cl-start__links">
           <Link className="ac-link" to="/docs">
@@ -910,9 +910,9 @@ function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
 
 /**
  * The iPhone app on the App Store, as the store's own badge reads ("Download on the" over "App Store", Apple's mark
- * before them), on the landing's glass. `note` adds what it is, for the install section where it stands alone.
+ * before them), on the landing's glass.
  */
-function AppStoreBadge({ note = false }: { note?: boolean }) {
+function AppStoreBadge() {
   const { t } = useTranslation();
   if (!PHONE_STORES.appStore) return null;
   return (
@@ -928,7 +928,6 @@ function AppStoreBadge({ note = false }: { note?: boolean }) {
         <span className="cl-store__small">{t("companies.landing.appStore.small")}</span>
         <span className="cl-store__name">App Store</span>
       </span>
-      {note && <span className="cl-store__note">{t("companies.landing.appStore.note")}</span>}
     </a>
   );
 }

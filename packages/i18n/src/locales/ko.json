@@ -6357,8 +6357,7 @@
       "github": "GitHub의 DougBot (새 탭에서 열려요)",
       "appStore": {
         "small": "다운로드",
-        "label": "App Store에서 iPhone용 DougBot 다운로드(새 탭에서 열림)",
-        "note": "iPhone용 앱"
+        "label": "App Store에서 iPhone용 DougBot 다운로드(새 탭에서 열림)"
       },
       "self": {
         "title": "내 서버에서 쓰고 싶으신가요?",

@@ -2376,7 +2376,6 @@ export const enRest = {
       appStore: {
         small: "Download on the",
         label: "Download DougBot for iPhone on the App Store (opens in a new tab)",
-        note: "The app for iPhone",
       },
       self: {
         title: "Prefer your own server?",

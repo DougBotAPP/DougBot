@@ -6420,8 +6420,7 @@
       "github": "GitHub 上的 DougBot（在新标签页中打开）",
       "appStore": {
         "small": "下载于",
-        "label": "在 App Store 下载 iPhone 版 DougBot(在新标签页中打开)",
-        "note": "iPhone 版应用"
+        "label": "在 App Store 下载 iPhone 版 DougBot(在新标签页中打开)"
       },
       "self": {
         "title": "想用自己的服务器？",

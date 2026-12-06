@@ -6733,8 +6733,7 @@
       "github": "DougBot op GitHub (opent in een nieuw tabblad)",
       "appStore": {
         "small": "Download in de",
-        "label": "Download DougBot voor iPhone in de App Store (opent in een nieuw tabblad)",
-        "note": "De app voor iPhone"
+        "label": "Download DougBot voor iPhone in de App Store (opent in een nieuw tabblad)"
       },
       "self": {
         "title": "Liever op je eigen server?",

@@ -427,12 +427,6 @@ html:not([data-pointer]) .cl-store:focus-visible {
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
-.cl-store__note {
-  padding-inline-start: var(--space-3);
-  border-inline-start: 1px solid var(--line);
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
 @media (max-width: 480px) {
   .cl-ctas > * {
     flex: 1 1 100%;

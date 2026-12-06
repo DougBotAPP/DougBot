@@ -6962,8 +6962,7 @@
       "github": "DougBot en GitHub (se abre en otra pestaña)",
       "appStore": {
         "small": "Descárgalo en el",
-        "label": "Descargar DougBot para iPhone en el App Store (se abre en otra pestaña)",
-        "note": "La app para iPhone"
+        "label": "Descargar DougBot para iPhone en el App Store (se abre en otra pestaña)"
       },
       "self": {
         "title": "¿Prefieres tu propio servidor?",
