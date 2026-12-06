@@ -37,7 +37,7 @@ describe("conduct policy (doug-0098)", () => {
     const headings = AGENT_CONDUCT_POLICY.split("\n").filter((l) => l.startsWith("# "));
     expect(headings).toEqual(["# Conduct"]);
 
-    // 0. The precedence every other rule defers to comes first (doug-0141 §1).
+    // 0. The precedence every other rule defers to comes first (doug-0142 §1).
     expect(AGENT_CONDUCT_POLICY.split("\n")[1]).toStartWith(
       "- Priority when rules conflict: 1) security, permissions, # Approvals",
     );
@@ -56,7 +56,7 @@ describe("conduct policy (doug-0098)", () => {
     expect(AGENT_CONDUCT_POLICY).toContain("<details><summary>Details</summary>");
     expect(AGENT_CONDUCT_POLICY).toContain("never with 'already answered'".replace("never with ", ""));
 
-    // 3. One execution order (doug-0141 §3): skill, connected tool, web/browser, code; safety refusals remain final.
+    // 3. One execution order (doug-0142 §3): skill, connected tool, web/browser, code; safety refusals remain final.
     expect(AGENT_CONDUCT_POLICY).toContain(
       "Work in this order: a fitting listed skill (load it first), a connected app's tool, the web or your browser, then code on your computer; ask for a connection or permission only after.",
     );
@@ -126,7 +126,7 @@ describe("conduct policy (doug-0098)", () => {
     expect(leanSystem(system, AGENT_CONDUCT_POLICY.length + FOLLOW_THROUGH.length + 50).text).toContain(FOLLOW_THROUGH);
   });
 
-  test("names no tool, so it is the same for every agent and never cites one the run lacks (doug-0141 §2)", () => {
+  test("names no tool, so it is the same for every agent and never cites one the run lacks (doug-0142 §2)", () => {
     for (const text of [AGENT_CONDUCT_POLICY, AGENT_CONDUCT_POLICY_PERSONAL, FOLLOW_THROUGH]) {
       // A tool name is a snake_case word in backticks or bare (`load_skill`, find_agent, mail_*).
       expect(text).not.toMatch(/`[a-z]+_[a-z_*]+`/);

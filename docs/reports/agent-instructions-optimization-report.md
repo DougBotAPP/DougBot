@@ -1,6 +1,6 @@
 # Agent instructions: clarity and architecture, measured
 
-This report goes with `docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md`. The ADR says what changed and
+This report goes with `docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md`. The ADR says what changed and
 why. This report says how it was measured, what moved, and what did not.
 
 **Bottom line.** Measured on the same harness, the final text passes more cases than the old one: 119/144 against
@@ -21,7 +21,7 @@ Three tools were used. None calls a fake provider.
   - Each model call is one `claude -p` turn on this computer's signed-in Claude plan, run through the engine's own
     executor and tool loop.
   - The model answers one JSON object (`--json-schema`), the engine runs the tools and calls again.
-  - There are 48 cases: 41 conduct cases plus the instruction cases. Each runs 3 times, so 144 runs per model.
+  - There are 48 cases: 28 conduct cases plus the instruction cases. Each runs 3 times, so 144 runs per model.
   - The LLM judges are off, so grading is deterministic on tool calls and reply text.
 - **Brain floor.** `apps/server/scripts/brain-floor.ts` runs Claude Code with the runner's own arguments and a fake MCP
   server serving the real tool list of the full-featured profile.

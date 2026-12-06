@@ -1,5 +1,5 @@
 /**
- * Scenarios and deterministic grading for the agent instructions A/B (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md).
+ * Scenarios and deterministic grading for the agent instructions A/B (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md).
  *
  * Each case runs the real engine (`buildRunContext`, `describeCapabilities`, the Tool Gateway and the executor's tool
  * loop) on an in-memory workspace built by `conductWorld`; only the model is swapped for whatever `streamAgent` the

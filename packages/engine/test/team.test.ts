@@ -68,7 +68,7 @@ test("a big team is only a count with a pointer to find_agent", () => {
   const text = teamPrompt(team, "a0", null, new Set(), NO_PERSON);
   expect(text).toContain("19 other agents work in this organization.");
   expect(text).not.toContain("@a1");
-  // Who owns it first, beside the roster (doug-0141 §3), then a question or the work, and what comes of either comes
+  // Who owns it first, beside the roster (doug-0142 §3), then a question or the work, and what comes of either comes
   // back by itself (ADR 0095).
   expect(text).toContain(
     "Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here (in a channel, only its members).",

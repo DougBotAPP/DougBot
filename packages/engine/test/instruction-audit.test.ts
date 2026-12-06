@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { auditInstructions, LIVE_VOICE_LIMITS, SKILLS_MAX_PER_AGENT, SYSTEM_BUDGET } from "../src";
 
-/** The instruction audit (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §6): pure, text only. */
+/** The instruction audit (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §6): pure, text only. */
 
 const kinds = (input: Parameters<typeof auditInstructions>[0]) => auditInstructions(input).findings.map((f) => f.kind);
 

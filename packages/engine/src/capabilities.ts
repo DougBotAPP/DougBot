@@ -366,7 +366,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
 }
 
 /**
- * Work people keep goes in a file (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §5): `# Conduct`
+ * Work people keep goes in a file (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §5): `# Conduct`
  * says "files get full craft"; this says when the chat is not the place.
  */
 export const DELIVERABLE_RULE = "Work to keep is a file (# Follow through), with a line in chat saying what it is.";
@@ -378,7 +378,7 @@ export const SHOW_BLOCK_GUIDANCE =
 /**
  * The cards that ask, by the words `# Approvals` and `# Security & data` use for them (a question card, an approval
  * request, the purchase check, a secret request card), named only when the run holds them: `system[0]` stays the same
- * for every agent and never cites a tool the run lacks (doug-0141 §2).
+ * for every agent and never cites a tool the run lacks (doug-0142 §2).
  */
 function cardsLine(names: ReadonlySet<string>, compact: boolean): string {
   const q = (n: string) => (compact ? n : `\`${n}\``);
@@ -414,7 +414,7 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
 }
 
 /**
- * One taxonomy of what is kept and where (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §3),
+ * One taxonomy of what is kept and where (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §3),
  * naming only the tools the run holds: a fact or a preference is memory, a task's rule is its skill, a method is a
  * how-to, a general rule for the agent is its instructions.
  */

@@ -17,7 +17,7 @@ import { untrustedBlock } from "./untrusted";
  * Most characters of each part a call reads (GPT-Live takes its instructions once, and the house voice's model reads
  * a short prompt best). The agent's own instructions can hold `INSTRUCTIONS_MAX` (cli-session/instructions.ts): past
  * this, a call reads the start only, which `auditInstructions` reports
- * (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §4).
+ * (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §4).
  */
 export const LIVE_VOICE_LIMITS = {
   orgContext: 2_000,

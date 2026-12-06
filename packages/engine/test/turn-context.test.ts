@@ -185,7 +185,7 @@ describe("the prompt's rules", () => {
     if (!run) throw new Error("no run");
     const ctx = await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true });
     const text = systemText(ctx.system);
-    // Consolidated into `# Conduct` (ADR doug-0098), in words that name no tool (doug-0141 §2): one order of work,
+    // Consolidated into `# Conduct` (ADR doug-0098), in words that name no tool (doug-0142 §2): one order of work,
     // the owner of a specialty, sign-ins handed over, honesty.
     expect(text).toContain("Vary query, source or tool on empty/failed results;");
     expect(text).toContain(

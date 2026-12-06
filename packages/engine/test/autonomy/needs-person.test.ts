@@ -139,7 +139,7 @@ for (const c of CASES) {
 describe("a step that needs the person is never a blocker", () => {
   test("the prompt carries the rule and the consent of a person's own request", () => {
     expect(AGENT_CONDUCT_POLICY).toContain("A sign-in, QR, CAPTCHA or 2FA is no stop");
-    // The rule names no tool (doug-0141 §2); the browser's guidance names the one that hands a step over.
+    // The rule names no tool (doug-0142 §2); the browser's guidance names the one that hands a step over.
     expect(AGENT_CONDUCT_POLICY).toContain("else hand that step to the person and wait");
     expect(BROWSER_GUIDANCE).toContain("browser_ask_person");
     expect(AGENT_CONDUCT_POLICY).toContain("say in one line what you tried and the one action that unblocks it");
