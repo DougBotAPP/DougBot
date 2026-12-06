@@ -506,7 +506,7 @@ async function start(): Promise<number> {
     },
   });
   if (boxed !== null) return boxed;
-  const lock = takeLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
+  const lock = takeLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION, log });
   if (!lock.ok) {
     console.error(lockedMessage(home, lock.holder));
     return serviceSafe(4);
@@ -582,7 +582,7 @@ async function app(): Promise<number> {
   console.debug = toLog;
   console.error = toLog;
   process.stdout.on("error", () => {});
-  const lock = acquireLock(home, "app", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
+  const lock = acquireLock(home, "app", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION, log: write });
   const ac = new AbortController();
   process.once("SIGTERM", () => ac.abort());
   process.once("SIGINT", () => ac.abort());
@@ -721,7 +721,7 @@ async function host(p: Parsed): Promise<number> {
   // Read once, then out of the environment: the organizations' runners (and their agents) never see it.
   const envToken = flags.tokenEnv ? process.env[flags.tokenEnv]?.trim() || null : null;
   if (flags.tokenEnv) delete process.env[flags.tokenEnv];
-  const lock = takeLock(flags.state, "host", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
+  const lock = takeLock(flags.state, "host", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION, log });
   if (!lock.ok) {
     console.error(lockedMessage(flags.state, lock.holder));
     return 4;
@@ -735,6 +735,7 @@ async function host(p: Parsed): Promise<number> {
     system,
     exec: flags.exec,
     log,
+    error: (line) => console.error(stamp(`error: ${line}`)),
     start: runnerChild(thisRunner(), (line) => console.log(line)),
   });
   // One guard for every organization's agents: a guard per child would replace the others' table with its own.
