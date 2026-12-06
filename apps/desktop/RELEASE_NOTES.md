@@ -32,6 +32,13 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 - A smaller unread badge on the faces in the conversation list.
 - Motion is quicker and smoother across the app, and respects Reduce Motion.
 
+## 0.8.25
+
+- Faster startup and navigation across login, home, and channels.
+- Faster routines and agent replies with parallel context loading and lighter tool lists.
+- File previews fall back cleanly to a clickable file row if loading stalls, and group channels always keep their `#` avatar.
+- Visual polish fixes for focus rings, icons, Drive folders, and settings layout.
+
 ## 0.8.24
 
 - Visual polish: tactile buttons, smoother search bar hover, and animated Drive folders.
