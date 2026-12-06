@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import type { WalletView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { history, service, topup, walletView, withWallet } from "./fakes/wallet";
@@ -84,8 +85,47 @@ describe("the balance card", () => {
     await open(walletView({ balance: 0, month: { since: "2026-12-01T00:00:00.000Z", credits: 0, other: [] } }));
     expect(document.querySelector(".wallet-hero__number")?.textContent).toBe("0");
     expect(text()).toContain("Adicione créditos para ligar o que vem com o DougBot.");
-    expect(text()).toContain("Voz nas chamadas, transcrição, busca na web, imagens e vídeos, sem colar nenhuma chave.");
+    expect(text()).toContain(
+      "Imagens e vídeos, voz nas chamadas, transcrição, Jev, IA reserva e IP fixo brasileiro, sem colar nenhuma chave.",
+    );
     expect(document.querySelectorAll(".wallet-pack").length).toBe(4);
+  });
+
+  /** What dougbot.app's relay served a self-hosted server in a test of 5 December 2026: no calls, no search. */
+  const RELAYED = {
+    "house-voice": { served: false },
+    "gpt-live": { served: false },
+    "house-ai": { served: false },
+    speech: { served: true, paidBy: "wallet" },
+    tts: { served: true, paidBy: "wallet" },
+  } as const;
+  const EMPTY: Partial<WalletView> = {
+    balance: 0,
+    mode: "relay",
+    month: { since: "2026-12-01T00:00:00.000Z", credits: 0, other: [] },
+  };
+
+  test("with a relay serving no calls and no search, neither is promised nor listed", async () => {
+    await open(walletView(EMPTY, RELAYED));
+    expect(document.querySelector(".wallet-hero__sub")?.textContent).toBe(
+      "Adicione créditos para ligar o que vem com o DougBot.Imagens e vídeos, transcrição, voz no WhatsApp, Jev e IP fixo brasileiro, sem colar nenhuma chave.",
+    );
+    expect(text()).not.toContain("chamadas no app");
+    expect(text()).not.toContain("Voz nas chamadas");
+    expect(text().toLowerCase()).not.toContain("busca na web");
+    const rows = [...document.querySelectorAll(".wallet-row__name")].map((r) => r.textContent);
+    expect(rows).toContain("Transcrição");
+    expect(rows).not.toContain("Voz da casa e ligações");
+    expect(rows).not.toContain("Busca na web");
+  });
+
+  test("the settings' way in names only what is served", async () => {
+    const state = withWalletServer();
+    await open(walletView(EMPTY, RELAYED), state, `/org/${ORG_ID}/settings/usage`);
+    expect(text()).toContain(
+      "Paga o que não é o cérebro dos agentes: imagens e vídeos, transcrição, voz no WhatsApp, Jev e IP fixo brasileiro.",
+    );
+    expect(text()).not.toContain("Paga a voz");
   });
 
   test("the wallet didn't answer: says so with a retry, no packs", async () => {

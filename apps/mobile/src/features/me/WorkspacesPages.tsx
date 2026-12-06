@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { addAccount, addressProblem, openWorkspace, problemText } from "@/features/server";
 import { createApi } from "@/lib/api";
-import { askNewWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
+import { askNewWorkspace, offersDougWorkspace, offersNewWorkspaceHere } from "@/lib/new-workspace";
 import { openOrgs } from "@/lib/org-choice";
 import {
   ALLOW_HTTP,
@@ -232,7 +232,8 @@ export function WorkspacesPage() {
 
 /**
  * Adicionar workspace, a short sheet (the system's form sheet, sized to its rows): on a server of one's own, a new one
- * there first; a new one on DougBot, or the team's own server; one line under them says nothing is lost.
+ * there first; a new one on DougBot for who is signed in there, another account, or the team's own server; one line
+ * under them says nothing is lost.
  */
 export function AddWorkspacePage() {
   const { t } = useTranslation();
@@ -262,13 +263,15 @@ export function AddWorkspacePage() {
             }}
           />
         ) : null}
-        <GroupedRow
-          icon="plus"
-          label={t("mobile.me.addWorkspaceCreate")}
-          sub={t("mobile.me.addWorkspaceCreateSub")}
-          chevron
-          onPress={create}
-        />
+        {offersDougWorkspace(signedInServers()) ? (
+          <GroupedRow
+            icon="plus"
+            label={t("mobile.me.addWorkspaceCreate")}
+            sub={t("mobile.me.addWorkspaceCreateSub")}
+            chevron
+            onPress={create}
+          />
+        ) : null}
         <GroupedRow
           icon="person"
           label={t("mobile.me.addAccount")}

@@ -565,30 +565,13 @@ export const ptBR = {
       say: "cuida da cobrança",
     },
   },
-  /** Where a workspace lives: the Cloud or one's own server (sign-in's Trocar, the desktop app's first screen). */
+  /** Where a workspace lives: one's own server (the sign-in's Trocar), and each place's name in the lists. */
   hosting: {
     title: "Onde fica o seu workspace?",
-    lead: "O app é o mesmo. Muda quem cuida do servidor.",
     recommended: "Recomendado",
-    free: "Grátis · código aberto",
-    cloud: {
-      name: "DougBot",
-      short: "Sempre ligado, sem nada para instalar.",
-      on: "Computador dos agentes sempre ligado",
-      care: "Atualizações e backups por nossa conta",
-      ready: "Pronto em minutos, sem instalar nada",
-      price: "Plano mensal por workspace",
-      continue: "Continuar no Cloud",
-      enter: "Entrar no Cloud",
-    },
+    /** The quiet way to sign in on DougBot's own server, for who has an account there: never a sign-up. */
+    haveAccount: "Já tenho conta no {{host}}",
     own: {
-      name: "No seu servidor",
-      short: "Você instala, atualiza e faz os backups.",
-      server: "Você cuida do servidor e do Postgres",
-      care: "Atualizações e backups ficam com você",
-      off: "Os agentes param quando ele desliga",
-      license: "Grátis para sempre, licença AGPL",
-      continue: "Continuar no meu servidor",
       address: "Endereço do servidor",
       connect: "Conectar",
       invalid: "Isso não é um endereço. Escreva como no navegador, por exemplo agentes.example.com.",
@@ -605,8 +588,6 @@ export const ptBR = {
       hereText: "Para você ou um time pequeno, sem Docker",
       download: "Baixar o app",
       how: "Como funciona",
-      foot: "Prefere não manter nada?",
-      footLink: "Use o Cloud",
     },
     /** Where the workspace is, before its agents' count (sidebar) or in the workspace list. */
     badge: {
@@ -698,6 +679,14 @@ export const ptBR = {
       /** Opens the app's choice of servers. */
       otherServer: "Meu DougBot fica em outro endereço",
       fixEmail: "Corrigir o e-mail",
+      /** Under the e-mail's question where the app only signs in: DougBot's own server. */
+      emailLeadSignIn: "Para entrar na sua conta em {{server}}.",
+      /** An e-mail with no account on DougBot's own server, as its sign-up is (by invitation, or open). */
+      closedInvite: "O cadastro no {{server}} é só por convite. No seu próprio servidor, o DougBot é grátis.",
+      closedNoSignUp: "Este app não cria contas no {{server}}. No seu próprio servidor, o DougBot é grátis.",
+      /** The ways on from there: sign in on one's own server, or learn to install one. */
+      ownServer: "Entrar no meu servidor",
+      getServer: "Instalar o meu, grátis",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused: "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
       expired: "Este convite expirou.",
@@ -2624,7 +2613,7 @@ export const ptBR = {
     hide: "Esconder por agora",
     dialogTitle: "Atualizar este servidor",
     fromTo: "De {{from}} para {{to}}",
-    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode:",
+    run: "No servidor, na pasta do DougBot (a que tem o docker-compose.yml e o .env), rode o comando abaixo. Se responder “permission denied”, ponha `sudo` antes de cada `docker compose`.",
     runPinned:
       "Este servidor está preso numa versão (`DOUGBOT_IMAGE` no .env). Se responder “permission denied”, ponha `sudo` antes do `sed` e de cada `docker compose`. Na pasta do DougBot, isto tira essa linha e atualiza:",
     kept: "Suas configurações ficam no .env e nada se perde.",
@@ -13301,6 +13290,10 @@ export const ptBR = {
       on: "Mensagens de voz",
       onHelp: "Quem está no workspace pode mandar áudio nas conversas.",
       noEngine: "As mensagens de voz ainda não estão disponíveis aqui.",
+      noCredits: "Falta crédito na Doug Wallet para o áudio virar texto.",
+      noCreditsTitle: "Falta crédito na Doug Wallet",
+      noCreditsBody: "O áudio precisa de crédito para virar texto.",
+      balance: "Saldo: {{credits}}.",
       engineTitle: "Quem transforma a voz em texto",
       own: "Servidor próprio",
       ownHelp: "Whisper ou Parakeet na sua máquina. O áudio não sai dela.",
@@ -18081,6 +18074,7 @@ export const ptBR = {
     review: {
       badWidth: "Esse tamanho de imagem não é válido.",
       fileRemoved: "O arquivo desta versão foi removido.",
+      badTimeline: "Essa linha do tempo da edição não é válida.",
       noConversation: "A conversa de onde este trabalho veio foi arquivada.",
     },
     role: {
@@ -18104,6 +18098,7 @@ export const ptBR = {
       unknown: "O Time Doug não tem {{handles}}.",
       unavailable: "O time Doug não está disponível aqui.",
       ownPath: "O Time Doug é feito pelo cartão dele, passo a passo do onboarding, não por este.",
+      away: "O Time Doug ainda não chegou. Tente de novo em instantes ou escolha uma versão básica.",
     },
     brand: {
       /** `onboarding.brand_pending`: o passo "Sua marca" ainda estava aberto ao tentar terminar. */
@@ -21223,6 +21218,9 @@ export const ptBR = {
         cancelingMeeting: "Cancelou uma reunião",
         searchingMeetings: "Procurou em reuniões passadas",
         retryingThread: "Tentou a conversa de novo",
+        showingVideoStyles: "Mostrou estilos de vídeo",
+        findingSounds: "Procurou sons",
+        settingTimeline: "Colocou a linha do tempo da edição",
         readingBoards: "Olhou os quadros",
         updatingBoard: "Mexeu em um quadro",
         usingCrm: "Mexeu nos contatos e empresas",
@@ -21365,6 +21363,9 @@ export const ptBR = {
       cancelingMeeting: "cancelando uma reunião",
       searchingMeetings: "procurando em reuniões passadas",
       retryingThread: "tentando a conversa de novo",
+      showingVideoStyles: "mostrando estilos de vídeo",
+      findingSounds: "procurando sons",
+      settingTimeline: "colocando a linha do tempo da edição",
       readingBoards: "olhando os quadros",
       updatingBoard: "mexendo em um quadro",
       usingCrm: "mexendo nos contatos e empresas",
@@ -21434,6 +21435,9 @@ export const ptBR = {
       cardWaiting: "Isso ainda não foi feito: o cartão acima espera alguém confirmar.",
       cardDecided: "O cartão acima mostra como ficou.",
       emailFailed: "O e-mail para {{email}} não saiu. Copie o link do convite e mande por outro caminho.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "O e-mail para {{email}} ainda não saiu. O servidor tenta de novo sozinho. Para adiantar, copie o link do convite e mande por outro caminho.",
       emailNone: "Este servidor não manda e-mail: nada foi para {{email}}. Copie o link do convite e mande você.",
     },
     body: {
@@ -24541,6 +24545,11 @@ export const ptBR = {
     },
   },
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "Não conseguimos falar com o dougbot.app",
+      text: "Gerar imagens e vídeos passa pelo dougbot.app. Confira o acesso deste servidor a https://dougbot.app (porta 443) e tente de novo.",
+    },
     off: {
       title: "A Mídia não está configurada aqui",
       text: "Gerar imagens e vídeos precisa do serviço de mídia, e ele ainda não foi configurado.",
@@ -25166,6 +25175,35 @@ export const ptBR = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Time Doug sem o material da casa",
+      row: "Do Time Doug, indisponível agora",
+      reply: "Resposta sem o material da casa, que este servidor não consegue abrir agora.",
+      opening: "O Time Doug está sem as instruções e habilidades da casa enquanto este servidor abre o time.",
+      relayUnreachable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não alcança o dougbot.app. Ele continua tentando.",
+      relayRefused:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayRefusedRetrying:
+        "O Time Doug está sem as instruções e habilidades da casa porque o dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      relayOff:
+        "O Time Doug está sem as instruções e habilidades da casa porque a conexão com o dougbot.app está desligada neste servidor.",
+      unreadable:
+        "O Time Doug está sem as instruções e habilidades da casa porque este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "O Time Doug está indisponível agora",
+      waiting: "O Time Doug ainda não chegou",
+      opening: "Este servidor ainda está abrindo o time. Ele continua tentando.",
+      relayUnreachable: "Este servidor não alcançou o dougbot.app. Ele continua tentando.",
+      relayRefusedRetrying: "O dougbot.app não liberou o time para este servidor. Ele continua tentando.",
+      basic: "Versão básica, sem o Time Doug",
+      relayRefused: "O dougbot.app não liberou o time para este servidor. O motivo está no registro do servidor.",
+      relayOff: "O time precisa do dougbot.app, e essa conexão está desligada neste servidor.",
+      unreadable: "Este servidor não conseguiu ler os textos do time. O motivo está no registro do servidor.",
+    },
     name: "Time Doug",
     sub: "Design, vídeo, tráfego, estratégia, social media, código e financeiro",
     desc: "O time inteiro da casa, cada agente com o seu ofício, as suas tarefas que se repetem e as suas habilidades, com um canal para cada QG.",
@@ -27870,6 +27908,10 @@ export const ptBR = {
   },
   wallet: {
     title: "Doug Wallet",
+    unreached: {
+      title: "A carteira ainda não está disponível",
+      text: "Este servidor não alcançou o dougbot.app. Ele continua tentando.",
+    },
     available: "Saldo disponível",
     credits_one: "crédito",
     credits_other: "créditos",
@@ -27895,7 +27937,21 @@ export const ptBR = {
     },
     empty: {
       lead: "Adicione créditos para ligar o que vem com o DougBot.",
-      text: "Voz nas chamadas, transcrição, busca na web, imagens e vídeos, sem colar nenhuma chave.",
+      /** `{{list}}`: só o que este servidor serve (`wallet.offers`). */
+      text: "{{list}}, sem colar nenhuma chave.",
+      textNone: "Sem colar nenhuma chave.",
+    },
+    /** O que a carteira paga, nas frases que o listam: cada um só onde o serviço existe. */
+    offers: {
+      media: "imagens e vídeos",
+      calls: "voz nas chamadas",
+      speech: "transcrição",
+      voiceNotes: "voz no WhatsApp",
+      search: "busca na web",
+      pages: "leitura de páginas",
+      places: "lugares no mapa",
+      reserve: "IA reserva",
+      fixedIp: "IP fixo brasileiro",
     },
     readOnly: "Quem cuida da cobrança aqui adiciona os créditos.",
     unavailable: "A carteira não respondeu agora. Tente de novo em instantes.",
@@ -27988,7 +28044,8 @@ export const ptBR = {
     brains: "Os cérebros dos agentes (Claude, ChatGPT, Gemini…) se conectam à parte.",
     brainsLink: "Contas de IA",
     entry: {
-      text: "Paga a voz, o Jev, a transcrição, a busca, as imagens e tudo o que não é o cérebro dos agentes.",
+      text: "Paga o que não é o cérebro dos agentes: {{list}}.",
+      textNone: "Paga serviços que não são o cérebro dos agentes.",
       open: "Abrir a Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} créditos",

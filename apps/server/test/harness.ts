@@ -346,6 +346,8 @@ export async function createTestServer(
     artifacts: engine.artifacts,
     log,
   });
+  /** Where people typed, as the socket handed it to `cliPrewarm` (start.ts wires the same). */
+  const typed: { orgId: string; channelId: string; threadId: string | null }[] = [];
   const realtime = createRealtime({
     db,
     auth,
@@ -356,6 +358,10 @@ export async function createTestServer(
     browserLive: engine.browserLive,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
     live,
+    typing: (where) => {
+      typed.push(where);
+      void engine.cliPrewarm.typing(where).catch(() => undefined);
+    },
   });
   const server = {
     db,
@@ -386,6 +392,7 @@ export async function createTestServer(
     app,
     auth,
     realtime,
+    typed,
     drain: () => drainOutbox(db, handlers),
   };
   return server;

@@ -57,3 +57,17 @@ the invitations as they stand and copies it there. The tool's answer says the em
 say it sent it. Approving a request answers with `delivery`, and with the workspace's address when someone let in has to
 be told by hand.
 
+
+## Addendum (2026-12-05): tried again, or given up, and a later question
+
+A self-hosted test with the mail server down saw the right hand answer a question about an invitation without saying
+its email had failed, and say elsewhere that the system wouldn't send it again, while the queue went on trying and
+delivered it minutes later.
+
+- The tool's answer tells the two apart: an email being tried again, with how many tries are left and about how long,
+  from one the server has given up on. The card and its receipt keep which (`mail_retrying`); the apps' words don't
+  change.
+- A message that asks after an invitation whose email hasn't gone, from someone who may invite, puts how it stands in
+  the right hand's prompt, with or without a card in the run, and the reply is held to it: never "sent", never "goes by
+  itself" where the server gave up, never "won't be sent again" while it is still trying. A reply that says neither
+  gets the server's line.

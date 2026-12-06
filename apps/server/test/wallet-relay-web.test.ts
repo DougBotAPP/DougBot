@@ -15,6 +15,7 @@ import {
 import {
   crawlFollowDelay,
   WALLET_RELAY_CRAWLS_AT_ONCE,
+  WALLET_RELAY_CRAWLS_PER_INSTALLATION,
   WALLET_WEB_LIMITS,
   type WalletRelayWebDeps,
 } from "../src/routes/wallet-relay/web";
@@ -540,7 +541,7 @@ describe("web/crawl", () => {
     expect(await r.holds()).toHaveLength(0);
   });
 
-  test("the crawls followed at once are capped for every installation together; past it nothing is held or sent", async () => {
+  test("the crawls followed at once are capped per installation and for every one together; past it nothing is held or sent", async () => {
     let n = 0;
     const r = await relayWith({
       "https://api.firecrawl.dev/v2/crawl": (call) =>
@@ -548,22 +549,51 @@ describe("web/crawl", () => {
           ? json({ success: true, id: `${CRAWL_ID.slice(0, -2)}${String(n++).padStart(2, "0")}` })
           : json({ success: true, status: "completed", creditsUsed: 0, data: [] }),
     });
-    for (let i = 0; i < WALLET_RELAY_CRAWLS_AT_ONCE; i++) {
-      expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(200);
+    const crawl = { url: "https://site.example/", limit: 1 };
+    // One installation holds at most its share (R4: one wallet with ten credits held every slot against a tarpit).
+    for (let i = 0; i < WALLET_RELAY_CRAWLS_PER_INSTALLATION; i++)
+      expect((await r.ask("web/crawl", crawl)).status).toBe(200);
+    const mine = await r.ask("web/crawl", crawl);
+    expect(mine.status).toBe(503);
+    expect(await mine.json()).toMatchObject({ error: { code: "web_scrape_unavailable", params: { retryable: true } } });
+    // Other installations fill the rest of the relay's slots.
+    let open = WALLET_RELAY_CRAWLS_PER_INSTALLATION;
+    while (open < WALLET_RELAY_CRAWLS_AT_ONCE) {
+      const reg = await r.relay.app.request("/instances", { method: "POST", body: "{}" });
+      const { id, secret } = (await reg.json()) as { id: string; secret: string };
+      const askAs = (path: string, body: unknown) =>
+        r.relay.app.request(`/${path}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${id}.${secret}`,
+            "x-dougbot-org": ORG,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+      for (let i = 0; i < WALLET_RELAY_CRAWLS_PER_INSTALLATION && open < WALLET_RELAY_CRAWLS_AT_ONCE; i++, open++)
+        expect((await askAs("web/crawl", crawl)).status).toBe(200);
     }
+    const reg = await r.relay.app.request("/instances", { method: "POST", body: "{}" });
+    const fresh = (await reg.json()) as { id: string; secret: string };
     const holds = (await r.holds()).length;
     const sent = r.calls.length;
-    const refused = await r.ask("web/crawl", { url: "https://site.example/", limit: 1 });
-    expect(refused.status).toBe(503);
-    expect(await refused.json()).toMatchObject({
-      error: { code: "web_scrape_unavailable", params: { retryable: true } },
+    const refused = await r.relay.app.request("/web/crawl", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${fresh.id}.${fresh.secret}`,
+        "x-dougbot-org": ORG,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(crawl),
     });
+    expect(refused.status).toBe(503);
     expect(await r.holds()).toHaveLength(holds);
     expect(r.calls).toHaveLength(sent);
-    // One ends: its slot is free again.
+    // One of this installation's ends: its slot is free again, for it.
     expect(await followed[0]?.()).toBe(false);
-    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(200);
-    expect((await r.ask("web/crawl", { url: "https://site.example/", limit: 1 })).status).toBe(503);
+    expect((await r.ask("web/crawl", crawl)).status).toBe(200);
+    expect((await r.ask("web/crawl", crawl)).status).toBe(503);
   });
 
   test("a crawl is asked less often as it gets older", () => {

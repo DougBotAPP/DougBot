@@ -11,17 +11,21 @@ import { BOARD } from "./model";
 /** Between two cards of a list (the lists' `gap`). */
 export const DRAG_GAP = 8;
 /** How long a finger holds still on a card or a list's head before it lifts (Trello's is about this). */
-export const DRAG_HOLD_MS = 300;
+export const DRAG_HOLD_MS = 260;
 /**
  * The lift, as the redesign draws it: a card tilts and comes a little smaller off its list (a tilt with the room to
- * see where it lands beside it), a list tilts less at its own size.
+ * see where it lands beside it); a list zooms the board out to an overview and lifts slightly above it.
  */
 export const DRAG_TILT_DEG = 4;
-export const DRAG_SCALE = 0.92;
+export const DRAG_SCALE = 0.94;
 export const LIST_TILT_DEG = 3;
-export const LIST_SCALE = 1;
+export const LIST_ZOOM = 0.58;
+export const LIST_SCALE = 0.6;
+export const LIST_ZOOM_TOP = 16;
 /** How far the finger may wander, in all, for a hold released in place to count as a hold (it opens the card's menu). */
 export const DRAG_STILL = 10;
+/** Continuous edge auto-scroll geometry and velocity bounds (points per second on screen). */
+export const BOARD_SCROLL = { zone: 56, minSpeed: 120, maxSpeed: 540, dwellMs: 120 } as const;
 
 /** A card of a list as it was laid out when the drag began: its place in the list's scrolled content. */
 export type DragCardGeo = { id: string; x: number; y: number; h: number };
@@ -176,3 +180,68 @@ export function pagedTo(scroll: number, dir: -1 | 1, step: number, count: number
 /** How long the finger rests at the board's side before it pages, and between pages while it stays. */
 export const PAGE_DWELL_MS = 300;
 export const PAGE_EVERY_MS = 1000;
+
+/**
+ * Horizontal board edge auto-scroll velocity in content points per second while a finger rests near the left or
+ * right edge of the viewport (`width`). Speed ramps quadratically deeper in the edge zone and scales inversely with
+ * `zoom` so visual scrolling stays consistent whether at 1.0x or zoomed-out overview.
+ */
+export function boardEdgeVelocity(x: number, width: number, zoom = 1): number {
+  "worklet";
+  if (!Number.isFinite(x) || !Number.isFinite(width) || width <= 0) return 0;
+  const zone = Math.min(BOARD_SCROLL.zone, width / 3);
+  if (zone <= 0) return 0;
+  let dir = 0;
+  let t = 0;
+  if (x < zone) {
+    dir = -1;
+    t = Math.min(1, Math.max(0, (zone - x) / zone));
+  } else if (x > width - zone) {
+    dir = 1;
+    t = Math.min(1, Math.max(0, (x - (width - zone)) / zone));
+  } else {
+    return 0;
+  }
+  const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
+  const visualSpeed = BOARD_SCROLL.minSpeed + (BOARD_SCROLL.maxSpeed - BOARD_SCROLL.minSpeed) * t * t;
+  return dir * (visualSpeed / z);
+}
+
+/** Advances `scroll` by `velocity` (pt/s) over `dtMs` (clamped to 50ms), bounded to `[0, maxScroll]`. */
+export function advanceScroll(scroll: number, velocity: number, dtMs: number, maxScroll: number): number {
+  "worklet";
+  if (!Number.isFinite(scroll) || !Number.isFinite(velocity) || !Number.isFinite(dtMs) || !Number.isFinite(maxScroll)) {
+    return 0;
+  }
+  const dt = Math.min(50, Math.max(0, dtMs));
+  const limit = Math.max(0, maxScroll);
+  return Math.min(limit, Math.max(0, scroll + velocity * (dt / 1000)));
+}
+
+/** Maximum horizontal scroll offset of the board for `columnCount` columns, or from measured `contentWidth`. */
+export function maxBoardScroll(columnCount: number, step: number, width: number, contentWidth = 0): number {
+  "worklet";
+  if (!Number.isFinite(width) || width <= 0) return 0;
+  let total = 0;
+  if (contentWidth > 0 && Number.isFinite(contentWidth)) {
+    total = contentWidth;
+  } else if (columnCount > 0 && Number.isFinite(columnCount) && step > 0 && Number.isFinite(step)) {
+    const listWidth = Math.max(0, step - BOARD.gap);
+    total = 2 * BOARD.side + columnCount * listWidth + (columnCount - 1) * BOARD.gap;
+  }
+  return Math.max(0, total - Math.max(0, width));
+}
+
+/** Target horizontal scroll offset bringing `column` into view, clamped to `[0, maxScroll]`. */
+export function targetBoardScroll(column: number, step: number, maxScroll: number): number {
+  "worklet";
+  if (!Number.isFinite(column) || !Number.isFinite(step) || !Number.isFinite(maxScroll)) return 0;
+  const limit = Math.max(0, maxScroll);
+  return Math.min(limit, Math.max(0, column * step));
+}
+
+/** Screen X center of a finger-glued list overlay of width `listWidth` scaled by `scale` around its center. */
+export function listCenterX(fingerX: number, grabX: number, listWidth: number, scale: number): number {
+  "worklet";
+  return fingerX + (listWidth / 2 - grabX) * scale;
+}

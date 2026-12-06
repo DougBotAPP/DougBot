@@ -55,7 +55,12 @@ describe("the floating date while the conversation scrolls", () => {
     expect(screen).toContain("onMomentumScrollEnd={onScrollSettled}");
     expect(screen).toContain("setTopDay((prev) => dayInView(viewableItems, prev))");
     // The person's locale: the shared day words ("Hoje", "Ontem", a weekday this week, else a date).
-    expect(src("features/chat/DatePill.tsx")).toContain('dayLabel(t, i18n.language || "en", day)');
+    const pill = src("features/chat/DatePill.tsx");
+    expect(pill).toContain('dayLabel(t, i18n.language || "en", day)');
+    // Lazy-mount <Glass liquid> only while visible so idle glass compositing does not run at rest.
+    expect(pill).toContain("useAnimatedReaction");
+    expect(pill).toContain("scheduleOnRN");
+    expect(pill).toContain("if (!day || !mounted) return null;");
   });
 });
 
@@ -162,10 +167,12 @@ describe("a conversation with a pinned message", () => {
     expect(screen).not.toContain("TopBarGlass");
     expect(screen).not.toContain("topFade");
     const parts = src("features/shared/parts.tsx");
-    // iOS 26: nothing of ours; before it the system's material; Android the stage's color, solid.
-    expect(parts).toContain("if (liquidGlass) return base;");
-    expect(parts).toContain('"systemChromeMaterialDark" : "systemChromeMaterialLight"');
+    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
     expect(parts).not.toContain("headerBackground: () => <TopBarGlass />");
+    const nav = src("lib/nav.ts");
+    expect(nav).toContain("headerTransparent: true");
+    expect(nav).toContain('headerStyle: { backgroundColor: "transparent" }');
+    expect(nav).toContain('"systemChromeMaterialDark" : "systemChromeMaterialLight"');
   });
 });
 

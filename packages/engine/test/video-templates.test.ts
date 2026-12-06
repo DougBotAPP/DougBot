@@ -42,7 +42,7 @@ describe("the editing styles", () => {
       }
       expect(t.durationPreviewSec).toBe(5);
       expect(["9:16", "16:9"]).toContain(t.aspect);
-      expect(t.previewUrl).toBe(`/video-templates/${t.id}.gif`);
+      expect(t.previewUrl).toBe(`/video-templates/${t.id}.webp`);
       expect(VIDEO_TEMPLATE_PREVIEW.test(t.previewUrl)).toBe(true);
       expect(t.tags).toHaveLength(4);
       expect(t.defaults.fps).toBeGreaterThan(0);
@@ -54,21 +54,22 @@ describe("the editing styles", () => {
     expect(VIDEO_TEMPLATES.find((t) => t.id === "motion-kinetic-type")?.aspect).toBe("16:9");
   });
 
-  test("each preview is an animated GIF in the web app's public folder", () => {
+  test("each preview is an animated WebP in the web app's public folder", () => {
     for (const t of VIDEO_TEMPLATES) {
       const path = join(PUBLIC, t.previewUrl);
       const size = statSync(path).size;
       expect(size).toBeGreaterThan(10_000);
       expect(size).toBeLessThan(600_000);
       const bytes = readFileSync(path);
-      expect(["GIF89a", "GIF87a"]).toContain(bytes.subarray(0, 6).toString("latin1"));
-      // Animated: a loop extension and more than one image in the file.
-      expect(bytes.includes(Buffer.from("NETSCAPE2.0", "latin1"))).toBe(true);
-      let images = 0;
-      for (let i = bytes.indexOf(0x21); i >= 0 && i < bytes.length - 1; i = bytes.indexOf(0x21, i + 1)) {
-        if (bytes[i + 1] === 0xf9) images++;
+      expect(bytes.subarray(0, 4).toString("latin1")).toBe("RIFF");
+      expect(bytes.subarray(8, 12).toString("latin1")).toBe("WEBP");
+      // Animated: an ANIM chunk and more than thirty ANMF frame chunks in the file.
+      expect(bytes.includes(Buffer.from("ANIM", "latin1"))).toBe(true);
+      let frames = 0;
+      for (let i = bytes.indexOf("ANMF", 0, "latin1"); i >= 0; i = bytes.indexOf("ANMF", i + 4, "latin1")) {
+        frames++;
       }
-      expect(images).toBeGreaterThan(30);
+      expect(frames).toBeGreaterThan(30);
     }
   });
 
@@ -146,9 +147,9 @@ describe(PRESENT_VIDEO_TEMPLATES_TOOL, () => {
     });
     if (part?.type !== "video_templates") throw new Error("not a card of styles");
     expect(part.items.map((x) => x.previewUrl)).toEqual([
-      "/video-templates/edit-falando-premium.gif",
-      "/video-templates/corte-live-viral.gif",
-      "/video-templates/promo-lancamento.gif",
+      "/video-templates/edit-falando-premium.webp",
+      "/video-templates/corte-live-viral.webp",
+      "/video-templates/promo-lancamento.webp",
     ]);
   });
 

@@ -1286,59 +1286,11 @@
   "hosting.title": {
     "value": "Where does your workspace live?"
   },
-  "hosting.lead": {
-    "value": "The app is the same. What changes is who looks after the server."
-  },
   "hosting.recommended": {
     "value": "Recommended"
   },
-  "hosting.free": {
-    "value": "Free · open source"
-  },
-  "hosting.cloud.name": {
-    "value": "DougBot"
-  },
-  "hosting.cloud.short": {
-    "value": "Always on, nothing to install."
-  },
-  "hosting.cloud.on": {
-    "value": "The agents' computer always on"
-  },
-  "hosting.cloud.care": {
-    "value": "Updates and backups are on us"
-  },
-  "hosting.cloud.ready": {
-    "value": "Ready in minutes, nothing to install"
-  },
-  "hosting.cloud.price": {
-    "value": "Monthly plan per workspace"
-  },
-  "hosting.cloud.continue": {
-    "value": "Continue on Cloud"
-  },
-  "hosting.cloud.enter": {
-    "value": "Sign in to Cloud"
-  },
-  "hosting.own.name": {
-    "value": "On your own server"
-  },
-  "hosting.own.short": {
-    "value": "You install it, update it and back it up."
-  },
-  "hosting.own.server": {
-    "value": "You look after the server and Postgres"
-  },
-  "hosting.own.care": {
-    "value": "Updates and backups are yours"
-  },
-  "hosting.own.off": {
-    "value": "The agents stop when it's off"
-  },
-  "hosting.own.license": {
-    "value": "Free forever, AGPL license"
-  },
-  "hosting.own.continue": {
-    "value": "Continue on my server"
+  "hosting.haveAccount": {
+    "value": "I already have an account on {{host}}"
   },
   "hosting.own.address": {
     "value": "Server address"
@@ -1381,12 +1333,6 @@
   },
   "hosting.get.how": {
     "value": "How it works"
-  },
-  "hosting.get.foot": {
-    "value": "Rather not look after anything?"
-  },
-  "hosting.get.footLink": {
-    "value": "Use Cloud"
   },
   "hosting.badge.cloud": {
     "value": "Cloud"
@@ -1615,6 +1561,21 @@
   },
   "auth.flow.fixEmail": {
     "value": "Fix the email"
+  },
+  "auth.flow.emailLeadSignIn": {
+    "value": "To sign in to your account on {{server}}."
+  },
+  "auth.flow.closedInvite": {
+    "value": "Sign-up on {{server}} is by invitation only. On your own server, DougBot is free."
+  },
+  "auth.flow.closedNoSignUp": {
+    "value": "This app doesn't make accounts on {{server}}. On your own server, DougBot is free."
+  },
+  "auth.flow.ownServer": {
+    "value": "Sign in to my server"
+  },
+  "auth.flow.getServer": {
+    "value": "Set up my own, free"
   },
   "auth.flow.closedRefused": {
     "value": "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation."
@@ -6210,7 +6171,7 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
   },
   "serverOutdated.runPinned": {
     "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
@@ -30942,6 +30903,18 @@
   "voice.settings.noEngine": {
     "value": "Voice messages aren't available here yet."
   },
+  "voice.settings.noCredits": {
+    "value": "Doug Wallet has no credits left to turn audio into text."
+  },
+  "voice.settings.noCreditsTitle": {
+    "value": "No credits in Doug Wallet"
+  },
+  "voice.settings.noCreditsBody": {
+    "value": "Audio needs credits to become text."
+  },
+  "voice.settings.balance": {
+    "value": "Balance: {{credits}}."
+  },
   "voice.settings.engineTitle": {
     "value": "What turns voice into text"
   },
@@ -43281,6 +43254,9 @@
   "errors.review.fileRemoved": {
     "value": "The file of this version was removed."
   },
+  "errors.review.badTimeline": {
+    "value": "That edit timeline isn't valid."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
@@ -43322,6 +43298,9 @@
   },
   "errors.dougTeam.unavailable": {
     "value": "The Doug team isn't available here."
+  },
+  "errors.dougTeam.away": {
+    "value": "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version."
   },
   "errors.brand.pending": {
     "value": "Save the brand before finishing. It's the step right after the team."
@@ -50782,6 +50761,15 @@
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
+  "chat.work.step.showingVideoStyles": {
+    "value": "Showed video styles"
+  },
+  "chat.work.step.findingSounds": {
+    "value": "Looked for sounds"
+  },
+  "chat.work.step.settingTimeline": {
+    "value": "Added the edit's timeline"
+  },
   "chat.work.step.readingBoards": {
     "value": "Looked at the boards"
   },
@@ -51199,6 +51187,15 @@
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
   },
+  "chat.activity.showingVideoStyles": {
+    "value": "showing video styles"
+  },
+  "chat.activity.findingSounds": {
+    "value": "looking for sounds"
+  },
+  "chat.activity.settingTimeline": {
+    "value": "adding the edit's timeline"
+  },
   "chat.activity.readingBoards": {
     "value": "looking at the boards"
   },
@@ -51375,6 +51372,9 @@
   },
   "chat.held.emailFailed": {
     "value": "The email to {{email}} didn't go out. Copy the invitation link and send it another way."
+  },
+  "chat.held.emailRetrying": {
+    "value": "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way."
   },
   "chat.held.emailNone": {
     "value": "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself."
@@ -57813,6 +57813,12 @@
   "feedback.offer.askFirst": {
     "value": "Ask before sending"
   },
+  "mediaGen.unreached.title": {
+    "value": "We couldn't talk to dougbot.app"
+  },
+  "mediaGen.unreached.text": {
+    "value": "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again."
+  },
   "mediaGen.off.title": {
     "value": "Media isn't set up here"
   },
@@ -59406,6 +59412,60 @@
       "one": "Add {{count}} file",
       "other": "Add {{count}} files"
     }
+  },
+  "dougTeam.away.title": {
+    "value": "Doug Team without the house material"
+  },
+  "dougTeam.away.row": {
+    "value": "From the Doug Team, unavailable right now"
+  },
+  "dougTeam.away.reply": {
+    "value": "Answered without the house material, which this server can't open right now."
+  },
+  "dougTeam.away.opening": {
+    "value": "The Doug Team is without the house instructions and skills while this server opens the team."
+  },
+  "dougTeam.away.relayUnreachable": {
+    "value": "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying."
+  },
+  "dougTeam.away.relayRefused": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.away.relayRefusedRetrying": {
+    "value": "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.away.relayOff": {
+    "value": "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server."
+  },
+  "dougTeam.away.unreadable": {
+    "value": "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log."
+  },
+  "dougTeam.unavailable.title": {
+    "value": "The Doug team is unavailable right now"
+  },
+  "dougTeam.unavailable.waiting": {
+    "value": "The Doug team hasn't arrived yet"
+  },
+  "dougTeam.unavailable.relayRefusedRetrying": {
+    "value": "dougbot.app didn't release the team to this server. It keeps trying."
+  },
+  "dougTeam.unavailable.basic": {
+    "value": "Basic version, without the Doug team"
+  },
+  "dougTeam.unavailable.opening": {
+    "value": "This server is still opening the team. It keeps trying."
+  },
+  "dougTeam.unavailable.relayUnreachable": {
+    "value": "This server couldn't reach dougbot.app. It keeps trying."
+  },
+  "dougTeam.unavailable.relayRefused": {
+    "value": "dougbot.app didn't release the team to this server. The reason is in the server's log."
+  },
+  "dougTeam.unavailable.relayOff": {
+    "value": "The team needs dougbot.app, and that connection is turned off on this server."
+  },
+  "dougTeam.unavailable.unreadable": {
+    "value": "This server couldn't read the team's texts. The reason is in the server's log."
   },
   "dougTeam.name": {
     "value": "Doug Team"
@@ -66109,6 +66169,12 @@
   "wallet.title": {
     "value": "Doug Wallet"
   },
+  "wallet.unreached.title": {
+    "value": "The wallet isn't available yet"
+  },
+  "wallet.unreached.text": {
+    "value": "This server hasn't reached dougbot.app. It keeps trying."
+  },
   "wallet.available": {
     "value": "Available balance"
   },
@@ -66170,7 +66236,37 @@
     "value": "Add credits to turn on what comes with DougBot."
   },
   "wallet.empty.text": {
-    "value": "Voice on calls, transcription, web search, images and videos, with no key to paste."
+    "value": "{{list}}, with no key to paste."
+  },
+  "wallet.empty.textNone": {
+    "value": "No key to paste."
+  },
+  "wallet.offers.media": {
+    "value": "images and videos"
+  },
+  "wallet.offers.calls": {
+    "value": "voice on calls"
+  },
+  "wallet.offers.speech": {
+    "value": "transcription"
+  },
+  "wallet.offers.voiceNotes": {
+    "value": "voice on WhatsApp"
+  },
+  "wallet.offers.search": {
+    "value": "web search"
+  },
+  "wallet.offers.pages": {
+    "value": "page reading"
+  },
+  "wallet.offers.places": {
+    "value": "places on the map"
+  },
+  "wallet.offers.reserve": {
+    "value": "reserve AI"
+  },
+  "wallet.offers.fixedIp": {
+    "value": "a fixed Brazilian IP"
   },
   "wallet.readOnly": {
     "value": "Whoever handles billing here adds credits."
@@ -66422,7 +66518,10 @@
     "value": "AI accounts"
   },
   "wallet.entry.text": {
-    "value": "Pays for the voice, Jev, transcription, search, images and everything else that isn't the agents' brain."
+    "value": "Pays what isn't the agents' brain: {{list}}."
+  },
+  "wallet.entry.textNone": {
+    "value": "Pays for services that aren't the agents' brain."
   },
   "wallet.entry.open": {
     "value": "Open Doug Wallet"

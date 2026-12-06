@@ -708,17 +708,26 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
     summary: "Rode o agentes.chat num servidor seu, de graça, para a equipe toda. Um comando deixa tudo pronto.",
     sections: [
       {
-        id: "choose",
-        heading: "Qual configuração escolher",
+        id: "install",
+        heading: "Instalar",
         blocks: [
+          "No servidor, rode:",
           {
-            list: [
-              "**agentes.chat Cloud**: para qualquer equipe, acessível de qualquer lugar. Nós rodamos, atualizamos e fazemos o backup. Cada workspace ganha um computador próprio, onde cada agente é um usuário só dele.",
-              "**O seu computador, com o app**: para você ou uma equipe pequena, acessível enquanto esse computador estiver ligado. Um Mac mini que fica ligado funciona bem. Você atualiza com um clique e faz o backup na mão. Os agentes rodam como você nesse computador.",
-              "**Um servidor**: para uma equipe maior, no ar o tempo todo. Você atualiza com três comandos, e ele pode fazer backup todo dia sozinho. No Debian 13, cada agente é um usuário só dele.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "Do seu computador para um servidor: [Mudar para um servidor](/help/run-on-your-computer#moving). Qualquer um deles pode trazer agentes de outro com [Trazer os seus agentes](/help/import).",
+          "Ele instala o que falta e faz algumas perguntas: como as pessoas chegam até ele, o e-mail, se este servidor também é o computador dos agentes e se manda estatísticas de uso anônimas. Enter aceita a resposta sugerida. Ele fica em `/opt/dougbot` (`~/dougbot` para quem já usa o Docker sem root) e, na primeira vez, baixa cerca de 2 GB.",
+          "No fim, ele mostra o endereço do servidor e um QR code para o celular. Rodar de novo não estraga nada: ele mantém os ajustes e só completa o que falta.",
+          "Sem o instalador, a mesma configuração roda pela imagem do app, na pasta atual, e termina com os comandos que sobem o resto:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Implantação pelo time",
+        blocks: [
+          "Prefere que a gente instale? O time do DougBot faz a implantação na sua empresa. Escreva para [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -735,19 +744,16 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         ],
       },
       {
-        id: "install",
-        heading: "Instalar",
+        id: "choose",
+        heading: "Qual configuração escolher",
         blocks: [
-          "No servidor, rode:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Um servidor**: para uma equipe maior, no ar o tempo todo. Você atualiza com três comandos, e ele pode fazer backup todo dia sozinho. No Debian 13, cada agente é um usuário só dele.",
+              "**O seu computador, com o app**: para você ou uma equipe pequena, acessível enquanto esse computador estiver ligado. Um Mac mini que fica ligado funciona bem. Você atualiza com um clique e faz o backup na mão. Os agentes rodam como você nesse computador.",
+            ],
           },
-          "Ele instala o que falta e faz algumas perguntas: como as pessoas chegam até ele, o e-mail, se este servidor também é o computador dos agentes e se manda estatísticas de uso anônimas. Enter aceita a resposta sugerida. Ele fica em `/opt/dougbot` (`~/dougbot` para quem já usa o Docker sem root) e, na primeira vez, baixa cerca de 2 GB.",
-          "No fim, ele mostra o endereço do servidor e um QR code para o celular. Rodar de novo não estraga nada: ele mantém os ajustes e só completa o que falta.",
-          "Com Node.js 18 ou mais novo, `npx @dougbot/setup` numa pasta vazia é a mesma configuração. Sem Node, ela roda pela imagem do app, na pasta atual, e termina com os comandos que sobem o resto:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "Do seu computador para um servidor: [Mudar para um servidor](/help/run-on-your-computer#moving). Qualquer um deles pode trazer agentes de outro com [Trazer os seus agentes](/help/import).",
         ],
       },
       {
@@ -833,6 +839,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Se um comando responder “permission denied” (uma instalação feita pelo administrador deixa o `.env` só para ele), ponha `sudo` antes do `curl` e de cada `docker compose`, aqui e no resto desta página.",
           "O banco se atualiza sozinho quando a versão nova sobe. Deixe os seus ajustes no `.env` e nunca edite o `docker-compose.yml`, que cada atualização substitui. Faça um backup antes de um salto grande: um banco que uma versão mais nova atualizou não abre numa mais antiga.",
         ],
       },

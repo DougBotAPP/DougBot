@@ -19,7 +19,8 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, formatTime } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
-import { Button, Card, CardHeader, cx, Icon, type IconName, Meter, PageHeader, Switch } from "@dougbot/ui";
+import { walletEmptyText } from "@dougbot/client/lib/wallet-words";
+import { Button, Card, CardHeader, cx, EmptyState, Icon, type IconName, Meter, PageHeader, Switch } from "@dougbot/ui";
 import { Link, useSearch } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type CSSProperties, useRef } from "react";
@@ -68,6 +69,31 @@ const sinceDay = (language: string, iso: string) =>
       p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
     )
     .join("");
+
+/**
+ * The wallet of a server that hasn't reached DougBot's wallet relay yet (docs/adr/doug-0135-doug-wallet.md §7): what is
+ * true, with a way to ask again. It asks by itself meanwhile and becomes the wallet once the server reaches it.
+ */
+export function WalletUnreachedPage({ isFetching, refetch }: { isFetching: boolean; refetch: () => unknown }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  return (
+    <div className="page page--narrow wallet-page">
+      <PageHeader title={t("wallet.title")} meta={org.name} />
+      <EmptyState
+        icon="wallet"
+        title={t("wallet.unreached.title")}
+        actions={
+          <Button loading={isFetching} onClick={() => void refetch()}>
+            {t("common.retry")}
+          </Button>
+        }
+      >
+        {t("wallet.unreached.text")}
+      </EmptyState>
+    </div>
+  );
+}
 
 export function WalletPage() {
   const { t } = useTranslation();
@@ -185,7 +211,7 @@ function BalanceCard({
             {empty ? (
               <p className="wallet-hero__sub">
                 <span className="wallet-hero__lead">{t("wallet.empty.lead")}</span>
-                <span>{t("wallet.empty.text")}</span>
+                <span>{walletEmptyText(t, view)}</span>
               </p>
             ) : (
               (worth !== null || pace) && (

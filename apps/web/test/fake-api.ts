@@ -41,6 +41,7 @@ import type {
   DeviceAccount,
   DlpFinding,
   DougTeamTemplate,
+  DougTeamUnavailable,
   Edition,
   EmailChange,
   EndpointCheck,
@@ -275,6 +276,8 @@ export interface FakeState {
   teamTemplates?: TeamTemplate[];
   /** The Doug team's card apart (`agents.dougTemplate`, docs/adr/doug-0030-time-doug.md; default none). */
   dougTemplate?: DougTeamTemplate;
+  /** Why the Doug team is away (`dougUnavailable` of `?with=doug`). */
+  dougUnavailable?: DougTeamUnavailable;
   /** Overrides `system.legal` (default: every field unset, as a fresh installation has them). */
   legal?: Partial<LegalFacts>;
   /** `agents.applyTeamTemplate` refuses the Doug team with 409 `doug_team.made` (made meanwhile, another tab). */
@@ -801,6 +804,7 @@ export const OPENROUTER_KEY: Credential = {
 type MediaSetting =
   | "voiceMessages"
   | "voiceAvailable"
+  | "voiceNeedsCredits"
   | "gifs"
   | "gifRating"
   | "agentStickers"
@@ -828,6 +832,7 @@ function mediaSettings(state: FakeState): Pick<OrgSettings, MediaSetting> {
     agentMedia: state.media?.agentMedia ?? "sometimes",
     voiceMessages: state.media?.voiceMessages ?? true,
     voiceAvailable: state.media?.voiceAvailable ?? false,
+    voiceNeedsCredits: state.media?.voiceNeedsCredits ?? false,
     gifsAvailable: state.media?.gifsAvailable ?? true,
     agentMediaAvailable: state.media?.agentMediaAvailable ?? true,
   };
@@ -3253,11 +3258,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       dougTemplate: async (orgId, locale) => {
         log("agents.dougTemplate", orgId, locale);
-        return state.dougTemplate ?? dougInGallery(state.teamTemplates);
+        const doug = state.dougTemplate ?? dougInGallery(state.teamTemplates);
+        return { ...(doug ? { doug } : {}), ...(state.dougUnavailable ? { unavailable: state.dougUnavailable } : {}) };
       },
       // As the server: the template's team is made at once (ADR 0155 §6).
-      applyTeamTemplate: async (orgId, templateId, locale, handles) => {
-        log("agents.applyTeamTemplate", orgId, templateId, locale, ...(handles ? [handles] : []));
+      applyTeamTemplate: async (orgId, templateId, locale, handles, basic) => {
+        log(
+          "agents.applyTeamTemplate",
+          orgId,
+          templateId,
+          locale,
+          ...(handles ? [handles] : []),
+          ...(basic ? ["basic"] : []),
+        );
         // Already made in this workspace (another tab, a reload): the server refuses with 409 `doug_team.made`. It is
         // made all the same, so its brand step waits, as `GET /me` reads once this page asks again.
         if (templateId === "doug" && state.dougMade) {

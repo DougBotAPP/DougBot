@@ -521,6 +521,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay, once this server reached it) or null (no wallet, or a relay never reached).",
             }),
+            walletUnreached: z.boolean().openapi({
+              description:
+                "The wallet goes through DougBot's wallet relay and this server never reached it (`wallet` is null meanwhile): the wallet's page says so, and nothing offers credits.",
+            }),
             localApps: z.boolean().openapi({
               description:
                 "Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, docs/adr/doug-0133-mini-apps.md): the apps show Mini-apps and Save as app. Off by default.",
@@ -597,6 +601,7 @@ export function accountRoutes(deps: AppDeps) {
           // rather than a page saying it didn't answer). One that did keeps its page, which says when the relay is away.
           zimMedia: Boolean(deps.adapters.zimMedia) && (deps.adapters.zimMedia?.available?.() ?? true),
           wallet: (deps.adapters.zimMedia?.known?.() ?? true) ? (deps.adapters.zimMedia?.mode ?? null) : null,
+          walletUnreached: deps.adapters.zimMedia?.known?.() === false,
           localApps: config.LOCAL_APPS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,

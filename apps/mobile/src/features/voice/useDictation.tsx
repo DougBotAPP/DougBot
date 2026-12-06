@@ -1,5 +1,6 @@
 import { type ArtifactRef, keys, newClientId, useApi } from "@dougbot/client";
 import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from "@dougbot/client/lib/voice";
+import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRecordingPermissionsAsync,
@@ -14,13 +15,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
-import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  type SharedValue,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { caught, showCaught } from "@/lib/caught";
 import { haptics, Icon, PressScale, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { COMPOSER_FIELD } from "@/ui/Composer";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
+import { clamp01W, DICTATION_BRIDGE_SHADER, shockwaveEnvelope, warningShiftRgb } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { onDictationRequest, takeDictation } from "./dictation-request";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { queueVoice } from "./outbox";
@@ -54,6 +65,22 @@ export const SLIDE_LOCK = 80;
 const GROW = 0.25;
 /** The bars a voice message keeps of its loudness (`meta.voice.peaks`). */
 const PEAKS = 64;
+const BRIDGE_LEFT_PAD = SLIDE_CANCEL + 34;
+const BRIDGE_RIGHT_PAD = 34;
+const BRIDGE_TOP_PAD = SLIDE_LOCK + 72;
+const BRIDGE_BOTTOM_PAD = 30;
+const BRIDGE_W = BRIDGE_LEFT_PAD + BUTTON + BRIDGE_RIGHT_PAD;
+const BRIDGE_H = BRIDGE_TOP_PAD + BUTTON + BRIDGE_BOTTOM_PAD;
+const BRIDGE_REST_X = BRIDGE_LEFT_PAD + BUTTON / 2;
+const BRIDGE_REST_Y = BRIDGE_TOP_PAD + BUTTON / 2;
+const LOCK_PILL_H = 64;
+const LOCK_PILL_GAP = 14;
+
+/** Converts normalized `[r, g, b]` tuple into opaque `rgb(...)` CSS color on UI thread. */
+function rgbCss(r: number, g: number, b: number): string {
+  "worklet";
+  return `rgb(${Math.round(clamp01W(r) * 255)}, ${Math.round(clamp01W(g) * 255)}, ${Math.round(clamp01W(b) * 255)})`;
+}
 
 export type DictationPhase = "idle" | "message" | "sending" | "ready";
 export type PreparedVoiceSend = { artifacts: ArtifactRef[]; replyTo: string | null } | null;
@@ -160,6 +187,7 @@ export function useDictation(input: {
   const levels = useSharedValue<number[]>([]);
   const dx = useSharedValue(0);
   const dy = useSharedValue(0);
+  const sendPulse = useSharedValue(0);
   const ms = useRef(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   /**
@@ -250,6 +278,10 @@ export function useDictation(input: {
       }
       savedTake.current = null;
       haptics.light();
+      if (!reduced) {
+        sendPulse.value = 0.001;
+        sendPulse.value = withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) });
+      }
       try {
         queueVoice(
           qc,
@@ -276,7 +308,7 @@ export function useDictation(input: {
       }
       if (mounted.current) reset();
     },
-    [authorId, channelId, orgId, qc, reset, setMic, setPhase, threadId, toast],
+    [authorId, channelId, orgId, qc, reduced, reset, sendPulse, setMic, setPhase, threadId, toast],
   );
 
   /** The voice message goes: kept on the phone and queued until the server takes it. */
@@ -540,6 +572,9 @@ export function useDictation(input: {
       reduced={reduced}
       dx={dx}
       dy={dy}
+      levels={levels}
+      sendPulse={sendPulse}
+      scheme={scheme}
       label={locked || ready ? t("mobile.voice.sendTake") : `${t("voice.record")}. ${t("mobile.voice.holdToRecord")}`}
       fill={held || locked || ready || sending || atRestGreen ? green : null}
       ink={held || locked || ready || sending || atRestGreen ? green.ink : c.ink2}
@@ -632,6 +667,9 @@ function MicKey({
   reduced,
   dx,
   dy,
+  levels,
+  sendPulse,
+  scheme,
   label,
   fill,
   ink,
@@ -644,6 +682,9 @@ function MicKey({
   reduced: boolean;
   dx: SharedValue<number>;
   dy: SharedValue<number>;
+  levels: SharedValue<number[]>;
+  sendPulse: SharedValue<number>;
+  scheme: "dark" | "light";
   label: string;
   fill: ReturnType<typeof glassLook> | null;
   ink: string;
@@ -651,28 +692,79 @@ function MicKey({
   lock: React.ReactNode;
 }) {
   const grow = useSharedValue(0);
+  const darkFlag = scheme === "dark" ? 1 : 0;
+  const bridgeEffect = getVidroEffect("dictation-bridge", DICTATION_BRIDGE_SHADER);
+  const showBridge = grown && !reduced && Boolean(bridgeEffect);
+
   useEffect(() => {
     grow.value = reduced ? (grown ? 1 : 0) : withSpring(grown ? 1 : 0, { damping: 18, stiffness: 260 });
   }, [grown, reduced, grow]);
+
+  const bridgeUniforms = useDerivedValue(() => {
+    const all = levels.value;
+    const rawVoice = all.length > 0 ? (all[all.length - 1] ?? 0) : 0;
+    const voice = clamp01W(rawVoice);
+    const pullX = clamp01W(-dx.value / SLIDE_CANCEL);
+    const pullY = clamp01W(-dy.value / SLIDE_LOCK);
+    const tx = grow.value * (Math.max(dx.value, -SLIDE_CANCEL) - 4);
+    const ty = grow.value * Math.max(dy.value, -SLIDE_LOCK);
+    const lockShift = Math.max(dy.value * 0.5, -SLIDE_LOCK / 2);
+    const lockCy = BRIDGE_TOP_PAD - LOCK_PILL_GAP - LOCK_PILL_H / 2 + lockShift;
+    return {
+      uSize: [BRIDGE_W, BRIDGE_H] as [number, number],
+      uRestCenter: [BRIDGE_REST_X, BRIDGE_REST_Y] as [number, number],
+      uOrbCenter: [BRIDGE_REST_X + tx, BRIDGE_REST_Y + ty] as [number, number],
+      uOrbR: (BUTTON / 2) * (1 + GROW * grow.value),
+      uLockCenter: [BRIDGE_REST_X, lockCy] as [number, number],
+      uLockR: (BUTTON - 4) * 0.5,
+      uPullX: pullX,
+      uPullY: pullY,
+      uVoice: voice,
+      uDark: darkFlag,
+      uAlpha: grow.value,
+    };
+  });
+
   // It follows the finger only while held: locked, it is back in the field as send, wherever the finger still is.
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: grow.value * (Math.max(dx.value, -SLIDE_CANCEL) - 4) },
-      { translateY: grow.value * Math.max(dy.value, -SLIDE_LOCK) },
-      { scale: 1 + GROW * grow.value },
-    ],
-  }));
+  const style = useAnimatedStyle(() => {
+    const pullX = grown ? clamp01W(-dx.value / SLIDE_CANCEL) : 0;
+    const tx = grow.value * (Math.max(dx.value, -SLIDE_CANCEL) - 4);
+    const ty = grow.value * Math.max(dy.value, -SLIDE_LOCK);
+    const tint = grown && pullX > 0.02 ? warningShiftRgb(pullX, darkFlag > 0.5) : null;
+    return {
+      ...(tint ? { backgroundColor: rgbCss(tint[0], tint[1], tint[2]) } : null),
+      transform: [{ translateX: tx }, { translateY: ty }, { scale: 1 + GROW * grow.value }],
+    };
+  });
+
+  const pulseStyle = useAnimatedStyle(() => {
+    const env = shockwaveEnvelope(sendPulse.value);
+    return {
+      opacity: env.opacity * 0.72,
+      transform: [{ scale: env.scale * 0.7 }],
+    };
+  });
+
   return (
     <View style={styles.micWrap}>
+      {showBridge && bridgeEffect ? (
+        <Canvas pointerEvents="none" style={styles.bridgeCanvas}>
+          <Fill>
+            <Shader source={bridgeEffect} uniforms={bridgeUniforms} />
+          </Fill>
+        </Canvas>
+      ) : null}
+      <Animated.View pointerEvents="none" style={[styles.sendRing, pulseStyle]} />
       {lock}
       <GestureDetector gesture={gesture}>
         <Animated.View
           accessible
           accessibilityRole="button"
           accessibilityLabel={label}
-          style={[styles.button, fill ? glassBox(fill, BUTTON / 2) : null, style]}
+          // The field's green circle as its other main buttons are (`Composer`): one solid fill on a true circle, no
+          // per-side rim or clip, which iOS cut at the edges, grown a quarter while held too.
+          style={[styles.button, fill ? { backgroundColor: fill.solid } : null, style]}
         >
-          {fill ? <GlassFill look={fill} /> : null}
           <View style={styles.center}>
             {loading ? <ActivityIndicator size="small" color={ink} /> : <Icon name={icon} size={20} color={ink} />}
           </View>
@@ -686,10 +778,15 @@ function MicKey({
 export function LockPill({ dy }: { dy: SharedValue<number> }) {
   const { scheme, colors } = useTheme();
   const look = glassLook(scheme, "clear");
+  const restTopRim = look.rim.borderTopColor;
   const { t } = useTranslation();
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateY: Math.max(dy.value * 0.5, -SLIDE_LOCK / 2) }],
-    opacity: 1 - Math.min(0.6, -dy.value / SLIDE_LOCK),
+    transform: [
+      { translateY: Math.max(dy.value * 0.5, -SLIDE_LOCK / 2) },
+      { scale: 1 + 0.08 * clamp01W(-dy.value / SLIDE_LOCK) },
+    ],
+    opacity: 1 - Math.min(0.45, -dy.value / SLIDE_LOCK),
+    borderTopColor: clamp01W(-dy.value / SLIDE_LOCK) > 0.25 ? "#9CFA05" : restTopRim,
   }));
   return (
     <Animated.View
@@ -705,8 +802,25 @@ export function LockPill({ dy }: { dy: SharedValue<number> }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2 },
+  button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, borderCurve: "circular" },
   micWrap: { width: BUTTON, height: BUTTON },
+  bridgeCanvas: {
+    position: "absolute",
+    left: -BRIDGE_LEFT_PAD,
+    top: -BRIDGE_TOP_PAD,
+    width: BRIDGE_W,
+    height: BRIDGE_H,
+  },
+  sendRing: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: BUTTON,
+    height: BUTTON,
+    borderRadius: BUTTON / 2,
+    borderWidth: 2,
+    borderColor: "#9CFA05",
+  },
   // Over the field's words and its other buttons, leaving the microphone's place (the field's end) free. No surface of
   // its own: the field hides what is under it and its glass shows through, the same look on each platform.
   overlay: {

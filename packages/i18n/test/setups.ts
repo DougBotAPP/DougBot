@@ -99,6 +99,14 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "noAi.kept.plan",
   ],
   selfhost: [
+    // Only a server that runs the team from its own image and can't open it shows this (doug-0136).
+    "dougTeam.unavailable.",
+    // The same server's agents and their owner, while the house's texts are away (`houseTexts`, doug-0136).
+    "dougTeam.away.",
+    // Only a server whose Mídia goes through dougbot.app and couldn't reach it (`media.off` with `unreached`).
+    "mediaGen.unreached.",
+    // Only a server whose wallet goes through dougbot.app and never reached it (`walletUnreached`, doug-0135).
+    "wallet.unreached.",
     // A connector of ours whose developer app this server lacks: the listing marks it off the Cloud only (`needsApp`).
     "connectors.needsApp",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
@@ -244,9 +252,11 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // Under the new-password command a server with no email shows its owner (`OwnerPasswordCommand`): what to do only
     // where that server's shell answers "permission denied", said as that condition.
     "auth.forgotHere.sudo",
-    // The same condition beside the command that takes a version pin out of `.env`: only a self-hosted server held on
-    // a version is shown it (`howTo.pinned`, doug-0071).
+    // The same condition beside the commands that update a server by hand, the one taking a version's pin out of `.env`
+    // included: only a self-hosted server that is behind is shown them (doug-0071), and its guide's "Upgrades".
+    "serverOutdated.run",
     "serverOutdated.runPinned",
+    "help.selfhost.install-on-a-server.sections.10.blocks.2",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",
@@ -328,8 +338,11 @@ export const ANYWHERE: readonly string[] = [
   "desktop.servers.",
   // The desktop app's workspaces by server: the line under a server that isn't agentes.chat, whichever server this is.
   "shell.yourServer",
-  // "Onde fica o seu workspace?": the Cloud and one's own server compared side by side, each named, whichever this is.
+  // "Onde fica o seu workspace?": one's own server and the sign-in on DougBot's own, each named, whichever this is.
   "hosting.",
+  // An e-mail with no account on DougBot's own server: the way on is a server of one's own.
+  "auth.flow.closedInvite",
+  "auth.flow.closedNoSignUp",
   // People connect their own computers and phones in every setup, the Cloud included.
   "devices.",
   "mobile.devices.",

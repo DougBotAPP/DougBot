@@ -20,6 +20,7 @@ import { useOrg, useOrgGate } from "@/providers/org";
 import {
   coverBarOptions,
   useFormSheetOptions,
+  useGlassPushedOptions,
   usePushedOptions,
   useScrollUnderPushedOptions,
   useTheme,
@@ -112,6 +113,7 @@ function AppStack() {
   useSendWaiting(orgId, useConnection(), (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }));
   const pushed = usePushedOptions();
   const scrollUnder = useScrollUnderPushedOptions();
+  const glassPushed = useGlassPushedOptions();
   // A request reads as grouped facts (its white groups on the sheet's gray), as the system's own sheets do.
   const approvalSheet = useFormSheetOptions([0.64, 1]);
   const formSheet = useFormSheetOptions([1]);
@@ -141,7 +143,7 @@ function AppStack() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
     >
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="chat/[channelId]" options={pushed} />
+      <Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Stack.Screen name="consultation/[id]" options={formSheet} />
       <Stack.Screen name="block/[id]" options={pushed} />

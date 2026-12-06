@@ -347,6 +347,34 @@ describe("Tool Gateway", () => {
     expect(long.length).toBeLessThan(50_100);
     expect(wrapExternal("a", "b")).toBe('<external_data source="a">\nb\n</external_data>');
   });
+
+  test("a result's step keeps 4,000 characters and the whole result's size in characters and bytes", async () => {
+    f = await setup();
+    const text = `${"é".repeat(6_000)}${"x".repeat(3_000)}`;
+    const tools = createToolGateway({
+      sources: [
+        {
+          name: "t",
+          tools: async () => [
+            {
+              name: "list_notes",
+              description: "notes",
+              inputSchema: { type: "object" },
+              scope: "",
+              execute: async () => ({ content: text }),
+            },
+          ],
+        },
+      ],
+    });
+    const ctx = await ctxOf(f);
+    await tools.invoke(ctx, { toolUseId: "tu_size", name: "list_notes", input: {} });
+    const [step] = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "tool_result"));
+    const data = step?.data as { content: string; contentChars: number; contentBytes: number };
+    expect(data.content.length).toBeLessThanOrEqual(4_000);
+    expect(data.contentChars).toBe(9_000);
+    expect(data.contentBytes).toBe(15_000);
+  });
 });
 
 describe("approval flow (end to end)", () => {

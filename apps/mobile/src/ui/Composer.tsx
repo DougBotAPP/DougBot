@@ -1,6 +1,6 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
-import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
+import { Canvas, Circle, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -39,7 +39,6 @@ import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { Glass } from "./Glass";
-import { GlassFill } from "./GlassFill";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
@@ -172,15 +171,17 @@ export interface ComposerProps {
 }
 
 /**
- * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a round glass pill
- * 56 tall, its round buttons 44 (a finger's whole target, 2 over the mockup's 42) at 6 from every edge ("+", the
- * microphone and live voice / send), 8 apart. On iOS 26 the pill is
- * the system's Liquid Glass, as the bar's own buttons; a blur under the theme's glass before it.
+ * DougBot's conversation field, as the phone's board draws it (docs/adr/doug-0016-doug-pinned.md): a compact round
+ * glass pill 50 tall, its round buttons 36 at 7 from every edge ("+", the microphone and live voice / send), 8 apart,
+ * concentric with the capsule ends. On iOS 26 the pill is the system's Liquid Glass, as the bar's own buttons; a blur
+ * under the theme's glass before it.
  */
-const FIELD = 56;
-const SEND = 44;
-/** Space around the buttons inside the field: they sit centered on the first line. */
+const FIELD = 50;
+const SEND = 36;
+/** Space around the buttons inside the field: concentric with the pill's ends (`SEND / 2 + INSET === FIELD / 2`). */
 const INSET = (FIELD - SEND) / 2;
+/** Comfortable left inset when there is no leading "+" button (e.g. computer control). */
+const NO_PLUS_LEFT = 18;
 /** Between the field's parts. */
 const GAP = 8;
 /**
@@ -196,6 +197,7 @@ const DARK_COMPOSER_RIM = {
 };
 /** The field's geometry inside its edge, for what draws over it (the dictation's overlay). */
 export const COMPOSER_FIELD = {
+  height: FIELD,
   button: SEND,
   inset: INSET - EDGE_BORDER,
   gap: GAP,
@@ -208,6 +210,10 @@ const PILLS_GAP = 10;
 export const PILLS_ROOM = PILL + PILLS_GAP;
 const FIELD_RADIUS = FIELD / 2;
 const BUTTON_RADIUS = SEND / 2;
+/** Neutral circular well behind "+" and the quiet microphone, matching the action button diameter in both themes. */
+const BUTTON_WELL = "rgba(142, 144, 140, 0.17)";
+/** Reaches a 44 x 48 touch target on 36 pt buttons without overlapping across the 8 pt gap. */
+const BUTTON_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 4 } as const;
 /** What the dictation's overlay hides stays out of a screen reader's way too. */
 const UNDER_OVERLAY_A11Y = {
   accessibilityElementsHidden: true,
@@ -223,7 +229,7 @@ const HOLD_SEND_MS = 600;
  * never flashes it.
  */
 const RING_DELAY_MS = 120;
-const RING = 44;
+const RING = SEND + 8;
 const RING_PATH = (() => {
   // Paths are immutable in this Skia: they are made with a builder.
   const path = Skia.PathBuilder.Make();
@@ -588,7 +594,11 @@ export function Composer({
         <View
           style={[
             styles.field,
-            { paddingRight: INSET - EDGE_BORDER, borderWidth: EDGE_BORDER },
+            {
+              paddingLeft: (onPlus ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,
+              paddingRight: INSET - EDGE_BORDER,
+              borderWidth: EDGE_BORDER,
+            },
             focused ? { borderColor: colors.greenGlow } : scheme === "dark" ? DARK_COMPOSER_RIM : rim.rim,
           ]}
         >
@@ -606,12 +616,12 @@ export function Composer({
               disabled={holding}
               accessibilityRole="button"
               accessibilityLabel={t("mobile.a11y.attach")}
-              hitSlop={6}
+              hitSlop={BUTTON_HIT_SLOP}
               style={[styles.plus, holding && styles.underOverlay]}
               {...(holding ? UNDER_OVERLAY_A11Y : {})}
             >
               <View style={styles.center}>
-                <Icon name="plus" size={20} color={colors.ink2} />
+                <Icon name="plus" size={18} color={colors.ink2} />
               </View>
             </PressScale>
           ) : null}
@@ -643,7 +653,8 @@ export function Composer({
                 if (selection) setSelection(undefined);
               }}
               multiline
-              // A browser's textarea starts two rows tall: one row, so a one-line field is the 64 with its words on the
+              textAlignVertical="center"
+              // A browser's textarea starts two rows tall: one row, so a one-line field keeps its words on the
               // buttons' middle (the phones size it from the text already).
               {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
               onFocus={() => setFocused(true)}
@@ -665,11 +676,11 @@ export function Composer({
                 onPress={mediaButton.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={mediaButton.label}
-                hitSlop={6}
+                hitSlop={BUTTON_HIT_SLOP}
                 style={styles.media}
               >
                 <View style={styles.center}>
-                  <Icon name="sticker" size={20} color={colors.muted} />
+                  <Icon name="sticker" size={18} color={colors.muted} />
                 </View>
               </PressScale>
             </Animated.View>
@@ -683,7 +694,7 @@ export function Composer({
           ) : !button && !mediaButton && !dictating && !holding && !showMic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
-              style={[styles.send, styles.idle, { backgroundColor: colors.plate }]}
+              style={[styles.send, styles.idle, { backgroundColor: BUTTON_WELL }]}
               importantForAccessibility="no-hide-descendants"
               accessibilityElementsHidden
             >
@@ -743,10 +754,9 @@ function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={6}
-      style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
+      hitSlop={BUTTON_HIT_SLOP}
+      style={[styles.send, { backgroundColor: look.solid }]}
     >
-      <GlassFill look={look} />
       <View style={styles.center}>
         <Icon name={icon} size={20} color={look.ink} />
       </View>
@@ -776,10 +786,15 @@ function SendButton({
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
   const held = useSharedValue(false);
+  const [turbo, setTurbo] = useState(0);
   const trackOpacity = useDerivedValue(() => (ring.value > 0.001 ? 1 : 0));
+  const tipX = useDerivedValue(() => RING / 2 + (RING / 2 - 2) * Math.cos(ring.value * Math.PI * 2));
+  const tipY = useDerivedValue(() => RING / 2 + (RING / 2 - 2) * Math.sin(ring.value * Math.PI * 2));
+  const tipOpacity = useDerivedValue(() => (ring.value > 0.01 && ring.value < 0.995 ? 1 : 0));
   const holdRef = useRef(hold);
   holdRef.current = hold;
   const holdNow = () => {
+    setTurbo((n) => n + 1);
     haptics.firm();
     holdRef.current?.onHold();
   };
@@ -850,12 +865,22 @@ function SendButton({
       exiting={instantExit ? undefined : reducedMotion ? SEND_FADE_OUT : SEND_OUT}
       style={styles.sendBox}
     >
-      <SendPop count={popped} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
+      <SendPop count={popped} turbo={turbo} size={SEND} radius={BUTTON_RADIUS} reduced={reducedMotion}>
         {hold ? (
           <>
             <Canvas style={styles.ring} pointerEvents="none">
               <Group origin={vec(RING / 2, RING / 2)} transform={[{ rotate: -Math.PI / 2 }]}>
                 <Path path={RING_PATH} style="stroke" strokeWidth={2} color={colors.line2} opacity={trackOpacity} />
+                <Path
+                  path={RING_PATH}
+                  style="stroke"
+                  strokeWidth={5.5}
+                  strokeCap="round"
+                  color={scheme === "dark" ? "rgba(156, 250, 5, 0.30)" : "rgba(93, 190, 0, 0.25)"}
+                  start={0}
+                  end={ring}
+                  opacity={trackOpacity}
+                />
                 <Path
                   path={RING_PATH}
                   style="stroke"
@@ -865,6 +890,13 @@ function SendButton({
                   start={0}
                   end={ring}
                 />
+                <Circle
+                  cx={tipX}
+                  cy={tipY}
+                  r={3}
+                  color={scheme === "dark" ? "#E2FF98" : "#5DBE00"}
+                  opacity={tipOpacity}
+                />
               </Group>
             </Canvas>
             <GestureDetector gesture={gesture}>
@@ -873,9 +905,8 @@ function SendButton({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityHint={hold.hint}
-                style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }, pressStyle]}
+                style={[styles.send, { backgroundColor: look.solid }, pressStyle]}
               >
-                <GlassFill look={look} />
                 {glyphs}
               </Animated.View>
             </GestureDetector>
@@ -887,10 +918,9 @@ function SendButton({
             onPress={onPress}
             accessibilityRole="button"
             accessibilityLabel={label}
-            hitSlop={6}
-            style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
+            hitSlop={BUTTON_HIT_SLOP}
+            style={[styles.send, { backgroundColor: look.solid }]}
           >
-            <GlassFill look={look} />
             {glyphs}
           </PressScale>
         )}
@@ -904,7 +934,7 @@ function SendButton({
  * line. iOS draws a multiline field's `lineHeight` from the top (the text sits low), so there the line
  * keeps the font's own height and the padding centers it; Android centers it itself.
  */
-const body = { ...systemText("body"), fontSize: 16, lineHeight: 24 };
+const body = { ...systemText("body"), fontSize: 16, lineHeight: 22 };
 /** One line of the field's words at the default text size: the system font's 16 is a 20-point line on iOS. */
 const INPUT_LINE = Platform.OS === "ios" ? 20 : body.lineHeight;
 /** The most the field's words grow with the system's text size: one line still fits in the buttons' height. */
@@ -923,8 +953,13 @@ const inputText: TextStyle = {
   paddingHorizontal: 0,
   ...Platform.select<TextStyle>({
     // The board in a browser (prancha): no focus outline, the field's green edge says it.
-    web: { outlineStyle: "none", paddingTop: 4, paddingBottom: 4, lineHeight: body.lineHeight } as unknown as TextStyle,
-    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 44
+    web: {
+      outlineStyle: "none",
+      paddingTop: inputPad(1),
+      paddingBottom: inputPad(1),
+      lineHeight: body.lineHeight,
+    } as unknown as TextStyle,
+    // The padding above and below the one line comes with the text size (`inputPad`): line and padding make the 36
     // of the buttons beside it. Android centers the line in that height itself.
     ios: {},
     default: { lineHeight: body.lineHeight, textAlignVertical: "center", includeFontPadding: false },
@@ -974,33 +1009,51 @@ const styles = StyleSheet.create({
   // As the pills: to the screen edges, so on a narrow phone the last buttons scroll in instead of being cut.
   formatBleed: { marginHorizontal: -12 },
   formatRow: { paddingHorizontal: 16, paddingBottom: 8 },
-  format: { flexDirection: "row", height: 44, padding: 6, paddingHorizontal: 8, gap: 4, borderRadius: 16 },
+  format: { flexDirection: "row", height: 44, paddingVertical: 4, paddingHorizontal: 8, gap: 4, borderRadius: 16 },
   formatButton: { width: SEND, height: SEND, borderRadius: 6 },
   pillIn: { flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 16 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: GAP },
-  plus: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
+  plus: {
+    width: SEND,
+    height: SEND,
+    borderRadius: BUTTON_RADIUS,
+    borderCurve: "circular",
+    backgroundColor: BUTTON_WELL,
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   field: {
     flex: 1,
     minWidth: 0,
     minHeight: FIELD,
     borderRadius: FIELD_RADIUS,
+    borderCurve: "circular",
     flexDirection: "row",
     alignItems: "flex-end",
     gap: GAP,
     paddingVertical: INSET - EDGE_BORDER,
-    paddingLeft: INSET - EDGE_BORDER,
   },
-  fieldGlass: { ...StyleSheet.absoluteFill, borderRadius: FIELD_RADIUS - EDGE_BORDER },
+  fieldGlass: { ...StyleSheet.absoluteFill, borderRadius: FIELD_RADIUS - EDGE_BORDER, borderCurve: "circular" },
   idle: { alignItems: "center", justifyContent: "center" },
   holdHint: { paddingTop: 8, minHeight: 20, alignItems: "center" },
   sendBox: { width: SEND, height: SEND },
   // Around the button, 4 past it on every side.
   ring: { position: "absolute", left: (SEND - RING) / 2, top: (SEND - RING) / 2, width: RING, height: RING },
   // Above the dictation's overlay: the same button stops what it started.
-  micBox: { width: SEND, height: SEND, zIndex: 2 },
-  send: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
-  voice: { overflow: "hidden" },
-  media: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS },
+  micBox: {
+    width: SEND,
+    height: SEND,
+    borderRadius: BUTTON_RADIUS,
+    borderCurve: "circular",
+    backgroundColor: BUTTON_WELL,
+    zIndex: 2,
+  },
+  send: { width: SEND, height: SEND, borderRadius: BUTTON_RADIUS, borderCurve: "circular" },
+  media: {
+    width: SEND,
+    height: SEND,
+    borderRadius: BUTTON_RADIUS,
+    borderCurve: "circular",
+    backgroundColor: BUTTON_WELL,
+  },
   glyph: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
 });

@@ -23,6 +23,7 @@ import { isRightHand } from "./right-hand";
 import { machineScope, NO_HOME_MESSAGE, type ScopeContext, toolMachineId } from "./right-hand-seats";
 import { runnerUpdateWay } from "./runner-update";
 import { SANDBOX_SCOPE } from "./sandbox-scope";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
 
 const { orgSandboxSettings } = schema;
@@ -103,7 +104,9 @@ export class SandboxUnavailableError extends Error {
 
 /** The organization's settings (no row: the defaults). */
 export async function getSandboxSettings(db: Database, orgId: string): Promise<SandboxSettings> {
-  const [row] = await db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId));
+  const [row] = await onceInListing(`sandbox:${orgId}`, () =>
+    db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId)),
+  );
   if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
   return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
 }

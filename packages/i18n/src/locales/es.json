@@ -558,27 +558,9 @@
   },
   "hosting": {
     "title": "¿Dónde vive tu espacio?",
-    "lead": "La app es la misma. Cambia quién cuida el servidor.",
     "recommended": "Recomendado",
-    "free": "Gratis · código abierto",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Siempre encendido, sin nada que instalar.",
-      "on": "La computadora de los agentes siempre encendida",
-      "care": "Actualizaciones y copias de seguridad por nuestra cuenta",
-      "ready": "Listo en minutos, sin instalar nada",
-      "price": "Plan mensual por espacio de trabajo",
-      "continue": "Continuar en Cloud",
-      "enter": "Entrar a Cloud"
-    },
+    "haveAccount": "Ya tengo una cuenta en {{host}}",
     "own": {
-      "name": "En tu propio servidor",
-      "short": "Tú lo instalas, lo actualizas y haces las copias de seguridad.",
-      "server": "Tú cuidas el servidor y Postgres",
-      "care": "Las actualizaciones y copias de seguridad quedan contigo",
-      "off": "Los agentes se detienen cuando se apaga",
-      "license": "Gratis para siempre, licencia AGPL",
-      "continue": "Continuar en mi servidor",
       "address": "Dirección del servidor",
       "connect": "Conectar",
       "invalid": "Eso no es una dirección. Escríbela como en el navegador, por ejemplo agentes.example.com.",
@@ -594,9 +576,7 @@
       "here": "Ejecutarlo en tu computadora",
       "hereText": "Para ti o un equipo pequeño, sin Docker",
       "download": "Descargar la app",
-      "how": "Cómo funciona",
-      "foot": "¿Prefieres no cuidar nada?",
-      "footLink": "Usa Cloud"
+      "how": "Cómo funciona"
     },
     "badge": {
       "cloud": "Cloud",
@@ -684,6 +664,11 @@
       "closedOnLead": "Si tu DougBot está en otra dirección, entra por ahí. Si no, pide una invitación a alguien que ya lo use contigo.",
       "otherServer": "Mi DougBot está en otra dirección",
       "fixEmail": "Corregir el correo",
+      "emailLeadSignIn": "Para entrar en tu cuenta de {{server}}.",
+      "closedInvite": "El registro en {{server}} es solo por invitación. En tu propio servidor, DougBot es gratis.",
+      "closedNoSignUp": "Esta app no crea cuentas en {{server}}. En tu propio servidor, DougBot es gratis.",
+      "ownServer": "Entrar en mi servidor",
+      "getServer": "Instalar el mío, gratis",
       "closedRefused": "Este correo todavía no tiene cuenta aquí. Pide una invitación a alguien que ya use DougBot contigo.",
       "expired": "Esta invitación venció.",
       "expiredLead": "Pide una nueva a {{email}}.",
@@ -2633,7 +2618,7 @@
     "hide": "Ocultar por ahora",
     "dialogTitle": "Actualizar este servidor",
     "fromTo": "De {{from}} a {{to}}",
-    "run": "En el servidor, en la carpeta de DougBot (la que tiene docker-compose.yml y .env), ejecuta:",
+    "run": "En el servidor, en la carpeta de DougBot (la que tiene docker-compose.yml y .env), ejecuta el comando de abajo. Si responde «permission denied», pon `sudo` antes de cada `docker compose`.",
     "runPinned": "Este servidor está fijado en una versión (`DOUGBOT_IMAGE` en .env). Si responde «permission denied», pon `sudo` antes de `sed` y de cada `docker compose`. En la carpeta de DougBot, esto quita esa línea y actualiza:",
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
@@ -13233,6 +13218,10 @@
       "on": "Mensajes de voz",
       "onHelp": "Las personas de este espacio de trabajo pueden enviar audios en las conversaciones.",
       "noEngine": "Los mensajes de voz todavía no están disponibles aquí.",
+      "noCredits": "A Doug Wallet le faltan créditos para convertir el audio en texto.",
+      "noCreditsTitle": "Doug Wallet no tiene créditos",
+      "noCreditsBody": "El audio necesita créditos para convertirse en texto.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Qué convierte la voz en texto",
       "own": "Tu propio servidor",
       "ownHelp": "Whisper o Parakeet en tu máquina. El audio se queda ahí.",
@@ -18267,6 +18256,7 @@
     "review": {
       "badWidth": "Ese tamaño de imagen no es válido.",
       "fileRemoved": "Se quitó el archivo de esta versión.",
+      "badTimeline": "Esa línea de tiempo de la edición no es válida.",
       "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "role": {
@@ -18287,7 +18277,8 @@
       "none": "Marca al menos un agente para que entre en el equipo.",
       "unknown": "El Equipo Doug no tiene {{handles}}.",
       "unavailable": "El equipo Doug no está disponible aquí.",
-      "ownPath": "El Equipo Doug se crea desde su propia tarjeta, en el onboarding, no desde esta."
+      "ownPath": "El Equipo Doug se crea desde su propia tarjeta, en el onboarding, no desde esta.",
+      "away": "El Equipo Doug todavía no llegó. Vuelve a intentarlo en un momento o elige una versión básica."
     },
     "brand": {
       "pending": "Antes de terminar, enséñale tu marca al equipo: el nombre de la empresa y el tono de voz.",
@@ -21309,6 +21300,9 @@
         "cancelingMeeting": "Canceló una reunión",
         "searchingMeetings": "Buscó en reuniones pasadas",
         "retryingThread": "Reintentó la conversación",
+        "showingVideoStyles": "Mostró estilos de video",
+        "findingSounds": "Buscó sonidos",
+        "settingTimeline": "Agregó la línea de tiempo de la edición",
         "readingBoards": "Miró los tableros",
         "updatingBoard": "Trabajó en un tablero",
         "usingCrm": "Trabajó con contactos y empresas",
@@ -21451,6 +21445,9 @@
       "cancelingMeeting": "cancelando una reunión",
       "searchingMeetings": "buscando en reuniones pasadas",
       "retryingThread": "reintentando la conversación",
+      "showingVideoStyles": "mostrando estilos de video",
+      "findingSounds": "buscando sonidos",
+      "settingTimeline": "agregando la línea de tiempo de la edición",
       "readingBoards": "mirando los tableros",
       "updatingBoard": "trabajando en un tablero",
       "usingCrm": "trabajando con contactos y empresas",
@@ -21516,6 +21513,7 @@
       "cardWaiting": "Todavía no está hecho: la tarjeta de arriba espera que alguien la confirme.",
       "cardDecided": "La tarjeta de arriba muestra cómo quedó.",
       "emailFailed": "El correo a {{email}} no salió. Copia el enlace de invitación y envíalo por otro medio.",
+      "emailRetrying": "El correo para {{email}} todavía no ha salido. El servidor lo vuelve a intentar solo. Para adelantar, copia el enlace de la invitación y envíalo por otro medio.",
       "emailNone": "Este servidor no envía correo, así que a {{email}} no le llegó nada. Copia el enlace de invitación y envíalo tú."
     },
     "body": {
@@ -24445,6 +24443,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "No pudimos comunicarnos con dougbot.app",
+      "text": "Generar imágenes y videos pasa por dougbot.app. Revisa el acceso de este servidor a https://dougbot.app (puerto 443) e inténtalo de nuevo."
+    },
     "off": {
       "title": "Los medios no están configurados aquí",
       "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."
@@ -25110,6 +25112,28 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Equipo Doug sin el material de la casa",
+      "row": "Del Equipo Doug, no disponible ahora",
+      "reply": "Respuesta sin el material de la casa, que este servidor no puede abrir ahora.",
+      "opening": "El Equipo Doug está sin las instrucciones y habilidades de la casa mientras este servidor abre el equipo.",
+      "relayUnreachable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no llega a dougbot.app. Sigue intentándolo.",
+      "relayRefused": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
+      "relayRefusedRetrying": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque dougbot.app no liberó el equipo para este servidor. Sigue intentándolo.",
+      "relayOff": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque la conexión con dougbot.app está apagada en este servidor.",
+      "unreadable": "El Equipo Doug está sin las instrucciones y habilidades de la casa porque este servidor no pudo leer los textos del equipo. El motivo está en el registro del servidor."
+    },
+    "unavailable": {
+      "title": "El equipo Doug no está disponible ahora",
+      "waiting": "El Equipo Doug todavía no llegó",
+      "relayRefusedRetrying": "dougbot.app no liberó el equipo para este servidor. Sigue intentándolo.",
+      "basic": "Versión básica, sin el Equipo Doug",
+      "opening": "Este servidor todavía está abriendo el equipo. Sigue intentándolo.",
+      "relayUnreachable": "Este servidor no pudo llegar a dougbot.app. Sigue intentándolo.",
+      "relayRefused": "dougbot.app no liberó el equipo para este servidor. El motivo está en el registro del servidor.",
+      "relayOff": "El equipo necesita dougbot.app, y esa conexión está desactivada en este servidor.",
+      "unreadable": "Este servidor no pudo leer los textos del equipo. El motivo está en el registro del servidor."
+    },
     "name": "Equipo Doug",
     "sub": "Diseño, video, anuncios, estrategia, redes sociales, código y finanzas",
     "desc": "Todo el equipo de la casa, cada agente con su oficio, sus rutinas y sus skills, con un canal para cada cuartel.",
@@ -27835,6 +27859,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "La cartera todavía no está disponible",
+      "text": "Este servidor no ha llegado a dougbot.app. Sigue intentándolo."
+    },
     "available": "Saldo disponible",
     "credits_one": "crédito",
     "credits_many": "créditos",
@@ -27865,7 +27893,19 @@
     },
     "empty": {
       "lead": "Añade créditos para activar lo que viene con DougBot.",
-      "text": "Voz en las llamadas, transcripción, búsqueda web, imágenes y videos, sin pegar ninguna clave."
+      "text": "{{list}}, sin pegar ninguna clave.",
+      "textNone": "Sin pegar ninguna clave."
+    },
+    "offers": {
+      "media": "imágenes y videos",
+      "calls": "voz en las llamadas",
+      "speech": "transcripción",
+      "voiceNotes": "voz en WhatsApp",
+      "search": "búsqueda web",
+      "pages": "lectura de páginas",
+      "places": "lugares en el mapa",
+      "reserve": "IA de respaldo",
+      "fixedIp": "una IP fija brasileña"
     },
     "readOnly": "Quien se encarga de la facturación aquí añade los créditos.",
     "unavailable": "La cartera no respondió ahora. Inténtalo de nuevo en un momento.",
@@ -28004,7 +28044,8 @@
     "brains": "Los cerebros de los agentes (Claude, ChatGPT, Gemini…) se conectan aparte.",
     "brainsLink": "Cuentas de IA",
     "entry": {
-      "text": "Paga la voz, Jev, la transcripción, la búsqueda, las imágenes y todo lo que no es el cerebro de los agentes.",
+      "text": "Paga lo que no es el cerebro de los agentes: {{list}}.",
+      "textNone": "Paga servicios que no son el cerebro de los agentes.",
       "open": "Abrir Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} créditos",

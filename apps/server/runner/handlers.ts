@@ -3,11 +3,13 @@ import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from "node
 import path from "node:path";
 import { ASK_AGAIN, inBrowserProfile } from "@dougbot/adapters/command-policy";
 import {
+  type AccountKind,
   type AgentScope,
   browserSetupOf,
   type EgressUpstream,
   type FileEntry,
   isStreamId,
+  isT3CodeToolName,
   isTerminalSize,
   MAX_INLINE_FILE_BYTES,
   type MachineErrorCode,
@@ -20,6 +22,7 @@ import {
   type RunnerPause,
   type RunnerTools,
   STEER_LIMITS,
+  T3_CODE_LIMITS,
 } from "@dougbot/adapters/machine-protocol";
 import { redactSecrets } from "@dougbot/adapters/secret-box";
 import { realFoldersFor } from "./access";
@@ -58,6 +61,7 @@ import { openDesktopStream } from "./rfb";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets, handleSecret, holdsSecretFile } from "./secrets";
 import type { DataSockets } from "./streams";
+import type { T3CodeManager } from "./t3-code";
 import type { TaskManager } from "./tasks";
 import type { Terminals } from "./terminal";
 import { openExecKeys, parseExecVault, runnerVault, sealMadePassword } from "./vault";
@@ -120,6 +124,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "task.start",
   "brain.turn",
   "brain.route",
+  "brain.prewarm",
   "git.sync",
   "browser.act",
   "browser.batch",
@@ -147,6 +152,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "mac.applescript",
   "mac.clipboard_read",
   "mac.clipboard_write",
+  "t3.call",
 ]);
 
 /**
@@ -174,6 +180,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "brain.steer": "agent",
   // As the agent's own user: the account folder is lent to it, as for a turn.
   "brain.route": "agent",
+  // Its worker's processes, as for a turn.
+  "brain.prewarm": "agent",
   "git.sync": "agent",
   "mission.worktree": "agent",
   "access.request": "machine",
@@ -254,6 +262,9 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "mac.applescript": "machine",
   "mac.clipboard_read": "machine",
   "mac.clipboard_write": "machine",
+  "t3.status": "agent",
+  "t3.call": "agent",
+  "t3.stop": "agent",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -377,6 +388,10 @@ export interface HandlerContext {
   accounts?: AccountManager;
   /** Set per request in a worker (protocol 29): what root handed this turn for its account (`AccountManager.grant`). */
   grant?: AccountGrant;
+  /** `T3_CODE_PROTOCOL` (ADR doug-0137): per-agent headless T3 Code manager. */
+  t3Code?: T3CodeManager;
+  /** Set per request in a worker: resolved account grants keyed by `${kind}:${accountId}` for T3 Code mirroring. */
+  t3Grants?: Map<string, AccountGrant>;
   /** Protocol 18: the agents' desktops (ADR 0058); without it the runner refuses `desktop.session.*`. */
   desktops?: DesktopSessions;
   /** Protocol 18: terminals people open as an agent; without it the runner refuses terminal streams. */
@@ -724,7 +739,8 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if ((NEW_WORK_OPS.has(req.op) || workStream(req)) && ctx.paused?.()) throw new RunnerError("paused", PAUSED);
   // About to restart into its new version (ADR doug-0005): a new turn starts on the new runner, seconds from now. The
   // agents' commands and file work go on: they are the steps of turns that run elsewhere, and are waited for too.
-  if (req.op === "brain.turn" && ctx.restarting?.()) throw new RunnerError("restarting", RESTARTING);
+  if ((req.op === "brain.turn" || req.op === "brain.prewarm") && ctx.restarting?.())
+    throw new RunnerError("restarting", RESTARTING);
   if (req.op === "pause.set") {
     if (!ctx.setPause) throw new RunnerError("unsupported", "This runner can't be paused from the apps.");
     const by = requireString(req.by, "by");
@@ -783,6 +799,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "account") return handleAccount(ctx, req);
   // Protocol 15: messages for a turn already running (never new work: a paused computer still takes them).
   if (req.op === "brain.steer") return doBrainSteer(ctx, req);
+  // Protocol 79: someone types in a conversation of this agent; its process starts ahead of the turn.
+  if (req.op === "brain.prewarm") {
+    if (!req.agent) throw new RunnerError("bad_request", "A process belongs to an agent");
+    const session = requireString(req.session, "session");
+    return ctx.brains ? ctx.brains.prewarm(req.agent.id, session) : ({ status: "unknown" } as const);
+  }
   if (req.op === "desktop.session.start" || req.op === "desktop.session.stop" || req.op === "desktop.session.status") {
     return handleDesktop(ctx, req);
   }
@@ -905,6 +927,33 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
     if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
     return ctx.apps.run(req.agent, req, scope.signal);
+  }
+  if (req.op === "t3.stop") {
+    if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
+    if (!req.agent) throw new RunnerError("bad_request", "T3 Code requests belong to an agent");
+    return ctx.t3Code.stop(req.agent.id);
+  }
+  if (req.op === "t3.status" || req.op === "t3.call") {
+    if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
+    if (!req.agent) throw new RunnerError("bad_request", "T3 Code requests belong to an agent");
+    requireTool(ctx, "commands");
+    const t3Ctx = {
+      agentId: req.agent.id,
+      workspaceReal: ctx.workspaceReal,
+      grants: (kind: AccountKind, id: string) => ctx.t3Grants?.get(`${kind}:${id}`),
+      signal: scope.signal,
+    };
+    if (req.op === "t3.status") return ctx.t3Code.status(t3Ctx, req);
+    if (!isT3CodeToolName(req.tool)) {
+      throw new RunnerError("bad_request", `T3 Code tool "${String(req.tool)}" is not allowed`);
+    }
+    if (req.arguments !== undefined && (!isRecordLike(req.arguments) || Array.isArray(req.arguments))) {
+      throw new RunnerError("bad_request", "T3 Code tool arguments must be an object");
+    }
+    if (req.arguments !== undefined && JSON.stringify(req.arguments).length > T3_CODE_LIMITS.maxArgsChars) {
+      throw new RunnerError("too_large", `T3 Code tool arguments exceed ${T3_CODE_LIMITS.maxArgsChars} characters`);
+    }
+    return ctx.t3Code.call(t3Ctx, req);
   }
   const secrets = await agentSecrets(ctx.secretsDir, req.agent);
   switch (req.op) {
@@ -1793,6 +1842,8 @@ function describeOp(req: MachineRequest): string {
     case "brain.route":
       // Never the prompt: other people's messages.
       return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""})`;
+    case "brain.prewarm":
+      return `brain.prewarm ${String(req.session ?? "").slice(0, 8)}`;
     case "git.sync": {
       const repos = Array.isArray(req.repos) ? req.repos.map((r) => String(r?.repo ?? "")).join(", ") : "";
       return `git.sync ${repos || "(existing checkouts)"}`;
@@ -1861,6 +1912,12 @@ function describeOp(req: MachineRequest): string {
       return "mac.clipboard_read";
     case "mac.clipboard_write":
       return `mac.clipboard_write (${typeof req.text === "string" ? req.text.length : 0} characters)`;
+    case "t3.status":
+      return "t3.status";
+    case "t3.call":
+      return `t3.call ${String(req.tool ?? "")}`;
+    case "t3.stop":
+      return "t3.stop";
     default:
       return String((req as { op: unknown }).op);
   }

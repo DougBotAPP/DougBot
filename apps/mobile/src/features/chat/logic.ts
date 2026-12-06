@@ -63,18 +63,18 @@ import { continuesReply } from "./media";
 // ── Layout ───────────────────────────────────────────────────────────────────
 
 /** A message row's side inset, its avatar column and the gap to the words (MessageRow, LiveRows, the queue's turn). */
-export const MSG_INSET = 14;
+export const MSG_INSET = 16;
 /** The redesign's face beside a reply (the mockups' `.bav.sm`): a 24-point tile, its words 10 after it. */
 export const MSG_AVATAR = 24;
 export const MSG_GAP = 10;
 /** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
-/** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`). */
-export const BUBBLES_INSET = 10;
+/** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`), symmetric with `BUBBLES_EDGE`. */
+export const BUBBLES_INSET = 16;
 /** The face beside a bubble: smaller than a plain row's, so the bubbles keep the width (people asked for less face). */
 export const BUBBLES_FACE = 24;
 /** The gap from a bubble's face to the bubble (`lookRows.bubblesRow`'s gap). */
-export const BUBBLES_GAP = 8;
+export const BUBBLES_GAP = 10;
 /** The room a conversation leaves at the edge of the screen, and at the other end of someone else's bubble (`lookRows.bubblesRow`). */
 export const BUBBLES_EDGE = 16;
 export const BUBBLES_END = 44;

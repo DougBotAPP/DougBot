@@ -758,3 +758,80 @@ leaves the server.
   secret), but many installations have an address the relay can't or mustn't call (a private network, a made-up name,
   `localhost`), and a call from the relay to any address an installation names is a new way in (a request forger's)
   that deserves its own design. Until then ownership is the payment id above, checked by a person.
+
+## Addendum 2026-12-05: only a real installation goes to the relay on its own
+
+Test and development servers on a developer's machine (`http://127.0.0.1:4310` and the like) had registered
+themselves at DougBot's production relay, each one a new installation. A loopback address can't be the rule: an install
+for this machine only runs at `http://localhost:3000` too. The default of `WALLET_RELAY_URL` therefore follows
+`NODE_ENV`, decided where the configuration is read (`loadConfig`): DougBot's relay with `production` (the image, the
+installer's compose file, the desktop app), `off` otherwise (`test`, `development`, which `bun run dev` and the test
+harnesses are). Setting the address asks for it in any mode. CI's boot of the production image sets it `off`.
+
+## Addendum 2026-12-05: what a bare registration reaches, and closing what can't be confirmed
+
+A fourth review found that `POST instances`, which needs no account, was enough to reach the free parts of the relay
+in full, and that two bounds on paid work leaned on a check that could be dodged. What changed:
+
+- **A real workspace before anything of the house.** The house craft's unlock (`craft/unlock`, doug-0136) and the
+  audio bank (`audio-bank/search`, doug-0136) now take `x-dougbot-org` as every paid route does (`requireOrg`): a
+  registration alone gets nothing. The installation asks with its oldest workspace (`oldestWorkspace` in
+  `apps/server/src/doug-texts-unlock.ts`; with none yet the team waits, `opening`, and is asked again), and the audio
+  bank's tool with the workspace the agent works for. The unlock stays on, since the owner wants the Doug team on
+  self-hosted servers: per installation 12 an hour (`WALLET_RELAY_CRAFT_LIMIT`), for all of them 2,000 an hour
+  (`WALLET_RELAY_CRAFT_TOTAL`), and each unlock counted on the installation's row (`craft_unlocks`,
+  `craft_unlocked_at`, `noteCraftUnlock`), read by the operator with its facts (`walletRelayInstallationFacts`), and
+  logged with the asking address. What this protects is still limited: a workspace id is a uuid the caller names, so
+  someone who reads this ADR and runs a small script still gets the key; it now costs a registration per address and
+  hour and leaves a trail per installation the operator can cut off. A proof that costs something (a paid top-up, a
+  challenge at the installation's address) is the next step if the trail shows abuse.
+- **The audio bank stays free and can't be emptied.** No credit is charged; per installation 20 searches a minute
+  (`WALLET_RELAY_AUDIO_BANK_LIMIT`) and 300 sounds a day (`WALLET_RELAY_AUDIO_BANK_DAILY`, each sound handed out taking
+  one; past it a search answers what is left, then 429), and a found sound's signed address lasts 15 minutes
+  (`AUDIO_BANK_SIGNED_URL_TTL_SEC`), not two hours.
+- **Speech holds by the file's size before decoding (§8.6).** The longest a recording can be is its size at 6 kbit/s
+  (`maxSecondsOfBytes`, `SPEECH_MIN_BYTES_PER_SECOND` in `packages/adapters/src/audio-length.ts`), under any codec a
+  phone or browser records speech with. The price of that length on the dearest engine is held before ffmpeg runs: a
+  wallet that can't cover it is refused 402 and nothing is decoded. ffmpeg stops a second past that length (`-t`), and
+  a recording that decodes longer than its size allows is refused as unreadable. A 402 counts in the installation's
+  refusal budget like an unreadable recording, so a stream of them ends in 429. One installation holds at most two of
+  the four decodes at once (`WALLET_SPEECH_DECODES.perInstallation`); past them it is refused 429 at once. The hold is
+  larger than before (a 1 MB file holds about 22 minutes until it is measured), let go once its charge is written.
+- **GPT-Live is closed on OpenAI's documented route (§8.3).** A session whose sideband won't open after a restart is no
+  longer judged over because OpenAI's API answers the key, nor asked to close on that same sideband: it is hung up with
+  `POST /live/sessions/{id}/hangup` (`hangUp`), and only OpenAI's answer settles it, a 2xx (hung up now) or a 404 (no
+  such session), billed from its start until then. Any other answer leaves the row open: its clock keeps running, the
+  next tick attaches and hangs up again, and at `maxSeconds` it is billed its whole limit (closed by the hang-up, else
+  a sideband of its own). `goneAtProvider` is gone. A call that ended during an outage is billed until the relay could
+  confirm it, at most its limit: the error now runs against the customer by at most the outage, never in a free call.
+- **Registrations.** Only a call that names one of the installation's workspaces makes it used (`authenticateWalletRelay`'s
+  `workspace`); a registration no workspace used is forgotten once a day old and 30 days quiet
+  (`WALLET_RELAY_UNUSED_QUIET_MS`), so a server that keeps calling before its first workspace keeps its identity. The
+  hourly ceiling on registrations for everyone together is gone (a hundred addresses could lock new installations
+  out); the 10 per source address an hour stays.
+- **`known` is never told.** The registration's `known` is always false and `GET services` never carries it: an
+  address is anyone's to claim, so the answer told anyone whether an address had an installation, and let someone
+  claim another's address ahead of it. Whether it had one goes to the relay's log (`usedBefore`), for the operator who
+  re-attaches a restored server (§5). Installations that read the field keep working.
+- **Crawls per installation (§8.7).** One installation follows at most 3 of the relay's 10 crawls at once
+  (`WALLET_RELAY_CRAWLS_PER_INSTALLATION`).
+
+An older image that asks `craft/unlock` with no workspace is now refused (400 `invalid_org`) and offers no Doug team
+until it updates; images before the sealed bundle carried the texts and never ask.
+
+## Addendum 2026-12-05: the wallet's page of a server that never reached the relay
+
+A self-hosted test opened `/wallet` on a server that had never reached the relay and read "page not found". §7 stands:
+such a server tells the apps of no wallet and nothing offers credits. Its `auth-config` also says `walletUnreached`,
+and the wallet's own page, on the web and the phone, says that the wallet isn't available yet because the server hasn't
+reached dougbot.app, asks again every 30 s (each ask has the server try, at most once a minute) and offers to try
+again.
+
+## Addendum 2026-12-05 (second): voice messages without credits ask for them
+
+A workspace whose wallet had no credits read "voice messages aren't available here yet" beside "Doug Wallet pays
+this". Where speech is missing only because the wallet is `empty` (§7), the settings say so (`voiceNeedsCredits` in
+`GET …/settings`): the web's card says credits are missing and offers "Adicionar créditos" to who may, once; the
+phone's microphone and the talk button's dictation say it with the balance and offer the same, except the iPhone app,
+which adds no credits (§9) and shows the reason and the balance alone.
+

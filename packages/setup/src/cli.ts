@@ -61,6 +61,7 @@ import {
   dockerProblems,
   domainDnsProblem,
   domainProblem,
+  dougTeamEnd,
   type EmailChoice,
   emailFromProblem,
   envEntries,
@@ -122,6 +123,7 @@ import {
   requirementsMissingText,
   requirementsOutcome,
   resolveChoice,
+  SENDER_DOMAIN_KEY,
   SIMPLE_HOME,
   SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
@@ -129,6 +131,8 @@ import {
   SYSTEM_RUNNER_HOME,
   secretEntries,
   senderAt,
+  senderBefore,
+  senderFollows,
   senderFor,
   sentence,
   shortName,
@@ -180,7 +184,14 @@ class SetupError extends Error {
 
 type Result = { ok: boolean } & Record<string, unknown>;
 
-type App = { health: { status?: string; version?: string } & Record<string, unknown>; firstRun: boolean };
+type App = {
+  health: { status?: string; version?: string } & Record<string, unknown>;
+  firstRun: boolean;
+  /** Why the server can't offer the Doug team for now (`GET /api/instance`'s `dougTeamUnavailable`). */
+  dougTeam?: string;
+  /** Where its texts stand (`houseTexts.state`); absent: a server never given the team, or an older one. */
+  house?: string;
+};
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
@@ -678,8 +689,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Health, and whether an account exists yet, asked inside the app's container whatever port it's published on. */
 const APP_PROBE = `const p = process.env.PORT || 3000;
 const get = (path) => fetch("http://127.0.0.1:" + p + path).then((r) => r.json());
-Promise.all([get("/api/health"), get("/api/app/auth-config")]).then(
-  ([health, auth]) => console.log(JSON.stringify({ health, firstRun: auth.firstRun })),
+Promise.all([get("/api/health"), get("/api/app/auth-config"), get("/api/instance").catch(() => ({}))]).then(
+  ([health, auth, instance]) =>
+    console.log(JSON.stringify({ health, firstRun: auth.firstRun, dougTeam: instance.dougTeamUnavailable, house: instance.houseTexts?.state })),
   () => process.exit(1),
 );`;
 
@@ -880,6 +892,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const preset = emailPreset(opts, content);
   if (listQuestions && preset === null) questions.push(t().plan.email);
   const email = await emailEntries(opts, ui, preset, content, network, domain, entries);
+  const sender = senderFollows({ content, network, domain, given: opts.emailFrom, asked: entries.EMAIL_FROM });
+  Object.assign(entries, sender.entries);
+  // Put back with the way in where this run's domain doesn't go live: nobody verified a sender at it.
+  const senderWas = senderBefore(content);
 
   const files = computerFiles(mac, homedir(), RUNNER_HOME, !("problem" in offer) && offer.simple);
   const asked = listQuestions ? questions : null;
@@ -957,9 +973,11 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   if (newTailscale && opts.start && !image) trial = tailscaleTrial(env, wanted);
   else env.save(wanted);
   const written = Object.keys(entries).filter(
-    (key) => key !== "TS_EXTRA_ARGS" && !(trial && TAILSCALE_WAY.includes(key)),
+    (key) => key !== "TS_EXTRA_ARGS" && key !== SENDER_DOMAIN_KEY && !(trial && TAILSCALE_WAY.includes(key)),
   );
   ui.ok(written.length ? t().ui.envWritten(written.join(", ")) : t().ui.envKept);
+  if (sender.moved) ui.ok(t().ui.senderMoved(String(entries.EMAIL_FROM), sender.moved));
+  else if (sender.kept) ui.note(t().ui.senderKept(sender.kept, String(domain)));
   const tokenFile = join(dir, HOST_TOKEN_FILE);
   if (computer.state === "on") {
     // Written again each run, from .env: the server reads the token there, the agents' computer here.
@@ -985,7 +1003,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     try {
       await checkDomain(ui, domain as string);
     } catch (error) {
-      if (before) env.save(upsertEnv(env.read() ?? "", before));
+      putBack(ui, env, before, senderWas);
       throw error;
     }
   }
@@ -1003,12 +1021,37 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     ui.ok(t().ui.removed(command));
   }
   if (network === "tailscale") return startTailscale(opts, ui, env, choices, trial, before, settled);
-  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before);
+  if (network === "domain") return startDomain(opts, ui, domain as string, env, choices, before, senderWas);
   ui.wait(t().app.starting, t().app.startingDetail);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   ui.ok(t().app.up(app.health.version ?? ""));
   return finish(ui, network, envValue(env.read(), "PUBLIC_URL") ?? `http://localhost:${port}`, app, null, choices);
+}
+
+/** The way in and the sender of before a run whose domain didn't go live, where there were any. */
+function putBack(ui: Ui, env: Env, before: Record<string, string> | null, senderWas: Record<string, string> | null) {
+  if (!before && !senderWas) return;
+  const from = envValue(env.read(), "EMAIL_FROM");
+  env.save(upsertEnv(env.read() ?? "", { ...before, ...senderWas }));
+  if (senderWas?.EMAIL_FROM && senderWas.EMAIL_FROM !== from) ui.note(t().ui.senderBack(senderWas.EMAIL_FROM));
+}
+
+/**
+ * How long the end waits for a server still opening the Doug team before saying it didn't: past the half minute a
+ * registration at dougbot.app may take where a firewall swallows it.
+ */
+const DOUG_TEAM_WAIT_S = 35;
+
+/** The app once it is done opening the Doug team, or waited for long enough. */
+async function dougTeamNow(app: App): Promise<App> {
+  let now = app;
+  const deadline = Date.now() + DOUG_TEAM_WAIT_S * 1000;
+  while (now.dougTeam === "opening" && Date.now() < deadline) {
+    await sleep(2000);
+    now = await waitForApp(DOUG_TEAM_WAIT_S).catch(() => now);
+  }
+  return now;
 }
 
 /** What this run decided beyond the way in, carried to the end. */
@@ -1778,6 +1821,7 @@ async function startDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
 ): Promise<Result> {
   const url = `https://${domain}`;
   if (startsPrivately(env.read(), domain)) {
@@ -1826,7 +1870,7 @@ async function startDomain(
   } catch (error) {
     // A domain that was already live stays as it was: there is nothing earlier to go back to.
     if (!(error instanceof SetupError) || live) throw error;
-    return withoutDomain(opts, ui, env, choices, before, error.problem);
+    return withoutDomain(opts, ui, env, choices, before, senderWas, error.problem);
   }
   if (!live) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
@@ -1887,11 +1931,12 @@ async function withoutDomain(
   env: Env,
   choices: Choices,
   before: Record<string, string> | null,
+  senderWas: Record<string, string> | null,
   problem: Problem,
 ): Promise<Result> {
   ui.warn(t().domain.goingBack);
   await exec("docker", ["compose", "--profile", "https", "rm", "-sf", "caddy"], 120_000);
-  if (before) env.save(upsertEnv(env.read() ?? "", before));
+  putBack(ui, env, before, senderWas);
   await composeUp(ui);
   const app = await waitForApp(opts.timeout);
   const port = envValue(env.read(), "HOST_PORT") || "3000";
@@ -2225,10 +2270,12 @@ async function finish(
     }
   }
   const envNow = readOrNull(join(process.cwd(), ".env"));
+  const opened = app ? await dougTeamNow(app) : null;
+  const dougTeam = dougTeamEnd(opened?.house, opened?.dougTeam);
   const end = theEnd({
     network,
     url,
-    app,
+    app: app ? { ...app, dougTeam: opened?.dougTeam } : null,
     keyExpiry,
     choices: choices ? results(choices) : null,
     first,
@@ -2242,6 +2289,7 @@ async function finish(
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);
+  if (dougTeam) ui[dougTeam.tone](dougTeam.text);
   if (end.link) {
     ui.gap();
     ui.command(end.link, t().ui.appLabel);

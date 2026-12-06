@@ -637,6 +637,10 @@ Guide: ${guide}`,
     apiKey: "API key",
     apiAddress: "API address",
     sender: "Sender",
+    senderMoved: (from: string, was: string) => `Emails now go out from ${from} (before: ${was}), at the new domain.`,
+    senderKept: (from: string, domain: string) =>
+      `Emails keep going out from ${from}, which you chose. To send from ${domain}, pass --email-from.`,
+    senderBack: (from: string) => `The sender is back to ${from}.`,
     outdatedError: (file: string, service: string) => `${file} has no ${service} service: it's from an older release.`,
     outdatedFix: (url: string) =>
       `Download the current one (your settings live in .env): curl -fsSLO ${url}, then run the setup again.`,
@@ -739,6 +743,17 @@ Guide: ${guide}`,
     skipFix: "Or leave email out with --email skip, and set SMTP_URL in .env later.",
     kept: (error: string, fix: string) =>
       `${error} ${fix} Invitations and password emails won't arrive until SMTP_URL in .env is right.`,
+  },
+
+  /** The Doug team on a server that can't offer it for now (docs/adr/doug-0136). */
+  dougTeam: {
+    ready: "Doug team: ready",
+    withAccount: "Doug team: ready to open. It comes in as soon as you create the account",
+    unreachable:
+      "Doug team: not open yet. Check the access to https://dougbot.app (port 443). Everything else works. It keeps trying by itself. Details: docker compose logs dougbot",
+    refused:
+      "Doug team: not open yet, because dougbot.app didn't release it to this server. Everything else works. The reason is in: docker compose logs dougbot",
+    off: "The Doug team needs dougbot.app, and that connection is off here (WALLET_RELAY_URL in .env). Take that line out, or set DOUG_TEAM_TEXTS_KEY, and run the setup again.",
   },
 
   /** Why a domain's certificate didn't come, and what to do (`certificateProblem`). */

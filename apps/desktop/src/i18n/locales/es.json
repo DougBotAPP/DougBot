@@ -195,27 +195,22 @@
   "first": {
     "addTitle": "Añadir un espacio de trabajo",
     "addLead": "Los que ya tienes siguen aquí, cada uno con su propio inicio de sesión.",
-    "addCloud": "Crear un espacio de trabajo en DougBot",
-    "addNew": "¿Quieres un workspace nuevo?",
-    "addNewLink": "Crear uno"
+    "addCloud": "Crear un espacio de trabajo en DougBot"
   },
   "place": {
     "title": "¿Dónde está tu DougBot?",
     "lead": "Tus agentes trabajan donde esté. Puedes cambiarlo después.",
-    "recommended": "Recomendado",
-    "cloud": "En el servidor de Doug",
-    "cloudText": "Siempre encendido. Nosotros nos ocupamos de todo, tú solo lo usas.",
-    "own": "Tengo mi propio servidor",
+    "own": "Mi servidor",
     "ownText": "El de tu empresa, o uno que ya instalaste.",
-    "here": "En esta {{device}}",
-    "hereText": "Tus agentes trabajan mientras la app esté abierta.",
-    "box": "En una computadora siempre encendida",
-    "boxText": "Una Mac mini o una computadora de la oficina, instalada una vez.",
-    "goCloud": "Continuar",
+    "install": "Instalar el mío, gratis",
+    "installHereText": "En esta {{device}} o en una computadora siempre encendida.",
+    "installText": "En una computadora siempre encendida, con un comando.",
     "goHere": "Preparar esta {{device}}",
     "goBox": "Ver cómo instalarlo",
+    "boxAsk": "¿En una computadora siempre encendida?",
     "haveOne": "¿Ya tienes uno?",
-    "haveOneLink": "Entrar con su dirección"
+    "haveOneLink": "Entrar con su dirección",
+    "haveAccount": "Ya tengo cuenta en dougbot.app"
   },
   "install": {
     "title": "Instalar en una computadora siempre encendida",

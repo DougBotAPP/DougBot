@@ -16,6 +16,7 @@ import { routineRoomKey } from "./routine-brief";
 import { runnerUpdateWay } from "./runner-update";
 import { type AgentRun, isCliFailure } from "./runs";
 import { scrubSignIns } from "./tool-detail";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
 
 const {
@@ -168,7 +169,11 @@ export async function ensureRightHand(db: Executor, orgId: string): Promise<stri
 }
 
 /** The workspace's right hand, where it opens after its onboarding: null once archived or deleted. */
-export async function rightHandId(db: Executor, orgId: string): Promise<string | null> {
+export function rightHandId(db: Executor, orgId: string): Promise<string | null> {
+  return onceInListing(`right-hand-id:${orgId}`, () => readRightHandId(db, orgId));
+}
+
+async function readRightHandId(db: Executor, orgId: string): Promise<string | null> {
   const [row] = await db
     .select({ id: agents.id })
     .from(agents)
@@ -216,12 +221,14 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */
-export async function isRightHandId(db: Executor, orgId: string, agentId: string) {
-  const [row] = await db
-    .select({ builtin: agents.builtin })
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
-  return isRightHand(row);
+export function isRightHandId(db: Executor, orgId: string, agentId: string): Promise<boolean> {
+  return onceInListing(`right-hand:${orgId}:${agentId}`, async () => {
+    const [row] = await db
+      .select({ builtin: agents.builtin })
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
+    return isRightHand(row);
+  });
 }
 
 /** Refuses `what` for the right hand: archived, deleted. */

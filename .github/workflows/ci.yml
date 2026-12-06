@@ -472,7 +472,8 @@ jobs:
           scripts/isolation-vm.sh "$RUNNER_TEMP/isolation.root.test.js" "$RUNNER_TEMP/agentes-runner.mjs" ~/isolation-image "${{ matrix.leg }}"
 
   # The image as self-hosters run it: the docker-compose.yml at the repository root with this
-  # commit's image, a .env with only the three values it asks for, migrations on boot, the health
+  # commit's image, a .env with only the three values it asks for (and the wallet relay off: a run
+  # here is no install), migrations on boot, the health
   # probe, the first sign-up (the installation's owner), an organization, a second sign-up refused
   # (sign-up is closed by default), the web app, the runner download and install.sh at /install,
   # then an upgrade's steps on the same volumes, the usage report the image prints (`dougbot telemetry`),
@@ -522,7 +523,9 @@ jobs:
       - name: Boot and use it
         run: |
           docker image ls "$DOUGBOT_IMAGE"
-          printf 'DOUGBOT_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=%s\n' \
+          # WALLET_RELAY_URL=off: this is the production image, which would otherwise register itself at
+          # DougBot's wallet relay on every run.
+          printf 'DOUGBOT_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=%s\nWALLET_RELAY_URL=off\n' \
             "$(openssl rand -base64 48)" "$(openssl rand -hex 16)" "$URL" > .env
           PASSWORD=$(openssl rand -hex 12)
           docker compose up -d

@@ -41,7 +41,7 @@ export interface VideoTemplate {
 
 const VERTICAL = { fps: 30, resolution: "1080x1920", targetLufs: -14, truePeakDbtp: -1 } as const;
 const WIDE = { fps: 30, resolution: "1920x1080", targetLufs: -14, truePeakDbtp: -1 } as const;
-const preview = (id: string) => `/video-templates/${id}.gif`;
+const preview = (id: string) => `/video-templates/${id}.webp`;
 
 export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
   {

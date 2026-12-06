@@ -394,3 +394,47 @@ attach tool listed directly. Measured on production and the lab the same day wit
 five long tasks in two rounds, each in a new session, and two blind judges: the scores matched on four tasks, but on the
 script task production's agent wrote and tested the script in its own terminal, then pasted the code and named a path
 in its folder (6.5 against the lab's 8.8), with `upload_file` behind `tool_call` and no rule asking for it.
+
+## Addendum 2026-12-05: a routine's firing starts its own session
+
+Asked by the owner: a faster DougBot, with nothing broken. The addendum of 2026-11-26 gave a routine one session for all
+its firings. Measured on production (sizes and times only): one agent's routine every 15 minutes resumed the same
+session, read about 600k tokens a turn (213k a call on average, 466k at its peak, growing ~1.6k a firing), ~68 million
+tokens a day, 30% of all the input, and each call took ~5 s against ~3.4 s under 60k.
+
+**Decision.** A routine's firing (its brief, `meta.routineBrief`, or a routine calling the agent in a conversation,
+`meta.routine`) binds a **new** session every time (`routineFiringSession` in `brains/select.ts`). It stays bound to the
+routine, so its turns keep the lean system text, the skills and the event log (`cliSessionTurn` needs a binding), and
+the binding follows the latest firing. The brief already carries what a firing needs (the routine's prompt, its state
+and its delivery, `routine-brief.ts`, `routine-room.ts`, ADR 0053), and the new session's first turn gets the routine's
+short handoff (`renderRoutineHandoff`). A pause of the same run (an approval, an answer) still resumes its own session:
+`run.brainSessionId` is read first. Tasks, files and conversations keep their sessions as before.
+
+**Measured** (`cli-session-pieces.test.ts`, "ten routine firings"): ten firings through a fake CLI that keeps what each
+session read, four calls a turn and the production's growth of 1.6k tokens a firing. Before: 692,140 input tokens, the
+tenth firing reading 129,136. After: 93,136, every firing ~9,300 (−87%). In production the first turn of a session is
+the system text and the brief (tens of thousands of tokens, not the 213k a resumed call read).
+
+**What isn't done, and why.**
+
+- No routine declares that it continues the previous firing's work, so none keeps its session and the ~60k cap for one
+  that would is not needed. A routine that needs it later gets a field of its own and that cap, never the old default.
+- Conversations keep their session as they were. A restart above ~150k tokens has no safe mechanism for Claude Code
+  today: its compaction is the CLI's own (`compactionModeOf` is `native`, which the pre-turn plan leaves alone, ADR
+  doug-0093) and the 150k cut was removed by doug-0093 on purpose. Codex (`events`) and Antigravity (`handoff`) already
+  compact or rotate at 80% of the window, or of `agents.context_tokens` when it is set. Recorded here for a later
+  decision.
+- Review of a routine's work (§6) counts turns per session; one firing rarely reaches the review's threshold, as before
+  2026-11-26 when a routine's runs were never bound.
+
+## Addendum 2026-12-05: less weight on every call
+
+Every CLI turn makes 3 to 8 model calls, and each one carries the session's system text and the bridge's `tools/list`. Production sent 34–54 KB of tools and, in the system text, the same catalog's names twice. This addendum cuts what repeats, and measures what is left.
+
+- **Measured.** A session's first turn keeps `cliSystem` on a `context` step: the characters of the text sent, of each `# ` section, the sections the lean cut left out, the update block and "# This turn". Each `tools/list` the bridge answers keeps `toolsList`: how many tools, their characters, their descriptions' and the heaviest eight (once per run and size; `cli-session/weight.ts`). Sizes only, never text.
+- **The catalog by group.** `tool_search`'s description no longer names every tool behind it (up to 800 names, 4.6–14 KB): it counts them by group, the connector's name or the scope's group (`toolGroupLabel`), "Catalog: 412 tools (Asana 40, Files (Drive) 9, …)". A group's name finds its tools in the search.
+- **"# What you can do" in fewer words.** For an agent with `cli_session`, `describeCapabilities(…, { compact: true })`: the tools its CLI lists directly (`listedByName`) aren't named again, a connected app past 12 tools is a count and how to search it, every guidance line says the same rule in fewer words, and "## Your means" goes (its tool list and "# Conduct" say it).
+- **Left to the tool.** "# Reacting" is left out of the lean text: `react` is listed directly with the same rule. The Drive inputs every saving tool shares (`shared_drive`, `folder`, `draft`) and the descriptions of `upload_file`, `request_secret` and `ask_user` say the same in fewer words.
+- **What changes last.** The lean text puts the sections that follow the state of things ("Where you are", "Keeping your word", "Not set up yet", …) after the rest, so a new session's text starts with what every session of the agent shares and the provider's cached prefix reaches further.
+
+Nothing is hidden from the direct list in this round; which tools stay direct is decided after an A/B. `packages/engine/test/cli-session-weight.test.ts` measures a typical agent and the Doug with the fixtures and holds the ceilings.

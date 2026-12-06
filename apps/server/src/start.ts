@@ -46,7 +46,6 @@ import {
   MAIL_PRESETS,
   type MailAdapters,
   postgresJsNotifier,
-  type WalletRelayClient,
   type WebPushSender,
 } from "@dougbot/adapters";
 import { type Config, ConfigError, composioAuthConfigs, loadConfig, redactConfig } from "@dougbot/config";
@@ -73,7 +72,6 @@ import {
   createEmbeddedApprovalPortal,
   createGifKey,
   createLocalKeyWrapper,
-  type DougTeamTexts,
   defaultEmailFrom,
   dougTeamTextsSource,
   drainLocalRuns,
@@ -87,6 +85,7 @@ import {
   ensureRightHands,
   type GifKey,
   holdRunsForRestart,
+  houseKeyStore,
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
@@ -108,6 +107,7 @@ import {
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
+  setDougTeamTrouble,
   setLabPathServerDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
@@ -137,11 +137,13 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
+import { dougTextsCounts, unlockDougTextsThroughRelay } from "./doug-texts-unlock";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
+import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
@@ -159,6 +161,8 @@ import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
 
+/** How often the API routes' timings go to the log. */
+const ROUTE_TIMINGS_EVERY_MS = 10 * 60_000;
 /** On SIGTERM, how long runs in progress get to finish before they are handed to the next instance. */
 const RUN_DRAIN_MS = 20_000;
 /** How long the other jobs running here get at least (as long as the runs take, if longer) before they go back. */
@@ -410,6 +414,8 @@ async function boot(
   // relay's own server with the key it hands out, else with the relay's unlock once its client exists (below).
   const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
   let dougTextsAwaitRelay: string | null = null;
+  // Why a server given the texts can't offer the team is told to its people too (`dougTeamTrouble`).
+  setDougTeamTrouble(null);
   if (dougTexts) {
     try {
       const texts = await loadDougTeamTexts(dougTexts, {
@@ -420,7 +426,16 @@ async function boot(
       log.info("Doug team texts loaded", dougTextsCounts(texts));
     } catch (error) {
       if (error instanceof SealedTextsNeedKeyError && walletModeOf(config) === "relay") dougTextsAwaitRelay = dougTexts;
-      else log.error("the Doug team's texts could not be read: the team is not offered", { error });
+      else {
+        const cause = error instanceof SealedTextsNeedKeyError ? "relay_off" : "unreadable";
+        setDougTeamTrouble(cause);
+        log.error(
+          cause === "relay_off"
+            ? "the Doug team's texts are sealed and this server has no key and no wallet relay (DOUG_TEAM_TEXTS_KEY, WALLET_RELAY_URL): the team is not offered"
+            : "the Doug team's texts could not be read: the team is not offered",
+          { cause, error },
+        );
+      }
     }
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
@@ -477,16 +492,24 @@ async function boot(
   // Asked once now, behind the scenes: until the relay has answered, the wallet's services read as unavailable
   // (docs/adr/doug-0135-doug-wallet.md §7), and no request waits on it.
   walletRelay?.available();
+  let dougUnlock: ReturnType<typeof unlockDougTextsThroughRelay> | null = null;
   if (dougTextsAwaitRelay) {
     if (walletRelay)
-      unlockDougTextsThroughRelay({
+      dougUnlock = unlockDougTextsThroughRelay({
         source: dougTextsAwaitRelay,
         relay: walletRelay,
         token: config.DOUG_TEAM_TEXTS_TOKEN,
         db: database.db,
+        // The key is kept sealed, so a restart with the relay out of reach keeps the team (doug-0136).
+        kept: houseKeyStore(database.db, keyWrappers),
         log,
       });
-    else log.error("the Doug team's texts are sealed and no key opens them: the team is not offered");
+    else {
+      setDougTeamTrouble("relay_off");
+      log.error("the Doug team's texts are sealed and no key opens them: the team is not offered", {
+        cause: "relay_off",
+      });
+    }
   }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
@@ -903,6 +926,13 @@ async function boot(
         if (vitals) log.info("client vitals", { vitals });
       }, 60_000);
   clientVitalsTimer?.unref?.();
+  // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
+  const routeTimings = createRouteTimings();
+  const routeTimingsTimer = setInterval(() => {
+    const routes = routeTimings.take();
+    if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
+  }, ROUTE_TIMINGS_EVERY_MS);
+  routeTimingsTimer.unref?.();
   // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
   const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
@@ -917,6 +947,7 @@ async function boot(
   });
   let stopping = false;
   const app = createApp({
+    routeTimings,
     edition,
     version,
     modules,
@@ -1005,6 +1036,7 @@ async function boot(
     streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
     live: liveSockets,
     ...(walletRelayVoice ? { walletRelayVoice } : {}),
+    typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
   });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
@@ -1129,7 +1161,9 @@ async function boot(
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
     if (clientVitalsTimer) clearInterval(clientVitalsTimer);
+    clearInterval(routeTimingsTimer);
     serverCheck?.stop();
+    dougUnlock?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
@@ -1311,77 +1345,6 @@ export function composioRelayOn(
     return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
   } catch {
     return false;
-  }
-}
-
-const dougTextsCounts = (texts: DougTeamTexts) => ({
-  agents: Object.keys(texts.agents).length,
-  skills: Object.keys(texts.skills).length,
-  skillFiles: Object.values(texts.skillFiles ?? {}).reduce((n, files) => n + Object.keys(files).length, 0),
-});
-
-/** How many times, a minute apart, a booted server asks the relay to unlock the sealed texts before it gives up. */
-const DOUG_TEXTS_UNLOCK_TRIES = 10;
-
-/**
- * Opens the image's sealed Doug team texts with the key DougBot's wallet relay hands this installation
- * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), behind the boot: the server serves meanwhile without the
- * team, and the rows made before it was kept by reference are turned into references once the texts are in memory.
- * A relay that is away is asked again a minute later; one that answers without a key (`craft_unavailable`, or a
- * refusal) is not. The key is never logged nor written.
- */
-export function unlockDougTextsThroughRelay(o: {
-  source: string;
-  relay: Pick<WalletRelayClient, "request">;
-  token?: string;
-  db: Database;
-  log: Logger;
-  retryMs?: number;
-}) {
-  let tries = 0;
-  const relayUnlock = async () => {
-    const res = await o.relay.request("craft/unlock", { method: "POST", timeoutMs: 15_000 });
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new DougTextsRefused(res.status);
-    }
-    const body = (await res.json().catch(() => null)) as { key?: unknown } | null;
-    return typeof body?.key === "string" && body.key ? body.key : null;
-  };
-  const attempt = async (): Promise<void> => {
-    tries++;
-    try {
-      const texts = await loadDougTeamTexts(o.source, { token: o.token, relayUnlock });
-      setDougTeamTexts(texts);
-      o.log.info("Doug team texts unlocked through the wallet relay", dougTextsCounts(texts));
-      const protectedNow = await protectHouseMaterial(o.db);
-      if (protectedNow.agents + protectedNow.skills > 0) o.log.info("house material kept by reference", protectedNow);
-    } catch (error) {
-      // Only a relay that is away is asked again: a refusal, no key or a key that doesn't open the bundle stay so.
-      const final =
-        error instanceof DougTextsRefused ||
-        error instanceof SealedTextsNeedKeyError ||
-        (error as Error).name === "SealedBundleError";
-      if (final || tries >= DOUG_TEXTS_UNLOCK_TRIES) {
-        o.log.error(
-          "the Doug team's texts are sealed and the wallet relay didn't unlock them: the team is not offered",
-          {
-            error: error instanceof DougTextsRefused ? `relay answered ${error.status}` : String(error),
-          },
-        );
-        return;
-      }
-      const timer = setTimeout(() => void attempt(), o.retryMs ?? 60_000);
-      timer.unref?.();
-    }
-  };
-  return attempt();
-}
-
-/** The relay answered the unlock with a refusal: asking again changes nothing. */
-class DougTextsRefused extends Error {
-  constructor(readonly status: number) {
-    super(`the wallet relay refused the house craft's unlock (${status})`);
   }
 }
 

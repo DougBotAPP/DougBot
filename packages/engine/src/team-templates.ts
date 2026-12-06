@@ -10,7 +10,8 @@ import type { ContextDeps } from "./context/summaries";
 import { DOUG_RIGHT_HAND, dougAgents, dougKey } from "./doug-team";
 import { dougTeamOf, dougTeamParams, type RoutineReads, useDougTeam } from "./doug-team/create";
 import { BUSINESSES, type Business, dougPicksFor } from "./doug-team/picks";
-import { dougTeamTextsLoaded } from "./doug-team/texts";
+import { dougTeamTextsLoaded, dougTeamTrouble, dougTextsState } from "./doug-team/texts";
+import { ConflictError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { firstName } from "./format";
 import { getMessage, insertMessage, messageView } from "./messages";
@@ -184,6 +185,11 @@ export interface TeamTemplateView {
   sub: string;
   description: string;
   team: TeamParams;
+  /**
+   * A business's team kept in code, on a server that should make it of the Doug team and can't for now
+   * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): shown as what it is, never as that team.
+   */
+  basic?: boolean;
 }
 
 /** The agents of the business templates: the only ones with a channel each. */
@@ -316,12 +322,19 @@ export async function listTeamTemplates(
       })),
     );
   }
+  // Read before anything is waited for: texts that open meanwhile must not leave these code-kept teams unmarked.
+  const standingIn = dougTeamTrouble() !== null;
   const blocked = await blockedChannels(deps.db, orgId, userId, locale);
   return Promise.all(
     BUSINESS_TEMPLATES.map(async (id) => {
       const team = await checkTeam(deps, place, templateInput(id, locale, org, taken, blocked), locale);
       // The gallery's line names the roles this team really has, not the Doug team's.
-      return { ...words(id), sub: team.agents.map((a) => a.role).join(" · "), team };
+      return {
+        ...words(id),
+        sub: team.agents.map((a) => a.role).join(" · "),
+        team,
+        ...(standingIn ? { basic: true } : {}),
+      };
     }),
   );
 }
@@ -338,12 +351,21 @@ export async function useTeamTemplate(
   orgId: string,
   id: TeamTemplateId,
   preferred?: string | null,
+  options: { basic?: boolean | undefined } = {},
 ) {
   // A business is the Doug team with that business's agents (docs/adr/doug-0051-team-by-business.md), where the
-  // server has its texts; else the team kept in code.
-  if (!isPersonalTemplate(id) && dougTeamTextsLoaded())
+  // server has its texts; else the team kept in code. Who tapped a card marked basic gets the team it showed, even if
+  // the texts opened since it was read.
+  if (!isPersonalTemplate(id) && !options.basic && dougTeamTextsLoaded())
     return useDougTeam(deps, userId, orgId, { handles: dougPicksFor(id), locale: preferred });
   await requirePermission(deps.db, userId, orgId, "create_agents");
+  // While the Doug team is on its way, the one kept in code is made only for who asked for it as such
+  // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): never in its place without a word.
+  if (!isPersonalTemplate(id) && !options.basic && dougTextsState()?.state === "waiting")
+    throw new ConflictError(
+      "The Doug team hasn't arrived on this server yet. Try again in a moment, or choose a basic team.",
+      "doug_team.away",
+    );
   const [locale, org, taken, { lodi, dm }] = await Promise.all([
     personLocale(deps.db, userId, preferred),
     orgName(deps.db, orgId),

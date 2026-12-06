@@ -4,7 +4,8 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CodeBlock } from "@/components/CodeBlock";
-import { BRAND, DOC_GROUPS, type DocSlug, docInline, docPage, docSlug, docsWords } from "@/docs/doug-docs";
+import { BRAND, DOC_GROUPS, type DocSlug, docInline, docLang, docPage, docSlug, docsWords } from "@/docs/doug-docs";
+import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, locales, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
 import "./legal.css";
@@ -21,9 +22,11 @@ export function DocsPage({ slug }: { slug?: DocSlug }) {
   const words = docsWords(lang);
   const page = slug ? docPage(slug, lang) : undefined;
   useDocumentTitle(page ? `${page.title} · ${BRAND}` : words.title);
+  const shown = docLang(slug, lang);
+  useDocumentLang(shown);
 
   return (
-    <div className="legal docs" lang={lang}>
+    <div className="legal docs" lang={shown}>
       <header className="legal__bar">
         <Link to="/" aria-label={t("legal.home")}>
           <Logo size={24} />

@@ -76,3 +76,21 @@ test("not offered with UPDATES=off or outside Docker", async () => {
     t = undefined;
   }
 });
+
+test("the answer says how to update by hand, taking out the pin of a server held on a version", async () => {
+  const { owner } = await server();
+  const howTo = async (as: typeof owner) =>
+    ((await (await as("/api/app/server-update")).json()) as { howTo: unknown }).howTo;
+  expect(await howTo(owner)).toEqual({
+    command: "docker compose pull && docker compose up -d",
+    guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
+  });
+  await t?.close();
+  t = undefined;
+
+  const held = await server({ DOUGBOT_IMAGE: "ghcr.io/dougbotapp/dougbot:1.2.3" });
+  expect(await howTo(held.owner)).toMatchObject({
+    command: "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d",
+    pinned: true,
+  });
+});

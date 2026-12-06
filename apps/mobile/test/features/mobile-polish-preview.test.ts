@@ -128,40 +128,51 @@ describe("curtain morph launch entrance", () => {
     expect(launchPhaseOf({ sessionPending: false, signedIn: false, orgLoading: true })).toBe("ready");
   });
 
-  test("stays full-screen before exit, retracts cleanly with rounded corners into UpdateHero or glides to header", () => {
-    const idle = curtainFrame(300, -1, 852, 320, -140, -330, 0.3, true, false);
-    expect(idle.curtainHeight).toBe(852);
-    expect(idle.bottomRadius).toBe(0);
+  test("stays full-screen before exit, translates via GPU cleanly into UpdateHero or off-screen with zero sliver", () => {
+    const idle = curtainFrame(0, 852, 320, true, false, 120);
+    expect(idle.curtainTotalHeight).toBe(852 + CURTAIN.heroRadius);
+    expect(idle.curtainTranslateY).toBe(0);
+    expect(idle.visibleBottomY).toBe(852 + CURTAIN.heroRadius);
+    expect(idle.curtainOpacity).toBe(1);
+    expect(idle.contentOpacity).toBe(1);
+    expect(idle.statusOpacity).toBe(1);
+    expect(idle.dougScale).toBe(1);
     expect(idle.done).toBe(false);
 
-    const midHero = curtainFrame(1000 + CURTAIN.exitMs / 2, 1000, 852, 320, 0, 0, 1, true, false);
-    expect(midHero.curtainHeight).toBeGreaterThan(320);
-    expect(midHero.curtainHeight).toBeLessThan(852);
-    expect(midHero.bottomRadius).toBeCloseTo(CURTAIN.heroRadius * 0.7, 3);
+    const midHero = curtainFrame(0.5, 852, 320, true, false, 120);
+    expect(midHero.curtainTotalHeight).toBe(852 + CURTAIN.heroRadius);
+    expect(midHero.curtainTranslateY).toBeLessThan(0);
+    expect(midHero.visibleBottomY).toBeGreaterThan(320);
+    expect(midHero.visibleBottomY).toBeLessThan(852);
+    expect(midHero.statusOpacity).toBe(0);
+    expect(midHero.dougScale).toBeCloseTo((1 + CURTAIN.dougScaleEnd) / 2, 4);
     expect(midHero.done).toBe(false);
 
-    const endHero = curtainFrame(1000 + CURTAIN.exitMs, 1000, 852, 320, 0, 0, 1, true, false);
-    expect(endHero.curtainHeight).toBeCloseTo(320, 3);
-    expect(endHero.bottomRadius).toBe(CURTAIN.heroRadius);
+    const endHero = curtainFrame(1, 852, 320, true, false, 120);
+    expect(endHero.visibleBottomY).toBeCloseTo(320, 3);
     expect(endHero.curtainOpacity).toBe(0);
+    expect(endHero.contentOpacity).toBe(0);
+    expect(endHero.dougScale).toBeCloseTo(CURTAIN.dougScaleEnd, 4);
     expect(endHero.done).toBe(true);
 
-    const endHeader = curtainFrame(1000 + CURTAIN.exitMs, 1000, 852, 320, -140, -330, 0.32, false, false);
-    expect(endHeader.curtainHeight).toBe(0);
-    expect(endHeader.logoTranslateX).toBeCloseTo(-140, 3);
-    expect(endHeader.logoTranslateY).toBeCloseTo(-330, 3);
-    expect(endHeader.logoScale).toBeCloseTo(0.32, 3);
-    expect(endHeader.done).toBe(true);
+    const endOffscreen = curtainFrame(1, 852, 320, false, false, 120);
+    expect(endOffscreen.curtainTranslateY).toBe(-(852 + CURTAIN.heroRadius));
+    expect(endOffscreen.visibleBottomY).toBe(0);
+    expect(endOffscreen.curtainOpacity).toBe(0);
+    expect(endOffscreen.contentOpacity).toBe(0);
+    expect(endOffscreen.done).toBe(true);
 
-    const red = curtainFrame(1000 + CURTAIN.reducedExitMs / 2, 1000, 852, 320, -140, -330, 0.32, false, true);
-    expect(red.curtainHeight).toBe(852);
-    expect(red.logoTranslateX).toBe(0);
+    const red = curtainFrame(0.5, 852, 320, false, true, 120);
+    expect(red.curtainTranslateY).toBe(0);
+    expect(red.dougTranslateY).toBe(0);
+    expect(red.dougScale).toBe(1);
     expect(red.curtainOpacity).toBeCloseTo(0.5, 3);
+    expect(red.contentOpacity).toBeCloseTo(0.5, 3);
   });
 
   test("guards adversarial NaN and Infinity numbers without throwing or returning NaN", () => {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -100, 0]) {
-      const f = curtainFrame(bad, bad, bad, bad, bad, bad, bad, true, false);
+      const f = curtainFrame(bad, bad, bad, true, false, bad);
       for (const [k, v] of Object.entries(f)) {
         if (k === "done") expect(typeof v).toBe("boolean");
         else expect(Number.isFinite(v as number)).toBe(true);
@@ -332,6 +343,46 @@ describe("copy hygiene across all new helpers", () => {
       expect(text).not.toContain(";");
       expect(text).not.toContain("—");
       expect(MAKER_WORDS.test(text)).toBe(false);
+    }
+  });
+});
+
+describe("Liquid Glass primitive and fixed/floating chrome audit", () => {
+  const src = (rel: string) => readFileSync(join(import.meta.dir, "../../", rel), "utf8");
+
+  test("Glass exposes native GlassView, availability guard, liquidStyle and liquidTint", () => {
+    const glass = src("src/ui/Glass.tsx");
+    expect(glass).toContain("GlassView");
+    expect(glass).toContain("isLiquidGlassAvailable");
+    expect(glass).toContain("liquidStyle");
+    expect(glass).toContain("liquidTint");
+  });
+
+  test("eligible fixed/floating chrome surfaces outside scrolling rows use <Glass liquid", () => {
+    for (const rel of [
+      "src/ui/Toast.tsx",
+      "src/ui/Sheet.tsx",
+      "src/ui/FloatingMenu.tsx",
+      "src/ui/IconButton.tsx",
+      "src/features/chat/DatePill.tsx",
+      "src/features/files/VideoPlayer.tsx",
+      "src/features/computer/Cover.tsx",
+      "src/features/review/DesignEditor.tsx",
+      "app/(auth)/scan.tsx",
+    ]) {
+      expect(src(rel)).toMatch(/<Glass\b[^>]*\bliquid\b/s);
+    }
+  });
+
+  test("upgraded header, date pill and daily strip surfaces never add BlurView or boxShadow", () => {
+    for (const rel of [
+      "src/features/chat/DatePill.tsx",
+      "src/features/shell/HeaderStatusPill.tsx",
+      "src/features/chats/TodayStrip.tsx",
+    ]) {
+      const code = src(rel);
+      expect(code).not.toContain("BlurView");
+      expect(code).not.toContain("boxShadow");
     }
   });
 });

@@ -528,27 +528,9 @@
   },
   "hosting": {
     "title": "Di mana ruang kerjamu berada?",
-    "lead": "Aplikasinya sama. Yang berbeda hanya siapa yang mengurus servernya.",
     "recommended": "Disarankan",
-    "free": "Gratis · sumber terbuka",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Selalu menyala, tanpa perlu instal apa pun.",
-      "on": "Komputer agen selalu menyala",
-      "care": "Pembaruan dan cadangan kami yang urus",
-      "ready": "Siap dalam hitungan menit, tanpa instal apa pun",
-      "price": "Paket bulanan per ruang kerja",
-      "continue": "Lanjut di Cloud",
-      "enter": "Masuk ke Cloud"
-    },
+    "haveAccount": "Saya sudah punya akun di {{host}}",
     "own": {
-      "name": "Di server sendiri",
-      "short": "Kamu yang instal, perbarui, dan buat cadangan.",
-      "server": "Kamu yang mengurus server dan Postgres",
-      "care": "Pembaruan dan cadangan jadi tanggunganmu",
-      "off": "Agen berhenti saat server mati",
-      "license": "Gratis selamanya, lisensi AGPL",
-      "continue": "Lanjut di server saya",
       "address": "Alamat server",
       "connect": "Hubungkan",
       "invalid": "Itu bukan alamat. Tulis seperti di peramban, misalnya agentes.example.com.",
@@ -564,9 +546,7 @@
       "here": "Jalankan di komputermu",
       "hereText": "Untuk kamu atau tim kecil, tanpa Docker",
       "download": "Unduh aplikasinya",
-      "how": "Cara kerjanya",
-      "foot": "Lebih suka tidak mengurus apa pun?",
-      "footLink": "Pakai Cloud"
+      "how": "Cara kerjanya"
     },
     "badge": {
       "cloud": "Cloud",
@@ -652,6 +632,11 @@
       "closedOnLead": "Jika DougBot-mu ada di alamat lain, masuk dari sana. Jika tidak, minta undangan dari orang yang sudah memakainya bersamamu.",
       "otherServer": "DougBot saya ada di alamat lain",
       "fixEmail": "Perbaiki email",
+      "emailLeadSignIn": "Untuk masuk ke akunmu di {{server}}.",
+      "closedInvite": "Pendaftaran di {{server}} hanya lewat undangan. Di servermu sendiri, DougBot gratis.",
+      "closedNoSignUp": "Aplikasi ini tidak membuat akun di {{server}}. Di servermu sendiri, DougBot gratis.",
+      "ownServer": "Masuk ke server saya",
+      "getServer": "Pasang punya saya, gratis",
       "closedRefused": "Email ini belum punya akun di sini. Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
       "expired": "Undangan ini sudah kedaluwarsa.",
       "expiredLead": "Minta yang baru ke {{email}}.",
@@ -2514,7 +2499,7 @@
     "hide": "Sembunyikan dulu",
     "dialogTitle": "Perbarui server ini",
     "fromTo": "Dari {{from}} ke {{to}}",
-    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan:",
+    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan perintah di bawah. Jika muncul “permission denied”, tambahkan `sudo` sebelum setiap `docker compose`.",
     "runPinned": "Server ini dikunci pada satu versi (`DOUGBOT_IMAGE` di .env). Jika muncul “permission denied”, tambahkan `sudo` sebelum `sed` dan setiap `docker compose`. Di folder DougBot, ini menghapus baris itu lalu memperbarui:",
     "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
     "news": "Yang baru",
@@ -12435,6 +12420,10 @@
       "on": "Pesan suara",
       "onHelp": "Orang di ruang kerja ini bisa mengirim audio di percakapan.",
       "noEngine": "Pesan suara belum tersedia di sini.",
+      "noCredits": "Doug Wallet kehabisan kredit untuk mengubah audio menjadi teks.",
+      "noCreditsTitle": "Tidak ada kredit di Doug Wallet",
+      "noCreditsBody": "Audio butuh kredit untuk menjadi teks.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Yang mengubah suara menjadi teks",
       "own": "Server milikmu sendiri",
       "ownHelp": "Whisper atau Parakeet di mesinmu. Audionya tetap di sana.",
@@ -17247,6 +17236,7 @@
     "review": {
       "badWidth": "Ukuran gambar itu tidak valid.",
       "fileRemoved": "File untuk versi ini telah dihapus.",
+      "badTimeline": "Linimasa editan itu tidak valid.",
       "noConversation": "Percakapan asal pekerjaan ini sudah diarsipkan."
     },
     "role": {
@@ -17267,7 +17257,8 @@
       "none": "Centang setidaknya satu agen untuk masuk ke tim.",
       "unknown": "Tim Doug tidak punya {{handles}}.",
       "unavailable": "Tim Doug tidak tersedia di sini.",
-      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini."
+      "ownPath": "Tim Doug dibuat dari kartunya sendiri, di onboarding, bukan dari kartu ini.",
+      "away": "Tim Doug belum tiba. Coba lagi sebentar lagi atau pilih versi dasar."
     },
     "brand": {
       "pending": "Sebelum selesai, ajarkan merek Anda ke tim: nama perusahaan dan nada bicara.",
@@ -20208,6 +20199,9 @@
         "cancelingMeeting": "Membatalkan rapat",
         "searchingMeetings": "Mencari di rapat sebelumnya",
         "retryingThread": "Mencoba ulang percakapan",
+        "showingVideoStyles": "Menampilkan gaya video",
+        "findingSounds": "Mencari suara",
+        "settingTimeline": "Menambahkan linimasa editan",
         "readingBoards": "Melihat papan",
         "updatingBoard": "Mengerjakan papan",
         "usingCrm": "Mengelola kontak dan perusahaan",
@@ -20350,6 +20344,9 @@
       "cancelingMeeting": "membatalkan rapat",
       "searchingMeetings": "mencari di rapat sebelumnya",
       "retryingThread": "mencoba ulang percakapan",
+      "showingVideoStyles": "menampilkan gaya video",
+      "findingSounds": "mencari suara",
+      "settingTimeline": "menambahkan linimasa editan",
       "readingBoards": "melihat papan",
       "updatingBoard": "mengerjakan papan",
       "usingCrm": "mengelola kontak dan perusahaan",
@@ -20415,6 +20412,7 @@
       "cardWaiting": "Belum dilakukan: kartu di atas masih menunggu konfirmasi.",
       "cardDecided": "Kartu di atas menunjukkan hasilnya.",
       "emailFailed": "Email ke {{email}} tidak terkirim. Salin tautan undangan dan kirim lewat cara lain.",
+      "emailRetrying": "Email ke {{email}} belum terkirim. Server akan mencoba lagi sendiri. Agar lebih cepat, salin tautan undangan dan kirim lewat jalur lain.",
       "emailNone": "Server ini tidak mengirim email, jadi tidak ada yang dikirim ke {{email}}. Salin tautan undangan dan kirim sendiri."
     },
     "body": {
@@ -23265,6 +23263,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "Kami tidak dapat menghubungi dougbot.app",
+      "text": "Pembuatan gambar dan video melewati dougbot.app. Periksa akses server ini ke https://dougbot.app (port 443), lalu coba lagi."
+    },
     "off": {
       "title": "Media belum disiapkan di sini",
       "text": "Membuat gambar dan video perlu layanan media, dan layanan itu belum disiapkan."
@@ -23888,6 +23890,28 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Tim Doug tanpa materi bawaan",
+      "row": "Dari Tim Doug, sedang tidak tersedia",
+      "reply": "Dijawab tanpa materi bawaan, yang saat ini tidak bisa dibuka server ini.",
+      "opening": "Tim Doug belum memiliki instruksi dan keahlian bawaan selagi server ini membuka tim.",
+      "relayUnreachable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
+      "relayRefused": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayRefusedRetrying": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "relayOff": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena koneksi ke dougbot.app dimatikan di server ini.",
+      "unreadable": "Tim Doug tidak memiliki instruksi dan keahlian bawaan karena server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
+    "unavailable": {
+      "title": "Tim Doug sedang tidak tersedia",
+      "waiting": "Tim Doug belum tiba",
+      "relayRefusedRetrying": "dougbot.app tidak membuka tim untuk server ini. Server terus mencoba.",
+      "basic": "Versi dasar, tanpa Tim Doug",
+      "opening": "Server ini masih membuka tim. Server terus mencoba.",
+      "relayUnreachable": "Server ini tidak dapat menjangkau dougbot.app. Server terus mencoba.",
+      "relayRefused": "dougbot.app tidak membuka tim untuk server ini. Alasannya ada di log server.",
+      "relayOff": "Tim membutuhkan dougbot.app, dan sambungan itu dimatikan di server ini.",
+      "unreadable": "Server ini tidak dapat membaca teks tim. Alasannya ada di log server."
+    },
     "name": "Tim Doug",
     "sub": "Desain, video, iklan, strategi, media sosial, kode, dan keuangan",
     "desc": "Seluruh tim rumah, setiap agen dengan keahlian, rutinitas, dan skill-nya sendiri, dengan satu kanal untuk setiap markas.",
@@ -26507,6 +26531,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Dompet belum tersedia",
+      "text": "Server ini belum menjangkau dougbot.app. Ia terus mencoba."
+    },
     "available": "Saldo tersedia",
     "credits_other": "kredit",
     "creditsCount_other": "{{formatted}} kredit",
@@ -26527,7 +26555,19 @@
     },
     "empty": {
       "lead": "Tambahkan kredit untuk menyalakan apa yang ada di DougBot.",
-      "text": "Suara di panggilan, transkripsi, pencarian web, gambar, dan video, tanpa menempel kunci apa pun."
+      "text": "{{list}}, tanpa menempel kunci apa pun.",
+      "textNone": "Tanpa menempel kunci apa pun."
+    },
+    "offers": {
+      "media": "gambar dan video",
+      "calls": "suara dalam panggilan",
+      "speech": "transkripsi",
+      "voiceNotes": "suara di WhatsApp",
+      "search": "pencarian web",
+      "pages": "pembacaan halaman",
+      "places": "tempat di peta",
+      "reserve": "AI cadangan",
+      "fixedIp": "IP tetap Brasil"
     },
     "readOnly": "Yang mengurus tagihan di sini menambahkan kredit.",
     "unavailable": "Dompet tidak menjawab saat ini. Coba lagi sebentar lagi.",
@@ -26652,7 +26692,8 @@
     "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
     "brainsLink": "Akun AI",
     "entry": {
-      "text": "Membayar suara, Jev, transkripsi, pencarian, gambar, dan semua yang bukan otak agen.",
+      "text": "Membayar yang bukan otak agen: {{list}}.",
+      "textNone": "Membayar layanan yang bukan otak agen.",
       "open": "Buka Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredit",

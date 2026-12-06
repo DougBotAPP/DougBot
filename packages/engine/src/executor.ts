@@ -269,7 +269,7 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { copiesHouseMaterial, withheldFor } from "./doug-team/protected";
+import { copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -507,7 +507,7 @@ import {
   toolGroupKey,
   turnMeans,
 } from "./tools/directory";
-import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import {
@@ -686,7 +686,13 @@ export interface EngineDeps {
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_delta_ms`, `run_ms`), for logs. */
   onTiming?(name: string, ms: number, attrs: Record<string, unknown>): void;
   /** Per-run breakdown: time and SQL statements per stage (logged at debug level). */
-  onRunProfile?(profile: { runId: string; stages: StageTiming[]; total: { ms: number; queries: number } }): void;
+  onRunProfile?(profile: {
+    runId: string;
+    stages: StageTiming[];
+    /** Named parts inside the stages (`createProfiler().time`): they may overlap, read in parallel. */
+    parts?: StageTiming[];
+    total: { ms: number; queries: number };
+  }): void;
   /**
    * Brain factories by kind (`resolveBrain` picks the kind). Without one the
    * engine uses the built-in `ModelBrain` for "model". The server registers
@@ -1561,12 +1567,13 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
     clearInterval(heartbeat);
     unregisterRunAbort(runId, abort);
     if (prof.stages.length > 0) {
-      deps.onRunProfile?.({ runId, stages: prof.stages, total: prof.total() });
+      deps.onRunProfile?.({ runId, stages: prof.stages, parts: prof.parts, total: prof.total() });
       // Kept with the run, so the operator's work analytics can say where time went (`work-analytics.ts`). In its
       // transcript, not as a step: steps are the run's trail, and its last one marks where a pause began (`whileHeld`).
       if (prof.run) {
         const brain = prof.brain.length > 0 ? { brain: prof.brain } : {};
-        const kept = JSON.stringify([{ stages: prof.stages, total: prof.total(), ...brain }]);
+        const parts = prof.parts.length > 0 ? { parts: prof.parts } : {};
+        const kept = JSON.stringify([{ stages: prof.stages, total: prof.total(), ...parts, ...brain }]);
         const list = sql`coalesce(${agentRuns.transcript}->'profiles', '[]'::jsonb) || ${kept}::jsonb`;
         await deps.db
           .update(agentRuns)
@@ -2236,7 +2243,7 @@ async function executeRunInner(
   // before it starts anything.
   // A billing hold keeps a person's message for after the plan: the agent's card says so, and it can be answered then.
   // Background work and an agent's call have nobody's message to keep: they end saying why.
-  const refusal = await standingRefusal(db, run.orgId, run.agentId);
+  const refusal = await prof.time("standing", () => standingRefusal(db, run.orgId, run.agentId));
   if (refusal) {
     const kept =
       !run.background &&
@@ -2357,13 +2364,16 @@ async function executeRunInner(
   const heldBack: string[] = [];
   // Where the workspace lets cheap API models run as OpenCode on the agent's computer, one that can moves there now
   // (docs/adr/doug-0109-cheap-models-lab-path.md); no query for any other agent.
-  const stored = await withLabPath(db, await getAgentCached(db, run.orgId, run.agentId), deps.pubsub);
   /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
-  const thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
-  // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
-  const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
-  // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
-  const asRoutine = asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+  let thinksFor: Awaited<ReturnType<typeof rightHandPerson>> | null = null;
+  const asRoutine = await prof.time("agent", async () => {
+    const stored = await withLabPath(db, await getAgentCached(db, run.orgId, run.agentId), deps.pubsub);
+    thinksFor = stored ? await rightHandPerson(db, stored, run) : null;
+    // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
+    const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
+    // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
+    return asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+  });
   // Its key was refused before it did anything: a plan on its computer thinks for the whole run (docs/adr/doug-0113-api-agent-plan-stand-in.md).
   const planStandIn = transcript ? transcript.planStandIn : pendingApiPlanStandIn(run.id);
   const agent = asRoutine && planStandIn ? onApiPlanStandIn(asRoutine, planStandIn) : asRoutine;
@@ -2383,7 +2393,9 @@ async function executeRunInner(
             .select()
             .from(schema.messages)
             .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId))),
-    deps.tools ? deps.tools.granted(ctx, heldBack) : Promise.resolve([]),
+    deps.tools
+      ? prof.time("tools", () => deps.tools?.granted(ctx, heldBack) ?? Promise.resolve([]))
+      : Promise.resolve([]),
   ]);
   const reviewSettings = await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
     interval: 0 as const,
@@ -2415,7 +2427,9 @@ async function executeRunInner(
   // A new run that can't think (no key, a computer brain signed out or missing) fails here,
   // before the judges below, any context or a model call.
   if (needsContext) {
-    const ai = await agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run);
+    const ai = await prof.time("ai_state", () =>
+      agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run),
+    );
     if (ai.state === "no_ai") return failNoAi(ai.reason ?? "no_key", ai.own, undefined, undefined, ai);
   }
   if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
@@ -2897,6 +2911,8 @@ async function executeRunInner(
       await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
       await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
     }
+    // Without the house's material (doug-0136): the server's own mark, since the model may not say it.
+    const withoutHouse = note ? {} : await houseAwayMark(tx, agent, run.channelId, threadId);
     const m = await postAgentMessage(
       tx,
       run,
@@ -2906,6 +2922,7 @@ async function executeRunInner(
         ...shown,
         ...runMeta,
         ...tagged,
+        ...withoutHouse,
         ...(readOutside && !note ? { readOutside: true } : {}),
         work,
         ...(teamChecks.length > 0 ? { teamChecks } : {}),
@@ -2987,19 +3004,23 @@ async function executeRunInner(
   // Resumed (its computer back, a decision, an answer): its teammates as they are after the wait.
   if (transcript) {
     const ai = { db, gateway: deps.gateway, machines: deps.machines };
-    transcript.system = await teammatesNowAgain(ai, run.orgId, transcript.system);
+    const before = transcript.system;
+    transcript.system = await prof.time("teammates", () => teammatesNowAgain(ai, run.orgId, before));
   }
   if (!transcript) {
     const contextDeps = deps.context;
     // The tools the context names are core ones: listed whatever groups the judge loads, so it needn't wait for it.
     // A connector's tool of the same name could come with a group: then it waits.
-    if (judging && !granted.every((t) => isCore(t) || !CONTEXT_TOOLS.includes(t.name))) await judging;
+    if (judging && !granted.every((t) => isCore(t) || !CONTEXT_TOOLS.includes(t.name)))
+      await prof.time("judging_tools", () => judging);
     const pending: { label: string; reason: string }[] = deps.tools
-      ? await pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name))).catch(() => [])
+      ? await prof.time("pending_connectors", () =>
+          pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name))).catch(() => []),
+        )
       : [];
     // Skills: only names and descriptions here; the body loads with `load_skill` (progressive disclosure).
     const skillList = tools.some((t) => t.name === "load_skill")
-      ? await enabledSkills(db, run.orgId, agent.id, run.id)
+      ? await prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id))
       : [];
     let behind: ReturnType<typeof runAuthority> | undefined;
     const authority = () => (behind ??= runAuthority(db, run));
@@ -3066,95 +3087,106 @@ async function executeRunInner(
         : Promise.resolve(null),
     ]);
     const [context, memory, wikiPages, rules] = await Promise.all([
-      buildRunContext(db, run, agent, {
-        maxMessages: deps.contextMessages,
-        toolsAvailable: tools.length > 0,
-        askUser: tools.some((t) => t.name === ASK_USER_TOOL),
-        react: tools.some((t) => t.name === REACT_TOOL),
-        followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
-        work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
-        sayNow: sayNowHere,
-        ...(reviewActive
-          ? {
-              memoryReview: {
-                active: true,
-                skillLearning: reviewSettings.skillLearning,
-                pendingSuggestionNote,
-              },
-            }
-          : {}),
-        goal: tools.some((t) => t.name === SET_GOAL_TOOL),
-        blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
-        // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
-        // agent's (no scope), so it says nothing about the Drive's.
-        ...(granted.some((t) => LIVE_FILE_TOOLS.has(t.name) && t.name !== "image_search" && !t.connectionId)
-          ? { liveFiles: { images: granted.some((t) => t.name === "generate_image" && !t.connectionId) } }
-          : {}),
-        ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
-        choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
-        // "What you can do" names the loaded groups: it waits for the judge.
-        capabilities: Promise.resolve(judging).then(async () =>
-          [
-            // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
-            describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none"),
-            browsers,
-            repositories,
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        ),
-        skills: skillList,
-        // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
-        team: granted.some((t) => t.name === FIND_AGENT_TOOL),
-        expand: tools.some((t) => t.name === EXPAND_TOOL),
-        // Granted is enough: on demand (ADR 0043) it is one `use_tool` away.
-        issueTools: granted.some((t) => t.name === UPDATE_ISSUE_TOOL),
-        trigger,
-        routine: Boolean(viaRoutine),
-        mayPass: policy.mayPass,
-        machines: deps.machines,
-        ai: { gateway: deps.gateway, machines: deps.machines },
-        workspaceComputer: deps.workspaceComputer,
-      }),
+      prof.time("context", () =>
+        buildRunContext(db, run, agent, {
+          maxMessages: deps.contextMessages,
+          toolsAvailable: tools.length > 0,
+          askUser: tools.some((t) => t.name === ASK_USER_TOOL),
+          react: tools.some((t) => t.name === REACT_TOOL),
+          followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
+          work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
+          sayNow: sayNowHere,
+          ...(reviewActive
+            ? {
+                memoryReview: {
+                  active: true,
+                  skillLearning: reviewSettings.skillLearning,
+                  pendingSuggestionNote,
+                },
+              }
+            : {}),
+          goal: tools.some((t) => t.name === SET_GOAL_TOOL),
+          blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
+          // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
+          // agent's (no scope), so it says nothing about the Drive's.
+          ...(granted.some((t) => LIVE_FILE_TOOLS.has(t.name) && t.name !== "image_search" && !t.connectionId)
+            ? { liveFiles: { images: granted.some((t) => t.name === "generate_image" && !t.connectionId) } }
+            : {}),
+          ...(deps.blockSpec ? { blockSpec: deps.blockSpec } : {}),
+          choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
+          // "What you can do" names the loaded groups: it waits for the judge.
+          capabilities: Promise.resolve(judging).then(async () =>
+            [
+              // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
+              describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none", {
+                // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
+                compact: agent.cliSession === true,
+              }),
+              browsers,
+              repositories,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          ),
+          skills: skillList,
+          // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
+          team: granted.some((t) => t.name === FIND_AGENT_TOOL),
+          expand: tools.some((t) => t.name === EXPAND_TOOL),
+          // Granted is enough: on demand (ADR 0043) it is one `use_tool` away.
+          issueTools: granted.some((t) => t.name === UPDATE_ISSUE_TOOL),
+          trigger,
+          routine: Boolean(viaRoutine),
+          mayPass: policy.mayPass,
+          machines: deps.machines,
+          ai: { gateway: deps.gateway, machines: deps.machines },
+          workspaceComputer: deps.workspaceComputer,
+        }),
+      ),
       contextDeps && !appRun
         ? // A person's own message already names who is behind the run: no read for it.
           (trigger?.authorUserId ? Promise.resolve(trigger.authorUserId) : personBehind().catch(() => null))
             .then((personId) =>
-              retrieveForRun(contextDeps, {
-                orgId: run.orgId,
-                agentId: agent.id,
-                channelId: run.channelId,
-                text: trigger?.body ?? "",
-                known: agent.instructions,
-                // A person's own preferences come in for the runs they are behind (ADR 0120).
-                personIds: personId ? [personId] : [],
-                runId: run.id,
-                withOwn: !reviewActive && memoryArmOf(run.id) === "with",
-                reviewActive,
-              }),
+              prof.time("memory", () =>
+                retrieveForRun(contextDeps, {
+                  orgId: run.orgId,
+                  agentId: agent.id,
+                  channelId: run.channelId,
+                  text: trigger?.body ?? "",
+                  known: agent.instructions,
+                  // A person's own preferences come in for the runs they are behind (ADR 0120).
+                  personIds: personId ? [personId] : [],
+                  runId: run.id,
+                  withOwn: !reviewActive && memoryArmOf(run.id) === "with",
+                  reviewActive,
+                }),
+              ),
             )
             .catch(() => ({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }))
         : Promise.resolve({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }),
       // A routine's instructions name what it checks; the wiki stays one `read_wiki_page` away.
       readsWiki
-        ? retrieveWikiForRun(
-            { db, search: contextDeps },
-            {
-              orgId: run.orgId,
-              text: trigger?.body ?? "",
-              channelText: channelRow?.topic ?? "",
-              reader: async () => ({
-                type: "agent",
-                agentId: agent.id,
-                requestedByUserId: wikiPersonOf(await authority()),
-                channelId: run.channelId,
-              }),
-            },
-          ).catch(() => ({ text: "", pageIds: [] as string[], held: false }))
+        ? prof
+            .time("wiki", () =>
+              retrieveWikiForRun(
+                { db, search: contextDeps },
+                {
+                  orgId: run.orgId,
+                  text: trigger?.body ?? "",
+                  channelText: channelRow?.topic ?? "",
+                  reader: async () => ({
+                    type: "agent",
+                    agentId: agent.id,
+                    requestedByUserId: wikiPersonOf(await authority()),
+                    channelId: run.channelId,
+                  }),
+                },
+              ),
+            )
+            .catch(() => ({ text: "", pageIds: [] as string[], held: false }))
         : Promise.resolve({ text: "", pageIds: [] as string[], held: false }),
-      rulesForRun(db, run, agent).catch(() => ({ text: "", itemIds: [] as string[] })),
+      prof.time("rules", () => rulesForRun(db, run, agent)).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
-    await judging;
+    await prof.time("judging", async () => judging);
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
@@ -3162,7 +3194,9 @@ async function executeRunInner(
       // Long thread: the summary stands in for what didn't fit. One already written is read as it is and rewritten
       // beside the run (what it misses is the newest messages, which the run reads whole); only a thread's first
       // summary is waited for.
-      const known = await currentThreadSummary(db, run.orgId, run.threadRootId).catch(() => null);
+      const known = await prof.time("summary", () =>
+        currentThreadSummary(db, run.orgId, run.threadRootId).catch(() => null),
+      );
       // A summary that ends before the oldest message read whole leaves the middle of the conversation out: that one
       // is brought up to date first (doug-0052, addendum 2026-11-24).
       const shownFrom = context.stats.firstShownAt;
@@ -3274,10 +3308,9 @@ async function executeRunInner(
       ...system.map((b) => b.text),
       ...context.messages.map((m) => (typeof m.content === "string" ? m.content : "")),
     ];
-    const [archived, renamed] = await Promise.all([
-      archivedAgentsPrompt(db, run.orgId, read),
-      renamedAgentsPrompt(db, run.orgId, read),
-    ]);
+    const [archived, renamed] = await prof.time("names", () =>
+      Promise.all([archivedAgentsPrompt(db, run.orgId, read), renamedAgentsPrompt(db, run.orgId, read)]),
+    );
     // Per turn, like memory: a live computer session reads "# This turn", never a later system prompt.
     if (archived) system.push({ turn: true, found: true, text: archived });
     if (renamed) system.push({ turn: true, found: true, text: renamed });
@@ -3311,6 +3344,7 @@ async function executeRunInner(
       // A page sent with the message that called it, or read by the routine whose report woke it, that hid
       // instructions for agents.
       ...(triggerHidden.length > 0 ? { hiddenInstructions: triggerHidden } : {}),
+      ...(context.checkClaims ? { checkClaims: true } : {}),
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,
@@ -3520,6 +3554,7 @@ async function executeRunInner(
           name: call.name,
           isError: result.isError,
           content: cutText(result.content, 4000),
+          ...resultSize(result.content),
           data: { secretRequestId: call.secretRequestId },
         });
       } else if (!result && call.questionId) {
@@ -3537,6 +3572,7 @@ async function executeRunInner(
           name: call.name,
           isError: false,
           content: cutText(result.content, 4000),
+          ...resultSize(result.content),
           data: { questionId: call.questionId },
         });
       } else if (!result && call.approvalId) {
@@ -6765,6 +6801,9 @@ async function executeRunInner(
               : {}),
           }),
         );
+        // Where the weight is (cli-session/weight.ts): the sizes of what this session's turn sends, its first turn.
+        const cliWeight = sessionTurn.weight;
+        if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
           const skills = await jobSkills(db, run.orgId, agent.id);
           if (skills.length > 0) sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, skills } };

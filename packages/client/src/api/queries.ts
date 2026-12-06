@@ -37,8 +37,10 @@ import {
   xcodeFixLive,
 } from "../lib/devices";
 import { answerWithin, isGone, noAnswer, sendFailureOf, sendWaits, sessionEnded } from "../lib/errors";
+import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { sendsEmail } from "../lib/join-requests";
+import { LiveQueryClient } from "../lib/live-query-client";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
@@ -149,6 +151,7 @@ import type {
   DlpTestInput,
   DmRead,
   DmTarget,
+  DougTeamAnswer,
   EndpointModel,
   FileConversation,
   FileConversationRef,
@@ -381,7 +384,16 @@ export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(St
 /** Remembers the active workspace and API client so `catchUpWorkspace` can refresh it selectively on reconnect. */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {
   const current = workspaces.get(qc);
-  if (current?.api !== api || current.orgId !== orgId) workspaces.set(qc, { api, orgId });
+  if (current?.api === api && current.orgId === orgId) return;
+  workspaces.set(qc, { api, orgId });
+  // Back in front, the first-screen lists due a read come in one `GET …/boot`, not one request each.
+  if (qc instanceof LiveQueryClient) {
+    const covered = new Set(BOOT_PART_NAMES.map((n) => hashKey(BOOT_SEEDS[n].key(orgId))));
+    qc.groupFocusReads({
+      has: (query) => covered.has(query.queryHash),
+      read: () => readBoot(qc, api, orgId, { force: true }),
+    });
+  }
 }
 
 /** Seeds all 13 first-screen queries from a `GET …/boot` payload, invalidating any part that failed or was absent. */
@@ -1545,13 +1557,73 @@ export function useBrand(orgId: string, locale: string, enabled = true) {
 export function useDougTemplate(orgId: string, locale: string, enabled = true) {
   const api = useApi();
   return useQuery({
-    queryKey: keys.dougTemplate(orgId, locale),
-    // A server from before the Doug team sends none: `null`, never `undefined` (which the query reads as an error).
-    queryFn: async () => (await api.agents.dougTemplate(orgId, locale)) ?? null,
-    enabled,
-    staleTime: 60_000,
+    ...dougAnswerQuery(api, orgId, locale, enabled),
+    // A server from before the Doug team sends none: `null`, never `undefined` (which a screen reads as loading).
+    select: (answer: DougTeamAnswer) => answer.doug ?? null,
   });
 }
+
+/**
+ * Why the Doug team is away on a server that should offer it, for the screens that list it: `unavailable` null when it
+ * isn't. While the server keeps asking, the screen asks again by itself; `retry` asks now. A gallery still marked basic
+ * once the team is here (read while it was away, or answered just before its texts opened) is read again.
+ */
+export function useDougUnavailable(orgId: string, locale: string, enabled = true) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const query = useQuery({
+    ...dougAnswerQuery(api, orgId, locale, enabled),
+    select: (answer: DougTeamAnswer) => answer.unavailable ?? null,
+    refetchInterval: (q) => (q.state.data?.unavailable?.retrying ? DOUG_ASK_AGAIN_MS : false),
+  });
+  // The gallery as last read, watched here and never asked for by this one.
+  const standingIn = useQuery({
+    queryKey: keys.teamTemplates(orgId, locale),
+    queryFn: () => api.agents.teamTemplates(orgId, locale),
+    enabled: false,
+    select: (templates) => templates.some((x) => x.basic === true),
+  });
+  const stale = enabled && query.isSuccess && !query.data && standingIn.data === true;
+  useEffect(() => {
+    if (stale) void qc.invalidateQueries({ queryKey: keys.teamTemplates(orgId, locale), exact: true });
+  }, [stale, qc, orgId, locale]);
+  return { unavailable: query.data ?? null, retry: () => void query.refetch(), asking: query.isFetching };
+}
+
+/**
+ * Why this server is without the house's texts (an agent made from them runs without its instructions and skills), or
+ * null while it has them. Asked again by itself, soon while the server is still trying. `retry` asks the server to try
+ * now (who may create agents), then reads where it stands.
+ */
+export function useHouseAway(orgId: string, locale: string, enabled = true) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const query = useQuery({
+    ...instanceQuery(api),
+    enabled,
+    refetchOnMount: "always",
+    refetchInterval: (q) => houseAskAgainMs(q.state.data?.houseTexts),
+    select: (instance) => houseAwayOf(instance.houseTexts),
+  });
+  const retry = useMutation({
+    mutationFn: () => api.agents.dougTemplate(orgId, locale),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: keys.dougTemplate(orgId, locale), exact: true });
+      await qc.invalidateQueries({ queryKey: keys.instance, exact: true });
+    },
+  });
+  return { away: query.data ?? null, retry: () => retry.mutate(), asking: retry.isPending };
+}
+
+/** How often a screen asks whether the Doug team is back while the server is still trying. */
+const DOUG_ASK_AGAIN_MS = 30_000;
+
+const dougAnswerQuery = (api: ApiClient, orgId: string, locale: string, enabled: boolean) => ({
+  queryKey: keys.dougTemplate(orgId, locale),
+  queryFn: () => api.agents.dougTemplate(orgId, locale),
+  enabled,
+  staleTime: 60_000,
+});
 
 /**
  * "Usar este modelo": its card and the right hand's first question land in the person's DM with it. Made, it stays
@@ -1567,11 +1639,13 @@ export function useApplyTeamTemplate(orgId: string) {
       templateId,
       locale,
       handles,
+      basic,
     }: {
       templateId: string;
       locale?: string;
       handles?: readonly string[];
-    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles),
+      basic?: boolean | undefined;
+    }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic),
     onSuccess: async ({ channelId, state }) => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       if (state === "created")

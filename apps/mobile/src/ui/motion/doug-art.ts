@@ -40,6 +40,15 @@ export function headArt(dark: boolean): string {
   );
 }
 
+export type DougSurface = "auto" | "light" | "dark";
+
+/** Resolves whether `DougFace` draws its dark-stage green glass head (`true`) or light-surface glossy black head (`false`). */
+export function resolveDougDark(scheme: "light" | "dark", surface: DougSurface = "auto"): boolean {
+  if (surface === "light") return false;
+  if (surface === "dark") return true;
+  return scheme === "dark";
+}
+
 /** The eyes' color: white on the black head (the logo, the light stage), the drawer's ink on the green glass head. */
 export function eyeInk(art: DougArt, dark: boolean): string {
   return art === "head" && dark ? "#0A0A0A" : "#FFFFFF";

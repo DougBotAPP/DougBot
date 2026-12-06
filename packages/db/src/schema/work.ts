@@ -339,7 +339,14 @@ export const routineRuns = pgTable(
     finishedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.routineId, t.at), unique().on(t.routineId, t.dedupeKey), index().on(t.routineId, t.createdAt)],
+  (t) => [
+    unique().on(t.routineId, t.at),
+    unique().on(t.routineId, t.dedupeKey),
+    index().on(t.routineId, t.createdAt),
+    // The sweeps and a run's checks look for runs by state, in a workspace or across them (`status = 'queued'`, the
+    // open ones, the failed ones since): without it each read every row (production: 64 thousand scans of the table).
+    index().on(t.status, t.orgId),
+  ],
 );
 
 /**

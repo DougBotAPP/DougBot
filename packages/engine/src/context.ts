@@ -31,6 +31,7 @@ import { summarizeScopes } from "./capabilities";
 import { CHANNEL_LEAD_PROMPT, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
+import { creativeStudioPlaybook } from "./chess-studio";
 import {
   commonInstructionsBlock,
   commonInstructionsForOrg,
@@ -47,7 +48,7 @@ import { widgetRunContext } from "./dashboards/refresh-context";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
 import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
-import { agentInstructions, HOUSE_SECRECY, houseInstructions } from "./doug-team/protected";
+import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { instinctBlock, instinctModeOf } from "./instinct";
 import { type AppAuthor, appAuthorOf } from "./integrations/author";
@@ -103,12 +104,14 @@ import { type AgentRun, replyThreadOf } from "./runs";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
 import { stretchCardOf } from "./stretch";
+import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReaderSql, channelReadersSql } from "./task-access";
 import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
 import { rangeStillVisible, threadRunInfo } from "./threads";
 import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
+import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { workBrief } from "./works";
@@ -637,6 +640,8 @@ export interface RunContext {
   };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
+  /** Its prompt says of an invitation email that hasn't gone: the reply is held to it (`Transcript.checkClaims`). */
+  checkClaims?: boolean;
   /** Non-synthetic answered consultations drained directly into this person-triggered turn (ADR doug-0090). */
   drainedConsultationIds?: string[];
   /**
@@ -1218,6 +1223,9 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
+  // What became of the invitation emails this message asks after: the right hand answers from the rows, and its reply
+  // is held to them (`unmade-claims.ts`).
+  const lostMail = isRightHand(agent) && requester ? await lostAskedAfter(db, run.orgId, requester, trigger.body) : [];
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
     isRightHand(agent) && requester
@@ -1239,6 +1247,9 @@ export async function buildRunContext(
     Boolean(agent.houseTemplate) ||
     (rightHand !== null && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))) ||
     (options.skills ?? []).some((s) => Boolean(s.houseSkill));
+  // Without the house's texts the agent is told what it is without, so nothing else passes for it
+  // (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  const houseAway = await houseAwayBlock(db, { id: agent.id, orgId: run.orgId, houseTemplate: agent.houseTemplate });
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
@@ -1295,6 +1306,7 @@ export async function buildRunContext(
             rightHand,
             agent.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(agent.instructions.trim())}` : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
+            houseAway,
           ]
             .filter(Boolean)
             .join("\n\n")
@@ -1305,6 +1317,9 @@ export async function buildRunContext(
               ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
               : "",
             houseMaterialHere ? HOUSE_SECRECY : "",
+            houseAway,
+            !isRightHand(agent) && options.toolsAvailable && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
+            !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",
@@ -1418,6 +1433,7 @@ export async function buildRunContext(
     ...(options.memoryReview?.pendingSuggestionNote
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
+    ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer.
@@ -1530,6 +1546,7 @@ export async function buildRunContext(
 
   return {
     system,
+    ...(lostMail.length > 0 ? { checkClaims: true } : {}),
     messages: toTurns(history, agent.id, names, trigger.id, {
       origins,
       canAddAgents: channel.kind === "channel",

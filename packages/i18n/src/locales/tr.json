@@ -543,27 +543,9 @@
   },
   "hosting": {
     "title": "Çalışma alanınız nerede olsun?",
-    "lead": "Uygulama aynı. Değişen, sunucuyla kimin ilgilendiği.",
     "recommended": "Önerilen",
-    "free": "Ücretsiz · açık kaynak",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Her zaman açık, kurulacak bir şey yok.",
-      "on": "Ajanların bilgisayarı her zaman açık",
-      "care": "Güncellemeler ve yedekler bizden",
-      "ready": "Dakikalar içinde hazır, kurulum yok",
-      "price": "Çalışma alanı başına aylık plan",
-      "continue": "Cloud ile devam et",
-      "enter": "Cloud'a giriş yap"
-    },
+    "haveAccount": "{{host}} üzerinde zaten hesabım var",
     "own": {
-      "name": "Kendi sunucunuzda",
-      "short": "Kurulum, güncelleme ve yedekleme sizde.",
-      "server": "Sunucu ve Postgres sizde",
-      "care": "Güncellemeler ve yedekler sizde",
-      "off": "Kapandığında ajanlar da durur",
-      "license": "Sonsuza dek ücretsiz, AGPL lisansı",
-      "continue": "Kendi sunucumla devam et",
       "address": "Sunucu adresi",
       "connect": "Bağlan",
       "invalid": "Bu bir adres değil. Tarayıcıdaki gibi yazın, örneğin agentes.example.com.",
@@ -579,9 +561,7 @@
       "here": "Kendi bilgisayarınızda çalıştırın",
       "hereText": "Sizin veya küçük bir ekip için, Docker olmadan",
       "download": "Uygulamayı indir",
-      "how": "Nasıl çalışır",
-      "foot": "Hiçbir şeyle uğraşmak istemiyor musunuz?",
-      "footLink": "Cloud'u kullanın"
+      "how": "Nasıl çalışır"
     },
     "badge": {
       "cloud": "Cloud",
@@ -668,6 +648,11 @@
       "closedOnLead": "DougBot’un başka bir adresteyse oradan giriş yap. Değilse, onu seninle zaten kullanan birinden davet iste.",
       "otherServer": "DougBot’um başka bir adreste",
       "fixEmail": "E-postayı düzelt",
+      "emailLeadSignIn": "{{server}} üzerindeki hesabınıza giriş yapmak için.",
+      "closedInvite": "{{server}} üzerinde kayıt yalnızca davetle yapılır. Kendi sunucunuzda DougBot ücretsizdir.",
+      "closedNoSignUp": "Bu uygulama {{server}} üzerinde hesap açmaz. Kendi sunucunuzda DougBot ücretsizdir.",
+      "ownServer": "Sunucuma giriş yap",
+      "getServer": "Kendiminkini ücretsiz kur",
       "closedRefused": "Bu e-postanın burada henüz hesabı yok. DougBot’u seninle zaten kullanan birinden davet iste.",
       "expired": "Bu davetin süresi doldu.",
       "expiredLead": "{{email}} adresinden yenisini isteyin.",
@@ -2573,7 +2558,7 @@
     "hide": "Şimdilik gizle",
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
-    "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
+    "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) aşağıdaki komutu çalıştırın. “permission denied” yanıtı gelirse her `docker compose` komutunun başına `sudo` ekleyin.",
     "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). “permission denied” yanıtı gelirse `sed` ve her `docker compose` komutunun başına `sudo` ekleyin. DougBot klasöründe bu komut o satırı kaldırıp günceller:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
@@ -12793,6 +12778,10 @@
       "on": "Sesli mesajlar",
       "onHelp": "Bu çalışma alanındaki kişiler konuşmalarda ses gönderebilir.",
       "noEngine": "Sesli mesajlar burada henüz kullanılamıyor.",
+      "noCredits": "Sesi metne çevirmek için Doug Wallet'ta kredi kalmadı.",
+      "noCreditsTitle": "Doug Wallet'ta kredi yok",
+      "noCreditsBody": "Sesin metne dönüşmesi için kredi gerekiyor.",
+      "balance": "Bakiye: {{credits}}.",
       "engineTitle": "Sesi metne dönüştüren",
       "own": "Kendi sunucunuz",
       "ownHelp": "Makinenizdeki Whisper veya Parakeet. Ses orada kalır.",
@@ -17723,6 +17712,7 @@
     "review": {
       "badWidth": "Bu görsel boyutu geçerli değil.",
       "fileRemoved": "Bu sürümün dosyası kaldırıldı.",
+      "badTimeline": "Bu kurgu zaman çizelgesi geçerli değil.",
       "noConversation": "Bu işin geldiği konuşma arşivlendi."
     },
     "role": {
@@ -17743,7 +17733,8 @@
       "none": "Ekibe katılması için en az bir ajanı işaretle.",
       "unknown": "Doug Ekibi'nde {{handles}} yok.",
       "unavailable": "Doug ekibi burada kullanılamıyor.",
-      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur."
+      "ownPath": "Doug Ekibi, bu kartından değil, katılım sırasında kendi kartından oluşturulur.",
+      "away": "Doug Ekibi henüz gelmedi. Birazdan tekrar deneyin ya da temel sürümü seçin."
     },
     "brand": {
       "pending": "Bitirmeden önce ekibine markanı öğret: şirket adı ve konuşma tonu.",
@@ -20719,6 +20710,9 @@
         "cancelingMeeting": "Toplantıyı iptal etti",
         "searchingMeetings": "Geçmiş toplantılarda arama yaptı",
         "retryingThread": "Konuşmayı yeniden denedi",
+        "showingVideoStyles": "Video stillerini gösterdi",
+        "findingSounds": "Ses aradı",
+        "settingTimeline": "Kurgunun zaman çizelgesini ekledi",
         "readingBoards": "Panolara baktı",
         "updatingBoard": "Bir pano üzerinde çalıştı",
         "usingCrm": "Kişiler ve şirketlerle çalıştı",
@@ -20861,6 +20855,9 @@
       "cancelingMeeting": "toplantıyı iptal ediyor",
       "searchingMeetings": "geçmiş toplantılarda arıyor",
       "retryingThread": "konuşmayı yeniden deniyor",
+      "showingVideoStyles": "video stilleri gösteriliyor",
+      "findingSounds": "ses aranıyor",
+      "settingTimeline": "kurgunun zaman çizelgesi ekleniyor",
       "readingBoards": "panolara bakıyor",
       "updatingBoard": "bir pano üzerinde çalışıyor",
       "usingCrm": "kişiler ve şirketlerle çalışıyor",
@@ -20926,6 +20923,7 @@
       "cardWaiting": "Henüz yapılmadı: yukarıdaki kart onay bekliyor.",
       "cardDecided": "Sonucu yukarıdaki kart gösteriyor.",
       "emailFailed": "{{email}} adresine e-posta gitmedi. Davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
+      "emailRetrying": "{{email}} adresine e-posta henüz gitmedi. Sunucu kendiliğinden yeniden deniyor. Hızlandırmak için davet bağlantısını kopyalayıp başka bir yoldan gönderin.",
       "emailNone": "Bu sunucu e-posta göndermiyor, bu yüzden {{email}} adresine bir şey gitmedi. Davet bağlantısını kopyalayıp kendiniz gönderin."
     },
     "body": {
@@ -23769,6 +23767,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "dougbot.app ile iletişim kuramadık",
+      "text": "Görsel ve video üretimi dougbot.app üzerinden yapılır. Bu sunucunun https://dougbot.app adresine (443 numaralı port) erişimini kontrol edip tekrar deneyin."
+    },
     "off": {
       "title": "Medya burada kurulu değil",
       "text": "Görsel ve video üretmek için medya hizmeti gerekir ve o henüz kurulmadı."
@@ -24413,6 +24415,28 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug Ekibi kurum malzemesi olmadan",
+      "row": "Doug Ekibi'nden, şu an kullanılamıyor",
+      "reply": "Bu sunucunun şu anda açamadığı kurum malzemesi olmadan yanıtlandı.",
+      "opening": "Bu sunucu ekibi açarken Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayRefused": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde.",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Denemeye devam ediyor.",
+      "relayOff": "Bu sunucuda dougbot.app bağlantısı kapalı olduğu için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor.",
+      "unreadable": "Bu sunucu ekibin metinlerini okuyamadığı için Doug Ekibi kurum talimatları ve becerileri olmadan çalışıyor. Nedeni sunucu günlüğünde."
+    },
+    "unavailable": {
+      "title": "Doug ekibi şu anda kullanılamıyor",
+      "waiting": "Doug Ekibi henüz gelmedi",
+      "relayRefusedRetrying": "dougbot.app ekibi bu sunucuya açmadı. Sunucu denemeye devam ediyor.",
+      "basic": "Temel sürüm, Doug Ekibi olmadan",
+      "opening": "Bu sunucu ekibi hâlâ açıyor. Denemeye devam ediyor.",
+      "relayUnreachable": "Bu sunucu dougbot.app adresine ulaşamadı. Denemeye devam ediyor.",
+      "relayRefused": "dougbot.app ekibi bu sunucuya açmadı. Nedeni sunucunun günlüğünde.",
+      "relayOff": "Ekibin dougbot.app'e ihtiyacı var ve bu sunucuda o bağlantı kapalı.",
+      "unreadable": "Bu sunucu ekibin metinlerini okuyamadı. Nedeni sunucunun günlüğünde."
+    },
     "name": "Doug Ekibi",
     "sub": "Tasarım, video, reklam, strateji, sosyal medya, kod ve finans",
     "desc": "Evin bütün ekibi, her ajan kendi zanaatı, rutinleri ve becerileriyle, her merkez için bir kanalla.",
@@ -27087,6 +27111,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "Cüzdan henüz kullanılamıyor",
+      "text": "Bu sunucu dougbot.app'e ulaşamadı. Denemeye devam ediyor."
+    },
     "available": "Kullanılabilir bakiye",
     "credits_one": "kredi",
     "credits_other": "kredi",
@@ -27112,7 +27140,19 @@
     },
     "empty": {
       "lead": "DougBot ile gelenleri açmak için kredi ekle.",
-      "text": "Aramalarda ses, döküm, web araması, görseller ve videolar, hiçbir anahtar yapıştırmadan."
+      "text": "{{list}}, hiçbir anahtar yapıştırmadan.",
+      "textNone": "Hiçbir anahtar yapıştırmadan."
+    },
+    "offers": {
+      "media": "görseller ve videolar",
+      "calls": "aramalarda ses",
+      "speech": "yazıya dökme",
+      "voiceNotes": "WhatsApp'ta ses",
+      "search": "web araması",
+      "pages": "sayfa okuma",
+      "places": "haritadaki yerler",
+      "reserve": "yedek yapay zekâ",
+      "fixedIp": "sabit Brezilya IP'si"
     },
     "readOnly": "Burada faturalandırmayı yöneten kişi kredileri ekler.",
     "unavailable": "Cüzdan şu an yanıt vermedi. Biraz sonra yeniden dene.",
@@ -27244,7 +27284,8 @@
     "brains": "Ajanların beyinleri (Claude, ChatGPT, Gemini…) ayrıca bağlanır.",
     "brainsLink": "Yapay zekâ hesapları",
     "entry": {
-      "text": "Sesi, Jev'i, dökümü, aramayı, görselleri ve ajanların beyni olmayan her şeyi öder.",
+      "text": "Ajanların beyni olmayanları öder: {{list}}.",
+      "textNone": "Ajanların beyni olmayan hizmetleri öder.",
       "open": "Doug Wallet'ı aç"
     },
     "rail": "Doug Wallet · {{credits}} kredi",

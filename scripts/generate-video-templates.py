@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
-The moving previews of the editing styles an agent offers (`packages/engine/src/video-templates.ts`): one 5 s GIF per
-style in `apps/web/public/video-templates/`, each showing the technique the style is known for.
+The moving previews of the editing styles an agent offers (`packages/engine/src/video-templates.ts`): one 5 s animated
+WebP per style in `apps/web/public/video-templates/`, each showing the technique the style is known for.
 
-Deterministic: no clock and no unseeded randomness, so running it again on the same fonts gives the same files.
-Needs Pillow, numpy and ffmpeg (palettegen and paletteuse keep each GIF crisp and small).
+Two modes:
+- Real-footage mode (`--source <video.mp4>`): takes a talking-head clip, optional Cycles RGBA hero renders (`--hero-3d`),
+  optional UI capture (`--ui-screen`), and optional ONNX foreground matte model (`--matte-model`) to compose all 8 craft
+  styles from real video and encode lightweight animated WebP previews.
+- Fallback mode (no `--source`): deterministic pure-Python preview frames on system fonts.
 
-    python3 scripts/generate-video-templates.py [--only <id>] [--keep-frames]
+Needs Pillow, numpy and ffmpeg (with libwebp), plus opencv-python-headless and onnxruntime when `--source` is used.
+
+    python3 scripts/generate-video-templates.py [--source take.mp4] [--only <id>] [--keep-frames]
 """
 
 from __future__ import annotations
@@ -996,41 +1001,328 @@ COLORS = {
 }
 
 
-def encode(frames_dir: Path, out: Path, colors: int) -> None:
-    palette = frames_dir / "palette.png"
+def encode_webp(frames_dir: Path, out: Path, is_wide: bool, in_fps: int = FPS) -> None:
+    """Encodes a frame directory into an adaptive animated WebP strictly below 550 KB."""
+    target_w, target_h = WIDE if is_wide else VERTICAL
     pattern = str(frames_dir / "f%03d.png")
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", pattern, "-vf", f"palettegen=max_colors={colors}:stats_mode=full", str(palette)],
-        check=True,
-    )
-    subprocess.run(
-        [
-            "ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", pattern, "-i", str(palette),
-            "-lavfi", "paletteuse=dither=none:diff_mode=rectangle",
-            "-loop", "0", str(out),
-        ],
-        check=True,
-    )
+    for quality in (72, 64, 56, 48, 40):
+        subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-y", "-framerate", str(in_fps), "-i", pattern,
+                "-vf", f"scale={target_w}:{target_h}:flags=lanczos",
+                "-c:v", "libwebp", "-lossless", "0", "-quality", str(quality),
+                "-compression_level", "6", "-loop", "0", "-preset", "picture",
+                str(out),
+            ],
+            check=True,
+        )
+        if out.stat().st_size <= 550_000:
+            break
+
+
+def _resolve_custom_fonts(fonts_dirs: list[Path]) -> dict[str, Path]:
+    wanted = {
+        "satoshi_regular": ["Satoshi-Regular.otf"],
+        "satoshi_bold": ["Satoshi-Bold.otf"],
+        "satoshi_black": ["Satoshi-Black.otf"],
+        "instrument": ["InstrumentSerif-Regular.ttf"],
+        "instrument_italic": ["InstrumentSerif-Italic.ttf"],
+        "inter_tight": ["InterTight.ttf"],
+        "montserrat_eb": ["Montserrat-ExtraBold.ttf"],
+        "dm_serif": ["DMSerifDisplay-Regular.ttf"],
+        "dm_serif_italic": ["DMSerifDisplay-Italic.ttf"],
+        "playfair_italic": ["PlayfairDisplay-Italic[wght].ttf"],
+        "mono": ["JetBrainsMono.ttf", "DejaVuSansMono-Bold.ttf"],
+    }
+    resolved: dict[str, Path] = {}
+    for key, names in wanted.items():
+        for directory in fonts_dirs:
+            if not directory.is_dir():
+                continue
+            for name in names:
+                hit = next(directory.rglob(name), None)
+                if hit is not None:
+                    resolved[key] = hit
+                    break
+            if key in resolved:
+                break
+    return resolved
+
+
+def _render_from_source(
+    source_mp4: Path,
+    ids: list[str],
+    hero_3d: Path | None,
+    ui_screen: Path | None,
+    matte_model: Path | None,
+    fonts_dirs: list[Path],
+    keep_frames: bool,
+) -> int:
+    """Composes real-footage previews from a talking-head video and encodes lightweight animated WebPs."""
+    import cv2  # type: ignore
+
+    font_paths = _resolve_custom_fonts(fonts_dirs)
+
+    def load_font(role: str, px: int) -> ImageFont.FreeTypeFont:
+        path = font_paths.get(role)
+        if path and path.exists():
+            return ImageFont.truetype(str(path), max(8, round(px)))
+        fallback = "mono" if role == "mono" else "serif-italic" if "italic" in role else "serif" if "serif" in role else "sans"
+        return font(fallback, px / SS)
+
+    def tracked_text(
+        canvas: Image.Image,
+        pos: tuple[float, float],
+        value: str,
+        role: str,
+        px: int,
+        fill: tuple[int, int, int, int],
+        tracking_em: float = -0.025,
+        anchor: str = "mm",
+        stroke_width: int = 0,
+        stroke_fill: tuple[int, int, int, int] = (0, 0, 0, 230),
+        shadow_alpha: int = 0,
+    ) -> None:
+        fnt = load_font(role, px)
+        track = px * tracking_em
+        w = sum(fnt.getlength(ch) + (track if i < len(value) - 1 else 0.0) for i, ch in enumerate(value))
+        asc, desc = fnt.getmetrics()
+        h = asc + desc
+        x0 = pos[0] - (w / 2.0 if anchor[0] == "m" else w if anchor[0] == "r" else 0.0)
+        y0 = pos[1] - (h / 2.0 if anchor[1] == "m" else h if anchor[1] == "b" else 0.0)
+        pad = max(12, stroke_width * 2 + 16)
+        layer = Image.new("RGBA", (max(1, math.ceil(w) + pad * 2), max(1, math.ceil(h) + pad * 2)), (0, 0, 0, 0))
+        dg = ImageDraw.Draw(layer)
+        cx = float(pad)
+        for ch in value:
+            dg.text(
+                (cx, pad),
+                ch,
+                font=fnt,
+                fill=fill,
+                stroke_width=stroke_width,
+                stroke_fill=stroke_fill if stroke_width > 0 else None,
+            )
+            cx += fnt.getlength(ch) + track
+        ox, oy = round(x0 - pad), round(y0 - pad)
+        if shadow_alpha > 0:
+            sh = Image.new("RGBA", layer.size, (8, 8, 12, 255))
+            sh.putalpha(layer.split()[3].point(lambda a: int(a * shadow_alpha / 255)))
+            canvas.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5.0)), (ox, oy + 3))
+        canvas.alpha_composite(layer, (ox, oy))
+
+    def cinema_grade(rgb: np.ndarray) -> np.ndarray:
+        a = np.clip(rgb.astype(np.float32) / 255.0, 0.0, 1.0)
+        a = 0.72 * a + 0.28 * (a * a * (3.0 - 2.0 * a))
+        lum = (0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2])[..., None]
+        hi = np.clip((lum - 0.35) / 0.65, 0.0, 1.0)
+        lo = np.clip((0.35 - lum) / 0.35, 0.0, 1.0)
+        a[..., 0] += 0.045 * hi[..., 0] - 0.025 * lo[..., 0]
+        a[..., 1] += 0.015 * hi[..., 0] - 0.005 * lo[..., 0]
+        a[..., 2] += -0.035 * hi[..., 0] + 0.040 * lo[..., 0]
+        return np.clip(a * 255.0, 0, 255)
+
+    work_fps = 12
+    n_frames = work_fps * SECONDS
+    vw, vh = 540, 960
+    ww, wh = 880, 496
+
+    with tempfile.TemporaryDirectory(prefix="vt-src-") as tmp_root:
+        tmp_dir = Path(tmp_root)
+        src16_dir = tmp_dir / "src16"
+        src16_b_dir = tmp_dir / "src16_b"
+        src16_dir.mkdir()
+        src16_b_dir.mkdir()
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", "0.25", "-t", "5.0", "-i", str(source_mp4),
+             "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", str(n_frames),
+             str(src16_dir / "f%03d.png")],
+            check=True,
+        )
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", "5.5", "-t", "2.6", "-i", str(source_mp4),
+             "-vf", f"fps={work_fps},scale=1920:1080:flags=lanczos", "-frames:v", "30",
+             str(src16_b_dir / "f%03d.png")],
+            check=True,
+        )
+
+        # Auto-center 9:16 crop on speaker face
+        clf = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        centers = []
+        for idx in (1, 20, 40):
+            bgr = cv2.imread(str(src16_dir / f"f{idx:03d}.png"))
+            faces = clf.detectMultiScale(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), 1.1, 4, minSize=(80, 80))
+            if len(faces) > 0:
+                fx, _, fw, _ = max(faces, key=lambda r: r[2] * r[3])
+                centers.append(fx + fw * 0.5)
+        cx = float(np.median(centers)) if centers else 960.0
+        x0 = round(max(0, min(1920 - 608, cx - 304)))
+
+        frames_9 = [
+            np.asarray(
+                Image.open(src16_dir / f"f{i + 1:03d}.png").convert("RGB").crop((x0, 0, x0 + 608, 1080)).resize((vw, vh), Image.Resampling.LANCZOS),
+                dtype=np.float32,
+            )
+            for i in range(n_frames)
+        ]
+        frames_16 = [
+            np.asarray(Image.open(src16_dir / f"f{i + 1:03d}.png").convert("RGB").resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
+            for i in range(n_frames)
+        ]
+        frames_16_b = [
+            np.asarray(Image.open(src16_b_dir / f"f{min(30, i + 1):03d}.png").convert("RGB").resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
+            for i in range(30)
+        ]
+
+        # Extract optional ONNX foreground mattes
+        mattes = []
+        if matte_model and matte_model.exists():
+            import onnxruntime as ort  # type: ignore
+            sess = ort.InferenceSession(str(matte_model), providers=["CPUExecutionProvider"])
+            in_name = sess.get_inputs()[0].name
+            is_birefnet = "birefnet" in matte_model.name.lower()
+            mean = np.array([0.485, 0.456, 0.406] if is_birefnet else [0.5, 0.5, 0.5], dtype=np.float32).reshape(1, 3, 1, 1)
+            std = np.array([0.229, 0.224, 0.225] if is_birefnet else [1.0, 1.0, 1.0], dtype=np.float32).reshape(1, 3, 1, 1)
+            for rgb in frames_9:
+                x = np.transpose(cv2.resize(rgb, (1024, 1024)) / 255.0, (2, 0, 1))[None, ...]
+                out = sess.run(None, {in_name: ((x - mean) / std).astype(np.float32)})[0][0, 0]
+                prob = (1.0 / (1.0 + np.exp(-np.clip(out, -30, 30)))) if is_birefnet else ((out - out.min()) / max(1e-6, out.max() - out.min()))
+                mattes.append(cv2.resize(prob.astype(np.float32), (vw, vh), interpolation=cv2.INTER_CUBIC)[..., None])
+        else:
+            yy, xx = np.mgrid[0:vh, 0:vw].astype(np.float32)
+            soft = np.clip(1.0 - np.sqrt(((xx - vw * 0.5) / 185.0) ** 2 + ((yy - vh * 0.45) / 360.0) ** 2), 0.0, 1.0)[..., None]
+            mattes = [soft] * n_frames
+
+        hero_files = sorted(hero_3d.glob("q_*.png")) if (hero_3d and hero_3d.exists()) else []
+        ui_arr = None
+        if ui_screen and ui_screen.exists():
+            ui_im = Image.open(ui_screen).convert("RGB")
+            uw, uh = ui_im.size
+            ui_arr = np.asarray(ui_im.crop((int(uw * 0.14), int(uh * 0.05), uw, int(uh * 0.92))).resize((ww, wh), Image.Resampling.LANCZOS), dtype=np.float32)
+
+        def zoom_arr(arr: np.ndarray, scale: float = 1.0, dx: float = 0.0, dy: float = 0.0) -> np.ndarray:
+            h, w = arr.shape[:2]
+            mat = np.float32([[scale, 0.0, (1.0 - scale) * w * 0.5 + dx], [0.0, scale, (1.0 - scale) * h * 0.5 + dy]])
+            out = cv2.warpAffine(arr, mat, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101)
+            return out[..., None] if arr.ndim == 3 and out.ndim == 2 else out
+
+        for tid in ids:
+            is_wide = tid in ("motion-kinetic-type", "promo-lancamento", "depoimento-historia")
+            fdir = tmp_dir / f"out-{tid}"
+            fdir.mkdir()
+            for i in range(n_frames):
+                t = i / work_fps
+                if not is_wide:
+                    rgb = cinema_grade(frames_9[i])
+                    alpha = mattes[i]
+                    if tid == "edit-falando-premium":
+                        s = 1.0 + 0.065 * ease_in_out(span(t, 0.0, 4.9))
+                        z = zoom_arr(rgb, s)
+                        az = zoom_arr(alpha, s)
+                        back = Image.fromarray(np.clip(z * 0.94, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        word = "PRECISÃO" if t < 2.42 else "PRESENÇA"
+                        tracked_text(back, (vw * 0.5, 148), word, "instrument", 104, (236, 212, 162, 240), tracking_em=0.03, shadow_alpha=125)
+                        comp = z * az + np.asarray(back.convert("RGB"), dtype=np.float32) * (1.0 - az)
+                        im = Image.fromarray(np.clip(comp, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        tracked_text(im, (vw * 0.48, 635), "Cada corte cravado na onda", "inter_tight", 30, (246, 242, 234, 245), shadow_alpha=210)
+                    elif tid == "corte-live-viral":
+                        s = 1.12 if t < 1.35 else (1.28 if t < 3.1 else 1.18)
+                        im = Image.fromarray(np.clip(zoom_arr(rgb, s), 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        tracked_text(im, (vw * 0.5, 642), "CORTE NO PICO", "montserrat_eb", 34, (232, 255, 71, 255), stroke_width=3)
+                    elif tid == "edicao-3d-cinema":
+                        lum = rgb.mean(axis=2, keepdims=True)
+                        bg_navy = np.stack([lum[..., 0] * 0.28 + 6, lum[..., 0] * 0.48 + 14, lum[..., 0] * 0.92 + 34], axis=-1)
+                        if i < len(hero_files):
+                            hero = np.asarray(Image.open(hero_files[i]).convert("RGBA").resize((vw, vh), Image.Resampling.LANCZOS), dtype=np.float32)
+                            ha = hero[..., 3:4] / 255.0
+                            bg_navy = hero[..., :3] * ha + bg_navy * (1.0 - ha)
+                        fg_z = zoom_arr(rgb, 1.03, dy=95.0)
+                        az = zoom_arr(alpha, 1.03, dy=95.0)
+                        bg_z = zoom_arr(bg_navy, 1.01, dy=40.0)
+                        im = Image.fromarray(np.clip(fg_z * az + bg_z * (1.0 - az), 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        tracked_text(im, (vw * 0.5, 145), "Em profundidade real", "dm_serif_italic", 36, (244, 247, 255, 248), shadow_alpha=150)
+                    elif tid == "tela-dividida-motion":
+                        sp = zoom_arr(rgb, 1.04, dy=285.0)
+                        sa = zoom_arr(alpha, 1.04, dy=285.0)
+                        sp[: vh // 2] = np.full((vh // 2, vw, 3), (244, 239, 230), dtype=np.float32)
+                        sp[: vh // 2] = sp[: vh // 2] * (1.0 - sa[: vh // 2]) + zoom_arr(rgb, 1.04, dy=285.0)[: vh // 2] * sa[: vh // 2]
+                        im = Image.fromarray(np.clip(sp, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        val = round(312 * ease_out(span(t, 0.1, 2.2)))
+                        tracked_text(im, (56, 168), f"+{val}%", "satoshi_black", 66, (22, 24, 30, 255), anchor="lm")
+                        tracked_text(im, (vw * 0.5, 788), "Ritmo visual e presença", "satoshi_bold", 27, (246, 244, 238, 250), stroke_width=2)
+                    else:  # editorial-papel
+                        paper = Image.new("RGBA", (vw, vh), (242, 235, 221, 255))
+                        crop_sp = Image.fromarray(rgb.astype(np.uint8), "RGB").resize((298, 344), Image.Resampling.LANCZOS)
+                        card = Image.new("RGBA", (330, 420), (250, 247, 240, 255))
+                        card.paste(crop_sp.convert("RGBA"), (16, 18))
+                        rot = card.rotate(-3.5, expand=True, resample=Image.Resampling.BICUBIC)
+                        paper.alpha_composite(rot, (round(vw * 0.52 - rot.width * 0.5), round(vh * 0.52 - rot.height * 0.5)))
+                        tracked_text(paper, (62, 148), "COMO PRENDER", "dm_serif", 42, (26, 24, 22, 250), anchor="lm")
+                        im = paper
+                else:
+                    if tid == "motion-kinetic-type":
+                        bg_c = (244, 240, 231, 255) if 2.3 <= t < 4.45 else (11, 12, 16, 255)
+                        fg_c = (20, 20, 24, 255) if 2.3 <= t < 4.45 else (246, 246, 248, 255)
+                        im = Image.new("RGBA", (ww, wh), bg_c)
+                        tracked_text(im, (ww * 0.5, wh * 0.5), "RITMO e luz" if 2.3 <= t < 4.45 else "GANHA vida.", "montserrat_eb", 64, fg_c)
+                    elif tid == "promo-lancamento":
+                        if 1.76 <= t < 3.72 and ui_arr is not None:
+                            im = Image.fromarray(np.clip(ui_arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        else:
+                            arr = cinema_grade(frames_16[i])
+                            im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        tracked_text(im, (ww * 0.5, wh * 0.8), "CORTA NO RITMO", "satoshi_black", 42, (239, 232, 210, 250), shadow_alpha=200)
+                    else:  # depoimento-historia
+                        arr = cinema_grade(frames_16[i] if t < 2.45 else zoom_arr(frames_16_b[min(29, int((t - 2.45) * work_fps))], 1.34))
+                        im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+                        tracked_text(im, (60, wh - 92), "Lucas Mendes", "dm_serif_italic", 30, (244, 238, 224, 250), anchor="lm", shadow_alpha=150)
+
+                im.convert("RGB").save(fdir / f"f{i:03d}.png", compress_level=1)
+
+            out = OUT / f"{tid}.webp"
+            encode_webp(fdir, out, is_wide=is_wide, in_fps=work_fps)
+            if keep_frames:
+                keep = OUT / f".frames-{tid}"
+                shutil.rmtree(keep, ignore_errors=True)
+                shutil.copytree(fdir, keep)
+            print(f"{out.relative_to(ROOT)}  {out.stat().st_size / 1024:.0f} KB")
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", action="append", help="make only this template (repeatable)")
-    parser.add_argument("--keep-frames", action="store_true", help="keep the PNG frames next to the GIFs")
+    parser.add_argument("--keep-frames", action="store_true", help="keep the PNG frames next to the WebPs")
+    parser.add_argument("--source", type=Path, help="talking-head video to compose all 8 styles from")
+    parser.add_argument("--hero-3d", type=Path, help="folder with RGBA 3D renders (q_*.png) for edicao-3d-cinema")
+    parser.add_argument("--ui-screen", type=Path, help="dark UI screenshot for promo-lancamento")
+    parser.add_argument("--matte-model", type=Path, help="ONNX person segmentation model for speaker cutouts")
+    parser.add_argument("--fonts-dir", type=Path, action="append", default=[], help="extra font directory (repeatable)")
     args = parser.parse_args()
     if not shutil.which("ffmpeg"):
-        print("ffmpeg is needed (palettegen and paletteuse)", file=sys.stderr)
+        print("ffmpeg with libwebp is needed", file=sys.stderr)
         return 1
     OUT.mkdir(parents=True, exist_ok=True)
     ids = args.only or list(SCENES)
+    if args.source:
+        return _render_from_source(
+            args.source,
+            ids,
+            args.hero_3d,
+            args.ui_screen,
+            args.matte_model,
+            args.fonts_dir,
+            args.keep_frames,
+        )
     for tid in ids:
         scene = SCENES[tid]
+        is_wide = tid in ("motion-kinetic-type", "promo-lancamento", "depoimento-historia")
         with tempfile.TemporaryDirectory(prefix=f"vt-{tid}-") as tmp:
             frames = Path(tmp)
             for i in range(FRAMES):
                 scene(i).save(frames / f"f{i:03d}.png", optimize=False, compress_level=1)
-            out = OUT / f"{tid}.gif"
-            encode(frames, out, COLORS[tid])
+            out = OUT / f"{tid}.webp"
+            encode_webp(frames, out, is_wide=is_wide)
             if args.keep_frames:
                 keep = OUT / f".frames-{tid}"
                 shutil.rmtree(keep, ignore_errors=True)

@@ -21,7 +21,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { OwnKeyNote, WalletPaysFold } from "@/components/wallet/WalletPays";
-import { useWalletService } from "@/components/wallet/wallet-links";
+import { CreditsLink, useCanTopUp, useWalletService } from "@/components/wallet/wallet-links";
 
 /** Who can be chosen, in the order the list shows them. Their names are the providers' own. */
 const PROVIDERS: { id: SpeechProvider; name: string }[] = [
@@ -51,6 +51,7 @@ export function VoiceSettingsSection() {
     <VoiceSettingsCard
       on={on}
       available={settings.data.voiceAvailable}
+      needsCredits={settings.data.voiceNeedsCredits === true}
       editable={editable}
       onChange={(voiceMessages) => {
         if (editable) update.mutate({ voiceMessages });
@@ -67,11 +68,14 @@ export function VoiceSettingsSection() {
 export function VoiceSettingsCard({
   on,
   available,
+  needsCredits = false,
   editable,
   onChange,
 }: {
   on: boolean;
   available: boolean;
+  /** Off only because the workspace's Doug Wallet has no credits: said, with the way to add them. */
+  needsCredits?: boolean;
   editable: boolean;
   onChange: (next: boolean) => void;
 }) {
@@ -80,6 +84,7 @@ export function VoiceSettingsCard({
   // Where Doug Wallet transcribes, it says so first and the engine of one's own is the advanced way (doug-0135 §9).
   const wallet = useWalletService("speech");
   const walletPays = wallet?.paidBy === "wallet" && !view?.provider;
+  const addCredits = useCanTopUp() && needsCredits;
   return (
     <Card aria-label={t("voice.settings.title")}>
       <div className="settings-rows">
@@ -88,7 +93,7 @@ export function VoiceSettingsCard({
           icon="mic"
           label={t("voice.settings.on")}
           hint={available ? t("voice.settings.onHelp") : undefined}
-          status={!available && t("voice.settings.noEngine")}
+          status={!available && t(needsCredits ? "voice.settings.noCredits" : "voice.settings.noEngine")}
           control={
             <Switch
               checked={available && on}
@@ -99,9 +104,18 @@ export function VoiceSettingsCard({
           }
         />
       </div>
+      {addCredits && (
+        <div className="voice-credits">
+          <Button asChild variant="primary" size="sm">
+            <CreditsLink>{t("wallet.add")}</CreditsLink>
+          </Button>
+        </div>
+      )}
       {walletPays && wallet ? (
         <div className="voice-wallet">
-          <WalletPaysFold service={wallet}>{view && <SpeechProviderPicker view={view} />}</WalletPaysFold>
+          <WalletPaysFold service={wallet} link={!addCredits}>
+            {view && <SpeechProviderPicker view={view} />}
+          </WalletPaysFold>
         </div>
       ) : (
         view && (

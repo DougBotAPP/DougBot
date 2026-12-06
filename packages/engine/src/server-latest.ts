@@ -1,6 +1,5 @@
 import { type Database, eq, schema } from "@dougbot/db";
-import { appDocsUrl } from "@dougbot/i18n/docs";
-import { changesBetween } from "./server-update";
+import { changesBetween, UPDATE_COMMAND, type UpdateHowTo, updateGuideUrl, updateHowTo } from "./server-update";
 
 /**
  * Telling a self-hosted server it is outdated (docs/adr/doug-0071-outdated-server-notice.md). DougBot's own site runs
@@ -9,22 +8,6 @@ import { changesBetween } from "./server-update";
  * administrators while the server is older.
  */
 
-/** The one command that updates a docker-compose install, run in its folder (SELF_HOSTING.md, "Updating"). */
-export const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
-
-/** On a server held on a version, the same after taking its pin out of .env (`-i.bak` works on Linux and a Mac). */
-export const UNPIN_COMMAND = `sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && ${UPDATE_COMMAND}`;
-
-/**
- * Whether `DOUGBOT_IMAGE` holds a version: a digest, a version tag or an image of this machine, which the updater
- * leaves alone (`held` in deploy/updater/update.sh) and `docker compose pull` brings nothing new of.
- */
-export function holdsVersion(image: string | undefined) {
-  if (!image) return false;
-  if (image.includes("@") || !image.includes("/")) return true;
-  const tag = image.slice(image.lastIndexOf("/") + 1).split(":")[1];
-  return tag !== undefined && tag !== "latest" && tag !== "edge";
-}
 /** How often a server asks. */
 export const SERVER_CHECK_EVERY_MS = 24 * 60 * 60_000;
 /** How many changes the answer lists. */
@@ -43,14 +26,6 @@ export type ServerLatest = {
   behind: number | null;
   howTo: { guideUrl: string; command: string };
 };
-
-/**
- * The guide's address: the public install page's "Upgrades" section. The source repository can be private, where a
- * link into it is a 404 for whoever isn't invited, so the guide lives on the site, which anyone can open.
- */
-export function updateGuideUrl(_sourceUrl?: string) {
-  return appDocsUrl("install-on-a-server", "upgrades");
-}
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
 const sameCommit = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
@@ -168,7 +143,7 @@ export type ServerUpdateNotice = {
   current: { version: string | null; commit: string | null };
   latest: { version: string | null; commit: string; date: string | null };
   notes: string[];
-  howTo: { guideUrl: string; command: string; pinned?: true };
+  howTo: UpdateHowTo;
 };
 
 /**
@@ -201,11 +176,6 @@ export async function serverUpdateNotice(
       date: row.latestDate ? row.latestDate.toISOString() : null,
     },
     notes,
-    howTo: {
-      guideUrl: row.guideUrl ?? updateGuideUrl(current.sourceUrl),
-      ...(holdsVersion(current.image)
-        ? { command: UNPIN_COMMAND, pinned: true as const }
-        : { command: row.command ?? UPDATE_COMMAND }),
-    },
+    howTo: updateHowTo({ image: current.image, guideUrl: row.guideUrl, command: row.command }),
   };
 }

@@ -51,23 +51,29 @@ test("a relay never reached: no wallet, no fixed IP, Mídia off; all of it once 
   const { orgId } = await seedOrg(owner);
   const base = `/api/app/organizations/${orgId}`;
   const read = async <T>(path: string) => (await (await owner(path)).json()) as T;
-  const flags = () => read<{ zimMedia: boolean; wallet: string | null }>("/api/app/auth-config");
+  const flags = () =>
+    read<{ zimMedia: boolean; wallet: string | null; walletUnreached: boolean }>("/api/app/auth-config");
 
   // Within the minute the relay is left alone, and after it, when it is asked again and refuses.
   for (const at of [0, 61_000]) {
     clock = at;
-    expect(await flags()).toMatchObject({ zimMedia: false, wallet: null });
+    // No wallet to offer, and its own page can say why.
+    expect(await flags()).toMatchObject({ zimMedia: false, wallet: null, walletUnreached: true });
     expect(await read<{ available: boolean }>(`${base}/fixed-ip`)).toMatchObject({ available: false });
     for (const path of ["/media", "/media/wallet"]) {
       const res = await owner(`${base}${path}`);
       expect(res.status).toBe(404);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("media.off");
+      // Said as a relay out of reach, not as a server with no media (doug-0136's availability words).
+      expect(((await res.json()) as { error: { code: string; params?: object } }).error).toMatchObject({
+        code: "media.off",
+        params: { reason: "unreached" },
+      });
     }
   }
 
   up = true;
   clock = 180_000;
   for (let i = 0; i < 50 && (await flags()).wallet === null; i++) await Bun.sleep(10);
-  expect(await flags()).toMatchObject({ wallet: "relay" });
+  expect(await flags()).toMatchObject({ wallet: "relay", walletUnreached: false });
   expect(await read<{ available: boolean }>(`${base}/fixed-ip`)).toMatchObject({ available: true });
 });

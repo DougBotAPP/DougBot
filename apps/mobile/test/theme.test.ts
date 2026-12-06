@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import appConfig from "../app.config";
 import { CORES_BOTS } from "../src/brand/tokens";
+import { CURTAIN } from "../src/features/launch/curtain";
 import { contrastRatio } from "../src/lib/nav";
 import { accentInk, appColors } from "../src/ui/palette";
 import {
@@ -86,13 +87,14 @@ describe("theme preference resolution and persistence", () => {
     expect(storage).toContain("DEVICE_PREFS");
   });
 
-  test("splash launch background matches the app stage in both themes to prevent launch flash", () => {
+  test("splash launch matches frame 1 of the Vidro Lima curtain in both themes to prevent launch flash", () => {
     const config = appConfig({ config: {} } as never);
     const splash = config.plugins?.find((p) => Array.isArray(p) && p[0] === "expo-splash-screen") as
-      | [string, { backgroundColor: string; dark: { backgroundColor: string } }]
+      | [string, { imageWidth: number; backgroundColor: string; dark: { backgroundColor: string } }]
       | undefined;
-    expect(splash?.[1].backgroundColor).toBe(appColors("light").bg);
-    expect(splash?.[1].dark.backgroundColor).toBe(appColors("dark").bg);
+    expect(splash?.[1].imageWidth).toBe(CURTAIN.splashHead);
+    expect(splash?.[1].backgroundColor).toBe("#B8FA32");
+    expect(splash?.[1].dark.backgroundColor).toBe("#B8FA32");
   });
 });
 

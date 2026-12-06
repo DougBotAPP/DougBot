@@ -716,17 +716,26 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       "Faites tourner agentes.chat sur votre propre serveur, gratuitement, pour toute votre équipe. Une commande suffit.",
     sections: [
       {
-        id: "choose",
-        heading: "Quelle installation choisir",
+        id: "install",
+        heading: "L'installer",
         blocks: [
+          "Sur le serveur, lancez\u00a0:",
           {
-            list: [
-              "**agentes.chat Cloud**\u00a0: pour toute équipe, accessible de partout. Nous le faisons tourner, le mettons à jour et le sauvegardons. Chaque espace de travail a son propre ordinateur, où chaque agent est un utilisateur à part.",
-              "**Votre ordinateur, avec l’app**\u00a0: pour vous ou une petite équipe, accessible tant que cet ordinateur est allumé. Un Mac mini qui reste allumé fait très bien l’affaire. Vous le mettez à jour en un clic et le sauvegardez à la main. Les agents tournent sous votre compte sur cet ordinateur.",
-              "**Un serveur**\u00a0: pour une équipe plus grande, en ligne en permanence. Vous le mettez à jour en trois commandes, et il peut se sauvegarder tout seul chaque jour. Sous Debian 13, chaque agent est un utilisateur à part.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "De votre ordinateur vers un serveur\u00a0: [Passer sur un serveur](/help/run-on-your-computer#moving). Chacune peut récupérer les agents d’une autre avec [Importer vos agents](/help/import).",
+          "Il installe ce qui manque, puis pose quelques questions\u00a0: comment on y accède, l'e-mail, si ce serveur est aussi l'ordinateur de vos agents, et s'il envoie des statistiques d'utilisation anonymes. Entrée prend la réponse proposée. Il s'installe dans `/opt/dougbot` (`~/dougbot` pour un utilisateur qui peut déjà utiliser Docker), et la première fois il télécharge environ 2 Go.",
+          "À la fin, il affiche l'adresse de votre serveur et un QR code pour votre téléphone. Le relancer ne casse rien\u00a0: il garde vos réglages et ne complète que ce qui manque.",
+          "Sans l'installateur, la même configuration tourne depuis l'image de l'app, dans le dossier courant, et se termine par les commandes qui démarrent le reste\u00a0:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Mise en place par l'équipe",
+        blocks: [
+          "Vous préférez qu'on s'en charge\u00a0? L'équipe DougBot le met en place dans votre entreprise. Écrivez à [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -743,19 +752,16 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
-        id: "install",
-        heading: "L'installer",
+        id: "choose",
+        heading: "Quelle installation choisir",
         blocks: [
-          "Sur le serveur, lancez\u00a0:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Un serveur**\u00a0: pour une équipe plus grande, en ligne en permanence. Vous le mettez à jour en trois commandes, et il peut se sauvegarder tout seul chaque jour. Sous Debian 13, chaque agent est un utilisateur à part.",
+              "**Votre ordinateur, avec l’app**\u00a0: pour vous ou une petite équipe, accessible tant que cet ordinateur est allumé. Un Mac mini qui reste allumé fait très bien l’affaire. Vous le mettez à jour en un clic et le sauvegardez à la main. Les agents tournent sous votre compte sur cet ordinateur.",
+            ],
           },
-          "Il installe ce qui manque, puis pose quelques questions\u00a0: comment on y accède, l'e-mail, si ce serveur est aussi l'ordinateur de vos agents, et s'il envoie des statistiques d'utilisation anonymes. Entrée prend la réponse proposée. Il s'installe dans `/opt/dougbot` (`~/dougbot` pour un utilisateur qui peut déjà utiliser Docker), et la première fois il télécharge environ 2 Go.",
-          "À la fin, il affiche l'adresse de votre serveur et un QR code pour votre téléphone. Le relancer ne casse rien\u00a0: il garde vos réglages et ne complète que ce qui manque.",
-          "Avec Node.js 18 ou plus récent, `npx @dougbot/setup` dans un dossier vide fait la même configuration. Sans Node, elle tourne depuis l'image de l'app, dans le dossier courant, et se termine par les commandes qui démarrent le reste\u00a0:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "De votre ordinateur vers un serveur\u00a0: [Passer sur un serveur](/help/run-on-your-computer#moving). Chacune peut récupérer les agents d’une autre avec [Importer vos agents](/help/import).",
         ],
       },
       {
@@ -841,6 +847,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Si une commande répond « permission denied » (une installation faite en tant qu'administrateur lui réserve `.env`), mettez `sudo` devant `curl` et devant chaque `docker compose`, ici et dans le reste de cette page.",
           "La base se met à jour toute seule au démarrage de la nouvelle version. Gardez vos réglages dans `.env` et ne modifiez jamais `docker-compose.yml`, que chaque mise à jour remplace. Sauvegardez avant un grand saut\u00a0: une base mise à jour par une version plus récente ne s'ouvre pas dans une plus ancienne.",
         ],
       },

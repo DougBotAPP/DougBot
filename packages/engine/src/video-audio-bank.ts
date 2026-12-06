@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative } from "node:path";
-import { and, eq, or, schema } from "@dougbot/db";
+import { and, type Database, eq, or, schema } from "@dougbot/db";
 import { z } from "zod";
+import { getAgentCached } from "./agents";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
@@ -142,8 +143,12 @@ export interface AudioBankOptions {
   dir?: string | undefined;
   resolveHost?: ResolveHost | undefined;
   /** Custom search backend (e.g. S3 bucket on this server, or DougBot's wallet relay on self-host). */
+  /** `orgId`: the workspace the agent searches for (the relay asks for one of the installation's workspaces). */
   search?:
-    | ((query: AudioBankQuery) => Promise<{ hits: AudioBankHit[]; total: number; source: "s3" | "relay" }>)
+    | ((
+        query: AudioBankQuery,
+        at: { orgId: string },
+      ) => Promise<{ hits: AudioBankHit[]; total: number; source: "s3" | "relay" }>)
     | undefined;
   /** Injected in tests. */
   fetch?: typeof fetch;
@@ -383,10 +388,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const SOUND_SKILLS = ["som-do-video"];
 
 async function mixesSound(ctx: ToolContext) {
-  const [agent] = await ctx.db
-    .select({ houseTemplate: schema.agents.houseTemplate })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)));
+  const agent = await getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId);
   if (!agent) return false;
   if (agent.houseTemplate === "sony") return true;
   const [skill] = await ctx.db
@@ -439,7 +441,7 @@ export function createVideoAudioBankToolSource(opts: AudioBankOptions & { offerT
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Search the audio bank${str(input.query) ? `: ${str(input.query)}` : ""}` }),
-    async execute(input) {
+    async execute(input, ctx) {
       const kind = input.kind === "sfx" || input.kind === "music" ? input.kind : "all";
       const q: AudioBankQuery = {
         kind,
@@ -467,7 +469,7 @@ export function createVideoAudioBankToolSource(opts: AudioBankOptions & { offerT
         hits = searchAudioBank(index, q).map((e) => hitOf(bank, index, e));
       } else if (opts.search) {
         try {
-          const res = await opts.search(q);
+          const res = await opts.search(q, { orgId: ctx.orgId });
           hits = res.hits;
           total = res.total;
           sourceKind = res.source;

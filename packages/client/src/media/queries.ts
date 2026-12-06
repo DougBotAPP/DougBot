@@ -14,6 +14,10 @@ export const mediaKeys = {
   topup: (orgId: string, id: string) => ["org", orgId, "media", "topup", id] as const,
 };
 
+/** A server whose media goes through dougbot.app and never reached it: not one without media. */
+export const mediaUnreached = (error: unknown) =>
+  error instanceof ApiError && error.code === "media.off" && error.params?.reason === "unreached";
+
 /** While one runs, the list asks again this often: the server checks it with the service and saves the file. */
 export const MEDIA_RUNNING_POLL_MS = 5_000;
 

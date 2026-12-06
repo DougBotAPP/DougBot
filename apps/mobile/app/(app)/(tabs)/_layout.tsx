@@ -3,11 +3,15 @@ import { useTranslation } from "react-i18next";
 import { Platform, useWindowDimensions } from "react-native";
 import {
   HIDDEN_TAB_ROUTES,
+  iosCompactTabLabel,
+  iosTabLabelSize,
+  nativeTabBarChrome,
   SEARCH_TAB_ROUTE,
   searchTabShown,
   TAB_INDICATOR,
   TAB_LIME,
   tabLabelSize,
+  tabTriggerAccessibilityLabel,
 } from "@/features/shell/places";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { recordAction } from "@/lib/breadcrumbs";
@@ -36,30 +40,35 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const tabs = useTabPlaces();
+  const withSearch = searchTabShown(liquidHere, tabs.length);
+  const moreLabel = t("shell.more");
+  const barLabels = tabs.map((tab) => (withSearch ? iosCompactTabLabel(tab.place, tab.label, moreLabel) : tab.label));
   // Android's words grow with the phone's text size only as far as each fits its place (`tabLabelSize`).
+  // On iOS 26 beside Search, compacting overlong labels and sizing with `iosTabLabelSize` keeps the Liquid Glass
+  // selection capsule inside each tab slot instead of overlapping adjacent red badges.
   const { width, fontScale } = useWindowDimensions();
-  const size =
-    Platform.OS === "android"
-      ? tabLabelSize(
-          tabs.map((tab) => tab.label),
-          width,
-          fontScale,
-        )
-      : undefined;
-  const sized = size ? { fontSize: size } : null;
+  const androidSize = Platform.OS === "android" ? tabLabelSize(barLabels, width, fontScale) : undefined;
+  const iosSize = liquidHere ? iosTabLabelSize(barLabels, width, withSearch) : undefined;
+  const sized =
+    androidSize !== undefined
+      ? { fontSize: androidSize }
+      : iosSize !== undefined
+        ? { fontSize: iosSize, fontWeight: "500" as const }
+        : null;
   const lime = TAB_LIME[scheme];
   const stage = stageLook(scheme).base;
+  const { backgroundColor, indicatorColor } = nativeTabBarChrome(Platform.OS, liquidHere, stage, TAB_INDICATOR[scheme]);
   return (
     <NativeTabs
       tintColor={lime}
       iconColor={{ default: colors.faint, selected: lime }}
       labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}
-      // iOS 26 draws its own glass and ignores these; Android and older iOS take the stage's color.
-      backgroundColor={stage}
+      // iOS 26 draws its own glass; Android and older iOS take the stage's color.
+      backgroundColor={backgroundColor}
       // iOS draws badge text in white whatever we ask: a red dark enough for it, in both themes.
       badgeBackgroundColor={TAB_BADGE.background}
       badgeTextColor={TAB_BADGE.text}
-      indicatorColor={TAB_INDICATOR[scheme]}
+      indicatorColor={indicatorColor}
       labelVisibilityMode="labeled"
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
       minimizeBehavior="onScrollDown"
@@ -71,31 +80,35 @@ export default function TabsLayout() {
         },
       }}
     >
-      {tabs.map((tab) => (
-        <NativeTabs.Trigger
-          key={tab.route}
-          name={tab.route}
-          // The tab roots lay out their own top and end (`TabScreen`); iOS gives them the bar's room as a safe area.
-          disableAutomaticContentInsets
-          contentStyle={{ backgroundColor: stage }}
-          {...(tab.a11y ? { accessibilityLabel: `${tab.label}, ${tab.a11y}` } : {})}
-        >
-          <NativeTabs.Trigger.Icon
-            sf={{ default: tab.sf, selected: `${tab.sf}.fill` as SFSymbolName }}
-            src={{
-              default: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, false)} />,
-              selected: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, true)} />,
-            }}
-            renderingMode="template"
-          />
-          <NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
-          {tab.badge ? <NativeTabs.Trigger.Badge>{tab.badge}</NativeTabs.Trigger.Badge> : null}
-        </NativeTabs.Trigger>
-      ))}
+      {tabs.map((tab, i) => {
+        const barLabel = barLabels[i] ?? tab.label;
+        const a11y = tabTriggerAccessibilityLabel(tab.label, barLabel, tab.a11y);
+        return (
+          <NativeTabs.Trigger
+            key={tab.route}
+            name={tab.route}
+            // The tab roots lay out their own top and end (`TabScreen`); iOS gives them the bar's room as a safe area.
+            disableAutomaticContentInsets
+            contentStyle={{ backgroundColor: stage }}
+            {...(a11y ? { accessibilityLabel: a11y } : {})}
+          >
+            <NativeTabs.Trigger.Icon
+              sf={{ default: tab.sf, selected: `${tab.sf}.fill` as SFSymbolName }}
+              src={{
+                default: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, false)} />,
+                selected: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(tab.glyph, true)} />,
+              }}
+              renderingMode="template"
+            />
+            <NativeTabs.Trigger.Label>{barLabel}</NativeTabs.Trigger.Label>
+            {tab.badge ? <NativeTabs.Trigger.Badge>{tab.badge}</NativeTabs.Trigger.Badge> : null}
+          </NativeTabs.Trigger>
+        );
+      })}
       {/* Buscar: on iOS 26 the system's search tab, the round button apart (`SEARCH_TAB_ROUTE`), when the bar has
           room for it (`searchTabShown`); its screen keeps the bar's room as a safe area, so its list scrolls under the
           search field. */}
-      {searchTabShown(liquidHere, tabs.length) ? (
+      {withSearch ? (
         // Its word for a screen reader and the large text viewer, never the route's name ("find").
         <NativeTabs.Trigger
           name={SEARCH_TAB_ROUTE}

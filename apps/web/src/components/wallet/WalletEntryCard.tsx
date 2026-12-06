@@ -1,4 +1,5 @@
 import { useWallet } from "@dougbot/client";
+import { walletEntryText } from "@dougbot/client/lib/wallet-words";
 import { Button, Card, CardHeader } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -33,7 +34,7 @@ export function WalletEntryCard() {
             )}
           </>
         }
-        subtitle={t("wallet.entry.text")}
+        subtitle={walletEntryText(t, view)}
         action={
           <Button size="sm" onClick={() => void navigate({ to: "/org/$orgId/wallet", params: { orgId: org.id } })}>
             {t("wallet.entry.open")}

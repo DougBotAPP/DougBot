@@ -45,6 +45,15 @@ export interface ServerUpdate {
   state: "idle" | "requested" | "updating" | "done" | "failed";
   /** When the state last changed. */
   since: string | null;
+  /** How to update by hand; absent from a server built before it said so. */
+  howTo?: UpdateHowTo;
+}
+
+/** How a server is updated by hand. `pinned`: `DOUGBOT_IMAGE` holds a version, and the command takes that out first. */
+export interface UpdateHowTo {
+  guideUrl: string;
+  command: string;
+  pinned?: boolean;
 }
 
 /** The usage report's switch, for the installation's owner (`GET /api/app/telemetry`). */
@@ -405,6 +414,11 @@ export interface AuthConfig {
    * wallet relay) or null (no wallet). Absent from an older server.
    */
   wallet?: "direct" | "relay" | null;
+  /**
+   * Its wallet goes through DougBot's wallet relay and it never reached one, so `wallet` is null and nothing offers
+   * credits: only the wallet's own page says why. Absent or false otherwise, and from an older server.
+   */
+  walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**
@@ -513,6 +527,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
+  houseTexts?: HouseTexts;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -763,11 +779,8 @@ export interface ServerUpdateNotice {
   latest: { version: string | null; commit: string; date: string | null };
   /** What it brings, newest first. */
   notes: string[];
-  /**
-   * The guide, and the one command that updates a docker-compose install, run in its folder. `pinned`: `DOUGBOT_IMAGE`
-   * holds it on a version, and the command takes that out first.
-   */
-  howTo: { guideUrl: string; command: string; pinned?: boolean };
+  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
+  howTo: UpdateHowTo;
 }
 
 /**
@@ -1632,6 +1645,44 @@ export interface TeamTemplate {
   sub: string;
   description: string;
   team: TeamPlan;
+  /** A business's team kept in code while the Doug team is away on a server that should offer it: said as basic. */
+  basic?: boolean;
+}
+
+/**
+ * Why a server that should offer the Doug team can't for now (`dougUnavailable` of `?with=doug`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). `retrying`: it keeps asking by itself.
+ */
+export interface DougTeamUnavailable {
+  cause: HouseTextsCause;
+  retrying: boolean;
+  /** While it retries: when the server asks next. */
+  nextTryAt?: string;
+}
+
+/** Why a server given the house's texts doesn't have them. */
+export type HouseTextsCause =
+  | "opening"
+  | "no_workspace"
+  | "relay_unreachable"
+  | "relay_refused"
+  | "relay_off"
+  | "unreadable";
+
+/**
+ * Where the house's texts (the Doug team's instructions and house skills) stand on a server: here, on their way (it goes
+ * on asking), or refused until something changes and it restarts.
+ */
+export interface HouseTexts {
+  state: "ready" | "waiting" | "refused";
+  cause?: HouseTextsCause;
+  nextTryAt?: string;
+}
+
+/** What `?with=doug` answers about the Doug team: the team, why it is away, or neither (a server never given it). */
+export interface DougTeamAnswer {
+  doug?: DougTeamTemplate;
+  unavailable?: DougTeamUnavailable;
 }
 
 /**
@@ -3392,6 +3443,8 @@ export interface OrgSettings {
   hiddenTools?: string[];
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
+  /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */
+  voiceNeedsCredits?: boolean;
   /** Read only: this server can search GIFs (it has a GIF provider). */
   gifsAvailable: boolean;
   /** Read only: this server can decide when agents send one (agents send none on their own without it). */
@@ -3409,6 +3462,7 @@ export type ReadOnlyOrgSettings =
   | "gifsAvailable"
   | "agentMediaAvailable"
   | "voiceAvailable"
+  | "voiceNeedsCredits"
   | "approvalsLevel"
   | "busyMessageMode";
 

@@ -54,6 +54,7 @@ import {
   createCalendarToolSource,
   createChatToolSource,
   createClaudeCodeBrain,
+  createCliPrewarm,
   createCoAuthorToolSource,
   createConnectionRequestToolSource,
   createConnectorToolSource,
@@ -125,6 +126,7 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createT3CodeToolSource,
   createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
@@ -916,9 +918,10 @@ export function buildEngine(o: EngineOptions) {
           ? { search: s3AudioBank.search }
           : audioBankRelay
             ? {
-                search: async (q: AudioBankQuery) => {
+                search: async (q: AudioBankQuery, at: { orgId: string }) => {
                   const res = await audioBankRelay.request("audio-bank/search", {
                     method: "POST",
+                    org: at.orgId,
                     headers: { "content-type": "application/json" },
                     body: JSON.stringify(q),
                     timeoutMs: 15_000,
@@ -1082,6 +1085,11 @@ export function buildEngine(o: EngineOptions) {
       createMacToolSource({
         db,
         machines: { hub: machineHub },
+        pubsub: adapters.pubsub,
+      }),
+      // Headless T3 Code orchestration for coding agents (docs/adr/doug-0137-junin-t3-code-orchestrator.md).
+      createT3CodeToolSource({
+        machines: machineHub,
         pubsub: adapters.pubsub,
       }),
       browserTools,
@@ -1645,6 +1653,8 @@ export function buildEngine(o: EngineOptions) {
   };
   return {
     gateway,
+    /** A person typing where an agent thinks as a Claude Code session: its process starts ahead of the turn. */
+    cliPrewarm: createCliPrewarm({ db, hub: machineHub }),
     /** The search index's vectors (undefined: words alone), for the boot backfill (`queueEmbeddingBackfill`). */
     embeddings,
     tools,

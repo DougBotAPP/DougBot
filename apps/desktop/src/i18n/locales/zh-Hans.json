@@ -189,27 +189,22 @@
   "first": {
     "addTitle": "添加工作区",
     "addLead": "你已有的工作区都保留在这里，各自保持登录。",
-    "addCloud": "在 DougBot 创建工作区",
-    "addNew": "想要一个新的工作区？",
-    "addNewLink": "创建一个"
+    "addCloud": "在 DougBot 创建工作区"
   },
   "place": {
     "title": "你的 DougBot 在哪里？",
     "lead": "你的智能体会在工作区所在的地方工作。以后可以更改。",
-    "recommended": "推荐",
-    "cloud": "在 Doug 的服务器上",
-    "cloudText": "始终在线。一切由我们打理，你只管使用。",
-    "own": "我有自己的服务器",
+    "own": "我的服务器",
     "ownText": "你公司的服务器，或你已经安装的服务器。",
-    "here": "在这台 {{device}} 上",
-    "hereText": "应用打开时，你的智能体会一直工作。",
-    "box": "在一台始终开机的电脑上",
-    "boxText": "一台 Mac mini 或办公室的电脑，只需安装一次。",
-    "goCloud": "继续",
+    "install": "免费安装我自己的",
+    "installHereText": "在这台 {{device}} 上，或在一台始终开机的电脑上。",
+    "installText": "在一台始终开机的电脑上，只需一条命令。",
     "goHere": "准备这台 {{device}}",
     "goBox": "查看安装方法",
+    "boxAsk": "在一台始终开机的电脑上？",
     "haveOne": "已经有了？",
-    "haveOneLink": "用地址登录"
+    "haveOneLink": "用地址登录",
+    "haveAccount": "我已有 dougbot.app 账号"
   },
   "install": {
     "title": "安装到一台始终开机的电脑上",

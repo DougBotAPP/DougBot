@@ -85,6 +85,7 @@ import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
+import { withListingMemo } from "./listing-memo";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import { repairInput } from "./repair-input";
 import {
@@ -397,6 +398,15 @@ const shown = (text: string) => {
 };
 
 /**
+ * How big a tool's whole result was, in characters and UTF-8 bytes, as the model got it: the step keeps only its first
+ * 4,000 characters (`shown`), and these numbers say what that cut left out, so results' real size can be measured.
+ */
+export const resultSize = (text: string) => ({
+  contentChars: text.length,
+  contentBytes: Buffer.byteLength(text, "utf8"),
+});
+
+/**
  * An approved action already claimed (it runs at most once): what it returned, or, with nothing recorded
  * (it still runs elsewhere, or a restart or a dropped connection cut it), that it may not have finished.
  */
@@ -641,6 +651,10 @@ export function createToolGateway(deps: {
   const now = deps.now ?? (() => new Date());
 
   async function allTools(ctx: ToolContext) {
+    return withListingMemo(() => listAllTools(ctx));
+  }
+
+  async function listAllTools(ctx: ToolContext) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
@@ -683,7 +697,7 @@ export function createToolGateway(deps: {
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
   async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return grantedFor(ctx, await authorityOf(ctx), undefined, heldBack);
+    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
   }
 
   /** `known`: this call's `allTools`, when already read. */
@@ -1280,6 +1294,7 @@ export function createToolGateway(deps: {
       approvalId: approval.id,
       isError: output.isError === true,
       content: shown(output.shownContent ?? output.content),
+      ...resultSize(output.content),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1467,6 +1482,7 @@ export function createToolGateway(deps: {
           name: call.name,
           isError: output.isError === true,
           content: shown(output.shownContent ?? output.content),
+          ...resultSize(output.content),
           // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
           ...(tool?.external ? { external: true } : {}),
           ...(data ? { data } : {}),

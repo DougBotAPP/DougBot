@@ -528,27 +528,9 @@
   },
   "hosting": {
     "title": "你的工作区放在哪里？",
-    "lead": "应用是一样的，区别在于谁来维护服务器。",
     "recommended": "推荐",
-    "free": "免费 · 开源",
-    "cloud": {
-      "name": "DougBot",
-      "short": "始终在线，无需安装。",
-      "on": "智能体的电脑始终开机",
-      "care": "更新和备份由我们负责",
-      "ready": "几分钟即可就绪，无需安装",
-      "price": "按工作区的月度套餐",
-      "continue": "继续使用 Cloud",
-      "enter": "登录 Cloud"
-    },
+    "haveAccount": "我已经有 {{host}} 的账号",
     "own": {
-      "name": "在你自己的服务器上",
-      "short": "由你安装、更新和备份。",
-      "server": "由你维护服务器和 Postgres",
-      "care": "更新和备份由你负责",
-      "off": "服务器关机时智能体也会停止",
-      "license": "永久免费，AGPL 许可",
-      "continue": "继续使用我的服务器",
       "address": "服务器地址",
       "connect": "连接",
       "invalid": "这不是一个地址。请像在浏览器中一样输入，例如 agentes.example.com。",
@@ -564,9 +546,7 @@
       "here": "在你的电脑上运行",
       "hereText": "适合个人或小团队，无需 Docker",
       "download": "下载应用",
-      "how": "了解原理",
-      "foot": "不想维护任何东西？",
-      "footLink": "使用 Cloud"
+      "how": "了解原理"
     },
     "badge": {
       "cloud": "Cloud",
@@ -652,6 +632,11 @@
       "closedOnLead": "如果你的 DougBot 在另一个地址，请到那里登录。如果不是，请已经和你一起使用它的人邀请你。",
       "otherServer": "我的 DougBot 在另一个地址",
       "fixEmail": "修改邮箱",
+      "emailLeadSignIn": "登录你在 {{server}} 上的账号。",
+      "closedInvite": "{{server}} 仅限受邀注册。在你自己的服务器上，DougBot 免费。",
+      "closedNoSignUp": "此应用不在 {{server}} 上创建账号。在你自己的服务器上，DougBot 免费。",
+      "ownServer": "登录我的服务器",
+      "getServer": "免费安装我自己的",
       "closedRefused": "这个邮箱在这里还没有账号。请已经和你一起使用 DougBot 的人邀请你。",
       "expired": "这个邀请已过期。",
       "expiredLead": "请向 {{email}} 索取新邀请。",
@@ -2514,7 +2499,7 @@
     "hide": "暂时隐藏",
     "dialogTitle": "更新此服务器",
     "fromTo": "从 {{from}} 到 {{to}}",
-    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行下面的命令。如果提示“permission denied”，请在每条 `docker compose` 前加上 `sudo`。",
     "runPinned": "这台服务器固定在某个版本上（.env 中的 `DOUGBOT_IMAGE`）。如果提示“permission denied”，请在 `sed` 和每条 `docker compose` 前加上 `sudo`。在 DougBot 文件夹中运行以下命令，会删除该行并更新：",
     "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
     "news": "新功能",
@@ -12456,6 +12441,10 @@
       "on": "语音消息",
       "onHelp": "这个工作区的成员可以在对话中发送语音。",
       "noEngine": "这里还不能使用语音消息。",
+      "noCredits": "Doug Wallet 的积分不足，无法把语音转成文字。",
+      "noCreditsTitle": "Doug Wallet 积分不足",
+      "noCreditsBody": "把语音转成文字需要积分。",
+      "balance": "余额：{{credits}}。",
       "engineTitle": "把语音转成文字的服务",
       "own": "你自己的服务器",
       "ownHelp": "你机器上的 Whisper 或 Parakeet。语音留在那里。",
@@ -17263,6 +17252,7 @@
     "review": {
       "badWidth": "该图片尺寸无效。",
       "fileRemoved": "此版本的文件已被移除。",
+      "badTimeline": "该剪辑时间线无效。",
       "noConversation": "这项工作所来自的对话已归档。"
     },
     "role": {
@@ -17283,7 +17273,8 @@
       "none": "至少勾选一个 智能体 加入团队。",
       "unknown": "Doug 团队没有 {{handles}}。",
       "unavailable": "此处无法使用 Doug 团队。",
-      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。"
+      "ownPath": "Doug 团队在引导流程中通过它自己的卡片创建，而不是这张卡片。",
+      "away": "Doug 团队还没有到。请稍后再试，或选择基础版。"
     },
     "brand": {
       "pending": "结束之前，把品牌教给团队：公司名称和语气。",
@@ -20229,6 +20220,9 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "showingVideoStyles": "展示了视频风格",
+        "findingSounds": "查找了音效",
+        "settingTimeline": "添加了剪辑时间线",
         "readingBoards": "查看了看板",
         "updatingBoard": "更新了一个看板",
         "usingCrm": "处理了联系人和公司",
@@ -20371,6 +20365,9 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "showingVideoStyles": "展示视频风格",
+      "findingSounds": "查找音效",
+      "settingTimeline": "添加剪辑时间线",
       "readingBoards": "查看看板",
       "updatingBoard": "更新看板",
       "usingCrm": "处理联系人和公司",
@@ -20437,6 +20434,7 @@
       "cardWaiting": "尚未执行：上面的卡片正在等待确认。",
       "cardDecided": "结果见上方卡片。",
       "emailFailed": "发给 {{email}} 的邮件没有发出。请复制邀请链接，用其他方式发送。",
+      "emailRetrying": "发给 {{email}} 的邮件还没有发出。服务器会自动重试。如果着急，请复制邀请链接，用其他方式发给对方。",
       "emailNone": "此服务器不发送邮件，因此没有任何内容发给 {{email}}。请复制邀请链接自行发送。"
     },
     "body": {
@@ -23348,6 +23346,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "无法连接 dougbot.app",
+      "text": "生成图片和视频要经过 dougbot.app。请检查这台服务器能否访问 https://dougbot.app（443 端口），然后重试。"
+    },
     "off": {
       "title": "这里还没有设置媒体",
       "text": "生成图片和视频需要媒体服务，而它还没有设置。"
@@ -23971,6 +23973,28 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug 团队缺少内置资料",
+      "row": "来自 Doug 团队，暂时不可用",
+      "reply": "此回复没有用到内置资料，这台服务器目前无法打开它。",
+      "opening": "这台服务器正在打开团队，Doug 团队暂时没有内置指令和技能。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队，所以 Doug 团队没有内置指令和技能。服务器会继续尝试。",
+      "relayOff": "这台服务器关闭了与 dougbot.app 的连接，所以 Doug 团队没有内置指令和技能。",
+      "unreadable": "这台服务器读不出团队的文本，所以 Doug 团队没有内置指令和技能。原因在服务器日志里。"
+    },
+    "unavailable": {
+      "title": "Doug 团队暂时无法使用",
+      "waiting": "Doug 团队还没有到",
+      "relayRefusedRetrying": "dougbot.app 没有向这台服务器开放团队。服务器会继续尝试。",
+      "basic": "基础版，不含 Doug 团队",
+      "opening": "这台服务器还在打开团队。它会继续尝试。",
+      "relayUnreachable": "这台服务器连不上 dougbot.app。它会继续尝试。",
+      "relayRefused": "dougbot.app 没有向这台服务器开放团队。原因见服务器日志。",
+      "relayOff": "团队需要 dougbot.app，而这台服务器关闭了该连接。",
+      "unreadable": "这台服务器读不了团队的文本。原因见服务器日志。"
+    },
     "name": "Doug 团队",
     "sub": "设计、视频、广告、策略、社交媒体、代码和财务",
     "desc": "整个团队都在这里，每个智能体有自己的专长、例行任务和技能，每个总部有一个频道。",
@@ -26590,6 +26614,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "钱包暂时无法使用",
+      "text": "这台服务器还没有连上 dougbot.app，正在继续尝试。"
+    },
     "available": "可用余额",
     "credits_other": "积分",
     "creditsCount_other": "{{formatted}} 积分",
@@ -26610,7 +26638,19 @@
     },
     "empty": {
       "lead": "添加积分，开启 DougBot 自带的功能。",
-      "text": "通话语音、转写、网页搜索、图片和视频，无需粘贴任何密钥。"
+      "text": "{{list}}，不用粘贴任何密钥。",
+      "textNone": "不用粘贴任何密钥。"
+    },
+    "offers": {
+      "media": "图片和视频",
+      "calls": "通话语音",
+      "speech": "语音转写",
+      "voiceNotes": "WhatsApp 语音",
+      "search": "网页搜索",
+      "pages": "网页读取",
+      "places": "地图地点",
+      "reserve": "备用 AI",
+      "fixedIp": "巴西固定 IP"
     },
     "readOnly": "这里负责账单的人会添加积分。",
     "unavailable": "钱包现在没有响应。请稍后再试。",
@@ -26735,7 +26775,8 @@
     "brains": "智能体的大脑（Claude、ChatGPT、Gemini…）需另外连接。",
     "brainsLink": "AI 账户",
     "entry": {
-      "text": "支付语音、Jev、转写、搜索、图片，以及所有不属于智能体大脑的部分。",
+      "text": "支付智能体大脑以外的服务：{{list}}。",
+      "textNone": "支付智能体大脑以外的服务。",
       "open": "打开 Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} 积分",

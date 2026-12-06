@@ -198,27 +198,22 @@
   "first": {
     "addTitle": "Dodaj przestrzeń roboczą",
     "addLead": "Te, które już masz, zostają tutaj, każda z własnym logowaniem.",
-    "addCloud": "Utwórz przestrzeń roboczą w DougBot",
-    "addNew": "Chcesz nowy workspace?",
-    "addNewLink": "Utwórz go"
+    "addCloud": "Utwórz przestrzeń roboczą w DougBot"
   },
   "place": {
     "title": "Gdzie jest twój DougBot?",
     "lead": "Twoi agenci pracują tam, gdzie on jest. Możesz to później zmienić.",
-    "recommended": "Polecane",
-    "cloud": "Na serwerze Douga",
-    "cloudText": "Zawsze włączony. Zajmujemy się wszystkim, ty tylko korzystasz.",
-    "own": "Mam własny serwer",
+    "own": "Mój serwer",
     "ownText": "Serwer twojej firmy albo taki, który już zainstalowałeś.",
-    "here": "Na tym urządzeniu ({{device}})",
-    "hereText": "Twoi agenci pracują, dopóki aplikacja jest otwarta.",
-    "box": "Na komputerze, który jest zawsze włączony",
-    "boxText": "Mac mini albo komputer w biurze, zainstalowany raz.",
-    "goCloud": "Dalej",
+    "install": "Zainstaluj własny, za darmo",
+    "installHereText": "Na tym urządzeniu ({{device}}) albo na komputerze, który jest zawsze włączony.",
+    "installText": "Na komputerze, który jest zawsze włączony, jednym poleceniem.",
     "goHere": "Przygotuj to urządzenie ({{device}})",
     "goBox": "Zobacz, jak zainstalować",
+    "boxAsk": "Na komputerze, który jest zawsze włączony?",
     "haveOne": "Masz już jeden?",
-    "haveOneLink": "Zaloguj się adresem"
+    "haveOneLink": "Zaloguj się adresem",
+    "haveAccount": "Mam już konto na dougbot.app"
   },
   "install": {
     "title": "Instalacja na komputerze zawsze włączonym",

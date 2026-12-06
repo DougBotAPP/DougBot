@@ -168,6 +168,7 @@ import type {
   DlpTestResult,
   DmRead,
   DougTeamTemplate,
+  DougTeamUnavailable,
   DriveFolder,
   DriveFolders,
   EmailChange,
@@ -1511,13 +1512,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
               : {}),
           })
         ).templates,
-      dougTemplate: async (orgId, locale) =>
-        (
-          await request<{ templates: TeamTemplate[]; doug?: DougTeamTemplate }>(`${org(orgId)}/team-templates`, {
-            query: { with: "doug", ...(locale ? { locale } : {}) },
-          })
-        ).doug,
-      applyTeamTemplate: (orgId, templateId, locale, handles) =>
+      dougTemplate: async (orgId, locale) => {
+        const { doug, dougUnavailable } = await request<{
+          templates: TeamTemplate[];
+          doug?: DougTeamTemplate;
+          dougUnavailable?: DougTeamUnavailable;
+        }>(`${org(orgId)}/team-templates`, { query: { with: "doug", ...(locale ? { locale } : {}) } });
+        return { ...(doug ? { doug } : {}), ...(dougUnavailable ? { unavailable: dougUnavailable } : {}) };
+      },
+      applyTeamTemplate: (orgId, templateId, locale, handles, basic) =>
         request<{
           channelId: string;
           messageId: string;
@@ -1526,7 +1529,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           needsComputer?: { agentId: string; handle: string; name: string }[];
           brandPending?: boolean;
         }>(`${org(orgId)}/team-templates/${enc(templateId)}/use`, {
-          json: { ...(locale ? { locale } : {}), ...(handles ? { handles } : {}) },
+          json: { ...(locale ? { locale } : {}), ...(handles ? { handles } : {}), ...(basic ? { basic } : {}) },
         }),
       decideCostly: (orgId, signalId, decision) =>
         request<{ state: CostlyDecision }>(`${org(orgId)}/autonomy-proposals/${enc(signalId)}`, {

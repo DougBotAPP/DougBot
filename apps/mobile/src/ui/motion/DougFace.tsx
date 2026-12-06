@@ -19,7 +19,9 @@ import { SvgXml } from "react-native-svg";
 import { useLivePaused } from "@/agent/live";
 import { scopeSvgIds } from "../DougLogo";
 import { useReducedMotion, useTheme } from "../theme";
-import { eyeInk, eyeSteps, headArt, logoFigure, logoGround } from "./doug-art";
+import { type DougSurface, eyeInk, eyeSteps, headArt, logoFigure, logoGround, resolveDougDark } from "./doug-art";
+
+export type { DougSurface };
 
 /**
  * What a caller moves on the UI thread, on top of the face (pull to refresh, the launch): each optional, each read
@@ -56,6 +58,8 @@ export interface DougFaceProps {
   radius?: number;
   /** A seed so two faces on one screen don't blink together. */
   seed?: number;
+  /** Surface contrast behind `art="head"`: `"auto"` follows app theme; `"light"` forces glossy black head + white eyes; `"dark"` forces green glass head. */
+  surface?: DougSurface;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -272,10 +276,11 @@ export const DougFace = memo(function DougFace({
   drive,
   radius,
   seed = 1,
+  surface = "auto",
   style,
 }: DougFaceProps) {
   const { scheme } = useTheme();
-  const dark = scheme === "dark";
+  const dark = resolveDougDark(scheme, surface);
   const logo = art === "logo";
   // Each drawing's inner ids made its own: on the web every inline SVG shares one id space, and a screen kept under
   // another (the stack) would lend its gradients and clips to this one, painting nothing (`scopeSvgIds`).

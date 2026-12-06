@@ -1,8 +1,10 @@
 import type { BottomTabBarProps } from "expo-router/tabs";
-import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { type LayoutChangeEvent, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { DB_FONTES } from "@/brand/tokens";
 import { TAB_BADGE } from "@/lib/nav";
-import { useTheme } from "@/ui";
+import { useReducedMotion, useTheme } from "@/ui";
 import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import {
@@ -18,25 +20,73 @@ export interface WebTabBarProps extends BottomTabBarProps {
   tabs: readonly ResolvedPlace[];
 }
 
+const PILL_PAD_X = 5;
+const PILL_GAP = 2;
+const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
+
 /**
  * Floating translucent bottom tab bar for the phone app's web build (react-native-web / screen harness).
- * Imitates iOS 26's floating glass tab pill at the bottom of the screen, respecting the bottom safe area,
- * while reusing the exact same resolved places, order, icons, labels, badges and active styling as `NativeTabs`.
+ * Imitates iOS 26's floating glass tab pill with a spring-gliding Vidro Lima refractive active lens at the
+ * bottom of the screen, respecting the bottom safe area while reusing shared routes, icons, labels and badges.
  */
 export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTabBarProps) {
   const { scheme, colors } = useTheme();
+  const reduced = useReducedMotion();
   const lime = TAB_LIME[scheme];
   const indicator = TAB_INDICATOR[scheme];
   const dark = scheme === "dark";
   const bottom = webTabBarBottom(insets.bottom);
   const badgeRing = dark ? "rgba(24, 26, 25, 0.92)" : "rgba(250, 251, 249, 0.95)";
 
+  const [pillWidth, setPillWidth] = useState(0);
+  const activeRouteName = state.routes[state.index]?.name;
+  const activeSlot = Math.max(
+    0,
+    tabs.findIndex((tab) => tab.route === activeRouteName),
+  );
+  const count = Math.max(1, tabs.length);
+  const innerWidth = Math.max(0, pillWidth - PILL_PAD_X * 2 - PILL_GAP * (count - 1));
+  const slotWidth = innerWidth / count;
+  const targetX = activeSlot * (slotWidth + PILL_GAP);
+
+  const lensX = useSharedValue(targetX);
+  useEffect(() => {
+    if (pillWidth <= 0) return;
+    lensX.value = reduced ? targetX : withSpring(targetX, LENS_SPRING);
+  }, [targetX, pillWidth, reduced, lensX]);
+
+  const lensStyle = useAnimatedStyle(() => ({
+    opacity: slotWidth > 0 ? 1 : 0,
+    width: slotWidth,
+    transform: [{ translateX: lensX.value }],
+  }));
+
+  const onPillLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (Number.isFinite(w) && w > 0 && Math.abs(w - pillWidth) > 0.5) setPillWidth(w);
+  };
+
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: bottom }]}>
       <View
+        onLayout={onPillLayout}
         accessibilityRole="tablist"
         style={[styles.pill, dark ? styles.pillDark : styles.pillLight, WEB_GLASS_STYLE]}
       >
+        {slotWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.lens,
+              {
+                backgroundColor: indicator,
+                borderTopColor: dark ? "rgba(206, 255, 99, 0.34)" : "rgba(93, 190, 0, 0.28)",
+                borderColor: dark ? "rgba(156, 250, 5, 0.16)" : "rgba(63, 133, 0, 0.14)",
+              },
+              lensStyle,
+            ]}
+          />
+        ) : null}
         {tabs.map((tab) => {
           const routeIndex = state.routes.findIndex((r) => r.name === tab.route);
           const route = routeIndex >= 0 ? state.routes[routeIndex] : undefined;
@@ -62,7 +112,7 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
               accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
               style={({ pressed }) => [
                 styles.item,
-                focused ? { backgroundColor: indicator } : null,
+                focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
                 pressed ? styles.pressed : null,
               ]}
             >
@@ -151,6 +201,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 2,
     gap: 2,
+  },
+  lens: {
+    position: "absolute",
+    left: PILL_PAD_X,
+    top: 4,
+    bottom: 4,
+    borderRadius: (WEB_TAB_BAR_HEIGHT - 8) / 2,
+    borderWidth: 1,
   },
   pressed: {
     opacity: 0.78,

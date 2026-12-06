@@ -31,6 +31,7 @@ import {
   isBrainEffort,
   isContextTokens,
   isRunToolToken,
+  type MachineReplies,
   OWN_USAGE_ID,
   PERMISSION_PROMPT_TOOL,
   PERMISSION_WAIT_MS,
@@ -188,6 +189,15 @@ export const BRAIN_IDLE_MS = 3 * 60_000;
 export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
 export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
 export const BRAIN_MAX_PROCESSES = 1;
+/**
+ * A session's last launch kept for `prewarm` this long after its turn: a person coming back to the conversation
+ * within it finds its process started while they type. Past it the launch is forgotten (its sign-in with it).
+ */
+export const PREWARM_LAUNCH_MS = 6 * 60 * 60_000;
+/** Sessions whose last launch is kept for `prewarm` (the least recently used goes first). */
+export const PREWARM_LAUNCHES_KEPT = 64;
+/** A process started by `prewarm` that no turn took closes after this: the person typed and sent nothing. */
+export const PREWARM_UNUSED_MS = 2 * 60_000;
 /**
  * How long a session's first system text is kept after its last use: Claude Code's prompt cache lives 1 hour
  * (subscriptions, and `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` on keys), plus a margin.
@@ -2116,6 +2126,15 @@ export interface BrainManagerOptions {
   log?: (line: string) => void;
 }
 
+/** What a session's last turn launched its process with (`prewarm`). */
+interface Launch {
+  session: string;
+  cwd: string;
+  req: BrainTurnRequest;
+  ctx: BrainTurnContext;
+  at: number;
+}
+
 interface Live {
   key: string;
   agentId: string;
@@ -2288,6 +2307,12 @@ export class BrainManager {
   private readonly liveSettersUnsupported = new Set<string>();
   /** Count of structural process restarts due to configuration changes (docs/adr/doug-0093-stable-cli-session.md). */
   private configRestarts = 0;
+  /**
+   * Each session's last launch (`brainKey`): what its process started with, kept after the process closed so
+   * `prewarm` can start it again, the same, before its next turn. Never a delegated turn's (its worker link is that
+   * turn's), nor one on a sign-in root lent it, nor a background one's (nothing stays alive for those).
+   */
+  private readonly launches = new Map<string, Launch>();
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: BrainManagerOptions) {
@@ -2514,6 +2539,72 @@ export class BrainManager {
     return raw && MODEL.test(raw) ? raw : null;
   }
 
+  private rememberLaunch(key: string, launch: Omit<Launch, "at">) {
+    this.launches.delete(key);
+    // Nothing of the turn itself: its output, its stop and its prompt belong to it alone.
+    const ctx: BrainTurnContext = { ...launch.ctx, emit: () => {} };
+    delete ctx.signal;
+    this.launches.set(key, { ...launch, ctx, at: this.now() });
+    for (const old of this.launches.keys()) {
+      if (this.launches.size <= PREWARM_LAUNCHES_KEPT) break;
+      this.launches.delete(old);
+    }
+  }
+
+  /**
+   * The person started typing in a conversation of this session (protocol 79): its process starts now, as its last
+   * turn launched it, so the next turn finds it warm instead of waiting for the CLI to start (a cold start). Exactly
+   * the process the last turn would have left had it not idled out or given way to another conversation: a turn
+   * that asks for other launch settings restarts it as it would any warm one. Starts nothing over the agent's cap
+   * unless an idle process can give way, as a turn would, and nothing for a session it has no launch of.
+   */
+  async prewarm(agentId: string, session: string): Promise<MachineReplies["brain.prewarm"]> {
+    if (this.closed || !SESSION_ID.test(session)) return { status: "unknown" };
+    const key = brainKey(agentId, session);
+    if (this.warm(key)) return { status: "warm" };
+    if (this.chains.has(key)) return { status: "busy" };
+    const launch = this.launches.get(key);
+    if (!launch || this.now() - launch.at > PREWARM_LAUNCH_MS) {
+      this.launches.delete(key);
+      return { status: "unknown" };
+    }
+    const started = (async (): Promise<MachineReplies["brain.prewarm"]> => {
+      const { cwd, req, ctx } = launch;
+      if (this.alive(agentId) >= this.max) {
+        const idle = this.lruIdle(agentId);
+        if (!idle) return { status: "busy" };
+        this.closeIdle(idle, "for a conversation someone is typing in");
+      }
+      await yieldRoute("claude_code", ctx.accountHome);
+      if (this.closed || this.live.has(key)) return { status: this.live.has(key) ? "warm" : "unknown" };
+      const sigParts = this.signatureParts(cwd, req, ctx);
+      const resume = this.resumeFor(cwd, session, req, ctx);
+      const live = await this.spawn(key, session, cwd, req, ctx, JSON.stringify(sigParts), sigParts, true, resume);
+      // Nobody's turn yet: idle, and closed soon when none comes.
+      live.busy = false;
+      live.lastUsed = this.now();
+      live.idleTimer = setTimeout(() => {
+        if (live.busy || live.dropped) return;
+        if (!this.canRelease(live)) return this.armIdle(live);
+        this.log(`brain process ${session.slice(0, 8)} started ahead, no turn came; closing`);
+        this.drop(live);
+      }, PREWARM_UNUSED_MS);
+      live.idleTimer.unref?.();
+      this.log(`[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} started ahead (someone is typing)`);
+      return { status: "started" };
+    })().catch((err: unknown) => {
+      this.log(`brain prewarm for ${session.slice(0, 8)} failed: ${err instanceof Error ? err.message : String(err)}`);
+      return { status: "unknown" } as const;
+    });
+    // A turn arriving meanwhile waits for it, then finds the process warm.
+    this.chains.set(key, started);
+    try {
+      return await started;
+    } finally {
+      if (this.chains.get(key) === started) this.chains.delete(key);
+    }
+  }
+
   private desiredEffortOf(req: BrainTurnRequest): BrainEffort | null {
     return isBrainEffort(req.effort) ? req.effort : null;
   }
@@ -2666,6 +2757,8 @@ export class BrainManager {
       live = undefined;
     }
     const keepAlive = req.keepAlive !== false;
+    // Not a sign-in root lent for this turn alone (system mode): it may be taken back before the next.
+    if (keepAlive && !ctx.delegated && !ctx.grant) this.rememberLaunch(key, { session, cwd, req, ctx });
     warm = Boolean(live);
     if (!live) {
       const resume = this.resumeFor(cwd, session, req, ctx);

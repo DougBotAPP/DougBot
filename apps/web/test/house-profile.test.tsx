@@ -24,8 +24,33 @@ test("a Doug team agent's profile says its instructions are the Doug team's, nev
 });
 
 test("the phone's profile, settings and info sheet say it too", async () => {
-  for (const file of ["AgentProfileScreen", "AgentSettingsScreen", "AgentInfoSheet"]) {
-    const source = await Bun.file(new URL(`../../mobile/src/features/agents/${file}.tsx`, import.meta.url)).text();
-    expect([file, source.includes('"agent.houseInstructions"')]).toEqual([file, true]);
+  const phone = async (file: string) =>
+    (await Bun.file(new URL(`../../mobile/src/features/agents/${file}.tsx`, import.meta.url)).text()).replace(
+      /\s+/g,
+      " ",
+    );
+  // The words live in one place on the phone, which also knows when the texts are away (doug-0136).
+  const words = await phone("HouseTexts");
+  expect(words).toContain('return away ? t(houseAwayKey(away)) : t("agent.houseInstructions");');
+  expect(words).toContain('return house ? t(away ? "dougTeam.away.row" : "skills.source.house") : null;');
+  // Settings and the info sheet say it where its instructions would be.
+  for (const [file, slot] of [
+    ["AgentSettingsScreen", "sub={instructionsPreview || (agent.houseInstructions ? houseLine :"],
+    ["AgentInfoSheet", "label={instructions || (agent.houseInstructions ? houseLine :"],
+  ] as const) {
+    const source = await phone(file);
+    expect([file, source.includes("const houseLine = useHouseLine(agent")]).toEqual([file, true]);
+    expect([file, source.includes(slot)]).toEqual([file, true]);
   }
+  // The profile says it in a row of its menu: what it draws. Words handed to simple mode's blocks, which the phone's
+  // profile doesn't draw, reached nobody.
+  const profile = await phone("AgentProfileScreen");
+  const menu = profile.slice(profile.indexOf("const menu: ProfileMenuSection[]"), profile.indexOf("const thinks ="));
+  expect(profile).toContain("const houseRow = useHouseRow(agent?.houseInstructions);");
+  expect(menu).toContain('key: "instructions"');
+  expect(menu).toContain("sub: houseRow,");
+  expect(profile).toContain("{...(menu ? { menu } : {})}");
+  const view = await phone("ProfileView");
+  expect(view).toContain("{p.menu ? p.menu");
+  expect(view).toContain("{...(r.sub ? { sub: r.sub } : {})}");
 });

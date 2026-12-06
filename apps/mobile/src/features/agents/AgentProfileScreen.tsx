@@ -50,6 +50,7 @@ import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSettings, openAgentSkills, useAskDoug, useRemoveAgent } from "./elsewhere";
+import { HouseAwayNote, useHouseRow } from "./HouseTexts";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
 import {
@@ -104,6 +105,7 @@ function Profile({ id }: { id: string }) {
   const voice = useLiveVoice(orgId);
   const insets = useSafeAreaInsets();
   const agent = dir.agentById.get(id);
+  const houseRow = useHouseRow(agent?.houseInstructions);
   // Someone it doesn't answer (not its owner, not an admin) sees only its public card: no tools or month.
   const details = seesDetails(agent);
   const rightHand = isRightHand(agent);
@@ -266,6 +268,19 @@ function Profile({ id }: { id: string }) {
             key: "knows",
             label: t("mobile.vidro.places.knowsSection"),
             rows: [
+              // A Doug team agent's instructions are protected (doug-0063): the profile says whose they are, or that
+              // they are away, in a row of this menu, which it draws in simple mode and with every option alike.
+              ...(houseRow
+                ? [
+                    {
+                      key: "instructions",
+                      icon: "doc" as const,
+                      label: t("lab.agent.instructions"),
+                      sub: houseRow,
+                      ...(manages && !rightHand ? { onPress: () => openAgentInstructions(id) } : {}),
+                    },
+                  ]
+                : []),
               {
                 key: "memories",
                 icon: "book",
@@ -355,9 +370,7 @@ function Profile({ id }: { id: string }) {
           does: {
             text: agent.instructions ?? "",
             // A Doug team agent's own instructions are protected, never unwritten (doug-0063).
-            empty: agent.houseInstructions
-              ? t("agent.houseInstructions")
-              : t("agent.noInstructions", agentGrammar(name)),
+            empty: houseRow ?? t("agent.noInstructions", agentGrammar(name)),
             // The right hand's instructions are the product's.
             ...(manages && !rightHand ? { onEdit: () => openAgentInstructions(id) } : {}),
           },
@@ -547,6 +560,7 @@ function Profile({ id }: { id: string }) {
               </Text>
             ) : null}
             {agent ? <LetMeTalkButton agent={agent} /> : null}
+            <HouseAwayNote house={agent?.houseInstructions} />
           </>
         }
       />

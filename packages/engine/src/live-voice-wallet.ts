@@ -842,10 +842,37 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   // ─── GPT-Live ──────────────────────────────────────────────────────────────
 
   /**
-   * Asks OpenAI to close a session by its id, on a sideband of its own (the installation talks to it straight over
-   * WebRTC, so only OpenAI can end it): the session's close sent until the socket opens, then the socket closed.
+   * Hangs a session up at OpenAI by its id, on its documented REST route (`POST /live/sessions/{id}/hangup`), never on
+   * the sideband that may just have failed (addendum 2026-12-05). True when OpenAI confirmed: it hung up (2xx), or
+   * has no such session (404). False when it couldn't be asked or didn't confirm (no answer, a 5xx, the key refused,
+   * too many requests): nothing is known.
+   */
+  async function hangUp(providerSessionId: string): Promise<boolean> {
+    if (!deps.openaiKey) return false;
+    const res = await (deps.fetch ?? fetch)(
+      `${LIVE_VOICE_API}/live/sessions/${encodeURIComponent(providerSessionId)}/hangup`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${deps.openaiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    ).catch(() => null);
+    await res?.body?.cancel().catch(() => undefined);
+    return res !== null && (res.ok || res.status === 404);
+  }
+
+  /**
+   * Asks OpenAI to close a session by its id (the installation talks to it straight over WebRTC, so only OpenAI can end
+   * it): hung up on the REST route, and when that isn't confirmed, the session's close sent on a sideband of its own.
    */
   function closeAtProvider(providerSessionId: string) {
+    void hangUp(providerSessionId).then((done) => {
+      if (!done) closeOnSideband(providerSessionId);
+    });
+  }
+
+  /** The session's close sent on a sideband opened for it alone, until the socket opens, then the socket closed. */
+  function closeOnSideband(providerSessionId: string) {
     const open = deps.openSideband;
     const key = deps.openaiKey;
     if (!open || !key) return;
@@ -995,28 +1022,13 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
   }
 
   /**
-   * Whether a session whose sideband wouldn't open is over. OpenAI's API has no read of a session by its id (only its
-   * sideband, its hang-up and its recording), so the answer is told from the API itself: when it answers this key (the
-   * model's own page, a read that costs nothing), a sideband that won't open means the session is gone; when it can't
-   * be asked (no answer, a 5xx, the key refused, too many requests), nothing is known and the next tick asks again.
-   */
-  async function goneAtProvider(): Promise<boolean> {
-    if (!deps.openaiKey) return false;
-    const res = await (deps.fetch ?? fetch)(`${LIVE_VOICE_API}/models/${LIVE_VOICE_MODEL}`, {
-      headers: { Authorization: `Bearer ${deps.openaiKey}` },
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-    await res?.body?.cancel().catch(() => undefined);
-    return res?.ok === true;
-  }
-
-  /**
    * A GPT-Live session no process watches (a restart, or a sideband that never opened), taken up by the sweep
    * (docs/adr/doug-0135-doug-wallet.md §8.3). Its sideband opened again: watched here as if it had never been lost,
-   * metered by the clock from its start until it ends or reaches its limit. Its sideband won't open while OpenAI's API
-   * answers: it ended while nobody watched, and it is billed from its start until now, never past its limit. OpenAI
-   * can't be asked: left for the next tick, and billed its whole limit only once that limit has passed. True when it
-   * was settled.
+   * metered by the clock from its start until it ends or reaches its limit. Its sideband won't open: it is hung up on
+   * OpenAI's REST route (`hangUp`), never judged over from the sideband that failed (addendum 2026-12-05). OpenAI
+   * confirmed: billed from its start until now, never past its limit. Not confirmed: left open for the next tick, which
+   * attaches and hangs up again, its clock still running, and billed its whole limit once that limit has passed. True
+   * when it was settled.
    */
   async function adoptGptLive(row: typeof sessions.$inferSelect): Promise<boolean> {
     const providerSessionId = row.providerSessionId as string;
@@ -1055,10 +1067,8 @@ export function createRelayVoice(deps: RelayVoiceDeps) {
     if (attached) return false;
     orphan(watch);
     const clock = Math.round((now() - startedAt) / 1000);
-    if (await goneAtProvider()) {
-      // Told from a sideband that wouldn't open, never from OpenAI's own word: asked to close all the same, which a
-      // session that is over ignores and one that somehow still runs obeys, so nothing runs on unbilled.
-      closeAtProvider(providerSessionId);
+    if (await hangUp(providerSessionId)) {
+      // OpenAI's own word that it isn't running now: billed until now, never past its limit.
       await endRow(row.id, Math.min(row.maxSeconds, Math.max(row.seconds, clock)), perMinute);
     } else if (clock >= row.maxSeconds) {
       closeAtProvider(providerSessionId);

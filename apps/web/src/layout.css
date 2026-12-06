@@ -15903,6 +15903,29 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
 }
 
+/* Why the house's texts are away, on the page of something made from them (doug-0136): the words take the line, read
+   from its start even in a centred head, and "Tentar de novo" goes under them when it doesn't fit beside. */
+.house-away-alert {
+  align-self: stretch;
+  text-align: start;
+}
+.house-away-alert > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Voice messages waiting only for credits (doug-0135 §8.6): the way to add them, under the row that says so. On a
+   phone the card's one primary button is full width. */
+.voice-credits {
+  display: flex;
+  margin-bottom: var(--space-3);
+}
+@media (max-width: 640px) {
+  .voice-credits > .ac-btn {
+    flex: 1 1 auto;
+  }
+}
+
 /* Configurações › Mensagens de voz: who turns voice into text (ADR 0100). */
 .voice-engine {
   margin: var(--card-pad) calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));

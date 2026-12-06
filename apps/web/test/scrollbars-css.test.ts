@@ -117,6 +117,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
   ".ig-strip": "strip",
+  // The video studio's tracks, wider than their box once zoomed in (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+  ".vr-tl-scroll": "content",
 };
 
 describe("our scrollbars, never the browser's", () => {
@@ -274,6 +276,14 @@ describe("our scrollbars, never the browser's", () => {
     // The canvas reaches past the face (ACCESSORY_REACH): as ink overflow, a scroller doesn't count it.
     expect(value(kit, ".ac-avatar__canvas", "height")).toBe("200%");
     expect(value(kit, ".ac-avatar--agent", "contain")).toBe("layout");
+  });
+});
+
+describe("the video studio's timeline", () => {
+  test("keeps its thumb clear until the pointer is on the tracks, then in the strong line, through the kit's token", async () => {
+    const studio = topLevel(await read("apps/web/src/components/video-review/timeline-studio.css"));
+    expect(value(studio, ".vr-tl-scroll", "--scroll-thumb")).toBe("transparent");
+    expect(value(studio, ".vr-tl-scroll:hover", "--scroll-thumb")).toBe("var(--line-strong)");
   });
 });
 

@@ -1,26 +1,6 @@
-import {
-  CLOUD_SERVER,
-  checkServer,
-  HOSTING_FOOT,
-  HOSTING_POINTS,
-  helpUrl,
-  normalizeServer,
-  serverHost,
-} from "@dougbot/client/lib/server";
+import { CLOUD_SERVER, checkServer, helpUrl, normalizeServer, serverHost } from "@dougbot/client/lib/server";
 import { DOWNLOAD_URL } from "@dougbot/i18n/docs";
-import {
-  Button,
-  Chip,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Field,
-  type Hosting,
-  HostingScene,
-  Icon,
-  Input,
-  OptionList,
-} from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Field, HostingScene, Icon, Input } from "@dougbot/ui";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./hosting.css";
@@ -28,27 +8,11 @@ import "./hosting.css";
 /** What a server of one's own looks like typed: the example in the address field. */
 const EXAMPLE_HOST = "agentes.example.com";
 
-/** The chosen option's lines: what it gives (the Cloud) or what it asks of you (your own server). */
-function Points({ hosting }: { hosting: Hosting }) {
-  const { t } = useTranslation();
-  return (
-    <span className="hosting-points">
-      {HOSTING_POINTS[hosting].map(([key, icon]) => (
-        <span key={key} className="ac-iconline">
-          <Icon name={icon} size={14} />
-          {t(key)}
-        </span>
-      ))}
-      <span className="hosting-points__foot">{t(HOSTING_FOOT[hosting])}</span>
-    </span>
-  );
-}
-
 /**
- * "Onde fica o seu workspace?": the Cloud, recommended and chosen by default, against a server of one's own (free,
- * open source), each said by what it takes on. The sky turns to night and the team falls asleep on one's own server,
- * as they do when it is off. The Cloud goes to its sign-in; one's own server takes its address, checked before the
- * page goes there. `here`: the server this page is on.
+ * "Onde fica o seu workspace?": DougBot is launched self-hosted (docs/adr/doug-0060-animations.md, addendum
+ * 2026-12-05), so the sheet takes the address of one's own server, checked before the page goes there. DougBot's own
+ * server is neither recommended nor offered as a place to make an account: elsewhere, a quiet line goes to its sign-in
+ * for who has an account there. `here`: the server this page is on; `cloud`: it is DougBot's own.
  */
 export function HostingSheet({
   open,
@@ -62,7 +26,6 @@ export function HostingSheet({
   cloud: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const [pick, setPick] = useState<Hosting>(cloud ? "cloud" : "own");
   const [address, setAddress] = useState(cloud ? "" : serverHost(here));
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -71,11 +34,6 @@ export function HostingSheet({
   const go = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (pick === "cloud") {
-      if (cloud) onOpenChange(false);
-      else window.location.assign(`${CLOUD_SERVER}/login`);
-      return;
-    }
     const server = normalizeServer(address);
     if (!server) return setError(t("hosting.own.invalid"));
     if (server === here) return onOpenChange(false);
@@ -85,21 +43,6 @@ export function HostingSheet({
     if (!check.ok) return setError(t("hosting.own.unreachable", { host: serverHost(server) }));
     window.location.assign(`${check.server}/login`);
   };
-
-  const name = (hosting: Hosting) =>
-    hosting === "cloud" ? (
-      <>
-        {t("hosting.cloud.name")}
-        <Chip tone="info" className="hosting-tag">
-          {t("hosting.recommended")}
-        </Chip>
-      </>
-    ) : (
-      <>
-        {t("hosting.own.name")}
-        <Chip className="hosting-tag">{t("hosting.free")}</Chip>
-      </>
-    );
 
   return (
     <>
@@ -114,7 +57,7 @@ export function HostingSheet({
       >
         <form onSubmit={(e) => void go(e)} noValidate>
           <div className="hosting-sheet__hero">
-            <HostingScene hosting={pick} />
+            <HostingScene hosting="cloud" />
             <Button
               variant="ghost"
               size="sm"
@@ -129,86 +72,57 @@ export function HostingSheet({
             {t("hosting.title")}
           </p>
           <DialogBody className="hosting-sheet__body">
-            <OptionList<Hosting>
-              aria-label={t("hosting.title")}
-              value={pick}
-              attached
-              onValueChange={(v) => {
-                setPick(v);
-                setError(null);
-              }}
-              options={(["cloud", "own"] as const).map((h) => ({
-                value: h,
-                title: name(h),
-                description: pick === h ? <Points hosting={h} /> : t(`hosting.${h}.short`),
-                ...(h === "own"
-                  ? {
-                      children: (
-                        <Field label={t("hosting.own.address")} error={error ?? undefined}>
-                          <Input
-                            value={address}
-                            onChange={(e) => {
-                              setAddress(e.target.value);
-                              setError(null);
-                            }}
-                            placeholder={EXAMPLE_HOST}
-                            inputMode="url"
-                            autoComplete="url"
-                            spellCheck={false}
-                            invalid={error !== null}
-                            autoFocus
-                          />
-                        </Field>
-                      ),
-                    }
-                  : {}),
-              }))}
-            />
-            {pick === "own" && (
-              <p className="hosting-sheet__none">
-                {t("hosting.own.none")}{" "}
-                <button type="button" className="ac-link" onClick={() => setGetting(true)}>
-                  {t("hosting.own.noneLink")}
-                </button>
-              </p>
-            )}
+            <Field label={t("hosting.own.address")} error={error ?? undefined}>
+              <Input
+                value={address}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  setError(null);
+                }}
+                placeholder={EXAMPLE_HOST}
+                inputMode="url"
+                autoComplete="url"
+                spellCheck={false}
+                invalid={error !== null}
+                autoFocus
+              />
+            </Field>
+            <p className="hosting-sheet__none">
+              {t("hosting.own.none")}{" "}
+              <button type="button" className="ac-link" onClick={() => setGetting(true)}>
+                {t("hosting.own.noneLink")}
+              </button>
+            </p>
           </DialogBody>
           <DialogFooter>
             <Button type="submit" variant="primary" size="lg" block loading={checking}>
-              {pick === "cloud" ? t("hosting.cloud.enter") : t("hosting.own.connect")}
+              {t("hosting.own.connect")}
             </Button>
+            {!cloud && (
+              <a className="ac-link hosting-sheet__account" href={`${CLOUD_SERVER}/login`}>
+                {t("hosting.haveAccount", { host: serverHost(CLOUD_SERVER) })}
+              </a>
+            )}
           </DialogFooter>
         </form>
       </Dialog>
-      <GetServerDialog
-        open={getting}
-        onOpenChange={setGetting}
-        locale={i18n.language}
-        onCloud={() => {
-          setGetting(false);
-          setPick("cloud");
-          setError(null);
-        }}
-      />
+      <GetServerDialog open={getting} onOpenChange={setGetting} locale={i18n.language} />
     </>
   );
 }
 
 /**
  * "Ainda não tem um?": the two ways to have a server of one's own, each with where it goes on the docs site (a
- * server for a team, always on; or the desktop app on one's own computer, no Docker), and a quiet way back to the
- * Cloud for whoever would rather not look after anything.
+ * server for a team, always on; or the desktop app on one's own computer, no Docker).
  */
 export function GetServerDialog({
   open,
   onOpenChange,
   locale,
-  onCloud,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   locale: string;
-  onCloud: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -254,16 +168,6 @@ export function GetServerDialog({
           </span>
         </section>
       </DialogBody>
-      <DialogFooter
-        note={
-          <span>
-            {t("hosting.get.foot")}{" "}
-            <button type="button" className="ac-link" onClick={onCloud}>
-              {t("hosting.get.footLink")}
-            </button>
-          </span>
-        }
-      />
     </Dialog>
   );
 }

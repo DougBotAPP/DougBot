@@ -49,6 +49,11 @@ export interface SpeechSettings {
    * workspace's Doug Wallet is ready for it (docs/adr/doug-0135-doug-wallet.md §8.6).
    */
   availableFor(orgId: string): Promise<boolean>;
+  /**
+   * Whether `orgId`'s people are without speech only because its Doug Wallet has no credits left: the apps say that and
+   * offer to add them, rather than "not available here".
+   */
+  needsCredits(orgId: string): Promise<boolean>;
   view(): Promise<SpeechKeyView>;
   save(input: { provider: SpeechKeyProviderId } & SpeechCredentials, userId: string): Promise<SpeechKeyView>;
   remove(): Promise<SpeechKeyView>;
@@ -155,6 +160,10 @@ export function createSpeechSettings(deps: {
       if (ownChain().length > 0) return true;
       return deps.walletEngine?.availableFor ? deps.walletEngine.availableFor(orgId).catch(() => false) : false;
     },
+    async needsCredits(orgId) {
+      if (ownChain().length > 0) return false;
+      return deps.walletEngine?.needsCredits ? deps.walletEngine.needsCredits(orgId).catch(() => false) : false;
+    },
     async view() {
       await refresh();
       return snapshot();
@@ -236,6 +245,7 @@ export function createWalletSpeechEngine(wallet: DougWallet): SpeechEngine {
     },
     minBilledSeconds: 0,
     availableFor: ready,
+    needsCredits: async (orgId) => (await wallet.ready(orgId, "speech").catch(() => "unavailable")) === "empty",
     async file(input) {
       const relay = wallet.relay;
       if (!relay || !input.orgId) throw unavailable("no relay or no workspace");

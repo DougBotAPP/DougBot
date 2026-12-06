@@ -543,27 +543,9 @@
   },
   "hosting": {
     "title": "Waar staat je werkruimte?",
-    "lead": "De app is dezelfde. Alleen wie de server beheert verandert.",
     "recommended": "Aanbevolen",
-    "free": "Gratis · open source",
-    "cloud": {
-      "name": "DougBot",
-      "short": "Altijd aan, niets te installeren.",
-      "on": "De computer van de agents staat altijd aan",
-      "care": "Updates en back-ups regelen wij",
-      "ready": "Binnen minuten klaar, zonder iets te installeren",
-      "price": "Maandelijks abonnement per werkruimte",
-      "continue": "Verder met Cloud",
-      "enter": "Inloggen bij Cloud"
-    },
+    "haveAccount": "Ik heb al een account op {{host}}",
     "own": {
-      "name": "Op je eigen server",
-      "short": "Jij installeert, werkt bij en maakt de back-ups.",
-      "server": "Jij beheert de server en Postgres",
-      "care": "Updates en back-ups liggen bij jou",
-      "off": "De agents stoppen als hij uit staat",
-      "license": "Voor altijd gratis, AGPL-licentie",
-      "continue": "Verder met mijn server",
       "address": "Serveradres",
       "connect": "Verbinden",
       "invalid": "Dat is geen adres. Schrijf het zoals in de browser, bijvoorbeeld agentes.example.com.",
@@ -579,9 +561,7 @@
       "here": "Op je eigen computer draaien",
       "hereText": "Voor jou of een klein team, zonder Docker",
       "download": "App downloaden",
-      "how": "Hoe het werkt",
-      "foot": "Liever niets beheren?",
-      "footLink": "Gebruik Cloud"
+      "how": "Hoe het werkt"
     },
     "badge": {
       "cloud": "Cloud",
@@ -668,6 +648,11 @@
       "closedOnLead": "Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan een uitnodiging aan iemand die hem al met je gebruikt.",
       "otherServer": "Mijn DougBot staat op een ander adres",
       "fixEmail": "E-mailadres verbeteren",
+      "emailLeadSignIn": "Om in te loggen op je account op {{server}}.",
+      "closedInvite": "Registreren op {{server}} kan alleen op uitnodiging. Op je eigen server is DougBot gratis.",
+      "closedNoSignUp": "Deze app maakt geen accounts aan op {{server}}. Op je eigen server is DougBot gratis.",
+      "ownServer": "Inloggen op mijn server",
+      "getServer": "De mijne gratis installeren",
       "closedRefused": "Dit e-mailadres heeft hier nog geen account. Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
       "expired": "Deze uitnodiging is verlopen.",
       "expiredLead": "Vraag een nieuwe aan via {{email}}.",
@@ -2573,7 +2558,7 @@
     "hide": "Voorlopig verbergen",
     "dialogTitle": "Deze server bijwerken",
     "fromTo": "Van {{from}} naar {{to}}",
-    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), uit:",
+    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), de opdracht hieronder uit. Zegt hij “permission denied”, zet dan `sudo` voor elke `docker compose`.",
     "runPinned": "Deze server staat vast op een versie (`DOUGBOT_IMAGE` in .env). Zegt hij “permission denied”, zet dan `sudo` voor `sed` en voor elke `docker compose`. In de map van DougBot haalt dit die regel weg en werkt bij:",
     "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
     "news": "Nieuw",
@@ -12922,6 +12907,10 @@
       "on": "Spraakberichten",
       "onHelp": "Mensen in deze werkruimte kunnen audio sturen in gesprekken.",
       "noEngine": "Spraakberichten zijn hier nog niet beschikbaar.",
+      "noCredits": "Doug Wallet heeft geen tegoed meer om audio in tekst om te zetten.",
+      "noCreditsTitle": "Geen tegoed in Doug Wallet",
+      "noCreditsBody": "Audio heeft tegoed nodig om tekst te worden.",
+      "balance": "Saldo: {{credits}}.",
       "engineTitle": "Wat spraak omzet in tekst",
       "own": "Je eigen server",
       "ownHelp": "Whisper of Parakeet op je eigen machine. De audio blijft daar.",
@@ -17857,6 +17846,7 @@
     "review": {
       "badWidth": "Dat afbeeldingsformaat is niet geldig.",
       "fileRemoved": "Het bestand van deze versie is verwijderd.",
+      "badTimeline": "Die tijdlijn van de montage is niet geldig.",
       "noConversation": "Het gesprek waar dit werk vandaan kwam is gearchiveerd."
     },
     "role": {
@@ -17877,7 +17867,8 @@
       "none": "Vink minstens één agent aan om in het team te komen.",
       "unknown": "Het Doug-team heeft geen {{handles}}.",
       "unavailable": "Het Doug-team is hier niet beschikbaar.",
-      "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze."
+      "ownPath": "Het Doug-team wordt gemaakt via zijn eigen kaart, in de onboarding, niet via deze.",
+      "away": "Het Doug-team is er nog niet. Probeer het zo opnieuw of kies een basisversie."
     },
     "brand": {
       "pending": "Leer het team voor het einde jouw merk: de bedrijfsnaam en de toon van stem.",
@@ -20864,6 +20855,9 @@
         "cancelingMeeting": "Een vergadering geannuleerd",
         "searchingMeetings": "In eerdere vergaderingen gezocht",
         "retryingThread": "Het gesprek opnieuw geprobeerd",
+        "showingVideoStyles": "Videostijlen getoond",
+        "findingSounds": "Naar geluiden gezocht",
+        "settingTimeline": "De tijdlijn van de montage toegevoegd",
         "readingBoards": "De borden bekeken",
         "updatingBoard": "Aan een bord gewerkt",
         "usingCrm": "Met contacten en bedrijven gewerkt",
@@ -21006,6 +21000,9 @@
       "cancelingMeeting": "een vergadering aan het annuleren",
       "searchingMeetings": "in eerdere vergaderingen aan het zoeken",
       "retryingThread": "het gesprek opnieuw aan het proberen",
+      "showingVideoStyles": "videostijlen aan het tonen",
+      "findingSounds": "naar geluiden aan het zoeken",
+      "settingTimeline": "de tijdlijn van de montage aan het toevoegen",
       "readingBoards": "de borden aan het bekijken",
       "updatingBoard": "aan een bord aan het werken",
       "usingCrm": "met contacten en bedrijven aan het werk",
@@ -21072,6 +21069,7 @@
       "cardWaiting": "Nog niet gedaan: de kaart hierboven wacht op bevestiging.",
       "cardDecided": "De kaart hierboven laat zien hoe het is afgelopen.",
       "emailFailed": "De e-mail aan {{email}} is niet verstuurd. Kopieer de uitnodigingslink en stuur hem op een andere manier.",
+      "emailRetrying": "De e-mail naar {{email}} is nog niet verstuurd. De server probeert het vanzelf opnieuw. Wil je sneller, kopieer dan de uitnodigingslink en stuur die op een andere manier.",
       "emailNone": "Deze server verstuurt geen e-mail, dus er is niets naar {{email}} gegaan. Kopieer de uitnodigingslink en stuur hem zelf."
     },
     "body": {
@@ -24024,6 +24022,10 @@
     }
   },
   "mediaGen": {
+    "unreached": {
+      "title": "We konden dougbot.app niet bereiken",
+      "text": "Afbeeldingen en video's maken loopt via dougbot.app. Controleer of deze server https://dougbot.app (poort 443) kan bereiken en probeer het opnieuw."
+    },
     "off": {
       "title": "Media is hier niet ingesteld",
       "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."
@@ -24668,6 +24670,28 @@
     }
   },
   "dougTeam": {
+    "away": {
+      "title": "Doug-team zonder het materiaal van het huis",
+      "row": "Van het Doug-team, nu niet beschikbaar",
+      "reply": "Beantwoord zonder het materiaal van het huis, dat deze server nu niet kan openen.",
+      "opening": "Het Doug-team mist de instructies en vaardigheden van het huis terwijl deze server het team opent.",
+      "relayUnreachable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server dougbot.app niet bereikt. Hij blijft proberen.",
+      "relayRefused": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. De reden staat in het logboek van de server.",
+      "relayRefusedRetrying": "Het Doug-team mist de instructies en vaardigheden van het huis omdat dougbot.app het team niet aan deze server vrijgaf. Hij blijft proberen.",
+      "relayOff": "Het Doug-team mist de instructies en vaardigheden van het huis omdat de verbinding met dougbot.app op deze server uit staat.",
+      "unreadable": "Het Doug-team mist de instructies en vaardigheden van het huis omdat deze server de teksten van het team niet kon lezen. De reden staat in het logboek van de server."
+    },
+    "unavailable": {
+      "title": "Het Doug-team is nu niet beschikbaar",
+      "waiting": "Het Doug-team is er nog niet",
+      "relayRefusedRetrying": "dougbot.app gaf het team niet vrij aan deze server. Hij blijft proberen.",
+      "basic": "Basisversie, zonder het Doug-team",
+      "opening": "Deze server opent het team nog. Hij blijft proberen.",
+      "relayUnreachable": "Deze server kon dougbot.app niet bereiken. Hij blijft proberen.",
+      "relayRefused": "dougbot.app heeft het team niet vrijgegeven voor deze server. De reden staat in het logboek van de server.",
+      "relayOff": "Het team heeft dougbot.app nodig, en die verbinding staat uit op deze server.",
+      "unreadable": "Deze server kon de teksten van het team niet lezen. De reden staat in het logboek van de server."
+    },
     "name": "Doug-team",
     "sub": "Design, video, advertenties, strategie, sociale media, code en financiën",
     "desc": "Het hele team van het huis, elke agent met zijn vak, zijn routines en zijn skills, met een kanaal voor elk hoofdkwartier.",
@@ -27343,6 +27367,10 @@
   },
   "wallet": {
     "title": "Doug Wallet",
+    "unreached": {
+      "title": "De portemonnee is nog niet beschikbaar",
+      "text": "Deze server heeft dougbot.app niet bereikt. Hij blijft het proberen."
+    },
     "available": "Beschikbaar saldo",
     "credits_one": "credit",
     "credits_other": "credits",
@@ -27368,7 +27396,19 @@
     },
     "empty": {
       "lead": "Voeg credits toe om aan te zetten wat bij DougBot hoort.",
-      "text": "Stem in gesprekken, transcriptie, webzoeken, afbeeldingen en video's, zonder een sleutel te plakken."
+      "text": "{{list}}, zonder een sleutel te plakken.",
+      "textNone": "Zonder een sleutel te plakken."
+    },
+    "offers": {
+      "media": "afbeeldingen en video's",
+      "calls": "spraak in gesprekken",
+      "speech": "transcriptie",
+      "voiceNotes": "spraak op WhatsApp",
+      "search": "zoeken op het web",
+      "pages": "pagina's lezen",
+      "places": "plaatsen op de kaart",
+      "reserve": "reserve-AI",
+      "fixedIp": "een vast Braziliaans IP-adres"
     },
     "readOnly": "Wie hier de facturatie beheert, voegt de credits toe.",
     "unavailable": "De portemonnee antwoordde nu niet. Probeer het zo opnieuw.",
@@ -27500,7 +27540,8 @@
     "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
     "brainsLink": "AI-accounts",
     "entry": {
-      "text": "Betaalt de stem, Jev, de transcriptie, het zoeken, de afbeeldingen en alles wat niet het brein van de agenten is.",
+      "text": "Betaalt wat niet het brein van de agents is: {{list}}.",
+      "textNone": "Betaalt diensten die niet het brein van de agents zijn.",
       "open": "Doug Wallet openen"
     },
     "rail": "Doug Wallet · {{credits}} credits",

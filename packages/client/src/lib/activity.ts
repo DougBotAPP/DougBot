@@ -143,6 +143,9 @@ export type ActivityKind =
   | "cancelingMeeting"
   | "searchingMeetings"
   | "retryingThread"
+  | "showingVideoStyles"
+  | "findingSounds"
+  | "settingTimeline"
   | "readingBoards"
   | "updatingBoard"
   | "usingCrm"
@@ -230,6 +233,10 @@ const BUILTIN: Record<string, ActivityKind> = {
   // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
   send_for_review: "requestingReview",
   set_review_brief: "requestingReview",
+  // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
+  present_video_templates: "showingVideoStyles",
+  search_audio_bank: "findingSounds",
+  set_review_timeline: "settingTimeline",
   // A sector card shown to the person (docs/adr/doug-0020-doug-sector-cards.md).
   show_sector_card: "preparingCard",
   // The house voice handing work to the agent (docs/adr/doug-0036-house-voice.md).

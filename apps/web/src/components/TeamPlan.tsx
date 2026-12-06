@@ -3,6 +3,7 @@ import {
   useAiStatus,
   useApplyTeamTemplate,
   useDougTemplate,
+  useDougUnavailable,
   useFormerAgents,
   useMessages,
   useTeamCard,
@@ -53,6 +54,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useChannelActions } from "@/components/channel-actions";
+import { DougUnavailable } from "@/components/DougUnavailable";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
 import { type RequestAnswer, RequestCard } from "@/components/RequestCard";
@@ -715,6 +717,7 @@ export function TeamTemplatesDialog({
   const list = useTeamTemplates(org.id, i18n.language, open);
   // The whole Doug team goes first (a company's): nothing is listed until the server says whether it offers it.
   const doug = useDougTemplate(org.id, i18n.language, open && !personal);
+  const dougAway = useDougUnavailable(org.id, i18n.language, open && !personal);
   const use = useApplyTeamTemplate(org.id);
   const newAgent = useNewAgent();
   const [picked, setPicked] = useState<string | null>(null);
@@ -734,6 +737,7 @@ export function TeamTemplatesDialog({
       <>
         <h3 className="tp-gallery__title">{chosen.name}</h3>
         <p className="muted">{chosen.description}</p>
+        {chosen.basic && <p className="muted">{t("dougTeam.unavailable.basic")}</p>}
         <TeamPlanBody plan={chosen.team} reviewer={name} personal={personal} />
         {!held && (
           <p className={lodi ? "small muted ac-iconline" : "small muted"}>
@@ -759,6 +763,15 @@ export function TeamTemplatesDialog({
         <DialogBody>
           <div className="tp-gallery">
             <ul className="tp-gallery__list">
+              {dougAway.unavailable && (
+                <li>
+                  <DougUnavailable
+                    unavailable={dougAway.unavailable}
+                    asking={dougAway.asking}
+                    onRetry={dougAway.retry}
+                  />
+                </li>
+              )}
               {templates.map((x) => (
                 <li key={x.id}>
                   <button
@@ -771,6 +784,7 @@ export function TeamTemplatesDialog({
                     <span className="tp-gallery__text">
                       <b>{x.name}</b>
                       <small>{x.sub}</small>
+                      {x.basic && <small>{t("dougTeam.unavailable.basic")}</small>}
                     </span>
                   </button>
                 </li>
@@ -850,7 +864,7 @@ export function TeamTemplatesDialog({
           onClick={() =>
             chosen &&
             use.mutate(
-              { templateId: chosen.id, locale: i18n.language },
+              { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
               {
                 onSuccess: (out) => {
                   // A step that failed: its reason here, the card stays open in the right hand's DM.

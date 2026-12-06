@@ -236,6 +236,65 @@ describe("Pessoal or Profissional", () => {
     expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
   });
 
+  test("the Doug team away: its card stands where the team would, and no team takes its place unsaid", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    state.dougTemplate = undefined;
+    state.dougUnavailable = { cause: "relay_unreachable", retrying: true };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(20);
+    expect(heading()).toBe(TEMPLATES);
+    const away = document.querySelector(".frun__grid > .doug-away");
+    expect(away).toBe(document.querySelector(".frun__grid")?.firstElementChild ?? null);
+    expect(away?.textContent).toContain("O Time Doug ainda não chegou");
+    expect(away?.textContent).toContain("Este servidor não alcançou o dougbot.app. Ele continua tentando.");
+    expect(button("Pular")).toBeTruthy();
+    snapshot();
+    // The relay is back: the team takes the notice's place.
+    state.dougTemplate = DOUG;
+    state.dougUnavailable = undefined;
+    await click(button("Tentar de novo"), 20);
+    expect(document.querySelector(".doug-away")).toBeNull();
+    expect([...document.querySelectorAll(".frun__tpl b")].map((b) => b.textContent)).toContain("Time Doug");
+  });
+
+  test("with the Doug team away, a business team is offered as the basic one and made only as that", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    state.dougTemplate = undefined;
+    state.dougUnavailable = { cause: "relay_unreachable", retrying: true };
+    state.teamTemplates = (state.teamTemplates ?? []).map((x) => ({ ...x, basic: true }));
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(20);
+    const cards = [...document.querySelectorAll(".frun__tpl")];
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(card.textContent).toContain("Versão básica, sem o Time Doug");
+      expect(card.textContent).not.toContain("Recomendado");
+    }
+    await click(cards[0] as Element, 30);
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args.at(-1)).toBe("basic");
+  });
+
+  test("a gallery answered just before the team opened is read again: no basic card beside the Doug team", async () => {
+    const state = settingUp({ context: "Loja online.", step: "workspace" });
+    const here = state.teamTemplates ?? [];
+    state.dougTemplate = DOUG;
+    state.teamTemplates = here.map((x) => ({ ...x, basic: true }));
+    const api = createFakeApi(state);
+    const read = api.agents.teamTemplates;
+    api.agents.teamTemplates = async (...args) => {
+      const answered = await read(...args);
+      // The texts opened right after this answer left the server.
+      state.teamTemplates = here;
+      return answered;
+    };
+    await renderApp("/onboarding", { api });
+    await settle(30);
+    const cards = [...document.querySelectorAll(".frun__tpl")];
+    expect(cards.map((x) => x.querySelector("b")?.textContent)).toContain("Time Doug");
+    expect(document.body.textContent).not.toContain("Versão básica, sem o Time Doug");
+    expect(calls(state, "agents.teamTemplates")).toHaveLength(2);
+  });
+
   test("a workspace that thinks already never asks for an AI", async () => {
     const state = newcomer({ thinks: true });
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });

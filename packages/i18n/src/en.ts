@@ -574,27 +574,10 @@ export const en = {
   /** Where a workspace lives: the Cloud or one's own server (sign-in's Change, the desktop app's first screen). */
   hosting: {
     title: "Where does your workspace live?",
-    lead: "The app is the same. What changes is who looks after the server.",
     recommended: "Recommended",
-    free: "Free · open source",
-    cloud: {
-      name: "DougBot",
-      short: "Always on, nothing to install.",
-      on: "The agents' computer always on",
-      care: "Updates and backups are on us",
-      ready: "Ready in minutes, nothing to install",
-      price: "Monthly plan per workspace",
-      continue: "Continue on Cloud",
-      enter: "Sign in to Cloud",
-    },
+    /** The quiet way to sign in on DougBot's own server, for who has an account there: never a sign-up. */
+    haveAccount: "I already have an account on {{host}}",
     own: {
-      name: "On your own server",
-      short: "You install it, update it and back it up.",
-      server: "You look after the server and Postgres",
-      care: "Updates and backups are yours",
-      off: "The agents stop when it's off",
-      license: "Free forever, AGPL license",
-      continue: "Continue on my server",
       address: "Server address",
       connect: "Connect",
       invalid: "That isn't an address. Write it as in the browser, for example agentes.example.com.",
@@ -611,8 +594,6 @@ export const en = {
       hereText: "For you or a small team, no Docker",
       download: "Download the app",
       how: "How it works",
-      foot: "Rather not look after anything?",
-      footLink: "Use Cloud",
     },
     /** Where the workspace is, before its agents' count (sidebar) or in the workspace list. */
     badge: {
@@ -705,6 +686,14 @@ export const en = {
       /** Opens the app's choice of servers. */
       otherServer: "My DougBot is at another address",
       fixEmail: "Fix the email",
+      /** Under the e-mail's question where the app only signs in: DougBot's own server. */
+      emailLeadSignIn: "To sign in to your account on {{server}}.",
+      /** An e-mail with no account on DougBot's own server, as its sign-up is (by invitation, or open). */
+      closedInvite: "Sign-up on {{server}} is by invitation only. On your own server, DougBot is free.",
+      closedNoSignUp: "This app doesn't make accounts on {{server}}. On your own server, DougBot is free.",
+      /** The ways on from there: sign in on one's own server, or learn to install one. */
+      ownServer: "Sign in to my server",
+      getServer: "Set up my own, free",
       /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
       closedRefused:
         "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
@@ -2727,7 +2716,7 @@ export const en = {
     hide: "Hide for now",
     dialogTitle: "Update this server",
     fromTo: "From {{from}} to {{to}}",
-    run: "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:",
+    run: 'On the server, in DougBot\'s folder (the one with docker-compose.yml and .env), run the command below. If it answers "permission denied", put `sudo` before each `docker compose`.',
     /** A server held on a version by DOUGBOT_IMAGE: the command takes that line out of .env before updating. */
     runPinned:
       'This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers "permission denied", put `sudo` before the `sed` and before each `docker compose`. In DougBot\'s folder, this takes that line out and updates:',
@@ -13325,6 +13314,10 @@ export const en = {
       on: "Voice messages",
       onHelp: "People in this workspace can send audio in conversations.",
       noEngine: "Voice messages aren't available here yet.",
+      noCredits: "Doug Wallet has no credits left to turn audio into text.",
+      noCreditsTitle: "No credits in Doug Wallet",
+      noCreditsBody: "Audio needs credits to become text.",
+      balance: "Balance: {{credits}}.",
       engineTitle: "What turns voice into text",
       own: "Your own server",
       ownHelp: "Whisper or Parakeet on your machine. The audio stays there.",
@@ -18159,6 +18152,7 @@ export const en = {
     review: {
       badWidth: "That picture size isn't valid.",
       fileRemoved: "The file of this version was removed.",
+      badTimeline: "That edit timeline isn't valid.",
       noConversation: "The conversation this work came from was archived.",
     },
     role: {
@@ -18182,6 +18176,7 @@ export const en = {
       unknown: "The Doug team has no {{handles}}.",
       unavailable: "The Doug team isn't available here.",
       ownPath: "The Doug team is made from its own card, in the onboarding, not this one.",
+      away: "The Doug team hasn't arrived yet. Try again in a moment or choose a basic version.",
     },
     brand: {
       /** `onboarding.brand_pending`: the onboarding's "Sua marca" was still open when it tried to finish. */
@@ -21390,6 +21385,9 @@ export const en = {
         cancelingMeeting: "Canceled a meeting",
         searchingMeetings: "Searched past meetings",
         retryingThread: "Tried the conversation again",
+        showingVideoStyles: "Showed video styles",
+        findingSounds: "Looked for sounds",
+        settingTimeline: "Added the edit's timeline",
         readingBoards: "Looked at the boards",
         updatingBoard: "Worked on a board",
         usingCrm: "Worked with contacts and companies",
@@ -21533,6 +21531,9 @@ export const en = {
       cancelingMeeting: "canceling a meeting",
       searchingMeetings: "searching past meetings",
       retryingThread: "trying the conversation again",
+      showingVideoStyles: "showing video styles",
+      findingSounds: "looking for sounds",
+      settingTimeline: "adding the edit's timeline",
       readingBoards: "looking at the boards",
       updatingBoard: "working on a board",
       usingCrm: "working with contacts and companies",
@@ -21602,6 +21603,9 @@ export const en = {
       /** Where that line stood alone and the card has since been decided. */
       cardDecided: "The card above shows how it went.",
       emailFailed: "The email to {{email}} didn't go out. Copy the invitation link and send it another way.",
+      /** An email the mail server didn't take on a try, with more tries to come. */
+      emailRetrying:
+        "The email to {{email}} hasn't gone out yet. The server tries again by itself. To hurry it, copy the invitation link and send it another way.",
       emailNone:
         "This server sends no email, so nothing went to {{email}}. Copy the invitation link and send it yourself.",
     },
@@ -24684,6 +24688,11 @@ export const en = {
   },
   /** The approval portal (ADR 9001): the board where a team follows what its clients approve. */
   mediaGen: {
+    /** Its media goes through dougbot.app, which this server couldn't reach. */
+    unreached: {
+      title: "We couldn't talk to dougbot.app",
+      text: "Making images and videos goes through dougbot.app. Check this server's access to https://dougbot.app (port 443) and try again.",
+    },
     off: {
       title: "Media isn't set up here",
       text: "Making images and videos needs the media service, and it hasn't been set up yet.",
@@ -25349,6 +25358,35 @@ export const en = {
   },
   /** The Doug team template (docs/adr/doug-0030-time-doug.md): the gallery's first card, its channels, each agent's words and hello, and the brand step's tones. */
   dougTeam: {
+    /** A server given the house's texts and without them now: what an agent made from them, and its owner, are told. */
+    away: {
+      title: "Doug Team without the house material",
+      row: "From the Doug Team, unavailable right now",
+      reply: "Answered without the house material, which this server can't open right now.",
+      opening: "The Doug Team is without the house instructions and skills while this server opens the team.",
+      relayUnreachable:
+        "The Doug Team is without the house instructions and skills because this server can't reach dougbot.app. It keeps trying.",
+      relayRefused:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayRefusedRetrying:
+        "The Doug Team is without the house instructions and skills because dougbot.app didn't release the team to this server. It keeps trying.",
+      relayOff:
+        "The Doug Team is without the house instructions and skills because the connection to dougbot.app is turned off on this server.",
+      unreadable:
+        "The Doug Team is without the house instructions and skills because this server couldn't read the team's texts. The reason is in the server's log.",
+    },
+    /** A server that should offer the team and can't for now: the team is shown with why. */
+    unavailable: {
+      title: "The Doug team is unavailable right now",
+      waiting: "The Doug team hasn't arrived yet",
+      relayRefusedRetrying: "dougbot.app didn't release the team to this server. It keeps trying.",
+      basic: "Basic version, without the Doug team",
+      opening: "This server is still opening the team. It keeps trying.",
+      relayUnreachable: "This server couldn't reach dougbot.app. It keeps trying.",
+      relayRefused: "dougbot.app didn't release the team to this server. The reason is in the server's log.",
+      relayOff: "The team needs dougbot.app, and that connection is turned off on this server.",
+      unreadable: "This server couldn't read the team's texts. The reason is in the server's log.",
+    },
     name: "Doug Team",
     sub: "Design, video, ads, strategy, social media, code and finance",
     desc: "The house's whole team, each agent with its craft, its recurring tasks and its skills, with a channel for each HQ.",
@@ -28136,6 +28174,10 @@ export const en = {
   },
   wallet: {
     title: "Doug Wallet",
+    unreached: {
+      title: "The wallet isn't available yet",
+      text: "This server hasn't reached dougbot.app. It keeps trying.",
+    },
     available: "Available balance",
     credits_one: "credit",
     credits_other: "credits",
@@ -28161,7 +28203,21 @@ export const en = {
     },
     empty: {
       lead: "Add credits to turn on what comes with DougBot.",
-      text: "Voice on calls, transcription, web search, images and videos, with no key to paste.",
+      /** `{{list}}`: only what this server serves (`wallet.offers`). */
+      text: "{{list}}, with no key to paste.",
+      textNone: "No key to paste.",
+    },
+    /** What the wallet pays, in the sentences that list it: each only where the service exists. */
+    offers: {
+      media: "images and videos",
+      calls: "voice on calls",
+      speech: "transcription",
+      voiceNotes: "voice on WhatsApp",
+      search: "web search",
+      pages: "page reading",
+      places: "places on the map",
+      reserve: "reserve AI",
+      fixedIp: "a fixed Brazilian IP",
     },
     readOnly: "Whoever handles billing here adds credits.",
     unavailable: "The wallet didn't answer just now. Try again in a moment.",
@@ -28254,7 +28310,8 @@ export const en = {
     brains: "The agents' brains (Claude, ChatGPT, Gemini…) are connected apart.",
     brainsLink: "AI accounts",
     entry: {
-      text: "Pays for the voice, Jev, transcription, search, images and everything else that isn't the agents' brain.",
+      text: "Pays what isn't the agents' brain: {{list}}.",
+      textNone: "Pays for services that aren't the agents' brain.",
       open: "Open Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} credits",

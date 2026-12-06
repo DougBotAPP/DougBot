@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createZimMediaOver, WalletRelayError, type ZimMedia, ZimMediaError } from "@dougbot/adapters";
-import { testConfig } from "@dougbot/config";
+import { loadConfig, testConfig } from "@dougbot/config";
 import { schema } from "@dougbot/db";
 import { createWalletCharges, relayWalletKey, setWalletRelayBlocked, WALLET_RELAY_LIMITS } from "@dougbot/engine";
 import { walletModeOf } from "../src/start";
@@ -18,8 +18,12 @@ afterEach(async () => {
 const ORG = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
 const OTHER_ORG = "0c0c0c0c-0c0c-4c0c-8c0c-0c0c0c0c0c0c";
 
+// A real installation, which reaches DougBot's relay without being told to.
+const installed = (env: Record<string, string> = {}) =>
+  testConfig({ NODE_ENV: "production", PUBLIC_URL: "https://self.example", ...env });
+
 describe("walletModeOf", () => {
-  const config = (env: Record<string, string>) => testConfig({ PUBLIC_URL: "https://self.example", ...env });
+  const config = installed;
   test("direct with the wallet service, relay by default, off when turned off or when the relay is itself", () => {
     expect(walletModeOf(config({ ZIM_MEDIA_URL: "https://w.example", ZIM_MEDIA_SECRET: "s".repeat(32) }))).toBe(
       "direct",
@@ -28,6 +32,43 @@ describe("walletModeOf", () => {
     expect(walletModeOf(config({ WALLET_RELAY_URL: "off" }))).toBe("off");
     expect(walletModeOf(config({ PUBLIC_URL: "https://dougbot.app" }))).toBe("off");
     expect(walletModeOf(config({ WALLET_RELAY_URL: "https://relay.example/api/wallet-relay/v1" }))).toBe("relay");
+  });
+});
+
+// Test and development servers on this machine had registered themselves on DougBot's production relay
+// (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-05).
+describe("the relay's default by mode", () => {
+  const RELAY = "https://dougbot.app/api/wallet-relay/v1";
+  const env = { DATABASE_URL: "postgres://unused/dev", DOUGBOT_SECRET: "dev-secret-".padEnd(48, "x") };
+
+  test("a test, a harness or `bun run dev` that doesn't ask for it reaches no relay: nothing registers", () => {
+    for (const config of [
+      testConfig(),
+      testConfig({ PUBLIC_URL: "http://127.0.0.1:4310" }),
+      // `bun run dev`: no NODE_ENV, or the one .env.example shows; an empty line asks for nothing either.
+      loadConfig({ ...env }),
+      loadConfig({ ...env, NODE_ENV: "development", PUBLIC_URL: "http://localhost:3000" }),
+      loadConfig({ ...env, WALLET_RELAY_URL: "" }),
+    ]) {
+      expect(config.WALLET_RELAY_URL).toBe("off");
+      expect(walletModeOf(config)).toBe("off");
+    }
+  });
+
+  test("asked for by its address, a test or a development server reaches it", () => {
+    for (const config of [
+      testConfig({ WALLET_RELAY_URL: RELAY }),
+      loadConfig({ ...env, WALLET_RELAY_URL: "https://relay.example/api/wallet-relay/v1" }),
+    ])
+      expect(walletModeOf(config)).toBe("relay");
+  });
+
+  test("a real installation reaches DougBot's relay without a word, one for this machine only too", () => {
+    for (const PUBLIC_URL of ["https://chat.acme.com", "http://localhost:3000"]) {
+      const config = loadConfig({ ...env, NODE_ENV: "production", PUBLIC_URL });
+      expect(config.WALLET_RELAY_URL).toBe(RELAY);
+      expect(walletModeOf(config)).toBe("relay");
+    }
   });
 });
 
@@ -113,29 +154,44 @@ describe("the relay's identity", () => {
     expect(refused?.status).toBe(429);
     // A time the client honours before it asks again.
     expect(Number(refused?.headers.get("retry-after"))).toBeGreaterThan(0);
+    // Per source address only: one address held never keeps another out (R4: the global ceiling was a lockout).
+    const elsewhere = await pair.relay.app.request("/instances", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.4" },
+      body: JSON.stringify({ publicUrl: "https://b.example", version: "1" }),
+    });
+    expect(elsewhere.status).toBe(201);
   });
 
-  test("an address with a used installation: said to a new registration there, and to it in GET services", async () => {
+  test("known is never told, at registration or in GET services: an address is anyone's to claim", async () => {
     pair = await createWalletRelayPair();
     const { relay } = pair;
-    // The pair's installation has registered and called: it is used.
-    const register = async () =>
-      (await (
-        await relay.app.request("/instances", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
-        })
-      ).json()) as { id: string; secret: string; known: boolean };
-    const restored = await register();
-    expect(restored.known).toBe(true);
-    const services = await relay.app.request("/services", {
-      headers: { authorization: `Bearer ${restored.id}.${restored.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    // The pair's installation, made used by a call for one of its workspaces.
+    await pair.installation.client.request("wallet/v1/wallets/0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b/balance", {
+      org: "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b",
     });
-    expect(((await services.json()) as { known?: boolean }).known).toBe(true);
-    // The pair's own, the older one, is never told.
-    const listed = await pair.installation.client.services();
-    expect(listed?.known).toBeUndefined();
+    const [used] = await relay.db.select().from(schema.walletRelayInstallations);
+    expect(used?.usedAt).not.toBeNull();
+    const again = (await (
+      await relay.app.request("/instances", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ publicUrl: INSTALLATION_URL, version: "1" }),
+      })
+    ).json()) as { id: string; secret: string; known: boolean };
+    expect(again.known).toBe(false);
+    expect(Object.keys(again).sort()).toEqual(["id", "known", "secret"]);
+    const services = await relay.app.request("/services", {
+      headers: { authorization: `Bearer ${again.id}.${again.secret}`, "x-dougbot-public-url": INSTALLATION_URL },
+    });
+    expect(((await services.json()) as { known?: boolean }).known).toBeUndefined();
+  });
+
+  test("only a call for one of its workspaces makes a registration used", async () => {
+    pair = await createWalletRelayPair();
+    await pair.installation.client.request("services");
+    const [row] = await pair.relay.db.select().from(schema.walletRelayInstallations);
+    expect(row?.usedAt).toBeNull();
   });
 });
 

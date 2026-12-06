@@ -21,6 +21,7 @@ import {
   mediaPrice,
   mediaRequestFiles,
   mediaServiceMode,
+  mediaUnreached,
   NO_MEDIA_FILES,
   pickMediaMode,
   useDriveMediaRef,
@@ -99,8 +100,21 @@ export function MediaPage() {
       />
       {pending && <p className="media-note">{t("wallet.topup.pending")}</p>}
       {overview.isLoading && <LoadingCards count={2} />}
-      {/* A server with no media generation set up says so, not that something was deleted. */}
-      {overview.isError && !data && isGone(overview.error) ? (
+      {/* A server with no media generation set up says so, not that something was deleted; one that couldn't reach
+          dougbot.app says that, with a way to try again. */}
+      {overview.isError && !data && mediaUnreached(overview.error) ? (
+        <EmptyState
+          icon="image"
+          title={t("mediaGen.unreached.title")}
+          actions={
+            <Button loading={overview.isFetching} onClick={() => void overview.refetch()}>
+              {t("common.retry")}
+            </Button>
+          }
+        >
+          {t("mediaGen.unreached.text")}
+        </EmptyState>
+      ) : overview.isError && !data && isGone(overview.error) ? (
         <EmptyState icon="image" title={t("mediaGen.off.title")}>
           {t("mediaGen.off.text")}
         </EmptyState>

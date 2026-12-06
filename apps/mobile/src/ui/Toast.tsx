@@ -199,7 +199,12 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
         accessibilityRole={urgent ? "alert" : "none"}
         style={[styles.box, { top: insets.top + 6, borderRadius: TOAST_R, boxShadow: shadows.e3 }, style]}
       >
-        <Glass intensity={70} style={[styles.glass, clear.rim, { borderWidth: clear.rimWidth }]}>
+        <Glass
+          liquid
+          interactive={false}
+          intensity={70}
+          style={[styles.glass, clear.rim, { borderWidth: clear.rimWidth }]}
+        >
           <LinearGradient
             colors={glow.colors}
             locations={glow.locations}
