@@ -1,6 +1,6 @@
 import { useAiStatus } from "@dougbot/client";
 import { teamThinks } from "@dougbot/client/lib/no-ai";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -8,7 +8,8 @@ import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
 import { focusArrivalBox, wroteOnArrival } from "@/lib/arrival-typing";
 import { dougMomentNow, subscribeDougMoment } from "@/lib/doug-moments";
 import { useOpenParam } from "@/lib/open-param";
-import { BetaDialog } from "./BetaDialog";
+
+const LazyBetaDialog = lazy(() => import("./BetaDialog").then((m) => ({ default: m.BetaDialog })));
 
 /**
  * Right after the onboarding (ADR 0160): the beta notice, then Connect an AI with the team on its stage, for a
@@ -57,13 +58,15 @@ export function Arrival() {
       status.data,
     ) === true;
   return (
-    <BetaDialog
-      onWrite={close}
-      onContinue={() => {
-        const was = beta;
-        close();
-        if (was !== ARRIVAL_BETA_ONLY && mayConnect && !allThink) connect?.open({ arrival: true });
-      }}
-    />
+    <Suspense fallback={null}>
+      <LazyBetaDialog
+        onWrite={close}
+        onContinue={() => {
+          const was = beta;
+          close();
+          if (was !== ARRIVAL_BETA_ONLY && mayConnect && !allThink) connect?.open({ arrival: true });
+        }}
+      />
+    </Suspense>
   );
 }

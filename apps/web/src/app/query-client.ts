@@ -1,5 +1,4 @@
-import { ApiError } from "@dougbot/client";
-import { sessionEnded } from "@dougbot/client/lib/errors";
+import { ApiError, sessionEnded } from "@dougbot/client/boot";
 import { LiveQueryClient } from "@dougbot/client/lib/live-query-client";
 import { MutationCache, QueryCache } from "@tanstack/react-query";
 
@@ -12,7 +11,7 @@ export function createQueryClient(handlers: {
   onUnauthorized: () => void;
   onMutationError: (message: string) => void;
   /** A failed write in the person's words (`errorText`). */
-  describeError: (error: unknown) => string;
+  describeError: (error: unknown) => string | Promise<string>;
 }) {
   return new LiveQueryClient({
     defaultOptions: {
@@ -31,7 +30,7 @@ export function createQueryClient(handlers: {
         if (sessionEnded(error)) return handlers.onUnauthorized();
         // Mutations that show their own inline error opt out with `meta: { silent: true }`.
         if (mutation.meta?.silent) return;
-        handlers.onMutationError(handlers.describeError(error));
+        void Promise.resolve(handlers.describeError(error)).then(handlers.onMutationError);
       },
     }),
   });

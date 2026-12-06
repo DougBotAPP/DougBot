@@ -1,13 +1,14 @@
 import type { AgentSection, AgentTab, BrainScreen } from "@dougbot/client/lib/agent-edit";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { Button } from "@dougbot/ui";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
-import { AgentPage } from "@/pages/AgentPage";
+
+const LazyAgentPage = lazy(() => import("@/pages/AgentPage").then((m) => ({ default: m.AgentPage })));
 
 /**
  * The agent's page in the side panel (`SidePanel`), wider than a thread. Its ×, the scrim, Esc (`useEscClose`) and its
@@ -76,18 +77,20 @@ export function AgentPanel({
           e.currentTarget.parentElement?.toggleAttribute("data-scrolled", scrolled);
         }}
       >
-        <AgentPage
-          agentId={agentId}
-          tab={shown}
-          section={picked.tab === shown ? picked.section : undefined}
-          {...(brainAt ? { brainAt } : { item })}
-          onNavigate={(next, section) => {
-            setPicked({ tab: next, section });
-            if (next !== shown) onTab(next);
-          }}
-          onClose={onClose}
-          closeRequest={closeRequest}
-        />
+        <Suspense fallback={null}>
+          <LazyAgentPage
+            agentId={agentId}
+            tab={shown}
+            section={picked.tab === shown ? picked.section : undefined}
+            {...(brainAt ? { brainAt } : { item })}
+            onNavigate={(next, section) => {
+              setPicked({ tab: next, section });
+              if (next !== shown) onTab(next);
+            }}
+            onClose={onClose}
+            closeRequest={closeRequest}
+          />
+        </Suspense>
       </div>
     </SidePanel>
   );

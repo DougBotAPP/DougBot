@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Issue, IssuePatch } from "../src";
-import { patchedIssue } from "../src/api/queries";
+import { patchedIssue } from "../src/api/work-queries";
 
 const issue = {
   id: "i1",

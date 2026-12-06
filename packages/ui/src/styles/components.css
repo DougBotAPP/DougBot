@@ -5188,7 +5188,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @keyframes ac-after-skeleton {
   from {
-    opacity: 0;
+    opacity: 0.01;
   }
 }
 @keyframes ac-skeleton-sweep {

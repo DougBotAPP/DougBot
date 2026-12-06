@@ -196,3 +196,5 @@ export class VoicePreview {
     }
   }
 }
+
+export type VoicePreviewLike = Pick<VoicePreview, "subscribe" | "getState" | "fellBack" | "isOn" | "toggle" | "stop">;

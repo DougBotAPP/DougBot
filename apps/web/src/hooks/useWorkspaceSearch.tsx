@@ -1,5 +1,5 @@
 import type { SearchHit, SearchKind, SearchSort } from "@dougbot/client";
-import { useChannels, useDms, useSearch } from "@dougbot/client";
+import { useChannels, useDms, useSearch } from "@dougbot/client/core-queries";
 import {
   formatSearch,
   hasSearch,
@@ -13,9 +13,15 @@ import {
   searchWords,
 } from "@dougbot/client/lib/search-filters";
 import { linkOptions } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import {
+  type CarriedSearch,
+  type HeaderSearch,
+  HeaderSearchContext,
+  useHeaderSearch,
+} from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
@@ -164,18 +170,8 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
 
 export type WorkspaceSearch = ReturnType<typeof useWorkspaceSearch>;
 
-/** "Ir para" into another conversation: its results stay open there, a reply over them in its thread. */
-export interface CarriedSearch {
-  channelId: string;
-  thread?: string;
-}
-
-interface HeaderSearch extends WorkspaceSearch {
-  /** "Filtros" in the results: back to the header's field with its menu open (the phone's sheet on a phone). */
-  field: { current: { focus: () => void } | null };
-  carry: { current: CarriedSearch | null };
-}
-const HeaderSearchContext = createContext<HeaderSearch | null>(null);
+export type { CarriedSearch };
+export { useHeaderSearch };
 
 /** The channel header's search, held by the workspace so its query outlives a channel switch ("Ir para"). */
 export function HeaderSearchProvider({ children }: { children: ReactNode }) {
@@ -185,5 +181,43 @@ export function HeaderSearchProvider({ children }: { children: ReactNode }) {
   return <HeaderSearchContext.Provider value={{ ...search, field, carry }}>{children}</HeaderSearchContext.Provider>;
 }
 
-/** Null outside a workspace's pages (the header shows no field there). */
-export const useHeaderSearch = () => useContext(HeaderSearchContext);
+/** Mounted lazily inside `DeferredHeaderSearchProvider` so heavy search hooks stay out of `org.$orgId`. */
+export const HeaderSearchBridge = memo(function HeaderSearchBridge({
+  fieldRef,
+  carryRef,
+  onSync,
+}: {
+  fieldRef: { current: { focus: () => void } | null };
+  carryRef: { current: CarriedSearch | null };
+  onSync: (value: HeaderSearch) => void;
+}) {
+  const search = useWorkspaceSearch(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sync on reactive search values without infinite loops
+  const next = useMemo<HeaderSearch>(
+    () => ({ ...search, field: fieldRef, carry: carryRef }),
+    [
+      search.words,
+      search.places,
+      search.directory,
+      search.recent,
+      search.chips,
+      search.input,
+      search.q,
+      search.filter,
+      search.sort,
+      search.rawSort,
+      search.limit,
+      search.search.data,
+      search.search.isLoading,
+      search.search.isFetching,
+      search.active,
+      search.filtered,
+      fieldRef,
+      carryRef,
+    ],
+  );
+  useEffect(() => {
+    onSync(next);
+  }, [onSync, next]);
+  return null;
+});

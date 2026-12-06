@@ -1,27 +1,14 @@
-import type { AppNotification, Routine, StartChoice, WaitingItem } from "../api/types";
+import type { AppNotification, Routine, WaitingItem } from "../api/types";
 import { isVisible, sortWaiting } from "./notifications";
 import { can } from "./permissions";
+import { type StartPlace, startPlace } from "./start-place";
 
 /**
  * Início (ADR 0108): what opens when the app starts and the home's sections. Pure:
  * the web's Início and the phone's start draw them.
  */
 
-export type StartPlace = { kind: "home" } | { kind: "channel"; channelId: string } | { kind: "last"; place: string };
-
-/**
- * Where opening a workspace lands: the chosen channel while the person is in it, the place this device kept
- * (`last`, already checked by the app), else the home. An older server sends no choice: the home.
- */
-export function startPlace(
-  choice: StartChoice | undefined,
-  { last, inChannel }: { last: string | null; inChannel: (channelId: string) => boolean },
-): StartPlace {
-  if (choice?.page === "channel" && choice.channelId && inChannel(choice.channelId))
-    return { kind: "channel", channelId: choice.channelId };
-  if (choice?.page === "last" && last) return { kind: "last", place: last };
-  return { kind: "home" };
-}
+export { type StartPlace, startPlace };
 
 /** How many rows a section of Início shows before "Ver tudo". */
 export const HOME_ROWS = 5;

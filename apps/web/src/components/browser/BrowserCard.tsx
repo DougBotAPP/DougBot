@@ -8,7 +8,6 @@ import type {
   LiveRun,
   Machine,
   PageTarget,
-  ScreenKind,
 } from "@dougbot/client";
 import {
   browserFrameDataUrl,
@@ -72,7 +71,6 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import {
   type CSSProperties,
   Fragment,
@@ -94,7 +92,7 @@ import { usePageVisible } from "@/hooks/useWindowActive";
 import { annotationSummaryLabel, drawAnnotationsOnImage, setPendingAnnotatedPage } from "@/lib/annotations";
 import { pastes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
-import { useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
+import { useBrowserLive, useConnectionStatus } from "@/realtime/context";
 import { AgentWho } from "../AgentAvatar";
 import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
 import { DialogHead, FullButton, FullScreenButton, useDialogHead, useSayFailed } from "../computer/head";
@@ -109,6 +107,7 @@ import { AddressBar } from "./AddressBar";
 import { AgentCursor } from "./AgentCursor";
 import { Cover } from "./Cover";
 import { StackedBrowserCard } from "./card-stack";
+import { stepText, useHeldTakeover } from "./held-takeover";
 import { LivePicture } from "./LivePicture";
 import { requestBrowserCard, useBrowserCardRequest } from "./open";
 import { SiteIcon, siteName } from "./SiteIcon";
@@ -150,44 +149,7 @@ const STEP_ICON = {
 type StepTool = keyof typeof STEP_ICON;
 const isStepTool = (tool: string): tool is StepTool => Object.hasOwn(STEP_ICON, tool);
 export const iconOf = (tool: string): IconName => (isStepTool(tool) ? STEP_ICON[tool] : "globe");
-
-/** The desktop's steps on its trail (`meta.desktop.steps`) with words of their own. */
-const DESKTOP_STEPS = [
-  "desktop_open_file",
-  "desktop_read",
-  "desktop_click",
-  "desktop_double_click",
-  "desktop_right_click",
-  "desktop_focus",
-  "desktop_fill",
-  "desktop_type",
-  "desktop_select",
-  "desktop_check",
-  "desktop_press",
-  "desktop_scroll",
-  "desktop_drag",
-  "desktop_wait",
-  "desktop_screenshot",
-  "desktop_ask_person",
-] as const;
-const isDesktopStep = (tool: string): tool is (typeof DESKTOP_STEPS)[number] =>
-  (DESKTOP_STEPS as readonly string[]).includes(tool);
-
-/** One line of the log, in the person's words ("Abriu loja.exemplo", "Preencheu um campo"); the desktop's too. */
-export function stepText(t: TFunction, s: BrowserStep, screen: ScreenKind = "browser"): string {
-  if (screen === "desktop") {
-    if (s.tool === "desktop_open")
-      return s.detail
-        ? t("desktop.watch.step.desktop_open", { detail: s.detail })
-        : t("desktop.watch.step.desktop_open_plain");
-    return isDesktopStep(s.tool) ? t(`desktop.watch.step.${s.tool}`) : t("desktop.watch.step.other");
-  }
-  if (s.tool === "browser_open")
-    return s.detail
-      ? t("browser.watch.step.browser_open", { detail: s.detail })
-      : t("browser.watch.step.browser_open_plain");
-  return isStepTool(s.tool) ? t(`browser.watch.step.${s.tool}`) : t("browser.watch.step.other");
-}
+export { stepText };
 
 const RANK: Record<BrowserHandoff["status"], number> = {
   pending: 0,
@@ -305,13 +267,7 @@ export function HeldBrowserCard({
   );
 }
 
-/** The agent's open take over bound to this run, while the run has no live block here (`HeldBrowserCard`). */
-export function useHeldTakeover(agentId: string, runId: string, enabled = true): BrowserHandoff | null {
-  const { org } = useOrg();
-  const open = useAgentBrowserHandoff(org.id, agentId, enabled, HELD_STALE_MS);
-  const liveHere = useStreams((s) => Boolean(s.runs[runId]));
-  return !liveHere && open.data && isHeldTakeover(open.data, runId) ? open.data : null;
-}
+export { useHeldTakeover };
 
 /**
  * An agent's browser in its card (ADR 0040 §6–7): in the conversation and on its computer's page; in the

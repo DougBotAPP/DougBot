@@ -2,15 +2,18 @@ import type { Dashboard, HomeTile } from "@dougbot/client";
 import { frozenBoard, useHomeBoard } from "@dougbot/client";
 import { GroupHeading } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { useOrg } from "@/components/org-context";
 import { useOpenParam } from "@/lib/open-param";
 import { BoardActionsPill } from "./parts";
 import { BoardTile, type TileOrganize, WidgetBoard } from "./WidgetBoard";
-import { WidgetPanel } from "./WidgetPanel";
 import "./widgets.css";
+
+const LazyNewWidgetDialog = lazy(() =>
+  import("@/components/dashboards/NewWidgetDialog").then((m) => ({ default: m.NewWidgetDialog })),
+);
+const LazyWidgetPanel = lazy(() => import("./WidgetPanel").then((m) => ({ default: m.WidgetPanel })));
 
 /** A fixed tile's content: its title, how many it holds, the action at its head's end, its rows. */
 export interface MuralTile {
@@ -99,13 +102,21 @@ export function HomeMural({ orgId, waiting, working }: { orgId: string; waiting:
           onOpen={(id) => setWidgetId(id)}
         />
       )}
-      <WidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
-      <NewWidgetDialog
-        orgId={orgId}
-        open={adding}
-        onClose={() => setAdding(false)}
-        dashboardId={chosen ? chosen.id : null}
-      />
+      {widgetId && (
+        <Suspense fallback={null}>
+          <LazyWidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
+        </Suspense>
+      )}
+      {adding && (
+        <Suspense fallback={null}>
+          <LazyNewWidgetDialog
+            orgId={orgId}
+            open
+            onClose={() => setAdding(false)}
+            dashboardId={chosen ? chosen.id : null}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

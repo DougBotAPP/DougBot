@@ -5,20 +5,34 @@ import { fileIcon, formatBytes, pictureRatio, previewKind, previewKindOfName } f
 import { Button, Icon, type IconName, Menu, Tip } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ChoicesCard } from "@/components/blocks/ChoicesCard";
-import { LiveBlockCard } from "@/components/blocks/LiveBlock";
-import { PollCard } from "@/components/blocks/PollCard";
 import { MenuEntries } from "@/components/DesktopMenus";
-import { LiveCover } from "@/components/live/LiveCover";
+
+const LazyChoicesCard = lazy(() => import("@/components/blocks/ChoicesCard").then((m) => ({ default: m.ChoicesCard })));
+const LazyLiveBlockCard = lazy(() =>
+  import("@/components/blocks/LiveBlock").then((m) => ({ default: m.LiveBlockCard })),
+);
+const LazyPollCard = lazy(() => import("@/components/blocks/PollCard").then((m) => ({ default: m.PollCard })));
+const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) => ({ default: m.LiveCover })));
+
 import { openLivePage } from "@/components/live/open";
 import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { useLocalAppsOn } from "@/components/SidebarSetup";
+import { useLocalAppsOn } from "@/components/sidebar-setup-hooks";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
@@ -79,9 +93,24 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   }
   if (!a) return <LoadingTile title={ref.title} ratio={pictureRatio(ref)} />;
   // What lives in the conversation isn't a file: the thing itself, not a tile that opens it (ADR 0113).
-  if (a.kind === "block") return <LiveBlockCard id={a.id} version={a.shownVersion} />;
-  if (a.kind === "poll") return <PollCard id={a.id} version={a.shownVersion} />;
-  if (a.kind === "choices") return <ChoicesCard id={a.id} version={a.shownVersion} />;
+  if (a.kind === "block")
+    return (
+      <Suspense fallback={null}>
+        <LazyLiveBlockCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
+  if (a.kind === "poll")
+    return (
+      <Suspense fallback={null}>
+        <LazyPollCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
+  if (a.kind === "choices")
+    return (
+      <Suspense fallback={null}>
+        <LazyChoicesCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
   // A live file opens on its own page, as it is now (ADR 0196 §9); the rest in the viewer, at the version they name.
   const open = () => {
     if (live) openLivePage(navigate, org.id, a.id);
@@ -149,7 +178,11 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
     return tile({
       icon: KIND_ICON[a.kind],
       meta: metaOf(t, content, a.shownVersion),
-      cover: <LiveCover content={content} fileId={a.id} size="tile" />,
+      cover: (
+        <Suspense fallback={<span aria-hidden="true" />}>
+          <LazyLiveCover content={content} fileId={a.id} size="tile" />
+        </Suspense>
+      ),
     });
   if (content.kind !== "file")
     return tile({

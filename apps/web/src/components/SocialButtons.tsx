@@ -1,9 +1,9 @@
-import { type SignInProvider, useAuthConfig } from "@dougbot/client";
-import { Button, Chip } from "@dougbot/ui";
+import { type SignInProvider, useAuthConfig } from "@dougbot/client/boot";
+import { Button, Chip } from "@dougbot/ui/boot";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
-import { inDesktopApp } from "@/lib/desktop";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { navigateAway } from "@/lib/navigate";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { GitHubMark } from "./GitHubMark";

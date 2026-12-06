@@ -3270,6 +3270,8 @@ var frame = 0;
 var due = new WeakMap;
 var pointer = null;
 var startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+var cursor = 0;
+var FRAME_BUDGET_MS = 6;
 function tick(now) {
   frame = 0;
   const time = (now - startedAt) / 1000;
@@ -3282,15 +3284,31 @@ function tick(now) {
     else
       ready.push(s);
   }
-  for (const s of ready)
-    s.measure?.(pointer, now);
-  for (const s of ready) {
-    const next = s.draw(time, pointer);
-    if (typeof next === "number")
-      due.set(s, time + next);
-    else
-      due.delete(s);
-    busy = next !== false || busy;
+  if (ready.length > 0) {
+    const frameStart = typeof performance !== "undefined" ? performance.now() : now;
+    const start = cursor % ready.length;
+    let drawn = 0;
+    for (let i = 0; i < ready.length; i++) {
+      const s = ready[(start + i) % ready.length];
+      s.measure?.(pointer, now);
+      const next = s.draw(time, pointer);
+      if (typeof next === "number")
+        due.set(s, time + next);
+      else
+        due.delete(s);
+      busy = next !== false || busy;
+      drawn += 1;
+      if (
+        i + 1 < ready.length &&
+        (typeof performance !== "undefined" ? performance.now() : now) - frameStart >= FRAME_BUDGET_MS
+      ) {
+        cursor = (start + drawn) % ready.length;
+        busy = true;
+        break;
+      }
+    }
+    if (drawn === ready.length)
+      cursor = 0;
   }
   if (busy)
     wake();
@@ -4383,11 +4401,23 @@ function colorReader() {
     return rgb;
   };
 }
+function isSoftwareWebGL(gl) {
+  try {
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const raw = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "") || gl.getParameter(gl.RENDERER) || "";
+    if (!/swiftshader|llvmpipe|softpipe|software rasterizer|subzero|basic render driver/i.test(String(raw)))
+      return false;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
 function createRenderer(onContextRestored) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = MIN_PIXELS;
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
-  if (!gl)
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: true });
+  if (!gl || isSoftwareWebGL(gl))
     return null;
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
   canvas.addEventListener("webglcontextrestored", onContextRestored);
@@ -5224,8 +5254,8 @@ function colorReader2() {
 function createRenderer2(onContextRestored) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = MIN_PIXELS2;
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
-  if (!gl)
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: true });
+  if (!gl || isSoftwareWebGL(gl))
     return null;
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", onContextRestored);

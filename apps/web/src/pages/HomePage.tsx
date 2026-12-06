@@ -35,21 +35,25 @@ import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@dougbo
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, EmptyState, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader, Select } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AppsNudge } from "@/components/AppsDownload";
-import { useFirstRun } from "@/components/FirstRun";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useMissionsWaitingYou } from "@/components/missions/MissionWaiting";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
-import { HomeTasks } from "@/components/portal/HomeTasks";
-import { ScheduleDialog } from "@/components/portal/ScheduleDialog";
 import { usePortalOn } from "@/components/SidebarSetup";
-import { TeamAgenda } from "@/components/TeamAgenda";
+import { useFirstRun } from "@/components/useFirstRun";
 import { HomeMural } from "@/components/widgets/HomeMural";
+
+const LazyAppsNudge = lazy(() => import("@/components/AppsDownload").then((m) => ({ default: m.AppsNudge })));
+const LazyHomeTasks = lazy(() => import("@/components/portal/HomeTasks").then((m) => ({ default: m.HomeTasks })));
+const LazyScheduleDialog = lazy(() =>
+  import("@/components/portal/ScheduleDialog").then((m) => ({ default: m.ScheduleDialog })),
+);
+const LazyTeamAgenda = lazy(() => import("@/components/TeamAgenda").then((m) => ({ default: m.TeamAgenda })));
+
 import { HomeRoster } from "@/components/widgets/HomeRoster";
 import { HomeWidgets } from "@/components/widgets/HomeWidgets";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
@@ -156,7 +160,11 @@ export function HomePage() {
 
       <HomeWidgets />
 
-      <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
+      {scheduling !== null && (
+        <Suspense fallback={null}>
+          <LazyScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
+        </Suspense>
+      )}
 
       {loadError ? (
         <ErrorState
@@ -193,7 +201,9 @@ export function HomePage() {
           )}
 
           {/* Once per person on this browser: DougBot on their computer and iPhone (doug-0055). */}
-          <AppsNudge orgId={org.id} userId={me.user.id} />
+          <Suspense fallback={null}>
+            <LazyAppsNudge orgId={org.id} userId={me.user.id} />
+          </Suspense>
 
           {allHidden && !showSteps ? (
             <EmptyState
@@ -209,10 +219,18 @@ export function HomePage() {
           ) : (
             <>
               {/* Owners and admins: what each person is doing now and has to do today and in the next days. */}
-              {shows("team") && <TeamAgenda />}
+              {shows("team") && (
+                <Suspense fallback={null}>
+                  <LazyTeamAgenda />
+                </Suspense>
+              )}
 
               {/* The person's own cards of the approval portal (ADR 9001 §8), only where the server has one and they have some. */}
-              {shows("tasks") && <HomeTasks />}
+              {shows("tasks") && (
+                <Suspense fallback={null}>
+                  <LazyHomeTasks />
+                </Suspense>
+              )}
 
               {shows("board") && (
                 <HomeMural

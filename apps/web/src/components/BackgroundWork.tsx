@@ -15,21 +15,25 @@ import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { Icon, Spinner, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { createContext, useContext, useState } from "react";
+import { lazy, Suspense, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
-import { useNow } from "@/components/missions/MissionBits";
+import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { ProofLine } from "@/components/ProofLine";
+import { SeenMessagesContext } from "@/components/seen-messages-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
 
-/** Loaded message IDs in the open conversation, so anchor cards never duplicate approvals already in the chat. */
-export const SeenMessagesContext = createContext<ReadonlySet<string> | undefined>(undefined);
+export { SeenMessagesContext };
+
+const LazyApprovalAsk = lazy(() => import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalAsk })));
+const LazyApprovalGroupAsk = lazy(() =>
+  import("@/components/ApprovalAsk").then((m) => ({ default: m.ApprovalGroupAsk })),
+);
 
 /** Hook resolving i18n, relative timer ticks, permissions, and stop action for a long work. */
 function useWorkActions(work: WorkView, inUpdatesThread = false) {
@@ -126,8 +130,16 @@ function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMess
   const members = new Map((people ?? []).map((m) => [m.userId, m]));
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)
-    return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
+    return (
+      <Suspense fallback={null}>
+        <LazyApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />
+      </Suspense>
+    );
+  return (
+    <Suspense fallback={null}>
+      <LazyApprovalAsk approval={approval} agent={agent} members={members} />
+    </Suspense>
+  );
 }
 
 /** Status icon matching the work tone without extra noise. */

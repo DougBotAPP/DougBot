@@ -1,7 +1,7 @@
 import { type LocaleState, useLocaleSync } from "@dougbot/client/lib/locale-sync";
 import { resources } from "@dougbot/i18n";
 import { BRAND_NAME, brandName, brandTree } from "@dougbot/i18n/brand";
-import { loadStrings } from "@dougbot/i18n/load";
+import { defaultLoadStrings, loadBootStrings, loadRestStrings, loadStrings } from "@dougbot/i18n/load";
 import {
   type AppLocale,
   appLocale,
@@ -90,11 +90,56 @@ export function savedLocale(
 
 const retryOnce = <T>(load: () => Promise<T>) => load().catch(() => load());
 
+const fullLocales = new WeakMap<I18n, Set<LocaleCode>>();
+const loadingRest = new WeakMap<I18n, Map<LocaleCode, Promise<void>>>();
+const sawMissing = new WeakSet<I18n>();
+
+function markFull(instance: I18n, code: LocaleCode) {
+  let set = fullLocales.get(instance);
+  if (!set) {
+    set = new Set();
+    fullLocales.set(instance, set);
+  }
+  set.add(code);
+}
+
+/** Merges the deferred rest-of-app locale namespaces once downloaded, emitting a redraw only if a key missed. */
+export function ensureFullLocale(instance: I18n, code: LocaleCode): Promise<void> {
+  const loadRest = loadRestStrings[code];
+  if (!loadRest || fullLocales.get(instance)?.has(code)) return Promise.resolve();
+  let pending = loadingRest.get(instance);
+  if (!pending) {
+    pending = new Map();
+    loadingRest.set(instance, pending);
+  }
+  const existing = pending.get(code);
+  if (existing) return existing;
+  const task = retryOnce(loadRest)
+    .then((rest) => {
+      const branded = brandName() === BRAND_NAME ? rest : brandTree(rest);
+      instance.addResourceBundle(code, "translation", branded, true, false);
+      markFull(instance, code);
+      if (sawMissing.has(instance) && instance.language === code) {
+        sawMissing.delete(instance);
+        instance.emit("languageChanged", instance.language);
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      pending.delete(code);
+    });
+  pending.set(code, task);
+  return task;
+}
+
 /** Downloads `code` into the instance without switching to it (a page shown in another language). */
 export function loadLocale(code: LocaleCode, instance: I18n = i18n): Promise<void> {
-  if (instance.hasResourceBundle(code, "translation")) return Promise.resolve();
+  if (instance.hasResourceBundle(code, "translation")) {
+    return ensureFullLocale(instance, code);
+  }
   return retryOnce(loadStrings[code]).then((strings) => {
     instance.addResourceBundle(code, "translation", strings);
+    markFull(instance, code);
   });
 }
 
@@ -173,10 +218,36 @@ const options = (lng: LocaleCode): InitOptions => ({
  */
 export async function loadI18n(lng: LocaleCode): Promise<I18n> {
   const codes = [...new Set<LocaleCode>(localeInfo(lng).ready ? [lng] : [lng, DEFAULT_LOCALE])];
-  const strings = await Promise.all(codes.map((code) => retryOnce(loadStrings[code])));
+  let bootOnly = false;
+  const strings = await Promise.all(
+    codes.map((code) => {
+      const boot = loadStrings[code] === defaultLoadStrings[code] ? loadBootStrings[code] : undefined;
+      if (boot) {
+        bootOnly = true;
+        return retryOnce(boot);
+      }
+      return retryOnce(loadStrings[code]);
+    }),
+  );
   const instance = i18n.createInstance();
+  for (const code of codes) {
+    if (loadStrings[code] !== defaultLoadStrings[code] || !loadBootStrings[code]) markFull(instance, code);
+  }
   void instance.use(initReactI18next).init({
     ...options(lng),
+    ...(bootOnly
+      ? {
+          saveMissing: true,
+          missingKeyHandler: (_lngs: readonly string[], _ns: string, _key: string, fallbackValue: string) => {
+            if (fallbackValue === "") return;
+            const cur = instance.language as LocaleCode;
+            if (loadRestStrings[cur] && !fullLocales.get(instance)?.has(cur)) {
+              sawMissing.add(instance);
+              void ensureFullLocale(instance, cur);
+            }
+          },
+        }
+      : {}),
     resources: Object.fromEntries(codes.map((code, i) => [code, { translation: strings[i] ?? {} }])),
   });
   return instance;

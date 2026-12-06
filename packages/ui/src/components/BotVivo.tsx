@@ -24,6 +24,51 @@ import { type BotTier, joinBotBudget } from "./bot-budget";
 
 export { FIGURA_DA_FORMA, opcoesDoBot };
 
+const IDLE_MOUNTS_PER_FRAME = 1;
+const IDLE_MOUNT_DELAY_MS = 450;
+const idleMountQueue: (() => void)[] = [];
+let idleMountFrame = 0;
+let idleMountTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushIdleMounts() {
+  idleMountFrame = 0;
+  let mounted = 0;
+  while (mounted < IDLE_MOUNTS_PER_FRAME && idleMountQueue.length > 0) {
+    const fn = idleMountQueue.shift();
+    if (!fn) continue;
+    fn();
+    mounted += 1;
+  }
+  if (idleMountQueue.length > 0 && typeof requestAnimationFrame !== "undefined") {
+    idleMountFrame = requestAnimationFrame(flushIdleMounts);
+  }
+}
+
+/** Staggers idle avatar mounts across animation frames so initial paint and input stay responsive. */
+function scheduleBotMount(fn: () => void): () => void {
+  if (typeof requestAnimationFrame === "undefined") {
+    fn();
+    return () => {};
+  }
+  idleMountQueue.push(fn);
+  if (!idleMountFrame && idleMountTimer === null) {
+    idleMountTimer = setTimeout(() => {
+      idleMountTimer = null;
+      if (idleMountQueue.length > 0 && !idleMountFrame) {
+        idleMountFrame = requestAnimationFrame(flushIdleMounts);
+      }
+    }, IDLE_MOUNT_DELAY_MS);
+  }
+  return () => {
+    const idx = idleMountQueue.indexOf(fn);
+    if (idx !== -1) idleMountQueue.splice(idx, 1);
+    if (idleMountQueue.length === 0 && idleMountTimer !== null) {
+      clearTimeout(idleMountTimer);
+      idleMountTimer = null;
+    }
+  };
+}
+
 /**
  * Returns whether a mounted `BotVivo` should pause its loop for the current `sight` state (ADR 0228): while
  * `present` it keeps running, when `idle` only `pensando`/`trabalhando` bots keep moving, and when `away` or `hidden`
@@ -97,6 +142,24 @@ export function BotVivo({
   }, [prioridade]);
   const now: BotTier = counted ? tier : parado ? "parado" : "vidro";
   const still = now === "parado";
+  const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+  const deferIdle = counted && (estado === "ok" || estado === "dormindo") && !isTestAct;
+  const [idleReady, setIdleReady] = useState(false);
+  const [activeReady, setActiveReady] = useState(isTestAct);
+  useEffect(() => {
+    if (still || !deferIdle || idleReady) return;
+    return scheduleBotMount(() => setIdleReady(true));
+  }, [still, deferIdle, idleReady]);
+  useEffect(() => {
+    if (still || deferIdle || activeReady) return;
+    if (typeof requestAnimationFrame === "undefined") {
+      setActiveReady(true);
+      return;
+    }
+    const id = requestAnimationFrame(() => setActiveReady(true));
+    return () => cancelAnimationFrame(id);
+  }, [still, deferIdle, activeReady]);
+  const live = !still && (deferIdle ? idleReady : activeReady);
   const [currentSight, setCurrentSight] = useState<Sight>(sight);
   useEffect(() => onSight(setCurrentSight), []);
   const sightPaused = botVivoPaused(estado, currentSight);
@@ -113,7 +176,7 @@ export function BotVivo({
   const atuais = useRef(opcoes);
   atuais.current = opcoes;
   useEffect(() => {
-    if (still) return;
+    if (!live) return;
     const el = stage.current;
     if (!el) return;
     const avatar = montarAvatar(el, atuais.current);
@@ -122,12 +185,12 @@ export function BotVivo({
       vivo.current = null;
       avatar.destruir();
     };
-  }, [still]);
+  }, [live]);
   const chave = JSON.stringify(opcoes);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useEffect(() => {
-    if (!still) vivo.current?.atualizar(atuais.current);
-  }, [chave, still]);
+    if (live) vivo.current?.atualizar(atuais.current);
+  }, [chave, live]);
   return (
     <span
       ref={box}
@@ -135,7 +198,7 @@ export function BotVivo({
       data-estado={estado}
       data-vivo={still ? undefined : now}
     >
-      {still ? (
+      {!live ? (
         <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />
       ) : (
         <span ref={stage} style={{ display: "block", position: "relative", width: "100%", height: "100%" }} />

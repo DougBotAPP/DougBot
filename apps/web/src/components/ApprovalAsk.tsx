@@ -43,7 +43,7 @@ import { ApprovalDraftBlock, draftLine } from "@/components/ApprovalDraft";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
 import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
-import { hasOwnMark } from "@/components/ConnectorCatalog";
+import { hasOwnMark } from "@/components/connector-icon";
 import { useOrg } from "@/components/org-context";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import {
@@ -54,7 +54,7 @@ import {
   ExactAction,
   RefuseBox,
   useApprovalVia,
-} from "@/pages/ApprovalsPage";
+} from "@/pages/approvals-helpers";
 import { type RequestAnswer, RequestCard, useExpired } from "./RequestCard";
 
 /** The warning line's icon, by what it warns of. */

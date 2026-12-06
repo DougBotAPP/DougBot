@@ -3,24 +3,19 @@ import { useApi, useLivePresence } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
 import { colName } from "@dougbot/live";
 import { type SlidesPreview, THEMES } from "@dougbot/live/slides";
-import {
-  booleanFromText,
-  booleanText,
-  errorFromText,
-  errorText,
-  type SheetLocale,
-  type SheetPreview,
-  sheetLocale,
-} from "@dougbot/live/spreadsheet";
+import { type SheetPreview, sheetLocale } from "@dougbot/live/spreadsheet";
 import { AvatarStack, cx } from "@dougbot/ui";
 import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { CanvasMini } from "./canvas/CanvasMini";
 import { DocCover } from "./document/DocCover";
+import { relocalize } from "./live-cover-helpers";
 import { PeerFace, usePeerLooks } from "./peers";
 import { SlideThumb } from "./slides/SlideThumb";
 import "./covers.css";
+
+export { relocalize };
 
 /**
  * Live files drawn small (ADR 0196 §7, §9), from the preview the server keeps with each file: a spreadsheet's first
@@ -130,30 +125,6 @@ export function LiveCover({
 const SHEET_ROWS = 12;
 const SHEET_COLS = 8;
 const DEFAULT_WIDTH = 100;
-
-/** A number as English writes it ("1,234.5", "-12%", "R$ 1,234.00", "(7.25)"): its digits, signs and symbols. */
-const EN_NUMBER = /^([^\d\s.,+\-−(]{0,4}\s?)?([(+\-−]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([)%]?)(\s?[^\d\s.,]{0,4})?$/;
-
-/**
- * A cell's text from the preview (the server writes it as English shows it) as the reader's language shows it: a
- * number's separators ("1,234.5" → "1.234,5" in Portuguese), TRUE and FALSE, and errors ("#N/A" → "#N/D"). Dates and
- * words stay as they are.
- */
-export function relocalize(text: string, locale: SheetLocale): string {
-  const shown = text.trim();
-  if (!shown) return text;
-  const error = errorFromText(shown);
-  if (error) return errorText(error, locale);
-  const bool = booleanFromText(shown);
-  if (bool !== null && /^(true|false)$/i.test(shown)) return booleanText(bool, locale);
-  if (locale.decimal === "." && locale.group === ",") return text;
-  const m = EN_NUMBER.exec(shown);
-  if (!m) return text;
-  const [, before = "", sign = "", whole = "", fraction = "", after = "", tail = ""] = m;
-  const digits = whole.replace(/,/g, locale.group);
-  const decimals = fraction ? `${locale.decimal}${fraction.slice(1)}` : "";
-  return `${before}${sign}${digits}${decimals}${after}${tail}`;
-}
 
 /**
  * A spreadsheet's first cells on its own grid, as it shows them: the column letters and row numbers, the cells' words

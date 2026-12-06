@@ -1,7 +1,7 @@
-import { useAuthConfig } from "@dougbot/client";
+import { useAuthConfig } from "@dougbot/client/boot";
 import { APP_SERVICE_NAMES, passwordLinkCommands } from "@dougbot/client/lib/text";
 import { useTranslation } from "react-i18next";
-import { CommandBlock } from "@/components/machine-bits";
+import { CommandBlock } from "@/components/command-block";
 
 /**
  * On a server that sends no email (ADR 0158), the one way in for its owner, who has no owner above them to ask: a

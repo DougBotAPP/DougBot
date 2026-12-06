@@ -12,6 +12,7 @@ import type {
   MachineAccountKind,
   PlanUsage,
 } from "../api/types";
+import { ACCOUNT_KINDS } from "./account-kinds";
 import { joinNames } from "./format";
 import { isPlanId, loginPerAgent, planName } from "./plans";
 import { shownKeys } from "./providers";
@@ -397,7 +398,7 @@ export function existingAi<A extends MachineAccount>(
  */
 export const listsExisting = (agent: Pick<Agent, "builtin"> | undefined, noAi: boolean) => noAi || isRightHand(agent);
 
-export const ACCOUNT_KINDS = ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity"] as const;
+export { ACCOUNT_KINDS };
 
 /** A computer's own sign-in as "Seus planos" lists it ("Conta deste computador"). */
 export interface OwnSignInRow {

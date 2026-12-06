@@ -1,20 +1,12 @@
-import { useAgents } from "@dougbot/client";
 import { APP_ICONS, appIconNameKey } from "@dougbot/client/lib/app-icons";
 import { type AgentAppearance, Dialog, DialogBody } from "@dougbot/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useFollowPickedAgent } from "@/hooks/useFollowPickedAgent";
 import { agentIconPicture } from "@/lib/agent-app-icon";
-import {
-  type AppIconPick,
-  appIcon,
-  appIconPicture,
-  followPickedAgent,
-  onAppIconChange,
-  pickedAgent,
-  setAppIcon,
-} from "@/lib/app-icon";
+import { type AppIconPick, appIcon, appIconPicture, onAppIconChange, pickedAgent, setAppIcon } from "@/lib/app-icon";
 import { desktopPlatform } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -22,13 +14,7 @@ import { useToast } from "@/lib/toast";
 /** The picked icon, kept in step with the store (lib/app-icon.ts). */
 export const useAppIcon = () => useSyncExternalStore(onAppIconChange, appIcon, appIcon);
 
-/** The picked agent follows its workspace: a new name or look redraws the icon (ADR 0179). In the workspace's shell. */
-export function useFollowPickedAgent(orgId: string) {
-  const agents = useAgents(orgId).data;
-  useEffect(() => {
-    if (agents) followPickedAgent(orgId, agents);
-  }, [orgId, agents]);
-}
+export { useFollowPickedAgent };
 
 /** An agent drawn as the app icon (lib/agent-app-icon.ts), the size of the others; blank while it is drawn. */
 function AgentIconPicture({ look, name, className }: { look: AgentAppearance; name?: string; className?: string }) {

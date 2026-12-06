@@ -5,18 +5,20 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, MenuCheckboxItem, MenuItem } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
-import { QueueButton } from "@/components/ComputerQueue";
 import { ConversationPill } from "@/components/ConversationPill";
+
+const LazyQueueButton = lazy(() => import("@/components/ComputerQueue").then((m) => ({ default: m.QueueButton })));
+
 import { useChannelMenu } from "@/components/entity-menus";
 import { NavBack } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ChannelPhoto } from "@/components/ProfilePhoto";
-import { usePortalOn } from "@/components/SidebarSetup";
+import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
+import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
@@ -126,7 +128,11 @@ export function ChannelHeader({
           />
         </div>
         <div className="channel__acts">
-          <QueueButton machineId={queueMachine} />
+          {queueMachine && (
+            <Suspense fallback={null}>
+              <LazyQueueButton machineId={queueMachine} />
+            </Suspense>
+          )}
           {/* The mock's header (docs/adr/doug-0055-redesign-vidro.md): a client's group shows its portal and its
               Cronograma, then the glass pill; threads, pins, the group's settings, members and the search are in its
               "···" (nothing lost, moved), opening where their icons did. */}

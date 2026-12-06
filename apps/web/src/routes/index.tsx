@@ -1,7 +1,7 @@
-import { authConfigQuery, meQuery } from "@dougbot/client";
+import { authConfigQuery, meQuery } from "@dougbot/client/boot";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { landingIn, showsCompanyRequests } from "@/app/guards";
-import { inDesktopApp } from "@/lib/desktop";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { CompaniesPage } from "@/pages/CompaniesPage";

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useRoutineControls, useWhen } from "@/pages/RoutinesPage";
+import { useRoutineControls, useWhen } from "@/pages/routines-helpers";
 import { RoutineReport } from "./ChatNotices";
 import "./routine-report-card.css";
 

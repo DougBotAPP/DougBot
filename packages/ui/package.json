@@ -8,17 +8,21 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./boot": "./src/boot.ts",
     "./styles.css": "./src/styles/index.css",
     "./doug.css": "./src/styles/doug.css",
     "./vidro.css": "./src/styles/vidro.css",
     "./testing": "./testing/index.ts",
     "./testing/dom": "./testing/dom.ts",
+    "./agent/live": "./src/agent/live.ts",
     "./agent/engine": {
       "types": "./src/agent/engine.d.ts",
       "default": "./src/agent/engine.js"
     },
     "./agent/look": "./src/components/AgentLook.ts",
     "./agent/stickers": "./src/agent/stickers.ts",
+    "./components/doug-scenes": "./src/components/DougScenes.tsx",
+    "./components/DougStage": "./src/components/DougStage.tsx",
     "./brain/portrait": {
       "types": "./src/brain/portrait.d.ts",
       "default": "./src/brain/portrait.js"
@@ -42,6 +46,7 @@
     "./brand/bot-kit": "./src/brand/bot-kit.ts",
     "./brand/bot-budget": "./src/brand/bot-budget.ts",
     "./motion/bot-motion": "./src/motion/bot-motion.ts",
+    "./motion/hover-pill": "./src/motion/hover-pill.ts",
     "./motion/doug-face": "./src/motion/doug-face.ts",
     "./motion/pull": "./src/motion/pull.ts",
     "./motion/launch": "./src/motion/launch.ts",

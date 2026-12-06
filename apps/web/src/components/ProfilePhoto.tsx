@@ -1,5 +1,5 @@
 import { keys, useSetChannelIcon } from "@dougbot/client";
-import { Avatar, type AvatarProps, Button, cx, Dialog, DialogBody, DialogFooter, Locked, LogoMark } from "@dougbot/ui";
+import { Avatar, type AvatarProps, Button, Dialog, DialogBody, DialogFooter, Locked } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,16 @@ import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { ChannelPhoto, OrgMark } from "./ProfilePhotoView";
+
+export { ChannelPhoto, OrgMark };
+
+/** My face as this workspace shows it (supports presence badge via `Avatar`): my photo, else my initials. */
+export function MyFace(props: Omit<AvatarProps, "name" | "imageUrl">) {
+  const { org, me } = useOrg();
+  const photo = useDirectory(org.id).memberById.get(me.user.id)?.image ?? me.user.image;
+  return <Avatar {...props} name={me.user.name} imageUrl={photo} />;
+}
 
 /** The crop square on screen and the size we upload. */
 export const VIEW_PX = 240;
@@ -386,28 +396,6 @@ export function OrgLogoDialog({ open, onClose }: { open: boolean; onClose: () =>
   );
 }
 
-/** My face as this workspace shows it: my photo, else my initials. */
-export function MyFace(props: Omit<AvatarProps, "name" | "imageUrl">) {
-  const { org, me } = useOrg();
-  const photo = useDirectory(org.id).memberById.get(me.user.id)?.image ?? me.user.image;
-  return <Avatar {...props} name={me.user.name} imageUrl={photo} />;
-}
-
-/** A channel's photo (like a group's picture), a rounded square where its "#" goes. */
-export function ChannelPhoto({ icon, size = 16, className }: { icon: string; size?: number; className?: string }) {
-  return (
-    <img
-      className={cx("channel-photo", className)}
-      src={icon}
-      alt=""
-      width={size}
-      height={size}
-      decoding="async"
-      draggable={false}
-    />
-  );
-}
-
 /** "Foto do canal": whoever may rename the channel sets its square photo (PNG keeps transparency); everyone sees it. */
 export function ChannelIconDialog({
   open,
@@ -446,33 +434,4 @@ export function ChannelIconDialog({
       onRemoved={() => toast.show(t("channel.photo.removed"))}
     />
   );
-}
-
-/**
- * The workspace's mark: its logo when there is one, else its initial on a quiet tile (the Doug is the product's
- * signature, never a workspace's: one mark, never repeated beside it). With no name, the Doug.
- */
-export function OrgMark({
-  logo,
-  name,
-  size = 28,
-  className,
-}: {
-  logo?: string | null;
-  name?: string;
-  size?: number;
-  className?: string;
-}) {
-  if (logo) return <img className={cx("org-mark", className)} src={logo} alt="" width={size} height={size} />;
-  if (name)
-    return (
-      <span
-        className={cx("org-mark", "org-mark--initial", className)}
-        style={{ width: size, height: size, fontSize: Math.round(size * 0.46) }}
-        aria-hidden="true"
-      >
-        {[...name.trim()][0]?.toLocaleUpperCase() ?? "?"}
-      </span>
-    );
-  return <LogoMark className={className} size={size} />;
 }

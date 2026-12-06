@@ -1,5 +1,6 @@
 import type { ChannelEvent, ConsultationStatus, OpenConsult } from "../api/types";
 import { isMediaAfterReply } from "../lib/media";
+import { registerRealtimeSeedHooks } from "./seed-hooks";
 
 /**
  * An agent asking another agent, live (`agent.consulting` → `agent.consulted`):
@@ -219,6 +220,10 @@ export const consultSeeds = {
     };
   },
 };
+
+registerRealtimeSeedHooks({
+  publishConsults: (channelId, open, askedAt) => consultSeeds.publish(channelId, open, askedAt),
+});
 
 /** The consultations to show in a channel now, oldest first (stale ones left out). */
 export function consultsIn(state: ConsultsState, channelId: string, now = Date.now()): LiveConsult[] {

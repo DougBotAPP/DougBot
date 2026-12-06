@@ -1,8 +1,15 @@
 import { type AppIconId, DEFAULT_APP_ICON, isAppIcon } from "@dougbot/client/lib/app-icons";
-import { normalizeAppearance } from "@dougbot/ui";
-import { type AgentIcon, agentDesktopPictures, agentFavicon, sameAgent } from "./agent-app-icon";
-import { desktopPicksAppIcon, inDesktopApp, thisMac } from "./desktop";
+import { normalizeAppearance } from "@dougbot/ui/agent/look";
+import type { AgentIcon } from "./agent-app-icon";
+import { desktopPicksAppIcon, inDesktopApp, thisMac } from "./desktop-env";
 import { STORAGE_KEYS, storage } from "./storage";
+
+const sameAgent = (a: AgentIcon, b: AgentIcon) =>
+  a.name === b.name &&
+  (a.look.color ?? "") === (b.look.color ?? "") &&
+  (a.look.eyes ?? "") === (b.look.eyes ?? "") &&
+  (a.look.accessory ?? "") === (b.look.accessory ?? "") &&
+  (a.look.shape ?? "") === (b.look.shape ?? "");
 
 /**
  * The app icon on this device (ADR 0179): one of the app's icons, or one of a workspace's agents (web and desktop
@@ -62,23 +69,31 @@ export const onAppIconChange = (cb: () => void) => {
 
 function show(pick: AppIconPick) {
   current = pick;
-  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-  const href =
-    typeof pick === "string"
-      ? faviconOf(pick)
-      : agentFavicon(pick.agent.look, 32, pick.agent.name) || faviconOf(DEFAULT_APP_ICON);
-  if (link && link.getAttribute("href") !== href) link.setAttribute("href", href);
-  window.dispatchEvent(new Event(CHANGE_EVENT));
+  const apply = (href: string) => {
+    if (current !== pick) return;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link && link.getAttribute("href") !== href) link.setAttribute("href", href);
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  };
+  if (typeof pick === "string") {
+    apply(faviconOf(pick));
+    return;
+  }
+  void import("./agent-app-icon").then(({ agentFavicon }) => {
+    apply(agentFavicon(pick.agent.look, 32, pick.agent.name) || faviconOf(DEFAULT_APP_ICON));
+  });
 }
 
 /** Changes the icon. In the desktop app the app keeps it (an agent with the pictures drawn here); a refusal rejects. */
 export async function setAppIcon(pick: AppIconPick) {
   if (inDesktopApp()) {
     if (typeof pick === "string") await thisMac.appIcon({ icon: pick });
-    else
+    else {
+      const { agentDesktopPictures } = await import("./agent-app-icon");
       await thisMac.appIcon({
         agent: { ...pick.agent, ...(await agentDesktopPictures(pick.agent.look, pick.agent.name)) },
       });
+    }
   } else storage.set(STORAGE_KEYS.appIcon, keptValue(pick));
   show(pick);
 }

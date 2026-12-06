@@ -5,15 +5,15 @@
  * thins into this, and the workspace takes its places without a jump (`ghostOnScreen`, `.shell[data-arrives]`). One
  * Doug per opening, not two, and nothing moves while it waits but three passes of the skeletons' sheen.
  */
-import { useMe } from "@dougbot/client";
+import { labShape, useMe } from "@dougbot/client/boot";
 import { membershipIn } from "@dougbot/client/lib/guards";
-import { labShape } from "@dougbot/client/lib/simple-mode";
-import { Skeleton, SkeletonGroup } from "@dougbot/ui";
+import { Skeleton, SkeletonGroup } from "@dougbot/ui/boot";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
-import { ConversationsGhost } from "@/components/lab/LabShell";
+import { ConversationsGhost } from "@/components/lab/ConversationsGhost";
+import { inDesktopApp } from "@/lib/desktop-env";
 
 let ghostsOnScreen = 0;
 
@@ -72,18 +72,21 @@ export function ShellGhost() {
     );
   }
 
+  const desktop = inDesktopApp();
   return (
     <>
-      <div className="titlebar shell-ghost__bar" aria-hidden="true" data-tauri-drag-region="deep">
-        <div className="titlebar__start" data-tauri-drag-region="deep">
-          {/* The bar's pill (sidebar, back, forward, Agora) at its size, its buttons still empty. */}
-          <div className="titlebar__nav">
-            {NAV_BUTTONS.map((id) => (
-              <span key={id} className="shell-ghost__nav-button" />
-            ))}
+      {desktop && (
+        <div className="titlebar shell-ghost__bar" aria-hidden="true" data-tauri-drag-region="deep">
+          <div className="titlebar__start" data-tauri-drag-region="deep">
+            {/* The bar's pill (sidebar, back, forward, Agora) at its size, its buttons still empty. */}
+            <div className="titlebar__nav">
+              {NAV_BUTTONS.map((id) => (
+                <span key={id} className="shell-ghost__nav-button" />
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
       <SkeletonGroup label={t("sky.boot")} delayMs={0} className="shell shell-ghost">
         <div className="sidebar lab-side" aria-hidden="true">
           <span className="lab-side__top">

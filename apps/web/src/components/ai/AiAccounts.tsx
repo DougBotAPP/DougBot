@@ -34,7 +34,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { AddAccount } from "./AddAccountFlow";
-import { PlanHold, usePlanHold } from "./ConnectAiSteps";
+import { PlanHold, usePlanHold } from "./plan-hold";
 import { UseKeyForAll } from "./UseKeyForAll";
 
 /*

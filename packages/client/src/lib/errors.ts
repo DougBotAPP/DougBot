@@ -1,8 +1,20 @@
 import type { TFunction } from "i18next";
-import { ApiError, NetworkError } from "../api/http";
+import { ApiError } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
 import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
 import { billingHoldOf } from "./billing";
+import {
+  ACCOUNT_NOT_LINKED,
+  answerWithin,
+  EARLY_ACCESS_OTHER_EMAIL,
+  isGone,
+  noAnswer,
+  type SendFailure,
+  sendFailureOf,
+  sendWaits,
+  serverUnreachable,
+  sessionEnded,
+} from "./error-checks";
 import { MAX_UPLOAD_MB } from "./files";
 import { joinNames, lowerFirst } from "./format";
 import { agentGrammar } from "./grammar";
@@ -804,13 +816,11 @@ const KNOWN = {
 export const ACCOUNT_BLOCKED = "ACCOUNT_BLOCKED";
 
 /** Better Auth's code when an early-access link signs up another address than the one it was sent to. */
-export const EARLY_ACCESS_OTHER_EMAIL = "EARLY_ACCESS_OTHER_EMAIL";
-
 /**
  * Better Auth's refusal of a provider sign-in to an address whose password account isn't confirmed yet: it links none,
  * since whoever made that account may not own the address (mirrors apps/server auth.ts).
  */
-export const ACCOUNT_NOT_LINKED = "account_not_linked";
+export { ACCOUNT_NOT_LINKED, EARLY_ACCESS_OTHER_EMAIL };
 
 /** Where a restriction on DougBot Cloud is contested. */
 export const LEGAL_EMAIL = "legal@dougbot.app";
@@ -940,35 +950,7 @@ export function emailChangeRefusal(error: unknown): "address" | "code" | "wait" 
   return code?.startsWith("reauth.code") ? "code" : "other";
 }
 
-/**
- * What the proxy in front answers while the server restarts, is down or too slow: Caddy's 502, 503 and 504, and
- * Cloudflare's 520 to 527 and 530 (as apps/web/public/unavailable.html reads them). The server's own errors carry a
- * code of theirs (its 503 for a computer's error does).
- */
-const UNREACHABLE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
-
-/** No answer from the server itself, only from the proxy in front of it: it may be back in a moment. */
-export const serverUnreachable = (error: unknown) =>
-  error instanceof ApiError && UNREACHABLE.has(error.status) && error.code === `http_${error.status}`;
-
-/** Why the server refused a message of mine, kept on its failed row (`Message.sendFailure`). */
-export interface SendFailure {
-  status: number;
-  code: string;
-  message: string;
-  params?: Record<string, unknown>;
-}
-
-/** What to keep of a failed send, to say why on its row later: the server's refusal, or nothing for any other failure. */
-export const sendFailureOf = (error: unknown): SendFailure | undefined =>
-  error instanceof ApiError
-    ? {
-        status: error.status,
-        code: error.code,
-        message: error.message,
-        ...(error.params ? { params: error.params } : {}),
-      }
-    : undefined;
+export { answerWithin, isGone, noAnswer, type SendFailure, sendFailureOf, sendWaits, serverUnreachable, sessionEnded };
 
 /** A failed message's line: "Não enviada." and the refusal kept on it in the person's words, else that something went wrong. */
 export const sendFailureText = (t: TFunction, failure: SendFailure | undefined, locale?: string): string =>
@@ -980,28 +962,6 @@ export const sendFailureText = (t: TFunction, failure: SendFailure | undefined, 
 
 /** Sending the same text again can't work: it has to change first. */
 export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code === "message.too_long";
-
-/**
- * A message that failed to go out with no answer at all (`fetch` throws a `TypeError`: no network), or only the
- * proxy's while the server restarts: it waits for the connection instead of failing. The server refusing it, or a
- * bug, fails it.
- */
-export const sendWaits = (error: unknown) => error instanceof TypeError || serverUnreachable(error);
-
-/**
- * `promise`, or a `NetworkError` once `ms` pass with no answer: a request a dead connection holds (after a sleep, a
- * proxy that went quiet) never settles on its own, and what waits on it would wait forever.
- */
-export function answerWithin<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new NetworkError(new Error(`no answer in ${ms} ms`))), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-/** No answer from the server: none at all (`NetworkError`), or only the proxy's while it restarts or is down. */
-export const noAnswer = (error: unknown) => error instanceof NetworkError || serverUnreachable(error);
 
 /**
  * A known server code in the person's language, and any other limit (a 429, or `rate_limited`) as "too many tries",
@@ -1067,12 +1027,6 @@ const FIELD_ISSUES = {
 
 /** The app has its own line for this server code. */
 export const hasWordsFor = (code: string) => Object.hasOwn(KNOWN, code);
-
-/** The server knows no session for this request (401): only signing in again helps. */
-export const sessionEnded = (error: unknown) => error instanceof ApiError && error.status === 401;
-
-/** What the request named isn't there anymore (deleted, archived, or never this person's to see): trying again won't help. */
-export const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 410);
 
 /**
  * `knownErrorText` for the person an invitation is for: a full workspace says whom to tell, never its numbers,

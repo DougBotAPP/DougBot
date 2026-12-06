@@ -1,8 +1,9 @@
 import { type ComposerDraft, readDraftBook, withDraft } from "@dougbot/client/lib/composer-drafts";
 import { joinDrafts } from "@dougbot/client/lib/message-length";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AuthClient } from "@/auth/client";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+
+export { forgetComposerDrafts, withComposerDraftsSignOut } from "@/lib/composer-draft-signout";
 
 /** How long typing settles before the text is written down (the last change is also written when leaving). */
 const SAVE_DELAY_MS = 400;
@@ -20,27 +21,6 @@ export function writeComposerDraft(userId: string, key: string, text: string) {
   const next = withDraft(readDraftBook(storage.get(name), Date.now()), key, text, Date.now());
   if (Object.keys(next).length === 0) storage.remove(name);
   else storage.set(name, JSON.stringify(next));
-}
-
-/** Every person's unsent texts in this browser, forgotten on sign-out. */
-export function forgetComposerDrafts() {
-  try {
-    const prefix = `${STORAGE_KEYS.composerDrafts}.`;
-    for (const name of Object.keys(localStorage)) if (name.startsWith(prefix)) storage.remove(name);
-  } catch {
-    // Storage unavailable: nothing was kept.
-  }
-}
-
-/** Signing out forgets every unsent text in this browser too (it may be someone else's next). */
-export function withComposerDraftsSignOut(auth: AuthClient): AuthClient {
-  return {
-    ...auth,
-    signOut: async () => {
-      forgetComposerDrafts();
-      await auth.signOut();
-    },
-  };
 }
 
 /**

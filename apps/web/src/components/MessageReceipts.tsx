@@ -19,16 +19,19 @@ import { can } from "@dougbot/client/lib/permissions";
 import { retryAnswer } from "@dougbot/client/lib/retry-answer";
 import { deciderOf, everyoneLineOf } from "@dougbot/client/lib/routing";
 import { AvatarStack, HintLine, Icon, type IconName, PixelSpinner, Popover } from "@dougbot/ui";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenBilling } from "@/components/BillingLinkButton";
-import { FanOutStrip, QueuedWords } from "@/components/ComputerQueue";
 import { useConnectAi } from "@/components/ConnectAi";
 import { HelpLink } from "@/components/HelpLink";
-import { FailedRunFix } from "@/components/NoAi";
 import { useStopRun } from "@/components/StopRun";
+
+const LazyFanOutStrip = lazy(() => import("@/components/ComputerQueue").then((m) => ({ default: m.FanOutStrip })));
+const LazyQueuedWords = lazy(() => import("@/components/ComputerQueue").then((m) => ({ default: m.QueuedWords })));
+const LazyFailedRunFix = lazy(() => import("@/components/NoAi").then((m) => ({ default: m.FailedRunFix })));
+
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -426,7 +429,9 @@ function MessageReceiptsInner({
       )}
       {status?.kind === "queued" && (
         <span className="ac-receipt__words">
-          <QueuedWords message={message} fallback={statusText} />
+          <Suspense fallback={<span>{statusText}</span>}>
+            <LazyQueuedWords message={message} fallback={statusText} />
+          </Suspense>
         </span>
       )}
       {status?.kind === "failed" && actions && (
@@ -434,11 +439,13 @@ function MessageReceiptsInner({
           <span>{failedWhy ?? t("receipts.failedShort")}</span>
           {/* The failed row's one fix stays when this line says why (the row closed, or after a reload). */}
           {failedAgent && failure && (
-            <FailedRunFix
-              code={failure.code}
-              agentId={failedAgent}
-              line={(control) => <ReceiptAction>{control}</ReceiptAction>}
-            />
+            <Suspense fallback={null}>
+              <LazyFailedRunFix
+                code={failure.code}
+                agentId={failedAgent}
+                line={(control) => <ReceiptAction>{control}</ReceiptAction>}
+              />
+            </Suspense>
           )}
           {/* Only who asked: anyone else's click would be refused (`run.answer_forbidden`). */}
           {message.author.id === me.user.id && (
@@ -511,7 +518,11 @@ function MessageReceiptsInner({
       words
     );
   // The strip says where each agent stands; without it (fewer than two started, all done), the receipt as usual.
-  return <FanOutStrip message={message} otherwise={worded ? words : null} />;
+  return (
+    <Suspense fallback={worded ? words : null}>
+      <LazyFanOutStrip message={message} otherwise={worded ? words : null} />
+    </Suspense>
+  );
 }
 
 /**

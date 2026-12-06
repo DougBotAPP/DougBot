@@ -8,38 +8,26 @@ import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
 
+import {
+  isSettingsSection,
+  MOVED_SETTINGS_SECTIONS,
+  RIGHT_HAND_SECTION,
+  SETTINGS_SECTION_IDS,
+  type SettingsSection,
+  settingsSearch,
+} from "./settings-route";
+
 // Apart from the settings page so the shell (⌘K, the sidebar) and the settings routes' guards can read
 // the sections without loading the page itself.
 
-export type SettingsSection =
-  | "start"
-  | "developer"
-  | "account"
-  | "notifications"
-  | "download"
-  | "approvals"
-  | "apps"
-  | "general"
-  | "members"
-  | "invites"
-  | "roles"
-  | "vault"
-  | "audit"
-  | "access"
-  | "connectors"
-  | "integrations"
-  | "skills"
-  | "storage"
-  | "devices"
-  | "usage"
-  | "billing"
-  | "import"
-  | "media"
-  | "voice"
-  | "portal"
-  | "companies"
-  | "support"
-  | "about";
+export {
+  isSettingsSection,
+  MOVED_SETTINGS_SECTIONS,
+  RIGHT_HAND_SECTION,
+  SETTINGS_SECTION_IDS,
+  type SettingsSection,
+  settingsSearch,
+};
 
 /**
  * Every settings section with who can open it on this server, in the order the list and each entry's tabs show them:
@@ -124,20 +112,6 @@ export const SETTINGS_SECTIONS: {
   { id: "about", icon: "info", allowed: (_o, server) => showsAbout(server) },
 ];
 
-export const isSettingsSection = (v: unknown): v is SettingsSection => SETTINGS_SECTIONS.some((s) => s.id === v);
-
-/**
- * Sections that became another one's: Computers is Devices, AI accounts is part of AI and usage. Their addresses
- * still open, on the section that holds them now.
- */
-export const MOVED_SETTINGS_SECTIONS: Readonly<Record<string, SettingsSection>> = {
-  computers: "devices",
-  keys: "usage",
-};
-
-/** Where the workspace's right hand is set now: its own page. Its old settings address opens that. */
-export const RIGHT_HAND_SECTION = "right_hand";
-
 /**
  * The short list of this workspace's settings: a personal one's own (ADR 0159 §3, People on it once `others` are
  * members), a team's entries; in simple mode (docs/adr/doug-0045-simple-mode.md, `advanced` off) a team's four.
@@ -164,45 +138,3 @@ export function settingsNavEntry(
   const entry = settingsEntry(current, new Set(open), short, parts);
   return isSettingsSection(entry) ? entry : current;
 }
-
-/**
- * `?connected=github` (back from OAuth), `?review=1` (a custom MCP server to
- * classify), `?mail=connected|failed&account={id}` (back from Gmail/Outlook),
- * `?request={id}&do=approve|deny` (a request to join, from the admins' email),
- * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
- * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
- * (Auditoria filtered to that agent).
- */
-export const settingsSearch = (
-  search: Record<string, unknown>,
-): {
-  connected?: string;
-  outcome?: string;
-  review?: string;
-  mail?: string;
-  account?: string;
-  request?: string;
-  do?: "approve" | "deny";
-  delete?: 1;
-  install?: string;
-  skill?: string;
-  agent?: string;
-  /** Uso › Pessoas: the person whose month opens (ADR 0141). */
-  person?: string;
-  /** Cargos, with Criar cargo open (⌘K). */
-  create?: 1;
-} => ({
-  connected: typeof search.connected === "string" ? search.connected : undefined,
-  outcome: typeof search.outcome === "string" ? search.outcome : undefined,
-  review: search.review === undefined ? undefined : String(search.review),
-  mail: typeof search.mail === "string" ? search.mail : undefined,
-  account: typeof search.account === "string" ? search.account : undefined,
-  request: typeof search.request === "string" ? search.request : undefined,
-  do: search.do === "approve" || search.do === "deny" ? search.do : undefined,
-  delete: search.delete === undefined ? undefined : 1,
-  install: typeof search.install === "string" ? search.install : undefined,
-  skill: typeof search.skill === "string" ? search.skill : undefined,
-  agent: typeof search.agent === "string" ? search.agent : undefined,
-  person: typeof search.person === "string" ? search.person : undefined,
-  create: search.create === undefined ? undefined : 1,
-});

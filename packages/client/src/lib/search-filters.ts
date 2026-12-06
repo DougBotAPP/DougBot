@@ -1,7 +1,9 @@
 import type { TFunction } from "i18next";
 import type { SearchFilterInput, SearchHas, SearchSort } from "../api/types";
+import { SEARCH_SORTS } from "./search-sorts";
 
 export type { SearchHas, SearchSort };
+export { SEARCH_SORTS };
 
 import { norm } from "./tool-review";
 
@@ -24,7 +26,6 @@ export const SEARCH_OPS: readonly SearchOp[] = [
   "pinned",
 ];
 export const SEARCH_HAS: readonly SearchHas[] = ["link", "file", "image", "card"];
-export const SEARCH_SORTS: readonly SearchSort[] = ["newest", "oldest", "relevance"];
 export type AuthorType = "person" | "agent";
 
 /** Someone a filter can name: a person (user id) or an agent. */

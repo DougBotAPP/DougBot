@@ -1,17 +1,22 @@
 import type { ReactionCount } from "@dougbot/client";
 import { useReactions, useToggleReaction } from "@dougbot/client";
 import { formatInt, joinNames, keepWhole } from "@dougbot/client/lib/format";
-import {
-  Button,
-  EMOJI_CATEGORIES,
-  type EmojiCategoryId,
-  type EmojiPickerLabels,
-  EmojiPickerPopover,
-  Icon,
-  Reaction,
-  Reactions,
-} from "@dougbot/ui";
-import { useMemo } from "react";
+import { Button, type EmojiCategoryId, type EmojiPickerLabels, Icon, Reaction, Reactions } from "@dougbot/ui";
+import { lazy, Suspense, useMemo, useState } from "react";
+
+const CATEGORY_IDS: readonly EmojiCategoryId[] = [
+  "smileys",
+  "people",
+  "nature",
+  "food",
+  "activities",
+  "travel",
+  "objects",
+  "symbols",
+];
+
+const LazyReactionsPopover = lazy(() => import("./ReactionsPopover").then((m) => ({ default: m.ReactionsPopover })));
+
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
@@ -46,7 +51,7 @@ export function useEmojiLabels(): EmojiPickerLabels {
       noResults: t("emoji.noResults"),
       recent: t("emoji.recent"),
       results: t("emoji.results"),
-      categories: Object.fromEntries(EMOJI_CATEGORIES.map((c) => [c, t(`emoji.categories.${c}`)])) as Record<
+      categories: Object.fromEntries(CATEGORY_IDS.map((c) => [c, t(`emoji.categories.${c}`)])) as Record<
         EmojiCategoryId,
         string
       >,
@@ -89,14 +94,28 @@ export function useMessageReactions(
 /** "Reagir" on the hover bar: the picker; picking an emoji I already gave takes it back. */
 export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
   const { t } = useTranslation();
-  const labels = useEmojiLabels();
-  return (
-    <EmojiPickerPopover
-      labels={labels}
-      onPick={onPick}
-      align="end"
-      trigger={<Button variant="ghost" size="sm" iconOnly icon="smile" aria-label={t("reactions.react")} />}
+  const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const trigger = (
+    <Button
+      variant="ghost"
+      size="sm"
+      iconOnly
+      icon="smile"
+      aria-label={t("reactions.react")}
+      onClick={() => {
+        if (!loaded) {
+          setLoaded(true);
+          setOpen(true);
+        }
+      }}
     />
+  );
+  if (!loaded) return trigger;
+  return (
+    <Suspense fallback={trigger}>
+      <LazyReactionsPopover open={open} onOpenChange={setOpen} onPick={onPick} align="end" trigger={trigger} />
+    </Suspense>
   );
 }
 
@@ -117,7 +136,8 @@ export function MessageReactions({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const labels = useEmojiLabels();
+  const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
   const { list, toggle, userId } = useMessageReactions(messageId, initial, { feedback });
   const shown = list.filter((r) => r.count > 0);
   if (shown.length === 0) return null;
@@ -158,18 +178,37 @@ export function MessageReactions({
           </Reaction>
         );
       })}
-      <EmojiPickerPopover
-        labels={labels}
-        onPick={(emoji) => toggle(reactionOf(emoji))}
-        side="top"
-        align="start"
-        trigger={
-          <button type="button" className="ac-react ac-react--add" aria-label={t("reactions.add")}>
+      {(() => {
+        const trigger = (
+          <button
+            type="button"
+            className="ac-react ac-react--add"
+            aria-label={t("reactions.add")}
+            onClick={() => {
+              if (!loaded) {
+                setLoaded(true);
+                setOpen(true);
+              }
+            }}
+          >
             <Icon name="smile" size={14} />
             <Icon name="plus" size={14} />
           </button>
-        }
-      />
+        );
+        if (!loaded) return trigger;
+        return (
+          <Suspense fallback={trigger}>
+            <LazyReactionsPopover
+              open={open}
+              onOpenChange={setOpen}
+              onPick={(emoji) => toggle(reactionOf(emoji))}
+              side="top"
+              align="start"
+              trigger={trigger}
+            />
+          </Suspense>
+        );
+      })()}
     </Reactions>
   );
 }

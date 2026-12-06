@@ -18,7 +18,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { PersonalChip } from "@/components/OwnerScope";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";

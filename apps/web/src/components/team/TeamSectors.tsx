@@ -20,7 +20,7 @@ import {
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { useToast } from "@/lib/toast";
-import { useWhen } from "@/pages/RoutinesPage";
+import { useWhen } from "@/pages/routines-helpers";
 import { useSetReportsTo } from "./ReportsTo";
 import { ChannelName, NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
 

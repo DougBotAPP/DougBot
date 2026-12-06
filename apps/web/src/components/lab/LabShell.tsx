@@ -57,15 +57,16 @@ import {
   MenuSeparator,
   MenuSub,
   Skeleton,
-  SkeletonGroup,
   useAfterSkeleton,
 } from "@dougbot/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   type CSSProperties,
   type KeyboardEvent,
+  lazy,
   type ReactNode,
   type RefObject,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -78,21 +79,24 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
-import { inDesktopApp, useWarmDesktopDmRoutes } from "@/lib/desktop";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
 import { useMarketplaceWords } from "../marketplace/words";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
-import { NewChannelDialog } from "../NewChannelDialog";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
+
+const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
+
+import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
-import { AccountMenu, MenuWorkspaces } from "../Sidebar";
-import { useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { openPalette, useSidebarCollapsed } from "../shell-events";
+import { useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
+import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
@@ -131,45 +135,7 @@ function when(language: string, iso: string) {
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
 type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; folder: SidebarFolder };
 
-/** Placeholder widths for the loading rows: varied but stable, so they don't look stamped. */
-const GHOST_NAMES = ["58%", "72%", "46%", "64%", "52%"];
-const GHOST_LINES = ["84%", "66%", "78%", "58%", "70%"];
-
-/**
- * The conversations still on their way: the Doug's tile and five rows shaped and spaced as the real ones (a 56 tile,
- * 44 faces in 60 rows), so what arrives takes their places without a jump.
- */
-export function ConversationsLoading() {
-  const { t } = useTranslation();
-  return (
-    <SkeletonGroup label={t("common.loadingList")}>
-      <ConversationsGhost />
-    </SkeletonGroup>
-  );
-}
-
-/** The shapes alone, for a loading group of their own or inside a larger one (the workspace's, `ShellGhost`). */
-export function ConversationsGhost() {
-  return (
-    <span className="lab-side__loading">
-      <span className="lab-side__doug lab-side__ghost-doug">
-        <Skeleton shape="block" width={56} height={56} className="lab-side__ghost-tile" />
-        <Skeleton width={48} />
-      </span>
-      <span className="lab-side__section">
-        {GHOST_NAMES.map((name, i) => (
-          <span key={name} className="lab-side__row">
-            <Skeleton shape="circle" width={44} height={44} />
-            <span className="lab-side__ghost-text">
-              <Skeleton width={name} />
-              <Skeleton width={GHOST_LINES[i]} />
-            </span>
-          </span>
-        ))}
-      </span>
-    </span>
-  );
-}
+export { ConversationsGhost, ConversationsLoading };
 
 /** The conversations, left of the page: the lab's sidebar. */
 export function LabSidebar() {
@@ -177,6 +143,8 @@ export function LabSidebar() {
   const { org, me } = useOrg();
   const orgId = org.id;
   const navigate = useNavigate();
+  const router = useRouter();
+  const warmedDesktopForRef = useRef<string | null>(null);
   const dir = useDirectory(orgId);
   const dmsQuery = useDms(orgId);
   const channelsQuery = useChannels(orgId);
@@ -188,7 +156,7 @@ export function LabSidebar() {
     useAllAgents(orgId).data === undefined || dmsQuery.data === undefined || channelsQuery.data === undefined;
   const listArrived = useAfterSkeleton(listLoading);
   const prefetch = usePrefetchMessages(orgId);
-  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH);
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH, { delayMs: inDesktopApp() ? 0 : 4500 });
   const hidden = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hidden);
   const drawer = useNavDrawer();
@@ -275,7 +243,20 @@ export function LabSidebar() {
   });
   const firstAgentId = agentRows[0]?.agent?.id;
   const firstPersonId = personRows[0]?.member?.userId;
-  useWarmDesktopDmRoutes(orgId, firstAgentId, firstPersonId);
+  useEffect(() => {
+    if (!inDesktopApp() || (!firstAgentId && !firstPersonId) || warmedDesktopForRef.current === orgId) return;
+    warmedDesktopForRef.current = orgId;
+    let alive = true;
+    let stop: (() => void) | undefined;
+    void import("@/lib/desktop").then((m) => {
+      if (!alive) return;
+      stop = m.scheduleWarmDesktopDmRoutes(router, orgId, firstAgentId, firstPersonId);
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [orgId, router, firstAgentId, firstPersonId]);
   const groupRows: Row[] = channels
     .filter((c) => c.isMember && !dmChannels.has(c.id))
     .map((c) => ({
@@ -410,7 +391,13 @@ export function LabSidebar() {
         onExpand={toggleCollapsed}
         onPrefetch={prefetch}
         createItems={createItems}
-        creating={<NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} category={null} />}
+        creating={
+          creatingChannel ? (
+            <Suspense fallback={null}>
+              <LazyNewChannelDialog open onOpenChange={setCreatingChannel} category={null} />
+            </Suspense>
+          ) : null
+        }
       />
     );
   }
@@ -593,7 +580,11 @@ export function LabSidebar() {
       </div>
 
       {compact && <PageRail inline />}
-      <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} category={null} />
+      {creatingChannel && (
+        <Suspense fallback={null}>
+          <LazyNewChannelDialog open onOpenChange={setCreatingChannel} category={null} />
+        </Suspense>
+      )}
       {folderDialog && (
         <FolderDialog
           purpose={folderDialog}

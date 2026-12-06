@@ -1,4 +1,4 @@
-import { meQuery, useMe } from "@dougbot/client";
+import { meQuery, useMe } from "@dougbot/client/boot";
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { settingUp } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";

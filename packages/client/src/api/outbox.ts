@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { upsertMessage } from "../lib/timeline";
+import { upsertMessage } from "../lib/message-order";
 import type { ConnectionStatus } from "../realtime/connection";
 import { keys, ME_HASH } from "./keys";
 import type { Message } from "./types";

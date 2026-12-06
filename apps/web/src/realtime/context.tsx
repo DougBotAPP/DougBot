@@ -8,7 +8,6 @@ import type {
   ChannelEvent,
   IssueColumn,
   MachineTask,
-  MemoryUpdate,
   Message,
   NotificationCount,
   SecretRequest,
@@ -37,8 +36,6 @@ import {
   type BrowserInputEvent,
   type BrowserLiveStatus,
   type BrowserLiveUnavailable,
-  type ConnectionStatus,
-  type ConsultsState,
   type CountedPointer,
   cacheActionCard,
   cacheAgentProposal,
@@ -91,7 +88,6 @@ import {
   staleProvisional,
   startThreadCache,
   type TypingKind,
-  type TypingState,
   touchRun,
   typingThrottle,
   unmarkStopping,
@@ -110,17 +106,7 @@ import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { playAgentReaction } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import {
-  createContext,
-  type ReactNode,
-  startTransition,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
@@ -131,25 +117,30 @@ import { notificationAudience } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
+import {
+  type LiveMemoryCard,
+  type LiveNotice,
+  type LiveState,
+  RealtimeContext,
+  useConnectionStatus,
+  useLive,
+  useLiveStore,
+  useRealtime,
+  useRealtimeConnection,
+  useStreams,
+} from "./live-context";
+import { SocketFactoryContext } from "./socket-factory";
 
-/** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
-export interface LiveState {
-  streams: StreamsState;
-  receipts: ReceiptsState;
-  typing: TypingState;
-  /** Latest state of agent questions (answered elsewhere, or by us). */
-  questions: Record<string, AgentQuestion>;
-  /** Latest state of secret requests (answered here or elsewhere; ADR 0027). */
-  secrets: Record<string, SecretRequest>;
-  /** `memory.updated` cards per channel (live; they aren't in the message list). */
-  memory: Record<string, LiveMemoryCard[]>;
-  /** "O Theo só responde a Walter." per channel: only for me, never stored. */
-  notices: Record<string, LiveNotice[]>;
-  /** Stopped runs someone continued (`run.continued`, or our own "Continuar"): run id → the new run's id. */
-  continued: Record<string, string | null>;
-  /** Agents asking other agents right now (`agent.consulting` / `agent.consulted`), by the asking run. */
-  consults: ConsultsState;
-}
+export {
+  type LiveMemoryCard,
+  type LiveNotice,
+  type LiveState,
+  useConnectionStatus,
+  useLive,
+  useLiveStore,
+  useRealtimeConnection,
+  useStreams,
+};
 
 /** `run.continued`: someone pressed "Continuar" on a stopped answer. */
 interface RunContinuedEvent {
@@ -159,23 +150,6 @@ interface RunContinuedEvent {
   runId: string;
   newRunId: string;
   messageId: string;
-}
-
-export interface LiveNotice {
-  key: string;
-  agentId: string;
-  threadId: string | null;
-  messageId: string;
-  /** `channel.agents_denied` (this channel's exceptions, ADR 0134) or the agent's audience, with what words it. */
-  code?: string;
-  params?: Record<string, unknown>;
-}
-
-export interface LiveMemoryCard {
-  key: string;
-  agentId: string;
-  threadId: string;
-  update: MemoryUpdate;
 }
 
 /** A small external store; components subscribe to slices of it (`useLive`). */
@@ -420,17 +394,7 @@ const batchFrames = () =>
   typeof requestAnimationFrame === "function" &&
   !(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
 
-interface RealtimeValue {
-  connection: RealtimeConnection | null;
-  streams: StreamsStore;
-}
-
-const RealtimeContext = createContext<RealtimeValue | null>(null);
-
-const browserSocket: SocketFactory = (url) => new WebSocket(url) as unknown as ReturnType<SocketFactory>;
-
-/** Which WebSocket to open (tests provide a fake; the app uses the browser's). */
-export const SocketFactoryContext = createContext<SocketFactory>(browserSocket);
+export { SocketFactoryContext };
 
 /** One WebSocket per organization, opened while the org shell is mounted. */
 /** Text of a budget alert for the agent's owner: a percentage, never money. */
@@ -440,21 +404,10 @@ export function budgetAlert(t: TFunction, locale: string, event: BudgetEvent, ag
     : t("budget.warning", { name: agentName, percent: formatPercent(locale, event.percent) });
 }
 
-export function RealtimeProvider({
-  orgId,
-  createSocket: explicit,
-  children,
-}: {
-  orgId: string;
-  createSocket?: SocketFactory;
-  children: ReactNode;
-}) {
-  const fromContext = useContext(SocketFactoryContext);
-  const createSocket = explicit ?? fromContext;
+function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams: StreamsStore) {
   const qc = useQueryClient();
   const toast = useToast();
   const { t, i18n } = useTranslation();
-  const streams = useMemo(() => createStreamsStore(), []);
   // Questions agents asked that are still out, as the server lists them with the active runs.
   useEffect(() => consultSeeds.subscribe(streams.reconcileConsults), [streams]);
   const [connection, setConnection] = useState<RealtimeConnection | null>(null);
@@ -652,19 +605,57 @@ export function RealtimeProvider({
     toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
   );
 
+  return connection;
+}
+
+export function RealtimeProvider({
+  orgId,
+  createSocket: explicit,
+  children,
+}: {
+  orgId: string;
+  createSocket?: SocketFactory;
+  children: ReactNode;
+}) {
+  const fromContext = useContext(SocketFactoryContext);
+  const createSocket = explicit ?? fromContext;
+  const streams = useMemo(() => createStreamsStore(), []);
+  const connection = useRealtimeRuntime(orgId, createSocket, streams);
+
   // Stable across the layout's re-renders (every navigation): only a new socket changes it.
   const value = useMemo(() => ({ connection, streams }), [connection, streams]);
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
 }
 
-function useRealtime() {
-  const value = useContext(RealtimeContext);
-  if (!value) throw new Error("useRealtime must be used inside RealtimeProvider");
-  return value;
-}
+/** Headless bridge mounted lazily inside `DeferredRealtimeProvider` once post-boot or demand arrives. */
+export function RealtimeRuntimeBridge({
+  orgId,
+  createSocket: explicit,
+  onAttach,
+  onConnection,
+}: {
+  orgId: string;
+  createSocket?: SocketFactory;
+  onAttach: (streams: StreamsStore | null) => void;
+  onConnection: (connection: RealtimeConnection | null) => void;
+}) {
+  const fromContext = useContext(SocketFactoryContext);
+  const createSocket = explicit ?? fromContext;
+  const streams = useMemo(() => createStreamsStore(), []);
+  const connection = useRealtimeRuntime(orgId, createSocket, streams);
 
-/** The workspace's socket, for what listens to its person's own events (a voice room's signals, ADR doug-0006). */
-export const useRealtimeConnection = () => useContext(RealtimeContext)?.connection ?? null;
+  useEffect(() => {
+    onAttach(streams);
+    return () => onAttach(null);
+  }, [onAttach, streams]);
+
+  useEffect(() => {
+    onConnection(connection);
+    return () => onConnection(null);
+  }, [onConnection, connection]);
+
+  return null;
+}
 
 /**
  * Brings the live rows of a channel in line with the server: the active-runs
@@ -714,12 +705,6 @@ export async function reconcileChannelRuns(
   );
   return dropped;
 }
-
-let quiet: StreamsStore | null = null;
-const quietStore = () => {
-  quiet ??= createStreamsStore();
-  return quiet;
-};
 
 /**
  * `thread.updated` (ADR 0029): the thread's view (keeping my own `canManage`,
@@ -810,17 +795,36 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
   // change), is read and added.
   useEffect(() => {
     if (!connection || !enabled) return;
+    const reconciledAt = Date.now();
+    let firstSubscribeHandled = false;
+    let sawDisconnect = false;
     void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
-    const resync = () => {
-      void reconcileChannelRuns(api, streams, orgId, channelId);
+    const offStatus = connection.onStatus((status) => {
+      if (status !== "open") sawDisconnect = true;
+    });
+    const offReconnect = connection.onReconnect(() => {
+      sawDisconnect = true;
+    });
+    const resync = (initial = false) => {
+      if (
+        !initial ||
+        sawDisconnect ||
+        Date.now() - reconciledAt >= 5_000 ||
+        runsInChannel(streams.get().streams, channelId).length > 0
+      ) {
+        void reconcileChannelRuns(api, streams, orgId, channelId);
+      }
       catchUpLists(api, qc, streams, orgId, channelId);
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.
       void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
     const offSubscribed = connection.onSubscribed((id) => {
-      if (id === channelId) resync();
+      if (id !== channelId) return;
+      const initial = !firstSubscribeHandled;
+      firstSubscribeHandled = true;
+      resync(initial);
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
@@ -838,6 +842,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      offStatus();
+      offReconnect();
       offSubscribed();
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -990,74 +996,6 @@ export function useChannelEvents(channelId: string, enabled: boolean, onEvent: (
   }, [connection, enabled, channelId]);
 }
 
-/** Same items in the same order (lists), or the same keys with the same values (plain objects). */
-function shallowEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
-  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) || Array.isArray(b)) return false;
-  if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  const ra = a as Record<string, unknown>;
-  const rb = b as Record<string, unknown>;
-  return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && Object.is(ra[k], rb[k]));
-}
-
-/**
- * Subscribes to a slice of the live store; re-renders only when that slice
- * changes (`isEqual`), so a streaming delta re-renders the streaming row, not
- * the whole timeline.
- */
-export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
-  // Outside the org shell (a lone component in a test, the gallery): a quiet, empty store.
-  const store = useContext(RealtimeContext)?.streams ?? quietStore();
-  const selectRef = useRef(select);
-  selectRef.current = select;
-  const [value, setValue] = useState(() => select(store.get()));
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const derived = select(store.get());
-  const changed = !isEqual(value, derived) && !shallowEqual(value, derived);
-  const derivedRef = useRef(derived);
-  const changedRevRef = useRef(0);
-  if (changed) {
-    derivedRef.current = derived;
-    changedRevRef.current += 1;
-  }
-  const changedRev = changedRevRef.current;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selector and isEqual are read through refs
-  useEffect(() => {
-    const check = () => {
-      const next = selectRef.current(store.get());
-      if (!isEqual(valueRef.current, next)) {
-        valueRef.current = next;
-        setValue(() => next);
-      }
-    };
-    check();
-    return store.subscribe(check);
-  }, [store]);
-  // Re-sync stored value only on the rare renders where an inline selector captures changed props/state.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: derived value is held in derivedRef
-  useEffect(() => {
-    if (!changed) return;
-    const next = derivedRef.current;
-    if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
-      valueRef.current = next;
-      setValue(() => next);
-    }
-  }, [changed, changedRev]);
-  return changed ? derived : value;
-}
-
-export function useStreams<T>(select: (state: StreamsState) => T, isEqual?: (a: T, b: T) => boolean): T {
-  return useLive((s) => select(s.streams), isEqual);
-}
-
-export function useLiveStore() {
-  return useRealtime().streams;
-}
-
 /**
  * Throttled "I'm typing" for a channel, or for one of its threads; `voice` while recording a voice message, with
  * `keepAlive` while it uploads (`typingThrottle`).
@@ -1185,15 +1123,4 @@ export function useDesktopPointer(agentId: string, enabled = true) {
     });
   }, [connection, agentId, enabled, shared]);
   return pointer;
-}
-
-export function useConnectionStatus(): ConnectionStatus {
-  const { connection } = useRealtime();
-  const [status, setStatus] = useState<ConnectionStatus>(connection?.status ?? "idle");
-  useEffect(() => {
-    if (!connection) return;
-    setStatus(connection.status);
-    return connection.onStatus(setStatus);
-  }, [connection]);
-  return status;
 }

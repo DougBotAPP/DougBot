@@ -3810,7 +3810,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
     },
     chat: {
-      channels: async () => state.channels,
+      channels: async () => [...state.channels],
       createChannel: async (orgId, input) => {
         log("chat.createChannel", orgId, input);
         if (state.channels.some((c) => c.name === input.name))

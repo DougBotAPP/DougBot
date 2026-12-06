@@ -1,6 +1,5 @@
 import { type ChartSpec, chartShares, chartTable, formatChartValue, parseChart } from "@dougbot/client/lib/chart";
 import {
-  type AgentColor,
   Button,
   Dialog,
   DialogBody,
@@ -11,6 +10,7 @@ import {
   useElementWidth,
   widgetTones,
 } from "@dougbot/ui";
+import type { AgentColor } from "@dougbot/ui/boot";
 import {
   barCells,
   CHART_CELL,
@@ -25,7 +25,9 @@ import { chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec";
 import {
   type CSSProperties,
   createContext,
+  lazy,
   type ReactNode,
+  Suspense,
   useContext,
   useEffect,
   useId,
@@ -36,22 +38,16 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { CodeBlock } from "@/components/CodeBlock";
+import { ChartAccent, ChartMessage } from "@/components/chart-context";
 import { useOrg } from "@/components/org-context";
 import { TableBox } from "@/components/TableBox";
-import { PinToDashboard } from "@/components/widgets/PinToDashboard";
 import { useDarkTheme, useGrowFrom } from "@/lib/grow";
 
-/**
- * The color of the agent who wrote the message (its charts take its tones); sky elsewhere. In DougBot (`PIXEL_ART`
- * off) its bot's own color, a hex (`botColorOf`).
- */
-export const ChartAccent = createContext<AgentColor>("sky");
+const LazyPinToDashboard = lazy(() =>
+  import("@/components/widgets/PinToDashboard").then((m) => ({ default: m.PinToDashboard })),
+);
 
-/**
- * The agent's message a chart is in, where it can be pinned to a board as a widget (ADR 0135): its "Pin" button.
- * Null elsewhere (a notice, a consultation): no button.
- */
-export const ChartMessage = createContext<{ messageId: string; agentId: string } | null>(null);
+export { ChartAccent, ChartMessage };
 
 /** Charts already drawn once (by their data): one mounted again (its row drawn again) shouldn't grow in twice. */
 const drawn = new Set<string>();
@@ -169,7 +165,11 @@ export function ChartBlock({
 /** "Pin" on a chart: the dialog that puts it on My Home or a board, in the workspace on screen. */
 function ChartPin(props: { messageId: string; agentId: string; block: string; onClose: () => void }) {
   const { org } = useOrg();
-  return <PinToDashboard orgId={org.id} {...props} />;
+  return (
+    <Suspense fallback={null}>
+      <LazyPinToDashboard orgId={org.id} {...props} />
+    </Suspense>
+  );
 }
 
 /** The chart itself, with no card around it: a message's chart card, and a chart inside a live block (ADR 0113). */

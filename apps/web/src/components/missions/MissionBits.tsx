@@ -1,10 +1,10 @@
-import type { CommandApproval, Mission, MissionExecutor, MissionFileName, ThreadMissionSummary } from "@dougbot/client";
+import type { CommandApproval, Mission, MissionExecutor, ThreadMissionSummary } from "@dougbot/client";
 import { engineOfExecutor } from "@dougbot/client/lib/brain";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { executorOnText, type PlanCell, tickFor } from "@dougbot/client/lib/missions";
 import { Chip, type IconName, PlanStrip, ProviderLogo, Select } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { MachineIcon } from "@/components/machine-bits";
@@ -12,7 +12,7 @@ import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
-import { MissionFilesPanel } from "./MissionFiles";
+import { MissionPanelProvider, useMissionPanel, useNow } from "./mission-panel";
 import "./missions.css";
 
 /**
@@ -113,17 +113,7 @@ export function CommandApprovalSelect({
   );
 }
 
-/** Re-renders every `ms` while `active` (live durations). */
-export function useNow(active: boolean, ms = 1000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [active, ms]);
-  return now;
-}
+export { useNow };
 
 /** A clock for "há 58 s": every second at first, coarser as the time grows (`tickFor`). */
 export function useElapsedNow(since: string | null | undefined, active: boolean) {
@@ -299,32 +289,4 @@ export function MachineChip({ machine }: { machine: Mission["machine"] }) {
 
 // ── The files panel, from any card ────────────────────────────────────────────
 
-interface PanelApi {
-  openFiles: (missionId: string, tab?: MissionFileName, options?: { diff?: boolean }) => void;
-}
-const PanelContext = createContext<PanelApi | null>(null);
-
-/** Wraps a conversation: "Arquivos", "Ver plano", "Ver no arquivo" open the same panel. */
-export function MissionPanelProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<{ missionId: string; tab: MissionFileName; diff: boolean } | null>(null);
-  const api: PanelApi = {
-    openFiles: (missionId, tab = "mission.md", options = {}) =>
-      setOpen({ missionId, tab, diff: Boolean(options.diff) }),
-  };
-  return (
-    <PanelContext.Provider value={api}>
-      {children}
-      {open && (
-        <MissionFilesPanel
-          missionId={open.missionId}
-          tab={open.tab}
-          diff={open.diff}
-          onTab={(tab) => setOpen((o) => (o ? { ...o, tab, diff: false } : o))}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </PanelContext.Provider>
-  );
-}
-
-export const useMissionPanel = () => useContext(PanelContext);
+export { MissionPanelProvider, useMissionPanel };

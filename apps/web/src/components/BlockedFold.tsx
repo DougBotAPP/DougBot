@@ -10,9 +10,9 @@ import "./blocked-fold.css";
  * Whether a message is from someone the signed-in person blocked, and the line that folds it with "Mostrar"
  * (docs/adr/doug-0120-report-and-block.md). `shown` is the person's choice for this message, kept as long as the row stays.
  */
-export function useBlockedFold(message: Pick<Message, "author">) {
+export function useBlockedFold(message: Pick<Message, "author">, enabled = true) {
   const { org } = useOrg();
-  const blocked = useBlockedPeople(org.id).data;
+  const blocked = useBlockedPeople(org.id, enabled).data;
   const ids = useMemo(() => new Set((blocked ?? []).map((b) => b.userId)), [blocked]);
   const [shown, setShown] = useState(false);
   return { folded: !shown && fromBlocked(message, ids), show: () => setShown(true) };

@@ -318,12 +318,11 @@ export function keepsFixedOnTop(order: readonly string[], editable: (id: string)
   return order.every((id, i) => i > last || !editable(id));
 }
 
-/** The cargo page's tabs, in order (`?tab=`): `everyone` has no people of its own. */
-export type RoleTab = "permissions" | "channels" | "agents" | "people";
+import { isRoleTab, type RoleTab } from "./role-tab";
+
+export { isRoleTab, type RoleTab };
 export const roleTabs = (role: Pick<OrgRole, "kind">): RoleTab[] =>
   isEveryone(role) ? ["permissions", "channels", "agents"] : ["permissions", "channels", "agents", "people"];
-export const isRoleTab = (v: unknown): v is RoleTab =>
-  v === "permissions" || v === "channels" || v === "agents" || v === "people";
 
 /** Past this many cargos the list gets a search, and past as many channels, agents or people a tab does. */
 export const ROLES_SEARCH_FROM = 8;

@@ -1,18 +1,19 @@
 import type { Artifact, ArtifactKind, ArtifactSharing } from "../api/types";
 import { ARTIFACT_KINDS } from "./artifacts";
+import {
+  DRIVE_GROUPS,
+  DRIVE_SORTS,
+  type DriveGroup,
+  type DriveSort,
+  type DriveView,
+  type DriveWho,
+  isDriveView,
+} from "./drive-constants";
 import { daysBetween } from "./format";
 import type { OpenTarget } from "./notifications";
 
 /** The Drive's arrangement. */
-export type DriveView = "grid" | "list";
-export type DriveWho = "all" | "agents" | "people";
-export type DriveGroup = "date" | "channel" | "author" | "none";
-export type DriveSort = "recent" | "name" | "kind";
-
-export const DRIVE_GROUPS: DriveGroup[] = ["date", "channel", "author", "none"];
-export const DRIVE_SORTS: DriveSort[] = ["recent", "name", "kind"];
-
-export const isDriveView = (v: unknown): v is DriveView => v === "grid" || v === "list";
+export { DRIVE_GROUPS, DRIVE_SORTS, type DriveGroup, type DriveSort, type DriveView, type DriveWho, isDriveView };
 
 /** Made by an agent, by a person, or anyone. */
 export const byWho = (a: Pick<Artifact, "createdBy">, who: DriveWho) =>

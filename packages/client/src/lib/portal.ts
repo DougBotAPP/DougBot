@@ -20,12 +20,9 @@ import type {
 } from "../api/types";
 import { errorText } from "./errors";
 import { previewKindOfName } from "./files";
+import { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus } from "./portal-keys";
 
-/**
- * A portal card's id as an address carries it (`?card=`): the bridge's (`c-…`) or the server's own portal's UUID
- * (ADR 9001 §18), the same two the server's routes take.
- */
-export const PORTAL_CARD_ID = /^(?:c-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+export { PORTAL_CARD_ID, PORTAL_FOCI, type PortalFocus };
 
 /**
  * The approval portal's board (ADR 9001), as the apps show it: the columns in order, what each status reads as, what
@@ -637,14 +634,6 @@ export function portalWriterName(by: string): string | null {
 
 /** The stages the pipeline shows: everything not posted yet. */
 export const PORTAL_PIPELINE_STAGES = PORTAL_BOARD_COLUMNS;
-
-/**
- * The four things the overview counts on top, each a filter of the pipeline: what waits on the team (an adjustment
- * asked, or a production day that passed), what the team is making, what is with the client, what is approved and
- * waits for a date.
- */
-export const PORTAL_FOCI = ["you", "making", "client", "schedule"] as const;
-export type PortalFocus = (typeof PORTAL_FOCI)[number];
 
 /**
  * A card the team approved in Review that hasn't gone up yet (ADR 9001, addendum 2026-11-18): it sits under Approved,

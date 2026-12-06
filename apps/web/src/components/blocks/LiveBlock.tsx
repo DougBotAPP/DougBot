@@ -11,23 +11,24 @@ import { formatTime } from "@dougbot/client/lib/format";
 import { PAGE_SANDBOX } from "@dougbot/client/lib/isolated-page";
 import { Button, Menu, MenuItem, Spinner } from "@dougbot/ui";
 import { chartRamp } from "@dougbot/ui/sky/chart";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useArtifactViewer } from "@/components/artifacts/ArtifactViewer";
 import { usePageUrl } from "@/components/artifacts/HtmlFrame";
 import { SaveAsApp, useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useOrg } from "@/components/org-context";
-import { useLocalAppsOn } from "@/components/SidebarSetup";
 import { CardSky, colorOf } from "@/components/Sky";
+import { useLocalAppsOn } from "@/components/sidebar-setup-hooks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
 import { McpAppCard } from "./McpAppCard";
 import { useNearScreen } from "./near-screen";
-import { SpecBlock } from "./SpecBlock";
 import "./blocks.css";
+
+const LazySpecBlock = lazy(() => import("./SpecBlock").then((m) => ({ default: m.SpecBlock })));
 
 /**
  * In the conversation a block is always this tall, from its first frame: the chat never jumps while it loads or
@@ -419,7 +420,9 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
         </span>
       </header>
       {a.content.spec ? (
-        <SpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} />
+        <Suspense fallback={null}>
+          <LazySpecBlock id={a.id} version={a.shownVersion} spec={a.content.spec} agentId={agentId} />
+        </Suspense>
       ) : (
         <LiveBlock id={a.id} version={a.shownVersion} title={a.title} html={a.content.html ?? ""} agentId={agentId} />
       )}

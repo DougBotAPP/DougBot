@@ -66,11 +66,13 @@ export function useLeaveChannelWithUndo() {
   return { run: ask, pending };
 }
 
+export type LeavingChannel = Leaving;
+
 /** The question before leaving a private channel, once for the whole app; the last person out archives it. */
-export function LeaveChannelDialog() {
+export function LeaveChannelDialog({ initialChannel = null }: { initialChannel?: Leaving | null } = {}) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const [channel, setChannel] = useState<Leaving | null>(null);
+  const [channel, setChannel] = useState<Leaving | null>(initialChannel);
   const { run, pending } = useLeave();
   const roster = useRoster(org.id, channel?.id ?? "", channel !== null);
   // The channel asked about stays drawn while the dialog closes.

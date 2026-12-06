@@ -32,6 +32,7 @@ import { useNow } from "@/hooks/useNow";
 import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
+import { rowTip } from "./row-tip";
 import "./tasks.css";
 
 /*
@@ -647,14 +648,7 @@ export function taskSub(t: TFunction, task: Pick<ManagedTask, "plan">, where: st
 }
 
 /** A row's tip: its words whole, the title first, one fact a line. */
-export const rowTip = (title: string, lines: string[]) => (
-  <>
-    <b>{title}</b>
-    {lines.map((line) => (
-      <span key={line}>{line}</span>
-    ))}
-  </>
-);
+export { rowTip };
 
 /**
  * A row's words and its press (the task manager's rows, Agora's): the title, then what it is about in quiet type, on

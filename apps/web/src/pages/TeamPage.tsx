@@ -26,7 +26,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 import "./team.css";
-import { CreateAgentButton } from "@/components/new-agent/NewAgentDialog";
+import { CreateAgentButton } from "@/components/new-agent/CreateAgentTrigger";
 import { TEAM_VIEWS, type TeamView } from "./team-views";
 
 /**

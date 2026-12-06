@@ -14,6 +14,23 @@ test("what the first screen holds imports the shell's small pieces, not the scre
   for (const file of ["components/DesktopMenus.tsx", "components/DesktopTitleBar.tsx", "components/NavDrawer.tsx"])
     expect({ file, heavy: imports(file).filter((from) => heavy.test(from ?? "")) }).toEqual({ file, heavy: [] });
   expect(imports("routes/download.tsx")).not.toContain("@/components/install/guide");
+  expect(imports("components/ShellGhost.tsx")).not.toContain("@/components/lab/LabShell");
+  expect(imports("components/lab/LabShell.tsx")).not.toContain("../Sidebar");
+});
+
+test("route files keep validateSearch and beforeLoad helpers out of heavy page bundles", () => {
+  const cases: [string, string, string][] = [
+    ["routes/org.$orgId.routines.tsx", "@/pages/routines-search", "validateSearch"],
+    ["routes/org.$orgId.approvals.tsx", "@/pages/approvals-search", "validateSearch"],
+    ["routes/org.$orgId.marketplace.tsx", "@/pages/marketplace-tabs", "validateSearch"],
+    ["routes/login.tsx", "@/pages/auth-redirect", "beforeLoad"],
+  ];
+  for (const [routeFile, helperImport] of cases) {
+    expect({ routeFile, imports: imports(routeFile) }).toMatchObject({
+      routeFile,
+      imports: expect.arrayContaining([helperImport]),
+    });
+  }
 });
 
 test("the boot stylesheets come ahead of the theme, in their list's order, from one file", () => {

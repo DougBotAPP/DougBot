@@ -1,5 +1,8 @@
 import type { Availability, StatusInput } from "@dougbot/client";
-import { useSetMyStatus } from "@dougbot/client";
+import { useSaveStatus } from "./save-status";
+
+export { useSaveStatus };
+
 import {
   AVAILABILITIES,
   clearsText,
@@ -29,7 +32,6 @@ import { StatusLine } from "@/components/Presence";
 import { useEmojiLabels } from "@/components/Reactions";
 import { useDirectory } from "@/hooks/useDirectory";
 import { availabilityOf, type PersonPresence, STATUS_EMOJI, usePersonPresence } from "@/hooks/usePresence";
-import { useToast } from "@/lib/toast";
 import "./presence.css";
 
 /** When the line clears: a choice, or the end it already has ("keep", shown as "Some às 15:00"). */
@@ -76,23 +78,6 @@ export function SetStatusDialog({ open, onClose }: { open: boolean; onClose: () 
       {mine && <StatusForm mine={mine} onSave={save} onCancel={onClose} />}
     </Dialog>
   );
-}
-
-/** Saves how you appear or your line, shown at once, then says so: the line saved, or how you appear now. */
-export function useSaveStatus() {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const toast = useToast();
-  const setStatus = useSetMyStatus(org.id, me.user.id);
-  return (input: StatusInput) =>
-    setStatus.mutate(input, {
-      onSuccess: (person) =>
-        toast.show(
-          person.status
-            ? t("presence.saved")
-            : t("presence.appearsAs", { presence: t(`presence.lower.${person.presence}`) }),
-        ),
-    });
 }
 
 function StatusForm({

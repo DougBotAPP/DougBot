@@ -8,14 +8,15 @@ import type {
   MemberStatus,
   Person,
 } from "@dougbot/client";
-import { agentStateIn, agentWorkingIn, keys, useApi } from "@dougbot/client";
+import { keys, useApi } from "@dougbot/client/boot";
 import { agentWork } from "@dougbot/client/lib/agent-work";
 import { type AgentFace, agentFaceOf, agentStatusText, isAgentOff, liveLine } from "@dougbot/client/lib/presence";
+import { agentStateIn, agentWorkingIn } from "@dougbot/client/realtime/streams";
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 import { useOrg } from "@/components/org-context";
-import { useStreams } from "@/realtime/context";
+import { useStreams } from "@/realtime/live-context";
 
 /*
  * Presence and written status (ADR 0084) for one person or one agent, read from the lists every screen shares

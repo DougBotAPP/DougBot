@@ -1,20 +1,23 @@
 import type { ApiClient } from "@dougbot/client";
-import { badgeCount } from "@dougbot/client/lib/unread";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Avatar, DougLogoImage, DougNap, Icon, Popover } from "@dougbot/ui";
-import { useNavigate } from "@tanstack/react-router";
+import { DougLogoImage, Icon } from "@dougbot/ui/boot";
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
-import { usePersonPresence } from "@/hooks/usePresence";
-import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
-import { inDesktopApp, thisMac } from "@/lib/desktop";
+import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { inDesktopApp } from "@/lib/desktop-env";
 import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
-import { OrgMark } from "./ProfilePhoto";
+import { OrgMark, PersonAvatar } from "./ProfilePhotoView";
+
+const LazySidebarMarkPresence = lazy(() =>
+  import("./SidebarMarkPresence").then((m) => ({ default: m.SidebarMarkPresence })),
+);
+const LazyWorkspaceSwitcherMenu = lazy(() =>
+  import("./WorkspaceSwitcherMenu").then((m) => ({ default: m.WorkspaceSwitcherMenu })),
+);
 
 /**
  * A workspace in your lists of them (ADR 0159): a personal one of yours is you, by your photo and your name, as its
@@ -32,7 +35,7 @@ export function useWorkspaceLook() {
   return (o: { id: string; name: string; logo?: string | null }, face: "sm" | "md", mark: number) =>
     mine(o.id)
       ? {
-          leading: <Avatar kind="person" name={me.user.name} imageUrl={me.user.image} size={face} />,
+          leading: <PersonAvatar name={me.user.name} imageUrl={me.user.image} size={face} />,
           name: several ? o.name : me.user.name,
           sub: null,
           personal: true,
@@ -52,7 +55,9 @@ export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string, 
   }
   // Another server of the desktop app: its cover says it over the load (the note first, then the move).
   void announceSwitch(name, orgId, t, false).finally(() =>
-    thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {}),
+    import("@/lib/desktop")
+      .then(({ thisMac }) => thisMac.openWorkspace(g.server, orgId, g.account?.userId))
+      .catch(() => {}),
   );
 }
 
@@ -64,37 +69,44 @@ export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string, 
 export function announceSwitch(name: string, orgId: string | null, t: TFunction, sameServer = true): Promise<unknown> {
   const title = t("sky.switching");
   startWorkspaceSwitch(name, orgId, { reload: sameServer, title });
-  return inDesktopApp() ? thisMac.coverNote(title, t("sky.opening", { name })).catch(() => {}) : Promise.resolve();
+  return inDesktopApp()
+    ? import("@/lib/desktop")
+        .then(({ thisMac }) => thisMac.coverNote(title, t("sky.opening", { name })))
+        .catch(() => {})
+    : Promise.resolve();
 }
 
-/** How long the sidebar's Doug stays awake on screen after the person is back, smiling, before the still logo. */
-const SIDEBAR_WAKE_MS = 2000;
-
 /**
- * The brand's Doug (docs/adr/doug-0060-animations.md, addendum 2026-11-30): asleep in his tile with "z"s while the
- * person is away, waking surprised when they're back, then the still logo again (no clock runs while nothing happens).
+ * The brand's Doug (docs/adr/doug-0060-animations.md, addendum 2026-11-30): renders the still logo during boot, then
+ * defers mounting `SidebarMarkPresence` (`usePresence` / `DougNap`) until after the boot cover lifts.
  */
 export function SidebarMark({ size, className }: { size?: number; className?: string }) {
-  const { me } = useOrg();
-  const away = usePersonPresence(me.user.id)?.presence === "away";
-  const [waking, setWaking] = useState(false);
-  const wasAway = useRef(away);
+  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+  const [presenceReady, setPresenceReady] = useState(inTest);
   useEffect(() => {
-    if (wasAway.current && !away) {
-      setWaking(true);
-      const timer = setTimeout(() => setWaking(false), SIDEBAR_WAKE_MS);
-      wasAway.current = away;
-      return () => clearTimeout(timer);
-    }
-    wasAway.current = away;
-  }, [away]);
-  if (!away && !waking) {
-    return size ? <DougLogoImage size={size} className={className} label="" /> : <DougLogoImage fill />;
-  }
+    if (inTest || presenceReady) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const kick = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => setPresenceReady(true), { timeout: 2000 });
+      } else {
+        setPresenceReady(true);
+      }
+    };
+    const off = onBootCoverRemoved(() => {
+      timer = setTimeout(kick, 5400);
+    });
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [inTest, presenceReady]);
+  const fallback = size ? <DougLogoImage size={size} className={className} label="" /> : <DougLogoImage fill />;
+  if (!presenceReady) return fallback;
   return (
-    <span className={className} style={size ? { width: size, height: size, display: "inline-block" } : undefined}>
-      <DougNap size={size ?? 26} awake={!away} />
-    </span>
+    <Suspense fallback={fallback}>
+      <LazySidebarMarkPresence size={size} className={className} />
+    </Suspense>
   );
 }
 
@@ -120,134 +132,62 @@ export function WorkspaceSwitcher({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const [open, setOpen] = useState(false);
-  const line = t("places.workspaces.line", {
-    brand,
-    count: me.organizations.length,
-    n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
-  });
-  return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      side="bottom"
-      align="start"
-      className="vd-wsmenu"
-      label={t("places.workspaces.title")}
-      trigger={
-        <button
-          type="button"
-          className={
-            bar ? "vd-wspill vd-wspill--bar" : phone ? "vd-wspill vd-wspill--phone" : "vd-wspill vd-wspill--brand"
-          }
-          aria-label={t("shell.workspaceMenuOf", { name: org.name })}
-          aria-haspopup="dialog"
-          title={bar || phone ? undefined : line}
-        >
-          <SidebarMark size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" />
-          {bar || phone ? (
-            <span className="vd-wspill__text">
-              <b>
-                {/* Its own box on the phone, so a long name gives way before the chevron does. */}
-                {phone ? <span className="vd-wspill__name">{org.name}</span> : org.name}
-                {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
-              </b>
-              {phone && <small>{brand}</small>}
-            </span>
-          ) : (
-            <span className="vd-wspill__text">
-              <b>{brand}</b>
-              <small>{org.name}</small>
-            </span>
-          )}
-          {!phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
-        </button>
+  const [everOpen, setEverOpen] = useState(false);
+  const line =
+    bar || phone
+      ? undefined
+      : t("places.workspaces.line", {
+          brand,
+          count: me.organizations.length,
+          n: new Intl.NumberFormat(i18n.language).format(me.organizations.length),
+        });
+  const trigger = (
+    <button
+      type="button"
+      className={bar ? "vd-wspill vd-wspill--bar" : phone ? "vd-wspill vd-wspill--phone" : "vd-wspill vd-wspill--brand"}
+      aria-label={t("shell.workspaceMenuOf", { name: org.name })}
+      aria-haspopup="dialog"
+      title={line}
+      onClick={
+        !everOpen
+          ? () => {
+              setEverOpen(true);
+              setOpen(true);
+            }
+          : undefined
       }
     >
-      {open && <WorkspaceSwitcherList onDone={() => setOpen(false)} />}
-    </Popover>
+      <SidebarMark size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" />
+      {bar || phone ? (
+        <span className="vd-wspill__text">
+          <b>
+            {/* Its own box on the phone, so a long name gives way before the chevron does. */}
+            {phone ? <span className="vd-wspill__name">{org.name}</span> : org.name}
+            {phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
+          </b>
+          {phone && <small>{brand}</small>}
+        </span>
+      ) : (
+        <span className="vd-wspill__text">
+          <b>{brand}</b>
+          <small>{org.name}</small>
+        </span>
+      )}
+      {!phone && <Icon name="chevronDown" size={14} className="vd-wspill__chev" />}
+    </button>
   );
-}
-
-/** The switcher's list (mounted only while open: the other accounts' counts load then). */
-function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const look = useWorkspaceLook();
-  const groups = useWorkspaceGroups({ orgs: me.organizations, currentOrgId: org.id });
-  const api = useApi();
-  const navigate = useNavigate();
-  const rows = groups
-    ? groups.flatMap((g) =>
-        g.rows.map((o) => ({ group: g, id: o.id, name: o.name, logo: o.logo, current: o.current, unread: o.unread })),
-      )
-    : me.organizations.map((o) => ({
-        group: null,
-        id: o.id,
-        name: o.name,
-        logo: o.logo,
-        current: o.id === org.id,
-        unread: 0,
-      }));
+  if (!everOpen) return trigger;
   return (
-    <div className="vd-wsmenu__in">
-      <div className="vd-wsmenu__head">
-        <b>{t("places.workspaces.title")}</b>
-        <span>{rows.length}</span>
-      </div>
-      <ul className="vd-wsmenu__list">
-        {rows.map((r) => {
-          const shown = look({ id: r.id, name: r.name, logo: r.logo }, "md", 32);
-          // The open workspace with no logo of its own wears the pill's (the official logo), so the list opens on the
-          // same mark that opened it; the others keep their letter, which tells them apart.
-          const leading =
-            r.current && !r.logo && !shown.personal ? (
-              <DougLogoImage size={32} className="vd-wsmenu__logo" label="" />
-            ) : (
-              shown.leading
-            );
-          const who = r.group && !r.group.here ? (r.group.account?.email ?? r.group.name) : null;
-          return (
-            <li key={`${r.group?.server ?? ""}:${r.group?.account?.userId ?? ""}:${r.id}`}>
-              <button
-                type="button"
-                className="vd-wsmenu__row"
-                aria-current={r.current || undefined}
-                onClick={() => {
-                  onDone();
-                  if (r.group && !r.group.here) openElsewhere(api, r.group, r.id, shown.name, t);
-                  else if (!r.current) void navigate({ to: "/org/$orgId", params: { orgId: r.id } });
-                }}
-              >
-                {leading}
-                <span className="vd-wsmenu__text">
-                  <b>{shown.name}</b>
-                  {who && <small>{who}</small>}
-                </span>
-                {r.current ? (
-                  <Icon name="check" size={16} className="vd-wsmenu__check" />
-                ) : (
-                  r.unread > 0 && <span className="vd-wsmenu__count">{badgeCount(r.unread)}</span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button
-        type="button"
-        className="vd-wsmenu__row vd-wsmenu__add"
-        onClick={() => {
-          onDone();
-          void navigate({ to: "/login", search: { add: true } });
+    <Suspense fallback={trigger}>
+      <LazyWorkspaceSwitcherMenu
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setEverOpen(true);
+          setOpen(next);
         }}
-      >
-        <span className="vd-wsmenu__plus">
-          <Icon name="plus" size={16} />
-        </span>
-        <span className="vd-wsmenu__text">
-          <b>{t("places.workspaces.add")}</b>
-        </span>
-      </button>
-    </div>
+        label={t("places.workspaces.title")}
+        trigger={trigger}
+      />
+    </Suspense>
   );
 }

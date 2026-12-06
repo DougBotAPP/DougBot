@@ -1,8 +1,8 @@
 import type { ApiClient, NotificationCount, NotificationEvent, PushDeviceInput } from "@dougbot/client";
 import type { AuthClient } from "@/auth/client";
-import { inDesktopApp } from "./desktop";
-import { inExtension } from "./extension";
-import { type PushOpen, pushOpenFrom } from "./push-open";
+import { inDesktopApp } from "./desktop-env";
+import { inExtension } from "./extension-env";
+import { type PushOpen, pushOpenFrom } from "./push-open-core";
 
 /**
  * Notifications in this browser (Web Push, ADR 0071): the service worker at `/sw.js` (public/sw.js) shows what
