@@ -473,6 +473,19 @@ export function erasedFolder(home: string, date: string, taken: (path: string) =
   return null;
 }
 
+/**
+ * Where a database another build migrated goes when DougBot starts with a new one: beside it in the data folder,
+ * `db-other-app-<date>`, with a number after it when that name is `taken` (never in `backups/`, whose `db-` copies are
+ * pruned). Null once 99 of them are there.
+ */
+export function otherAppFolder(dir: string, date: string, taken: (path: string) => boolean): string | null {
+  for (let n = 1; n < 100; n += 1) {
+    const path = join(dir, n === 1 ? `db-other-app-${date}` : `db-other-app-${date}-${n}`);
+    if (!taken(path)) return path;
+  }
+  return null;
+}
+
 /** Something is at `path`, a link that leads nowhere included. */
 export function taken(path: string): boolean {
   try {

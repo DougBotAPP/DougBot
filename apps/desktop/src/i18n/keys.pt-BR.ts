@@ -272,6 +272,14 @@ export const desktopPtBR = {
     how: "Leva um minuto. Tudo fica guardado aqui, só com você.",
     again: "Ele já rodou aqui, e os dados continuam em {{path}}.",
     ownerNone: "Não sobrou nenhuma conta nele. Com seu nome e e-mail você vira o novo dono.",
+    otherBuild: "Esta pasta tem o banco de dados de outro app",
+    otherBuildText:
+      "{{path}} tem um banco de dados que outro app criou na mesma pasta, e o DougBot não consegue abri-lo. Nada é apagado, seja qual for a escolha.",
+    freshDb: "Começar o DougBot com um banco novo",
+    keepOther: "Continuar usando o outro app",
+    keptDb: "O banco do outro app ficou guardado em {{path}}. Agora configure o DougBot.",
+    otherBuildHeld: "Outro programa está usando a pasta. Feche-o e tente de novo.",
+    otherBuildFailed: "Não deu certo, e o banco continua onde estava. Copie os detalhes e mande para quem ajuda você.",
     name: "Seu nome",
     nameNeeded: "Escreva o seu nome.",
     email: "Seu e-mail",
@@ -460,6 +468,9 @@ export const desktopPtBR = {
     stoppedBanner: "O DougBot parou neste {{device}}",
     stoppedBody: "Ninguém consegue usar até ele iniciar de novo.",
     failingBanner: "O DougBot não está iniciando neste {{device}}",
+    otherBuildBanner: "A pasta do DougBot tem o banco de dados de outro app",
+    otherBuildWhy: "Escolha se o DougBot começa com um banco novo ou se o outro app continua com este.",
+    otherBuildChoose: "Escolher",
     /** The notification's body under "isn't starting"; clicking it opens the popover. */
     failingBody: "Abra o app para ver o que aconteceu e tentar de novo.",
     /** It restarted by itself 3 times in a few minutes (a notification). */
@@ -1006,6 +1017,8 @@ export const desktopPtBR = {
     migrating: "Atualizando o DougBot neste {{device}}. Pode levar um minuto.",
     stopped: "O DougBot parou neste {{device}}",
     failing: "O DougBot não está iniciando neste {{device}}",
+    otherBuild: "A pasta do DougBot neste {{device}} tem o banco de dados de outro app",
+    choose: "Escolher o que fazer",
     tailnetOff: "Conecte o Tailscale neste {{device}} para abrir o DougBot.",
     tailnetUp: "No terminal: sudo tailscale up",
     tailnetTray: "Abra pelo ícone perto do relógio.",

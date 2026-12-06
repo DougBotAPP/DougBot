@@ -41,6 +41,8 @@ export interface LocalServerStatus {
   awake: boolean;
   eraseTo: string | null;
   erased: string | null;
+  otherBuild: boolean;
+  keptDb: string | null;
 }
 
 export interface KeepRunning {

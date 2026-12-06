@@ -14,9 +14,24 @@ export interface KnownMigration {
   when: number;
 }
 
+/**
+ * How the database's migrations differ from this build's: a journal out of order (`journal`), a database another
+ * lineage migrated (`other_build`: agentes.chat, a fork, a branch), one a newer version of this build migrated
+ * (`newer`), or a migration changed after it was applied (`changed`).
+ */
+export type MigrationMismatchKind = "journal" | "other_build" | "newer" | "changed";
+
+export interface MigrationMismatch {
+  kind: MigrationMismatchKind;
+  message: string;
+}
+
 /** Why the database's migrations don't match this build. */
 export class MigrationMismatchError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly kind: MigrationMismatchKind = "changed",
+  ) {
     super(message);
     this.name = "MigrationMismatchError";
   }
@@ -30,11 +45,19 @@ export class MigrationMismatchError extends Error {
  * always goes in a new migration.
  */
 export function checkMigrations(applied: AppliedMigration[], known: KnownMigration[]): string | null {
+  return migrationMismatch(applied, known)?.message ?? null;
+}
+
+/** `checkMigrations` with the kind of mismatch, which the desktop app acts on (an exit code of its own). */
+export function migrationMismatch(applied: AppliedMigration[], known: KnownMigration[]): MigrationMismatch | null {
   // Drizzle runs only migrations dated after the newest applied one: one dated earlier is skipped without a word.
   for (let i = 1; i < known.length; i++) {
     const [before, k] = [known[i - 1] as KnownMigration, known[i] as KnownMigration];
     if (k.when <= before.when) {
-      return `Migration ${k.tag} is dated before ${before.tag} in the journal, so a database that has ${before.tag} would skip it. Regenerate it after the latest migration.`;
+      return {
+        kind: "journal",
+        message: `Migration ${k.tag} is dated before ${before.tag} in the journal, so a database that has ${before.tag} would skip it. Regenerate it after the latest migration.`,
+      };
     }
   }
   if (applied.length > known.length) {
@@ -46,15 +69,24 @@ export function checkMigrations(applied: AppliedMigration[], known: KnownMigrati
     });
     if (split !== -1) {
       const shared = split === 0 ? "no migration" : `migrations up to ${(known[split - 1] as KnownMigration).tag}`;
-      return `The database has ${applied.length} migrations that share ${shared} with this build, then differ from ${(known[split] as KnownMigration).tag} on: it was migrated by another build (such as agentes.chat or a fork) using the same data folder, not by a newer version of this one. Run the build that migrated it, or move its data folder aside to start this one with a fresh database.`;
+      return {
+        kind: "other_build",
+        message: `The database has ${applied.length} migrations that share ${shared} with this build, then differ from ${(known[split] as KnownMigration).tag} on: it was migrated by another build (such as agentes.chat or a fork) using the same data folder, not by a newer version of this one. Run the build that migrated it, or move its data folder aside to start this one with a fresh database.`,
+      };
     }
-    return `The database has ${applied.length} migrations but this build knows ${known.length}: it was migrated by a newer version. Deploy that version (or newer) instead.`;
+    return {
+      kind: "newer",
+      message: `The database has ${applied.length} migrations but this build knows ${known.length}: it was migrated by a newer version. Deploy that version (or newer) instead.`,
+    };
   }
   for (let i = 0; i < applied.length; i++) {
     const a = applied[i] as AppliedMigration;
     const k = known[i] as KnownMigration;
     if (a.hash !== k.hash || a.createdAt !== k.when) {
-      return `Migration ${k.tag} was changed after it was applied (the database has another version of it). Committed migrations are frozen: restore the file and put the change in a new migration.`;
+      return {
+        kind: "changed",
+        message: `Migration ${k.tag} was changed after it was applied (the database has another version of it). Committed migrations are frozen: restore the file and put the change in a new migration.`,
+      };
     }
   }
   return null;
@@ -86,6 +118,6 @@ export async function appliedMigrations(db: Database): Promise<AppliedMigration[
 
 /** Boot guard: throws (before anything is migrated) when the database and this build disagree. */
 export async function assertMigrationsMatch(db: Database, migrationsFolder: string) {
-  const problem = checkMigrations(await appliedMigrations(db), knownMigrations(migrationsFolder));
-  if (problem) throw new MigrationMismatchError(problem);
+  const problem = migrationMismatch(await appliedMigrations(db), knownMigrations(migrationsFolder));
+  if (problem) throw new MigrationMismatchError(problem.message, problem.kind);
 }
