@@ -40,6 +40,7 @@ import {
 import { bringClientNotes } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import { fireRoutineEvent } from "./routines";
+import { canonicalJson } from "./tools/json-schema";
 
 const { agents, channels, issues, organizationMembers, organizations, users } = schema;
 
@@ -354,7 +355,9 @@ async function saveSynced(
     ...(asked ? { asked } : {}),
     ...(review ? { review } : {}),
   };
-  if (JSON.stringify(row.source) === JSON.stringify(source)) return;
+  // Compared with the keys in one order: jsonb hands an object back with its keys reordered, so a plain stringify
+  // never matched and every pass wrote every card again.
+  if (canonicalJson(row.source) === canonicalJson(source)) return;
   await db.update(issues).set({ source }).where(eq(issues.id, row.id));
 }
 
@@ -474,6 +477,11 @@ async function onePass(
     const client = (row.source as { client?: string }).client;
     if (client && row.projectId && !projects.has(client)) projects.set(client, row.projectId);
   }
+  // Who has each task, read once for the board (one read per card before).
+  const assigned = await assigneesOf(
+    db,
+    rows.map((r) => r.id),
+  );
   const manualChanges = await lastManualStatusChangesAt(
     db,
     orgId,
@@ -631,7 +639,7 @@ async function onePass(
 
       const was = (row.source as { synced?: Synced }).synced ?? null;
       const noteAt = post?.lastNote?.at ?? null;
-      const had = await assigneesOfIssue(db, row.id);
+      const had = assigned.get(row.id) ?? [];
       const rowLead = had[0]?.id ?? null;
       const now = { card: cardSide(card, stage, noteAt), issue: issueSide({ ...row, lead: rowLead }) };
       const toTask: Parameters<typeof updateIssue>[4] = {};

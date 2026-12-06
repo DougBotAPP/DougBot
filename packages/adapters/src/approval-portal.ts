@@ -674,7 +674,17 @@ export interface BridgePortalOptions {
   url: string;
   token: string;
   fetch?: typeof fetch;
+  /** How long a read of the posts may take before the last answer is given instead (tests shorten it). */
+  itemsWaitMs?: number;
 }
+
+/**
+ * The bridge's list of posts now and then takes over 2 s (when it reads the portal again), while every screen of the
+ * board asks for it: past `itemsWaitMs` the last answer, at most `ITEMS_KEPT_MS` old and with no change sent since, is
+ * given, and the read finishes for the next one. Any change sent through the bridge drops the kept answer.
+ */
+const ITEMS_WAIT_MS = 250;
+const ITEMS_KEPT_MS = 60_000;
 
 /** The portal behind the installation's bridge. Reads answer within 30 s; a file's upload within 10 minutes. */
 export function createBridgeApprovalPortal(options: BridgePortalOptions): ApprovalPortal {
@@ -690,6 +700,11 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
     } = {},
   ) => {
     const post = init.json !== undefined || init.bytes !== undefined || init.stream !== undefined;
+    // A change makes the posts read before it out of date.
+    if (post) {
+      sent++;
+      kept = null;
+    }
     let response: Response;
     try {
       response = await call(`${base}${path}`, {
@@ -726,15 +741,52 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
   const list = (value: unknown) => (Array.isArray(value) ? (value as Wire[]) : []);
   // The freshness of the last read of the posts: the bridge says it on every answer.
   let read: { stale: boolean; readAt: string | null } = { stale: false, readAt: null };
+  /** Changes sent so far: a read started before one is never kept, nor shared with a read after it. */
+  let sent = 0;
+  let kept: { at: number; items: PortalItem[] } | null = null;
+  let reading: { sent: number; items: Promise<PortalItem[]> } | null = null;
+  const readItems = () => {
+    if (reading && reading.sent === sent) return reading.items;
+    const since = sent;
+    const items = (async () => {
+      const answer = await request("/itens");
+      const posts = list(answer.itens).map(itemOf);
+      if (since === sent) {
+        read = { stale: answer.desatualizado === true, readAt: text(answer.lido_em) };
+        kept = { at: Date.now(), items: posts };
+      }
+      return posts;
+    })();
+    const current = { sent: since, items };
+    reading = current;
+    const done = () => {
+      if (reading === current) reading = null;
+    };
+    items.then(done, done);
+    return items;
+  };
+  const waitMs = options.itemsWaitMs ?? ITEMS_WAIT_MS;
   return {
     state: async () => {
       const answer = await request("/estado");
       return { ...read, queued: list(answer.fila).length };
     },
     items: async () => {
-      const answer = await request("/itens");
-      read = { stale: answer.desatualizado === true, readAt: text(answer.lido_em) };
-      return list(answer.itens).map(itemOf);
+      const last = kept;
+      const fresh = readItems();
+      if (!last || Date.now() - last.at > ITEMS_KEPT_MS) return [...(await fresh)];
+      fresh.catch(() => {});
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), waitMs);
+      });
+      try {
+        const first = await Promise.race([fresh.catch(() => null), late]);
+        // The kept answer only while no change was sent since it was read.
+        return [...(first ?? (kept === last ? last.items : await fresh))];
+      } finally {
+        clearTimeout(timer);
+      }
     },
     cards: async (client) =>
       list((await request(`/cartoes${client ? `?tenant=${encodeURIComponent(client)}` : ""}`)).cartoes).map(cardOf),
