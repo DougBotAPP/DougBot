@@ -72,7 +72,16 @@ function PostDraftCard({ approval }: { approval: Draft }) {
   const network = POST_NETWORK_NAMES[post.network];
   const link = postDraftLink(approval);
   const editing = Boolean(useApprovalDraft(approval.id));
-  const words = <p className="pd-card__text">{post.text}</p>;
+  // What the post carries goes right under its words, as the network shows it, above "Editar".
+  const carry = (post.media > 0 || post.link) && (
+    <p className="pd-card__carry">{post.link ?? t("approval.post.media")}</p>
+  );
+  const words = (
+    <>
+      <p className="pd-card__text">{post.text}</p>
+      {carry}
+    </>
+  );
   return (
     <article className="pd-card" data-state={state} aria-label={`${network} · ${post.account ?? ""}`}>
       <header className="pd-card__head">
@@ -88,7 +97,7 @@ function PostDraftCard({ approval }: { approval: Draft }) {
       </header>
       {post.to && <p className="pd-card__to">{t("approval.post.to", { to: post.to })}</p>}
       {state === "waiting" ? <ApprovalDraftBlock approval={approval} read={words} /> : words}
-      {(post.media > 0 || post.link) && <p className="pd-card__carry">{post.link ?? t("approval.post.media")}</p>}
+      {editing && carry}
       <footer className="pd-card__foot">
         {state === "waiting" ? (
           approval.canDecide ? (
@@ -144,7 +153,11 @@ function PostDraftButtons({ approval }: { approval: Draft }) {
       >
         {t("approval.post.discard")}
       </Button>
-      <ApproveButton approval={approval} label={t(`approval.post.${verb}`)} />
+      <ApproveButton
+        approval={approval}
+        label={t(`approval.post.${verb}`)}
+        hold={verb === "post" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend")}
+      />
     </div>
   );
 }
