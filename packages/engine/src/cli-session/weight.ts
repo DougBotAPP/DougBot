@@ -3,6 +3,7 @@ import type { Executor } from "@dougbot/db";
 import type { BrainTool } from "../brains/types";
 import { cutText } from "../format";
 import { addRunStep } from "../runs";
+import type { JsonSchema } from "../tools/json-schema";
 import { toBrainSchema } from "../tools/schema-compat";
 
 /**
@@ -14,12 +15,42 @@ import { toBrainSchema } from "../tools/schema-compat";
 /** Most characters of one tool's description on the bridge. */
 export const MCP_DESCRIPTION_MAX = 4000;
 
-/** The bridge's `tools/list` as the runner gets it: schemas the coding CLIs accept, descriptions cut. */
+/** A `maxLength` from this up is a limit no answer meets by accident: left out of the listing. */
+export const LISTED_MAX_LENGTH_FROM = 4000;
+
+/**
+ * A schema as the listing shows it (doug-0068 addendum 2026-12-06): without the bounds that tell the model nothing,
+ * `minLength` 1 (not empty) and a `maxLength` of thousands. The Tool Gateway still checks every call against the
+ * tool's own schema and its refusal names the bound ("too long (at most 8000 characters)"), so a call that misses
+ * one learns it there instead of every list carrying it.
+ */
+export function listedSchema(schema: JsonSchema): JsonSchema {
+  const lean = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(lean);
+    if (!node || typeof node !== "object") return node;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "minLength" && typeof value === "number" && value <= 1) continue;
+      if (key === "maxLength" && typeof value === "number" && value >= LISTED_MAX_LENGTH_FROM) continue;
+      // `properties` maps names to schemas, never bounds: a property may be called `maxLength`.
+      out[key] =
+        key === "properties" && value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, lean(s)]))
+          : key === "enum" || key === "required" || key === "const" || key === "default"
+            ? value
+            : lean(value);
+    }
+    return out;
+  };
+  return lean(schema) as JsonSchema;
+}
+
+/** The bridge's `tools/list` as the runner gets it: schemas the coding CLIs accept, lean, and descriptions cut. */
 export function mcpListing(tools: readonly BrainTool[]): McpToolInfo[] {
   return tools.slice(0, MCP_TOOLS_MAX).map((t) => ({
     name: t.name,
     description: cutText(t.description, MCP_DESCRIPTION_MAX),
-    inputSchema: toBrainSchema(t.inputSchema),
+    inputSchema: listedSchema(toBrainSchema(t.inputSchema)),
     ...(t.upFront ? { _meta: { [MCP_ALWAYS_LOAD]: true } } : {}),
   }));
 }

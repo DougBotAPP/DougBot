@@ -5,11 +5,13 @@ import {
   BROWSER_SCOPE,
   bridgeToolsFor,
   contextSections,
+  createApprovalRequestToolSource,
   createBrowserToolSource,
   createJobHandlers,
   createWebToolSource,
   drainOutbox,
   grantScopes,
+  listedSchema,
   mcpListing,
   openPersonAgentDm,
   postPersonMessage,
@@ -18,6 +20,7 @@ import {
   type ToolSource,
   toolsListWeight,
 } from "../src";
+import { validateJson } from "../src/tools/json-schema";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
@@ -50,6 +53,7 @@ const EVERY_SOURCE = {
   wikiTools: true,
   machines: true,
   workTools: true,
+  handOff: true,
 } as const;
 
 /** A connected app as production has them: 30 tools, each with a description of a line or two. */
@@ -78,17 +82,40 @@ function connectedApp(): ToolSource {
   return { name: "asana", tools: async () => tools };
 }
 
-async function weigh(doug: boolean) {
-  // The computer's own tools (run_code, upload_file) and the web: listed directly in production.
+type Kind = {
+  doug?: boolean;
+  /** Run code on its computer (`sandbox:run`): `run_code`, `upload_file`. */
+  computer?: boolean;
+  /** The browser on that computer (`browser:use`), its computer serving it. */
+  browser?: boolean;
+  /** A routine's run (`background`): `hand_off` instead of `say_now`. */
+  routine?: boolean;
+};
+
+async function weigh(kind: Kind) {
+  const doug = kind.doug === true;
   const browser = createBrowserToolSource({
-    machines: { hub: { status: async () => null, call: async () => ({}) as never } },
+    machines: {
+      hub: {
+        status: async (id) =>
+          kind.browser
+            ? statusOf(id, {
+                orgId: f.org.id,
+                protocol: MACHINE_PROTOCOL_VERSION,
+                executors: { browser: { available: true, version: "0.39.1" } },
+                access: { folders: [], tools: { claude: true, codex: true, commands: true, browser: true } },
+              })
+            : null,
+        call: async () => ({}) as never,
+      },
+    },
     publicUrl: "http://localhost:3000",
   });
   f = await setup({
     ...EVERY_SOURCE,
     rightHand: doug,
     judge: () => undefined,
-    toolSources: [createWebToolSource(), browser, connectedApp()],
+    toolSources: [createWebToolSource(), createApprovalRequestToolSource(), browser, connectedApp()],
   });
   if (doug) {
     const [hand] = await f.db
@@ -120,8 +147,11 @@ async function weigh(doug: boolean) {
     await f.db.update(schema.agents).set({ brainAccountId: account }).where(eq(schema.agents.id, f.agent.id));
   }
   await grantScopes(f.db, f.org.id, f.agent.id, [
-    { connectionId: null, scope: SANDBOX_SCOPE },
-    { connectionId: null, scope: BROWSER_SCOPE },
+    ...(kind.computer || kind.browser ? [{ connectionId: null, scope: SANDBOX_SCOPE }] : []),
+    ...(kind.browser ? [{ connectionId: null, scope: BROWSER_SCOPE }] : []),
+    // Tasks, as most agents of a team have them.
+    { connectionId: null, scope: "issues:read" },
+    { connectionId: null, scope: "issues:write" },
     { connectionId: APP, scope: `custom:${APP}:read` },
     { connectionId: APP, scope: `custom:${APP}:write` },
   ]);
@@ -142,6 +172,9 @@ async function weigh(doug: boolean) {
   if (!turn) throw new Error("no turn");
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
   if (!run) throw new Error("no run");
+  // A routine's run, as production's every-15-minutes routine: its listing is read again for that run.
+  if (kind.routine)
+    await f.db.update(schema.agentRuns).set({ background: true }).where(eq(schema.agentRuns.id, run.id));
   const id = { orgId: f.org.id, agentId: f.agent.id, runId: run.id, machineId };
   const deps = { db: f.db, pubsub: f.pubsub, tools: f.tools };
   const listed = mcpListing(await bridgeToolsFor(deps, id));
@@ -149,7 +182,9 @@ async function weigh(doug: boolean) {
   const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, run.id));
   const cli = steps.map((s) => (s.data as { cliSystem?: Record<string, unknown> }).cliSystem).find(Boolean);
   const report = {
-    who: doug ? "doug" : "agent",
+    who: [doug ? "doug" : "agent", kind.computer && "computer", kind.browser && "browser", kind.routine && "routine"]
+      .filter(Boolean)
+      .join("-"),
     systemChars: turn.system.length,
     thisTurnChars: turn.thisTurn?.length ?? 0,
     // About four characters a token.
@@ -172,7 +207,7 @@ async function weigh(doug: boolean) {
 }
 
 test("a typical agent: what its first turn sends, and the weight kept on its context step", async () => {
-  const { report, cli, system, listed } = await weigh(false);
+  const { report, cli, system, listed } = await weigh({ computer: true });
   // Sizes only (cli-session/weight.ts): the sent text's sections, the same as the turn's.
   expect(cli).toMatchObject({ systemChars: system.length, resumed: false });
   expect(Object.values((cli as { sections: Record<string, number> }).sections).length).toBe(report.sections.length);
@@ -183,17 +218,72 @@ test("a typical agent: what its first turn sends, and the weight kept on its con
   expect(report.tools.chars).toBeLessThanOrEqual(CEILING.agent.tools);
 });
 
+test("an agent with no computer: no computer or browser tool in its list, found by no search either", async () => {
+  const { report, listed } = await weigh({});
+  const names = listed.map((t) => t.name);
+  // What it may not use isn't listed (the gateway's scopes, run-policy.ts): neither directly nor in the catalog.
+  expect(names.filter((n) => /^(browser_|desktop_)|^run_code$|^upload_file$/.test(n))).toEqual([]);
+  expect(report.tools.chars).toBeLessThanOrEqual(CEILING.noComputer.tools);
+});
+
+test("an agent with its computer's browser, in a routine's run: the browser listed directly, and the weight", async () => {
+  const { report, listed } = await weigh({ browser: true, routine: true });
+  const names = listed.map((t) => t.name);
+  expect(names).toEqual(expect.arrayContaining(["browser_do", "browser_open", "run_code", "hand_off"]));
+  expect(names).not.toContain("say_now");
+  expect(report.tools.chars).toBeLessThanOrEqual(CEILING.browser.tools);
+});
+
 test("the Doug: what its first turn sends", async () => {
-  const { report } = await weigh(true);
+  const { report } = await weigh({ doug: true, computer: true });
   expect(report.systemChars).toBeLessThanOrEqual(CEILING.doug.system);
   expect(report.tools.chars).toBeLessThanOrEqual(CEILING.doug.tools);
 });
 
+test("the listing leaves out bounds that tell the model nothing; the gateway still holds them", async () => {
+  const schema = {
+    type: "object",
+    properties: {
+      message: { type: "string", minLength: 1, maxLength: 8000 },
+      why: { type: "string", minLength: 40, maxLength: 1000 },
+      id: { type: "string", minLength: 36, maxLength: 36 },
+      // A property may be named like a bound.
+      maxLength: { type: "integer", minimum: 1 },
+      list: { type: "array", items: { type: "string", minLength: 1, maxLength: 200 }, maxItems: 5 },
+    },
+    required: ["message"],
+    additionalProperties: false,
+  };
+  const listed = listedSchema(schema);
+  expect(listed).toEqual({
+    type: "object",
+    properties: {
+      message: { type: "string" },
+      why: { type: "string", minLength: 40, maxLength: 1000 },
+      id: { type: "string", minLength: 36, maxLength: 36 },
+      maxLength: { type: "integer", minimum: 1 },
+      list: { type: "array", items: { type: "string", maxLength: 200 }, maxItems: 5 },
+    },
+    required: ["message"],
+    additionalProperties: false,
+  });
+  // The tool's own schema is what a call is checked against, and its refusal names the bound.
+  expect(validateJson(schema, { message: "x".repeat(8001) })).toEqual([
+    "input.message: too long (at most 8000 characters)",
+  ]);
+  expect(validateJson(schema, { message: "" })).toEqual(["input.message: too short (at least 1 characters)"]);
+});
+
 /**
- * What the fixtures sent after the cut, in characters with a little room. Before it (same fixtures): the agent's
- * system text 16,201 and tools/list 29,716; the Doug's 25,646 and 34,121.
+ * What the fixtures sent after the cuts, in characters with a little room. The agent's tool list holds the goal of
+ * 2026-12-06 (under 30k for a typical agent without a browser, under 40k with one). Before the first cut (2026-12-05,
+ * fixtures of then): the agent's system text 16,201 and tools/list 29,716; the Doug's 25,646 and 34,121. Before the
+ * second (2026-12-06, these fixtures: tasks and request_approval besides): tools/list 33,390 with a computer, 25,883
+ * without one, 37,837 with the browser in a routine's run, the Doug's 33,403.
  */
 const CEILING = {
-  agent: { system: 13_600, tools: 27_500 },
-  doug: { system: 23_000, tools: 32_000 },
+  agent: { system: 13_600, tools: 30_000 },
+  noComputer: { tools: 24_000 },
+  browser: { tools: 33_000 },
+  doug: { system: 23_000, tools: 30_500 },
 };
