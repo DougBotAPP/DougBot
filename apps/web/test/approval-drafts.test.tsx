@@ -201,7 +201,7 @@ describe("an outbound message, edited before approving", () => {
     expect(always().disabled).toBe(true);
   });
 
-  test("a high-risk send keeps its hold, in the edited message's words, and sends the edit", async () => {
+  test("a high-risk send keeps its slide guard, in the edited message's words, and sends the edit", async () => {
     const state = seeded("We ship on Friday.");
     const send = state.approvals.find((a) => a.id === "ap-x1") as Approval;
     Object.assign(send, { tool: "slack_send_message" });
@@ -211,13 +211,13 @@ describe("an outbound message, edited before approving", () => {
     await click(within(review()).getByRole("button", { name: "Editar" }));
     const field = within(review()).getByRole("textbox", { name: "Mensagem" });
     await type(field, "We ship on Monday.");
-    const yes = () => review().querySelector('[data-approve="ap-x1"]') as HTMLButtonElement;
-    expect(yes().textContent).toContain("Segure para enviar");
+    const yes = () => review().querySelector('[data-approve="ap-x1"]') as HTMLElement;
+    expect(yes().getAttribute("role")).toBe("slider");
+    expect(yes().textContent).toContain("Deslize para enviar");
     // A plain click is no yes.
     await click(yes());
     expect(edits(state)).toEqual([]);
     await act(async () => fireEvent.keyDown(yes(), { key: " " }));
-    await act(() => new Promise((done) => setTimeout(done, 1200)));
     await settle(4);
     expect(edits(state)).toEqual([["ap-x1", { body: "We ship on Monday." }]]);
   });

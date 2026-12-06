@@ -403,8 +403,8 @@ export function ApprovalGroupAsk({
   const steps = draftSteps(items, stepped);
   if (steps && !stepped) setStepped(true);
   const folded = steps ? null : one;
-  // The message shown has a held button of its own: the card's says it takes them all.
-  const holdAll = steps ? t("approval.draft.holdAll") : undefined;
+  // The message shown has its own action label: the card's says it takes them all.
+  const holdAll = steps ? t("approval.draft.slideAll") : undefined;
   const keys = runKeys(runs);
   const isOpen = (key = "") => opened.has(key);
   const setOpen = (key = "", open: boolean) =>

@@ -6726,6 +6726,16 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 .ac-tabs {
   border-bottom: 1px solid var(--line);
 }
+.ac-tabs--lens {
+  position: relative;
+}
+.ac-tabs--lens > .ac-tab {
+  position: relative;
+  z-index: var(--z-raised);
+}
+.ac-tabs__lens {
+  display: none;
+}
 .ac-tab {
   position: relative;
   border-bottom: 0;
@@ -14224,4 +14234,190 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 /* Its tile is rounded wherever it stands as a mark (sign-in, the onboarding, the desktop's pages). */
 .ac-logo__mark > .db-logo {
   border-radius: 24%;
+}
+
+/* ── SlideToApprove: high-risk slide-to-confirm track (zero idle cost, full keyboard support) ── */
+.ac-slide {
+  --slide-h: var(--control-h-sm);
+  --slide-in: 3px;
+  --slide-thumb-h: calc(var(--slide-h) - 2 * var(--slide-in));
+  --slide-thumb-w: calc(var(--slide-thumb-h) + 10px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--slide-h);
+  min-width: 196px;
+  max-width: 100%;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink) 7%, var(--sunken));
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--control-fs-sm);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: grab;
+  transition:
+    box-shadow var(--dur-fast) var(--out),
+    background-color var(--dur-fast) var(--out);
+}
+.ac-slide--md {
+  --slide-h: var(--control-h-md);
+  --slide-in: 4px;
+  min-width: 224px;
+  font-size: var(--control-fs-md);
+}
+.ac-slide--block {
+  display: flex;
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+}
+.ac-slide.is-dragging {
+  cursor: grabbing;
+}
+.ac-slide.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ac-slide.is-pending,
+.ac-slide.is-confirmed {
+  cursor: default;
+}
+html:not([data-pointer]) .ac-slide:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (pointer: coarse) {
+  .ac-slide::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--slide-h) - var(--touch-target)) / 2) 0;
+  }
+}
+.ac-slide__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 42%, transparent);
+  opacity: calc(0.18 + var(--slide-p, 0) * 0.82);
+  clip-path: inset(
+    0 calc((1 - var(--slide-p, 0)) * (100% - var(--slide-thumb-w) - 2 * var(--slide-in))) 0 0 round 999px
+  );
+  transition:
+    clip-path 320ms var(--out),
+    opacity 200ms var(--out);
+}
+.ac-slide--danger .ac-slide__fill {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent);
+}
+.ac-slide.is-dragging .ac-slide__fill {
+  transition: none;
+}
+.ac-slide__label {
+  position: relative;
+  z-index: var(--z-raised);
+  min-width: 0;
+  padding-inline: calc(var(--slide-thumb-w) + var(--slide-in) + 8px) 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: max(0, calc(1 - var(--slide-p, 0) * 2.4));
+  transition: opacity 160ms var(--out);
+}
+.ac-slide:is(.is-pending, .is-confirmed) .ac-slide__label {
+  padding-inline: 14px calc(var(--slide-thumb-w) + var(--slide-in) + 8px);
+  opacity: 1;
+}
+.ac-slide__thumb {
+  position: absolute;
+  top: var(--slide-in);
+  left: var(--slide-in);
+  z-index: var(--z-lifted);
+  width: var(--slide-thumb-w);
+  height: var(--slide-thumb-h);
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--on-ink, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 8px -2px rgba(0, 0, 0, 0.28);
+  transform: translate3d(var(--slide-x, 0px), 0, 0) scale(var(--slide-sx, 1), var(--slide-sy, 1));
+  transition:
+    transform 360ms var(--spring),
+    box-shadow 180ms var(--out);
+}
+.ac-slide--danger .ac-slide__thumb {
+  background: var(--danger);
+  color: #ffffff;
+}
+.ac-slide.is-dragging .ac-slide__thumb {
+  transition: none;
+}
+.ac-slide__thumb > .ac-icon {
+  position: relative;
+  z-index: var(--z-raised);
+  transition: transform 160ms var(--out);
+}
+.ac-slide:hover:not(.is-disabled):not(.is-dragging):not(.is-pending):not(.is-confirmed) .ac-slide__thumb > .ac-icon {
+  transform: translateX(1.5px);
+}
+.ac-slide__sheen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.75;
+}
+.ac-slide__spinner {
+  position: relative;
+  z-index: var(--z-raised);
+}
+@keyframes ac-slide-nudge {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(8px, 0, 0);
+  }
+  70% {
+    transform: translate3d(-2px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-slide[data-nudge="true"] .ac-slide__thumb {
+    animation: ac-slide-nudge 320ms var(--out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-slide,
+  .ac-slide__fill,
+  .ac-slide__label,
+  .ac-slide__thumb,
+  .ac-slide__thumb > .ac-icon {
+    transition: none;
+  }
+  .ac-slide:hover:not(.is-disabled):not(.is-dragging):not(.is-pending):not(.is-confirmed) .ac-slide__thumb > .ac-icon {
+    transform: none;
+  }
 }

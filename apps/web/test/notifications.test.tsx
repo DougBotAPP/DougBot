@@ -241,8 +241,10 @@ describe("Notificações", () => {
     expect(card.getAttribute("data-ask-kind")).toBe("approval");
     expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas");
     expect(card.querySelector(".rq__heading")).toBeTruthy();
-    // Decided right here: a deploy takes a hold, and Recusar asks for the reason. Remind me later and Done end it.
-    expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
+    // Decided right here: a deploy takes a slide guard, and Recusar asks for the reason. Remind me later and Done end it.
+    expect(
+      within(card).getByRole("slider", { name: /deslize até o fim ou pressione Enter para confirmar/ }),
+    ).toBeTruthy();
     expect(
       within(card.querySelector(".rq__end .nt-tail") as HTMLElement)
         .getAllByRole("button")
