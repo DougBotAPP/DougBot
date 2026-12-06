@@ -593,7 +593,7 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
 }
 
 /* ---------- Folders (docs/adr/doug-0036-drive-folders.md) ----------
- * The way down to the folder open, the folders in it as tiles (Google Drive's look: an icon, the name, how many files),
+ * The way down to the folder open, the folders in it as cards with a folder's tab (below),
  * each a drop target for files dragged onto it, and a draft's quiet mark. */
 .drive-path {
   display: flex;
@@ -654,6 +654,11 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
     var(--e2);
 }
 
+/* The folders as cards with a folder's tab (the owner, 5 December 2026): an aurora in the brand's lime, silver and
+ * graphite that turns slowly, its blobs drifting and changing shape, leaning toward the pointer on a spring; a glass ↗
+ * at the top; and the sheet, a folder's silhouette in the card's own ground, its tab holding the name and who made it,
+ * the files' count large at its foot. Only transform and opacity move, cards out of sight sleep (`data-asleep`, set by
+ * an IntersectionObserver), and reduced motion stops every loop and the follow. */
 .drive-folders {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
@@ -662,65 +667,344 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   padding: 0;
   list-style: none;
 }
+@media (max-width: 639px) {
+  .drive-folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .drive-folder {
+  /* Dark first: the ground the sheet and the frame share, the aurora's base and blobs, the glass of the ↗. */
+  --fold-ground: #141615;
+  --fold-hair: rgba(255, 255, 255, 0.09);
+  --fold-sky: linear-gradient(160deg, #1d201e, #0e100f);
+  --fold-lime: rgba(197, 255, 82, 0.62);
+  --fold-lime-2: rgba(132, 228, 7, 0.5);
+  --fold-silver: rgba(200, 206, 214, 0.46);
+  --fold-graphite: rgba(98, 104, 100, 0.7);
+  --fold-vignette: linear-gradient(to top, rgba(0, 0, 0, 0.42), transparent 60%);
+  --fold-glass: rgba(12, 13, 12, 0.46);
+  --fold-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --fold-shadow: 0 0 0 1px var(--fold-hair), 0 18px 36px -20px rgba(0, 0, 0, 0.8);
+  --fold-up: 0 -10px 14px rgba(0, 0, 0, 0.28);
+  --fold-r: 28px;
+  --fold-pad: var(--space-2);
+  /* Rounded inside rounded: the canvas and the sheet's corners are the card's less its padding. */
+  --fold-in: calc(var(--fold-r) - var(--fold-pad));
+  --fold-step: 12px;
+  --fold-sky-h: 96px;
+  container: fold / inline-size;
   position: relative;
-  display: flex;
-  align-items: center;
+  display: grid;
   min-width: 0;
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-  transition: box-shadow 0.2s var(--out);
+  border-radius: var(--fold-r);
+  background: var(--fold-ground);
+  box-shadow: var(--fold-shadow);
+  transition:
+    transform 0.34s var(--vd-glide, var(--spring)),
+    box-shadow 0.2s var(--out);
+}
+[data-theme="light"] .drive-folder {
+  --fold-ground: #fbfcfa;
+  --fold-hair: rgba(13, 14, 12, 0.1);
+  --fold-sky: linear-gradient(160deg, #f1f4ee, #dde2da);
+  --fold-lime: rgba(156, 250, 5, 0.55);
+  --fold-lime-2: rgba(190, 255, 70, 0.62);
+  --fold-silver: rgba(255, 255, 255, 0.95);
+  --fold-graphite: rgba(122, 128, 122, 0.42);
+  --fold-vignette: linear-gradient(to top, rgba(13, 14, 12, 0.12), transparent 60%);
+  --fold-glass: rgba(255, 255, 255, 0.72);
+  --fold-glass-rim: inset 0 1.5px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 0 0.5px rgba(13, 14, 12, 0.14);
+  --fold-shadow: 0 0 0 1px var(--fold-hair), inset 0 1px 0 #fff, 0 16px 32px -20px rgba(20, 24, 16, 0.38);
+  --fold-up: 0 -8px 14px rgba(20, 24, 16, 0.1);
 }
 .drive-folder:hover {
-  box-shadow: var(--e2), var(--top);
+  transform: translateY(-2px);
 }
 .drive-folder--over {
-  background: var(--chosen-bg);
   box-shadow:
-    inset 0 0 0 1.5px var(--line-strong),
-    var(--e2);
+    0 0 0 2px var(--vd-accent, var(--line-strong)),
+    var(--fold-shadow);
+  transform: scale(1.015);
 }
 html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
   box-shadow: var(--focus-ring);
 }
 .drive-folder__open {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-3);
-  align-items: start;
-  flex: 1;
-  min-width: 0;
-  min-height: 56px;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  /* The aurora keeps at least this much in sight; the sheet below takes what its words need. */
+  grid-template-rows: minmax(var(--fold-sky-h), 1fr) auto;
+  min-height: 100%;
+  padding: var(--fold-pad);
   border-radius: inherit;
 }
-.drive-folder__open .ac-icon {
-  grid-row: span 2;
-  color: var(--muted);
-  line-height: 22px;
-  translate: 0 calc(11px - var(--cap-mid) - 50%);
+.drive-folder__canvas {
+  position: absolute;
+  inset: var(--fold-pad);
+  overflow: hidden;
+  border-radius: var(--fold-in);
+  background: var(--fold-sky);
+  /* Its own layer, clipped: the blobs' blur never reaches the sheet or the next card. */
+  isolation: isolate;
+  contain: paint;
 }
-@supports (top: 1lh) {
-  .drive-folder__open .ac-icon {
-    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+.drive-folder__canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fold-vignette);
+}
+/* The pointer's lean, on a spring; the turn and the drift are the layers inside it. */
+.drive-folder__drift {
+  position: absolute;
+  inset: -20%;
+  transform: translate3d(var(--fold-x, 0px), var(--fold-y, 0px), 0);
+  transition: transform 0.7s var(--vd-glide, var(--spring));
+}
+.drive-folder__aurora {
+  position: absolute;
+  inset: 0;
+  filter: blur(16px);
+  animation: drive-fold-turn 22s linear infinite;
+}
+.drive-folder__blob {
+  position: absolute;
+  width: 58%;
+  height: 58%;
+  border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%;
+  animation: drive-fold-drift-a 6s ease-in-out infinite alternate;
+}
+.drive-folder__blob--a {
+  top: 6%;
+  left: 4%;
+  background: radial-gradient(circle at 40% 40%, var(--fold-lime), transparent 70%);
+}
+.drive-folder__blob--b {
+  top: 4%;
+  right: 2%;
+  background: radial-gradient(circle at 55% 45%, var(--fold-silver), transparent 70%);
+  animation: drive-fold-drift-b 7s ease-in-out infinite alternate;
+}
+.drive-folder__blob--c {
+  bottom: 8%;
+  left: 18%;
+  background: radial-gradient(circle at 50% 55%, var(--fold-graphite), transparent 72%);
+  animation: drive-fold-drift-c 5s ease-in-out infinite alternate;
+}
+.drive-folder__blob--d {
+  right: 10%;
+  bottom: 18%;
+  width: 46%;
+  height: 46%;
+  background: radial-gradient(circle at 50% 50%, var(--fold-lime-2), transparent 70%);
+  animation: drive-fold-drift-b 6.5s ease-in-out infinite alternate-reverse;
+}
+@keyframes drive-fold-turn {
+  to {
+    transform: rotate(360deg);
   }
 }
+@keyframes drive-fold-drift-a {
+  to {
+    transform: translate(14%, 10%) scale(1.18);
+    border-radius: 58% 42% 37% 63% / 56% 59% 41% 44%;
+  }
+}
+@keyframes drive-fold-drift-b {
+  to {
+    transform: translate(-12%, 14%) scale(0.86);
+    border-radius: 37% 63% 46% 54% / 62% 38% 62% 38%;
+  }
+}
+@keyframes drive-fold-drift-c {
+  to {
+    transform: translate(10%, -12%) scale(1.12);
+    border-radius: 63% 37% 54% 46% / 38% 62% 38% 62%;
+  }
+}
+.drive-folder[data-asleep] :is(.drive-folder__aurora, .drive-folder__blob) {
+  animation-play-state: paused;
+}
+
+/* The glass ↗: it opens the folder with the rest of the card, and leans when the card is pointed at or pressed. */
+.drive-folder__go {
+  position: absolute;
+  top: calc(var(--fold-pad) * 2);
+  right: calc(var(--fold-pad) * 2);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--fold-glass);
+  box-shadow: var(--fold-glass-rim);
+  transition: transform 0.34s var(--vd-glide, var(--spring));
+}
+.drive-folder__open:is(:hover, :focus-visible) .drive-folder__go {
+  transform: scale(1.1) rotate(6deg);
+}
+.drive-folder__open:active .drive-folder__go {
+  transform: scale(0.94);
+}
+
+/* The sheet: the tab (its height the name's, so a long name wraps and the tab grows) over the body, one silhouette;
+ * the step between them is the fillet, and the sheet's soft shadow goes up over the aurora. */
+.drive-folder__sheet {
+  position: relative;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  filter: drop-shadow(0 -1px 0 var(--fold-hair)) drop-shadow(1px 0 0 var(--fold-hair))
+    drop-shadow(-1px 0 0 var(--fold-hair)) drop-shadow(var(--fold-up));
+}
+.drive-folder__tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: flex-start;
+  width: max-content;
+  min-width: 58%;
+  max-width: calc(100% - var(--fold-step) - var(--fold-in));
+  margin-bottom: -1px;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  border-radius: var(--fold-in) var(--fold-step) 0 0;
+  background: var(--fold-ground);
+}
+.drive-folder__fillet {
+  position: absolute;
+  left: 100%;
+  bottom: 0;
+  width: var(--fold-step);
+  height: calc(var(--fold-step) + 1px);
+  fill: var(--fold-ground);
+}
 .drive-folder__name {
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 20px;
   letter-spacing: -0.01em;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
-.drive-folder__count {
+.drive-folder__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
   font-size: 12.5px;
+  line-height: 18px;
   color: var(--muted);
 }
+.drive-folder__by {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drive-folder__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-radius: 0 var(--fold-in) var(--fold-in) var(--fold-in);
+  background: var(--fold-ground);
+}
+.drive-folder__count {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.drive-folder__num {
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 36px;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.drive-folder__when {
+  font-size: 12.5px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+/* The menu, beside the ↗ (8 apart), glass as it is, shown on hover and focus as a file card's. */
 .drive-folder__more {
-  position: relative;
+  position: absolute;
   z-index: var(--z-lifted);
-  flex: none;
-  margin-right: var(--space-2);
+  top: calc(var(--fold-pad) * 2);
+  right: calc(var(--fold-pad) * 2 + 32px + var(--space-2));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.drive-folder__more .ac-btn {
+  border-radius: 999px;
+  color: var(--ink);
+  background: var(--fold-glass);
+  box-shadow: var(--fold-glass-rim);
+}
+.drive-folder:is(:hover, :focus-within) .drive-folder__more,
+.drive-folder__more:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .drive-folder__more {
+    opacity: 1;
+  }
+}
+
+/* A narrow card (two to a phone's row): less padding and a smaller count, the same shape. */
+@container fold (max-width: 219px) {
+  .drive-folder__open {
+    grid-template-rows: minmax(64px, 1fr) auto;
+  }
+  .drive-folder__tab {
+    padding: var(--space-3) var(--space-3) var(--space-1);
+  }
+  .drive-folder__foot {
+    padding: var(--space-1) var(--space-3) var(--space-3);
+  }
+  .drive-folder__name {
+    font-size: 14px;
+  }
+  .drive-folder__num {
+    font-size: 24px;
+    line-height: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-folder__aurora {
+    animation: none;
+  }
+  .drive-folder__blob {
+    animation: none;
+  }
+  .drive-folder__blob--b {
+    animation: none;
+  }
+  .drive-folder__blob--c {
+    animation: none;
+  }
+  .drive-folder__blob--d {
+    animation: none;
+  }
+  .drive-folder__drift {
+    transform: none;
+    transition: none;
+  }
+  .drive-folder,
+  .drive-folder__go {
+    transition: none;
+  }
+  .drive-folder:hover,
+  .drive-folder--over,
+  .drive-folder__open:is(:hover, :focus-visible, :active) .drive-folder__go {
+    transform: none;
+  }
 }
 
 .drive-draft {

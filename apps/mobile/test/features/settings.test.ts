@@ -89,6 +89,7 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
       "org:general",
       "org:media",
       "org:voice",
+      "org:governance",
       "people:members",
       "people:invites",
       "people:roles",
@@ -137,6 +138,7 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     // The Vault and Skills are every member's (ADR 0144): their own items, and the team's shared with them.
     expect(ids(["read", "post"])).toEqual(["members", "usage", "connectors", "skills", "vault", "apps", "computers"]);
     expect(ids(["read", "manage_agents"])).toEqual([
+      "governance",
       "members",
       "usage",
       "connectors",
@@ -146,8 +148,12 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
       "apps",
       "computers",
     ]);
-    expect(ids(["read", "configure"])).toEqual(expect.arrayContaining(["general", "media", "voice", "storage"]));
+    expect(ids(["read", "configure"])).toEqual(
+      expect.arrayContaining(["general", "media", "voice", "governance", "storage"]),
+    );
     expect(ids(["read", "view_audit"])).toContain("audit");
+    expect(ids(["read", "view_audit"])).toContain("governance");
+    expect(ids(["read", "approve_actions"])).toContain("governance");
     expect(ids(["read", "create_agents"])).toContain("import");
     expect(visibleSections(undefined).map((s) => s.id)).toEqual(["usage", "connectors", "apps"]);
   });
@@ -194,6 +200,7 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     expect(ids(advanced)).toEqual([
       "media",
       "voice",
+      "governance",
       "members",
       "invites",
       "roles",

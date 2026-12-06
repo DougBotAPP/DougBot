@@ -21,8 +21,11 @@ export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   integrations: "connectors",
 };
 
-/** A team's entries, in order: Your account, Workspace, People, Roles, AI and usage, Connectors. */
-export const TEAM_SETTINGS = ["account", "general", "members", "roles", "usage", "connectors"] as const;
+/**
+ * A team's entries, in order: Your account, Workspace, People, Roles, Governance (docs/adr/doug-0136, for who may open
+ * it), AI and usage, Connectors.
+ */
+export const TEAM_SETTINGS = ["account", "general", "members", "roles", "governance", "usage", "connectors"] as const;
 
 /**
  * A team's short list: its entries, and Devices where the workspace's computers are the product's (Cloud). Where

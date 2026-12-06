@@ -1,13 +1,17 @@
-import { type AuditRow, useAudit } from "@dougbot/client";
+import { type AuditRow, useApi, useAudit } from "@dougbot/client";
 import { auditUnasked } from "@dougbot/client/lib/approvals-level";
 import {
   AUDIT_HIDDEN,
+  AUDIT_RANGES,
   AUDIT_SHOWS,
   type AuditMark,
+  type AuditRange,
   type AuditShow,
   auditActorName,
   auditApprovalText,
   auditDetailEntries,
+  auditDlp,
+  auditHiddenHosts,
   auditHint,
   auditOutcome,
   auditPhrase,
@@ -35,14 +39,16 @@ import {
   Icon,
   Menu,
   MenuItem,
+  SearchField,
   Segmented,
   Select,
   Toolbar,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { fileSaver } from "@/components/artifacts/fileSaver";
 import { DetailsLink } from "@/components/details-link";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -57,20 +63,51 @@ import "./audit.css";
 /**
  * Configurações › Auditoria: the org's audit log as one list by day, a sentence per row (who, what, how it
  * ended; words in `@dougbot/client/lib/audit`), shortcuts on top; a row opens the same panel as a thread
- * in the chat, with what was sent (secrets masked), why it was refused, the approval and the secret.
+ * in the chat, with what was sent (secrets masked), why it was refused, the approval and the secret. A search, a
+ * period and an export of what is on screen (docs/adr/doug-0136-guardrails-and-governance.md).
  */
 
 const ANY = "any";
+/** How long the search waits after the last key before it asks the server. */
+export const AUDIT_SEARCH_WAIT_MS = 250;
+
+/** The search's words once typing stops for `AUDIT_SEARCH_WAIT_MS`. */
+function useSettled(value: string) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (value === settled) return;
+    // Cleared at once: an empty search never waits.
+    if (!value.trim()) {
+      setSettled(value);
+      return;
+    }
+    const id = setTimeout(() => setSettled(value), AUDIT_SEARCH_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [value, settled]);
+  return settled;
+}
 
 export function AuditSection({ agent }: { agent?: string }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const api = useApi();
   const dir = useDirectory(org.id);
   const look = useRightHandLook();
   const [show, setShow] = useState<AuditShow>("all");
   const [agentId, setAgentId] = useState(agent ?? ANY);
   const [openId, setOpenId] = useState<string | null>(null);
-  const audit = useAudit(org.id, auditQueryOf(show, agentId === ANY ? null : agentId));
+  const [search, setSearch] = useState("");
+  const q = useSettled(search);
+  // The period with the moment it was picked, so the query (and its cache key) stays the same between renders.
+  const [period, setPeriod] = useState<{ range: AuditRange; now: Date }>(() => ({ range: "all", now: new Date() }));
+  const query = auditQueryOf(show, agentId === ANY ? null : agentId, { q, range: period.range, now: period.now });
+  const audit = useAudit(org.id, query);
+  const filtered = show !== "all" || agentId !== ANY || q.trim() !== "" || period.range !== "all";
+  const exportAs = (format: "csv" | "json") =>
+    fileSaver.save(
+      api.orgs.auditExportUrl(org.id, { ...query, format }),
+      `audit-${new Date().toISOString().slice(0, 10)}.${format}`,
+    );
   const rows = useMemo(() => audit.data?.pages.flatMap((p) => p.rows) ?? [], [audit.data]);
   const open = rows.find((r) => r.id === openId) ?? null;
 
@@ -116,13 +153,61 @@ export function AuditSection({ agent }: { agent?: string }) {
           options={AUDIT_SHOWS.map((s) => ({ value: s, label: t(`audit.filter.${s}`) }))}
         />
       </Toolbar>
+      {/* The search, the period and the export of what is on screen: a bar of their own under the views, since the five
+          views and the agent already fill a row at a settings column's width (ADR doug-0136). */}
+      <search className="audit__find" aria-label={t("audit.search")}>
+        <Toolbar
+          search={
+            <SearchField
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch("")}
+              clearLabel={t("filters.clearSearch")}
+              aria-label={t("audit.search")}
+              placeholder={t("audit.searchPlaceholder")}
+            />
+          }
+          actions={
+            <>
+              <Select
+                size="sm"
+                value={period.range}
+                onValueChange={(range) => setPeriod({ range: range as AuditRange, now: new Date() })}
+                options={AUDIT_RANGES.map((r) => ({ value: r, label: t(`audit.range.${r}`) }))}
+                aria-label={t("audit.range.label")}
+                align="end"
+              />
+              <Menu
+                align="end"
+                label={t("audit.export.label")}
+                trigger={
+                  <Button
+                    size="sm"
+                    iconOnly
+                    icon="download"
+                    aria-label={t("audit.export.label")}
+                    title={t("audit.export.hint")}
+                  />
+                }
+              >
+                <MenuItem icon="download" onSelect={() => exportAs("csv")}>
+                  {t("audit.export.csv")}
+                </MenuItem>
+                <MenuItem icon="download" onSelect={() => exportAs("json")}>
+                  {t("audit.export.json")}
+                </MenuItem>
+              </Menu>
+            </>
+          }
+        />
+      </search>
 
       {audit.isPending ? (
         <LoadingList count={6} trailing />
       ) : audit.isError ? (
         <ErrorState error={audit.error} onRetry={() => void audit.refetch()} />
       ) : rows.length === 0 ? (
-        show === "all" && agentId === ANY ? (
+        !filtered ? (
           <EmptyState size="page" agent={look} mood="deal" title={t("audit.emptyTitle")}>
             {t("audit.empty")}
           </EmptyState>
@@ -134,6 +219,8 @@ export function AuditSection({ agent }: { agent?: string }) {
                 onClick={() => {
                   setShow("all");
                   setAgentId(ANY);
+                  setSearch("");
+                  setPeriod({ range: "all", now: new Date() });
                 }}
               >
                 {t("filters.clearAll")}
@@ -294,6 +381,8 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
 
   const input = isCall ? (row.details.input as Record<string, unknown> | undefined) : undefined;
   const changeDetails = isCall ? undefined : auditDetailEntries(row.details);
+  const dlp = auditDlp(t, row);
+  const hiddenHosts = auditHiddenHosts(row);
   const reasonKey = auditReasonKey(row);
   const said = auditToolSaid(row);
 
@@ -361,6 +450,47 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
             <h4>{t("audit.panel.sent")}</h4>
             <KeyValues entries={Object.entries(input)} />
             <p className="audit-panel__hint">{t("audit.panel.sentHint")}</p>
+          </div>
+        )}
+        {dlp && (
+          <div className="audit-panel__sent audit-dlp">
+            <h4>{t("governance.incidents.kind.dlp")}</h4>
+            {dlp.action && (
+              <p className="audit-dlp__action ac-iconline">
+                <Icon name="lock" size={16} />
+                <span>{dlp.action}</span>
+              </p>
+            )}
+            {dlp.findings.length > 0 && (
+              <ul className="audit-dlp__list">
+                {dlp.findings.map((f) => (
+                  <li key={f.detector} className="audit-dlp__finding">
+                    <span className="audit-dlp__name">
+                      {t("governance.dlp.tester.count", { detector: f.label, count: f.count })}
+                    </span>
+                    {f.samples.length > 0 && (
+                      <span className="audit-dlp__samples" title={t("governance.dlp.tester.samples")}>
+                        {f.samples.map((sample) => (
+                          <code key={sample}>{sample}</code>
+                        ))}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {hiddenHosts.length > 0 && (
+          <div className="audit-panel__sent audit-hidden">
+            <h4>{t("governance.incidents.kind.prompt_injection")}</h4>
+            <div className="audit-hidden__hosts">
+              {hiddenHosts.map((host) => (
+                <Chip key={host} icon="alert">
+                  {host}
+                </Chip>
+              ))}
+            </div>
           </div>
         )}
         {changeDetails && changeDetails.length > 0 && (

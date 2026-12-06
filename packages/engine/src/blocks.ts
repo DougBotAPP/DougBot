@@ -28,6 +28,7 @@ import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
 
@@ -79,14 +80,27 @@ Showing:
 - {"type":"table","columns":[{"label","key","format"}],"rows"}: the records, or a formula giving them
 Layout: {"type":"row","parts"} side by side; {"type":"card","label","sub","parts"}, and with "name" and "value" a card is a choice (a click sets name to value); {"type":"more","label","parts"} details that open; {"type":"actions","buttons":[{"label","set":{"name":"formula"}} or {"label","draw":{"name","options":[...]}}]}.
 A button with "say" sends that message to you as the person's, at once: {"label":"Aprovar","say":"Aprovado: a copy do carrossel."}. A button with "open" opens a place in the app: {"label":"Ver tarefas","open":{"place":"tasks"}} (places: tasks, task with "id" its number, proposals, approvals, review, portal (Gestão de projetos), whatsapp, calendar, link with an https "href").
-Copy (a post, a carousel, an ad, a script): words to read and reuse, drawn the way the piece looks. Whenever you hand over copy for a carousel, a static post or a reel, show it in a block made of these, in this order: tags, hook, the piece, the caption, actions with say.
+Copy (a post, a carousel, an ad, a script): words to read, edit and reuse, drawn the way the piece looks. Whenever you pitch ideas or hand over copy for a carousel, a static post or a reel, show it in a block made of these:
 - {"type":"tags","items":["Carrossel","Topo de funil"]} the format first, then funnel, client, version
-- {"type":"hook","label":"Gancho","text","mark"} the hook, large; mark is words of the text to highlight
-- {"type":"slides","label","items":[{"tag":"Capa","title","text"}]} a carousel, one card per slide, side by side; tag the cover and the call to action
-- {"type":"poster","eyebrow","title","mark","sub","button"} a static post as it will look (inside a row with fields beside it)
-- {"type":"fields","items":[{"label":"Headline","value"}]} the pieces of a post or an ad, label and text
-- {"type":"timeline","label","items":[{"time":"00–02","text":"what is said","note":"the shot","screen":"words on screen"}]} a reel's script, beat by beat
-- {"type":"copy","label":"Legenda","text"} text to paste as is (a caption with its hashtags), with a Copy button
+- {"type":"ideas","label":"Pautas","note","items":[{"id":"1","format":"Carrossel · 6 lâminas","funnel":"Topo","title","thesis","signal","owner":"Rosa","selected":true}]} multi-select ideation deck with format filters and batch handoff buttons ("Desenvolver" / "Cronograma")
+- {"type":"hook","label":"Gancho","text","mark"} single large hook; mark is words of the text to highlight
+- {"type":"hooks","name":"gancho","label":"Escolha o gancho","collaborative":true,"items":[{"angle":"Contraintuitivo","text","recommended":true}]} live A/B/C hook switcher bound to {gancho} (plus team votes when collaborative)
+- {"type":"slides","label","editable":true,"preview":"instagram","account","items":[{"tag":"Capa","title":"{gancho}","text","art":"visual cue for Rosa"}]} carousel slides side by side (optional inline edit, art direction note and Instagram feed preview)
+- {"type":"poster","eyebrow","title","mark","sub","button","art"} static post as it will look (inside a row with fields beside it)
+- {"type":"fields","items":[{"label":"Headline","value"}]} post or ad metadata (thesis, sources, art cues)
+- {"type":"timeline","label","pace","style","teleprompter":true,"reviewable":true,"durationSec":36,"items":[{"time":"00–02","stage":"Gancho","text":"spoken line","note":"shot/audio","screen":"words on screen"}]} reel script with Storyboard ↔ Teleprompter and scene-by-scene cut review
+- {"type":"copy","label":"Legenda","text","editable":true,"preview":"instagram"} caption with Copy button, optional inline edit and 125-char Instagram fold check
+- Studio & ops parts:
+  - {"type":"schedule_grid","account","days":["Seg","Ter","Qua","Qui","Sex"],"published":[...],"items":[{"id","day","title","format","funnel","selected":true}]} weekly calendar + 3x3 feed cover grid
+  - {"type":"art_review","account","ratio":"4:5","safeZone":true,"variants":[{"id","label","title","sub","tone","image"}]} proofing board with Instagram/Reels Safe Zone toggle and spatial revision pins
+  - {"type":"ad_preview","platform":"meta","account","headline":"{gancho}","body","cta","metrics":[{"label","value":"cpl","format":"brl"}]} paid ad card paired with slider/compute formulas
+  - {"type":"channel_draft","channel":"email|linkedin|whatsapp","to","subject","attachment","tones":[{"label","text"}],"text","editable":true} editable channel-shaped approval preview
+  - {"type":"meeting_actions","duration","decisions":[...],"items":[{"id","text","owner","due","selected":true}]} post-call decisions and inline-editable owner/date action list
+  - {"type":"scope_builder","name":"escopo","costName":"custo","items":[{"id","title","price":1800,"cost":800,"selected":true}]} modular deliverables feeding compute formulas via {escopo}, {custo}, {escopo_count}
+  - {"type":"compare","label","selectable":true,"name":"lado","left":{...},"right":{...}} side-by-side A/B or before/after comparison
+  - {"type":"checklist","label","items":[{"id","text","owner","status":"done|pending|blocked"}]} go-live readiness tracker with pending nudge CTA
+  - {"type":"references","label","items":[{"id","source","title","format","insight","url"}]} saveable swipe-file and research references (https:// only)
+Actions with {"label":"Aprovar e mandar pra Rosa","say":"...","primary":true} automatically append any inline slide/copy edits to say.
 format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
 
 A value, a "set" and a "when" are formulas, written as text: + - * / % ^, == != < > <= >=, && || !, a ? b : c, 'text', [lists], {label: 'A', value: x}, row.field, list[0]. Functions: min max abs round(x, digits) floor ceil sqrt clamp(x, lo, hi) sum avg count len map filter find sort reverse slice first last range join includes lower upper text number fmt(x, 'brl') if. List functions take a step: sum(items, x => x.price * x.qty), map(range(12), m => {label: 'M' + (m + 1), value: saldo * (1 + taxa / 100) ^ m}), filter(lojas, l => cidade == 'Todas' || l.cidade == cidade).
@@ -446,10 +460,12 @@ export async function answerChoices(
 /** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
 export async function someoneAnswers(ctx: ToolContext) {
   if (ctx.background || !ctx.runId) return false;
-  const [channel] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId)));
+  const [channel] = await onceInListing(`channel-kind:${ctx.orgId}:${ctx.channelId}`, () =>
+    ctx.db
+      .select({ kind: channels.kind, dmKey: channels.dmKey })
+      .from(channels)
+      .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId))),
+  );
   if (!channel || isAgentOnlyDm(channel)) return false;
   return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";
 }

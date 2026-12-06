@@ -18908,7 +18908,8 @@
       "all": "全部",
       "problems": "已拒绝和失败",
       "waiting": "等待中",
-      "people": "成员所做的更改"
+      "people": "成员所做的更改",
+      "guardrails": "护栏与安全"
     },
     "agent": "智能体",
     "anyAgent": "所有智能体",
@@ -19064,6 +19065,12 @@
         "video_review": "审核",
         "wallet": "一项 Doug Wallet 服务",
         "other": "工作区"
+      },
+      "guardrails": {
+        "policies_updated": "更改了护栏规则",
+        "pause_changed": "更改了工作区的暂停",
+        "agent_pause_changed": "暂停或恢复了一个智能体",
+        "dlp_detected": "在一次调用中发现敏感数据"
       }
     },
     "panel": {
@@ -19107,6 +19114,34 @@
       "openApproval": "查看请求",
       "copyLink": "复制记录",
       "copied": "记录已复制"
+    },
+    "search": "搜索历史记录",
+    "searchPlaceholder": "按操作、工具或标题搜索",
+    "range": {
+      "label": "时间段",
+      "7d": "最近 7 天",
+      "30d": "最近 30 天",
+      "90d": "最近 90 天",
+      "all": "全部时间"
+    },
+    "export": {
+      "label": "导出",
+      "csv": "导出 CSV",
+      "json": "导出 JSON",
+      "hint": "按屏幕上的筛选条件导出。工具收到的内容从不导出。"
+    },
+    "refusal": {
+      "guardrail_paused": "因暂停而停止",
+      "guardrail_domain": "被网站规则拦截",
+      "guardrail_outbound": "被收件人规则拦截",
+      "guardrail_approval": "因必需的批准而暂缓",
+      "guardrail_dlp": "因敏感数据被拦截"
+    },
+    "dlpAction": {
+      "audit": "已记录敏感数据",
+      "approve": "敏感数据已提交批准",
+      "block": "因敏感数据被拦截",
+      "redact": "发送前已遮盖敏感数据"
     }
   },
   "settings": {
@@ -19148,7 +19183,8 @@
       "about": "关于 DougBot",
       "generalPersonal": "关于你",
       "keysPersonal": "AI 和应用",
-      "membersPersonal": "成员"
+      "membersPersonal": "成员",
+      "governance": "护栏与治理"
     },
     "advanced": "高级",
     "tab": {
@@ -19187,7 +19223,8 @@
       "usagePersonal": "你的智能体用了多少 AI，以及你的套餐。",
       "connectorsPersonal": "你的应用和 MCP 服务器，连接一次即可供智能体使用。",
       "membersPersonal": "谁和你一起在这里。",
-      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。"
+      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
+      "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。"
     },
     "support": {
       "title": "联系支持",
@@ -25766,7 +25803,8 @@
         "connectors": "已连接的应用",
         "usage": "AI 和套餐",
         "account": "你的账户",
-        "developer": "开发者"
+        "developer": "开发者",
+        "governance": "治理"
       },
       "devOnLead": "开发模式已开启：技术设置位于“开发者”中，外观相同。",
       "company": "公司",
@@ -26009,6 +26047,309 @@
       "workspace": "已达到工作区使用上限",
       "agent": "{{name}} 已达到使用上限",
       "resets": "于 {{when}} 重置"
+    }
+  },
+  "governance": {
+    "title": "护栏与治理",
+    "lead": "智能体在这里可以做什么、让它们停下的开关，以及它们尝试过的事。",
+    "tabs": {
+      "overview": "概览",
+      "policies": "规则",
+      "approvals": "批准",
+      "access": "访问与限额",
+      "activity": "活动"
+    },
+    "readOnly": "你可以查看这些设置。配置工作区的人可以更改。",
+    "save": "保存",
+    "saved": "已保存。",
+    "saveError": "无法保存。请重试。",
+    "discard": "放弃更改",
+    "unsaved": "未保存的更改",
+    "loadError": "无法加载治理设置。",
+    "retry": "重试",
+    "overview": {
+      "posture": "当前状况",
+      "activePolicies": "已开启的规则",
+      "pausedAgents": "已暂停的智能体",
+      "neverAsk": "从不询问的智能体",
+      "overrides": "有自己级别的智能体",
+      "alwaysRules": "“始终批准”规则",
+      "events7d": "7 天内的护栏事件",
+      "allClear": "最近 7 天没有护栏拦下任何操作。",
+      "noPolicies": "没有开启的规则。每个智能体只按自己的批准级别行事。"
+    },
+    "stats": {
+      "dlpDetections": "发现的敏感数据",
+      "dlpBlocks": "因敏感数据拦截",
+      "dlpRedactions": "已遮盖的敏感数据",
+      "domainBlocks": "按网站拦截",
+      "outboundBlocks": "按收件人拦截",
+      "promptInjections": "发现的隐藏指令",
+      "policyRefusals": "被规则拒绝",
+      "usageCaps": "因使用上限停止",
+      "approvalsDenied": "被拒绝的批准"
+    },
+    "alerts": {
+      "title": "值得一看",
+      "paused": "工作区自己的暂停已开启。",
+      "reason": "原因：{{reason}}",
+      "neverAsk": "部分智能体在行动前从不询问，合并、部署和付款也一样。",
+      "neverAskHeld": "必需的批准对这些智能体同样适用。",
+      "dlpAuditOnly": "敏感数据只会被记录，不会拦下任何操作。",
+      "domainsEmpty": "允许的网站列表为空，所以智能体打不开任何网站。",
+      "emailEmpty": "允许的邮箱列表为空，所以智能体发不了任何邮件。",
+      "whatsappEmpty": "允许的 WhatsApp 列表为空，所以智能体无法给任何人发消息。",
+      "injections": "本周发现了含有针对智能体的隐藏指令的页面。"
+    },
+    "incidents": {
+      "title": "最近的事件",
+      "empty": "最近 30 天没有护栏或安全事件。",
+      "seeAll": "在历史记录中查看全部",
+      "by": "由 {{name}}",
+      "kind": {
+        "dlp": "敏感数据",
+        "domain": "网站被拦截",
+        "outbound": "收件人被拦截",
+        "prompt_injection": "隐藏指令",
+        "usage_cap": "使用上限",
+        "approval_denied": "批准被拒绝",
+        "config": "设置已更改",
+        "paused": "因暂停而停止",
+        "approval_required": "需要批准",
+        "policy": "被规则拒绝",
+        "other": "其他"
+      }
+    },
+    "killSwitch": {
+      "title": "紧急停止",
+      "lead": "立即停止这个工作区的智能体。与从工作区外部设置的任何冻结互不相关。",
+      "autonomy": "暂停自主工作",
+      "autonomyText": "例行工作、Webhook 和智能体自己开始的工作会停止。和人的对话照常进行。",
+      "allAgents": "暂停所有智能体",
+      "allAgentsText": "在你恢复之前，任何智能体都不工作，对话中也一样。",
+      "resume": "恢复",
+      "resumeAll": "全部恢复",
+      "on": "已暂停",
+      "off": "运行中",
+      "pausedAt": "{{when}}暂停",
+      "pausedBy": "由 {{name}} 暂停",
+      "reason": "原因",
+      "reasonPlaceholder": "写给团队和历史记录的原因（可选）",
+      "cancelRunning": "同时停止正在运行的工作",
+      "cancelRunningText": "正在运行的工作会像有人按了停止一样停下。",
+      "canceledRuns": "刚刚停止的工作：{{count}}",
+      "noPermission": "只有配置工作区的人才能暂停它。",
+      "operatorHold": "工作区已被外部冻结。只有设置冻结的人才能解除，这个开关改变不了。",
+      "confirm": {
+        "autonomyTitle": "暂停自主工作？",
+        "autonomyText": "例行工作和没人在等的工作会停止，直到你恢复。",
+        "allTitle": "暂停所有智能体？",
+        "allText": "所有智能体都会停止，直到你恢复，对话中也一样。",
+        "agentTitle": "暂停 {{name}}？",
+        "agentText": "{{name}} 会停止，直到有人恢复它。",
+        "resumeTitle": "恢复智能体？",
+        "resumeText": "智能体会像暂停前一样继续工作。",
+        "pause": "暂停",
+        "resume": "恢复",
+        "cancel": "取消"
+      }
+    },
+    "agents": {
+      "title": "智能体",
+      "search": "搜索智能体",
+      "empty": "这里没有你能看到的智能体。",
+      "pause": "暂停",
+      "resume": "恢复",
+      "paused": "已暂停",
+      "active": "运行中",
+      "noPermission": "只有管理这个智能体的人才能暂停它。"
+    },
+    "dlp": {
+      "title": "敏感数据",
+      "lead": "在智能体发送的内容中查找个人数据，并决定如何处理。历史记录只保存数据类型，从不保存数据本身。",
+      "mode": "发现内容时",
+      "modes": {
+        "off": "关闭",
+        "audit": "仅记录",
+        "approve": "请求批准",
+        "block": "拦截调用",
+        "redact": "遮盖后发送"
+      },
+      "modeText": {
+        "off": "不读取任何内容。",
+        "audit": "调用照常进行，历史记录会记下。",
+        "approve": "调用前由一个人批准。",
+        "block": "调用不会进行，智能体会知道原因。",
+        "redact": "调用前先遮盖数据。"
+      },
+      "scope": "读取范围",
+      "scopes": {
+        "outbound": "离开工作区的内容",
+        "all_tools": "所有工具调用"
+      },
+      "scopeText": {
+        "outbound": "邮件、消息、帖子和其他发送。",
+        "all_tools": "也包括搜索、读取和智能体自己的工具。"
+      },
+      "detectors": "要查找的内容",
+      "detector": {
+        "cpf": "CPF 号码",
+        "cnpj": "CNPJ 号码",
+        "creditCard": "卡号",
+        "email": "邮箱地址",
+        "phoneBr": "巴西电话号码",
+        "pixKey": "PIX 密钥",
+        "customTerm": "自定义词语"
+      },
+      "detectorText": {
+        "cpf": "巴西个人税号，逐位校验。",
+        "cnpj": "巴西企业税号，逐位校验。",
+        "creditCard": "通过卡号校验的支付卡号。",
+        "email": "任何邮箱地址。",
+        "phoneBr": "带巴西区号的电话号码。",
+        "pixKey": "随机 PIX 密钥。"
+      },
+      "customTerms": "自定义词语",
+      "customTermsText": "项目名、客户名或代号。每行一个，最多 {{max}} 个。",
+      "customTermsPlaceholder": "每行一个词语",
+      "tester": {
+        "title": "试一试",
+        "lead": "粘贴一段文字，看看这些设置会找到什么。不会保存或记录任何内容。",
+        "placeholder": "在这里粘贴文字",
+        "run": "检查",
+        "running": "正在检查…",
+        "nothing": "没有发现任何内容。",
+        "found": "发现",
+        "count": "{{detector}}：{{count}}",
+        "samples": "示例，已遮盖",
+        "redacted": "遮盖后会发送的内容"
+      }
+    },
+    "domains": {
+      "title": "网站",
+      "lead": "智能体可以浏览和读取页面的地方。",
+      "modes": {
+        "off": "任何网站",
+        "denylist": "除这些以外的所有网站",
+        "allowlist": "仅这些网站"
+      },
+      "list": "网站列表",
+      "listText": "每行一个，最多 {{max}} 个。acme.com 也包括它的子域名，*.acme.com 只包括子域名。",
+      "placeholder": "例如 acme.com"
+    },
+    "outbound": {
+      "title": "收件人",
+      "lead": "智能体可以给谁发邮件和 WhatsApp 消息。",
+      "email": "邮箱域名",
+      "emailText": "智能体的邮件可以发往哪里。每行一个域名，最多 {{max}} 个。粘贴的地址只保留域名。",
+      "emailModes": {
+        "off": "任何地址",
+        "denylist": "除这些以外的所有域名",
+        "allowlist": "仅这些域名"
+      },
+      "emailPlaceholder": "例如 acme.com",
+      "whatsapp": "WhatsApp 号码",
+      "whatsappText": "带国家代码的号码或前缀，只填数字。最多 {{max}} 个。",
+      "whatsappModes": {
+        "off": "任何号码",
+        "denylist": "除这些以外的所有号码",
+        "allowlist": "仅这些号码"
+      },
+      "whatsappPlaceholder": "例如 5511"
+    },
+    "mandatory": {
+      "title": "始终请求批准",
+      "lead": "无论智能体是什么级别，都会弹出批准卡片的操作类型。",
+      "categories": {
+        "external_send": "发送到工作区以外",
+        "delete": "删除",
+        "deploy": "部署与合并",
+        "code_exec": "运行代码",
+        "browser_act": "在浏览器中操作",
+        "financial": "付款与购买"
+      },
+      "categoryText": {
+        "external_send": "发给外部人员的邮件、消息和帖子。",
+        "delete": "移除文件、记录或数据。",
+        "deploy": "发布代码或版本。",
+        "code_exec": "电脑上的命令和脚本。",
+        "browser_act": "在网站上点击和输入。",
+        "financial": "任何花钱的操作。"
+      },
+      "tools": "特定工具",
+      "toolsText": "总是要询问的工具名。每行一个，最多 {{max}} 个。",
+      "toolsPlaceholder": "每行一个工具名",
+      "overrideNeverAsk": "也适用于从不询问的智能体",
+      "overrideNeverAskText": "不开启时，设为“从不询问”的智能体会继续不经卡片就行动。"
+    },
+    "approvals": {
+      "title": "批准",
+      "workspaceDefault": "工作区默认",
+      "workspaceDefaultText": "没有自己级别的智能体所用的级别。",
+      "agents": "智能体",
+      "own": "自己的级别",
+      "inherited": "工作区默认",
+      "neverAskBadge": "从不询问",
+      "rules": {
+        "title": "“始终批准”规则",
+        "lead": "有人永久批准的操作。智能体不经卡片就会执行。",
+        "empty": "没有“始终批准”规则。",
+        "agent": "智能体",
+        "tool": "操作",
+        "since": "开始时间",
+        "by": "由 {{name}} 批准",
+        "command": "它电脑上的命令",
+        "revoke": "撤销",
+        "revokeTitle": "撤销这条规则？",
+        "revokeText": "{{agent}} 会在 {{tool}} 之前再次询问。",
+        "revoked": "规则已撤销。"
+      },
+      "brakes": {
+        "title": "自主刹车",
+        "lead": "对自己开始的工作有专属限制的智能体。",
+        "empty": "所有智能体都遵循工作区的刹车。",
+        "costly": "高成本操作",
+        "maxUnrequested": "每天自行开始",
+        "maxPrsPerHour": "每小时拉取请求",
+        "callAgents": "调用其他智能体",
+        "project": "项目"
+      }
+    },
+    "access": {
+      "title": "访问与限额",
+      "matrix": "谁可以做什么",
+      "matrixText": "角色决定谁可以管理智能体、批准、配置和查看历史记录。",
+      "openRoles": "打开角色",
+      "openVault": "打开密码和访问权限",
+      "usageCaps": "使用上限",
+      "usageCapsText": "会让智能体停下的每日和每月限额。",
+      "openUsageCaps": "查看上限",
+      "isolation": "隔离",
+      "separateOperation": "独立运营",
+      "on": "开启",
+      "off": "关闭",
+      "keptNames": "保留的名称",
+      "isolatedChannels": "隔离的频道",
+      "restrictedBrowser": "浏览器受限的频道"
+    },
+    "activity": {
+      "title": "活动",
+      "lead": "最近 30 天的护栏与安全事件。",
+      "openHistory": "打开完整历史记录"
+    },
+    "mobile": {
+      "title": "治理",
+      "pausedBanner": "智能体已暂停",
+      "pauseAll": "暂停所有智能体",
+      "resumeAll": "恢复所有智能体",
+      "editOnWeb": "规则需要在网页或电脑应用中更改。",
+      "policiesOn": "已开启的规则：{{count}}",
+      "rulesCount": "“始终批准”规则：{{count}}"
+    },
+    "errors": {
+      "forbidden": "只有配置工作区、管理智能体、查看历史记录或批准操作的人才能打开治理。",
+      "agentPauseForbidden": "只有管理这个智能体的人才能暂停它。",
+      "invalid": "有些条目无效。请检查列表后重试。"
     }
   },
   "meetings": {

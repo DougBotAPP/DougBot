@@ -73,6 +73,7 @@ export const APP_LINK_PATHS = [
   "/org/*/settings/approvals",
   "/org/*/settings/right_hand",
   "/org/*/settings/roles",
+  "/org/*/settings/governance",
   "/org/*/settings/vault",
   "/org/*/settings/about",
   "/org/*/settings/computers/*",

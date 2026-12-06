@@ -102,6 +102,7 @@ import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { DevicePage } from "@/components/devices/DevicePage";
 import { DevicesSection } from "@/components/devices/DevicesSection";
+import { GovernanceSection } from "@/components/governance/GovernanceSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
 import { IntegrationAppsSection } from "@/components/IntegrationApps";
@@ -337,6 +338,7 @@ function Settings({
       {current === "members" && <MembersPage embedded />}
       {current === "invites" && <InvitesPage />}
       {current === "roles" && <RolesSection roleId={role} tab={tab} create={create} />}
+      {current === "governance" && <GovernanceSection />}
       {current === "vault" && <VaultSection />}
       {current === "audit" && <AuditSection agent={agent} />}
       {current === "media" && <MediaSettingsSection />}

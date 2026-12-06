@@ -28,11 +28,12 @@ const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((
 const chosen = () => document.querySelector(`${STRIP} [role="tab"][aria-selected="true"]`)?.textContent;
 
 describe("the list", () => {
-  test("a team's: Geral, Pessoas e agentes, Apps conectados, IA e plano, Sua conta, then Desenvolvedor", async () => {
+  test("a team's: Geral, Pessoas e agentes, Governança, Apps conectados, IA e plano, Sua conta, then Desenvolvedor", async () => {
     await go("settings", seedState({ authConfig: { cloud: false } }));
     expect(rows()).toEqual([
       "Geral",
       "Pessoas e agentes",
+      "Governança",
       "Apps conectados",
       "IA e plano",
       "Sua conta",
@@ -42,11 +43,11 @@ describe("the list", () => {
     expect(within(nav()).queryByRole("button", { name: "Avançado" })).toBeNull();
   });
 
-  test("without Modo Dev, the five alone; a technical address still opens, under Geral", async () => {
+  test("without Modo Dev, the six alone; a technical address still opens, under Geral", async () => {
     const state = seedState({ authConfig: { cloud: false } });
     if (state.me?.organizations[0]) state.me.organizations[0].chatPrefs = {};
     await go("settings/audit", state);
-    expect(rows()).toEqual(["Geral", "Pessoas e agentes", "Apps conectados", "IA e plano", "Sua conta"]);
+    expect(rows()).toEqual(["Geral", "Pessoas e agentes", "Governança", "Apps conectados", "IA e plano", "Sua conta"]);
     expect(marked()).toBe("Geral");
   });
 

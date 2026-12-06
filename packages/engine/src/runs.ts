@@ -3,6 +3,7 @@ import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutMod
 import { wakeLineOfRun } from "./approval-order";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { cutText, pgSafeJson } from "./format";
+import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
 import { standingErrorDetail } from "./standing";
 import { cliErrorWords, redactCredentials } from "./tool-detail";
@@ -127,6 +128,28 @@ export const KEPT_ON_HOLD = "plan_hold";
 export const PERSON_LIMIT = "person_limit" as const;
 /** A run's error when a workspace or agent daily/monthly usage cap blocked new work. */
 export const USAGE_CAP = USAGE_CAP_ERROR;
+/**
+ * A run's error when the workspace's kill switch stopped it before its first turn
+ * (docs/adr/doug-0136-guardrails-and-governance.md): `guardrail_paused:<scope>[:<reason>]`.
+ */
+export const guardrailPausedRunError = (pause: GuardrailPauseMatch): string =>
+  `${GUARDRAIL_PAUSED_ERROR}:${pause.scope}${pause.reason ? `:${pause.reason}` : ""}`;
+
+/** The scope (and reason) of a `guardrailPausedRunError`, or null for any other error. */
+export function parseGuardrailPausedRunError(
+  error: string | null | undefined,
+): { scope?: GuardrailPauseMatch["scope"]; reason?: string } | null {
+  if (!error) return null;
+  if (error === GUARDRAIL_PAUSED_ERROR) return {};
+  if (!error.startsWith(`${GUARDRAIL_PAUSED_ERROR}:`)) return null;
+  const rest = error.slice(GUARDRAIL_PAUSED_ERROR.length + 1);
+  const at = rest.indexOf(":");
+  const scope = at < 0 ? rest : rest.slice(0, at);
+  const reason = at < 0 ? "" : rest.slice(at + 1).trim();
+  if (scope !== "all" && scope !== "autonomy" && scope !== "agent") return null;
+  return { scope, ...(reason ? { reason } : {}) };
+}
+
 /** An older run's error from when a run waited at most 30 minutes for room on its computer (still worded). */
 export const COMPUTER_BUSY = "computer_busy" as const;
 /** A run's error when it went in circles and its kind of run can't end with Continuar (a routine's). */
@@ -364,6 +387,14 @@ export function runErrorDetail(error: string | null | undefined): {
   if (simple.includes(error)) return { errorCode: `run.${error}` };
   const cap = parseUsageCapRunError(error);
   if (cap) return { errorCode: "run.usage_cap", ...(cap.resetsAt ? { errorParams: { resetsAt: cap.resetsAt } } : {}) };
+  const paused = parseGuardrailPausedRunError(error);
+  if (paused) {
+    const params = {
+      ...(paused.scope ? { scope: paused.scope } : {}),
+      ...(paused.reason ? { reason: paused.reason } : {}),
+    };
+    return { errorCode: "run.guardrail_paused", ...(Object.keys(params).length > 0 ? { errorParams: params } : {}) };
+  }
   if (error === STALLED_ERROR) return { errorCode: "run.stuck" };
   if (error === "timeout") return { errorCode: "run.computer_timeout", errorParams: { code: error } };
   const cli = CLI_FAILURE.exec(error);

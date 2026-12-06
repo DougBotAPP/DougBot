@@ -1,16 +1,19 @@
-import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues } from "@dougbot/client";
+import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues, useMe } from "@dougbot/client";
 import { blockOpenWeb } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import { formatTime } from "@dougbot/client/lib/format";
-import { Button, Field, Input, Segmented, Switch, Textarea, widgetTones } from "@dougbot/ui";
+import { Button, Field, Icon, Input, Segmented, Switch, Textarea, widgetTones } from "@dougbot/ui";
 import {
   type BlockOpen,
   type BlockViewPart,
   type BlockWords,
   compileBlock,
+  copyStudioWords,
   inputValue,
+  instagramCaptionFold,
   type MarkedText,
   parseBlockSpec,
+  type SlideEdit,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import { useNavigate } from "@tanstack/react-router";
@@ -36,6 +39,19 @@ import { copyText } from "@/lib/context-menu";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
 import { SourceMark } from "./SourceMark";
+import {
+  AdPreviewPart,
+  ArtReviewPart,
+  ChangeNote,
+  ChannelDraftPart,
+  ChecklistPart,
+  ComparePart,
+  MeetingActionsPart,
+  ReferencesPart,
+  ScheduleGridPart,
+  ScopeBuilderPart,
+  VoterStack,
+} from "./StudioParts";
 import "./spec-block.css";
 
 /** A button's message to the agent (`say`), sent at once, and which of the block's buttons already sent theirs. */
@@ -53,6 +69,12 @@ const Acts = createContext<{ act: (name: string) => void; busy: string | null; o
   busy: null,
   open: () => {},
 });
+
+/** Live caption text from the block's first `copy` part so feed previews track hook changes and inline edits. */
+const CopyCaption = createContext<string>("");
+
+/** Current viewer identity for collaborative block voting and presence attributions. */
+const CurrentUser = createContext<{ id: string; name: string } | null>(null);
 
 /** In the conversation a block is at most this tall; a taller one is cut with a fade until "Show all". */
 const INLINE_HEIGHT = 420;
@@ -88,7 +110,8 @@ export function SpecBlock({
   big?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const org = useOrg().org;
+  const me = useMe().data;
   const dir = useDirectory(org.id);
   const agent = dir.anyAgent(agentId);
   const toast = useToast();
@@ -110,6 +133,7 @@ export function SpecBlock({
     () => (compiled ? viewBlock(compiled, values.state, words) : null),
     [compiled, values.state, words],
   );
+  const firstCopy = useMemo(() => (view ? (findCopyPart(view.parts)?.text ?? "") : ""), [view]);
   const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
   const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
   const [said, setSaid] = useState<ReadonlySet<string>>(() => new Set(keptOf(blockKey).said));
@@ -202,13 +226,18 @@ export function SpecBlock({
         <div
           ref={body}
           className="spec-block"
+          data-fresh="true"
           style={{ "--block-accent": tones.fill, "--block-accent-ink": tones.stroke } as CSSProperties}
         >
-          <Say.Provider value={{ say, said, busy: reply.isPending }}>
-            <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
-              <Parts parts={view.parts} values={values} />
-            </Acts.Provider>
-          </Say.Provider>
+          <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
+            <Say.Provider value={{ say, said, busy: reply.isPending }}>
+              <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
+                <CopyCaption.Provider value={firstCopy}>
+                  <Parts parts={view.parts} values={values} />
+                </CopyCaption.Provider>
+              </Acts.Provider>
+            </Say.Provider>
+          </CurrentUser.Provider>
         </div>
       </div>
       {tall && !open && (
@@ -539,10 +568,14 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
           </p>
         </div>
       );
+    case "hooks":
+      return <HookPicker part={p} values={values} />;
+    case "ideas":
+      return <IdeasDeck part={p} values={values} />;
     case "slides":
-      return <Slides part={p} />;
-    case "poster":
-      return (
+      return <Slides part={p} values={values} />;
+    case "poster": {
+      const card = (
         <div className="spec-block__poster">
           {p.eyebrow && <span className="spec-block__poster-eyebrow">{p.eyebrow}</span>}
           <b className="spec-block__poster-title">
@@ -552,6 +585,16 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
           {p.button && <span className="spec-block__poster-button">{p.button}</span>}
         </div>
       );
+      if (!p.art) return card;
+      return (
+        <div className="spec-block__poster-wrap">
+          {card}
+          <small className="spec-block__poster-art">
+            {p.artPrefix}: {p.art}
+          </small>
+        </div>
+      );
+    }
     case "fields":
       return (
         <dl className="spec-block__fields">
@@ -565,29 +608,41 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
         </dl>
       );
     case "copy":
-      return <CopyText label={p.label} text={p.text} />;
+      return <CopyText part={p} values={values} />;
     case "timeline":
-      return (
-        <div className="spec-block__timeline">
-          {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
-          <ol>
-            {p.items.map((x, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the beats of one script, in order
-              <li key={i} data-lead={i === 0 || undefined}>
-                <span className="spec-block__time">{x.time}</span>
-                <span className="spec-block__beat">
-                  {x.text}
-                  {x.note && <small>{x.note}</small>}
-                </span>
-                {x.screen && <span className="spec-block__screen">{x.screen}</span>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      );
+      return <Timeline part={p} values={values} />;
+    case "schedule_grid":
+      return <ScheduleGridPart part={p} values={values} speak={speak} />;
+    case "art_review":
+      return <ArtReviewPart part={p} values={values} speak={speak} />;
+    case "ad_preview":
+      return <AdPreviewPart part={p} />;
+    case "channel_draft":
+      return <ChannelDraftPart part={p} values={values} speak={speak} />;
+    case "meeting_actions":
+      return <MeetingActionsPart part={p} values={values} speak={speak} />;
+    case "scope_builder":
+      return <ScopeBuilderPart part={p} values={values} />;
+    case "compare":
+      return <ComparePart part={p} values={values} speak={speak} />;
+    case "checklist":
+      return <ChecklistPart part={p} values={values} speak={speak} />;
+    case "references":
+      return <ReferencesPart part={p} values={values} speak={speak} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
   }
+}
+
+function findCopyPart(list: BlockViewPart[]): Extract<BlockViewPart, { kind: "copy" }> | null {
+  for (const p of list) {
+    if (p.kind === "copy") return p;
+    if ("parts" in p) {
+      const found = findCopyPart(p.parts);
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 /**
@@ -669,32 +724,425 @@ function Marked({ text }: { text: MarkedText }) {
   );
 }
 
-/** A carousel's slides side by side, scrolled sideways; the tagged ones (cover, call to action) stand out. */
-function Slides({ part }: { part: Extract<BlockViewPart, { kind: "slides" }> }) {
+/** Filterable, multi-selectable post ideation deck ("Mesa de Pautas") with batch handoffs. */
+function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "ideas" }>; values: Values }) {
+  const speak = useContext(Say);
+  const viewer = useContext(CurrentUser);
+  const [filter, setFilter] = useState("all");
+  const activeFilter = filter !== "all" && p.filters.includes(filter) ? filter : "all";
+  const shown = activeFilter === "all" ? p.items : p.items.filter((x) => x.group === activeFilter);
+  const toggle = (id: string) => {
+    const next = p.selectedIds.includes(id) ? p.selectedIds.filter((x) => x !== id) : [...p.selectedIds, id];
+    const patch: Record<string, unknown> = { [p.stateKey]: next };
+    if (p.collaborative && viewer) {
+      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: next } };
+    }
+    values.set(patch);
+  };
+  const devKey = `${p.key}.develop`;
+  const schedKey = `${p.key}.schedule`;
+  const devSaid = speak.said.has(devKey);
+  const schedSaid = speak.said.has(schedKey);
   return (
-    <div className="spec-block__slides-wrap">
-      {part.label && <div className="spec-block__eyebrow">{part.label}</div>}
-      <ol className="spec-block__slides">
-        {part.items.map((x, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the slides of one carousel, in order
-          <li key={i} data-tagged={x.tag ? "" : undefined} data-first={i === 0 || undefined}>
-            <span className="spec-block__slide-n">
-              {String(i + 1).padStart(2, "0")}
-              {x.tag && ` · ${x.tag}`}
-            </span>
-            <b>{x.title}</b>
-            {x.text && <small>{x.text}</small>}
-          </li>
+    <div className="spec-block__ideas-wrap">
+      {(p.label || p.note || p.filters.length > 0) && (
+        <div className="spec-block__ideas-head">
+          {(p.label || p.note) && (
+            <div className="spec-block__ideas-titles">
+              {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
+              {p.note && <p className="spec-block__note">{p.note}</p>}
+            </div>
+          )}
+          {p.filters.length > 0 && (
+            <div className="spec-block__filters">
+              <button
+                type="button"
+                className="spec-block__filter"
+                aria-pressed={activeFilter === "all"}
+                onClick={() => setFilter("all")}
+              >
+                {p.words.all} ({p.items.length})
+              </button>
+              {p.filters.map((group) => (
+                <button
+                  key={group}
+                  type="button"
+                  className="spec-block__filter"
+                  aria-pressed={activeFilter === group}
+                  onClick={() => setFilter(group)}
+                >
+                  {group}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="spec-block__ideas">
+        {shown.map((item) => (
+          // Card holds structured thesis/metadata alongside the toggle checkbox.
+          // biome-ignore lint/a11y/useSemanticElements: structured selectable card
+          <div
+            key={item.id}
+            className="spec-block__idea"
+            role="checkbox"
+            tabIndex={0}
+            aria-checked={item.selected}
+            data-on={item.selected || undefined}
+            onClick={() => toggle(item.id)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              toggle(item.id);
+            }}
+          >
+            <div className="spec-block__idea-top">
+              <div className="spec-block__idea-badges">
+                <span className="spec-block__idea-fmt">{item.format}</span>
+                {item.funnel && <span className="spec-block__idea-funnel">{item.funnel}</span>}
+              </div>
+              <div className="spec-block__idea-right">
+                {p.collaborative && <VoterStack voters={item.voters} />}
+                <span className="spec-block__idea-check" aria-hidden="true">
+                  {item.selected && <Icon name="check" size={14} />}
+                </span>
+              </div>
+            </div>
+            <b className="spec-block__idea-title">{item.title}</b>
+            {item.thesis && (
+              <p className="spec-block__idea-thesis">
+                <span>{p.words.thesisLabel}:</span> {item.thesis}
+              </p>
+            )}
+            {(item.signal || item.owner) && (
+              <div className="spec-block__idea-foot">
+                <span className="spec-block__idea-signal">{item.signal}</span>
+                {item.owner && <span className="spec-block__idea-owner">→ {item.owner}</span>}
+              </div>
+            )}
+          </div>
         ))}
-      </ol>
+      </div>
+      {p.showActions && (
+        <div className="spec-block__ideas-foot">
+          <div className="spec-block__ideas-btns">
+            <Button
+              variant={devSaid ? "default" : "primary"}
+              size="sm"
+              icon={devSaid ? "check" : undefined}
+              disabled={devSaid || speak.busy || p.selectedCount === 0}
+              onClick={() => speak.say(devKey, p.developSay)}
+            >
+              {devSaid ? <SaidLabel /> : p.developLabel}
+            </Button>
+            {p.scheduleLabel && (
+              <Button
+                variant="default"
+                size="sm"
+                icon={schedSaid ? "check" : undefined}
+                disabled={schedSaid || speak.busy || p.selectedCount === 0}
+                onClick={() => speak.say(schedKey, p.scheduleSay)}
+              >
+                {schedSaid ? <SaidLabel /> : p.scheduleLabel}
+              </Button>
+            )}
+          </div>
+          <span className="spec-block__ideas-count">{p.words.selectedCount}</span>
+        </div>
+      )}
     </div>
   );
 }
 
-/** Text to paste as is (a caption), with its Copy button on the label's line. */
-function CopyText({ label, text }: { label: string; text: string }) {
+/** Reactive A/B/C hook switcher bound to `name` in shared block state, with optional team vote stack. */
+function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: "hooks" }>; values: Values }) {
+  const viewer = useContext(CurrentUser);
+  const pickHook = (text: string) => {
+    const patch: Record<string, unknown> = { [p.name]: text };
+    if (p.collaborative && viewer) {
+      patch[p.voteKey] = { ...p.voteMap, [viewer.id]: { name: viewer.name, pick: text } };
+    }
+    values.set(patch);
+  };
+  return (
+    <div className="spec-block__hooks-wrap">
+      <div className="spec-block__hooks-head">
+        {p.label ? <div className="spec-block__eyebrow">{p.label}</div> : <span />}
+        <div className="sb-hook-meta">
+          {p.collaborative && p.majorityLabel && <span className="sb-pill">{p.majorityLabel}</span>}
+          <ChangeNote change={values.changes[p.name]} />
+          <span className="spec-block__hooks-count">{p.words.anglesCount}</span>
+        </div>
+      </div>
+      <div className="spec-block__hooks" role="radiogroup" aria-label={p.label || p.words.anglesCount}>
+        {p.items.map((item) => (
+          // biome-ignore lint/a11y/useSemanticElements: radio button inside custom studio selector grid
+          <button
+            key={item.letter}
+            type="button"
+            role="radio"
+            aria-checked={item.selected}
+            className="spec-block__hook-opt"
+            data-on={item.selected || undefined}
+            onClick={() => pickHook(item.text)}
+          >
+            <div className="sb-hook-top">
+              <span className="spec-block__hook-angle">
+                {item.letter} · {item.angle}
+                {item.recommended ? ` · ${p.words.recommended}` : ""}
+              </span>
+              {p.collaborative && item.voters.length > 0 && (
+                <div className="sb-hook-voters">
+                  <VoterStack voters={item.voters} />
+                  <span className="sb-vote-num">{p.words.voteCount(item.voters.length)}</span>
+                </div>
+              )}
+            </div>
+            <b>{item.text}</b>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Carousel slides in studio rail (with optional inline slide editing) or Instagram feed preview with caption fold. */
+function Slides({ part, values }: { part: Extract<BlockViewPart, { kind: "slides" }>; values: Values }) {
+  const { i18n } = useTranslation();
+  const caption = useContext(CopyCaption);
+  const [mode, setMode] = useState<"studio" | "feed">("studio");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [feedAt, setFeedAt] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+
+  const safeFeedAt = Math.min(feedAt, Math.max(0, part.items.length - 1));
+  const feedSlide = part.items[safeFeedAt];
+  const editSlide = editing !== null ? part.items[editing] : undefined;
+
+  const updateSlide = (index: number, patch: Partial<SlideEdit>) => {
+    const base = part.items[index];
+    if (!base) return;
+    const rawCurrent = values.state[part.stateKey];
+    const nextMap: Record<string, SlideEdit> =
+      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
+        ? { ...(rawCurrent as Record<string, SlideEdit>) }
+        : {};
+    const prev = nextMap[String(index)] ?? {};
+    const nextTitle = patch.title !== undefined ? patch.title : (prev.title ?? base.title);
+    const nextText = patch.text !== undefined ? patch.text : (prev.text ?? base.text);
+    const nextArt = patch.art !== undefined ? patch.art : (prev.art ?? base.art);
+    const entry: SlideEdit = {};
+    if (nextTitle !== base.baseTitle) entry.title = nextTitle;
+    if (nextText !== base.baseText) entry.text = nextText;
+    if (nextArt !== base.baseArt) entry.art = nextArt;
+    if (Object.keys(entry).length === 0) delete nextMap[String(index)];
+    else nextMap[String(index)] = entry;
+    values.set({ [part.stateKey]: nextMap });
+  };
+
+  const resetSlide = (index: number) => {
+    const rawCurrent = values.state[part.stateKey];
+    const nextMap: Record<string, SlideEdit> =
+      typeof rawCurrent === "object" && rawCurrent !== null && !Array.isArray(rawCurrent)
+        ? { ...(rawCurrent as Record<string, SlideEdit>) }
+        : {};
+    delete nextMap[String(index)];
+    values.set({ [part.stateKey]: nextMap });
+  };
+
+  const studio = useMemo(() => copyStudioWords(i18n.language), [i18n.language]);
+  const captionFold = useMemo(() => (caption ? instagramCaptionFold(caption) : null), [caption]);
+
+  return (
+    <div className="spec-block__slides-wrap">
+      {(part.label || part.preview === "instagram") && (
+        <div className="spec-block__slides-head">
+          <div className="spec-block__slides-meta">
+            {part.label && <div className="spec-block__eyebrow">{part.label}</div>}
+            {part.editable && mode === "studio" && editing === null && (
+              <small className="spec-block__slides-hint">{part.words.editSlideHint}</small>
+            )}
+          </div>
+          {part.preview === "instagram" && (
+            <Segmented
+              size="sm"
+              label={part.label || part.words.feedMode}
+              value={mode}
+              onValueChange={(v) => setMode(v as "studio" | "feed")}
+              options={[
+                { value: "studio", label: part.words.studioMode },
+                { value: "feed", label: part.words.feedMode },
+              ]}
+            />
+          )}
+        </div>
+      )}
+      {mode === "studio" ? (
+        <>
+          <ol className="spec-block__slides">
+            {part.items.map((x, i) => {
+              const inner = (
+                <>
+                  <span className="spec-block__slide-n">
+                    <span>
+                      {String(i + 1).padStart(2, "0")}
+                      {x.tag && ` · ${x.tag}`}
+                    </span>
+                    {x.edited && <span className="spec-block__slide-edited">{part.words.edited}</span>}
+                  </span>
+                  <b>{x.title}</b>
+                  {x.text && <small>{x.text}</small>}
+                  {x.art && (
+                    <span className="spec-block__slide-art">
+                      {part.words.artPrefix}: {x.art}
+                    </span>
+                  )}
+                </>
+              );
+              return (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the slides of one carousel, in order
+                  key={i}
+                  data-tagged={x.tag ? "" : undefined}
+                  data-first={i === 0 || undefined}
+                  data-editing={(part.editable && editing === i) || undefined}
+                  data-edited={x.edited || undefined}
+                >
+                  {part.editable ? (
+                    <button
+                      type="button"
+                      className="spec-block__slide-hit"
+                      aria-expanded={editing === i}
+                      onClick={() => setEditing(editing === i ? null : i)}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    inner
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {part.editable && editing !== null && editSlide && (
+            <div className="spec-block__slide-editor">
+              <div className="spec-block__slide-editor-head">
+                <b>
+                  {String(editing + 1).padStart(2, "0")}
+                  {editSlide.tag ? ` · ${editSlide.tag}` : ""}
+                </b>
+                <div className="spec-block__slide-editor-acts">
+                  {editSlide.edited && (
+                    <Button variant="ghost" size="sm" icon="undo" onClick={() => resetSlide(editing)}>
+                      {part.words.reset}
+                    </Button>
+                  )}
+                  <Button variant="default" size="sm" icon="check" onClick={() => setEditing(null)}>
+                    {part.words.doneEditing}
+                  </Button>
+                </div>
+              </div>
+              <div className="spec-block__slide-editor-fields">
+                <Field label={part.words.slideTitleLabel}>
+                  <Input
+                    value={editSlide.title}
+                    maxLength={200}
+                    onChange={(e) => updateSlide(editing, { title: e.target.value })}
+                  />
+                </Field>
+                <Field label={part.words.slideTextLabel}>
+                  <Textarea
+                    value={editSlide.text}
+                    maxLength={400}
+                    onChange={(e) => updateSlide(editing, { text: e.target.value })}
+                  />
+                </Field>
+                <Field label={part.words.slideArtLabel}>
+                  <Input
+                    value={editSlide.art}
+                    maxLength={240}
+                    onChange={(e) => updateSlide(editing, { art: e.target.value })}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        feedSlide && (
+          <div className="spec-block__ig">
+            <div className="spec-block__ig-head">
+              <span className="spec-block__ig-ava" aria-hidden="true" />
+              <b>{part.account || "@marca"}</b>
+              <span className="spec-block__ig-pos">
+                {safeFeedAt + 1}/{part.items.length}
+              </span>
+            </div>
+            <div className="spec-block__ig-stage">
+              {feedSlide.tag && <span className="spec-block__ig-tag">{feedSlide.tag}</span>}
+              <b>{feedSlide.title}</b>
+              {feedSlide.text && <p>{feedSlide.text}</p>}
+            </div>
+            {part.items.length > 1 && (
+              <div className="spec-block__ig-nav">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="chevronLeft"
+                  aria-label="←"
+                  disabled={safeFeedAt === 0}
+                  onClick={() => setFeedAt((n) => Math.max(0, n - 1))}
+                />
+                <div className="spec-block__ig-dots" aria-hidden="true">
+                  {part.items.map((_, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: dots track slide position in order
+                    <span key={i} data-on={i === safeFeedAt || undefined} />
+                  ))}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="chevronRight"
+                  aria-label="→"
+                  disabled={safeFeedAt >= part.items.length - 1}
+                  onClick={() => setFeedAt((n) => Math.min(part.items.length - 1, n + 1))}
+                />
+              </div>
+            )}
+            {captionFold && caption && (
+              <div className="spec-block__ig-cap">
+                <p>
+                  <b>{part.account ? part.account.replace(/^@/, "") : "marca"}</b>{" "}
+                  {expanded || !captionFold.truncated ? (
+                    caption
+                  ) : (
+                    <>
+                      {captionFold.preview}{" "}
+                      <button type="button" className="spec-block__ig-more" onClick={() => setExpanded(true)}>
+                        {part.words.moreFold}
+                      </button>
+                    </>
+                  )}
+                </p>
+                <small className="spec-block__fold" data-fit={captionFold.fitsHook || undefined}>
+                  {captionFold.fitsHook ? studio.hookFitsFold : studio.hookOverFold(captionFold.firstLineLen)}
+                </small>
+              </div>
+            )}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Text to paste as is (a caption), with optional inline edit, fold indicator and Copy button. */
+function CopyText({ part, values }: { part: Extract<BlockViewPart, { kind: "copy" }>; values: Values }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1600);
@@ -703,17 +1151,185 @@ function CopyText({ label, text }: { label: string; text: string }) {
   return (
     <div className="spec-block__copy">
       <div className="spec-block__copy-head">
-        <span className="spec-block__eyebrow">{label}</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={copied ? "check" : "copy"}
-          onClick={() => void copyText(text, () => setCopied(true))}
-        >
-          {copied ? t("blocks.copied") : t("blocks.copy")}
-        </Button>
+        <span className="spec-block__copy-title">
+          <span className="spec-block__eyebrow">{part.label}</span>
+          {part.edited && <span className="spec-block__slide-edited">{part.words.edited}</span>}
+        </span>
+        <span className="spec-block__copy-acts">
+          {part.editable && part.edited && (
+            <Button variant="ghost" size="sm" icon="undo" onClick={() => values.set({ [part.stateKey]: null })}>
+              {part.words.reset}
+            </Button>
+          )}
+          {part.editable && (
+            <Button variant="ghost" size="sm" icon={editing ? "check" : "edit"} onClick={() => setEditing((v) => !v)}>
+              {editing ? part.words.doneEditing : part.words.edit}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={copied ? "check" : "copy"}
+            onClick={() => void copyText(part.text, () => setCopied(true))}
+          >
+            {copied ? t("blocks.copied") : t("blocks.copy")}
+          </Button>
+        </span>
       </div>
-      <p>{text}</p>
+      {editing && part.editable ? (
+        <Textarea
+          value={part.text}
+          maxLength={2200}
+          onChange={(e) => values.set({ [part.stateKey]: e.target.value })}
+        />
+      ) : (
+        <p>{part.text}</p>
+      )}
+      {part.fold && (
+        <small className="spec-block__fold" data-fit={part.fold.fitsHook || undefined}>
+          {part.fold.hint}
+        </small>
+      )}
+    </div>
+  );
+}
+
+/** Reel script timeline with Storyboard, clean Teleprompter reading mode, and scene-by-scene cut review. */
+function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "timeline" }>; values: Values }) {
+  const { t } = useTranslation();
+  const [mode, setMode] = useState<"storyboard" | "teleprompter">("storyboard");
+  const [copied, setCopied] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [burned, setBurned] = useState(true);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  useEffect(() => {
+    if (!playing || p.items.length < 2) return;
+    const timer = setInterval(() => {
+      setActiveIdx((i) => (i + 1) % p.items.length);
+    }, 1400);
+    return () => clearInterval(timer);
+  }, [playing, p.items.length]);
+
+  const safeIdx = Math.min(activeIdx, Math.max(0, p.items.length - 1));
+  const activeBeat = p.items[safeIdx];
+  const progressPct = p.items.length > 0 ? Math.round(((safeIdx + 1) / p.items.length) * 100) : 100;
+
+  const toggleSceneFlag = (idx: number) => {
+    const raw = values.state[p.stateKey];
+    const obj = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const prev =
+      typeof obj.flagged === "object" && obj.flagged !== null && !Array.isArray(obj.flagged)
+        ? { ...(obj.flagged as Record<string, string>) }
+        : {};
+    if (prev[String(idx)]) delete prev[String(idx)];
+    else prev[String(idx)] = "1";
+    values.set({ [p.stateKey]: { ...obj, flagged: prev } });
+  };
+
+  return (
+    <div className="spec-block__timeline">
+      {(p.label || p.pace || p.teleprompter || p.reviewable) && (
+        <div className="spec-block__tl-head">
+          <div className="spec-block__tl-meta">
+            {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
+            {p.pace && <span className="spec-block__tl-pace">{p.pace}</span>}
+          </div>
+          <div className="spec-block__tl-acts">
+            {p.reviewable && (
+              <Button variant="ghost" size="sm" onClick={() => setBurned((b) => !b)}>
+                {burned ? p.words.burnedCaptionsOn : p.words.burnedCaptionsOff}
+              </Button>
+            )}
+            {p.teleprompter && (
+              <Segmented
+                size="sm"
+                label={p.label || p.words.teleprompterMode}
+                value={mode}
+                onValueChange={(v) => setMode(v as "storyboard" | "teleprompter")}
+                options={[
+                  { value: "storyboard", label: p.words.storyboardMode },
+                  { value: "teleprompter", label: p.words.teleprompterMode },
+                ]}
+              />
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={copied ? "check" : "copy"}
+              onClick={() => void copyText(p.spokenScript, () => setCopied(true))}
+            >
+              {copied ? t("blocks.copied") : p.words.copyScript}
+            </Button>
+          </div>
+        </div>
+      )}
+      {p.reviewable && activeBeat && (
+        <div className="sb-cut-stage">
+          <div className="sb-cut-top">
+            <span className="sb-pill">
+              {activeBeat.time}
+              {activeBeat.stage ? ` · ${activeBeat.stage}` : ""}
+            </span>
+            {activeBeat.note && <small className="sb-studio-sub">{activeBeat.note}</small>}
+          </div>
+          <b className="sb-cut-line">{activeBeat.text}</b>
+          {burned && activeBeat.screen && <span className="sb-cut-burned">{activeBeat.screen}</span>}
+          <div className="spec-block__track">
+            <span style={{ width: `${progressPct}%` }} />
+          </div>
+          <div className="sb-cut-foot">
+            <Button variant="default" size="sm" onClick={() => setPlaying((v) => !v)}>
+              {playing ? p.words.cutPause : p.words.cutPlay}
+            </Button>
+            <small className="sb-studio-sub">
+              {safeIdx + 1}/{p.items.length} · {p.durationSec}s
+            </small>
+          </div>
+        </div>
+      )}
+      {p.style && <p className="spec-block__tl-style">{p.style}</p>}
+      {mode === "storyboard" || !p.teleprompter ? (
+        <ol>
+          {p.items.map((x, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: beats stay ordered within a script
+              key={i}
+              data-lead={(p.reviewable ? i === safeIdx : i === 0) || undefined}
+              data-flagged={x.flagged || undefined}
+            >
+              <button type="button" className="sb-tl-jump" onClick={() => setActiveIdx(i)}>
+                <span className="spec-block__time">{x.time}</span>
+              </button>
+              <span className="spec-block__beat">
+                {x.stage && <span className="spec-block__stage">{x.stage}</span>}
+                {x.text}
+                {x.note && <small>{x.note}</small>}
+              </span>
+              {p.reviewable ? (
+                <Button variant={x.flagged ? "primary" : "ghost"} size="sm" onClick={() => toggleSceneFlag(i)}>
+                  {x.flagged ? p.words.sceneFlag : p.words.sceneOk}
+                </Button>
+              ) : (
+                x.screen && <span className="spec-block__screen">{x.screen}</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="spec-block__prompter">
+          {p.items.map((x, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of the spoken script, in order
+            <p key={i}>{x.text}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

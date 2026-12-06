@@ -2062,6 +2062,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // Workspace guardrails and governance: the kill switch, domain and recipient policies, mandatory approvals and DLP
+  // (docs/adr/doug-0136-guardrails-and-governance.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "guardrails" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §5, §6, §9): the wallet relay's installations on dougbot.app, this
   // installation's identity there, the metered calls not yet charged, and the services a workspace switched off.
   `CREATE TABLE IF NOT EXISTS "wallet_relay_installations" (

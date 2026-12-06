@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative } from "node:path";
-import { and, eq, or, schema } from "@dougbot/db";
+import { and, type Database, eq, or, schema } from "@dougbot/db";
 import { z } from "zod";
+import { getAgentCached } from "./agents";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
@@ -387,10 +388,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const SOUND_SKILLS = ["som-do-video"];
 
 async function mixesSound(ctx: ToolContext) {
-  const [agent] = await ctx.db
-    .select({ houseTemplate: schema.agents.houseTemplate })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)));
+  const agent = await getAgentCached(ctx.db as Database, ctx.orgId, ctx.agentId);
   if (!agent) return false;
   if (agent.houseTemplate === "sony") return true;
   const [skill] = await ctx.db

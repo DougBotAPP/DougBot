@@ -137,6 +137,9 @@ export const keys = {
   planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
   agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
   usageCaps: (orgId: string) => ["org", orgId, "usage-caps"] as const,
+  /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md); the rules list sits under it. */
+  governance: (orgId: string) => ["org", orgId, "governance"] as const,
+  orgApprovalRules: (orgId: string) => ["org", orgId, "governance", "approval-rules"] as const,
   agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,

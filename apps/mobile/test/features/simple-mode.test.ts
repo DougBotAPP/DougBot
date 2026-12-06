@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spendWords } from "../../src/features/agents/logic";
 import { simpleSections, visibleSections } from "../../src/features/settings/logic";
+import { screenSectionLabelKey, screenSections } from "../../src/features/shell/settings-sheet";
 import { translator } from "./fixtures";
 
 /* Simple mode on the phone (docs/adr/doug-0045-simple-mode.md): the web's rule, four entries and four blocks. */
@@ -22,7 +23,8 @@ describe("a team's settings in simple mode", () => {
   test("Team, Connected apps, Usage and plan; Team holds what the shared rule gives it; the rest under Advanced", () => {
     const org = as("owner", [...ALL, "manage_roles"]);
     const { main, team, advanced } = simpleSections(org);
-    expect(ids(main)).toEqual(["members", "connectors", "usage"]);
+    // Governança (docs/adr/doug-0136-guardrails-and-governance.md) after the team, for who may open it.
+    expect(ids(main)).toEqual(["members", "governance", "connectors", "usage"]);
     // The shared rule (`SIMPLE_SETTINGS_PARTS`, docs/adr/doug-0055-redesign-vidro.md): what agents send and bringing
     // agents in or out go with the team.
     expect(ids(team)).toEqual(["media", "invites", "roles", "import"]);
@@ -47,6 +49,25 @@ describe("a team's settings in simple mode", () => {
     expect(team).toEqual([]);
     expect(ids(advanced)).not.toContain("invites");
     expect(ids(advanced)).not.toContain("audit");
+    expect(ids(advanced)).not.toContain("governance");
+  });
+
+  test("Governança for who configures, manages agents, reads the audit or approves, and never under Advanced", () => {
+    for (const key of ["configure", "manage_agents", "view_audit", "approve_actions"]) {
+      const org = as("member", ["read", key]);
+      const { main, advanced } = simpleSections(org);
+      expect(ids(main)).toEqual(["members", "governance", "connectors", "usage"]);
+      expect(ids(advanced)).not.toContain("governance");
+      expect(visibleSections(org).find((s) => s.id === "governance")?.href).toBe("/settings/governance");
+    }
+  });
+
+  test("the settings screen lists Governança after the team, in the settings entry's words", async () => {
+    const { main } = simpleSections(as("owner", [...ALL, "manage_roles"]));
+    expect(ids(screenSections(main))).toEqual(["members", "governance", "connectors", "usage"]);
+    const t = await translator("pt-BR");
+    expect(screenSectionLabelKey("members")).toBe("mobile.vidro.sheet.members");
+    expect(t(screenSectionLabelKey("governance"))).not.toBe(screenSectionLabelKey("governance"));
   });
 
   test("the five sections in both modes (rule 4), Desenvolvedor while Modo Dev is on, a personal workspace its own", () => {
@@ -55,7 +76,8 @@ describe("a team's settings in simple mode", () => {
     expect(screen).toContain("return <TeamSettingsList />;");
     expect(screen).toContain('router.push("/me/account")');
     expect(screen).toContain('router.push("/settings/general")');
-    expect(screen).toContain("sheetSections(main).map(");
+    expect(screen).toContain("screenSections(main).map(");
+    expect(screen).toContain("label={t(screenSectionLabelKey(s.id))}");
     expect(screen).toContain("{devSectionShown(org) ? (");
     const advanced = flat("src/features/settings/AdvancedScreen.tsx");
     expect(advanced).toContain("if (!personal) return <TeamAdvanced />;");

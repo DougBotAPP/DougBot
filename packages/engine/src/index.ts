@@ -90,6 +90,7 @@ export * from "./channel-policies";
 export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
+export * from "./chess-studio";
 export * from "./claude-auth-policy";
 export * from "./cli-prewarm";
 export * from "./cli-session/bindings";
@@ -106,6 +107,7 @@ export * from "./cli-session/review";
 export * from "./cli-session/switch";
 export * from "./cli-session/tool-catalog";
 export * from "./cli-session/turn-context";
+export * from "./cli-session/weight";
 export * from "./common-instructions";
 export * from "./company-requests";
 export * from "./composio-relay";
@@ -294,6 +296,42 @@ export * from "./git/repo-listing";
 export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
+export * from "./guardrails";
+export {
+  type ApprovalToolInfo,
+  checkDomainPolicy,
+  checkOutboundPolicy,
+  DLP_DETECTORS,
+  DLP_MAX_DEPTH,
+  DLP_OUTBOUND_TOOLS,
+  DLP_PLACEHOLDERS,
+  DLP_SAMPLES_PER_DETECTOR,
+  type DlpConfig,
+  type DlpDetectorId,
+  type DlpFinding,
+  type DlpInputScanResult,
+  type DlpScanResult,
+  type DomainPolicy,
+  type DomainVerdict,
+  dlpActive,
+  domainMatchesPattern,
+  extractOutboundRecipients,
+  extractUrlsFromToolInput,
+  isReadOnlyTool,
+  isValidCnpj,
+  isValidCpf,
+  isValidLuhn,
+  type MandatoryApprovalPolicy,
+  maskDlpSample,
+  matchesMandatoryApproval,
+  normalizeDomainPattern,
+  normalizePhoneTarget,
+  type OutboundPolicy,
+  type OutboundVerdict,
+  scanDlpInput,
+  scanDlpText,
+  shouldScanToolForDlp,
+} from "./guardrails-dlp";
 export * from "./hand-off";
 export * from "./history/handoff";
 export * from "./history/queries";
@@ -569,6 +607,7 @@ export * from "./tool-loading";
 export * from "./tools/directory";
 export * from "./tools/gateway";
 export * from "./tools/json-schema";
+export * from "./tools/listing-memo";
 export * from "./tools/permission";
 export * from "./tools/run-policy";
 export * from "./tools/schema-compat";

@@ -47474,6 +47474,9 @@
   "audit.filter.people": {
     "value": "Changes by people"
   },
+  "audit.filter.guardrails": {
+    "value": "Guardrails and security"
+  },
   "audit.agent": {
     "value": "Agent"
   },
@@ -47858,6 +47861,18 @@
   "audit.change.area.other": {
     "value": "the workspace"
   },
+  "audit.change.guardrails.policies_updated": {
+    "value": "Changed the guardrail policies"
+  },
+  "audit.change.guardrails.pause_changed": {
+    "value": "Changed the workspace's pause"
+  },
+  "audit.change.guardrails.agent_pause_changed": {
+    "value": "Paused or resumed an agent"
+  },
+  "audit.change.guardrails.dlp_detected": {
+    "value": "Sensitive data found in a call"
+  },
   "audit.panel.label": {
     "value": "Audit detail"
   },
@@ -47972,6 +47987,66 @@
   "audit.panel.copied": {
     "value": "Record copied"
   },
+  "audit.search": {
+    "value": "Search the history"
+  },
+  "audit.searchPlaceholder": {
+    "value": "Search by action, tool or title"
+  },
+  "audit.range.label": {
+    "value": "Period"
+  },
+  "audit.range.7d": {
+    "value": "Last 7 days"
+  },
+  "audit.range.30d": {
+    "value": "Last 30 days"
+  },
+  "audit.range.90d": {
+    "value": "Last 90 days"
+  },
+  "audit.range.all": {
+    "value": "All time"
+  },
+  "audit.export.label": {
+    "value": "Export"
+  },
+  "audit.export.csv": {
+    "value": "Export CSV"
+  },
+  "audit.export.json": {
+    "value": "Export JSON"
+  },
+  "audit.export.hint": {
+    "value": "With the filters on screen. What a tool was sent is never exported."
+  },
+  "audit.refusal.guardrail_paused": {
+    "value": "Stopped by a pause"
+  },
+  "audit.refusal.guardrail_domain": {
+    "value": "Blocked by the website policy"
+  },
+  "audit.refusal.guardrail_outbound": {
+    "value": "Blocked by the recipient policy"
+  },
+  "audit.refusal.guardrail_approval": {
+    "value": "Held for a required approval"
+  },
+  "audit.refusal.guardrail_dlp": {
+    "value": "Blocked for sensitive data"
+  },
+  "audit.dlpAction.audit": {
+    "value": "Sensitive data recorded"
+  },
+  "audit.dlpAction.approve": {
+    "value": "Sensitive data sent for approval"
+  },
+  "audit.dlpAction.block": {
+    "value": "Blocked for sensitive data"
+  },
+  "audit.dlpAction.redact": {
+    "value": "Sensitive data masked before sending"
+  },
   "settings.notOpen": {
     "value": "Your role in this workspace doesn't open {{section}}. Whoever manages roles can open it for you."
   },
@@ -48080,6 +48155,9 @@
   "settings.section.membersPersonal": {
     "value": "People"
   },
+  "settings.section.governance": {
+    "value": "Guardrails & governance"
+  },
   "settings.advanced": {
     "value": "Advanced"
   },
@@ -48184,6 +48262,9 @@
   },
   "settings.sectionText.rolesPersonal": {
     "value": "What each person here can do. The owner can do everything."
+  },
+  "settings.sectionText.governance": {
+    "value": "What agents may do, one switch to stop them, and what they tried."
   },
   "settings.support.title": {
     "value": "Reach support"
@@ -64048,6 +64129,9 @@
   "places.settings.entry.developer": {
     "value": "Developer"
   },
+  "places.settings.entry.governance": {
+    "value": "Governance"
+  },
   "places.settings.devOnLead": {
     "value": "Dev mode is on: the technical settings are in Developer, with the same look."
   },
@@ -64716,6 +64800,717 @@
   },
   "usageCaps.notice.resets": {
     "value": "Resets {{when}}"
+  },
+  "governance.title": {
+    "value": "Guardrails & governance"
+  },
+  "governance.lead": {
+    "value": "What agents may do here, one switch to stop them, and what they tried."
+  },
+  "governance.tabs.overview": {
+    "value": "Overview"
+  },
+  "governance.tabs.policies": {
+    "value": "Policies"
+  },
+  "governance.tabs.approvals": {
+    "value": "Approvals"
+  },
+  "governance.tabs.access": {
+    "value": "Access and limits"
+  },
+  "governance.tabs.activity": {
+    "value": "Activity"
+  },
+  "governance.readOnly": {
+    "value": "You can see these settings. Whoever configures the workspace can change them."
+  },
+  "governance.save": {
+    "value": "Save"
+  },
+  "governance.saved": {
+    "value": "Saved."
+  },
+  "governance.saveError": {
+    "value": "Couldn't save. Try again."
+  },
+  "governance.discard": {
+    "value": "Discard changes"
+  },
+  "governance.unsaved": {
+    "value": "Unsaved changes"
+  },
+  "governance.loadError": {
+    "value": "Couldn't load governance."
+  },
+  "governance.retry": {
+    "value": "Try again"
+  },
+  "governance.overview.posture": {
+    "value": "Posture"
+  },
+  "governance.overview.activePolicies": {
+    "value": "Active policies"
+  },
+  "governance.overview.pausedAgents": {
+    "value": "Paused agents"
+  },
+  "governance.overview.neverAsk": {
+    "value": "Agents that never ask"
+  },
+  "governance.overview.overrides": {
+    "value": "Agents with their own level"
+  },
+  "governance.overview.alwaysRules": {
+    "value": "“Always approve” rules"
+  },
+  "governance.overview.events7d": {
+    "value": "Guardrail events in 7 days"
+  },
+  "governance.overview.allClear": {
+    "value": "No guardrail stopped anything in the last 7 days."
+  },
+  "governance.overview.noPolicies": {
+    "value": "No policy is on. Each agent follows its approvals level alone."
+  },
+  "governance.stats.dlpDetections": {
+    "value": "Sensitive data found"
+  },
+  "governance.stats.dlpBlocks": {
+    "value": "Blocked for sensitive data"
+  },
+  "governance.stats.dlpRedactions": {
+    "value": "Sensitive data masked"
+  },
+  "governance.stats.domainBlocks": {
+    "value": "Blocked by website"
+  },
+  "governance.stats.outboundBlocks": {
+    "value": "Blocked by recipient"
+  },
+  "governance.stats.promptInjections": {
+    "value": "Hidden instructions found"
+  },
+  "governance.stats.policyRefusals": {
+    "value": "Refused by policy"
+  },
+  "governance.stats.usageCaps": {
+    "value": "Stopped by usage caps"
+  },
+  "governance.stats.approvalsDenied": {
+    "value": "Approvals refused"
+  },
+  "governance.alerts.title": {
+    "value": "Worth a look"
+  },
+  "governance.alerts.paused": {
+    "value": "The workspace's own pause is on."
+  },
+  "governance.alerts.reason": {
+    "value": "Reason: {{reason}}"
+  },
+  "governance.alerts.neverAsk": {
+    "value": "Some agents never ask before acting, merge, deploy and payments included."
+  },
+  "governance.alerts.neverAskHeld": {
+    "value": "Required approvals hold these agents too."
+  },
+  "governance.alerts.dlpAuditOnly": {
+    "value": "Sensitive data is only recorded. Nothing is stopped."
+  },
+  "governance.alerts.domainsEmpty": {
+    "value": "The website allowlist is empty, so agents can't open any site."
+  },
+  "governance.alerts.emailEmpty": {
+    "value": "The email allowlist is empty, so agents can't send any email."
+  },
+  "governance.alerts.whatsappEmpty": {
+    "value": "The WhatsApp allowlist is empty, so agents can't message anyone."
+  },
+  "governance.alerts.injections": {
+    "value": "Pages with hidden instructions for agents were found this week."
+  },
+  "governance.incidents.title": {
+    "value": "Recent events"
+  },
+  "governance.incidents.empty": {
+    "value": "No guardrail or security event in the last 30 days."
+  },
+  "governance.incidents.seeAll": {
+    "value": "See everything in the history"
+  },
+  "governance.incidents.by": {
+    "value": "by {{name}}"
+  },
+  "governance.incidents.kind.dlp": {
+    "value": "Sensitive data"
+  },
+  "governance.incidents.kind.domain": {
+    "value": "Website blocked"
+  },
+  "governance.incidents.kind.outbound": {
+    "value": "Recipient blocked"
+  },
+  "governance.incidents.kind.prompt_injection": {
+    "value": "Hidden instructions"
+  },
+  "governance.incidents.kind.usage_cap": {
+    "value": "Usage cap"
+  },
+  "governance.incidents.kind.approval_denied": {
+    "value": "Approval refused"
+  },
+  "governance.incidents.kind.config": {
+    "value": "Settings changed"
+  },
+  "governance.incidents.kind.paused": {
+    "value": "Stopped by a pause"
+  },
+  "governance.incidents.kind.approval_required": {
+    "value": "Approval required"
+  },
+  "governance.incidents.kind.policy": {
+    "value": "Refused by policy"
+  },
+  "governance.incidents.kind.other": {
+    "value": "Other"
+  },
+  "governance.killSwitch.title": {
+    "value": "Kill switch"
+  },
+  "governance.killSwitch.lead": {
+    "value": "Stops this workspace's agents at once. Separate from any hold placed from outside the workspace."
+  },
+  "governance.killSwitch.autonomy": {
+    "value": "Pause autonomous work"
+  },
+  "governance.killSwitch.autonomyText": {
+    "value": "Routines, webhooks and work agents start on their own stop. Conversations with people go on."
+  },
+  "governance.killSwitch.allAgents": {
+    "value": "Pause every agent"
+  },
+  "governance.killSwitch.allAgentsText": {
+    "value": "No agent works until you resume, conversations included."
+  },
+  "governance.killSwitch.resume": {
+    "value": "Resume"
+  },
+  "governance.killSwitch.resumeAll": {
+    "value": "Resume everything"
+  },
+  "governance.killSwitch.on": {
+    "value": "Paused"
+  },
+  "governance.killSwitch.off": {
+    "value": "Running"
+  },
+  "governance.killSwitch.pausedAt": {
+    "value": "Paused {{when}}"
+  },
+  "governance.killSwitch.pausedBy": {
+    "value": "Paused by {{name}}"
+  },
+  "governance.killSwitch.reason": {
+    "value": "Reason"
+  },
+  "governance.killSwitch.reasonPlaceholder": {
+    "value": "Why, for the team and the history (optional)"
+  },
+  "governance.killSwitch.cancelRunning": {
+    "value": "Also stop what is running now"
+  },
+  "governance.killSwitch.cancelRunningText": {
+    "value": "Running work stops as if someone pressed Stop."
+  },
+  "governance.killSwitch.canceledRuns": {
+    "value": "Work stopped now: {{count}}"
+  },
+  "governance.killSwitch.noPermission": {
+    "value": "Only whoever configures the workspace can pause it."
+  },
+  "governance.killSwitch.operatorHold": {
+    "value": "The workspace is on hold from outside it. Only whoever placed the hold can lift it, and this switch doesn't change it."
+  },
+  "governance.killSwitch.confirm.autonomyTitle": {
+    "value": "Pause autonomous work?"
+  },
+  "governance.killSwitch.confirm.autonomyText": {
+    "value": "Routines and work nobody is waiting on stop until you resume."
+  },
+  "governance.killSwitch.confirm.allTitle": {
+    "value": "Pause every agent?"
+  },
+  "governance.killSwitch.confirm.allText": {
+    "value": "Every agent stops until you resume, in conversations too."
+  },
+  "governance.killSwitch.confirm.agentTitle": {
+    "value": "Pause {{name}}?"
+  },
+  "governance.killSwitch.confirm.agentText": {
+    "value": "{{name}} stops until someone resumes it."
+  },
+  "governance.killSwitch.confirm.resumeTitle": {
+    "value": "Resume the agents?"
+  },
+  "governance.killSwitch.confirm.resumeText": {
+    "value": "Agents work again as they did before the pause."
+  },
+  "governance.killSwitch.confirm.pause": {
+    "value": "Pause"
+  },
+  "governance.killSwitch.confirm.resume": {
+    "value": "Resume"
+  },
+  "governance.killSwitch.confirm.cancel": {
+    "value": "Cancel"
+  },
+  "governance.agents.title": {
+    "value": "Agents"
+  },
+  "governance.agents.search": {
+    "value": "Search agents"
+  },
+  "governance.agents.empty": {
+    "value": "No agent you can see here."
+  },
+  "governance.agents.pause": {
+    "value": "Pause"
+  },
+  "governance.agents.resume": {
+    "value": "Resume"
+  },
+  "governance.agents.paused": {
+    "value": "Paused"
+  },
+  "governance.agents.active": {
+    "value": "Active"
+  },
+  "governance.agents.noPermission": {
+    "value": "Only whoever manages this agent can pause it."
+  },
+  "governance.dlp.title": {
+    "value": "Sensitive data"
+  },
+  "governance.dlp.lead": {
+    "value": "Finds personal data in what agents send and decides what happens. The history keeps the kind of data, never the data."
+  },
+  "governance.dlp.mode": {
+    "value": "When something is found"
+  },
+  "governance.dlp.modes.off": {
+    "value": "Off"
+  },
+  "governance.dlp.modes.audit": {
+    "value": "Only record"
+  },
+  "governance.dlp.modes.approve": {
+    "value": "Ask for approval"
+  },
+  "governance.dlp.modes.block": {
+    "value": "Block the call"
+  },
+  "governance.dlp.modes.redact": {
+    "value": "Mask and send"
+  },
+  "governance.dlp.modeText.off": {
+    "value": "Nothing is read."
+  },
+  "governance.dlp.modeText.audit": {
+    "value": "The call goes on and the history records it."
+  },
+  "governance.dlp.modeText.approve": {
+    "value": "A person approves before the call goes."
+  },
+  "governance.dlp.modeText.block": {
+    "value": "The call doesn't go and the agent is told why."
+  },
+  "governance.dlp.modeText.redact": {
+    "value": "The data is masked before the call goes."
+  },
+  "governance.dlp.scope": {
+    "value": "What is read"
+  },
+  "governance.dlp.scopes.outbound": {
+    "value": "What leaves the workspace"
+  },
+  "governance.dlp.scopes.all_tools": {
+    "value": "Every tool call"
+  },
+  "governance.dlp.scopeText.outbound": {
+    "value": "Emails, messages, posts and other sends."
+  },
+  "governance.dlp.scopeText.all_tools": {
+    "value": "Also searches, reads and the agents' own tools."
+  },
+  "governance.dlp.detectors": {
+    "value": "What to look for"
+  },
+  "governance.dlp.detector.cpf": {
+    "value": "CPF numbers"
+  },
+  "governance.dlp.detector.cnpj": {
+    "value": "CNPJ numbers"
+  },
+  "governance.dlp.detector.creditCard": {
+    "value": "Card numbers"
+  },
+  "governance.dlp.detector.email": {
+    "value": "Email addresses"
+  },
+  "governance.dlp.detector.phoneBr": {
+    "value": "Brazilian phone numbers"
+  },
+  "governance.dlp.detector.pixKey": {
+    "value": "PIX keys"
+  },
+  "governance.dlp.detector.customTerm": {
+    "value": "Custom terms"
+  },
+  "governance.dlp.detectorText.cpf": {
+    "value": "Brazilian personal tax numbers, checked digit by digit."
+  },
+  "governance.dlp.detectorText.cnpj": {
+    "value": "Brazilian company tax numbers, checked digit by digit."
+  },
+  "governance.dlp.detectorText.creditCard": {
+    "value": "Payment card numbers that pass the card check."
+  },
+  "governance.dlp.detectorText.email": {
+    "value": "Any email address."
+  },
+  "governance.dlp.detectorText.phoneBr": {
+    "value": "Phone numbers with a Brazilian area code."
+  },
+  "governance.dlp.detectorText.pixKey": {
+    "value": "Random PIX keys."
+  },
+  "governance.dlp.customTerms": {
+    "value": "Custom terms"
+  },
+  "governance.dlp.customTermsText": {
+    "value": "Project names, client names or codes. One per line, up to {{max}}."
+  },
+  "governance.dlp.customTermsPlaceholder": {
+    "value": "One term per line"
+  },
+  "governance.dlp.tester.title": {
+    "value": "Try it"
+  },
+  "governance.dlp.tester.lead": {
+    "value": "Paste a text to see what these settings would find. Nothing is saved or recorded."
+  },
+  "governance.dlp.tester.placeholder": {
+    "value": "Paste a text here"
+  },
+  "governance.dlp.tester.run": {
+    "value": "Check"
+  },
+  "governance.dlp.tester.running": {
+    "value": "Checking…"
+  },
+  "governance.dlp.tester.nothing": {
+    "value": "Nothing found."
+  },
+  "governance.dlp.tester.found": {
+    "value": "Found"
+  },
+  "governance.dlp.tester.count": {
+    "value": "{{detector}}: {{count}}"
+  },
+  "governance.dlp.tester.samples": {
+    "value": "Examples, already masked"
+  },
+  "governance.dlp.tester.redacted": {
+    "value": "As it would go, masked"
+  },
+  "governance.domains.title": {
+    "value": "Websites"
+  },
+  "governance.domains.lead": {
+    "value": "Where agents may browse and read pages."
+  },
+  "governance.domains.modes.off": {
+    "value": "Any website"
+  },
+  "governance.domains.modes.denylist": {
+    "value": "Every website but these"
+  },
+  "governance.domains.modes.allowlist": {
+    "value": "Only these websites"
+  },
+  "governance.domains.list": {
+    "value": "Websites"
+  },
+  "governance.domains.listText": {
+    "value": "One per line, up to {{max}}. acme.com also covers its subdomains, *.acme.com only them."
+  },
+  "governance.domains.placeholder": {
+    "value": "For example acme.com"
+  },
+  "governance.outbound.title": {
+    "value": "Recipients"
+  },
+  "governance.outbound.lead": {
+    "value": "Who agents may send emails and WhatsApp messages to."
+  },
+  "governance.outbound.email": {
+    "value": "Email domains"
+  },
+  "governance.outbound.emailText": {
+    "value": "Where agents' emails may go. One domain per line, up to {{max}}. A pasted address keeps its domain."
+  },
+  "governance.outbound.emailModes.off": {
+    "value": "Any address"
+  },
+  "governance.outbound.emailModes.denylist": {
+    "value": "Every domain but these"
+  },
+  "governance.outbound.emailModes.allowlist": {
+    "value": "Only these domains"
+  },
+  "governance.outbound.emailPlaceholder": {
+    "value": "For example acme.com"
+  },
+  "governance.outbound.whatsapp": {
+    "value": "WhatsApp numbers"
+  },
+  "governance.outbound.whatsappText": {
+    "value": "Numbers or prefixes with the country code, digits only. Up to {{max}}."
+  },
+  "governance.outbound.whatsappModes.off": {
+    "value": "Any number"
+  },
+  "governance.outbound.whatsappModes.denylist": {
+    "value": "Every number but these"
+  },
+  "governance.outbound.whatsappModes.allowlist": {
+    "value": "Only these numbers"
+  },
+  "governance.outbound.whatsappPlaceholder": {
+    "value": "For example 5511"
+  },
+  "governance.mandatory.title": {
+    "value": "Always ask for approval"
+  },
+  "governance.mandatory.lead": {
+    "value": "Kinds of action that open an approval card whatever the agent's level."
+  },
+  "governance.mandatory.categories.external_send": {
+    "value": "Sending outside the workspace"
+  },
+  "governance.mandatory.categories.delete": {
+    "value": "Deleting"
+  },
+  "governance.mandatory.categories.deploy": {
+    "value": "Deploys and merges"
+  },
+  "governance.mandatory.categories.code_exec": {
+    "value": "Running code"
+  },
+  "governance.mandatory.categories.browser_act": {
+    "value": "Acting in a browser"
+  },
+  "governance.mandatory.categories.financial": {
+    "value": "Payments and purchases"
+  },
+  "governance.mandatory.categoryText.external_send": {
+    "value": "Emails, messages and posts to people outside."
+  },
+  "governance.mandatory.categoryText.delete": {
+    "value": "Removing files, records or data."
+  },
+  "governance.mandatory.categoryText.deploy": {
+    "value": "Publishing code or a release."
+  },
+  "governance.mandatory.categoryText.code_exec": {
+    "value": "Commands and scripts on a computer."
+  },
+  "governance.mandatory.categoryText.browser_act": {
+    "value": "Clicks and typing on websites."
+  },
+  "governance.mandatory.categoryText.financial": {
+    "value": "Anything that spends money."
+  },
+  "governance.mandatory.tools": {
+    "value": "Specific tools"
+  },
+  "governance.mandatory.toolsText": {
+    "value": "Tool names that always ask. One per line, up to {{max}}."
+  },
+  "governance.mandatory.toolsPlaceholder": {
+    "value": "One tool name per line"
+  },
+  "governance.mandatory.overrideNeverAsk": {
+    "value": "Also for agents that never ask"
+  },
+  "governance.mandatory.overrideNeverAskText": {
+    "value": "Without this, agents set to “Never ask” keep acting without a card."
+  },
+  "governance.approvals.title": {
+    "value": "Approvals"
+  },
+  "governance.approvals.workspaceDefault": {
+    "value": "Workspace default"
+  },
+  "governance.approvals.workspaceDefaultText": {
+    "value": "The level of every agent without one of its own."
+  },
+  "governance.approvals.agents": {
+    "value": "Agents"
+  },
+  "governance.approvals.own": {
+    "value": "Own level"
+  },
+  "governance.approvals.inherited": {
+    "value": "Workspace default"
+  },
+  "governance.approvals.neverAskBadge": {
+    "value": "Never asks"
+  },
+  "governance.approvals.rules.title": {
+    "value": "“Always approve” rules"
+  },
+  "governance.approvals.rules.lead": {
+    "value": "Actions a person approved for good. The agent does them without a card."
+  },
+  "governance.approvals.rules.empty": {
+    "value": "No “Always approve” rule."
+  },
+  "governance.approvals.rules.agent": {
+    "value": "Agent"
+  },
+  "governance.approvals.rules.tool": {
+    "value": "Action"
+  },
+  "governance.approvals.rules.since": {
+    "value": "Since"
+  },
+  "governance.approvals.rules.by": {
+    "value": "Approved by {{name}}"
+  },
+  "governance.approvals.rules.command": {
+    "value": "Commands on its computer"
+  },
+  "governance.approvals.rules.revoke": {
+    "value": "Revoke"
+  },
+  "governance.approvals.rules.revokeTitle": {
+    "value": "Revoke this rule?"
+  },
+  "governance.approvals.rules.revokeText": {
+    "value": "{{agent}} asks again before {{tool}}."
+  },
+  "governance.approvals.rules.revoked": {
+    "value": "Rule revoked."
+  },
+  "governance.approvals.brakes.title": {
+    "value": "Autonomy brakes"
+  },
+  "governance.approvals.brakes.lead": {
+    "value": "Agents with limits of their own on what they start alone."
+  },
+  "governance.approvals.brakes.empty": {
+    "value": "Every agent follows the workspace's brakes."
+  },
+  "governance.approvals.brakes.costly": {
+    "value": "Costly actions"
+  },
+  "governance.approvals.brakes.maxUnrequested": {
+    "value": "Started alone per day"
+  },
+  "governance.approvals.brakes.maxPrsPerHour": {
+    "value": "Pull requests per hour"
+  },
+  "governance.approvals.brakes.callAgents": {
+    "value": "Calls other agents"
+  },
+  "governance.approvals.brakes.project": {
+    "value": "Project"
+  },
+  "governance.access.title": {
+    "value": "Access and limits"
+  },
+  "governance.access.matrix": {
+    "value": "Who can do what"
+  },
+  "governance.access.matrixText": {
+    "value": "Roles decide who manages agents, approves, configures and reads the history."
+  },
+  "governance.access.openRoles": {
+    "value": "Open roles"
+  },
+  "governance.access.openVault": {
+    "value": "Open Passwords and access"
+  },
+  "governance.access.usageCaps": {
+    "value": "Usage caps"
+  },
+  "governance.access.usageCapsText": {
+    "value": "Daily and monthly limits that stop the agents."
+  },
+  "governance.access.openUsageCaps": {
+    "value": "See the caps"
+  },
+  "governance.access.isolation": {
+    "value": "Isolation"
+  },
+  "governance.access.separateOperation": {
+    "value": "Separate operation"
+  },
+  "governance.access.on": {
+    "value": "On"
+  },
+  "governance.access.off": {
+    "value": "Off"
+  },
+  "governance.access.keptNames": {
+    "value": "Kept names"
+  },
+  "governance.access.isolatedChannels": {
+    "value": "Isolated channels"
+  },
+  "governance.access.restrictedBrowser": {
+    "value": "Channels with a restricted browser"
+  },
+  "governance.activity.title": {
+    "value": "Activity"
+  },
+  "governance.activity.lead": {
+    "value": "Guardrail and security events of the last 30 days."
+  },
+  "governance.activity.openHistory": {
+    "value": "Open the full history"
+  },
+  "governance.mobile.title": {
+    "value": "Governance"
+  },
+  "governance.mobile.pausedBanner": {
+    "value": "Agents are paused"
+  },
+  "governance.mobile.pauseAll": {
+    "value": "Pause every agent"
+  },
+  "governance.mobile.resumeAll": {
+    "value": "Resume every agent"
+  },
+  "governance.mobile.editOnWeb": {
+    "value": "Policies are changed on the web or in the computer app."
+  },
+  "governance.mobile.policiesOn": {
+    "value": "Policies on: {{count}}"
+  },
+  "governance.mobile.rulesCount": {
+    "value": "“Always approve” rules: {{count}}"
+  },
+  "governance.errors.forbidden": {
+    "value": "Only whoever configures the workspace, manages agents, reads the history or approves actions can open Governance."
+  },
+  "governance.errors.agentPauseForbidden": {
+    "value": "Only whoever manages this agent can pause it."
+  },
+  "governance.errors.invalid": {
+    "value": "Some entries aren't valid. Check the lists and try again."
   },
   "meetings.join.title": {
     "value": "Join an outside meeting"

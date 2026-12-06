@@ -15,6 +15,7 @@ import type {
 import { type AccessResource, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { type NoComputer, noComputerChoice, type SetupView, setupPending } from "@dougbot/client/lib/computer";
 import { clockAt, formatInt, formatPercent, relativeTime } from "@dougbot/client/lib/format";
+import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { folderName, hostDescKey, isPaused } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsHost, personalSettingsNav } from "@dougbot/client/lib/personal-view";
@@ -37,6 +38,7 @@ export type SettingsSection =
   | "apps"
   | "integrations"
   | "general"
+  | "governance"
   | "members"
   | "invites"
   | "roles"
@@ -90,6 +92,15 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   { id: "media", group: "org", icon: "sticker", href: "/settings/media", allowed: (o) => can(o, "configure") },
   // Live voice calls and each agent's voice (ADR doug-0006): who configures the workspace.
   { id: "voice", group: "org", icon: "mic", href: "/settings/voice", allowed: (o) => can(o, "configure") },
+  // Governança (docs/adr/doug-0136-guardrails-and-governance.md): the kill switch, paused agents and the posture, for
+  // who configures, manages agents, reads the audit or decides approvals (the server's `canAccessGovernance`).
+  {
+    id: "governance",
+    group: "org",
+    icon: "shield",
+    href: "/settings/governance",
+    allowed: (o) => canOpenGovernance(o),
+  },
   // Everyone, as on the web: who invites finds the requests there, a member who may not suggests someone (ADR 0090).
   { id: "members", group: "people", icon: "members", href: "/me/members", allowed: (o) => can(o, "read") },
   // Convites (ADR 0184): who waits on an answer, the links and the invitations sent, for whoever invites.

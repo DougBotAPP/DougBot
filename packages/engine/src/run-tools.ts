@@ -5,6 +5,7 @@ import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
+import { toolGroupLabel } from "./capabilities";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
 import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
@@ -17,6 +18,7 @@ import {
   describeTools,
   searchTools,
   unwrapToolCall,
+  withToolGroup,
 } from "./cli-session/tool-catalog";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { NotFoundError } from "./errors";
@@ -769,13 +771,17 @@ async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<B
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // The line before slow work (ADR 0207) and the goal of the work (doug-0042) are in hand from the first round, never
   // behind a computer brain's tool search.
+  // Each with its group, for a CLI session's catalog (`withToolGroup`).
+  const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
   if (!(authority?.kind === "routine" && authority.brief?.widget))
     return ordered.map((t) =>
-      isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t),
+      grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
     );
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+  return ordered.map((t) =>
+    grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+  );
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */

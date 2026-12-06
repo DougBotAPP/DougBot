@@ -109,6 +109,20 @@ export interface CliSessionTurn<T> {
   ended(): Promise<void>;
   /** The turn failed: what it was to say is said again next turn. */
   failed(): Promise<void>;
+  /** What the turn sends, in characters (sizes only): kept on the run's `context` step (`cli-session/weight.ts`). */
+  weight?: CliTurnWeight;
+}
+
+export interface CliTurnWeight {
+  /** The system text sent: its whole and each section, by heading. */
+  systemChars: number;
+  sections: Record<string, number>;
+  /** Sections the lean cut left out (`leanSystem`), by heading. */
+  dropped: string[];
+  /** The session's own text (a resumed session's, not today's) was sent again: the provider's prefix holds. */
+  resumed: boolean;
+  updateChars: number;
+  thisTurnChars: number;
 }
 
 type TurnText = {
@@ -155,9 +169,18 @@ export async function cliSessionTurn<T extends TurnText>(
   const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
   const thisTurn = [plan.update, head].filter(Boolean).join("\n\n");
   const { thisTurnFound: _found, ...rest } = turn;
+  const weight: CliTurnWeight = {
+    systemChars: plan.system.length,
+    sections: Object.fromEntries([...contextSections(plan.system)].map(([h, text]) => [h, text.length])),
+    dropped: lean.dropped,
+    resumed: plan.system !== lean.text,
+    updateChars: plan.update.length,
+    thisTurnChars: thisTurn.length,
+  };
   return {
     turn: { ...(rest as T), system: plan.system, cliSession: true, skills, thisTurn },
     bound: true,
+    weight,
     ended: async () => {
       const counted = await countTurn(db, binding.id, binding.orgId);
       if (counted) await queueReviewIfDue(db, counted, false);

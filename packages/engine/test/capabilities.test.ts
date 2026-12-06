@@ -45,6 +45,47 @@ test("capabilities come from the granted tools, grouped, with what needs approva
   expect(none).not.toContain("Download PDF");
 });
 
+test("a CLI session's text: the same rules in fewer words, only the tools behind its search, big apps counted", () => {
+  const tools = [
+    { name: "ask_user", description: "Ask the person.", scope: "" },
+    { name: "web_search", description: "Search the web.", scope: "" },
+    { name: "create_artifact", description: "Save a file.", scope: "drive:write" },
+    { name: "share_artifact", description: "Bring a file.", scope: "drive:read" },
+    { name: "file_artifacts", description: "File files.", scope: "drive:write" },
+    { name: "schedule_reminder", description: "Remind.", scope: "schedule:write" },
+    { name: "update_routine", description: "Change a routine.", scope: "schedule:write" },
+    { name: "github_merge_pr", description: "Merge a pull request.", scope: "github:pr.merge" },
+    ...Array.from({ length: 13 }, (_, i) => ({
+      name: `asana_tool_${i}`,
+      description: "An Asana tool.",
+      scope: "custom:a:read",
+      connectionId: "a",
+      connectorLabel: "Asana",
+    })),
+  ];
+  const full = describeCapabilities(tools);
+  const compact = describeCapabilities(tools, [], false, { compact: true });
+  expect(compact.length).toBeLessThan(full.length * 0.8);
+  // The tools its CLI lists by name with their descriptions aren't named again; the rest are, unquoted.
+  expect(compact).toContain("besides the tools listed to you (these through tool_search and tool_call)");
+  expect(compact).not.toContain("web_search");
+  expect(compact).not.toContain("Conversation");
+  expect(compact).toContain("- Files (Drive): file_artifacts, share_artifact");
+  expect(compact).toContain('- Asana: 13 tools (tool_search "Asana" lists them)');
+  // Each rule of the long text is still said.
+  for (const rule of [
+    "list_routines + update_routine",
+    "never say it can't",
+    "list_artifacts + share_artifact",
+    "Download PDF",
+    "Need a person's approval (you ask, someone approves in the chat): github_merge_pr.",
+    "write there what you found and why",
+    "suggest who can",
+  ])
+    expect(compact).toContain(rule);
+  expect(compact).not.toContain("## Your means");
+});
+
 test("## Your means comes last, after what needs a person and the connectors not usable yet", () => {
   const text = describeCapabilities(
     [

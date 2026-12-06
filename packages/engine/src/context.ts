@@ -31,6 +31,7 @@ import { summarizeScopes } from "./capabilities";
 import { CHANNEL_LEAD_PROMPT, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
+import { creativeStudioPlaybook } from "./chess-studio";
 import {
   commonInstructionsBlock,
   commonInstructionsForOrg,
@@ -1318,6 +1319,7 @@ export async function buildRunContext(
             houseMaterialHere ? HOUSE_SECRECY : "",
             houseAway,
             !isRightHand(agent) && options.toolsAvailable && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
+            !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",

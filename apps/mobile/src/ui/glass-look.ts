@@ -297,6 +297,10 @@ half4 main(float2 p) {
   float sSoft = sT * sT * (3.0 - 2.0 * sT);
   col = mix(col, uBottomRightGlow.rgb, uBottomRightGlow.a * sSoft);
 
+  // 1-LSB interleaved gradient noise dithering prevents 8-bit OLED gradient banding.
+  float n = (fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  col = clamp(col + n, 0.0, 1.0);
+
   return half4(half3(col), 1.0);
 }
 `;

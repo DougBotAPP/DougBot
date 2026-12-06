@@ -426,3 +426,15 @@ the system text and the brief (tens of thousands of tokens, not the 213k a resum
   decision.
 - Review of a routine's work (§6) counts turns per session; one firing rarely reaches the review's threshold, as before
   2026-11-26 when a routine's runs were never bound.
+
+## Addendum 2026-12-05: less weight on every call
+
+Every CLI turn makes 3 to 8 model calls, and each one carries the session's system text and the bridge's `tools/list`. Production sent 34–54 KB of tools and, in the system text, the same catalog's names twice. This addendum cuts what repeats, and measures what is left.
+
+- **Measured.** A session's first turn keeps `cliSystem` on a `context` step: the characters of the text sent, of each `# ` section, the sections the lean cut left out, the update block and "# This turn". Each `tools/list` the bridge answers keeps `toolsList`: how many tools, their characters, their descriptions' and the heaviest eight (once per run and size; `cli-session/weight.ts`). Sizes only, never text.
+- **The catalog by group.** `tool_search`'s description no longer names every tool behind it (up to 800 names, 4.6–14 KB): it counts them by group, the connector's name or the scope's group (`toolGroupLabel`), "Catalog: 412 tools (Asana 40, Files (Drive) 9, …)". A group's name finds its tools in the search.
+- **"# What you can do" in fewer words.** For an agent with `cli_session`, `describeCapabilities(…, { compact: true })`: the tools its CLI lists directly (`listedByName`) aren't named again, a connected app past 12 tools is a count and how to search it, every guidance line says the same rule in fewer words, and "## Your means" goes (its tool list and "# Conduct" say it).
+- **Left to the tool.** "# Reacting" is left out of the lean text: `react` is listed directly with the same rule. The Drive inputs every saving tool shares (`shared_drive`, `folder`, `draft`) and the descriptions of `upload_file`, `request_secret` and `ask_user` say the same in fewer words.
+- **What changes last.** The lean text puts the sections that follow the state of things ("Where you are", "Keeping your word", "Not set up yet", …) after the rest, so a new session's text starts with what every session of the agent shares and the provider's cached prefix reaches further.
+
+Nothing is hidden from the direct list in this round; which tools stay direct is decided after an A/B. `packages/engine/test/cli-session-weight.test.ts` measures a typical agent and the Doug with the fixtures and holds the ceilings.
