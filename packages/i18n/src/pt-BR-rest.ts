@@ -16454,7 +16454,7 @@ export const ptBRRest = {
       attachments: "Anexos",
       noSubject: "(sem assunto)",
       remove: "Remover endereço",
-      removeTitle: "Remover {{address}}?",
+      removeTitle: "Remover este endereço?",
       removeText: "Os emails recebidos e a rotina da caixa são apagados. O endereço fica livre.",
       removed: "Endereço removido.",
       routine: {

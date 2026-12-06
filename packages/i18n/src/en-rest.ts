@@ -16475,7 +16475,7 @@ export const enRest = {
       attachments: "Attachments",
       noSubject: "(no subject)",
       remove: "Remove address",
-      removeTitle: "Remove {{address}}?",
+      removeTitle: "Remove this address?",
       removeText: "The emails it received and the mailbox's routine are deleted. The address is free again.",
       removed: "Address removed.",
       routine: {
