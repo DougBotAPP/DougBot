@@ -7209,7 +7209,7 @@ export const ptBRRest = {
     ficha: {
       with: "Com quem",
       computer: "Computador",
-      mail: "Email",
+      mail: "E-mail",
     },
     changed: "Alterado",
     undo: "Desfazer",

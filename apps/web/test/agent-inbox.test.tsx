@@ -23,7 +23,7 @@ function inboxApi(domain: string | null) {
 
 const PAGE = `/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`;
 /** The fact sheet's "E-mail" row, under the computer's. */
-const row = () => screen().queryByRole("button", { name: "Caixa de e-mail" });
+const row = () => screen().queryByRole("button", { name: "Caixa de email" });
 /** The mailbox's dialog, opened from that row. */
 const card = () =>
   screen()
@@ -68,10 +68,10 @@ test("the agent gets its address, with the routine in the person's words; a take
   await click(within(card()).getByRole("button", { name: "Criar endereço" }));
   await settle(6);
   const call = state.calls.filter((c) => c.method === "mail.createInbox").at(-1);
-  expect(call?.args[2]).toMatchObject({ local: "ada", routine: { name: "Novo e-mail" } });
+  expect(call?.args[2]).toMatchObject({ local: "ada", routine: { name: "Novo email" } });
   expect(card().textContent).toContain("ada@agents.example.com");
-  expect(card().textContent).toContain("Avisa o agente a cada e-mail");
-  expect(card().textContent).toContain("Nenhum e-mail ainda.");
+  expect(card().textContent).toContain("Avisa o agente a cada email");
+  expect(card().textContent).toContain("Nenhum email ainda.");
 });
 
 test("what arrived lists newest first and opens in a dialog; removing asks first", async () => {
@@ -104,7 +104,7 @@ test("what arrived lists newest first and opens in a dialog; removing asks first
   expect(row()?.textContent).toContain("ada@agents.example.com");
   expect(row()?.textContent).toContain("1 não lido");
   await openBox();
-  expect(card().textContent).toContain("Os e-mails ainda não saem daqui");
+  expect(card().textContent).toContain("Os emails ainda não saem daqui");
   expect(card().textContent).toContain("Sem rotina: o agente não é avisado");
   await click(within(card()).getByRole("button", { name: /Orçamento/ }));
   await settle(4);
@@ -118,10 +118,10 @@ test("what arrived lists newest first and opens in a dialog; removing asks first
   await click(within(dialog).getByRole("button", { name: "Fechar" }));
   await settle(2);
 
-  await click(within(card()).getByRole("button", { name: "Avisar a cada e-mail" }));
+  await click(within(card()).getByRole("button", { name: "Avisar a cada email" }));
   await settle(4);
   expect(state.calls.some((c) => c.method === "mail.restoreInboxRoutine")).toBe(true);
-  expect(card().textContent).toContain("Avisa o agente a cada e-mail");
+  expect(card().textContent).toContain("Avisa o agente a cada email");
 
   await click(within(card()).getByRole("button", { name: "Remover endereço" }));
   await settle(2);
