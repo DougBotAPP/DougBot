@@ -14,10 +14,12 @@ import {
   writeConfig,
 } from "./config";
 import { backoffDelay, TOKEN_REFUSED_EXIT } from "./connection";
+import { EXIT_LOCKED } from "./control";
 import { machineOs, RESTART_IDLE_MAX_MS } from "./daemon";
 import { storedEgressPort } from "./egress-relay";
 import { RUNNER_VERSION } from "./errors";
 import { readLines } from "./lines";
+import { LOCK_FILE } from "./lock";
 import { uniqueWorkspace } from "./pairing";
 import type { FetchLike } from "./push";
 import { spawn } from "./spawn";
@@ -50,6 +52,8 @@ export const HOST_SYNC_MS = 60_000;
 export const HOST_UID_BLOCK = 100;
 /** A child that ran this long before it stopped starts again at once. */
 const CHILD_STABLE_MS = 60_000;
+/** A child that found its home locked this many times in a row is an error to report, not a passing overlap. */
+export const LOCKED_EXITS_REPORTED = 5;
 /** How long children get to stop before they are killed. */
 const STOP_GRACE_MS = 10_000;
 
@@ -78,6 +82,8 @@ export interface HostOptions {
   /** Commands on in the homes `sync` makes (`--no-exec`: off); Claude Code, Codex, the browser and screens are on either way. */
   exec: boolean;
   log: (line: string) => void;
+  /** Lines at error level, for the report (default: `log` with an `error:` prefix). */
+  error?: (line: string) => void;
   start: StartChild;
   fetch?: FetchLike;
   /** The computer's agent uids, cut into organizations' blocks (default `DEFAULT_AGENT_UID_RANGE`). */
@@ -85,6 +91,8 @@ export interface HostOptions {
   /** Where agents work outside system mode: a folder per organization in it (default `~/agentes`). */
   workspaceBase?: string;
   intervalMs?: number;
+  /** The wait before a child that stopped soon after starting starts again (default `backoffDelay`). */
+  backoff?: (attempt: number) => number;
   /** Organizations whose token the first sync replaces (`--rotate`: the server refused it). */
   rotate?: string[];
 }
@@ -112,6 +120,8 @@ interface Child {
   proc: HostChild | null;
   /** Stops in a row soon after starting (the backoff). */
   attempt: number;
+  /** Exits in a row with `EXIT_LOCKED`: another runner held its home's lock. */
+  locked: number;
   startedAt: number;
   notBefore: number;
   timer: ReturnType<typeof setTimeout> | null;
@@ -323,7 +333,17 @@ export class HostComputer {
       if (!this.writeHome(home, org)) continue;
       let c = this.children.get(org.orgId);
       if (!c) {
-        c = { orgId: org.orgId, label: "", home, proc: null, attempt: 0, startedAt: 0, notBefore: 0, timer: null };
+        c = {
+          orgId: org.orgId,
+          label: "",
+          home,
+          proc: null,
+          attempt: 0,
+          locked: 0,
+          startedAt: 0,
+          notBefore: 0,
+          timer: null,
+        };
         this.children.set(org.orgId, c);
       }
       c.label = tag(org.orgName, org.orgId);
@@ -458,8 +478,13 @@ export class HostComputer {
     }
     if (this.stopped || this.children.get(c.orgId) !== c) return;
     c.attempt = Date.now() - c.startedAt >= CHILD_STABLE_MS ? 0 : c.attempt + 1;
-    c.notBefore = c.attempt > 0 ? Date.now() + backoffDelay(c.attempt - 1) : 0;
+    c.notBefore = c.attempt > 0 ? Date.now() + (this.opts.backoff ?? backoffDelay)(c.attempt - 1) : 0;
     this.opts.log(`[${c.label}] runner stopped${code === null ? "" : ` (exit ${code})`}`);
+    c.locked = code === EXIT_LOCKED ? c.locked + 1 : 0;
+    if (c.locked >= LOCKED_EXITS_REPORTED) {
+      const line = `[${c.label}] runner found its home locked by another runner ${c.locked} times in a row (${path.join(c.home, LOCK_FILE)}); this organization has no computer until that lock is freed`;
+      (this.opts.error ?? ((l: string) => this.opts.log(`error: ${l}`)))(line);
+    }
     if (code === TOKEN_REFUSED_EXIT) {
       // Its token was refused: the next sync, now, brings a new one and starts it again.
       this.rotate.add(c.orgId);

@@ -1372,7 +1372,12 @@ export async function enterBox(
     log(`box: put aside until ${state.pausedUntil} (${state.last ?? "it kept failing"}); the runner starts without it`);
     return null;
   }
-  const lock = acquireLock(ctx.home, ctx.command, { version: RUNNER_VERSION, protocol: ctx.protocol, boxed: true });
+  const lock = acquireLock(ctx.home, ctx.command, {
+    version: RUNNER_VERSION,
+    protocol: ctx.protocol,
+    boxed: true,
+    log,
+  });
   if (!lock.ok) return ctx.locked(lock.holder);
   // A restart asked while the box is being checked (an update's SIGUSR2) waits for the runner: the signal's own
   // action would end this process. Where no box comes of it, the caller restarts once its handler is in (`takeEarlyRestart`).

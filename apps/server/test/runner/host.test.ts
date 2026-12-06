@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import path from "node:path";
 import { readStoredConfig } from "../../runner/config";
 import { TOKEN_REFUSED_EXIT } from "../../runner/connection";
-import { defaultHostState, HostComputer, type HostOptions } from "../../runner/host";
+import { EXIT_LOCKED } from "../../runner/control";
+import { defaultHostState, HostComputer, type HostOptions, LOCKED_EXITS_REPORTED } from "../../runner/host";
 import { installSystemService, launchdPlist, systemdSystemUnit } from "../../runner/service";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
@@ -159,6 +160,28 @@ test("an organization no longer served stops its runner; a runner that stops sta
   a?.exit(1);
   await waitFor(() => children.started.length === 3, 3000);
   expect(children.started[2]?.home).toBe(home(A));
+});
+
+test("a child that keeps finding its home locked (exit 4) is reported at error level after 5 in a row", async () => {
+  const errors: string[] = [];
+  const { host, server, children } = makeHost({ backoff: () => 1, error: (line) => errors.push(line) });
+  server.answer([org(A, MA, "agm_a")]);
+  await host.sync();
+  for (let n = 1; n < LOCKED_EXITS_REPORTED; n++) {
+    children.started[n - 1]?.exit(EXIT_LOCKED);
+    await waitFor(() => children.started.length === n + 1, 3000);
+  }
+  expect(errors).toEqual([]);
+  children.started[LOCKED_EXITS_REPORTED - 1]?.exit(EXIT_LOCKED);
+  await waitFor(() => errors.length === 1, 3000);
+  expect(errors[0]).toContain("locked by another runner 5 times in a row");
+  // Another way of stopping starts the count again.
+  await waitFor(() => children.started.length === LOCKED_EXITS_REPORTED + 1, 3000);
+  children.started[LOCKED_EXITS_REPORTED]?.exit(1);
+  await waitFor(() => children.started.length === LOCKED_EXITS_REPORTED + 2, 3000);
+  children.started[LOCKED_EXITS_REPORTED + 1]?.exit(EXIT_LOCKED);
+  await waitFor(() => children.started.length === LOCKED_EXITS_REPORTED + 3, 3000);
+  expect(errors).toHaveLength(1);
 });
 
 test("a restart asked (ADR doug-0005): each runner is asked to restart when idle, none starts again, and the loop ends once all stopped", async () => {

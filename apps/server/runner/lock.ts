@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { errnoCode } from "./errors";
@@ -12,6 +12,11 @@ import { execFileSync } from "./spawn";
  * gone (a crash) or that an earlier boot left (its PID may be another
  * process's now) is stale and taken over. A native server's data folder is
  * locked the same way, in its own file (`server.lock`).
+ *
+ * A boxed runner (docs/adr/doug-0108-contained-runner-everywhere.md) has a PID namespace of its own, and each new
+ * box numbers its processes from 1 again: a pid an earlier box wrote may be a live process of this one. So the lock
+ * says its namespace (`pidNs`), and one from another namespace is stale like one from another boot; a lock that
+ * doesn't say it (older versions) is stale when the process now on its pid started after the lock was written.
  */
 
 export const LOCK_FILE = "runner.lock";
@@ -31,6 +36,8 @@ export interface LockInfo {
   protocol?: number;
   /** The runner runs in its box (docs/adr/doug-0108-contained-runner-everywhere.md): this pid is its launcher's. */
   boxed?: true;
+  /** The PID namespace its pid is numbered in (`pidNamespace`); absent in locks from older versions and off Linux. */
+  pidNs?: string;
 }
 
 let thisBoot: string | undefined;
@@ -53,6 +60,59 @@ export function bootId(): string {
     }
   }
   return thisBoot;
+}
+
+let thisNs: string | undefined;
+
+/** This process's PID namespace, as Linux names it (`pid:[4026531836]`); "" where it doesn't say. */
+export function pidNamespace(): string {
+  if (thisNs === undefined) {
+    try {
+      thisNs = process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : "";
+    } catch {
+      thisNs = "";
+    }
+  }
+  return thisNs;
+}
+
+/** Clock ticks per second of `/proc/<pid>/stat`'s start time: 100 on every Linux the runner supports. */
+const CLOCK_TICKS = 100;
+
+/** When the process with this pid (in this namespace) started, in ms since the epoch; null where it can't be read. */
+export function processStartedAt(pid: number): number | null {
+  if (process.platform !== "linux") return null;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // The command name, in parentheses, may hold spaces: the fields after it are counted from its end.
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const ticks = Number(fields[19]);
+    if (!Number.isFinite(ticks)) return null;
+    return Date.now() - os.uptime() * 1000 + (ticks / CLOCK_TICKS) * 1000;
+  } catch {
+    return null;
+  }
+}
+
+/** Slack for the uptime's rounding, a lock written a while after its process started, and the clock set forward. */
+const START_SLACK_MS = 60_000;
+
+/**
+ * Why a lock whose pid is alive is still stale, or null when it is held: an earlier boot's, another PID namespace's
+ * (an earlier box's), or one whose pid is now a process that started after the lock was written.
+ */
+function staleWhy(
+  holder: LockInfo,
+  here: { boot: string; ns: string; startedAt: (pid: number) => number | null },
+): string | null {
+  if (beforeThisBoot(holder, here.boot)) return "an earlier boot's lock";
+  if (holder.pidNs && here.ns && holder.pidNs !== here.ns) return "lock of an earlier box (another PID namespace)";
+  const written = Date.parse(holder.startedAt);
+  const started = here.startedAt(holder.pid);
+  if (started !== null && Number.isFinite(written) && started > written + START_SLACK_MS) {
+    return `pid ${holder.pid} is now another process, started after the lock was written`;
+  }
+  return null;
 }
 
 /**
@@ -89,6 +149,7 @@ function parseLock(text: string): LockInfo | null {
       ...(typeof v.version === "string" && v.version ? { version: v.version } : {}),
       ...(typeof v.protocol === "number" ? { protocol: v.protocol } : {}),
       ...(v.boxed === true ? { boxed: true as const } : {}),
+      ...(typeof v.pidNs === "string" && v.pidNs ? { pidNs: v.pidNs } : {}),
     };
   } catch {
     return null;
@@ -125,11 +186,19 @@ export function acquireLock(
     version?: string;
     protocol?: number;
     boxed?: boolean;
+    /** This process's PID namespace (default `pidNamespace()`). */
+    pidNs?: string;
+    /** When a pid's process started (default `processStartedAt`). */
+    startedAt?: (pid: number) => number | null;
+    /** Told when a stale lock whose pid is alive is taken over, and why. */
+    log?: (line: string) => void;
   } = {},
 ): LockResult {
   const pid = opts.pid ?? process.pid;
   const alive = opts.alive ?? pidAlive;
   const boot = opts.boot ?? bootId();
+  const ns = opts.pidNs ?? pidNamespace();
+  const startedAt = opts.startedAt ?? processStartedAt;
   const name = opts.file ?? LOCK_FILE;
   const file = path.join(home, name);
   mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -141,6 +210,7 @@ export function acquireLock(
     ...(opts.version ? { version: opts.version } : {}),
     ...(opts.protocol === undefined ? {} : { protocol: opts.protocol }),
     ...(opts.boxed ? { boxed: true as const } : {}),
+    ...(ns ? { pidNs: ns } : {}),
   };
   const draft = `${file}.${pid}.${randomBytes(6).toString("hex")}`;
   writeFileSync(draft, JSON.stringify(info), { mode: 0o600 });
@@ -163,8 +233,10 @@ export function acquireLock(
       const seen = readText(file);
       if (seen === null) continue;
       const holder = parseLock(seen);
-      if (holder && holder.pid !== pid && !beforeThisBoot(holder, boot) && alive(holder.pid)) {
-        return { ok: false, holder };
+      if (holder && holder.pid !== pid && alive(holder.pid)) {
+        const why = staleWhy(holder, { boot, ns, startedAt });
+        if (why === null) return { ok: false, holder };
+        opts.log?.(`${name}: ${why} (pid ${holder.pid}, ${holder.startedAt || "no date"}), taken`);
       }
       // Stale (its process is gone, or an earlier boot's), unreadable, or our own PID from before a restart.
       const aside = `${draft}.stale`;
