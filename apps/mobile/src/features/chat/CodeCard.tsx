@@ -251,7 +251,7 @@ export function CodeSheet() {
   const lines = code ? highlightCode(code.text, code.lang) : [];
   if (!code) {
     return (
-      <View style={[styles.sheet, styles.gone]}>
+      <View style={[styles.sheet, styles.gone, { backgroundColor: c.grouped }]}>
         <Text variant="body" tone="muted">
           {t("mobile.code.gone")}
         </Text>
@@ -259,39 +259,44 @@ export function CodeSheet() {
     );
   }
   return (
-    <View style={styles.sheet}>
-      <View style={styles.sheetTop}>
-        <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => router.back()} />
-        <Text variant="title" style={styles.sheetTitle} numberOfLines={1}>
-          {codeLabel(code.lang) || t("mobile.code.label")}
-        </Text>
-        <CopyButton text={code.text} plate />
-      </View>
-      <View style={styles.sheetTools}>
-        <PressScale
-          onPress={() => setWrap((w) => !w)}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: wrap }}
-          style={[styles.pill, { backgroundColor: wrap ? c.ink : c.plate }]}
-          contentStyle={styles.center}
-        >
-          <Text variant="label" style={{ color: wrap ? c.bg : c.ink2 }}>
-            {t("mobile.code.wrap")}
+    <ScrollView
+      stickyHeaderIndices={[0]}
+      style={[styles.fill, { backgroundColor: c.grouped }]}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}
+    >
+      <View style={[styles.sheetBar, { backgroundColor: c.grouped }]}>
+        <View style={styles.sheetTop}>
+          <IconButton icon="x" plate label={t("mobile.common.close")} onPress={() => router.back()} />
+          <Text variant="title" style={styles.sheetTitle} numberOfLines={1}>
+            {codeLabel(code.lang) || t("mobile.code.label")}
           </Text>
-        </PressScale>
+          <CopyButton text={code.text} plate />
+        </View>
+        <View style={styles.sheetTools}>
+          <PressScale
+            onPress={() => setWrap((w) => !w)}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: wrap }}
+            style={[styles.pill, { backgroundColor: wrap ? c.ink : c.plate }]}
+            contentStyle={styles.center}
+          >
+            <Text variant="label" style={{ color: wrap ? c.bg : c.ink2 }}>
+              {t("mobile.code.wrap")}
+            </Text>
+          </PressScale>
+        </View>
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={{ paddingBottom: 24 + insets.bottom }}>
-        {wrap ? (
-          <View style={styles.sheetBody}>
-            <CodeText lines={lines} numbered wrap />
-          </View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
-            <CodeText lines={lines} numbered />
-          </ScrollView>
-        )}
-      </ScrollView>
-    </View>
+      {wrap ? (
+        <View style={styles.sheetBody}>
+          <CodeText lines={lines} numbered wrap />
+        </View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+          <CodeText lines={lines} numbered />
+        </ScrollView>
+      )}
+    </ScrollView>
   );
 }
 
@@ -318,6 +323,7 @@ const styles = StyleSheet.create({
   wrap: { flexShrink: 1 },
   italic: { fontStyle: "italic" },
   sheet: { flex: 1, paddingTop: 14 },
+  sheetBar: { paddingTop: 18 },
   gone: { alignItems: "center", justifyContent: "center", padding: 24 },
   sheetTop: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 },
   sheetTitle: { flex: 1, textAlign: "center" },

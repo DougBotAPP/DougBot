@@ -31,18 +31,9 @@ import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion
 import { DougLogo } from "@/ui/DougLogo";
 import { Glass, liquidHere } from "@/ui/Glass";
 import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
-import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
-import {
-  backdropShift,
-  headerBackdropHeight,
-  TOP_BOTTOM,
-  TOP_GAP,
-  TOP_ROW,
-  tabBarUnderGlowLayout,
-  tabHeaderHeight,
-} from "@/ui/motion/header-polish";
+import { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabBarUnderGlowLayout, tabHeaderHeight } from "@/ui/motion/header-polish";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
@@ -635,23 +626,11 @@ export function TabScreen({
   // its title (`SearchUnderTitle`): never from the top bar, which keeps the bell, the face and the name's room.
   const underSearch = large && search && !noSearch ? search : null;
   const headerH = tabHeaderHeight(safe.top);
-  const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
   const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
   const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
-  const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
   return (
     <View style={styles.screen}>
       <Stage />
-      {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once, outside
-          the list. It goes up with the list as it scrolls, and stays put while the list is pulled down: only the Doug
-          moves on a pull to refresh. A large page (the owner's reference) stays on the plain stage. */}
-      {large ? null : (
-        <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
-          <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
-            <HeaderCarbonBackdrop height={backdropH} />
-          </SectionErrorBoundary>
-        </Animated.View>
-      )}
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
@@ -734,7 +713,6 @@ function observeSearch(find: TabSearch, route: string) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   underBarGlow: { position: "absolute" },
-  backdrop: { position: "absolute", left: 0, right: 0, top: 0 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   statusBannerSlot: { position: "absolute", left: 0, right: 0, overflow: "hidden" },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
