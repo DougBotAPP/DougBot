@@ -344,6 +344,7 @@ export * from "./id-refs";
 export * from "./imports";
 export * from "./instinct";
 export * from "./instinct-check-in";
+export * from "./instruction-audit";
 export * from "./integrations";
 export * from "./invite-choices";
 export * from "./invite-requests";

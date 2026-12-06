@@ -185,19 +185,20 @@ describe("the prompt's rules", () => {
     if (!run) throw new Error("no run");
     const ctx = await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true });
     const text = systemText(ctx.system);
-    // Consolidated into `# Conduct` (ADR doug-0098): try every path, delegate to teammates, hand over sign-ins, honesty.
-    expect(text).toContain("Vary query, source or tool on empty/failed results.");
+    // Consolidated into `# Conduct` (ADR doug-0098), in words that name no tool (doug-0142 §2): one order of work,
+    // the owner of a specialty, sign-ins handed over, honesty.
+    expect(text).toContain("Vary query, source or tool on empty/failed results;");
     expect(text).toContain(
-      "Never refuse or claim no access before trying every path in order: connected tools, enabled skills (`load_skill`), web search and browser, then code on your computer",
+      "Work in this order: a fitting listed skill (load it first), a connected app's tool, the web or your browser, then code on your computer; ask for a connection or permission only after.",
     );
     expect(text).toContain(
-      "Outside your profile or naming a service a teammate may own: call `find_agent` before browsing, asking for sign-in or suggesting a connection, and delegate (`ask_agent`/`tell_agent`) by name, role or description",
+      "Outside your profile or naming a service a teammate may own: find its owner and ask or hand it over",
     );
     // A sign-in whose link or code goes to a mailbox the agent reads is the agent's own work; else hand over the step.
     expect(text).toContain(
-      "Sign-in, QR, CAPTCHA or 2FA is no stop: check `vault_list` or a readable mailbox first; else open the step, call `browser_ask_person`/`desktop_ask_person` and wait.",
+      "A sign-in, QR, CAPTCHA or 2FA is no stop: use a saved login or a mailbox code, else hand that step to the person and wait",
     );
-    expect(text).toContain("Service reached in the browser without its tool in your tools:");
+    expect(text).toContain("Used a service in the browser for lack of its tool:");
     expect(text).toContain(
       "Never claim a service was checked, sent or done without a tool result or teammate reply in this run",
     );

@@ -659,7 +659,7 @@ describe("continuation: a refusal for safety is final", () => {
     }
     expect(AGENT_CONDUCT_POLICY).toContain("Safety refusals");
     expect(AGENT_CONDUCT_POLICY).toContain("are final: never route around them");
-    expect(AGENT_CONDUCT_POLICY).toContain("Vary query, source or tool on empty/failed results.");
+    expect(AGENT_CONDUCT_POLICY).toContain("Vary query, source or tool on empty/failed results;");
   });
 });
 

@@ -6,6 +6,7 @@ import {
   type ConnectorDeps,
   createApiKeyConnection,
   createConnectionRequestToolSource,
+  describeCapabilities,
   drainOutbox,
   expireConnectionRequest,
   getMessage,
@@ -280,7 +281,11 @@ describe("request_connection", () => {
 describe("the prompt and the turn-end judge", () => {
   test("means and Conduct name request_connection after trying available paths", () => {
     expect(turnMeans(new Set(["request_connection"])).join("\n")).toContain("`request_connection`");
-    expect(AGENT_CONDUCT_POLICY).toContain("`request_connection`/`request_permission` only after");
+    // Conduct names no tool (doug-0142 §2): it says when, and "# What you can do" names the card.
+    expect(AGENT_CONDUCT_POLICY).toContain("ask for a connection or permission only after");
+    expect(describeCapabilities([{ name: "request_connection", description: "", scope: "" }])).toContain(
+      "missing app or access `request_connection`, only after the other ways failed",
+    );
   });
 
   test("'no access' to a connectable app without request_connection reads as untried; with it, done", async () => {
