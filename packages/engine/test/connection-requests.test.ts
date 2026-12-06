@@ -281,7 +281,7 @@ describe("request_connection", () => {
 describe("the prompt and the turn-end judge", () => {
   test("means and Conduct name request_connection after trying available paths", () => {
     expect(turnMeans(new Set(["request_connection"])).join("\n")).toContain("`request_connection`");
-    // Conduct names no tool (doug-0140 §2): it says when, and "# What you can do" names the card.
+    // Conduct names no tool (doug-0141 §2): it says when, and "# What you can do" names the card.
     expect(AGENT_CONDUCT_POLICY).toContain("ask for a connection or permission only after");
     expect(describeCapabilities([{ name: "request_connection", description: "", scope: "" }])).toContain(
       "a missing app or access is `request_connection`, only after the other ways failed",

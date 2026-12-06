@@ -70,7 +70,7 @@ const FIRST = [
   /^How you work/i,
   /^Delivering files$/i,
   /^How you resolve/i,
-  // The rest of the system's own rules: short, and every agent's (doug-0140 §4).
+  // The rest of the system's own rules: short, and every agent's (doug-0141 §4).
   /^(Chat format|How to reply)/i,
   /^Instinct mode$/i,
   /^About (the organization|the person)/i,
@@ -80,7 +80,7 @@ const FIRST = [
   // The date and the person's language: a line, never dropped for a playbook.
   /^Now$/i,
   /^What you can do/i,
-  // A studio's or the coder's playbook (doug-0140 §4): kept before any unranked section (a long skills list, the
+  // A studio's or the coder's playbook (doug-0141 §4): kept before any unranked section (a long skills list, the
   // team), and in part when the room runs out.
   ...Object.values(STUDIO_HEADINGS).map(exactly),
   exactly(T3_CODER_HEADING),
@@ -89,7 +89,7 @@ const FIRST = [
   /^Your computer's tools$/i,
 ];
 
-/** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0140 §4). */
+/** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0141 §4). */
 const PART_MIN = 600;
 /** What ends a section kept only in part, so the agent knows the rest exists. */
 export const PART_CUT_MARK = "\n[… the rest of this section did not fit]";
@@ -124,7 +124,7 @@ export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: stri
       kept.set(s.i, s.text.slice(0, room - 2).trimEnd());
       room = 0;
     } else if (s.r > 0 && s.r < FIRST.length && room >= PART_MIN) {
-      // A ranked section keeps its start, whole lines up to the room left, rather than vanishing (doug-0140 §4).
+      // A ranked section keeps its start, whole lines up to the room left, rather than vanishing (doug-0141 §4).
       const head = s.text.slice(0, room - 2 - PART_CUT_MARK.length);
       const text = `${head.slice(0, Math.max(head.lastIndexOf("\n"), 0)).trimEnd()}${PART_CUT_MARK}`;
       kept.set(s.i, text);

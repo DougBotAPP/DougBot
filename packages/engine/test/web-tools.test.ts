@@ -909,7 +909,7 @@ describe("asking a person (ADR 0109 addendum)", () => {
   test("the prompt says to find first, ask only what a person can give, a secret through request_secret", () => {
     expect(AGENT_CONDUCT_POLICY).toContain("never refuse or claim no access before trying");
     const sec = securityAndDataBlock(true, false);
-    // Tool-free in `system[0]` (doug-0140 §2): "# What you can do" says the card is `request_secret`.
+    // Tool-free in `system[0]` (doug-0141 §2): "# What you can do" says the card is `request_secret`.
     expect(sec).toContain("Secrets or keys never go in chat: ask for them only through a secret request card");
     expect(sec).toContain("with none, say which key is needed and where it is set up");
     expect(describeCapabilities([{ name: "request_secret", description: "", scope: "" }])).toContain(

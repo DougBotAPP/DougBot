@@ -180,13 +180,13 @@ export const BACKSTAGE_WORK =
 /**
  * Declaring purchases before paying (docs/adr/doug-0080-instinct-mode.md): enforced in code at every level (a payment
  * step without a declared purchase is refused), so every level says it, "never" included
- * (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §3).
+ * (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §3).
  */
 const PURCHASE_CHECK_LINE = "Paying for anything is declared first with the purchase check, at every level.";
 
 /**
  * What the browser and the desktop do at each level: their clicks have no card of their own, so the line says what a
- * payment, a delete or a send there does (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §3).
+ * payment, a delete or a send there does (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §3).
  */
 const SCREEN_ACTIONS = {
   never: "In your browser and desktop too: publish, send, delete or buy when asked, without asking first.",
@@ -252,7 +252,7 @@ export function securityAndDataBlock(toolsAvailable: boolean, personal: boolean)
 }
 
 /**
- * The one rule on @mentions (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §3): a mention in a
+ * The one rule on @mentions (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §3): a mention in a
  * reply wakes the agent, so asking and handing work go through the tools for it and credit is a plain name.
  */
 export const MENTION_RULE =
@@ -1249,7 +1249,7 @@ export async function buildRunContext(
 
   // How search results become cards (doug-0054) is said beside the tools that number them, after "# What you can do",
   // not in `system[0]`: the rules every agent reads stay under their ceiling and the same with or without those
-  // tools (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §2).
+  // tools (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §2).
   const toolsText = await options.capabilities;
   const capabilities =
     toolsText && options.toolsAvailable && !options.routine && !run.background

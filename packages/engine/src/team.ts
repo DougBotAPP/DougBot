@@ -329,7 +329,7 @@ const whoLine = (a: Teammate) => {
  * exists even in a DM. Details stay behind `find_agent`. Agents already
  * described in "Where you are" (channel members) are left out. In a personal workspace (ADR 0159) they are the
  * person's other agents, not a team. Who owns it first (`find_agent`), then a question or the work: said here, beside
- * the roster, where the agents read it (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §3).
+ * the roster, where the agents read it (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §3).
  */
 export function teamPrompt(
   team: Teammate[],

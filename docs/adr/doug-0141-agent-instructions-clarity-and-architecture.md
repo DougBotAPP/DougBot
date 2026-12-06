@@ -1,4 +1,4 @@
-# ADR doug-0140: How an agent's instructions fit together
+# ADR doug-0141: How an agent's instructions fit together
 
 - Status: accepted
 - Date: 2026-12-06

@@ -11,7 +11,7 @@ export const CHESS_STUDIO_HEADING = "Creative Studio blocks (CHESS)";
 /**
  * Every studio playbook's heading, by role: a CLI session keeps these sections first (`FIRST` in `cli-session/lean.ts`),
  * so a long skills list or memory never pushes a studio's playbook out of its system text
- * (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §4).
+ * (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §4).
  */
 export const STUDIO_HEADINGS = {
   chess: CHESS_STUDIO_HEADING,

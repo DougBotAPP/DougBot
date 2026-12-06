@@ -29,7 +29,7 @@ export const MISSING_INTEGRATION_SENTENCE = {
  * `# Conduct` for a team/organization workspace (doug-0098 §1). Its first line is the precedence every other rule
  * defers to, and it names no tool: what a tool is for lives on the tool and in "# What you can do", so this block is
  * the same for every agent and never cites a tool the run doesn't hold
- * (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §1–2).
+ * (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §1–2).
  */
 export const AGENT_CONDUCT_POLICY = [
   "# Conduct",

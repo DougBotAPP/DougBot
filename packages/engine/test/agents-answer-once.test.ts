@@ -66,7 +66,7 @@ test("with tools: a chart without being asked, earlier messages linked, question
     "In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block",
   );
   expect(text).toContain("to a message, paste its link (a memory search gives it)");
-  // One rule on mentions (doug-0140 §3): asking and handing work go through the tools, credit is a plain name.
+  // One rule on mentions (doug-0141 §3): asking and handing work go through the tools, credit is a plain name.
   expect(text).toContain(MENTION_RULE);
   const [askUser] = await createAskUserToolSource().tools({} as never);
   expect(askUser?.description).toContain("never write any of them in your text too");

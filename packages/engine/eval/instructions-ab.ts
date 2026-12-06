@@ -1,5 +1,5 @@
 /**
- * The agent instructions A/B (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md). Manual, never in CI.
+ * The agent instructions A/B (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md). Manual, never in CI.
  *
  *   # What the prompts weigh, deterministically (no model):
  *   bun packages/engine/eval/instructions-ab.ts snapshot --out /tmp/snapshot.json

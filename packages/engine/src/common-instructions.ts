@@ -95,7 +95,7 @@ export function commonInstructionsBlock(text: string): string {
  * Shifts top-level `# ` headings inside embedded text (an agent's, the workspace's or a group's instructions, the
  * organization's context) to `## `, outside fenced code blocks, so `contextSections` keeps the whole text under its
  * parent heading: a CLI session never drops or reorders a part of it, and a "# Approvals" written there never merges
- * into the system's own (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §4).
+ * into the system's own (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §4).
  */
 export function demoteEmbeddedH1(text: string): string {
   let fenced = false;

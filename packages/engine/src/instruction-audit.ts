@@ -3,7 +3,7 @@ import { LIVE_VOICE_LIMITS } from "./live-voice-prompt";
 import type { ApprovalsLevel } from "./tools/run-policy";
 
 /**
- * A pure audit of what an agent will read (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md §6):
+ * A pure audit of what an agent will read (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md §6):
  * risks that make instructions silently go missing or contradict each other, found before a run instead of in a
  * transcript. It reads text only (no database, no model), so the settings screens, a script or a test can call it.
  */

@@ -23,7 +23,7 @@ import {
 import { type Fixture, setup } from "./fixtures";
 
 /**
- * How the agent's instructions fit together (docs/adr/doug-0140-agent-instructions-clarity-and-architecture.md): one
+ * How the agent's instructions fit together (docs/adr/doug-0141-agent-instructions-clarity-and-architecture.md): one
  * precedence, one rule per question, `system[0]` free of tool names and under its ceiling, embedded headings kept
  * under their block, and the playbooks a CLI session keeps.
  */
