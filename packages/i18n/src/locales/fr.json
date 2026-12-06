@@ -11342,7 +11342,8 @@
     },
     "ficha": {
       "with": "Avec qui",
-      "computer": "Ordinateur"
+      "computer": "Ordinateur",
+      "mail": "E-mail"
     },
     "changed": "Modifié",
     "undo": "Annuler",
@@ -19331,6 +19332,48 @@
       "newFromHelp": "Les réponses partent toujours de l'adresse à laquelle l'e-mail a été envoyé.",
       "later": "Vous pourrez changer cela plus tard dans Adresses.",
       "saved": "Adresses de {{address}} enregistrées."
+    },
+    "inbox": {
+      "title": "Boîte mail",
+      "hint": "Une adresse rien qu'à l'agent. Chaque e-mail qui arrive réveille l'agent par la routine de la boîte.",
+      "create": "Créer l'adresse",
+      "creating": "Création…",
+      "address": "Adresse",
+      "copy": "Copier l'adresse",
+      "copied": "Adresse copiée.",
+      "taken": "Cette adresse appartient déjà à un autre agent.",
+      "invalid": "Utilisez des lettres, chiffres, points, tirets ou tirets bas.",
+      "createFailed": "Impossible de créer l'adresse. Réessayez.",
+      "routineOn": "Prévient l'agent à chaque e-mail",
+      "routinePaused": "Routine en pause : l'agent n'est pas prévenu",
+      "routineNone": "Pas de routine : l'agent n'est pas prévenu",
+      "routineMake": "Prévenir à chaque e-mail",
+      "seeRoutine": "Voir la routine",
+      "noSend": "Les e-mails ne partent pas encore d'ici : l'agent lit, mais ne répond pas.",
+      "empty": "Aucun e-mail pour l'instant.",
+      "noAddress": "Pas encore d'adresse",
+      "search": "Chercher dans les e-mails",
+      "unread_one": "{{count}} non lu",
+      "unread_many": "{{count}} non lus",
+      "unread_other": "{{count}} non lus",
+      "from": "De",
+      "to": "À",
+      "attachments": "Pièces jointes",
+      "noSubject": "(sans objet)",
+      "remove": "Retirer l'adresse",
+      "removeTitle": "Retirer {{address}} ?",
+      "removeText": "Les e-mails reçus et la routine de la boîte sont supprimés. L'adresse redevient libre.",
+      "removed": "Adresse retirée.",
+      "routine": {
+        "name": "Nouvel e-mail",
+        "prompt": "Un e-mail est arrivé dans ta boîte. Lis-le, règle ce qui te revient et préviens les personnes concernées. Avant de répondre à quelqu'un hors de l'équipe, demande l'autorisation."
+      },
+      "folder": {
+        "inbox": "Réception",
+        "sent": "Envoyés",
+        "archive": "Archivés",
+        "trash": "Corbeille"
+      }
     },
     "agent": {
       "title": "E-mail",

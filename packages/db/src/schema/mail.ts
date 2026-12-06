@@ -84,6 +84,11 @@ export const mailAccounts = pgTable(
     /** What new mail goes out from (`address` or one of `aliases`); null = `address`. */
     defaultFrom: text(),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /**
+     * `via = agentmail`: the agent whose own mailbox this is (docs/adr/doug-0134-agent-mailbox.md); null for a
+     * person's mailbox (`EXTRA_COLUMNS`).
+     */
+    agentId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
@@ -210,4 +215,56 @@ export const mailSeen = pgTable(
     seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.watchId, t.messageKey] }), index().on(t.orgId), index().on(t.seenAt)],
+);
+
+/**
+ * A message of an agent's own mailbox (`mail_accounts.via = agentmail`, docs/adr/doug-0134-agent-mailbox.md): what the
+ * Email Worker handed over, read once into these columns; the raw source is a blob (`raw_key`) for attachments.
+ * `folder`: `inbox`, `sent`, `drafts`, `archive` or `trash`. Made at boot (`EXTRA_COLUMNS`).
+ */
+export const agentMailMessages = pgTable(
+  "agent_mail_messages",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    accountId: uuid()
+      .notNull()
+      .references(() => mailAccounts.id, { onDelete: "cascade" }),
+    /** The Worker's delivery id (received) or ours (sent): a retried delivery is kept once. */
+    deliveryId: text().notNull(),
+    folder: text().notNull().default("inbox"),
+    fromAddress: text(),
+    fromName: text(),
+    /** `[{ name?, address }]`. */
+    to: jsonb().$type<{ name?: string; address: string }[]>().notNull().default([]),
+    cc: jsonb().$type<{ name?: string; address: string }[]>().notNull().default([]),
+    replyTo: jsonb().$type<{ name?: string; address: string }[]>().notNull().default([]),
+    subject: text().notNull().default(""),
+    /** The message's own date. */
+    sentAt: timestamp({ withTimezone: true }).notNull(),
+    text: text().notNull().default(""),
+    snippet: text().notNull().default(""),
+    messageIdHeader: text(),
+    references: text().array().notNull().default(sql`'{}'::text[]`),
+    /** `[{ index, filename, contentType, size }]`. */
+    attachments: jsonb()
+      .$type<{ index: number; filename: string; contentType: string; size: number }[]>()
+      .notNull()
+      .default([]),
+    /** The raw source in the platform's blob store; null for what we sent. */
+    rawKey: text(),
+    size: integer().notNull().default(0),
+    unread: boolean().notNull().default(true),
+    flagged: boolean().notNull().default(false),
+    receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agent_mail_messages_delivery").on(t.accountId, t.deliveryId),
+    index("agent_mail_messages_box").on(t.accountId, t.folder, t.receivedAt),
+    index().on(t.orgId),
+  ],
 );

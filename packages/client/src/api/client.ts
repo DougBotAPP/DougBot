@@ -109,6 +109,11 @@ import type {
   AgentGroup,
   AgentGroupPatch,
   AgentHolds,
+  AgentInbox,
+  AgentInboxFolder,
+  AgentInboxItem,
+  AgentInboxMessage,
+  AgentInboxRoutineText,
   AgentInput,
   AgentLineChange,
   AgentMailbox,
@@ -3077,6 +3082,27 @@ export interface ApiClient {
     /** An agent's access and rules per mailbox. */
     agent(orgId: string, agentId: string): Promise<AgentMailbox[]>;
     setAgent(orgId: string, agentId: string, accountId: string, input: AgentMailboxInput): Promise<AgentMailbox>;
+    /** The agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): who manages the agent. */
+    inbox(orgId: string, agentId: string): Promise<AgentInbox>;
+    /** Gives the agent its own address (`local`: before the @; absent: the suggested one) and its routine. */
+    createInbox(
+      orgId: string,
+      agentId: string,
+      input: { local?: string | null; routine?: AgentInboxRoutineText },
+    ): Promise<AgentInbox>;
+    /** Makes again the routine that wakes the agent on each message. */
+    restoreInboxRoutine(orgId: string, agentId: string, routine?: AgentInboxRoutineText): Promise<AgentInbox>;
+    /** Takes the mailbox away: messages, routine and access go. */
+    removeInbox(orgId: string, agentId: string): Promise<void>;
+    inboxMessages(
+      orgId: string,
+      agentId: string,
+      query?: { folder?: AgentInboxFolder; q?: string },
+    ): Promise<AgentInboxItem[]>;
+    /** One message; opening it marks it read. */
+    inboxMessage(orgId: string, agentId: string, messageId: string): Promise<AgentInboxMessage>;
+    /** Where an attachment downloads. */
+    inboxAttachmentUrl(orgId: string, agentId: string, messageId: string, index: number): string;
   };
   /** People's Postgres databases for agents (ADR 0039): read-only queries. */
   databases: {

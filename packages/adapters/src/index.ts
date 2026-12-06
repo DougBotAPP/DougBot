@@ -19,6 +19,7 @@ import type { WebPushSender } from "./web-push";
 import type { WhatsAppGateway } from "./whatsapp";
 import type { ZimMedia } from "./zim-media";
 
+export * from "./agent-mail";
 export * from "./approval-portal";
 export * from "./audio-length";
 export * from "./blob";
