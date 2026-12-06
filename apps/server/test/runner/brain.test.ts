@@ -1000,8 +1000,11 @@ test.if(posix)(
   async () => {
     const { m, home, ws, spawns, turn } = setup();
     await turn(1, "secret question", { system: "S1" });
-    // The runner restarts (its update): every process ends, the memory goes with them.
+    // The runner restarts (its update): every process ends, the memory goes with them. The next runner starts once
+    // this one is gone (its lock), so its processes' files are cleaned up by then.
+    const old = m.process(AGENT.id, SESSION(1));
     m.close();
+    await waitFor(() => old?.exited === true, 8000);
     const kept = readdirSync(path.join(home, "brains", "launches"));
     expect(kept).toHaveLength(1);
     const onDisk = readFileSync(path.join(home, "brains", "launches", kept[0] ?? ""), "utf8");
