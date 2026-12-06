@@ -1,7 +1,8 @@
 // The server's performance benchmark (`bun run bench:perf`): eight numbers for one busy workspace, measured through
 // the real code. The server runs in a process of its own, wired as `start.ts` wires it (the Hono app, Better Auth,
 // the realtime sockets, the workers and their outbox pump, the per-process caches), on the built-in database (PGlite,
-// in memory), with a model provider that answers at once and the fake judge. The load comes from this process, over
+// in memory, taking the event loop's turns as the built-in database does: `takeTurns`), with a model provider that
+// answers at once and the fake judge. The load comes from this process, over
 // real HTTP and WebSocket on 127.0.0.1, so its own work never counts as the server's. Nothing leaves the machine: the
 // server refuses any request to an address that isn't this machine's, and no real credential is read.
 //
@@ -33,6 +34,7 @@
 import { cpus, freemem, loadavg, totalmem } from "node:os";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import type { ModelProvider, ModelRequest } from "@dougbot/providers";
+import type { PGlite, QueryOptions, Transaction } from "@electric-sql/pglite";
 
 const ORIGIN = "http://localhost:3000";
 const PASSWORD = "correct horse battery staple";
@@ -129,6 +131,42 @@ function guardNetwork() {
   return blocked;
 }
 
+/**
+ * The built-in database's turns (`FolderPGlite` in packages/db/src/pglite.ts, which `start.ts` opens): each query and
+ * transaction starts a turn of the event loop after the one before it, and so does each query inside a transaction.
+ * The tests' in-memory PGlite answers within the same turn, so a chain of queries would hold every timer and socket of
+ * the server until its last one, which the built-in database never does.
+ */
+function takeTurns(pg: PGlite) {
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = last.then(nextTurn).then(work);
+    last = run.catch(() => undefined);
+    return run;
+  };
+  const query = pg.query.bind(pg);
+  const exec = pg.exec.bind(pg);
+  const transaction = pg.transaction.bind(pg);
+  Object.assign(pg, {
+    query: <T>(q: string, p?: unknown[], o?: QueryOptions) => inTurn(() => query<T>(q, p, o)),
+    exec: (q: string, o?: QueryOptions) => inTurn(() => exec(q, o)),
+    transaction: <T>(callback: (tx: Transaction) => Promise<T>) =>
+      inTurn(() =>
+        transaction((tx) =>
+          callback(
+            Object.create(tx, {
+              query: {
+                value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
+              },
+              exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
+            }) as Transaction,
+          ),
+        ),
+      ),
+  });
+}
+
 const REPLY = "Certo, vou olhar isso agora e já te digo o que encontrei no relatório de ontem, com os números.";
 
 /**
@@ -182,7 +220,8 @@ async function serve(mode: Mode) {
   const { applyBootSwitches } = await import("../src/start");
   const { startWorkers } = await import("../src/workers");
 
-  const { db, close } = await createTestDatabase();
+  const { db, close, pglite } = await createTestDatabase();
+  if (pglite) takeTurns(pglite);
   await ensureMessagePartitions(db);
   const config = loadConfig({
     NODE_ENV: "production",
