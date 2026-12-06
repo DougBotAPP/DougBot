@@ -186,7 +186,7 @@ describe("DougWallet.ready tells the alerts", () => {
 test("the push says it in the person's language, with what is left", () => {
   expect(renderPush("pt-BR", { kind: "wallet_credits", waiting: true, status: "low", credits: 32 })).toEqual({
     title: "Seus créditos da Doug Wallet estão acabando (restam 32)",
-    body: "Recarregue para continuar usando ligações, imagens e o resto.",
+    body: "Ligações, imagens e o resto seguem enquanto houver saldo; a recarga fica na página Carteira.",
   });
   expect(renderPush("en", { kind: "wallet_credits", waiting: true, status: "empty" }).title).toBe(
     "Your Doug Wallet credits ran out",
