@@ -57,8 +57,11 @@ export function mcpListing(tools: readonly BrainTool[]): McpToolInfo[] {
 
 const sizeOf = (v: unknown) => JSON.stringify(v ?? null).length;
 
+/** How many of the heaviest tools a run's context step keeps, each as its name and size alone, never its description. */
+export const TOOLS_LIST_HEAVIEST = 20;
+
 /** How heavy a listing is: count, characters of the whole, of its descriptions, and its heaviest tools. */
-export function toolsListWeight(listed: readonly McpToolInfo[], top = 8) {
+export function toolsListWeight(listed: readonly McpToolInfo[], top = TOOLS_LIST_HEAVIEST) {
   const each = listed.map((t) => ({ name: t.name, chars: sizeOf(t), description: t.description.length }));
   return {
     count: listed.length,
