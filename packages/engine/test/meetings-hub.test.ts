@@ -37,7 +37,9 @@ import {
   updateScheduledMeeting,
   ValidationError,
 } from "../src";
+import type { McpConnect } from "../src/connectors/mcp";
 import { GOOGLE_CALENDAR_SCOPE } from "../src/connectors/native/google/oauth";
+import { composioToolkitUrl } from "../src/connectors/presets";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
@@ -521,6 +523,128 @@ describe("Meetings hub engine (PGlite)", () => {
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const theirs = await getMeetingCalendarConnections(deps, bia.id, f.org.id);
     expect(theirs.find((c) => c.provider === "google_calendar")?.connected).toBe(false);
+  });
+
+  test("Google Calendar through Composio: listed, scheduled in the person's zone with invites, moved and cancelled", async () => {
+    f = await setup();
+    const calls: { tool: string; args: Record<string, unknown> }[] = [];
+    const google = (id: string, summary: string, start: string, end: string, attendees: string[] = []) => ({
+      id,
+      status: "confirmed",
+      summary,
+      start: { dateTime: start, timeZone: "America/New_York" },
+      end: { dateTime: end, timeZone: "America/New_York" },
+      attendees: attendees.map((email) => ({ email })),
+      hangoutLink: "https://meet.google.com/fpt-jboq-kmr",
+    });
+    const day = inHours(30);
+    const iso = (d: Date) => d.toISOString();
+    const connect: McpConnect = async () => ({
+      listTools: async () => [],
+      close: async () => {},
+      async callTool(tool, args) {
+        calls.push({ tool, args });
+        if (tool === "events_list") {
+          const data = {
+            items: [
+              google("ev-agent", "Reunião com Renan", iso(day), iso(new Date(day.getTime() + HOUR)), ["renan@x.io"]),
+            ],
+          };
+          return { content: JSON.stringify(data), isError: false, data };
+        }
+        if (tool === "create_event") {
+          const data = {
+            response_data: google("ev-new", String(args.summary), iso(inHours(40)), iso(inHours(41)), [
+              "novo@outside.io",
+            ]),
+          };
+          return { content: JSON.stringify(data), isError: false, data };
+        }
+        if (tool === "patch_event") {
+          const data = { response_data: google(String(args.event_id), "Movida", iso(inHours(50)), iso(inHours(51))) };
+          return { content: JSON.stringify(data), isError: false, data };
+        }
+        return { content: "{}", isError: false, data: {} };
+      },
+    });
+    const id = randomUUID();
+    await f.db.insert(schema.connectorConnections).values({
+      id,
+      orgId: f.org.id,
+      connector: `custom:${id}`,
+      label: "Google Calendar",
+      serverUrl: composioToolkitUrl("googlecalendar"),
+      authType: "oauth",
+      accountLabel: "info@acme.com",
+      toolPrefix: "google_calendar",
+      composioAccountId: "ca_1",
+      createdByUserId: f.owner.id,
+    });
+    const deps = hubDeps(f, {
+      connectors: { db: f.db, keyWrappers: [f.keyWrapper], publicUrl: "https://chat.example.com", connect },
+    });
+
+    // What an agent made with the connection's own tool shows in the hub.
+    const listed = await listUpcomingMeetings(deps, f.owner.id, f.org.id);
+    expect(listed.connections.find((c) => c.provider === "google_calendar")).toMatchObject({
+      connected: true,
+      syncable: true,
+      canSchedule: true,
+      personal: false,
+    });
+    expect(listed.meetings.map((m) => [m.title, m.provider, m.platform])).toEqual([
+      ["Reunião com Renan", "google_calendar", "google_meet"],
+    ]);
+
+    const made = await scheduleMeeting(deps, {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      title: "Onboarding",
+      startAt: "2026-12-07T15:30:00.000Z",
+      durationMinutes: 45,
+      attendees: ["novo@outside.io"],
+      calendar: "google_calendar",
+      timeZone: "America/New_York",
+      source: "ui",
+    });
+    expect(calls.find((c) => c.tool === "create_event")?.args).toMatchObject({
+      summary: "Onboarding",
+      start_datetime: "2026-12-07T10:30:00",
+      end_datetime: "2026-12-07T11:15:00",
+      timezone: "America/New_York",
+      create_meeting_room: true,
+      send_updates: "all",
+      attendees: ["novo@outside.io"],
+    });
+    expect(made.provider).toBe("google_calendar");
+
+    await updateScheduledMeeting(deps, f.owner.id, f.org.id, made.id, { title: "Movida" });
+    expect(calls.find((c) => c.tool === "patch_event")?.args).toMatchObject({
+      event_id: "ev-new",
+      summary: "Movida",
+      send_updates: "all",
+    });
+    await cancelScheduledMeeting(deps, f.owner.id, f.org.id, made.id);
+    expect(calls.find((c) => c.tool === "delete_event")?.args).toMatchObject({
+      event_id: "ev-new",
+      send_updates: "all",
+    });
+
+    // An unknown zone is never sent: the event keeps UTC.
+    await scheduleMeeting(deps, {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      title: "Sem fuso",
+      startAt: "2026-12-07T15:30:00.000Z",
+      calendar: "google_calendar",
+      timeZone: "Mars/Olympus",
+      source: "ui",
+    });
+    expect(calls.filter((c) => c.tool === "create_event").at(-1)?.args).toMatchObject({
+      start_datetime: "2026-12-07T15:30:00",
+      timezone: "UTC",
+      send_updates: "none",
+    });
   });
 
   test("isolation: another workspace or another member never reads or changes someone's meetings", async () => {
