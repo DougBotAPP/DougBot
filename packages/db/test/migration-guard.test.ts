@@ -30,6 +30,19 @@ test("matching, pending, changed and newer-database cases", () => {
       known,
     ),
   ).toContain("migrated by a newer version");
+  // More migrations than this build, and the shared ones differ: another lineage (agentes.chat, a fork).
+  const other = checkMigrations(
+    [
+      { hash: "a", createdAt: 1 },
+      { hash: "z", createdAt: 5 },
+      { hash: "y", createdAt: 6 },
+    ],
+    known,
+  );
+  expect(other).toContain("migrated by another build");
+  expect(other).toContain("up to 0000_init");
+  expect(other).toContain("from 0001_more on");
+  expect(other).not.toContain("Deploy that version");
   // A migration merged after a newer one with its own older date: drizzle would skip it.
   const late = [...known, { tag: "0002_late", hash: "c", when: 2 }];
   expect(checkMigrations([{ hash: "a", createdAt: 1 }], late)).toContain("0002_late is dated before 0001_more");
