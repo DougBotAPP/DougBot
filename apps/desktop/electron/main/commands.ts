@@ -194,7 +194,10 @@ export function registerCommands(): void {
       workspaces.withSession(text(args, "server"), text(args, "method"), text(args, "path"), maybeText(args, "body")),
     ["prefs", "welcome"],
   );
-  register("welcome_mode_take", () => workspaces.takeWelcomeMode(), ["welcome"]);
+  // A database another build migrated: the welcome window opens on Run here, which asks what to do with it.
+  register("welcome_mode_take", () => workspaces.takeWelcomeMode() ?? (local.otherBuild() ? "owner" : null), [
+    "welcome",
+  ]);
   register("welcome_add", async () => {
     setWelcomeMode("add");
     await hooks.present("welcome");
@@ -227,6 +230,15 @@ export function registerCommands(): void {
     ["welcome"],
   );
   register("local_server_cancel", () => local.cancelSetup(), ["welcome"]);
+  register(
+    "local_server_other_build",
+    (args) => {
+      const choice = args.choice;
+      if (choice !== "fresh" && choice !== "keep") throw "bad choice";
+      return local.otherBuildFromWindow(choice);
+    },
+    ["welcome"],
+  );
   register("local_server_start", () => local.startFromWindow(), any);
   register(
     "local_server_stop",

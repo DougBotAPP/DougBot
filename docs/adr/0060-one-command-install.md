@@ -61,7 +61,7 @@ After the install, agents still need a computer, and on a fresh server nobody ha
 | `agentes-server version` | Prints `{ version, pgMajor, pglite }`. |
 | `agentes-server service install\|uninstall\|status` | A launchd agent (macOS) or a systemd user unit with lingering (Linux), for installs from a terminal. |
 
-Exit codes: 0 stopped cleanly, 1 an error (one line on stderr), 3 another `agentes-server` holds the folder (its pid in the message) or another program has its database open, 4 the folder needs the upgrade, 5 the port is taken. Every command that opens the database takes the folder's lock.
+Exit codes: 0 stopped cleanly, 1 an error (one line on stderr), 3 another `agentes-server` holds the folder (its pid in the message) or another program has its database open, 4 the folder needs the upgrade, 5 the port is taken, 6 another build migrated the database (addendum of 2026-12-06). Every command that opens the database takes the folder's lock.
 
 **The folder** (`--data`, mode 700):
 
@@ -198,3 +198,14 @@ The terminal and the card stay short, and the full explanation lives in one publ
   `.env` that fails is only said.
 - **The server's public address** shown for a domain's DNS record comes from `GET /install/ip` on dougbot.app, which
   answers the caller's own address and keeps nothing; out of reach, from the machine's interfaces.
+
+## Addendum (2026-12-06): a database another build migrated
+
+- **Its own exit code.** `~/.agentes` is also where agentes.chat keeps its server, so DougBot's can meet a database
+  whose migrations share a prefix with its own and then go another way. The migration guard names that case
+  (`other_build`, `migrationMismatch` in `packages/db/src/migration-guard.ts`), and `agentes-server` exits 6 for it
+  before migrating anything (`EXIT_OTHER_BUILD` in `apps/server/src/start.ts`); a service isn't started again after it.
+- **The desktop app asks.** After a 6 it doesn't try again or go back to a previous copy, since no version of this
+  build opens that database. The welcome window asks instead: start DougBot with a new database (the folder's `db`
+  is renamed `db-other-app-<date>` beside it, kept whole, and the setup makes a new owner on a fresh one), or keep
+  using the other app (DougBot stops running a server there). Nothing is deleted either way.

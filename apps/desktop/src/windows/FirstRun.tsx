@@ -776,6 +776,9 @@ function RunHere({
   const [setup, setSetup] = useState<Setup | null>(null);
   const [problem, setProblem] = useState<{ problem: ConnectProblem; host: string } | null>(null);
   const [checking, setChecking] = useState(false);
+  // Another build's database: the choice being made, and why the last one didn't work.
+  const [settling, setSettling] = useState<"fresh" | "keep" | null>(null);
+  const [settleProblem, setSettleProblem] = useState<"held" | "failed" | null>(null);
   // Reach ended with a warning: the window stays until the person read it (the main window is already open).
   const warned = useRef(false);
 
@@ -858,6 +861,55 @@ function RunHere({
     );
   }
 
+  if (view.kind === "otherBuild") {
+    // Nothing is deleted either way: a new database leaves the other one beside it, renamed (the form then says where).
+    const settle = async (choice: "fresh" | "keep") => {
+      setSettling(choice);
+      setSettleProblem(null);
+      try {
+        await host.settleOtherBuild(choice);
+        if (choice === "keep") onBack();
+        else read();
+      } catch (e) {
+        setSettleProblem(e === "held" ? "held" : "failed");
+      } finally {
+        setSettling(null);
+      }
+    };
+    return (
+      <>
+        <BackLink label={t("desktop.place.title")} onClick={onBack} />
+        <h1 className="dk-fr__h1sm">{t("desktop.here.otherBuild")}</h1>
+        <p className="dk-lead dk-fr__wide">{t("desktop.here.otherBuildText", { path: shortPath(status.dir) })}</p>
+        {settleProblem && (
+          <p className="dk-honest" role="alert">
+            {t(settleProblem === "held" ? "desktop.here.otherBuildHeld" : "desktop.here.otherBuildFailed")}
+            {settleProblem === "failed" && (
+              <>
+                {" "}
+                <CopyDetails as="link" />
+              </>
+            )}
+          </p>
+        )}
+        <div className="dk-fr__end" data-near>
+          <Button loading={settling === "keep"} disabled={settling === "fresh"} onClick={() => void settle("keep")}>
+            {t("desktop.here.keepOther")}
+          </Button>
+          <Button
+            variant="primary"
+            autoFocus
+            loading={settling === "fresh"}
+            disabled={settling === "keep"}
+            onClick={() => void settle("fresh")}
+          >
+            {t("desktop.here.freshDb")}
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   if (view.kind === "already") {
     const use = async () => {
       if (view.claim) return onLink(connectLink(view.server, { claim: view.claim }));
@@ -904,8 +956,13 @@ function RunHere({
       setSetup((s) => s && { ...s, end: "done" });
       if (!warned.current) await host.hideWindow("welcome").catch(() => {});
     } catch (e) {
-      if (e === "cancelled") backToForm();
-      else setSetup((s) => s && { ...s, end: "failed" });
+      if (e === "cancelled") return backToForm();
+      // Another build's database stopped it: its question takes the setup's place.
+      const now = await host.localServer().catch(() => null);
+      if (now?.otherBuild) {
+        setSetup(null);
+        setStatus(now);
+      } else setSetup((s) => s && { ...s, end: "failed" });
     }
   };
   const cancel = () => {
@@ -940,11 +997,13 @@ function RunHere({
       <p className="dk-lead dk-fr__wide">
         {!view.ask
           ? t("desktop.here.again", { path: shortPath(status.dir) })
-          : ownerless(status)
-            ? t("desktop.here.ownerNone")
-            : status.erased
-              ? t("desktop.server.erased", { path: shortPath(status.erased) })
-              : t("desktop.here.how")}
+          : status.keptDb
+            ? t("desktop.here.keptDb", { path: shortPath(status.keptDb) })
+            : ownerless(status)
+              ? t("desktop.here.ownerNone")
+              : status.erased
+                ? t("desktop.server.erased", { path: shortPath(status.erased) })
+                : t("desktop.here.how")}
       </p>
       <form className="dk-fr__here" onSubmit={submit} noValidate>
         {view.ask && (
