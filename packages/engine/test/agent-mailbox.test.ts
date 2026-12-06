@@ -243,7 +243,7 @@ test("the news that a message arrived carries the message: its text and its atta
     .select()
     .from(schema.routineRuns)
     .where(eq(schema.routineRuns.routineId, view.mailbox?.routine?.id ?? ""));
-  const summary = (run?.event as { summary: string }).summary;
+  const summary = (run?.event as { summary: string } | undefined)?.summary ?? "";
   expect(body.length).toBeGreaterThan(1000);
   expect(summary).toContain("Fim do pedido.");
   expect(summary).toContain("Attachments: pedido.pdf");
