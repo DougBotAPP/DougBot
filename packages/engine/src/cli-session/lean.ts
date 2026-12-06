@@ -31,7 +31,24 @@ const LEFT_OUT = [
   /^Team memory/i, // searchable with search_context; essentials are the agent's own
   /^(Your teammates now|The team now|Their agents now)/i, // changes every turn: asked when needed
   /^Your open tasks/i,
+  // The CLI lists `react` with its own description, which says the same (doug-0068 addendum 2026-12-05).
+  /^Reacting$/i,
 ];
+
+/**
+ * Sections whose text follows the state of things (the place, the reminders waiting, what isn't set up): last, so a
+ * new session's text starts with what is the same for every session of the agent and the provider's cached prefix
+ * reaches further (doug-0068 addendum 2026-12-05).
+ */
+const VOLATILE = [
+  /^Where you are/i,
+  /^Keeping your word$/i,
+  /^Not set up yet$/i,
+  /^Memory review$/i,
+  /^Your session$/i,
+  /^Live meeting$/i,
+];
+const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
 /** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
@@ -63,8 +80,8 @@ const rank = (heading: string) => {
 
 /**
  * The system text cut to its budget: the left-out sections gone, then sections kept by priority (the preamble and
- * the `FIRST` ones, then the rest in their own order) while they fit; what is kept stays in its original order, so the
- * text is the same for the same inputs.
+ * the `FIRST` ones, then the rest in their own order) while they fit; what is kept stays in its original order, the
+ * `VOLATILE` ones moved last, so the text is the same for the same inputs.
  */
 export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[] } {
   const sections = [...contextSections(system)].filter(([heading]) => !LEFT_OUT.some((r) => r.test(heading)));
@@ -85,9 +102,13 @@ export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: stri
     } else dropped.push(s.heading);
   }
   const left = [...contextSections(system).keys()].filter((h) => LEFT_OUT.some((r) => r.test(h)));
+  const ordered = [
+    ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => !volatile(h)),
+    ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => volatile(h)),
+  ];
   return {
-    text: sections
-      .flatMap(([, _text], i) => {
+    text: ordered
+      .flatMap(([, i]) => {
         const text = kept.get(i);
         return text !== undefined ? [text] : [];
       })
