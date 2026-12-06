@@ -72,3 +72,13 @@ one short line per change, starting with `- `. A `min-version: x.y.z` line makes
 - An agent working on a Mac that lends its internet no longer leaves the server offline when that fails.
 - Resuming a large download picks up where it stopped.
 - The app stops offering an update to a version it already has.
+
+## 0.8.26
+
+- "Run DougBot on this computer" catches up with dougbot.app: everything below works on a Mac with no server of your own.
+- Agents can have their own email address, with your workspace in it (rosa.acme@…); each message wakes the agent, and the mailbox opens as an E-mail tab beside the conversation.
+- Posts and direct messages on X, Instagram and LinkedIn arrive as drafts you can edit before sending; slide to send.
+- WhatsApp: an agent can just suggest replies, and you send one with a click.
+- Long conversations keep their context, and voice answers simple questions right away.
+- Meetings read and write Google Calendar in the event's own time zone.
+- Agents on this computer start cleanly after a restart.
