@@ -2372,6 +2372,12 @@ export const enRest = {
       },
       /** The GitHub button's name: the official repository, in a new tab. */
       github: "DougBot on GitHub (opens in a new tab)",
+      /** The App Store badge: its small line over the store's name (as Apple's own badge says it), and its name for screen readers. */
+      appStore: {
+        small: "Download on the",
+        label: "Download DougBot for iPhone on the App Store (opens in a new tab)",
+        note: "The app for iPhone",
+      },
       self: {
         title: "Prefer your own server?",
         lead: "It's free. On a Linux server, paste this in the terminal:",

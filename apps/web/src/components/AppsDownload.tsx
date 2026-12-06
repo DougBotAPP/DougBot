@@ -1,5 +1,6 @@
 import { instanceQuery } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
+import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { appPairsWith, serverHost } from "@dougbot/client/lib/server";
 import { Button, Card, ComputerPortrait, Icon, type PortraitKind, ProviderLogo } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -12,12 +13,6 @@ import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useDesktopHere } from "@/hooks/useDesktopHere";
 import { inDesktopApp } from "@/lib/desktop";
 import "./apps-download.css";
-
-/**
- * Where the phone apps are, once each store lists them for everyone. Until then (null) the phone part stays out: a link
- * to an app still in testing opens "not found" for whoever taps it.
- */
-const PHONE_STORES: { appStore: string | null; googlePlay: string | null } = { appStore: null, googlePlay: null };
 
 /** TestFlight in the App Store: the iPhone app's beta opens there (docs/adr/doug-0055-plug-and-play-install.md). */
 const TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664";
@@ -96,8 +91,8 @@ export function AppsDownloadSection() {
         <Card padded aria-labelledby="gapps-phone">
           <div className="ac-faceline">
             <span className="gapps__phones" aria-hidden="true">
-              <ComputerPortrait kind="iphone" state="online" />
-              <ComputerPortrait kind="android" state="online" />
+              {PHONE_STORES.appStore && <ComputerPortrait kind="iphone" state="online" />}
+              {PHONE_STORES.googlePlay && <ComputerPortrait kind="android" state="online" />}
             </span>
             <div className="gapps__main">
               <h2 id="gapps-phone" className="gapps__title ac-captop">

@@ -382,6 +382,57 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
+/* The App Store badge: the store's own two lines (a small one over its name) and Apple's mark, on the glass plate of
+   the quiet actions, at their height. */
+.cl-store {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-lg);
+  padding-block: var(--space-1);
+  padding-inline: var(--control-px-lg);
+  border-radius: var(--control-r-lg);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.3s var(--cl-ease);
+}
+/* Lit in place, as the repository's link: a badge that rises under the pointer flickers on its edge. */
+.cl-store:hover {
+  background-color: var(--raised);
+}
+html:not([data-pointer]) .cl-store:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+/* Apple's mark bare, as tall as the two lines beside it. */
+.cl-store__mark,
+.cl-store__mark svg {
+  width: 22px;
+  height: 22px;
+}
+.cl-store__words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+.cl-store__small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.cl-store__name {
+  font-size: var(--control-fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.cl-store__note {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
 @media (max-width: 480px) {
   .cl-ctas > * {
     flex: 1 1 100%;
@@ -1795,6 +1846,18 @@ html:not([data-pointer]) .cl-tab:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4) var(--space-6);
+}
+/* The code and the iPhone app, side by side on the left; the links go to the right. */
+.cl-start__get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+/* Beside the repository's card, the badge takes its height, corner and padding: two plates of one size. */
+.cl-start__get > .cl-store {
+  padding: var(--space-3) var(--space-4);
+  border-radius: 18px;
 }
 .cl-repo {
   display: inline-flex;
