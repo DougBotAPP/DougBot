@@ -29,6 +29,7 @@ import {
   APP_SERVICE,
   androidApkOf,
   announced,
+  appImageOf,
   appOnThisMachine,
   appServiceOf,
   askableRequirements,
@@ -74,7 +75,6 @@ import {
   HOST_TOKEN_FILE,
   hostState,
   httpUrlProblem,
-  IMAGE,
   INSTALL_URL,
   ISSUES_URL,
   installedCommands,
@@ -92,6 +92,7 @@ import {
   managedEntries,
   memoryEntries,
   type Network,
+  namesUpstreamImage,
   networkOf,
   normalizeDomain,
   noSpaceProblem,
@@ -104,6 +105,7 @@ import {
   outOfSpace,
   outputLine,
   overrideFileOf,
+  ownImageEntries,
   PROBLEMS,
   type Problem,
   parseOptions,
@@ -606,8 +608,30 @@ function showTail(ui: Ui, output: string) {
   for (const line of output.trim().split("\n").slice(-12).map(outputLine).filter(Boolean)) ui.note(line);
 }
 
+/**
+ * The app's image as published now, once a run: `up` alone downloads only an image Docker lacks, so a `:latest` kept
+ * from an earlier try (or from the original project) would start again instead of DougBot's current one.
+ */
+let appPulled = false;
+async function pullApp(ui: Ui): Promise<void> {
+  if (appPulled) return;
+  const { code, output } = await streamed(ui, "docker", ["compose", "pull", "--quiet", appService]);
+  if (code !== 0) {
+    showTail(ui, output);
+    throw new SetupError(
+      diagnoseCompose(output, process.platform) ?? {
+        check: "compose",
+        error: t().docker.upFailed(lastLine(output)),
+        fix: t().docker.upFix,
+      },
+    );
+  }
+  appPulled = true;
+}
+
 /** `docker compose up -d`, its output kept for `diagnoseCompose`. */
 async function composeUp(ui: Ui, services: string[] = []): Promise<void> {
+  if (services.length === 0 || services.includes(appService)) await pullApp(ui);
   const { code, output } = await streamed(ui, "docker", [
     "compose",
     "up",
@@ -824,6 +848,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   // A compose file from before the DougBot name made this install: its names stay (`legacyEntries`).
   const legacy = composeFile !== null && appServiceOf(readOrNull(join(dir, composeFile))) === LEGACY_APP_SERVICE;
   Object.assign(entries, legacyEntries(content, legacy));
+  Object.assign(entries, ownImageEntries(content));
   const hostname = opts.hostname ?? tailnetHostname(content, legacy);
   const port = envValue(content, "HOST_PORT") || "3000";
   // What people reach it by now, put back if a domain's certificate or Tailscale doesn't come.
@@ -1328,8 +1353,11 @@ async function testSmtp(ui: Ui, url: string): Promise<Problem | null> {
 async function ensureComposeFile(ui: Ui, dir: string, file: string | null, network: Network) {
   const service = network === "tailscale" ? "tailscale" : network === "domain" ? "caddy" : null;
   const content = file ? readFileSync(join(dir, file), "utf8") : null;
-  if (file && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
-  if (file) {
+  // A compose file of the original project runs its image, not DougBot's: always replaced, settings stay in .env.
+  const upstream = namesUpstreamImage(content);
+  if (upstream) ui.note(t().ui.upstreamCompose(file as string));
+  if (file && !upstream && (!service || new RegExp(`^ {2}${service}:`, "m").test(content ?? ""))) return;
+  if (file && !upstream) {
     const outdated = {
       check: "compose",
       error: t().ui.outdatedError(file, String(service)),
@@ -1371,7 +1399,7 @@ function printCommands(
   const port = envValue(content, "HOST_PORT") || "3000";
   // Inside the image there is no locale to read: a language asked for by name goes on to the next command.
   const language = opts.lang ? ` --lang ${opts.lang}` : "";
-  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "DOUGBOT_IMAGE") || envValue(content, "AGENTES_IMAGE") || IMAGE} setup${language}`;
+  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${appImageOf(content)} setup${language}`;
   const words = t().ui;
   const start =
     image && network === "tailscale"
