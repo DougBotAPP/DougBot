@@ -18,7 +18,13 @@ import { teamThinks } from "@dougbot/client/lib/no-ai";
 import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
-import { aboutContext, dougPickHandles, dougPickList, teamFailureText } from "@dougbot/client/lib/team-plan";
+import {
+  aboutContext,
+  dougLeadHere,
+  dougPickHandles,
+  dougPickList,
+  teamFailureText,
+} from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -170,9 +176,9 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const pickList = !personal && doug.data?.members.length ? dougPickList(doug.data, company.business) : null;
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const checked = picked ?? new Set(pickList?.checked ?? []);
-  const freeHandles = pickList?.members.filter((m) => !pickList.present.has(m.handle)).map((m) => m.handle) ?? [];
-  const checkedCount = freeHandles.filter((h) => checked.has(h)).length;
-  const allChecked = freeHandles.length > 0 && checkedCount === freeHandles.length;
+  const freeHandles = pickList?.members.filter((m) => !dougLeadHere(pickList, m.handle)).map((m) => m.handle) ?? [];
+  const checkedCount = pickList ? dougPickHandles(pickList, checked).length - pickList.rightHand.length : 0;
+  const allChecked = freeHandles.length > 0 && freeHandles.every((h) => checked.has(h));
   const toggle = (h: string) => {
     const next = new Set(checked);
     if (next.has(h)) next.delete(h);
@@ -525,12 +531,19 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
           ) : pickList ? (
             <Locked when={busy} style={styles.gap}>
               {pickList.members.map((m) => {
-                const here = pickList.present.has(m.handle);
+                const here = dougLeadHere(pickList, m.handle);
+                const crew = pickList.crew[m.handle]?.length ?? 0;
                 return (
                   <OptionTile
                     key={m.handle}
                     pressed={here || checked.has(m.handle)}
-                    label={[m.name, m.role, m.line, here ? t("onboarding.first.pickHere") : ""]
+                    label={[
+                      m.name,
+                      m.role,
+                      m.line,
+                      crew > 0 ? t("onboarding.first.pickCrew", { count: crew }) : "",
+                      here ? t("onboarding.first.pickHere") : "",
+                    ]
                       .filter(Boolean)
                       .join(". ")}
                     onPress={() => (here ? undefined : toggle(m.handle))}
@@ -545,6 +558,11 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                       <Text variant="small" tone="muted">
                         {m.line}
                       </Text>
+                      {crew > 0 ? (
+                        <Text variant="caption" tone="faint">
+                          {t("onboarding.first.pickCrew", { count: crew })}
+                        </Text>
+                      ) : null}
                       {here ? (
                         <Text variant="caption" tone="faint">
                           {t("onboarding.first.pickHere")}

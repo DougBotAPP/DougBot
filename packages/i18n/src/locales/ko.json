@@ -6911,6 +6911,7 @@
       "pickAll": "모두 선택",
       "pickClear": "모두 선택 해제",
       "pickHere": "이미 팀에 있음",
+      "pickCrew_other": "팀의 전문가 {{count}}명과 함께 합류합니다",
       "skip": "건너뛰기",
       "aiTitle": "플랜을 연결하세요.",
       "aiLead": "한 번만 로그인하면 에이전트가 내 플랜을 써요.",

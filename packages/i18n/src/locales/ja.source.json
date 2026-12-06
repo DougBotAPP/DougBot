@@ -17788,6 +17788,12 @@
   "onboarding.first.pickHere": {
     "value": "Already on the team"
   },
+  "onboarding.first.pickCrew": {
+    "value": {
+      "one": "Comes with 1 specialist of their team",
+      "other": "Comes with {{count}} specialists of their team"
+    }
+  },
   "onboarding.first.skip": {
     "value": "Skip"
   },

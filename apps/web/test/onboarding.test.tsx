@@ -77,6 +77,7 @@ const DOUG: DougTeamTemplate = {
     member("rosa", "ROSA", "Design"),
     member("mark", "MARK", "Tráfego"),
     member("sony", "SONY", "Vídeo"),
+    member("copywriter", "Copywriter", "Copy", { reportsTo: "mark" }),
   ],
   picks: { store: ["doug", "rosa", "mark"], clinic: ["doug", "rosa"] },
 };
@@ -224,6 +225,9 @@ describe("Pessoal or Profissional", () => {
     const cards = [...document.querySelectorAll(".frun__pick")];
     expect(cards.map((c) => c.querySelector("b")?.textContent)).toEqual(["ROSA", "MARK", "SONY"]);
     expect(cards.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "true", "false"]);
+    // MARK's people are no cards: they come with his, and the button counts them.
+    expect(cards[1]?.textContent).toContain("Vem com 1 especialista do time dele");
+    expect(button("Criar com 3 agentes")).toBeTruthy();
     snapshot();
     // Sony checked too, Mark left for the Marketplace.
     await click(cards[2] as Element, 2);

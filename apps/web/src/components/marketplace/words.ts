@@ -17,6 +17,8 @@ const en = {
     add: "Add to the team",
     addNamed: (name: string) => `Add ${name} to the team`,
     added: (name: string) => `${name} joined the team.`,
+    crew: (n: number) =>
+      n === 1 ? "Comes with 1 specialist of their team." : `Comes with ${n} specialists of their team.`,
     failed: (name: string) => `${name} wasn't added. The reason is in the Doug's conversation.`,
   },
   search: "Search bots and skills",
@@ -231,6 +233,8 @@ const ptBR: typeof en = {
     add: "Adicionar ao time",
     addNamed: (name: string) => `Adicionar ${name} ao time`,
     added: (name: string) => `${name} entrou no time.`,
+    crew: (n: number) =>
+      n === 1 ? "Vem com 1 especialista do time dele." : `Vem com ${n} especialistas do time dele.`,
     failed: (name: string) => `${name} não foi adicionado. O motivo está na conversa com o Doug.`,
   },
   search: "Buscar bots e skills",

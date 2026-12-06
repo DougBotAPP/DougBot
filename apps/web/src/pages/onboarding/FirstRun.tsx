@@ -1,5 +1,11 @@
 import type { DougTeamTemplate, TeamTemplate } from "@dougbot/client";
-import { BUSINESS_TYPES, type BusinessType, dougPickHandles, dougPickList } from "@dougbot/client/lib/team-plan";
+import {
+  BUSINESS_TYPES,
+  type BusinessType,
+  dougLeadHere,
+  dougPickHandles,
+  dougPickList,
+} from "@dougbot/client/lib/team-plan";
 import { AgentSticker, Avatar, Button, Chip, Icon, type IconName, Spinner, type StickerMood } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -351,10 +357,9 @@ export function DougTeamPick({
 }) {
   const { t } = useTranslation();
   const list = dougPickList(doug, business);
-  const { present } = list;
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(list.checked));
   const shown = list.members;
-  const free = shown.filter((m) => !present.has(m.handle)).map((m) => m.handle);
+  const free = shown.filter((m) => !dougLeadHere(list, m.handle)).map((m) => m.handle);
   const allOn = free.length > 0 && free.every((h) => checked.has(h));
   const toggle = (h: string) =>
     setChecked((now) => {
@@ -363,12 +368,13 @@ export function DougTeamPick({
       else next.add(h);
       return next;
     });
-  const count = free.filter((h) => checked.has(h)).length;
+  const count = dougPickHandles(list, checked).length - list.rightHand.length;
   return (
     <>
       <fieldset className="frun__grid frun__picks" aria-label={t("onboarding.first.pickGroup")}>
         {shown.map((m) => {
-          const here = present.has(m.handle);
+          const here = dougLeadHere(list, m.handle);
+          const crew = list.crew[m.handle]?.length ?? 0;
           const on = here || checked.has(m.handle);
           return (
             <button
@@ -390,6 +396,7 @@ export function DougTeamPick({
               <span className="frun__tpl-text">
                 <span className="frun__pick-role">{m.role}</span>
                 <span>{m.line}</span>
+                {crew > 0 && <span className="frun__tpl-basic">{t("onboarding.first.pickCrew", { count: crew })}</span>}
                 {here && <span className="frun__tpl-basic">{t("onboarding.first.pickHere")}</span>}
               </span>
             </button>

@@ -1,4 +1,3 @@
-import type { DougTemplateMember } from "@dougbot/client";
 import { useApplyTeamTemplate, useDougTemplate } from "@dougbot/client";
 import { missingDougAgents } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -12,7 +11,7 @@ import { useMarketplaceError, useMarketplaceWords } from "./words";
 
 /**
  * The Doug team in the Marketplace's highlight (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06): each of
- * its agents the workspace lacks, first on the page, added in one click to the team that is here (`add`). Gone once
+ * its agents the workspace lacks (a lead with the people it brings), first on the page, added in one click to the team that is here (`add`). Gone once
  * every one is on the team, and in a personal workspace, which the Doug team isn't for.
  */
 export function DougHighlight({ query, canAdd }: { query: string; canAdd: boolean }) {
@@ -29,10 +28,10 @@ export function DougHighlight({ query, canAdd }: { query: string; canAdd: boolea
     (m) => !query.trim() || matchesWords([m.name, m.handle, m.role, m.line].join(" "), query),
   );
   if (missing.length === 0) return null;
-  const add = (m: DougTemplateMember) => {
+  const add = (m: (typeof missing)[number]) => {
     setAdding(m.handle);
     apply.mutate(
-      { templateId: "doug", locale: i18n.language, handles: [m.handle], add: true },
+      { templateId: "doug", locale: i18n.language, handles: m.adds, add: true },
       {
         onSuccess: (out) => {
           if (out.state === "created") toast.show(w.doug.added(m.name));
@@ -65,6 +64,7 @@ export function DougHighlight({ query, canAdd }: { query: string; canAdd: boolea
               </div>
               <p className="mp-card__role">{m.role}</p>
               <p className="mp-card__about">{m.line}</p>
+              {m.crew > 0 && <p className="mp-card__meta">{w.doug.crew(m.crew)}</p>}
               {canAdd && (
                 <div className="mp-card__acts ac-acts">
                   <Button

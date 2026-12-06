@@ -262,4 +262,20 @@ describe("the Doug team agent by agent (docs/adr/doug-0051-team-by-business.md, 
     ]);
     expect(missingDougAgents(null)).toEqual([]);
   });
+
+  test("a lead's people come with its card: never cards of their own, added with it, and what is missing of them", () => {
+    const crew = {
+      ...doug,
+      members: [...doug.members, { ...m("copy"), reportsTo: "mark" }, { ...m("op"), reportsTo: "mark" }],
+    };
+    const list = dougPickList(crew, "store");
+    expect(list.members.map((x) => x.handle)).toEqual(["mark", "kiara", "rosa", "sony"]);
+    expect(dougPickHandles(list, new Set(["mark"]))).toEqual(["doug", "mark", "copy", "op"]);
+    const part = dougPickList({ ...crew, present: ["mark", "copy"] }, "store");
+    expect(part.checked).toEqual(["mark", "kiara"]);
+    expect(dougPickHandles(part, new Set(["mark"]))).toEqual(["doug", "op"]);
+    const highlight = missingDougAgents({ ...crew, present: ["mark", "copy", "op"] });
+    expect(highlight.map((x) => x.handle)).toEqual(["rosa", "sony", "kiara"]);
+    expect(missingDougAgents(crew)[1]).toMatchObject({ handle: "mark", adds: ["mark", "copy", "op"], crew: 2 });
+  });
 });

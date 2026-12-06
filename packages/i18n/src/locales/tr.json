@@ -7209,6 +7209,8 @@
       "pickAll": "Tümünü işaretle",
       "pickClear": "Tüm işaretleri kaldır",
       "pickHere": "Zaten ekipte",
+      "pickCrew_one": "Ekibinden 1 uzmanla gelir",
+      "pickCrew_other": "Ekibinden {{count}} uzmanla gelir",
       "skip": "Atla",
       "aiTitle": "Planını bağla.",
       "aiLead": "Bir kez giriş yap. Ajanların senin planını kullanır.",

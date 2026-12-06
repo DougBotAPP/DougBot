@@ -2910,6 +2910,8 @@ export const ptBRRest = {
       pickAll: "Marcar todos",
       pickClear: "Desmarcar todos",
       pickHere: "Já está no time",
+      pickCrew_one: "Vem com 1 especialista do time dele",
+      pickCrew_other: "Vem com {{count}} especialistas do time dele",
       skip: "Pular",
       aiTitle: "Conecte seu plano.",
       aiLead: "Entre uma vez. Seus agentes usam seu plano.",

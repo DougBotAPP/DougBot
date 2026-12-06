@@ -6987,6 +6987,7 @@
       "pickAll": "Centang semua",
       "pickClear": "Hapus semua centang",
       "pickHere": "Sudah ada di tim",
+      "pickCrew_other": "Datang bersama {{count}} spesialis timnya",
       "skip": "Lewati",
       "aiTitle": "Hubungkan paketmu.",
       "aiLead": "Masuk sekali. Agenmu memakai paketmu.",

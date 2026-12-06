@@ -7236,6 +7236,8 @@
       "pickAll": "Alle markieren",
       "pickClear": "Alle abwählen",
       "pickHere": "Schon im Team",
+      "pickCrew_one": "Bringt 1 Spezialisten aus seinem Team mit",
+      "pickCrew_other": "Bringt {{count}} Spezialisten aus seinem Team mit",
       "skip": "Überspringen",
       "aiTitle": "Verbinde deinen Plan.",
       "aiLead": "Einmal anmelden. Deine Agenten nutzen deinen Plan.",

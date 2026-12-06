@@ -2895,6 +2895,8 @@ export const enRest = {
       pickAll: "Check all",
       pickClear: "Uncheck all",
       pickHere: "Already on the team",
+      pickCrew_one: "Comes with 1 specialist of their team",
+      pickCrew_other: "Comes with {{count}} specialists of their team",
       skip: "Skip",
       aiTitle: "Connect your plan.",
       aiLead: "Sign in once. Your agents use your plan.",

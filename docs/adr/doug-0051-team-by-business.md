@@ -58,3 +58,7 @@ team's agents by name (Sony, Kiara, Rosa, Chess, Junin…) and could not choose 
 - **The Marketplace's highlight.** The agents a workspace lacks (`missingDougAgents`) come first on the Marketplace as
   "Time Doug", each with "Adicionar ao time" (`components/marketplace/DougHighlight.tsx`), so who the onboarding left
   out is one click away. Gone once every one is on the team, and in a personal workspace.
+- **A lead brings its people.** Members that report to another member who is not the right hand (the nine of MARK's HQ
+  of traffic) are no cards of their own, in the onboarding or the highlight: they come with their lead's card, which says
+  how many ("Vem com 9 especialistas do time dele"), and the button counts them. A card is here when its lead and every
+  one of its people are; a lead whose people are only partly here adds the rest (`dougCardHandles`, `dougLeadHere`).

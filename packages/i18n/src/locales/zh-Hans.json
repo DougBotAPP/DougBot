@@ -6974,6 +6974,7 @@
       "pickAll": "全部勾选",
       "pickClear": "全部取消勾选",
       "pickHere": "已在团队中",
+      "pickCrew_other": "带着团队的 {{count}} 位专员一起加入",
       "skip": "跳过",
       "aiTitle": "连接你的套餐。",
       "aiLead": "只需登录一次，智能体就会使用你的套餐。",
