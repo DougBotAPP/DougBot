@@ -1,7 +1,8 @@
 /**
  * react-native-safe-area-context for the screen harness (harness/README.md): the library itself, with the provider
  * giving an iPhone's insets (the mockups' frame: a 52-point status bar, the 34-point home bar) instead of the desktop
- * browser's zero. `?top=47` sets another top. Never in a build (metro.config.js `HARNESS_WEB`).
+ * browser's zero. `?top=47` sets another top, `?bottom=0` another bottom (an iPhone SE: `?top=20&bottom=0`). Never
+ * in a build (metro.config.js `HARNESS_WEB`).
  */
 import type { ReactNode } from "react";
 import { Dimensions } from "react-native";
@@ -14,8 +15,15 @@ import {
 
 export * from "react-native-safe-area-context";
 
-const asked = typeof location === "undefined" ? null : Number(new URLSearchParams(location.search).get("top"));
-export const HARNESS_INSETS = { top: asked && asked > 0 ? asked : 52, bottom: 34, left: 0, right: 0 };
+const query = typeof location === "undefined" ? null : new URLSearchParams(location.search);
+const asked = query ? Number(query.get("top")) : null;
+const bottom = query?.get("bottom") ?? null;
+export const HARNESS_INSETS = {
+  top: asked && asked > 0 ? asked : 52,
+  bottom: bottom !== null && Number(bottom) >= 0 ? Number(bottom) : 34,
+  left: 0,
+  right: 0,
+};
 
 export function SafeAreaProvider({ children }: { children?: ReactNode }) {
   const { width, height } = Dimensions.get("window");

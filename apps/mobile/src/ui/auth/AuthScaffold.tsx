@@ -46,6 +46,9 @@ const BACK_IN = FadeIn.duration(200)
 /** A word joiner after each hyphen inside a word: the large title never breaks "e-mail" across two lines. */
 const unbrokenHyphens = (text: string) => text.replace(/([A-Za-zÀ-ÿ])-([A-Za-zÀ-ÿ])/g, "$1-⁠$2");
 
+/** The place's tag over the title: centred, 12 above the title's capitals. */
+const PLACE = { alignItems: "center", marginBottom: 12 } as const;
+
 export interface AuthScaffoldProps {
   title: string;
   subtitle?: string;
@@ -53,6 +56,8 @@ export interface AuthScaffoldProps {
   subtitleStrong?: boolean;
   /** Where this question stands among several ("1 de 3 · Seu e-mail"), over the title. */
   progress?: string;
+  /** Where this sign-in goes (`ServerTag`), over the title: the server is read before anything is typed. */
+  place?: ReactNode;
   onBack?: () => void;
   children?: ReactNode;
   footer?: ReactNode;
@@ -109,6 +114,7 @@ function SkyScaffold({
   subtitle,
   subtitleStrong = false,
   progress,
+  place,
   onBack,
   children,
   footer,
@@ -184,6 +190,7 @@ function SkyScaffold({
                 {progress}
               </Text>
             ) : null}
+            {place ? <View style={PLACE}>{place}</View> : null}
             {/* Centered, like the agent above it: the screens before the app are one question each. */}
             <Text variant="display" accessibilityRole="header" accessibilityLiveRegion="polite" style={CENTER}>
               {unbrokenHyphens(title)}
@@ -231,6 +238,7 @@ function StageScaffold({
   subtitle,
   subtitleStrong = false,
   progress,
+  place,
   onBack,
   children,
   footer,
@@ -313,6 +321,7 @@ function StageScaffold({
                   {progress}
                 </Text>
               ) : null}
+              {place ? <View style={PLACE}>{place}</View> : null}
               {brand ?? (
                 <>
                   <Text variant="display" accessibilityRole="header" accessibilityLiveRegion="polite" style={CENTER}>

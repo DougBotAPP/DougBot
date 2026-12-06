@@ -94,7 +94,13 @@
       "lead": "Bisa diubah nanti.",
       "own": "Server saya",
       "ownText": "Server perusahaanmu, atau yang kamu pasang sendiri.",
-      "tagline": "Tempat orang dan agen AI bekerja bersama."
+      "tagline": "Tempat orang dan agen AI bekerja bersama.",
+      "ownContinue": "Lanjutkan di {{host}}",
+      "ownOther": "Server lain",
+      "cloud": "DougBot Cloud",
+      "cloudText": "Hanya dengan undangan.",
+      "cloudSignIn": "Masuk ke DougBot Cloud",
+      "neither": "Belum punya?"
     }
   },
   "org": {

@@ -14,7 +14,8 @@ import { desktopChallenge, KEY } from "./desktop-sign-in";
  * 2. The browser's first stop, the Expo plugin's proxy, goes on only for a state a phone app started
  *    (`phoneFlowStarted`): a sign-in started on the web is never moved into another browser.
  * 3. The callback leaves no session in that browser. It goes back to the app with a one-time code, which the app
- *    trades with its verifier for the session (`/phone/redeem`). The code alone, as any app that takes the link sees
+ *    trades with its verifier for the session (`/phone/redeem`), or, for a sign-in refused there, for the refusal's
+ *    code, so the app says why instead of "it didn't finish". The code alone, as any app that takes the link sees
  *    it, signs in nobody; neither does the verifier of whoever started a sign-in someone else finished elsewhere.
  *
  * App builds from before the challenge get the session in the link, as they always did, while `LEGACY_PHONE_SIGN_IN`
@@ -34,7 +35,14 @@ const PHONE_CODE_PREFIX = "phone-code:";
 /** How long the app has to trade the code: it does so as soon as the browser closes. */
 const CODE_TTL_S = 5 * 60;
 
-type CodeRecord = { challenge: string; token: string };
+/**
+ * What a code stands for: the session the callback made, or why the sign-in was refused there (Better Auth's code, as
+ * the link's `error` says it), which the Expo plugin's sign-in never hands the app: it keeps only the link's cookie.
+ */
+type CodeRecord = { challenge: string; token: string } | { challenge: string; error: string };
+
+/** A refusal's code as Better Auth and this server write them (`SIGNUP_CLOSED`, `state_not_found`): nothing else is kept. */
+const REFUSAL_CODE = /^[A-Za-z0-9_.]{1,64}$/;
 
 function parseRecord(value: string | undefined): Record<string, unknown> | null {
   if (!value) return null;
@@ -116,12 +124,20 @@ export function phoneBrowserSignIn() {
             back.searchParams.delete("cookie");
             const challenge = challengeOf(state);
             const token = ctx.context.newSession?.session.token;
+            const refused = back.searchParams.get("error");
+            const record: CodeRecord | null = !challenge
+              ? null
+              : token
+                ? { challenge, token }
+                : refused && REFUSAL_CODE.test(refused)
+                  ? { challenge, error: refused }
+                  : null;
             if (challenge) {
-              if (token) {
+              if (record) {
                 const code = randomBytes(32).toString("base64url");
                 await ctx.context.internalAdapter.createVerificationValue({
                   identifier: PHONE_CODE_PREFIX + code,
-                  value: JSON.stringify({ challenge, token } satisfies CodeRecord),
+                  value: JSON.stringify(record),
                   expiresAt: new Date(Date.now() + CODE_TTL_S * 1000),
                 });
                 // In the shape of a cookie, where the app's sign-in already reads what the link brings: it keeps
@@ -147,9 +163,12 @@ export function phoneBrowserSignIn() {
           // Spent whatever the verifier: a code is tried once.
           const found = await ctx.context.internalAdapter.consumeVerificationValue(PHONE_CODE_PREFIX + code);
           const kept = found && found.expiresAt >= new Date() ? parseRecord(found.value) : null;
-          if (!kept || typeof kept.token !== "string" || kept.challenge !== desktopChallenge(ctx.body.verifier)) {
-            return ctx.json({ signedIn: false });
+          if (!kept || kept.challenge !== desktopChallenge(ctx.body.verifier)) return ctx.json({ signedIn: false });
+          // Refused at the callback: the app says why (an account the server doesn't make, a provider's refusal).
+          if (typeof kept.error === "string" && REFUSAL_CODE.test(kept.error)) {
+            return ctx.json({ signedIn: false, error: kept.error });
           }
+          if (typeof kept.token !== "string") return ctx.json({ signedIn: false });
           // The session the callback made, which no browser was given.
           const source = await ctx.context.internalAdapter.findSession(kept.token);
           if (!source || source.session.expiresAt <= new Date()) return ctx.json({ signedIn: false });

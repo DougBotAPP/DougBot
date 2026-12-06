@@ -95,7 +95,13 @@
       "lead": "Je kunt dit later wijzigen.",
       "own": "Mijn server",
       "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd.",
-      "tagline": "Waar mensen en AI-agents samenwerken."
+      "tagline": "Waar mensen en AI-agents samenwerken.",
+      "ownContinue": "Doorgaan op {{host}}",
+      "ownOther": "Andere server",
+      "cloud": "DougBot Cloud",
+      "cloudText": "Alleen op uitnodiging.",
+      "cloudSignIn": "Inloggen bij DougBot Cloud",
+      "neither": "Geen van beide?"
     }
   },
   "org": {
