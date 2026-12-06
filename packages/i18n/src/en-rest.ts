@@ -2372,6 +2372,11 @@ export const enRest = {
       },
       /** The GitHub button's name: the official repository, in a new tab. */
       github: "DougBot on GitHub (opens in a new tab)",
+      /** The App Store badge: its small line over the store's name (as Apple's own badge says it), and its name for screen readers. */
+      appStore: {
+        small: "Download on the",
+        label: "Download DougBot for iPhone on the App Store (opens in a new tab)",
+      },
       self: {
         title: "Prefer your own server?",
         lead: "It's free. On a Linux server, paste this in the terminal:",
@@ -2444,7 +2449,6 @@ export const enRest = {
         serverNote:
           "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out.",
         desktopTitle: "The app for {{system}}",
-        githubNote: "The code, the issues and the pull requests",
         docs: "Documentation",
       },
       manifesto: "You talk to Doug. He splits the work, keeps the team on track and only calls you for what matters.",

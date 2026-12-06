@@ -1,6 +1,7 @@
 import { instanceQuery, useDesktopLatest } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { downloadHref, phoneOf } from "@dougbot/client/lib/machines";
+import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { appPairsWith, serverHost } from "@dougbot/client/lib/server";
 import { Button, DougMark, Icon, Logo, ProviderLogo, Segmented } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -167,7 +168,7 @@ function DownloadBar() {
 
 /**
  * `/download` on a phone or a tablet: the app this device takes as the one button (Android: the APK this server offers;
- * iPhone: its TestFlight invitation), else why there is none, then what to type in it. The phone app opens https
+ * iPhone: the App Store, else this server's TestFlight invitation), else why there is none, then what to type in it. The phone app opens https
  * servers only, and says so here in place of an address it would refuse.
  */
 function PhoneDownload({ phone }: { phone: "ios" | "android" }) {
@@ -178,7 +179,7 @@ function PhoneDownload({ phone }: { phone: "ios" | "android" }) {
   const address = instance?.url ?? (typeof window === "undefined" ? "" : window.location.origin);
   const testflight = instance?.testflight ?? null;
   const apk = instance?.androidApk ?? null;
-  const offered = phone === "android" ? apk !== null : testflight !== null;
+  const offered = phone === "android" ? apk !== null : PHONE_STORES.appStore !== null || testflight !== null;
   return (
     <div className="dlp">
       <DownloadSky clear={() => [hero.current]} />
@@ -205,6 +206,13 @@ function PhoneDownload({ phone }: { phone: "ios" | "android" }) {
                 </Button>
                 <p className="dlp__get-note">{t("install.page.phoneApkHow")}</p>
               </>
+            ) : phone === "ios" && PHONE_STORES.appStore ? (
+              <Button asChild size="lg" variant="primary">
+                <a href={PHONE_STORES.appStore} target="_blank" rel="noopener noreferrer">
+                  <ProviderLogo id="apple" size="xs" />
+                  {t("appsDownload.appStore")}
+                </a>
+              </Button>
             ) : phone === "ios" && testflight ? (
               <>
                 <Button asChild size="lg" variant="primary">
