@@ -135,12 +135,22 @@ function guardNetwork() {
  * The built-in database's turns (`FolderPGlite` in packages/db/src/pglite.ts, which `start.ts` opens): each query and
  * transaction starts a turn of the event loop after the one before it, and so does each query inside a transaction.
  * The tests' in-memory PGlite answers within the same turn, so a chain of queries would hold every timer and socket of
- * the server until its last one, which the built-in database never does.
+ * the server until its last one, which the built-in database never does. While PGlite starts, its own queries (its
+ * types) and any made meanwhile run as they come, as the built-in database's do: queued, the first one would wait for
+ * a start that waits for the queries behind it.
  */
 function takeTurns(pg: PGlite) {
   const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
   let last: Promise<unknown> = Promise.resolve();
+  let started = false;
+  pg.waitReady.then(
+    () => {
+      started = true;
+    },
+    () => undefined,
+  );
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    if (!started) return work();
     const run = last.then(nextTurn).then(work);
     last = run.catch(() => undefined);
     return run;
