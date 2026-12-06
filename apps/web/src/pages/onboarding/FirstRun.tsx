@@ -1,5 +1,5 @@
 import type { DougTeamTemplate, TeamTemplate } from "@dougbot/client";
-import { BUSINESS_TYPES, type BusinessType } from "@dougbot/client/lib/team-plan";
+import { BUSINESS_TYPES, type BusinessType, dougPickHandles, dougPickList } from "@dougbot/client/lib/team-plan";
 import { AgentSticker, Avatar, Button, Chip, Icon, type IconName, Spinner, type StickerMood } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -327,6 +327,92 @@ export function TemplateGrid({
           </Button>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * The Doug team agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06): each one a card to check,
+ * the business's checked first and first in the list, the ones the workspace has already shown as such and not
+ * pressable. "Criar" makes the checked ones (with the right hand's role); the rest wait in the Marketplace's highlight.
+ */
+export function DougTeamPick({
+  doug,
+  business,
+  pending,
+  disabled,
+  onCreate,
+}: {
+  doug: DougTeamTemplate;
+  business: BusinessType | null;
+  pending: boolean;
+  disabled: boolean;
+  onCreate: (handles: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const list = dougPickList(doug, business);
+  const { present } = list;
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(list.checked));
+  const shown = list.members;
+  const free = shown.filter((m) => !present.has(m.handle)).map((m) => m.handle);
+  const allOn = free.length > 0 && free.every((h) => checked.has(h));
+  const toggle = (h: string) =>
+    setChecked((now) => {
+      const next = new Set(now);
+      if (next.has(h)) next.delete(h);
+      else next.add(h);
+      return next;
+    });
+  const count = free.filter((h) => checked.has(h)).length;
+  return (
+    <>
+      <fieldset className="frun__grid frun__picks" aria-label={t("onboarding.first.pickGroup")}>
+        {shown.map((m) => {
+          const here = present.has(m.handle);
+          const on = here || checked.has(m.handle);
+          return (
+            <button
+              key={m.handle}
+              type="button"
+              className="frun__tpl frun__pick"
+              aria-pressed={on}
+              data-here={here ? "" : undefined}
+              disabled={disabled || here}
+              onClick={() => toggle(m.handle)}
+            >
+              <span className="frun__pick-head ac-iconline">
+                <AgentAvatar name={m.name} agent={{ name: m.name, handle: m.handle, role: m.role }} size="md" />
+                <b className="frun__pick-name">{m.name}</b>
+                <span className="frun__pick-mark" aria-hidden="true">
+                  {on && <Icon name="check" size={14} />}
+                </span>
+              </span>
+              <span className="frun__tpl-text">
+                <span className="frun__pick-role">{m.role}</span>
+                <span>{m.line}</span>
+                {here && <span className="frun__tpl-basic">{t("onboarding.first.pickHere")}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </fieldset>
+      <div className="frun__actions">
+        <Button
+          variant="primary"
+          size="lg"
+          block
+          disabled={disabled || count === 0}
+          loading={pending}
+          onClick={() => onCreate(dougPickHandles(list, checked))}
+        >
+          {t("onboarding.first.pickCreate", { count })}
+        </Button>
+        {free.length > 1 && (
+          <Button variant="ghost" block disabled={disabled} onClick={() => setChecked(new Set(allOn ? [] : free))}>
+            {t(allOn ? "onboarding.first.pickClear" : "onboarding.first.pickAll")}
+          </Button>
+        )}
+      </div>
     </>
   );
 }

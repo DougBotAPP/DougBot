@@ -2,7 +2,9 @@ import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type {
   Agent,
+  DougTeamTemplate,
   DougTeamUnavailable,
+  DougTemplateMember,
   FormerAgent,
   Message,
   ReplyChips,
@@ -40,6 +42,42 @@ export const isTemplateBusiness = (b: BusinessType): b is Exclude<BusinessType, 
  */
 export function pickerTeams<T extends { id: string }>(doug: T | null | undefined, gallery: readonly T[]): T[] {
   return doug ? [doug, ...gallery.filter((x) => x.id !== doug.id)] : [...gallery];
+}
+
+/**
+ * The Doug team agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06), as the onboarding lists it
+ * on the web and the phone: the right hand is never a box (it is always there); the business's agents come checked and
+ * first (every one when the company named no business or the server sends no picks), the rest after, each in the
+ * material's order; the ones the workspace has already are `present`, shown and never pressed.
+ */
+export function dougPickList(
+  doug: Pick<DougTeamTemplate, "members" | "picks" | "present">,
+  business: string | null,
+): { members: DougTemplateMember[]; checked: string[]; present: Set<string>; rightHand: string[] } {
+  const present = new Set(doug.present ?? []);
+  const free = doug.members.filter((m) => !m.rightHand);
+  const picks = business ? doug.picks?.[business] : undefined;
+  const first = picks ? free.filter((m) => picks.includes(m.handle)) : free;
+  const firstSet = new Set(first.map((m) => m.handle));
+  return {
+    members: [...first, ...free.filter((m) => !firstSet.has(m.handle))],
+    checked: first.map((m) => m.handle).filter((h) => !present.has(h)),
+    present,
+    rightHand: doug.members.filter((m) => m.rightHand).map((m) => m.handle),
+  };
+}
+
+/** The handles "Criar" sends: the right hand's role first, then the checked ones the workspace lacks, in list order. */
+export const dougPickHandles = (list: ReturnType<typeof dougPickList>, checked: ReadonlySet<string>) => [
+  ...list.rightHand,
+  ...list.members.map((m) => m.handle).filter((h) => checked.has(h) && !list.present.has(h)),
+];
+
+/** The Doug team's agents this workspace lacks: the Marketplace's highlight (who the onboarding left out). */
+export function missingDougAgents(doug: Pick<DougTeamTemplate, "members" | "present"> | null | undefined) {
+  if (!doug) return [];
+  const present = new Set(doug.present ?? []);
+  return doug.members.filter((m) => !m.rightHand && !present.has(m.handle));
 }
 
 /**

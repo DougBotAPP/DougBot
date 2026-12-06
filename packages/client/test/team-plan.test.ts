@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { TeamProposalCard } from "../src/api/types";
 import { actionCardOf } from "../src/lib/action-cards";
@@ -8,10 +8,13 @@ import {
   answerPicks,
   answerText,
   dougOffFor,
+  dougPickHandles,
+  dougPickList,
   firstTasks,
   LIFE_AREA_TEMPLATE,
   LIFE_AREAS,
   lifeAreaTemplate,
+  missingDougAgents,
   readAboutYou,
   renamedHandles,
   replyChipsOf,
@@ -216,4 +219,47 @@ test("the @names a template would come in with because theirs are taken", () => 
   expect(of("iara")).toBe("");
   // A team made again after Desfazer: every @ is taken, and the line stays short.
   expect(of("a-2", "b-2", "c-2", "d-2", "e-2")).toBe("@a-2, @b-2, @c-2 +2");
+});
+
+describe("the Doug team agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06)", () => {
+  const m = (handle: string, rightHand = false) => ({
+    handle,
+    name: handle.toUpperCase(),
+    role: "",
+    line: "",
+    qg: null,
+    channel: null,
+    reportsTo: null,
+    needsComputer: false,
+    rightHand,
+    routines: 0,
+    skills: 0,
+  });
+  const doug = {
+    members: [m("doug", true), m("rosa"), m("mark"), m("sony"), m("kiara")],
+    picks: { store: ["doug", "mark", "kiara"] },
+  };
+
+  test("the business's first and checked, the rest after; every one checked with no business", () => {
+    const list = dougPickList(doug, "store");
+    expect(list.members.map((x) => x.handle)).toEqual(["mark", "kiara", "rosa", "sony"]);
+    expect(list.checked).toEqual(["mark", "kiara"]);
+    expect(dougPickList(doug, null).checked).toEqual(["rosa", "mark", "sony", "kiara"]);
+    expect(dougPickList({ members: doug.members }, "store").checked).toEqual(["rosa", "mark", "sony", "kiara"]);
+  });
+
+  test("Criar sends the right hand's role and the checked ones the team lacks", () => {
+    const list = dougPickList({ ...doug, present: ["mark"] }, "store");
+    expect(list.checked).toEqual(["kiara"]);
+    expect(dougPickHandles(list, new Set(["mark", "kiara", "sony"]))).toEqual(["doug", "kiara", "sony"]);
+  });
+
+  test("the Marketplace's highlight: who the team lacks, never the right hand", () => {
+    expect(missingDougAgents({ ...doug, present: ["doug", "rosa"] }).map((x) => x.handle)).toEqual([
+      "mark",
+      "sony",
+      "kiara",
+    ]);
+    expect(missingDougAgents(null)).toEqual([]);
+  });
 });

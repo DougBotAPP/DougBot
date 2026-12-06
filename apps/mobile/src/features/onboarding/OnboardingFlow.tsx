@@ -18,7 +18,7 @@ import { teamThinks } from "@dougbot/client/lib/no-ai";
 import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
-import { aboutContext, teamFailureText } from "@dougbot/client/lib/team-plan";
+import { aboutContext, dougPickHandles, dougPickList, teamFailureText } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -165,6 +165,20 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
   const choices = firstRunChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
+  // A company's Doug team comes agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06): the
+  // business's checked first, who is left out waits in the Marketplace's highlight.
+  const pickList = !personal && doug.data?.members.length ? dougPickList(doug.data, company.business) : null;
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const checked = picked ?? new Set(pickList?.checked ?? []);
+  const freeHandles = pickList?.members.filter((m) => !pickList.present.has(m.handle)).map((m) => m.handle) ?? [];
+  const checkedCount = freeHandles.filter((h) => checked.has(h)).length;
+  const allChecked = freeHandles.length > 0 && checkedCount === freeHandles.length;
+  const toggle = (h: string) => {
+    const next = new Set(checked);
+    if (next.has(h)) next.delete(h);
+    else next.add(h);
+    setPicked(next);
+  };
   const invite = useInviteMany(orgId ?? "");
   const toast = useToast();
 
@@ -242,11 +256,14 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       if (connect) router.push("/connect-ai");
     });
 
-  const pick = (id: string) => {
+  /** A ready-made team, or the Doug team's agents checked one by one (`handles`, added to what is here). */
+  const pick = (id: string, handles?: string[]) => {
     if (!orgId || pending || apply.isPending) return;
     setError(null);
     apply.mutate(
-      { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
+      handles
+        ? { templateId: id, locale: i18n.language, handles, add: true }
+        : { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
       {
         onSuccess: (out) => {
           if (out.state !== "created")
@@ -370,7 +387,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       : screen === "company"
         ? t("onboarding.first.companyTitle")
         : screen === "template"
-          ? t("onboarding.first.templateTitle")
+          ? t(pickList ? "onboarding.first.pickTitle" : "onboarding.first.templateTitle")
           : screen === "plan"
             ? t("onboarding.flow.plan.title")
             : screen === "ai"
@@ -384,9 +401,11 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       : screen === "company"
         ? t("onboarding.first.companyLead")
         : screen === "template"
-          ? personal
-            ? t("onboarding.first.templateLeadPersonal")
-            : t("onboarding.first.templateLead")
+          ? pickList
+            ? t("onboarding.first.pickLead")
+            : personal
+              ? t("onboarding.first.templateLeadPersonal")
+              : t("onboarding.first.templateLead")
           : screen === "ai"
             ? t("onboarding.first.aiLead")
             : screen === "people"
@@ -503,6 +522,55 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
         <>
           {gallery.isLoading || (!personal && doug.isLoading) ? (
             <SkeletonList rows={3} />
+          ) : pickList ? (
+            <Locked when={busy} style={styles.gap}>
+              {pickList.members.map((m) => {
+                const here = pickList.present.has(m.handle);
+                return (
+                  <OptionTile
+                    key={m.handle}
+                    pressed={here || checked.has(m.handle)}
+                    label={[m.name, m.role, m.line, here ? t("onboarding.first.pickHere") : ""]
+                      .filter(Boolean)
+                      .join(". ")}
+                    onPress={() => (here ? undefined : toggle(m.handle))}
+                  >
+                    <View style={styles.choice}>
+                      <Text variant="subhead" tone="ink" style={styles.bold} numberOfLines={2}>
+                        {m.name}
+                      </Text>
+                      <Text variant="small" tone="ink">
+                        {m.role}
+                      </Text>
+                      <Text variant="small" tone="muted">
+                        {m.line}
+                      </Text>
+                      {here ? (
+                        <Text variant="caption" tone="faint">
+                          {t("onboarding.first.pickHere")}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </OptionTile>
+                );
+              })}
+              <Button
+                variant="primary"
+                wide
+                label={t("onboarding.first.pickCreate", { count: checkedCount })}
+                loading={apply.isPending}
+                disabled={checkedCount === 0}
+                onPress={() => pick("doug", dougPickHandles(pickList, checked))}
+              />
+              {freeHandles.length > 1 ? (
+                <Button
+                  variant="ghost"
+                  wide
+                  label={t(allChecked ? "onboarding.first.pickClear" : "onboarding.first.pickAll")}
+                  onPress={() => setPicked(new Set(allChecked ? [] : freeHandles))}
+                />
+              ) : null}
+            </Locked>
           ) : (
             <Locked when={busy} style={styles.gap}>
               {dougAway.unavailable ? (

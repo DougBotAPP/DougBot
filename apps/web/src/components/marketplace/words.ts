@@ -11,6 +11,14 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const en = {
   title: "Marketplace",
   subtitle: "Ready-made bots and skills for your team",
+  doug: {
+    title: "Doug team",
+    chip: "Highlight",
+    add: "Add to the team",
+    addNamed: (name: string) => `Add ${name} to the team`,
+    added: (name: string) => `${name} joined the team.`,
+    failed: (name: string) => `${name} wasn't added. The reason is in the Doug's conversation.`,
+  },
   search: "Search bots and skills",
   clearSearch: "Clear search",
   view: "What to show",
@@ -217,6 +225,14 @@ const en = {
 const ptBR: typeof en = {
   title: "Marketplace",
   subtitle: "Bots e skills prontos para o seu time",
+  doug: {
+    title: "Time Doug",
+    chip: "Destaque",
+    add: "Adicionar ao time",
+    addNamed: (name: string) => `Adicionar ${name} ao time`,
+    added: (name: string) => `${name} entrou no time.`,
+    failed: (name: string) => `${name} não foi adicionado. O motivo está na conversa com o Doug.`,
+  },
   search: "Buscar bots e skills",
   clearSearch: "Limpar busca",
   view: "O que mostrar",

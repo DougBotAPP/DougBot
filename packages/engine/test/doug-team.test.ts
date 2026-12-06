@@ -850,3 +850,73 @@ describe("made once, and made again", () => {
     expect((await agentsByHandle()).has("rosa")).toBe(true);
   });
 });
+
+describe("adding to the team made (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06)", () => {
+  const settingsOf = async () => {
+    const [row] = await f.db
+      .select({ dougTeam: schema.organizationSettings.dougTeam })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, f.org.id));
+    return row?.dougTeam ?? null;
+  };
+
+  test("the onboarding's few, then one from the Marketplace: made beside them, under the MARK made before", async () => {
+    f = await setup({ rightHand: true });
+    const first = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["doug", "rosa", "mark"] });
+    expect(first.state).toBe("created");
+    const before = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
+    expect(before.made).toBe(true);
+    expect(before.present.sort()).toEqual(["doug", "mark", "rosa"]);
+    // Without `add`, a team made already is refused, as before.
+    await expect(useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["sony"] })).rejects.toMatchObject({
+      code: "doug_team.made",
+    });
+    const added = await useDougTeam(deps(), f.owner.id, f.org.id, {
+      handles: ["doug", "rosa", "sony", "operador"],
+      add: true,
+    });
+    expect(added.state).toBe("created");
+    expect(added.messageId).not.toBe(first.messageId);
+    const card = await cardOf(added.messageId);
+    // Only who was missing: the DOUG's role and Rosa stay as they were.
+    expect(card.params.agents.map((a) => a.handle)).toEqual(["sony", "operador"]);
+    expect(card.created?.rightHandRole).toBe(false);
+    const agents = await agentsByHandle();
+    expect(agents.get("operador")?.reportsToAgentId).toBe(agents.get("mark")?.id ?? "");
+    expect([...agents.keys()].filter((h) => h === "rosa")).toHaveLength(1);
+    const team = await settingsOf();
+    expect(team?.cardId).toBe(first.messageId);
+    expect(team?.rightHand).toBe(true);
+    expect(Object.keys(team?.agents ?? {}).sort()).toEqual(["doug", "mark", "operador", "rosa", "sony"]);
+    const after = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
+    expect(after.present.sort()).toEqual(["doug", "mark", "operador", "rosa", "sony"]);
+    // Nobody missing among the chosen: nothing is made.
+    await expect(useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["sony"], add: true })).rejects.toMatchObject({
+      code: "doug_team.made",
+    });
+  });
+
+  test("Desfazer on the card that added takes back only its agents; the team made first stays", async () => {
+    f = await setup({ rightHand: true });
+    const first = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["doug", "rosa"] });
+    const added = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["sony"], add: true });
+    await undoTeam(deps(), f.owner.id, f.org.id, added.messageId);
+    const agents = await agentsByHandle();
+    expect(agents.has("sony")).toBe(false);
+    expect(agents.has("rosa")).toBe(true);
+    const team = await settingsOf();
+    expect(team?.cardId).toBe(first.messageId);
+    expect(team?.rightHand).toBe(true);
+    expect(Object.keys(team?.agents ?? {}).sort()).toEqual(["doug", "rosa"]);
+    // Sony comes again from the highlight.
+    const again = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["sony"], add: true });
+    expect(again.state).toBe("created");
+  });
+
+  test("`add` with no team here makes the team, as a first click does", async () => {
+    f = await setup({ rightHand: true });
+    const made = await useDougTeam(deps(), f.owner.id, f.org.id, { handles: ["kiara"], add: true });
+    expect(made.state).toBe("created");
+    expect((await settingsOf())?.cardId).toBe(made.messageId);
+  });
+});
