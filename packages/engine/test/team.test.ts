@@ -68,9 +68,11 @@ test("a big team is only a count with a pointer to find_agent", () => {
   const text = teamPrompt(team, "a0", null, new Set(), NO_PERSON);
   expect(text).toContain("19 other agents work in this organization.");
   expect(text).not.toContain("@a1");
-  // Who to ask and who to hand work to, and that what comes of either comes back by itself (ADR 0095).
+  // Who owns it first (doug-0140 §3), who to ask and who to hand work to, and that what comes of either comes back by
+  // itself (ADR 0095).
+  expect(text).toContain("Before you ask one or hand it work, call `find_agent` with what you need, even when you think you know who");
   expect(text).toContain(
-    "When you need another agent's answer for the task, ask it with `ask_agent`; to hand one work, use `tell_agent`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself.",
+    "when you need another agent's answer for the task, ask it with `ask_agent`; to hand one work, use `tell_agent`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself.",
   );
 });
 

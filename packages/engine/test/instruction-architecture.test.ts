@@ -123,7 +123,7 @@ describe("one rule per question", () => {
       expect(text).not.toContain("ask_user");
       expect(text).toContain("follow # Approvals");
     }
-    expect(FOLLOW_THROUGH).toContain("# Approvals says what else waits");
+    expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
   });
 
   test("persistence: a fact, a task's rule, a method and a general rule each have one place", () => {

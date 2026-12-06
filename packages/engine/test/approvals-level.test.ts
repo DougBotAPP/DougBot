@@ -810,7 +810,7 @@ describe("what the agent is told", () => {
       // `system[0]` names no tool (doug-0140 §2).
       expect(approvalsLine(level, false)).not.toMatch(/\b(ask_user|run_code|write_file|request_approval|purchase_check)\b/);
     }
-    expect(approvalsLine("risky", false)).toContain("Your browser's and desktop's clicks have no card of their own");
+    expect(approvalsLine("risky", false)).toContain("Browser and desktop clicks have no card");
     const always = approvalsLine("always", false);
     expect(always).toContain("every call that changes something");
     expect(always).not.toContain("Actions marked sensitive");

@@ -118,7 +118,7 @@ describe("conduct policy (doug-0098)", () => {
   test("follow through: short, for both modes, never dropped by a CLI session, and lifts no gate (doug-0112)", () => {
     expect(FOLLOW_THROUGH.length).toBeLessThanOrEqual(FOLLOW_THROUGH_MAX_CHARS);
     for (const word of TEAM_WORDS) expect(FOLLOW_THROUGH.toLowerCase()).not.toMatch(new RegExp(`\\b${word}s?\\b`));
-    expect(FOLLOW_THROUGH).toContain("Approval cards and review locks still apply");
+    expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
     expect(FOLLOW_THROUGH).toContain("Never make a second copy");
     const system = `${AGENT_CONDUCT_POLICY}\n\n${FOLLOW_THROUGH}\n\n# Other\n${"x".repeat(2_000)}`;
     expect(leanSystem(system, AGENT_CONDUCT_POLICY.length + FOLLOW_THROUGH.length + 50).text).toContain(FOLLOW_THROUGH);
@@ -131,7 +131,7 @@ describe("conduct policy (doug-0098)", () => {
       expect(text).not.toMatch(/\b(load_skill|find_agent|ask_agent|tell_agent|vault_list|browser_ask_person|desktop_ask_person|hand_off|request_connection|request_permission|mail_\*?)\b/);
     }
     // Follow through defers to # Approvals instead of listing what waits (an agent set to never ask waits for none).
-    expect(FOLLOW_THROUGH).toContain("# Approvals says what else waits");
+    expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
     expect(FOLLOW_THROUGH).not.toContain("plus money, publishing and outside messages");
   });
 

@@ -82,6 +82,9 @@ const FIRST = [
   // team), and in part when the room runs out.
   ...Object.values(STUDIO_HEADINGS).map(exactly),
   exactly(T3_CODER_HEADING),
+  // Two short notes on the list above, before any unranked section.
+  /^Writing to the wiki$/i,
+  /^Your computer's tools$/i,
 ];
 
 /** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0140 §4). */
