@@ -2396,6 +2396,11 @@ export const ptBRRest = {
         install: "Instalar",
       },
       github: "DougBot no GitHub (abre em outra aba)",
+      /** The App Store badge: its small line over the store's name (as Apple's own badge says it), and its name for screen readers. */
+      appStore: {
+        small: "Baixar na",
+        label: "Baixar o DougBot para iPhone na App Store (abre em outra aba)",
+      },
       self: {
         title: "Prefere no seu servidor?",
         lead: "É grátis. Num servidor Linux, cole isto no terminal:",
@@ -2469,7 +2474,6 @@ export const ptBRRest = {
         serverNote:
           "O instalador faz algumas perguntas (Enter aceita o padrão), e o servidor se atualiza sozinho quando sai uma versão nova.",
         desktopTitle: "O app para {{system}}",
-        githubNote: "O código, as issues e os pull requests",
         docs: "Documentação",
       },
       manifesto: "Você fala com o Doug. Ele divide o trabalho, cobra o time e só te chama para o que importa.",

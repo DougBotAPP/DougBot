@@ -121,8 +121,7 @@ function CallButton({ agent }: { agent: Agent }) {
         disabled={!channelId || busy}
         onClick={() => {
           if (!channelId) return;
-          if (!live.available) setNeedsKey(true);
-          else live.callAgent(agent.id, channelId);
+          live.callAgentOr(agent.id, channelId, () => setNeedsKey(true));
         }}
       >
         {t("agentFront.call")}

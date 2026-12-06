@@ -638,6 +638,15 @@ export const envVars = {
       "When an agent @mentions another, minimum probability (0–1) that the message plainly asks that agent to do something for it to answer. A mention is credit or a reference unless it asks: agents ask each other with ask_agent and tell_agent.",
     section: "Agents",
   },
+  READ_CACHE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "The hottest API reads kept in memory per person and workspace (`apps/server/src/http/read-cache.ts`, docs/adr/doug-0139-http-read-cache-and-precompressed-delivery.md). `on` (default) serves them from memory until a write or an event changes them; `off` answers every read from the database, the switch to use if a screen shows something old.",
+    section: "Server",
+  },
   QUICK_ACK: {
     schema: z
       .stringbool()

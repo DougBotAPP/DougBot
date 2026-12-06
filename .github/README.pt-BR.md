@@ -19,6 +19,10 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.apple.com/us/app/dougbot/id6834280635"><img src="https://img.shields.io/badge/Baixar_na-App_Store-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Baixar o DougBot na App Store"></a>
+</p>
+
+<p align="center">
   <a href="https://dougbot.app">Site</a> ·
   <a href="#instalar-no-seu-servidor">Instalar</a> ·
   <a href="#o-que-o-dougbot-faz-diferente">Diferenciais</a> ·
@@ -161,6 +165,10 @@ Mais do que o DougBot faz:
 **No celular.** O mesmo DougBot no bolso: conversas, aprovações, o time e os avisos, no iPhone e no Android. Os seus
 clientes aprovam pelo celular deles, sem conta.
 
+<p align="center">
+  <a href="https://apps.apple.com/us/app/dougbot/id6834280635"><img src="https://img.shields.io/badge/Baixar_na-App_Store-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Baixar o DougBot para iPhone na App Store"></a>
+</p>
+
 <table>
   <tr>
     <td width="20%"><img src="https://raw.githubusercontent.com/DougBotAPP/.github/main/media/pt/phone-home.png" alt="Início no celular"></td>
@@ -222,9 +230,9 @@ desliga.
 
 **Os apps.** Os apps de computador para [Mac](https://dougbot.app/download?system=mac),
 [Windows](https://dougbot.app/download?system=windows) e [Linux](https://dougbot.app/download?system=linux) abrem o
-seu servidor numa janela própria. No celular, abra [dougbot.app/download](https://dougbot.app/download): o app do
-iPhone vem pelo TestFlight e o do Android como APK. Aponte qualquer um deles para o seu servidor com o QR code da
-instalação.
+seu servidor numa janela própria. No celular, o app do iPhone está na
+[App Store](https://apps.apple.com/us/app/dougbot/id6834280635), e [dougbot.app/download](https://dougbot.app/download)
+tem o do Android como APK. Aponte qualquer um deles para o seu servidor com o QR code da instalação.
 
 <details>
 <summary><b>Dicas de instalação</b></summary>

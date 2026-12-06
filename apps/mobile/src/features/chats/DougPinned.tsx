@@ -50,7 +50,7 @@ export function DougPinned({ rows, waiting }: { rows: ConversationRow[]; waiting
   const open = () => (channelId ? router.push(chatHref(channelId)) : void openDm({ agentId: doug.id }));
   const call = () => {
     if (!calls || !channelId) return open();
-    if (voice.data?.state !== "ok")
+    if (voice.data && voice.data.state !== "ok")
       return Alert.alert(t("liveVoice.call.needsKeyTitle", { name: doug.name }), t("liveVoice.call.keyWhere"));
     calls.callAgent(doug.id, channelId, doug.name);
   };

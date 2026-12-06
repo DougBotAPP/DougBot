@@ -1,8 +1,9 @@
 import { promisify } from "node:util";
-import { brotliCompress, gzip } from "node:zlib";
+import { brotliCompress, constants, gzip, zstdCompress } from "node:zlib";
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { Context } from "hono";
 import { pageLocale } from "./error-page";
+import { pickEncoding } from "./static-assets";
 
 /**
  * The web app's page (`index.html`) under the reader's language. It is built saying `lang="en"`, which a browser
@@ -21,11 +22,23 @@ const BY_ADDRESS: Record<string, AppLocale> = {
 
 const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
+const zstd = promisify(zstdCompress);
+const PAGE_ENCODINGS = ["br", "zstd", "gzip"] as const;
+const ZSTD_PAGE_LEVEL = 19;
 
 async function inLanguage(html: string, locale: AppLocale) {
   const plain = new TextEncoder().encode(html.replace(BUILT, `<html lang="${locale}"`));
-  const [br, gzipped] = await Promise.all([brotli(plain), gz(plain)]);
-  return { plain, br: new Uint8Array(br), gzip: new Uint8Array(gzipped) };
+  const [zst, br, gzipped] = await Promise.all([
+    zstd(plain, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_PAGE_LEVEL } }),
+    brotli(plain),
+    gz(plain),
+  ]);
+  return {
+    plain,
+    zstd: new Uint8Array(zst.buffer, zst.byteOffset, zst.byteLength),
+    br: new Uint8Array(br.buffer, br.byteOffset, br.byteLength),
+    gzip: new Uint8Array(gzipped.buffer, gzipped.byteOffset, gzipped.byteLength),
+  };
 }
 
 /**
@@ -55,13 +68,7 @@ export function createLocalizedPage(file: string) {
       page.catch(() => made.delete(locale));
     }
     const copies = await page;
-    const takes = new Set(
-      c.req
-        .header("accept-encoding")
-        ?.split(",")
-        .map((e) => e.trim()),
-    );
-    const encoding = takes.has("br") ? "br" : takes.has("gzip") ? "gzip" : null;
+    const encoding = pickEncoding(c.req.header("accept-encoding"), PAGE_ENCODINGS);
     c.header("content-type", "text/html; charset=utf-8");
     c.header("vary", "Accept-Encoding", { append: true });
     if (encoding) c.header("content-encoding", encoding);
