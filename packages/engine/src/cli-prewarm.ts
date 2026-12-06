@@ -14,8 +14,11 @@ import type { MachineHub } from "./machine-hub";
 
 /** A conversation asks again at most this often: typing frames come every few seconds while a person writes. */
 export const PREWARM_EVERY_MS = 60_000;
-/** Sessions whose last turn is older than this aren't warmed: the conversation moved on. */
-export const PREWARM_RECENT_MS = 6 * 60 * 60_000;
+/**
+ * Sessions whose last turn is older than this aren't warmed: the conversation moved on. A day, as long as the runner
+ * keeps a launch (`PREWARM_LAUNCH_MS`): a fifth of the people who came back to an agent's DM in a day did so after 6 h.
+ */
+export const PREWARM_RECENT_MS = 24 * 60 * 60_000;
 /** At most this many agents' sessions per conversation (the router picks up to two). */
 export const PREWARM_AGENTS = 2;
 /** Conversations remembered for `PREWARM_EVERY_MS`; past it the oldest are forgotten. */

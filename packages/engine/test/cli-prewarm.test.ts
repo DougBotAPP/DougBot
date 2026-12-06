@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { BRAIN_PREWARM_PROTOCOL } from "@dougbot/adapters/machine-protocol";
 import { eq, schema } from "@dougbot/db";
-import { createCliPrewarm, PREWARM_EVERY_MS } from "../src/cli-prewarm";
+import { createCliPrewarm, PREWARM_EVERY_MS, PREWARM_RECENT_MS } from "../src/cli-prewarm";
 import { openAgentDm, openPersonAgentDm } from "../src/dms";
 import type { MachineHub } from "../src/machine-hub";
 import { type Fixture, setup } from "./fixtures";
@@ -107,4 +107,17 @@ test("nothing is asked of an older runner, a computer that is off, a closed sess
   await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
   expect(await createCliPrewarm({ db: f.db, hub }).typing(where)).toBe(0);
   expect(calls).toHaveLength(0);
+});
+
+test("a person back in the DM the next morning: a session that last answered 14 hours ago is warmed, a 2-day-old not", async () => {
+  f = await setup();
+  const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+  const where = { orgId: f.org.id, channelId: dm.id, threadId: null };
+  await session(f, dm.id, { lastTurnAt: new Date(Date.now() - 14 * 60 * 60_000) });
+  const { hub, calls } = fakeHub();
+  expect(await createCliPrewarm({ db: f.db, hub }).typing(where)).toBe(1);
+  expect(calls).toHaveLength(1);
+  await f.db.update(schema.agentCliSessions).set({ lastTurnAt: new Date(Date.now() - PREWARM_RECENT_MS - 60_000) });
+  expect(await createCliPrewarm({ db: f.db, hub }).typing(where)).toBe(0);
+  expect(calls).toHaveLength(1);
 });

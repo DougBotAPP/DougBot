@@ -803,7 +803,15 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "brain.prewarm") {
     if (!req.agent) throw new RunnerError("bad_request", "A process belongs to an agent");
     const session = requireString(req.session, "session");
-    return ctx.brains ? ctx.brains.prewarm(req.agent.id, session) : ({ status: "unknown" } as const);
+    if (!ctx.brains) return { status: "unknown" } as const;
+    // A launch kept from before a restart starts as the agent's next turn would (`doBrainTurn`).
+    const secrets = await agentSecrets(ctx.secretsDir, req.agent);
+    return ctx.brains.prewarm(req.agent.id, session, {
+      agent: req.agent,
+      folder: ctx.workspaceReal,
+      secrets: secrets ? { env: secrets.env, redact: secrets.redact, hold: secrets.hold } : null,
+      ...(ctx.grants ? { grants: ctx.grants } : {}),
+    });
   }
   if (req.op === "desktop.session.start" || req.op === "desktop.session.stop" || req.op === "desktop.session.status") {
     return handleDesktop(ctx, req);
