@@ -246,7 +246,7 @@ test("its prompt says what the person may do, and shows only the agents they may
     "Never hand a website's task to another agent for want of a computer while you have web_task.",
   );
   expect(member).toContain("Use nothing that isn't an agentes tool");
-  expect(member).toContain("never write out tokens, keys, passwords or sign-in data");
+  expect(member).toContain("Never write out tokens, keys, passwords or sign-in data");
   expect(member).not.toContain("No hands-on work");
   // Money only for who may see usage (ADR 0063).
   expect(owner).toMatch(/@dev \(Dev\)[^\n]*budget US\$/);
@@ -443,7 +443,7 @@ test("with nobody behind its run (another agent's message), it still keeps to it
   const text = systemText(
     (await buildRunContext(f.db, { ...run, triggerMessageId: byAgent.id }, lodi, { maxMessages: 10 })).system,
   );
-  expect(text).toContain("# Your tools\nYour tools are the agentes tools listed to you");
+  expect(text).toContain("# Your tools\n- Your tools are the agentes tools listed to you");
   expect(text).toContain("Use nothing that isn't an agentes tool");
 });
 

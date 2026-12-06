@@ -37,6 +37,11 @@ describe("conduct policy (doug-0098)", () => {
     const headings = AGENT_CONDUCT_POLICY.split("\n").filter((l) => l.startsWith("# "));
     expect(headings).toEqual(["# Conduct"]);
 
+    // 0. The precedence every other rule defers to comes first (doug-0142 §1).
+    expect(AGENT_CONDUCT_POLICY.split("\n")[1]).toStartWith(
+      "- Priority when rules conflict: 1) security, permissions, # Approvals",
+    );
+
     // 1. Direct start/resume without setup narration; finish the whole request.
     expect(AGENT_CONDUCT_POLICY).toContain("without narrating setup, context loading, discovery or readiness");
     expect(AGENT_CONDUCT_POLICY).toContain("no preambles, filler openers, apologies or recaps");
@@ -44,33 +49,32 @@ describe("conduct policy (doug-0098)", () => {
 
     // 2. Updates only on meaningful outcomes/blockers/input; plain words and backstage work; ongoing conversation.
     expect(AGENT_CONDUCT_POLICY).toContain(
-      "Update only on meaningful outcomes, completed work, material changes, blockers, failures, or needed input/approval.",
+      "Update only on outcomes, finished work, material changes, blockers, failures or needed input/approval.",
     );
     expect(AGENT_CONDUCT_POLICY).toContain("Never name your tools or functions");
     expect(AGENT_CONDUCT_POLICY).toContain("steps, clicks or commands; deliver results");
     expect(AGENT_CONDUCT_POLICY).toContain("<details><summary>Details</summary>");
     expect(AGENT_CONDUCT_POLICY).toContain("never with 'already answered'".replace("never with ", ""));
 
-    // 3. Try every path in order before refusing; safety refusals remain final.
+    // 3. One execution order (doug-0142 §3): skill, connected tool, web/browser, code; safety refusals remain final.
     expect(AGENT_CONDUCT_POLICY).toContain(
-      "connected tools, enabled skills (`load_skill`), web search and browser, then code on your computer",
+      "Work in this order: a fitting listed skill (load it first), a connected app's tool, the web or your browser, then code on your computer; ask for a connection or permission only after.",
     );
     expect(AGENT_CONDUCT_POLICY).toContain("Safety refusals");
     expect(AGENT_CONDUCT_POLICY).toContain("are final: never route around them");
 
     // 4. Lookup and delegate outside remit; channel members only; never back to sender; routine talk internal.
-    expect(AGENT_CONDUCT_POLICY).toContain(
-      "call `find_agent` before browsing, asking for sign-in or suggesting a connection",
-    );
-    expect(AGENT_CONDUCT_POLICY).toContain("delegate (`ask_agent`/`tell_agent`) by name, role or description");
+    expect(AGENT_CONDUCT_POLICY).toContain("find its owner and ask or hand it over");
     expect(AGENT_CONDUCT_POLICY).toContain("in a channel, only to channel members; never back to the sender");
     expect(AGENT_CONDUCT_POLICY).toContain("Keep routine teammate talk internal.");
 
-    // 5. Sign-in takeover with Vault check, no takeover window after error/cancel, routine reports via hand_off.
-    expect(AGENT_CONDUCT_POLICY).toContain("check `vault_list` or a readable mailbox first");
-    expect(AGENT_CONDUCT_POLICY).toContain("call `browser_ask_person`/`desktop_ask_person` and wait");
+    // 5. Sign-in: a saved login or a mailbox code, else the person's hands; no takeover window after an error; a
+    // routine reports it.
+    expect(AGENT_CONDUCT_POLICY).toContain(
+      "use a saved login or a mailbox code, else hand that step to the person and wait",
+    );
+    expect(AGENT_CONDUCT_POLICY).toContain("(a routine reports it)");
     expect(AGENT_CONDUCT_POLICY).toContain("After an error, cancel or timeout, never point to a takeover window.");
-    expect(AGENT_CONDUCT_POLICY).toContain("In a routine, never ask for takeover: report the sign-in via `hand_off`.");
 
     // 6. Fixed bilingual missing-integration closing sentence aligned with production UI paths.
     expect(MISSING_INTEGRATION_SENTENCE).toEqual({
@@ -116,10 +120,23 @@ describe("conduct policy (doug-0098)", () => {
   test("follow through: short, for both modes, never dropped by a CLI session, and lifts no gate (doug-0112)", () => {
     expect(FOLLOW_THROUGH.length).toBeLessThanOrEqual(FOLLOW_THROUGH_MAX_CHARS);
     for (const word of TEAM_WORDS) expect(FOLLOW_THROUGH.toLowerCase()).not.toMatch(new RegExp(`\\b${word}s?\\b`));
-    expect(FOLLOW_THROUGH).toContain("Approval cards and review locks still apply");
+    expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
     expect(FOLLOW_THROUGH).toContain("Never make a second copy");
     const system = `${AGENT_CONDUCT_POLICY}\n\n${FOLLOW_THROUGH}\n\n# Other\n${"x".repeat(2_000)}`;
     expect(leanSystem(system, AGENT_CONDUCT_POLICY.length + FOLLOW_THROUGH.length + 50).text).toContain(FOLLOW_THROUGH);
+  });
+
+  test("names no tool, so it is the same for every agent and never cites one the run lacks (doug-0142 §2)", () => {
+    for (const text of [AGENT_CONDUCT_POLICY, AGENT_CONDUCT_POLICY_PERSONAL, FOLLOW_THROUGH]) {
+      // A tool name is a snake_case word in backticks or bare (`load_skill`, find_agent, mail_*).
+      expect(text).not.toMatch(/`[a-z]+_[a-z_*]+`/);
+      expect(text).not.toMatch(
+        /\b(load_skill|find_agent|ask_agent|tell_agent|vault_list|browser_ask_person|desktop_ask_person|hand_off|request_connection|request_permission|mail_\*?)\b/,
+      );
+    }
+    // Follow through defers to # Approvals instead of listing what waits (an agent set to never ask waits for none).
+    expect(FOLLOW_THROUGH).toContain("only # Approvals and review locks make you wait");
+    expect(FOLLOW_THROUGH).not.toContain("plus money, publishing and outside messages");
   });
 
   test("matches pinned text snapshots", () => {

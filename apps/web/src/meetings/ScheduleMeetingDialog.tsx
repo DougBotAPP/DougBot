@@ -65,6 +65,8 @@ export function ScheduleMeetingDialog({
         attendees: emails,
         calendar,
         meetingUrl: link.trim() || null,
+        // The time was picked on this device's clock: the calendar keeps the event in its zone.
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
     },
     onSuccess: () => {

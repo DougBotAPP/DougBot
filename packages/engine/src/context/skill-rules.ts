@@ -385,7 +385,7 @@ export const LEARNED_SKILLS_HEADING = "## Your learned skills (follow with prior
 export const LEARNED_SKILLS_RULE =
   "When a request matches or is partly covered by one of these, load it with `load_skill` before replying and follow its format, order, sections and required fields exactly: for that task it overrides your general chat habits (such as brief answers or no recap). When a person corrects or extends how that task is done, patch that skill in the same turn with `update_skill` (`old_text`/`new_text`).";
 export const OTHER_SKILLS_RULE =
-  "When a request matches one of these, load it with `load_skill` before acting and follow it without overriding your core safety rules or the person's own words.";
+  "When a request matches one of these, even partly, load it with `load_skill` before anything else (before other tools, the web or code) and follow its format and steps: it ranks with the request itself, above your general habits and below security and # Approvals; where the person's own words in this request differ, theirs win.";
 
 /** Formats `# Available skills`, listing learned and person-rule skills first with priority instructions. */
 export function skillsPromptBlock(skills: readonly PromptSkillEntry[], blurb: (description: string) => string): string {

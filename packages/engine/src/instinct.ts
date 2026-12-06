@@ -118,7 +118,7 @@ export function instinctBlock(personal: boolean): string {
  * it). Once per run: asked again, the question goes out as it is.
  */
 export const INSTINCT_NUDGE =
-  "Instinct mode: your reply asked leave for something you can settle yourself. Don't ask: do it now with what you have (your tools, the browser, the web, code on your computer, a free tool), take the sensible option where one is open (for a matter of taste, make two versions and send both) and say in a few words what you assumed, then tell them it is done. Ask first only before spending money, sending or posting in someone's name outside the team, or something that can't be undone.";
+  "Instinct mode: your reply asked leave for something you can settle yourself. Don't ask: do it now with what you have (your tools, the browser, the web, code on your computer, a free tool), take the sensible option where one is open (for a matter of taste, make two versions and send both) and say in a few words what you assumed, then tell them it is done. Ask first only where # Approvals has you ask (spending money, sending or posting in someone's name outside the team, or something that can't be undone).";
 
 /** The `leave` criterion of the turn-end judgment (`continuationVerdict`), asked only in instinct mode. */
 export const LEAVE_CRITERION =

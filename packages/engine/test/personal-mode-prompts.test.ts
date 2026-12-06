@@ -55,7 +55,7 @@ describe("the rules every agent reads", () => {
     expect(AGENT_CONDUCT_POLICY).toContain("naming a service a teammate may own");
     expect(REQUEST_APPROVAL_LINE).toContain("a role like the board");
     expect(REQUEST_APPROVAL_LINE_PERSONAL).not.toContain("board");
-    expect(REQUEST_APPROVAL_LINE_PERSONAL).toContain("`request_approval`");
+    expect(REQUEST_APPROVAL_LINE_PERSONAL).toContain("send them an approval request and wait");
   });
 
   test("routine reports and hand-offs read like a trusted assistant, not a colleague", () => {
@@ -140,7 +140,7 @@ describe("the rules every agent reads", () => {
     expect(text).not.toContain("About the organization");
     expect(text).not.toContain("colleague");
     // Every capability stays: approvals, asking agents, the same tools.
-    expect(text).toContain("`request_approval`");
+    expect(text).toContain("send them an approval request and wait");
   });
 });
 

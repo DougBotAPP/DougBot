@@ -328,7 +328,8 @@ const whoLine = (a: Teammate) => {
  * behind the run can talk to, one short line each, so an agent knows who
  * exists even in a DM. Details stay behind `find_agent`. Agents already
  * described in "Where you are" (channel members) are left out. In a personal workspace (ADR 0159) they are the
- * person's other agents, not a team.
+ * person's other agents, not a team. Who owns it first (`find_agent`), then a question or the work: said here, beside
+ * the roster, where the agents read it (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §3).
  */
 export function teamPrompt(
   team: Teammate[],
@@ -346,7 +347,7 @@ export function teamPrompt(
     others.length > TEAM_IN_PROMPT
       ? `${others.length} other agents ${where}.`
       : `Other agents ${personal ? "of this person" : "in this organization"}: ${others.map(whoLine).join(", ")}.`;
-  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Use \`${FIND_AGENT_TOOL}\` to see who knows or can do something and what each one can do. When you need another agent's answer for the task, ask it with \`ask_agent\`; to hand one work, use \`tell_agent\`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself. Never bounce a task or question back to the colleague who sent it (answer in your reply), and never send a bare acknowledgement back.`;
+  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Before you ask one or hand it work, call \`${FIND_AGENT_TOOL}\` with what you need, even when you think you know who: it says who owns it, what each one can do and whom you can reach here (in a channel, only its members). Then ask with \`ask_agent\` for an answer you need, or hand the whole job with \`tell_agent\` to the agent that owns it, with everything it needs, instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself. Never bounce a task or question back to the colleague who sent it (answer in your reply), and never send a bare acknowledgement back.`;
 }
 
 const words = (s: string) =>

@@ -206,7 +206,7 @@ test("a routine set to act wakes the agent its message mentions, once, for the r
   // It works within the routine's bounds, with its creator's reach.
   expect(routineCreatorOf(await runAuthorityById(f.db, f.org.id, opsRuns[0]?.id as string))).toBe(f.owner.id);
   expect(systemText(f.provider.calls[0]?.request.system ?? "")).toContain(
-    "An @mention in your hand_off message also wakes an agent of",
+    "An @mention wakes that agent, in post_message and in hand_off's message alike",
   );
 });
 

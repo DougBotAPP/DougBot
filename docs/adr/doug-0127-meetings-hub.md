@@ -119,3 +119,23 @@ Insights tab (`apps/web/src/meetings/InsightsTab.tsx`).
   `calendar.ts`, the bot through doug-0126.
 - Teams calendars are visible but not read until Microsoft's calendar API is connected natively.
 - A person's agenda is theirs: other members never read their rows, even for the same event.
+
+## Addendum 2026-12-06: Google Calendar through Composio, and the time's zone
+
+A workspace whose Google Calendar is connected through Composio (ADR 0107, the `google-calendar` preset) showed the
+calendar as connected but never read it, so a meeting an agent made there with the connection's own
+`create_event` tool reached Google and its guests but never the Meetings page, and "Nova reunião" could only use
+DougBot's calendar, where outside guests get no invitation.
+
+1. **The hub reads and writes it.** `composioCalendarClient` in `meetings-hub.ts` opens the connection's session (the
+   engine's `connect`, which goes through Composio for a toolkit's address) and uses the preset's own actions:
+   `events_list` to sync, `create_event` (Meet link, `send_updates: all` when someone is invited), `patch_event` and
+   `delete_event`. The native Google Workspace connection is still preferred when both exist. Without a `connect`
+   the calendar is shown as before, not read.
+2. **The time keeps its zone.** "Nova reunião" sends the browser's IANA zone and `meeting_schedule` takes
+   `time_zone` (the place the person named, e.g. Orlando's). The event is made at that wall-clock time in that zone
+   (Google's `timeZone`; Composio's `start_datetime`/`end_datetime` with `timezone`), so the calendar shows it in the
+   person's zone instead of UTC. An unknown zone is never sent: the event keeps UTC.
+3. **Agents use the hub's tool.** `meeting_schedule`'s description says to use it, not a calendar connection's
+   create-event tool, for any meeting, so it lands in the Meetings page at once; one made the other way shows at
+   the next sync.
