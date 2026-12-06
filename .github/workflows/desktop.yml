@@ -198,6 +198,15 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      # The Doug team's texts, sealed, from the published image (docs/adr/doug-0063-protected-house-material.md, addendum
+      # 2026-12-06): the app's own server has no /usr/local/share/dougbot, so they go in its server/ folder. An image
+      # that carries none leaves the app without the team, as before, and says so.
+      - name: Take the Doug team's sealed texts
+        shell: bash
+        run: |
+          bun scripts/doug-texts-from-image.ts \
+            || echo "::warning::No sealed Doug team texts from the published image: the app's own server won't offer the team"
+
       - name: Build the server's files
         shell: bash
         run: |

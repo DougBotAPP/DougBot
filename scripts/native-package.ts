@@ -10,6 +10,10 @@
  *       each with the pinned Bun for it (install.sh's version and SHA-256), and `native.json`, which
  *       the release signs (`native.json.sig`).
  *
+ * The Doug team's texts go in sealed when `.doug-texts/texts.enc` (or `--doug-texts <file>`) is one: `server/doug-team-texts.enc`,
+ * opened by the server with the key DougBot's wallet relay hands it (docs/adr/doug-0063-protected-house-material.md,
+ * addendum 2026-12-06). `bun scripts/doug-texts-from-image.ts` takes them from the published image. Plain texts never go in.
+ *
  * The server is JavaScript and WebAssembly, so one machine builds every package: only Bun differs.
  * Needs `unzip` and `tar`. The version is apps/server/package.json's unless `--version` says.
  */
@@ -27,6 +31,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { isSealedBundle } from "../packages/engine/src/doug-team/sealed-bundle";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -63,6 +68,21 @@ export interface NativeManifest {
   pgMajor: number;
   pglite: string;
   files: Partial<Record<Target, { name: string; sha256: string; size: number }>>;
+}
+
+/** Where the sealed texts are looked for when no `--doug-texts` says, the same file the image's build takes. */
+export const DOUG_TEXTS_ENC = join(ROOT, ".doug-texts/texts.enc");
+
+/**
+ * Puts the sealed Doug team texts in `server/` and says so, or says why the build has none. Only a sealed bundle goes
+ * in: the folders are published as downloads and the desktop app's resources, and plain texts would be readable there.
+ */
+export function shipDougTexts(server: string, from = DOUG_TEXTS_ENC): string {
+  if (!existsSync(from)) return `no Doug team: there is no ${from} (bun scripts/doug-texts-from-image.ts makes it)`;
+  const bytes = readFileSync(from);
+  if (!isSealedBundle(bytes)) throw new Error(`${from} is not a sealed Doug team bundle: only a sealed one ships`);
+  cpSync(from, join(server, "doug-team-texts.enc"));
+  return `Doug team texts shipped sealed (${bytes.length} bytes)`;
 }
 
 export const packageName = (version: string, target: Target) => `agentes-native-${version}-${target}.tar.gz`;
@@ -141,7 +161,7 @@ function copyLicenses(inputs: string[], into: string) {
 }
 
 /** `<out>/agentes/<version>`: everything but Bun. */
-export async function buildFolders(out: string, version: string) {
+export async function buildFolders(out: string, version: string, dougTexts = DOUG_TEXTS_ENC) {
   const base = join(out, "agentes", version);
   rmSync(base, { recursive: true, force: true });
   mkdirSync(base, { recursive: true });
@@ -175,6 +195,7 @@ export async function buildFolders(out: string, version: string) {
   // Read beside the bundle, as from the packages' own folders (`../migrations`, `../assets`).
   cpSync(join(ROOT, "packages/db/migrations"), join(server, "migrations"), runtimeOnly);
   cpSync(join(ROOT, "packages/engine/assets"), join(server, "assets"), { recursive: true });
+  console.log(shipDougTexts(server, dougTexts));
   const from = {
     "libpg-query": join(ROOT, "packages/engine"),
     "@resvg/resvg-wasm": join(ROOT, "packages/engine"),
@@ -199,8 +220,8 @@ async function sha256(file: string) {
 }
 
 /** One package per target, each with its Bun, and the manifest naming them. */
-export async function buildPackages(out: string, version: string, targets: Target[]) {
-  const base = await buildFolders(out, version);
+export async function buildPackages(out: string, version: string, targets: Target[], dougTexts = DOUG_TEXTS_ENC) {
+  const base = await buildFolders(out, version, dougTexts);
   const { version: bunVersion, sha256: pins } = bunPins(readFileSync(join(ROOT, "install.sh"), "utf8"));
   const manifest: NativeManifest = { version, ...builtDatabase(base), files: {} };
   const work = join(out, "work");
@@ -247,21 +268,27 @@ if (import.meta.main) {
   const { positionals, values } = parseArgs({
     args: process.argv.slice(2),
     allowPositionals: true,
-    options: { out: { type: "string" }, version: { type: "string" }, targets: { type: "string" } },
+    options: {
+      out: { type: "string" },
+      version: { type: "string" },
+      targets: { type: "string" },
+      "doug-texts": { type: "string" },
+    },
   });
   const out = resolve(values.out ?? join(ROOT, "dist/native"));
   const version =
     values.version ??
     (JSON.parse(readFileSync(join(ROOT, "apps/server/package.json"), "utf8")) as { version: string }).version;
+  const dougTexts = values["doug-texts"] ? resolve(values["doug-texts"]) : DOUG_TEXTS_ENC;
   const command = positionals[0] ?? "packages";
-  if (command === "folders") await buildFolders(out, version);
+  if (command === "folders") await buildFolders(out, version, dougTexts);
   else if (command === "packages") {
     const targets = (values.targets?.split(",") ?? Object.keys(TARGETS)) as Target[];
     for (const t of targets)
       if (!(t in TARGETS)) throw new Error(`unknown target ${t}: ${Object.keys(TARGETS).join(", ")}`);
-    console.log(JSON.stringify(await buildPackages(out, version, targets), null, 2));
+    console.log(JSON.stringify(await buildPackages(out, version, targets, dougTexts), null, 2));
   } else
     throw new Error(
-      "usage: bun scripts/native-package.ts folders|packages [--out <dir>] [--version <v>] [--targets …]",
+      "usage: bun scripts/native-package.ts folders|packages [--out <dir>] [--version <v>] [--targets …] [--doug-texts <file>]",
     );
 }
