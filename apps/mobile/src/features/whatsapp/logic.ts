@@ -44,6 +44,7 @@ export function useWhatsAppSay() {
     "whatsapp.ai_busy": w.errors.aiBusy,
     "whatsapp.no_agent": w.errors.noAgent,
     "whatsapp.meta_unsupported": w.errors.metaUnsupported,
+    "whatsapp.suggestion_stale": w.errors.suggestionStale,
   };
   return (error: unknown) =>
     (error instanceof ApiError && error.code ? ours[error.code] : undefined) ?? errorText(t, error);

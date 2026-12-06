@@ -10920,7 +10920,8 @@
     },
     "ficha": {
       "with": "Mit wem",
-      "computer": "Computer"
+      "computer": "Computer",
+      "mail": "E-Mail"
     },
     "changed": "Geändert",
     "undo": "Rückgängig",
@@ -18704,6 +18705,47 @@
       "newFromHelp": "Antworten gehen immer von der Adresse raus, an die die E-Mail ging.",
       "later": "Du kannst das später unter Adressen ändern.",
       "saved": "Adressen von {{address}} gespeichert."
+    },
+    "inbox": {
+      "title": "Postfach",
+      "hint": "Eine Adresse nur für den Agenten. Jede eingehende E-Mail weckt den Agenten über die Routine des Postfachs.",
+      "create": "Adresse erstellen",
+      "creating": "Wird erstellt…",
+      "address": "Adresse",
+      "copy": "Adresse kopieren",
+      "copied": "Adresse kopiert.",
+      "taken": "Diese Adresse gehört schon einem anderen Agenten.",
+      "invalid": "Nutze Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche.",
+      "createFailed": "Die Adresse konnte nicht erstellt werden. Versuch es noch einmal.",
+      "routineOn": "Meldet dem Agenten jede E-Mail",
+      "routinePaused": "Routine pausiert: der Agent wird nicht benachrichtigt",
+      "routineNone": "Keine Routine: der Agent wird nicht benachrichtigt",
+      "routineMake": "Bei jeder E-Mail melden",
+      "seeRoutine": "Routine ansehen",
+      "noSend": "E-Mails gehen von hier noch nicht raus: der Agent liest, antwortet aber nicht.",
+      "empty": "Noch keine E-Mails.",
+      "noAddress": "Noch keine Adresse",
+      "search": "In den E-Mails suchen",
+      "unread_one": "{{count}} ungelesen",
+      "unread_other": "{{count}} ungelesen",
+      "from": "Von",
+      "to": "An",
+      "attachments": "Anhänge",
+      "noSubject": "(kein Betreff)",
+      "remove": "Adresse entfernen",
+      "removeTitle": "{{address}} entfernen?",
+      "removeText": "Die empfangenen E-Mails und die Routine des Postfachs werden gelöscht. Die Adresse wird wieder frei.",
+      "removed": "Adresse entfernt.",
+      "routine": {
+        "name": "Neue E-Mail",
+        "prompt": "In deinem Postfach ist eine E-Mail angekommen. Lies sie, erledige, was deine Aufgabe ist, und sag den Leuten Bescheid, die es wissen müssen. Bevor du jemandem außerhalb des Teams antwortest, frag nach Erlaubnis."
+      },
+      "folder": {
+        "inbox": "Eingang",
+        "sent": "Gesendet",
+        "archive": "Archiviert",
+        "trash": "Papierkorb"
+      }
     },
     "agent": {
       "title": "E-Mail",

@@ -32,6 +32,11 @@ const { mailWatches, mailSeen, mailAccounts, routines, routineRuns } = schema;
 export const MAX_MESSAGES_PER_RUN = 20;
 /** The event summary a run shows the agent is cut at 2000 characters: keep under it. */
 const SUMMARY_BUDGET = 1900;
+/**
+ * The most of a message's text kept for the run: an agent's own mailbox hands over the message itself, as the
+ * mailbox the idea came from did (docs/adr/doug-0134-agent-mailbox.md); the summary then fits what it has room for.
+ */
+const SNIPPET_KEPT = 1500;
 
 /** Whether a message passes a watch's filter (applied here too: Outlook can't filter at the source). */
 export function matchesMailFilter(filter: MailFilter, m: MailSummary) {
@@ -113,7 +118,7 @@ export async function ingestMail(
         from: oneLine(formatAddress(m.from), 120),
         subject: oneLine(m.subject, 150),
         date: m.date,
-        snippet: oneLine(m.snippet, 200),
+        snippet: oneLine(m.snippet, SNIPPET_KEPT),
       }),
     );
   if (added.length === 0) return { added: 0, fired: false };

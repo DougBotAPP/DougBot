@@ -395,6 +395,7 @@ export * from "./machine-tasks";
 export * from "./machine-wake";
 export * from "./machines";
 export * from "./mail/accounts";
+export * from "./mail/agent-mailbox";
 export * from "./mail/inbound";
 export * from "./mail/policies";
 export * from "./mail/preview";

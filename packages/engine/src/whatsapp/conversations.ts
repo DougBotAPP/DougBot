@@ -95,6 +95,8 @@ export interface WhatsAppChatView {
   awaitingReply: boolean;
   /** Waits for a person (the `needs_person` filter and count), whatever the agent's state is now. */
   needsPerson: boolean;
+  /** Reply prepared by an agent inside the conversation for a person to review and click to send. */
+  suggestion: schema.WhatsAppChatSuggestion | null;
 }
 
 export interface WhatsAppPixView {
@@ -170,7 +172,7 @@ const phoneOf = (jid: string) => /^(\d{6,20})@s\.whatsapp\.net$/.exec(jid)?.[1] 
 
 type AgentOf = Pick<
   typeof schema.whatsappAccounts.$inferSelect,
-  "agentId" | "agentOn" | "agentQuietMinutes" | "teamDoug"
+  "agentId" | "agentOn" | "agentMode" | "agentQuietMinutes" | "teamDoug"
 >;
 
 const chatView = (
@@ -206,6 +208,7 @@ const chatView = (
     pausedUntil: row.pausedUntil?.toISOString() ?? null,
     awaitingReply: !row.lastFromMe && row.lastAt !== null,
     needsPerson: row.needsPerson,
+    suggestion: row.suggestion ?? null,
   };
 };
 
@@ -292,12 +295,22 @@ export async function whatsappChatPhoto(
   return photo;
 }
 
-export const WHATSAPP_CHAT_FILTERS = ["all", "needs_person", "unread", "awaiting_reply", "groups", "clients"] as const;
+export const WHATSAPP_CHAT_FILTERS = [
+  "all",
+  "suggestions",
+  "needs_person",
+  "unread",
+  "awaiting_reply",
+  "groups",
+  "clients",
+] as const;
 export type WhatsAppChatFilter = (typeof WHATSAPP_CHAT_FILTERS)[number];
 
 function filtered(filter: WhatsAppChatFilter | undefined) {
   const chats = schema.whatsappChats;
   switch (filter) {
+    case "suggestions":
+      return sql`${chats.suggestion} is not null`;
     case "needs_person":
       return eq(chats.needsPerson, true);
     case "unread":
@@ -590,7 +603,7 @@ export async function sendWhatsAppText(
   // A person took the conversation: the number's agent stays quiet in it for a while (`whatsappAgentState`).
   await deps.db
     .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
     .where(eq(schema.whatsappChats.id, stored.chatId));
   await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
   return { chatId: stored.chatId };
@@ -690,7 +703,7 @@ export async function retryWhatsAppMessage(
       );
     await deps.db
       .update(schema.whatsappChats)
-      .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+      .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
       .where(eq(schema.whatsappChats.id, asked.chatId));
   }
   await publishWhatsAppChanged(deps, account, { chatId: asked.chatId });
@@ -805,7 +818,7 @@ export async function sendWhatsAppFile(
       }
       await deps.db
         .update(schema.whatsappChats)
-        .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+        .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
         .where(eq(schema.whatsappChats.id, stored.chatId));
       await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
       return { chatId: stored.chatId, kind, why, messageId: messageId ?? null };
@@ -927,7 +940,7 @@ export async function sendWhatsAppSticker(
   }
   await deps.db
     .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
     .where(eq(schema.whatsappChats.id, stored.chatId));
   await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
   return { chatId: stored.chatId };
@@ -1605,7 +1618,7 @@ export async function listWhatsAppChatMedia(
 async function personWrote(deps: WhatsAppDeps, account: WhatsAppAccountRow, chatId: string) {
   await deps.db
     .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "" })
+    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
     .where(eq(schema.whatsappChats.id, chatId));
   await publishWhatsAppChanged(deps, account, { chatId });
 }
@@ -1726,4 +1739,152 @@ export async function sendWhatsAppPix(
   }
   await personWrote(deps, account, stored.chatId);
   return { chatId: stored.chatId, messageId: stored.messageId ?? (await idOfWa(deps, accountId, sent.id)), pix };
+}
+
+/**
+ * Sends a conversation's pending suggestion (optionally edited or spoken as an AI voice note) as the person who
+ * clicked Send. Atomically clears the suggestion before sending to avoid duplicate sends when two people click at
+ * once, restoring it if sending fails before anything leaves (docs/adr/doug-0141-whatsapp-suggest-mode.md).
+ */
+export async function sendWhatsAppSuggestion(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+  input: {
+    suggestionId?: string;
+    messages?: string[];
+    asVoice?: boolean;
+    voice?: string | null;
+    keepFailed?: boolean;
+  } = {},
+): Promise<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }> {
+  const { account, chat } = await sendingFrom(deps, userId, orgId, accountId, chatId);
+  if (input.suggestionId && chat.suggestion?.id !== input.suggestionId) {
+    throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
+  }
+  if (!chat.suggestion && (!input.messages || input.messages.length === 0)) {
+    throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
+  }
+  const texts = (input.messages ?? chat.suggestion?.messages ?? [])
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (texts.length === 0) throw new ValidationError("Write a message");
+  for (const t of texts) {
+    if (t.length > WHATSAPP_TEXT_MAX) {
+      throw new ValidationError(`A message has at most ${WHATSAPP_TEXT_MAX} characters`);
+    }
+  }
+  if (input.asVoice) {
+    if (!deps.voiceOut) throw new ConflictError("This server has no voice", "whatsapp.voice_off");
+    const spoken = texts.join(" ").trim();
+    if (spoken.length > VOICE_OUT_MAX_CHARS) {
+      throw new ValidationError(`A voice message has at most ${VOICE_OUT_MAX_CHARS} characters`);
+    }
+    if (input.voice && !isVoiceOutId(input.voice)) throw new ValidationError("Not a voice");
+  }
+  const previous = chat.suggestion;
+  if (previous) {
+    const claimed = await deps.db
+      .update(schema.whatsappChats)
+      .set({ suggestion: null })
+      .where(and(eq(schema.whatsappChats.id, chatId), sql`${schema.whatsappChats.suggestion}->>'id' = ${previous.id}`))
+      .returning({ id: schema.whatsappChats.id });
+    if (claimed.length === 0) {
+      throw new ConflictError("This suggestion was already sent or changed", "whatsapp.suggestion_stale");
+    }
+  }
+  const restoreIfEmpty = async () => {
+    if (!previous) return;
+    await deps.db
+      .update(schema.whatsappChats)
+      .set({ suggestion: previous })
+      .where(and(eq(schema.whatsappChats.id, chatId), sql`${schema.whatsappChats.suggestion} is null`))
+      .catch(() => {});
+  };
+  if (input.asVoice) {
+    try {
+      const res = await sendWhatsAppVoiceText(deps, userId, orgId, accountId, {
+        chatId,
+        text: texts.join(" "),
+        voice: input.voice,
+      });
+      return { chatId, sentCount: 1, messageIds: res.messageId ? [res.messageId] : [] };
+    } catch (error) {
+      await restoreIfEmpty();
+      throw error;
+    }
+  }
+  const messageIds: string[] = [];
+  try {
+    for (const text of texts) {
+      const { sent, stored } = await deliverWhatsAppText(deps, account, { to: chat.jid, text }, { userId });
+      if (!stored.fresh) {
+        await deps.db
+          .update(schema.whatsappMessages)
+          .set({ sentByUserId: userId })
+          .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+      }
+      const msgId = stored.messageId ?? (await idOfWa(deps, accountId, sent.id));
+      if (msgId) messageIds.push(msgId);
+    }
+  } catch (error) {
+    if (messageIds.length === 0) {
+      if (input.keepFailed && error instanceof WhatsAppGatewayError) {
+        const failed = await keepFailedText(
+          deps,
+          account,
+          userId,
+          { to: chat.jid, text: texts.join("\n\n"), replyTo: null },
+          error,
+        );
+        return {
+          chatId,
+          sentCount: 0,
+          messageIds: failed.messageId ? [failed.messageId] : [],
+          failed: true,
+          error: failed.error,
+        };
+      }
+      await restoreIfEmpty();
+      throw error;
+    }
+    await personWrote(deps, account, chatId);
+    if (input.keepFailed && error instanceof WhatsAppGatewayError) {
+      const failed = await keepFailedText(
+        deps,
+        account,
+        userId,
+        { to: chat.jid, text: texts.slice(messageIds.length).join("\n\n"), replyTo: null },
+        error,
+      );
+      return {
+        chatId,
+        sentCount: messageIds.length,
+        messageIds: failed.messageId ? [...messageIds, failed.messageId] : messageIds,
+        failed: true,
+        error: failed.error,
+      };
+    }
+    throw error;
+  }
+  await personWrote(deps, account, chatId);
+  return { chatId, sentCount: messageIds.length, messageIds };
+}
+
+/** Discards the pending suggestion in a conversation without sending anything to WhatsApp. */
+export async function dismissWhatsAppSuggestion(
+  deps: WhatsAppDeps,
+  userId: string,
+  orgId: string,
+  accountId: string,
+  chatId: string,
+): Promise<{ dismissed: boolean }> {
+  const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
+  await chatOf(deps, accountId, chatId);
+  await deps.db.update(schema.whatsappChats).set({ suggestion: null }).where(eq(schema.whatsappChats.id, chatId));
+  await publishWhatsAppChanged(deps, account, { chatId });
+  return { dismissed: true };
 }

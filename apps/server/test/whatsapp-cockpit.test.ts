@@ -18,8 +18,10 @@ type Options = Parameters<typeof createTestServer>[0];
 type Account = {
   id: string;
   provider: string;
+  agentMode?: string;
   unreadCount: number;
   needsPersonCount: number;
+  suggestionsCount?: number;
   autoReply: { keywords: unknown[] } | null;
   pixConfig: { key: string } | null;
   kanbanBoardId: string | null;
@@ -36,6 +38,7 @@ type Chat = {
   dossier: { summary: string } | null;
   kanbanCardId: string | null;
   awaitingReply: boolean;
+  suggestion?: { id: string; messages: string[]; action: string; note: string } | null;
 };
 type Message = {
   id: string;
@@ -885,5 +888,64 @@ describe("what the provider or a person gets wrong", () => {
       409,
       "whatsapp.ai_failed",
     ]);
+  }, 30_000);
+});
+
+describe("suggest mode over HTTP (ADR doug-0141)", () => {
+  test("PATCH agentMode, POST /suggest with save, filter=suggestions, POST /suggestion/send + 409 stale, DELETE /suggestion", async () => {
+    const f = await start({
+      reply: () => ({ chunks: [JSON.stringify({ text: "Posso enviar o catálogo hoje!" })] }),
+    });
+    const n = await number(f);
+    const patched = await n.patch({ agentId: f.agentId, agentOn: true, agentMode: "suggest" });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as Account).agentMode).toBe("suggest");
+
+    await n.hears("vocês têm catálogo?");
+    const id = (await n.chats())[0]?.id ?? "";
+
+    // Save a suggestion card via /suggest with save: true.
+    const savedRes = await f.api(`${n.base}/chats/${id}/suggest`, {
+      json: { kind: "reply", save: true },
+    });
+    expect(savedRes.status).toBe(200);
+    const savedBody = (await savedRes.json()) as {
+      text: string;
+      suggestion: { id: string; messages: string[]; agentId: string | null };
+    };
+    expect(savedBody.text).toBe("Posso enviar o catálogo hoje!");
+    expect(savedBody.suggestion.messages).toEqual(["Posso enviar o catálogo hoje!"]);
+
+    // Overview count and filter=suggestions reflect the pending card; zero gateway sends so far.
+    expect((await f.read<{ accounts: Account[] }>("")).accounts[0]?.suggestionsCount).toBe(1);
+    const filtered = await n.chats("?filter=suggestions");
+    expect(filtered.map((c) => c.id)).toEqual([id]);
+    expect(n.sends()).toEqual([]);
+
+    // One-click send through /suggestion/send delivers as the user and returns 409 on replay.
+    const sent = await f.api(`${n.base}/chats/${id}/suggestion/send`, {
+      json: { suggestionId: savedBody.suggestion.id },
+    });
+    expect(sent.status).toBe(200);
+    expect(await sent.json()).toMatchObject({ chatId: id, sentCount: 1 });
+    expect(n.sends()).toEqual(["Posso enviar o catálogo hoje!"]);
+    expect((await f.read<{ accounts: Account[] }>("")).accounts[0]?.suggestionsCount).toBe(0);
+
+    const replay = await f.api(`${n.base}/chats/${id}/suggestion/send`, {
+      json: { suggestionId: savedBody.suggestion.id },
+    });
+    expect([replay.status, ((await replay.json()) as { error: { code: string } }).error.code]).toEqual([
+      409,
+      "whatsapp.suggestion_stale",
+    ]);
+
+    // Dismissing removes a saved suggestion without sending anything.
+    await f.api(`${n.base}/chats/${id}/suggest`, { json: { kind: "followup", save: true } });
+    expect((await f.read<{ accounts: Account[] }>("")).accounts[0]?.suggestionsCount).toBe(1);
+    const dismissed = await f.api(`${n.base}/chats/${id}/suggestion`, { method: "DELETE" });
+    expect(dismissed.status).toBe(200);
+    expect(await dismissed.json()).toEqual({ dismissed: true });
+    expect((await f.read<{ accounts: Account[] }>("")).accounts[0]?.suggestionsCount).toBe(0);
+    expect(n.sends()).toEqual(["Posso enviar o catálogo hoje!"]);
   }, 30_000);
 });

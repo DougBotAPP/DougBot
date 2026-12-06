@@ -1621,6 +1621,28 @@ export const envVars = {
     description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
     section: "Email for agents",
   },
+  AGENT_MAIL_DOMAIN: {
+    schema: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+        "must be a domain such as mail.example.com",
+      )
+      .optional(),
+    description:
+      "The domain of agents' own mailboxes, optional (docs/adr/doug-0134-agent-mailbox.md): each agent can get `<name>@<domain>`, and every message that arrives wakes the agent through its mail routine. Mail reaches this server through the Cloudflare Email Worker in `deploy/agent-mail/` (its `install.sh` sets the domain up). Goes with `AGENT_MAIL_SECRET`. Replies go out through this server's email sender (`MILLIONSEND_API_KEY` or `SMTP_URL`), which must be allowed to send as the domain. Unset (default): no agent mailboxes.",
+    section: "Email for agents",
+    example: "agents.example.com",
+  },
+  AGENT_MAIL_SECRET: {
+    schema: z.string().min(32, "must be at least 32 characters").optional(),
+    description:
+      "The secret the Email Worker signs each message with (HMAC-SHA256), the same as its `DOUGBOT_SECRET`. Goes with `AGENT_MAIL_DOMAIN`; it never leaves this server and the Worker.",
+    section: "Email for agents",
+    secret: true,
+  },
   MAIL_POLL_SECONDS: {
     schema: z.coerce.number().int().min(60).max(3600).default(300),
     description: "How often IMAP folders watched by routines are checked for new mail.",

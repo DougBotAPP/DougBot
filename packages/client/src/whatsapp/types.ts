@@ -7,7 +7,29 @@ export type WhatsAppStatus = "pending" | "qr" | "connected" | "disconnected" | "
 export type WhatsAppProvider = "evolution" | "meta";
 
 /** Server-side filters for a number's conversation list (`GET …/accounts/{id}/chats`). */
-export type WhatsAppChatFilter = "all" | "needs_person" | "unread" | "awaiting_reply" | "groups" | "clients";
+export type WhatsAppChatFilter =
+  | "all"
+  | "suggestions"
+  | "needs_person"
+  | "unread"
+  | "awaiting_reply"
+  | "groups"
+  | "clients";
+
+/** How the number's agent acts when `agentOn`: replies on its own (`auto`) or prepares suggestions (`suggest`). */
+export type WhatsAppAgentMode = "auto" | "suggest";
+
+/** A reply prepared by an agent inside a conversation for a person to review, edit, and click to send. */
+export interface WhatsAppChatSuggestion {
+  id: string;
+  agentId: string | null;
+  messages: string[];
+  forMessageId: string | null;
+  action: "reply" | "handoff";
+  note: string;
+  voice?: boolean;
+  createdAt: string;
+}
 
 /** Media gallery tabs for a conversation (`GET …/chats/{chatId}/media`). */
 export type WhatsAppMediaTab = "media" | "docs" | "links";
@@ -99,6 +121,8 @@ export interface WhatsAppAccount {
   instructions: string | null;
   /** The agent answers this number's conversations now. */
   agentOn: boolean;
+  /** How the agent acts when `agentOn`: replies on its own (`auto`) or prepares suggestions (`suggest`). Absent on older servers. */
+  agentMode?: WhatsAppAgentMode;
   /** How the agent talks here. */
   agentStyle: WhatsAppAgentStyle;
   /** The number answers with an AI of its own (`brain` calls); false: with its agent's. Absent on older servers. */
@@ -120,6 +144,8 @@ export interface WhatsAppAccount {
   unreadCount?: number;
   /** Conversations waiting for a person on this number. */
   needsPersonCount?: number;
+  /** Conversations with a pending reply suggestion on this number. Absent on older servers. */
+  suggestionsCount?: number;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -200,6 +226,8 @@ export interface WhatsAppChat {
    * says where it stands now). Absent on older servers.
    */
   needsPerson?: boolean;
+  /** Reply prepared by an agent inside the conversation for a person to review and click to send. Absent on older servers. */
+  suggestion?: WhatsAppChatSuggestion | null;
 }
 
 export type WhatsAppChatAgent = "on" | "quiet" | "off" | "person";
@@ -339,6 +367,7 @@ export interface WhatsAppAccountPatch {
   agentId?: string | null;
   instructions?: string;
   agentOn?: boolean;
+  agentMode?: WhatsAppAgentMode;
   agentStyle?: Partial<WhatsAppAgentStyle>;
   autoReply?: Partial<WhatsAppAutoReplyConfig> | null;
   pixConfig?: WhatsAppPixConfig | null;

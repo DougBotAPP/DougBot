@@ -10888,7 +10888,8 @@
     },
     "ficha": {
       "with": "Kimlerle",
-      "computer": "Bilgisayar"
+      "computer": "Bilgisayar",
+      "mail": "E-posta"
     },
     "changed": "Değiştirildi",
     "undo": "Geri al",
@@ -18641,6 +18642,47 @@
       "newFromHelp": "Yanıtlar her zaman e-postanın gönderildiği adresten gider.",
       "later": "Bunu daha sonra Adresler bölümünden değiştirebilirsiniz.",
       "saved": "{{address}} adresleri kaydedildi."
+    },
+    "inbox": {
+      "title": "Posta kutusu",
+      "hint": "Yalnızca ajana ait bir adres. Gelen her e-posta, posta kutusunun rutiniyle ajanı uyandırır.",
+      "create": "Adres oluştur",
+      "creating": "Oluşturuluyor…",
+      "address": "Adres",
+      "copy": "Adresi kopyala",
+      "copied": "Adres kopyalandı.",
+      "taken": "Bu adres başka bir ajana ait.",
+      "invalid": "Harf, rakam, nokta, kısa çizgi veya alt çizgi kullanın.",
+      "createFailed": "Adres oluşturulamadı. Tekrar deneyin.",
+      "routineOn": "Her e-postayı ajana bildirir",
+      "routinePaused": "Rutin duraklatıldı: ajana bildirilmez",
+      "routineNone": "Rutin yok: ajana bildirilmez",
+      "routineMake": "Her e-postayı bildir",
+      "seeRoutine": "Rutini gör",
+      "noSend": "E-postalar henüz buradan gönderilemiyor: ajan okur ama yanıt veremez.",
+      "empty": "Henüz e-posta yok.",
+      "noAddress": "Henüz adres yok",
+      "search": "E-postalarda ara",
+      "unread_one": "{{count}} okunmamış",
+      "unread_other": "{{count}} okunmamış",
+      "from": "Kimden",
+      "to": "Kime",
+      "attachments": "Ekler",
+      "noSubject": "(konu yok)",
+      "remove": "Adresi kaldır",
+      "removeTitle": "{{address}} kaldırılsın mı?",
+      "removeText": "Gelen e-postalar ve posta kutusunun rutini silinir. Adres yeniden boşa çıkar.",
+      "removed": "Adres kaldırıldı.",
+      "routine": {
+        "name": "Yeni e-posta",
+        "prompt": "Posta kutuna bir e-posta geldi. Oku, sana düşeni hallet ve bilmesi gerekenlere haber ver. Ekip dışından birine yanıt vermeden önce izin iste."
+      },
+      "folder": {
+        "inbox": "Gelen kutusu",
+        "sent": "Gönderilenler",
+        "archive": "Arşivlenenler",
+        "trash": "Çöp kutusu"
+      }
     },
     "agent": {
       "title": "E-posta",

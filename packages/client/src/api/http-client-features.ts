@@ -45,6 +45,7 @@ import type {
   WhatsAppChatDetails,
   WhatsAppChatDossier,
   WhatsAppChatPage,
+  WhatsAppChatSuggestion,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessage,
@@ -73,6 +74,9 @@ import type {
   AgentForYou,
   AgentGroup,
   AgentHolds,
+  AgentInbox,
+  AgentInboxItem,
+  AgentInboxMessage,
   AgentLineChange,
   AgentMailbox,
   AgentPlanUsage,
@@ -1031,6 +1035,29 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           method: "PUT",
           json: input,
         }),
+      inbox: (orgId, agentId) => request<AgentInbox>(`${org(orgId)}/agents/${enc(agentId)}/mailbox`),
+      createInbox: (orgId, agentId, input) =>
+        request<AgentInbox>(`${org(orgId)}/agents/${enc(agentId)}/mailbox`, { method: "POST", json: input }),
+      restoreInboxRoutine: (orgId, agentId, routine) =>
+        request<AgentInbox>(`${org(orgId)}/agents/${enc(agentId)}/mailbox/routine`, {
+          method: "POST",
+          json: routine ? { routine } : {},
+        }),
+      removeInbox: (orgId, agentId) =>
+        request<void>(`${org(orgId)}/agents/${enc(agentId)}/mailbox`, { method: "DELETE" }),
+      inboxMessages: async (orgId, agentId, query) => {
+        const params = new URLSearchParams();
+        if (query?.folder) params.set("folder", query.folder);
+        if (query?.q) params.set("q", query.q);
+        const qs = params.size ? `?${params.toString()}` : "";
+        return (
+          await request<{ messages: AgentInboxItem[] }>(`${org(orgId)}/agents/${enc(agentId)}/mailbox/messages${qs}`)
+        ).messages;
+      },
+      inboxMessage: (orgId, agentId, messageId) =>
+        request<AgentInboxMessage>(`${org(orgId)}/agents/${enc(agentId)}/mailbox/messages/${enc(messageId)}`),
+      inboxAttachmentUrl: (orgId, agentId, messageId, index) =>
+        `${base}${org(orgId)}/agents/${enc(agentId)}/mailbox/messages/${enc(messageId)}/attachments/${index}`,
     },
     databases: {
       list: async (orgId) =>
@@ -1477,9 +1504,20 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           done: boolean;
         }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/kanban-card`, { json: input }),
       suggestReply: (orgId, accountId, chatId, input) =>
-        request<{ text: string }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggest`, {
-          json: input,
-        }),
+        request<{ text: string; suggestion?: WhatsAppChatSuggestion }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggest`,
+          { json: input },
+        ),
+      sendSuggestion: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggestion/send`,
+          { json: input },
+        ),
+      dismissSuggestion: (orgId, accountId, chatId) =>
+        request<{ dismissed: boolean }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggestion`,
+          { method: "DELETE" },
+        ),
       generateDossier: (orgId, accountId, chatId) =>
         request<{ dossier: WhatsAppChatDossier }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/dossier`,
