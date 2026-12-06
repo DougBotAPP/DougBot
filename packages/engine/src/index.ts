@@ -296,6 +296,42 @@ export * from "./git/repo-listing";
 export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
+export * from "./guardrails";
+export {
+  type ApprovalToolInfo,
+  checkDomainPolicy,
+  checkOutboundPolicy,
+  DLP_DETECTORS,
+  DLP_MAX_DEPTH,
+  DLP_OUTBOUND_TOOLS,
+  DLP_PLACEHOLDERS,
+  DLP_SAMPLES_PER_DETECTOR,
+  type DlpConfig,
+  type DlpDetectorId,
+  type DlpFinding,
+  type DlpInputScanResult,
+  type DlpScanResult,
+  type DomainPolicy,
+  type DomainVerdict,
+  dlpActive,
+  domainMatchesPattern,
+  extractOutboundRecipients,
+  extractUrlsFromToolInput,
+  isReadOnlyTool,
+  isValidCnpj,
+  isValidCpf,
+  isValidLuhn,
+  type MandatoryApprovalPolicy,
+  maskDlpSample,
+  matchesMandatoryApproval,
+  normalizeDomainPattern,
+  normalizePhoneTarget,
+  type OutboundPolicy,
+  type OutboundVerdict,
+  scanDlpInput,
+  scanDlpText,
+  shouldScanToolForDlp,
+} from "./guardrails-dlp";
 export * from "./hand-off";
 export * from "./history/handoff";
 export * from "./history/queries";

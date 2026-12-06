@@ -55,6 +55,7 @@ import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboar
 import { openDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishMessageCreated, publishRoutineRuns, publishUserEvent } from "./events";
+import { checkGuardrailPause } from "./guardrails";
 import { releaseRoutineEmails } from "./mail/inbound";
 import {
   checkWatchable,
@@ -2628,10 +2629,14 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   // schedule (`standing.ts`).
   const refusal = await standingRefusal(db, run.orgId, routine.agentId);
   if (refusal) return skip(refusal.code.replace(".", "_"));
-  const cap = await checkUsageCap(db, run.orgId, {
-    agentId: routine.agentId,
-    personWaiting: run.trigger === "manual" || isWidgetChangeRun(run),
-  });
+  const personWaiting = run.trigger === "manual" || isWidgetChangeRun(run);
+  // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): the slot passes like a hold's,
+  // the routine keeps its schedule and nothing counts toward its failures; a person's own run waits only when every
+  // agent or this one is paused.
+  if (await checkGuardrailPause(db, run.orgId, { agentId: routine.agentId, personWaiting })) {
+    return skip("guardrail_paused");
+  }
+  const cap = await checkUsageCap(db, run.orgId, { agentId: routine.agentId, personWaiting });
   if (cap.blocked) {
     const skipped = await skipRoutineRun(db, run.id, "usage_cap");
     if (routine.triggerType === "once") {

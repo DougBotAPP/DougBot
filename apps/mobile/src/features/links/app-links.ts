@@ -43,6 +43,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   approvals: "/me/approvals",
   right_hand: "/settings/right-hand",
   roles: "/settings/roles",
+  governance: "/settings/governance",
   vault: "/settings/vault",
   about: "/me/about",
 };

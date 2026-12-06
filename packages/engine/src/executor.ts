@@ -297,6 +297,7 @@ import { cutText, hasQuestionMark } from "./format";
 import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
+import { checkGuardrailPause } from "./guardrails";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
@@ -451,6 +452,7 @@ import {
   cliRefusedStart,
   cliWords,
   DISK_FULL,
+  guardrailPausedRunError,
   isTerminal,
   keyRefused,
   NO_AI,
@@ -2257,6 +2259,10 @@ async function executeRunInner(
       authority.kind === "person" || (run.background && (await routineRunByHand(db, run.id).catch(() => false)));
     const cap = await checkUsageCap(db, run.orgId, { agentId: run.agentId, personWaiting });
     if (cap.blocked) return fail(usageCapRunError(cap.blocked));
+    // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): every agent, this one, or work
+    // nobody waits on. Checked where the caps are, so a run already under way finishes its turn.
+    const paused = await checkGuardrailPause(db, run.orgId, { agentId: run.agentId, personWaiting });
+    if (paused) return fail(guardrailPausedRunError(paused));
   }
 
   const ctx: ToolContext = {

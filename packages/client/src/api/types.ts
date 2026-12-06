@@ -5226,7 +5226,8 @@ export type RoutineHookOutcome =
   | "bad_signature"
   | "too_large"
   | "rate_limited"
-  | "usage_cap";
+  | "usage_cap"
+  | "guardrail_paused";
 
 export interface RoutineHookCall {
   id: string;
@@ -8403,6 +8404,232 @@ export interface AuditQuery {
   /** Only calls whose approval or secret nobody has answered yet. */
   waiting?: boolean;
   kind?: "tool" | "change";
+  /** Words in the row's action, title or tool (docs/adr/doug-0136-guardrails-and-governance.md). */
+  q?: string;
+  /** ISO dates: rows at or after `from`, before `to`. */
+  from?: string;
+  to?: string;
+  /** Only guardrail and security events: refusals by a guardrail, DLP detections, policy and pause changes. */
+  guardrailsOnly?: boolean;
+}
+
+/** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
+export interface AuditExportQuery extends AuditQuery {
+  format?: "csv" | "json";
+}
+
+// ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──
+// The shapes of `packages/engine/src/guardrails.ts`, `guardrails-dlp.ts` and `approval-rules.ts`.
+
+/** Where agents browse and fetch, and outbound recipients: nothing, all but the list, or only the list. */
+export type DomainPolicyMode = "off" | "denylist" | "allowlist";
+/** What a DLP match does: nothing, recorded only, an approval first, refused, or the matches masked before the call. */
+export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
+/** Which calls DLP reads: those that send something out, or every tool call. */
+export type DlpScope = "outbound" | "all_tools";
+export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
+/** Kinds of action that always open an approval card, whatever the agent's level. */
+export type MandatoryApprovalCategory =
+  | "external_send"
+  | "delete"
+  | "deploy"
+  | "code_exec"
+  | "browser_act"
+  | "financial";
+
+/** The built-in detectors and whether each is on (custom terms are their own list). */
+export interface DlpDetectorsConfig {
+  cpf: boolean;
+  cnpj: boolean;
+  creditCard: boolean;
+  email: boolean;
+  phoneBr: boolean;
+  pixKey: boolean;
+}
+
+/** A workspace's guardrails (`organization_settings.guardrails`), every one off by default. */
+export interface WorkspaceGuardrailsConfig {
+  /** The workspace's own kill switch, apart from the operator's and the billing service's standing. */
+  pause: {
+    /** Work nobody is waiting on: routines, webhooks, agents' own and handed-off work. */
+    autonomy: boolean;
+    allAgents: boolean;
+    agentIds: string[];
+    reason: string | null;
+    updatedAt: string | null;
+    updatedByUserId: string | null;
+  };
+  domains: { mode: DomainPolicyMode; list: string[] };
+  outbound: {
+    emailDomainsMode: DomainPolicyMode;
+    emailDomains: string[];
+    whatsappMode: DomainPolicyMode;
+    whatsappNumbers: string[];
+  };
+  requireApproval: {
+    categories: MandatoryApprovalCategory[];
+    tools: string[];
+    /** Hold agents whose approvals are "Nunca perguntar" too. */
+    overrideNeverAsk: boolean;
+  };
+  dlp: {
+    mode: DlpMode;
+    detectors: DlpDetectorsConfig;
+    customTerms: string[];
+    scope: DlpScope;
+  };
+}
+
+/** A change to the policies (`PUT …/governance/policies`): only what is sent changes. Never the pause. */
+export interface GuardrailPoliciesPatch {
+  domains?: Partial<WorkspaceGuardrailsConfig["domains"]>;
+  outbound?: Partial<WorkspaceGuardrailsConfig["outbound"]>;
+  requireApproval?: Partial<WorkspaceGuardrailsConfig["requireApproval"]>;
+  dlp?: Partial<Omit<WorkspaceGuardrailsConfig["dlp"], "detectors">> & { detectors?: Partial<DlpDetectorsConfig> };
+}
+
+/** The last 7 days' guardrail counts. */
+export interface GovernanceStats {
+  totalGuardrailEvents: number;
+  dlpDetections: number;
+  dlpBlocks: number;
+  dlpRedactions: number;
+  domainBlocks: number;
+  outboundBlocks: number;
+  promptInjections: number;
+  policyRefusals: number;
+  usageCaps: number;
+  approvalsDenied: number;
+}
+
+/**
+ * One guardrail or security event of the last 30 days, built from safe fields only. `kind`: `dlp`, `domain`,
+ * `outbound`, `prompt_injection`, `usage_cap`, `approval_denied`, `config`, `paused`, `approval_required`, `policy`
+ * or `other`.
+ */
+export interface GovernanceEvent {
+  id: string;
+  at: string;
+  kind: string;
+  action: string;
+  actorName: string | null;
+  actorType: string;
+  /** One line in English from the server; the apps say it in the person's words from `kind`. */
+  summary: string;
+  outcome: string | null;
+  refusal: string | null;
+}
+
+/** An agent the reader may list, with its approvals level and whether it is paused. */
+export interface GovernanceAgentLevel {
+  id: string;
+  name: string;
+  handle: string;
+  approvalsLevel: ApprovalsLevel;
+  /** Whether the level is the agent's own (else the workspace's default). */
+  approvalsLevelOwn: boolean;
+  effectiveLevel: ApprovalsLevel;
+  paused: boolean;
+  ownerUserId: string | null;
+}
+
+/** An agent with brakes of its own (ADR 0131). */
+export interface GovernanceBrakesSummary {
+  agentId: string;
+  name: string;
+  handle: string;
+  costly: string;
+  maxUnrequested: number;
+  maxPrsPerHour: number;
+  callAgents: string;
+  project: string;
+}
+
+export interface GovernanceIsolationSummary {
+  separateOperation: boolean;
+  keptNamesCount: number;
+  isolatedChannelsCount: number;
+  restrictedBrowserChannelsCount: number;
+}
+
+/** Settings › Governance (`GET …/governance`): anyone who configures, manages agents, reads the audit or approves. */
+export interface GovernanceOverview {
+  config: WorkspaceGuardrailsConfig;
+  canEdit: boolean;
+  canPause: boolean;
+  canViewAudit: boolean;
+  canManageAgents: boolean;
+  canApproveActions: boolean;
+  approvalsDefault: ApprovalsLevel;
+  agentLevels: GovernanceAgentLevel[];
+  approvalRulesCount: number;
+  isolationSummary: GovernanceIsolationSummary;
+  brakesSummary: GovernanceBrakesSummary[];
+  stats7d: GovernanceStats;
+  recentEvents: GovernanceEvent[];
+}
+
+/** `PUT …/governance/pause`: what changes is what is sent. `cancelRunning` also stops what runs in that scope now. */
+export interface WorkspacePauseInput {
+  autonomy?: boolean;
+  allAgents?: boolean;
+  reason?: string | null;
+  cancelRunning?: boolean;
+}
+
+/** `PUT …/governance/agents/{agentId}/pause`. */
+export interface AgentPauseInput {
+  paused: boolean;
+  reason?: string | null;
+  cancelRunning?: boolean;
+}
+
+export interface PauseResult {
+  config: WorkspaceGuardrailsConfig;
+  canceledRuns: number;
+}
+
+/** One "Aprovar sempre" rule of the workspace's agents, as the governance screen lists them. */
+export interface OrgApprovalRuleView {
+  id: string;
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  /** Null: a command on the agent's computer. */
+  connectionId: string | null;
+  /** The connection's name; null for a command. */
+  server: string | null;
+  tool: string;
+  /** How the workspace labelled the tool, else its name. */
+  toolLabel: string;
+  /** The wrapped action; `''`: the tool itself. */
+  action: string;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+/** What DLP found of one detector: how many, and a few samples already masked (never the raw value). */
+export interface DlpFinding {
+  detector: DlpDetectorId;
+  count: number;
+  samplesMasked: string[];
+}
+
+/**
+ * `POST …/governance/dlp/test`: a text read by the workspace's DLP, or by the settings being edited (`dlp`), so a
+ * change can be tried before it is saved. Nothing is recorded.
+ */
+export interface DlpTestInput {
+  text: string;
+  dlp?: GuardrailPoliciesPatch["dlp"];
+}
+
+export interface DlpTestResult {
+  matched: boolean;
+  findings: DlpFinding[];
+  /** The text as `redact` would send it. */
+  redacted: string;
 }
 
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */

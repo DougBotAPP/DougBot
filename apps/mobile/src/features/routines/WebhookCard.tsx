@@ -215,7 +215,11 @@ function CallRow({ call, run, locale }: { call: RoutineHookCall; run: RoutineRun
   return (
     <GroupedRow
       icon={isRefusedHookCall(call.outcome) ? "x" : "check"}
-      label={t(`routines.webhook.outcome.${call.outcome}`)}
+      label={
+        call.outcome === "guardrail_paused"
+          ? t("audit.refusal.guardrail_paused")
+          : t(`routines.webhook.outcome.${call.outcome}`)
+      }
       {...(sub ? { sub } : {})}
       value={whenAt(t, locale, call.at)}
       chevron={Boolean(href)}

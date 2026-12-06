@@ -1,3 +1,4 @@
+import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { can } from "@dougbot/client/lib/permissions";
 import { Icon } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -7,7 +8,8 @@ import { MyUsage, PeopleTab } from "@/components/PeopleUsage";
 
 /**
  * Equipe › Governança e uso (ADR 0148): Settings' Uso › Pessoas (ADR 0141) where the team is, the same component and
- * data (each person's use, the limits, what they do now); members see their own month. Settings keeps it too.
+ * data (each person's use, the limits, what they do now); members see their own month. Settings keeps it too. Who may
+ * open Governance (docs/adr/doug-0136-guardrails-and-governance.md) gets its link beside the usage one.
  */
 export function TeamUsage() {
   const { t } = useTranslation();
@@ -20,6 +22,19 @@ export function TeamUsage() {
           {t("team.usage.settings")}
           <Icon name="arrowRight" size={14} />
         </Link>
+        {canOpenGovernance(org) && (
+          <>
+            {" · "}
+            <Link
+              to="/org/$orgId/settings/$section"
+              params={{ orgId: org.id, section: "governance" }}
+              className="ac-link"
+            >
+              {t("places.settings.entry.governance")}
+              <Icon name="arrowRight" size={14} />
+            </Link>
+          </>
+        )}
       </p>
       {can(org, "view_usage") ? <PeopleTab /> : <MyUsage />}
     </section>

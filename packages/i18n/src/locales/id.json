@@ -18892,7 +18892,8 @@
       "all": "Semua",
       "problems": "Ditolak dan gagal",
       "waiting": "Menunggu",
-      "people": "Perubahan oleh orang"
+      "people": "Perubahan oleh orang",
+      "guardrails": "Pembatas dan keamanan"
     },
     "agent": "Agen",
     "anyAgent": "Semua agen",
@@ -19048,6 +19049,12 @@
         "video_review": "tinjauan",
         "wallet": "layanan Doug Wallet",
         "other": "ruang kerja"
+      },
+      "guardrails": {
+        "policies_updated": "Mengubah aturan pembatas",
+        "pause_changed": "Mengubah jeda ruang kerja",
+        "agent_pause_changed": "Menjeda atau melanjutkan agen",
+        "dlp_detected": "Data sensitif ditemukan dalam panggilan"
       }
     },
     "panel": {
@@ -19091,6 +19098,34 @@
       "openApproval": "Lihat permintaan",
       "copyLink": "Salin catatan",
       "copied": "Catatan disalin"
+    },
+    "search": "Cari di riwayat",
+    "searchPlaceholder": "Cari berdasarkan tindakan, alat, atau judul",
+    "range": {
+      "label": "Periode",
+      "7d": "7 hari terakhir",
+      "30d": "30 hari terakhir",
+      "90d": "90 hari terakhir",
+      "all": "Sepanjang waktu"
+    },
+    "export": {
+      "label": "Ekspor",
+      "csv": "Ekspor CSV",
+      "json": "Ekspor JSON",
+      "hint": "Dengan filter di layar. Isi yang diterima alat tidak pernah diekspor."
+    },
+    "refusal": {
+      "guardrail_paused": "Dihentikan oleh jeda",
+      "guardrail_domain": "Diblokir oleh aturan situs",
+      "guardrail_outbound": "Diblokir oleh aturan penerima",
+      "guardrail_approval": "Ditahan untuk persetujuan wajib",
+      "guardrail_dlp": "Diblokir karena data sensitif"
+    },
+    "dlpAction": {
+      "audit": "Data sensitif dicatat",
+      "approve": "Data sensitif dikirim untuk disetujui",
+      "block": "Diblokir karena data sensitif",
+      "redact": "Data sensitif disamarkan sebelum dikirim"
     }
   },
   "settings": {
@@ -19132,7 +19167,8 @@
       "about": "Tentang DougBot",
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
-      "membersPersonal": "Orang"
+      "membersPersonal": "Orang",
+      "governance": "Pembatas dan tata kelola"
     },
     "advanced": "Lanjutan",
     "tab": {
@@ -19171,7 +19207,8 @@
       "usagePersonal": "Seberapa banyak AI yang dipakai agen-agenmu, dan paketmu.",
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
-      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya."
+      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
+      "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba."
     },
     "support": {
       "title": "Hubungi dukungan",
@@ -25683,7 +25720,8 @@
         "connectors": "Aplikasi terhubung",
         "usage": "AI dan paket",
         "account": "Akun kamu",
-        "developer": "Pengembang"
+        "developer": "Pengembang",
+        "governance": "Tata kelola"
       },
       "devOnLead": "Mode dev aktif: pengaturan teknis ada di Pengembang, dengan tampilan yang sama.",
       "company": "Perusahaan",
@@ -25926,6 +25964,309 @@
       "workspace": "Batas penggunaan ruang kerja tercapai",
       "agent": "{{name}} mencapai batas penggunaan",
       "resets": "Direset {{when}}"
+    }
+  },
+  "governance": {
+    "title": "Pembatas dan tata kelola",
+    "lead": "Apa yang boleh dilakukan agen di sini, satu tombol untuk menghentikannya, dan apa yang mereka coba.",
+    "tabs": {
+      "overview": "Ringkasan",
+      "policies": "Aturan",
+      "approvals": "Persetujuan",
+      "access": "Akses dan batas",
+      "activity": "Aktivitas"
+    },
+    "readOnly": "Kamu bisa melihat pengaturan ini. Yang mengatur ruang kerja bisa mengubahnya.",
+    "save": "Simpan",
+    "saved": "Tersimpan.",
+    "saveError": "Tidak bisa menyimpan. Coba lagi.",
+    "discard": "Buang perubahan",
+    "unsaved": "Perubahan belum disimpan",
+    "loadError": "Tata kelola tidak bisa dimuat.",
+    "retry": "Coba lagi",
+    "overview": {
+      "posture": "Keadaan",
+      "activePolicies": "Aturan aktif",
+      "pausedAgents": "Agen yang dijeda",
+      "neverAsk": "Agen yang tidak pernah bertanya",
+      "overrides": "Agen dengan tingkat sendiri",
+      "alwaysRules": "Aturan “Selalu setujui”",
+      "events7d": "Kejadian pembatas dalam 7 hari",
+      "allClear": "Tidak ada pembatas yang menghentikan apa pun dalam 7 hari terakhir.",
+      "noPolicies": "Tidak ada aturan aktif. Setiap agen hanya mengikuti tingkat persetujuannya."
+    },
+    "stats": {
+      "dlpDetections": "Data sensitif ditemukan",
+      "dlpBlocks": "Diblokir karena data sensitif",
+      "dlpRedactions": "Data sensitif disamarkan",
+      "domainBlocks": "Diblokir karena situs",
+      "outboundBlocks": "Diblokir karena penerima",
+      "promptInjections": "Instruksi tersembunyi ditemukan",
+      "policyRefusals": "Ditolak oleh aturan",
+      "usageCaps": "Dihentikan oleh batas penggunaan",
+      "approvalsDenied": "Persetujuan ditolak"
+    },
+    "alerts": {
+      "title": "Perlu dilihat",
+      "paused": "Jeda milik ruang kerja ini sedang aktif.",
+      "reason": "Alasan: {{reason}}",
+      "neverAsk": "Beberapa agen tidak pernah bertanya sebelum bertindak, termasuk merge, deploy, dan pembayaran.",
+      "neverAskHeld": "Persetujuan wajib juga berlaku untuk agen-agen ini.",
+      "dlpAuditOnly": "Data sensitif hanya dicatat. Tidak ada yang dihentikan.",
+      "domainsEmpty": "Daftar situs yang diizinkan kosong, jadi agen tidak bisa membuka situs apa pun.",
+      "emailEmpty": "Daftar email yang diizinkan kosong, jadi agen tidak bisa mengirim email apa pun.",
+      "whatsappEmpty": "Daftar WhatsApp yang diizinkan kosong, jadi agen tidak bisa mengirim pesan ke siapa pun.",
+      "injections": "Minggu ini ditemukan halaman berisi instruksi tersembunyi untuk agen."
+    },
+    "incidents": {
+      "title": "Kejadian terbaru",
+      "empty": "Tidak ada kejadian pembatas atau keamanan dalam 30 hari terakhir.",
+      "seeAll": "Lihat semua di riwayat",
+      "by": "oleh {{name}}",
+      "kind": {
+        "dlp": "Data sensitif",
+        "domain": "Situs diblokir",
+        "outbound": "Penerima diblokir",
+        "prompt_injection": "Instruksi tersembunyi",
+        "usage_cap": "Batas penggunaan",
+        "approval_denied": "Persetujuan ditolak",
+        "config": "Pengaturan diubah",
+        "paused": "Dihentikan oleh jeda",
+        "approval_required": "Persetujuan wajib",
+        "policy": "Ditolak oleh aturan",
+        "other": "Lainnya"
+      }
+    },
+    "killSwitch": {
+      "title": "Tombol darurat",
+      "lead": "Menghentikan agen di ruang kerja ini seketika. Terpisah dari penahanan apa pun yang dipasang dari luar ruang kerja.",
+      "autonomy": "Jeda pekerjaan mandiri",
+      "autonomyText": "Rutinitas, webhook, dan pekerjaan yang dimulai agen sendiri berhenti. Percakapan dengan orang tetap berjalan.",
+      "allAgents": "Jeda semua agen",
+      "allAgentsText": "Tidak ada agen yang bekerja sampai kamu melanjutkan, termasuk di percakapan.",
+      "resume": "Lanjutkan",
+      "resumeAll": "Lanjutkan semua",
+      "on": "Dijeda",
+      "off": "Berjalan",
+      "pausedAt": "Dijeda {{when}}",
+      "pausedBy": "Dijeda oleh {{name}}",
+      "reason": "Alasan",
+      "reasonPlaceholder": "Kenapa, untuk tim dan riwayat (opsional)",
+      "cancelRunning": "Hentikan juga yang sedang berjalan",
+      "cancelRunningText": "Pekerjaan yang berjalan berhenti seolah ada yang menekan Hentikan.",
+      "canceledRuns": "Pekerjaan yang dihentikan sekarang: {{count}}",
+      "noPermission": "Hanya yang mengatur ruang kerja yang bisa menjedanya.",
+      "operatorHold": "Ruang kerja ditahan dari luar. Hanya yang memasang penahanan yang bisa mencabutnya, dan tombol ini tidak mengubahnya.",
+      "confirm": {
+        "autonomyTitle": "Jeda pekerjaan mandiri?",
+        "autonomyText": "Rutinitas dan pekerjaan yang tidak ditunggu siapa pun berhenti sampai kamu melanjutkan.",
+        "allTitle": "Jeda semua agen?",
+        "allText": "Semua agen berhenti sampai kamu melanjutkan, juga di percakapan.",
+        "agentTitle": "Jeda {{name}}?",
+        "agentText": "{{name}} berhenti sampai ada yang melanjutkannya.",
+        "resumeTitle": "Lanjutkan agen?",
+        "resumeText": "Agen bekerja lagi seperti sebelum jeda.",
+        "pause": "Jeda",
+        "resume": "Lanjutkan",
+        "cancel": "Batal"
+      }
+    },
+    "agents": {
+      "title": "Agen",
+      "search": "Cari agen",
+      "empty": "Tidak ada agen yang bisa kamu lihat di sini.",
+      "pause": "Jeda",
+      "resume": "Lanjutkan",
+      "paused": "Dijeda",
+      "active": "Aktif",
+      "noPermission": "Hanya yang mengelola agen ini yang bisa menjedanya."
+    },
+    "dlp": {
+      "title": "Data sensitif",
+      "lead": "Menemukan data pribadi dalam apa yang dikirim agen dan memutuskan apa yang terjadi. Riwayat menyimpan jenis datanya, tidak pernah datanya.",
+      "mode": "Saat sesuatu ditemukan",
+      "modes": {
+        "off": "Mati",
+        "audit": "Hanya catat",
+        "approve": "Minta persetujuan",
+        "block": "Blokir panggilan",
+        "redact": "Samarkan lalu kirim"
+      },
+      "modeText": {
+        "off": "Tidak ada yang dibaca.",
+        "audit": "Panggilan berlanjut dan riwayat mencatatnya.",
+        "approve": "Seseorang menyetujui sebelum panggilan berjalan.",
+        "block": "Panggilan tidak berjalan dan agen diberi tahu alasannya.",
+        "redact": "Data disamarkan sebelum panggilan berjalan."
+      },
+      "scope": "Yang dibaca",
+      "scopes": {
+        "outbound": "Yang keluar dari ruang kerja",
+        "all_tools": "Setiap panggilan alat"
+      },
+      "scopeText": {
+        "outbound": "Email, pesan, postingan, dan kiriman lain.",
+        "all_tools": "Juga pencarian, pembacaan, dan alat milik agen sendiri."
+      },
+      "detectors": "Yang dicari",
+      "detector": {
+        "cpf": "Nomor CPF",
+        "cnpj": "Nomor CNPJ",
+        "creditCard": "Nomor kartu",
+        "email": "Alamat email",
+        "phoneBr": "Nomor telepon Brasil",
+        "pixKey": "Kunci PIX",
+        "customTerm": "Istilah sendiri"
+      },
+      "detectorText": {
+        "cpf": "Nomor pajak perorangan di Brasil, diperiksa digit demi digit.",
+        "cnpj": "Nomor pajak perusahaan di Brasil, diperiksa digit demi digit.",
+        "creditCard": "Nomor kartu yang lolos pemeriksaan kartu.",
+        "email": "Alamat email apa pun.",
+        "phoneBr": "Nomor telepon dengan kode area Brasil.",
+        "pixKey": "Kunci PIX acak."
+      },
+      "customTerms": "Istilah sendiri",
+      "customTermsText": "Nama proyek, nama klien, atau kode. Satu per baris, sampai {{max}}.",
+      "customTermsPlaceholder": "Satu istilah per baris",
+      "tester": {
+        "title": "Coba",
+        "lead": "Tempel teks untuk melihat apa yang akan ditemukan pengaturan ini. Tidak ada yang disimpan atau dicatat.",
+        "placeholder": "Tempel teks di sini",
+        "run": "Periksa",
+        "running": "Memeriksa…",
+        "nothing": "Tidak ada yang ditemukan.",
+        "found": "Ditemukan",
+        "count": "{{detector}}: {{count}}",
+        "samples": "Contoh, sudah disamarkan",
+        "redacted": "Seperti yang akan dikirim, disamarkan"
+      }
+    },
+    "domains": {
+      "title": "Situs web",
+      "lead": "Tempat agen boleh menjelajah dan membaca halaman.",
+      "modes": {
+        "off": "Situs apa pun",
+        "denylist": "Semua situs kecuali ini",
+        "allowlist": "Hanya situs ini"
+      },
+      "list": "Daftar situs",
+      "listText": "Satu per baris, sampai {{max}}. acme.com juga mencakup subdomainnya, *.acme.com hanya subdomainnya.",
+      "placeholder": "Misalnya acme.com"
+    },
+    "outbound": {
+      "title": "Penerima",
+      "lead": "Kepada siapa agen boleh mengirim email dan pesan WhatsApp.",
+      "email": "Domain email",
+      "emailText": "Ke mana email agen boleh pergi. Satu domain per baris, sampai {{max}}. Dari alamat yang ditempel, domainnya yang disimpan.",
+      "emailModes": {
+        "off": "Alamat apa pun",
+        "denylist": "Semua domain kecuali ini",
+        "allowlist": "Hanya domain ini"
+      },
+      "emailPlaceholder": "Misalnya acme.com",
+      "whatsapp": "Nomor WhatsApp",
+      "whatsappText": "Nomor atau awalan dengan kode negara, hanya angka. Sampai {{max}}.",
+      "whatsappModes": {
+        "off": "Nomor apa pun",
+        "denylist": "Semua nomor kecuali ini",
+        "allowlist": "Hanya nomor ini"
+      },
+      "whatsappPlaceholder": "Misalnya 5511"
+    },
+    "mandatory": {
+      "title": "Selalu minta persetujuan",
+      "lead": "Jenis tindakan yang membuka kartu persetujuan apa pun tingkat agennya.",
+      "categories": {
+        "external_send": "Mengirim ke luar ruang kerja",
+        "delete": "Menghapus",
+        "deploy": "Deploy dan merge",
+        "code_exec": "Menjalankan kode",
+        "browser_act": "Bertindak di browser",
+        "financial": "Pembayaran dan pembelian"
+      },
+      "categoryText": {
+        "external_send": "Email, pesan, dan postingan ke orang di luar.",
+        "delete": "Menghapus file, catatan, atau data.",
+        "deploy": "Menerbitkan kode atau versi.",
+        "code_exec": "Perintah dan skrip di komputer.",
+        "browser_act": "Klik dan mengetik di situs web.",
+        "financial": "Apa pun yang mengeluarkan uang."
+      },
+      "tools": "Alat tertentu",
+      "toolsText": "Nama alat yang selalu bertanya. Satu per baris, sampai {{max}}.",
+      "toolsPlaceholder": "Satu nama alat per baris",
+      "overrideNeverAsk": "Juga untuk agen yang tidak pernah bertanya",
+      "overrideNeverAskText": "Tanpa ini, agen dengan “Jangan pernah tanya” tetap bertindak tanpa kartu."
+    },
+    "approvals": {
+      "title": "Persetujuan",
+      "workspaceDefault": "Bawaan ruang kerja",
+      "workspaceDefaultText": "Tingkat setiap agen yang tidak punya tingkat sendiri.",
+      "agents": "Agen",
+      "own": "Tingkat sendiri",
+      "inherited": "Bawaan ruang kerja",
+      "neverAskBadge": "Tidak pernah bertanya",
+      "rules": {
+        "title": "Aturan “Selalu setujui”",
+        "lead": "Tindakan yang disetujui seseorang untuk seterusnya. Agen melakukannya tanpa kartu.",
+        "empty": "Tidak ada aturan “Selalu setujui”.",
+        "agent": "Agen",
+        "tool": "Tindakan",
+        "since": "Sejak",
+        "by": "Disetujui oleh {{name}}",
+        "command": "Perintah di komputernya",
+        "revoke": "Cabut",
+        "revokeTitle": "Cabut aturan ini?",
+        "revokeText": "{{agent}} akan bertanya lagi sebelum {{tool}}.",
+        "revoked": "Aturan dicabut."
+      },
+      "brakes": {
+        "title": "Rem otonomi",
+        "lead": "Agen dengan batas sendiri untuk hal yang mereka mulai sendiri.",
+        "empty": "Semua agen mengikuti rem ruang kerja.",
+        "costly": "Tindakan mahal",
+        "maxUnrequested": "Dimulai sendiri per hari",
+        "maxPrsPerHour": "Pull request per jam",
+        "callAgents": "Memanggil agen lain",
+        "project": "Proyek"
+      }
+    },
+    "access": {
+      "title": "Akses dan batas",
+      "matrix": "Siapa boleh apa",
+      "matrixText": "Peran menentukan siapa yang mengelola agen, menyetujui, mengatur, dan membaca riwayat.",
+      "openRoles": "Buka peran",
+      "openVault": "Buka Kata sandi dan akses",
+      "usageCaps": "Batas penggunaan",
+      "usageCapsText": "Batas harian dan bulanan yang menghentikan agen.",
+      "openUsageCaps": "Lihat batas",
+      "isolation": "Isolasi",
+      "separateOperation": "Operasi terpisah",
+      "on": "Aktif",
+      "off": "Mati",
+      "keptNames": "Nama yang dilindungi",
+      "isolatedChannels": "Kanal terisolasi",
+      "restrictedBrowser": "Kanal dengan browser terbatas"
+    },
+    "activity": {
+      "title": "Aktivitas",
+      "lead": "Kejadian pembatas dan keamanan selama 30 hari terakhir.",
+      "openHistory": "Buka seluruh riwayat"
+    },
+    "mobile": {
+      "title": "Tata kelola",
+      "pausedBanner": "Agen sedang dijeda",
+      "pauseAll": "Jeda semua agen",
+      "resumeAll": "Lanjutkan semua agen",
+      "editOnWeb": "Aturan diubah di web atau di aplikasi komputer.",
+      "policiesOn": "Aturan aktif: {{count}}",
+      "rulesCount": "Aturan “Selalu setujui”: {{count}}"
+    },
+    "errors": {
+      "forbidden": "Hanya yang mengatur ruang kerja, mengelola agen, membaca riwayat, atau menyetujui tindakan yang bisa membuka Tata kelola.",
+      "agentPauseForbidden": "Hanya yang mengelola agen ini yang bisa menjedanya.",
+      "invalid": "Beberapa entri tidak valid. Periksa daftarnya lalu coba lagi."
     }
   },
   "meetings": {
