@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { Button, IconButton, Text, useFieldText, useTheme } from "@/ui";
+import { SPOKEN_ELSEWHERE } from "@/ui/a11y";
 
 /**
  * The cell bar under a spreadsheet (ADR 0196): the active cell's address and what it holds as the person would type it
@@ -153,7 +154,12 @@ export function CellBar({
       <Text variant="subhead" tone={stats || !value ? "faint" : "ink2"} numberOfLines={1} style={styles.value}>
         {stats ?? (value || t("mobile.live.sheet.empty"))}
       </Text>
-      {readOnly ? null : <Button variant="secondary" size="sm" label={t("mobile.live.sheet.edit")} onPress={onEdit} />}
+      {readOnly ? null : (
+        // The bar's own tap: read once, on the bar (its label and hint say it).
+        <View {...SPOKEN_ELSEWHERE}>
+          <Button variant="secondary" size="sm" label={t("mobile.live.sheet.edit")} onPress={onEdit} />
+        </View>
+      )}
     </Pressable>
   );
 }

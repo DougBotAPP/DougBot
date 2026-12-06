@@ -2,6 +2,7 @@ import { type WhatsAppMessage, whatsappFileUrl, whatsappThumbUrl } from "@dougbo
 import { Image } from "expo-image";
 import { memo, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { VideoPlayer } from "../files/VideoPlayer";
 import { useOrgId } from "../shared/hooks";
 import { clockOf, ownFile } from "./logic";
@@ -95,6 +96,10 @@ export const VideoBubble = memo(function VideoBubble({
     () => ownFile((base) => whatsappFileUrl(orgId, accountId, m.id, base)),
     [orgId, accountId, m.id],
   );
+  const play = () => {
+    setBroken(false);
+    setPlaying(true);
+  };
   if (playing && !broken) {
     return (
       <View style={[styles.picture, { width: MEDIA_W, overflow: "hidden" }]}>
@@ -117,6 +122,11 @@ export const VideoBubble = memo(function VideoBubble({
       delayLongPress={320}
       accessibilityRole="button"
       accessibilityLabel={w.media.open}
+      // Its play button is offered as an action, never swallowed by the bubble (`spokenActions`).
+      {...spokenActions([
+        { name: "play", label: broken ? w.media.cantPlay : w.media.playVideo(length), run: play },
+        onLongPress ? { name: "longpress", label: w.menu.open, run: onLongPress } : null,
+      ])}
       style={[styles.picture, box, styles.video]}
     >
       {m.thumb && !noThumb ? (
@@ -129,10 +139,8 @@ export const VideoBubble = memo(function VideoBubble({
         />
       ) : null}
       <Pressable
-        onPress={() => {
-          setBroken(false);
-          setPlaying(true);
-        }}
+        {...SPOKEN_ELSEWHERE}
+        onPress={play}
         accessibilityRole="button"
         accessibilityLabel={broken ? w.media.cantPlay : w.media.playVideo(length)}
         hitSlop={12}

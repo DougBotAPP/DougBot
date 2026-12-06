@@ -8,6 +8,7 @@ import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-
 import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Chip, EmptyState, haptics, Icon, type IconName, Text, useTheme, useToast } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassLook } from "@/ui/glass-look";
 import { useOrgId } from "../shared/hooks";
@@ -484,6 +485,10 @@ export function PostCard({
       onPress={() => (card ? openCard(client, card.id) : openPost(client, item.id))}
       accessibilityRole="button"
       accessibilityLabel={spoken}
+      // Its "Toque para agendar" line is the card's action, never swallowed.
+      {...spokenActions([
+        onSchedule ? { name: "schedule", label: `${w.tapToSchedule}: ${item.title}`, run: onSchedule } : null,
+      ])}
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: paint.card, borderColor: paint.edge },
@@ -539,6 +544,7 @@ export function PostCard({
       ) : null}
       {onSchedule ? (
         <Pressable
+          {...SPOKEN_ELSEWHERE}
           onPress={() => {
             haptics.selection();
             onSchedule();
