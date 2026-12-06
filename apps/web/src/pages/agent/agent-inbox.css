@@ -5,27 +5,15 @@
   gap: var(--form-gap);
 }
 
-.agent-inbox__address,
-.agent-inbox__routine {
-  margin-block-end: var(--space-3);
-}
-
 /* An address is read and copied whole: it wraps at its dots and @, never cut. */
 .agent-inbox__addr {
+  margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.agent-inbox__list {
-  margin-block-start: var(--space-2);
-}
-
 .agent-inbox__row--unread .ac-row__title {
   font-weight: 600;
-}
-
-.agent-inbox__foot {
-  margin-block-start: var(--space-3);
 }
 
 .agent-inbox__message {
@@ -62,4 +50,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The dialog's body spaces the mailbox's parts (`--form-gap`); inline in the conversation's right pane, as its "E-mail"
+   tab, the pane's own column does the same: what the mailbox is for, then the mailbox. */
+.agent-inbox--pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+}
+.agent-inbox--pane > .vd-muted {
+  margin: 0;
 }

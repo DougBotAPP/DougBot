@@ -94,7 +94,13 @@
       "lead": "あとで変更できます。",
       "own": "自分のサーバー",
       "ownText": "会社のサーバー、または自分でインストールしたもの。",
-      "tagline": "人とAIエージェントが一緒に働く場所。"
+      "tagline": "人とAIエージェントが一緒に働く場所。",
+      "ownContinue": "{{host}} で続ける",
+      "ownOther": "別のサーバー",
+      "cloud": "DougBot Cloud",
+      "cloudText": "招待された人だけが使えます。",
+      "cloudSignIn": "DougBot Cloud にログイン",
+      "neither": "どちらもない？"
     }
   },
   "org": {

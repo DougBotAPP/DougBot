@@ -18199,7 +18199,7 @@
       "attachments": "Lampiran",
       "noSubject": "(tanpa subjek)",
       "remove": "Hapus alamat",
-      "removeTitle": "Hapus {{address}}?",
+      "removeTitle": "Hapus alamat ini?",
       "removeText": "Email yang diterima dan rutinitas kotak surat dihapus. Alamat itu bebas lagi.",
       "removed": "Alamat dihapus.",
       "routine": {

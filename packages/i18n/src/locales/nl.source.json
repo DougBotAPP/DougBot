@@ -45456,7 +45456,7 @@
     "value": "Remove address"
   },
   "mail.inbox.removeTitle": {
-    "value": "Remove {{address}}?"
+    "value": "Remove this address?"
   },
   "mail.inbox.removeText": {
     "value": "The emails it received and the mailbox's routine are deleted. The address is free again."

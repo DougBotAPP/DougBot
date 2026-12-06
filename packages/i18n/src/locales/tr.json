@@ -18670,7 +18670,7 @@
       "attachments": "Ekler",
       "noSubject": "(konu yok)",
       "remove": "Adresi kaldır",
-      "removeTitle": "{{address}} kaldırılsın mı?",
+      "removeTitle": "Bu adres kaldırılsın mı?",
       "removeText": "Gelen e-postalar ve posta kutusunun rutini silinir. Adres yeniden boşa çıkar.",
       "removed": "Adres kaldırıldı.",
       "routine": {

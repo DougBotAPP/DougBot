@@ -373,5 +373,23 @@
   },
   "picker.none": {
     "value": "Nothing matches “{{text}}”."
+  },
+  "auth.where.ownContinue": {
+    "value": "Continue on {{host}}"
+  },
+  "auth.where.ownOther": {
+    "value": "Another server"
+  },
+  "auth.where.cloud": {
+    "value": "DougBot Cloud"
+  },
+  "auth.where.cloudText": {
+    "value": "Invitation only."
+  },
+  "auth.where.cloudSignIn": {
+    "value": "Sign in to DougBot Cloud"
+  },
+  "auth.where.neither": {
+    "value": "Have neither?"
   }
 }

@@ -19361,7 +19361,7 @@
       "attachments": "Pièces jointes",
       "noSubject": "(sans objet)",
       "remove": "Retirer l'adresse",
-      "removeTitle": "Retirer {{address}} ?",
+      "removeTitle": "Retirer cette adresse ?",
       "removeText": "Les e-mails reçus et la routine de la boîte sont supprimés. L'adresse redevient libre.",
       "removed": "Adresse retirée.",
       "routine": {

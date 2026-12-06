@@ -519,11 +519,18 @@ export const RUNS = [
 
 const channelOf = (cid: string) => CHANNELS.find((c) => c.id === cid);
 
+/**
+ * `HARNESS_CLOUD=1`: the server says it is DougBot Cloud, as dougbot.app does, the app's default server: its sign-in only
+ * signs in, and the first question's own-server door has no server of its own to go on to.
+ */
+const cloud = process.env.HARNESS_CLOUD === "1";
+
 /** The core answers: the workspace, its people, conversations and files (`server.ts` puts each area's before them). */
 export const FIXTURES: Fixture[] = [
   fixed("GET", "/api/app/auth-config", {
     socialProviders: { google: true, github: false, apple: true },
-    signupOpen: true,
+    signupOpen: !cloud,
+    cloud,
     firstRun: false,
     passwordReset: true,
     feedback: true,
@@ -544,7 +551,8 @@ export const FIXTURES: Fixture[] = [
     minApi: 1,
     url: url.origin,
     signIn: { email: true, google: true, github: false, apple: true },
-    signup: "open",
+    signup: cloud ? "invite" : "open",
+    cloud,
   })),
   get("/agents", { agents: AGENTS }),
   get(`/agents/${ID}`, (m: RegExpMatchArray) => AGENTS.find((a) => a.id === m[1]) ?? {}),

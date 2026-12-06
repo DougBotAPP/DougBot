@@ -94,7 +94,13 @@
       "lead": "나중에 바꿀 수 있어요.",
       "own": "내 서버",
       "ownText": "회사 서버나 직접 설치한 서버.",
-      "tagline": "사람과 AI 에이전트가 함께 일하는 곳."
+      "tagline": "사람과 AI 에이전트가 함께 일하는 곳.",
+      "ownContinue": "{{host}}에서 계속",
+      "ownOther": "다른 서버",
+      "cloud": "DougBot Cloud",
+      "cloudText": "초대받은 사람만 쓸 수 있어요.",
+      "cloudSignIn": "DougBot Cloud에 로그인",
+      "neither": "둘 다 없나요?"
     }
   },
   "org": {

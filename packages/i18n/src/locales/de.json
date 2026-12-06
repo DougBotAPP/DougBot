@@ -18733,7 +18733,7 @@
       "attachments": "Anhänge",
       "noSubject": "(kein Betreff)",
       "remove": "Adresse entfernen",
-      "removeTitle": "{{address}} entfernen?",
+      "removeTitle": "Diese Adresse entfernen?",
       "removeText": "Die empfangenen E-Mails und die Routine des Postfachs werden gelöscht. Die Adresse wird wieder frei.",
       "removed": "Adresse entfernt.",
       "routine": {

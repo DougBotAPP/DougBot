@@ -17,7 +17,6 @@ import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, type TextInput, View } from "react-native";
 import { PixelOrbit } from "@/agent/PixelOrbit";
-import { API_URL } from "@/config";
 import { useLaunched } from "@/features/launch/launched";
 import { authClient } from "@/lib/auth";
 import { openLink } from "@/lib/open-link";
@@ -29,7 +28,7 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { PasswordField } from "@/ui/auth/PasswordField";
 import { socialProvidersOn } from "@/ui/auth/providers-on";
-import { AuthFootLine } from "@/ui/auth/ServerLine";
+import { AuthFootLine, ServerTag, useOnCloud } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
@@ -53,7 +52,7 @@ import { pendingInvite } from "./invite";
 import { signInPurpose } from "./links";
 import { OwnerPasswordCommand } from "./OwnerPasswordCommand";
 import { WhereBrand, WhereChoice } from "./WhereChoice";
-import { firstSignInStep } from "./where";
+import { firstSignInStep, leavingServer, movedServer } from "./where";
 
 /**
  * Sign in and sign up in one flow (like the web's `AuthPage`); on DougBot's own server it only signs in
@@ -69,22 +68,13 @@ import { firstSignInStep } from "./where";
 /** The e-mail this phone last signed in with: the next sign-in starts with it (kept on signing out). */
 export const LAST_EMAIL = "last-email";
 
-/**
- * Set once the person said where their DougBot is ("Onde fica o seu DougBot?"), kept on signing out: the question is
- * asked once, before anything else, so an account on one's own server is never looked for on DougBot's.
- */
-export const SERVER_CHOSEN = "server-chosen";
-
 /** How often the e-mail's lookup tries again while there is no connection. */
 const OFFLINE_RETRY_MS = 5000;
 /** The no-connection line: the orbit on the first line of its words. */
 const OFFLINE_LINE = { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 8 } as const;
-/** "Entrar com e-mail" under the QR code's line: 24 from it (the stack's 8 and 16), apart from the main action. */
-const QR_EMAIL = { alignItems: "center", marginTop: 16 } as const;
 
 type Step =
   | "where"
-  | "qr"
   | "email"
   | "password"
   | "social"
@@ -100,7 +90,6 @@ type Step =
 /** Where the back button goes from each step (`null`: leave the screen, if there is somewhere to go). */
 const BACK: Record<Step, Step | null> = {
   where: null,
-  qr: null,
   email: null,
   password: "email",
   social: "email",
@@ -146,16 +135,15 @@ export function AuthFlow({
   const config = useAuthConfig();
   // Where an invitation opened before this sign-in leads (its workspace, by its token), read once.
   const [waiting] = useState(pendingInvite);
-  // Entrar leads with the computer's QR code (it brings the right server and the account); read once, so the e-mail
-  // reached from it goes back to it.
+  // Entrar leads with the two doors, one's own server and DougBot Cloud; read once, so the e-mail reached from them
+  // goes back to them.
   const [opening] = useState(() =>
     firstSignInStep({
       start,
       email: initialEmail,
       invitation: waiting !== null,
       viaEmail,
-      // Said before, or already shown by use: an e-mail signed in here, a server of one's own set.
-      chosen: readValueSync(SERVER_CHOSEN) !== null || readValueSync(LAST_EMAIL) !== null || serverUrl() !== API_URL,
+      moved: movedServer(serverUrl()),
     }),
   );
   const server = useServer();
@@ -426,7 +414,6 @@ export function AuthFlow({
   const who = email.trim();
   const bubble: Record<Step, [string, string?]> = {
     where: [t("mobile.auth.where.title")],
-    qr: [t("mobile.auth.qr.title")],
     email:
       start === "up" && makesAccounts
         ? [t("auth.flow.emailUp")]
@@ -470,11 +457,9 @@ export function AuthFlow({
   const backTo =
     (step === "forgot" || step === "forgotHere") && !options?.password
       ? "email"
-      : opening === "where" && (step === "qr" || step === "email")
+      : opening === "where" && step === "email"
         ? "where"
-        : step === "email" && opening === "qr"
-          ? "qr"
-          : BACK[step];
+        : BACK[step];
 
   // Another server set from the question or from "no account here" (the address screen, the QR code): the e-mail
   // next, on that server.
@@ -486,18 +471,31 @@ export function AuthFlow({
     if (step === "where" || step === "closed") go("email");
   }, [server, step]);
 
-  /** An account on DougBot's own server: the e-mail next (on it already, as the build's own; moved to it otherwise). */
+  /** An account on DougBot Cloud: the e-mail next (on it already, as the build's own; moved to it otherwise). */
   const signInOnDougBot = () => {
-    void writeValue(SERVER_CHOSEN, "cloud");
-    if (serverUrl() !== CLOUD_SERVER) void setServer(CLOUD_SERVER);
+    if (serverUrl() !== CLOUD_SERVER) {
+      leavingServer(serverUrl());
+      void setServer(CLOUD_SERVER);
+    }
     go("email");
   };
+  // One's own server this phone points at already: its door goes on there first.
+  const onCloud = useOnCloud();
+  const ownNow = onCloud ? null : serverHost(server);
   /**
-   * One's own server: the QR code its computer shows, or its address. Nothing is kept until the server changes
-   * (a server other than the build's counts as chosen): back from either without one, the question is still there.
+   * One's own server: the QR code its computer shows, or its address. A new server opens its e-mail (`leavingServer`);
+   * back from either without one, the doors are still there.
    */
-  const scanOwn = () => router.push("/scan");
-  const typeOwn = () => router.push("/server");
+  const scanOwn = () => {
+    leavingServer(serverUrl());
+    router.push("/scan");
+  };
+  // Back to the two doors, from the e-mail: the server is chosen again, never changed behind the person.
+  const switchServer = () => go("where");
+  const typeOwn = () => {
+    leavingServer(serverUrl());
+    router.push("/server");
+  };
   const getOwn = () => openLink(helpUrl("install-on-a-server", i18n.language));
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
@@ -539,13 +537,15 @@ export function AuthFlow({
       overlay={human.view}
       subtitleStrong={strongLead}
       brand={step === "where" ? <WhereBrand /> : undefined}
+      // The e-mail says where it goes before anything is typed: the Cloud's sign-in only takes who was invited there.
+      place={step === "email" ? <ServerTag /> : undefined}
       footer={
-        step === "qr" ? (
+        step === "where" ? (
           <AuthFootLine />
         ) : step === "email" ? (
           <>
             {terms}
-            <AuthFootLine />
+            <AuthFootLine onSwitch={switchServer} />
           </>
         ) : (
           terms
@@ -553,20 +553,15 @@ export function AuthFlow({
       }
     >
       {step === "where" ? (
-        <WhereChoice onScan={scanOwn} onAddress={typeOwn} onGet={getOwn} onHaveAccount={signInOnDougBot} />
-      ) : null}
-
-      {step === "qr" ? (
-        <>
-          {/* The one main action: the camera, then the computer's code signs the phone in on its own server. */}
-          <Button variant="primary" wide glow label={t("mobile.auth.qr.scan")} onPress={() => router.push("/scan")} />
-          <Text variant="footnote" tone="muted" style={CENTER}>
-            {t("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })}
-          </Text>
-          <View style={QR_EMAIL}>
-            <AuthLink label={t("mobile.auth.qr.email")} onPress={() => go("email")} />
-          </View>
-        </>
+        <WhereChoice
+          current={ownNow}
+          onContinue={() => go("email")}
+          onScan={scanOwn}
+          onAddress={typeOwn}
+          onOther={scanOwn}
+          onGet={getOwn}
+          onCloud={signInOnDougBot}
+        />
       ) : null}
 
       {step === "email" || step === "forgot" ? (

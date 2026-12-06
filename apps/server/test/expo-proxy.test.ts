@@ -223,3 +223,34 @@ test("with a challenge: the link brings a code, and only the code with the app's
   expect(await email(app)).toBe("ana@example.com");
   expect(await signedIn(await redeem(browser(t), second.verifier, second.code))).toBe(false);
 });
+
+test("refused at the callback (no account, sign-up by invitation): the code brings the app why, and no session", async () => {
+  await signUp(browser(t), "owner@example.com");
+  const { verifier, challenge } = pair();
+  // As the app asks: a refusal comes back to the app too (`errorCallbackURL`).
+  const back_ = { errorCallbackURL: APP };
+  const url = await phoneStart("google", challenge, back_);
+  const system = browser(t);
+  expect((await proxy(system, url)).status).toBe(302);
+  const back = await callback(system, url, "stranger@example.com");
+  expect(back.status).toBe(302);
+  const link = new URL(back.headers.get("location") ?? "");
+  expect(`${link.protocol}//`).toBe("agenteschat://");
+  expect(link.searchParams.get("error")).toBe("SIGNUP_CLOSED");
+  expect(back.headers.getSetCookie()).toEqual([]);
+  const code = brought(back).split(";")[0] ?? "";
+  expect(code).toMatch(/phone_code=[A-Za-z0-9_-]{43}$/);
+
+  // Someone else's verifier learns nothing.
+  expect(await (await redeem(browser(t), pair().verifier, code)).json()).toEqual({ signedIn: false });
+
+  const second = await phoneStart("google", challenge, back_);
+  const again = browser(t);
+  await proxy(again, second);
+  const code2 = brought(await callback(again, second, "stranger@example.com")).split(";")[0] ?? "";
+  const app = browser(t);
+  expect(await (await redeem(app, verifier, code2)).json()).toEqual({ signedIn: false, error: "SIGNUP_CLOSED" });
+  expect((await app("/api/app/me", PHONE)).status).toBe(401);
+  // Spent: asked again, nothing.
+  expect(await (await redeem(browser(t), verifier, code2)).json()).toEqual({ signedIn: false });
+});

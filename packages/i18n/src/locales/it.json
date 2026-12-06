@@ -19377,7 +19377,7 @@
       "attachments": "Allegati",
       "noSubject": "(senza oggetto)",
       "remove": "Rimuovi indirizzo",
-      "removeTitle": "Rimuovere {{address}}?",
+      "removeTitle": "Rimuovere questo indirizzo?",
       "removeText": "Le email ricevute e la routine della casella vengono eliminate. L'indirizzo torna libero.",
       "removed": "Indirizzo rimosso.",
       "routine": {

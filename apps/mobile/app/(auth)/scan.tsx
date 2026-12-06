@@ -188,6 +188,12 @@ export default function Scan() {
             <Text variant="subhead" tone={refusal ? "danger" : undefined} style={styles.hintText}>
               {refusal ?? t("mobile.auth.scan.hint")}
             </Text>
+            {/* Where the computer shows its code, said here, where it is needed, not on the sign-in's first screen. */}
+            {refusal ? null : (
+              <Text variant="footnote" tone="muted" style={styles.hintText}>
+                {t("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })}
+              </Text>
+            )}
           </Glass>
           {/* The camera comes first (a team's computer shows the code); the address stays one tap away. */}
           <Pressable
