@@ -201,6 +201,17 @@ html:not([data-pointer]) .imp-drop__area:focus-visible {
 .imp-head {
   row-gap: 4px;
 }
+@media (max-width: 640px) {
+  .imp-head > .ac-mediarow__end {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    justify-self: start;
+    height: auto;
+  }
+  .imp-head > :is(.ac-mediarow__face, .ac-mediarow__head) {
+    --mediarow-axis: var(--mediarow-face);
+  }
+}
 .ac-mediarow__face > .imp-mark {
   width: var(--mediarow-face);
   height: var(--mediarow-face);

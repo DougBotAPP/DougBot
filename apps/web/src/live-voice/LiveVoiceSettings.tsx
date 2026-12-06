@@ -35,17 +35,18 @@ import {
   Segmented,
   Textarea,
 } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
 import { PrefRow } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
+import { OwnKeyNote, WalletPaysLine } from "@/components/wallet/WalletPays";
+import { CreditsLink, useWalletService } from "@/components/wallet/wallet-links";
 import { MeetingSettingsCard } from "@/meetings/MeetingSettingsCard";
 import { useLiveVoiceActions } from "./LiveVoice";
 import { PhoneLineCard } from "./PhoneLineCard";
-import { type VoicePreview, voiceRefused } from "./preview";
+import { type VoicePreviewLike, voiceRefused } from "./preview";
 
 /*
  * Configurações › Voz (ADR doug-0006): which voice calls use (the house voice paid in credits, or GPT-Live on the
@@ -68,10 +69,14 @@ export function LiveVoiceCard() {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const id = useId();
+  // Where Doug Wallet answers for GPT-Live, it says so first and the key becomes the advanced way (doug-0135 §9).
+  const wallet = useWalletService("gpt-live");
   if (!view) return null;
-  const on = view.state === "ok";
   const engine: LiveVoiceEngine = view.engine ?? "gpt-live";
   const house = engine === "house";
+  const walletPays = !house && wallet?.paidBy === "wallet";
+  const ownKeyNote = !house && wallet?.paidBy === "own";
+  const on = view.state === "ok" || walletPays;
   const close = () => {
     setSteps(false);
     setDraft("");
@@ -158,7 +163,12 @@ export function LiveVoiceCard() {
               editable={view.editable}
             />
           )}
-          {house ? null : !on ? (
+          {house ? null : walletPays && wallet ? (
+            <div className="ac-list__row jev__body">
+              <WalletPaysLine service={wallet} onOwnKey={!steps && view.editable ? () => setSteps(true) : undefined} />
+              {steps && keySteps}
+            </div>
+          ) : !on ? (
             <div className="ac-list__row jev__body">
               <span className="small muted">{t("liveVoice.settings.without")}</span>
               {steps ? (
@@ -175,6 +185,7 @@ export function LiveVoiceCard() {
                 <span className="list-col">
                   <span className="ai-accounts__name">{t("settings.keyValue")}</span>
                   {view.hint && <span className="small muted">{t("settings.keyEndsIn", { hint: view.hint })}</span>}
+                  {ownKeyNote && <OwnKeyNote />}
                 </span>
                 {view.editable && (
                   <span className="ac-acts">
@@ -194,7 +205,7 @@ export function LiveVoiceCard() {
             </>
           )}
         </List>
-        {!house && <CardFooter>{t("liveVoice.settings.price")}</CardFooter>}
+        {!house && !walletPays && <CardFooter>{t("liveVoice.settings.price")}</CardFooter>}
         <Dialog
           open={removing}
           onOpenChange={setRemoving}
@@ -271,11 +282,7 @@ function EngineRow({ engine, editable }: { engine: LiveVoiceEngine; editable: bo
           />
         </Locked>
         <span className={error ? "small ac-field__error" : "small muted"}>{error ?? hint}</span>
-        {engine === "house" && (
-          <Link to="/org/$orgId/media" params={{ orgId: org.id }} className="small">
-            {t("liveVoice.settings.addCredits")}
-          </Link>
-        )}
+        {engine === "house" && <CreditsLink className="small">{t("liveVoice.settings.addCredits")}</CreditsLink>}
       </span>
     </div>
   );
@@ -560,7 +567,7 @@ function VoicePicker({
   /** The house voice's own voices instead of GPT-Live's. */
   house: boolean;
   current: string;
-  preview: VoicePreview;
+  preview: VoicePreviewLike;
   mayEdit: boolean;
   onClose: () => void;
   onPick: (voice: string) => void;

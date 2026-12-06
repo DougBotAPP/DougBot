@@ -34,8 +34,10 @@ import {
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
+  createWalletRelayClient,
   createWebPushSender,
   createZimMedia,
+  createZimMediaOver,
   type EmailSender,
   type ErrorReporter,
   envPlatformCredentials,
@@ -61,6 +63,7 @@ import {
   allowPrivateOutbound,
   allowsPrivateEndpoints,
   archiveReviewsWithRemovedFiles,
+  autoJoinDueMeetings,
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
@@ -83,6 +86,7 @@ import {
   ensureRightHands,
   type GifKey,
   holdRunsForRestart,
+  houseKeyStore,
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
@@ -100,9 +104,11 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  SealedTextsNeedKeyError,
   serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
+  setDougTeamTrouble,
   setLabPathServerDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
@@ -114,6 +120,7 @@ import {
   surfaceRoomFiles,
   vapidKeys,
   vapidSubject,
+  walletRelayCredentials,
   widenDmHowTos,
 } from "@dougbot/engine";
 import {
@@ -131,11 +138,13 @@ import { createModelProviders, enableOpenRouterModels } from "@dougbot/providers
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
+import { dougTextsCounts, unlockDougTextsThroughRelay } from "./doug-texts-unlock";
 import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
+import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
@@ -146,12 +155,15 @@ import { createRealtime, type SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
+import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
 
+/** How often the API routes' timings go to the log. */
+const ROUTE_TIMINGS_EVERY_MS = 10 * 60_000;
 /** On SIGTERM, how long runs in progress get to finish before they are handed to the next instance. */
 const RUN_DRAIN_MS = 20_000;
 /** How long the other jobs running here get at least (as long as the runs take, if longer) before they go back. */
@@ -305,19 +317,14 @@ export async function startServer(options: StartOptions) {
   }
 }
 
-/** Everything of the boot after the config, so `startServer` can report what fails in it. */
-async function boot(
-  { edition, modules = [], ownHostsOnly = false }: StartOptions,
+/**
+ * This client's customizations (ADR doug-0032): its overrides and, when it has a `client.ts`, its module. Read by the
+ * boot and by every command that must build what the boot builds (`installationKeyWrappers`).
+ */
+async function clientCustomizations(
   config: Config,
   log: Logger,
-  release: string,
-  errors: ErrorReporter,
-) {
-  // This client's customizations (ADR doug-0032), read before anything serves: its config.json and, when it has one, its
-  // client.ts as one more module. No DOUG_CLIENT_CODE: none of it, and the server behaves as the shared code does.
-  // Where the code's folder is first: a code with no folder is the team's own installs (their stacks set the code and
-  // ship no folder) and runs the shared code, so it is said and the boot goes on, never a server kept from starting.
-  let client: ClientOverrides | null = null;
+): Promise<{ client: ClientOverrides | null; module: DougBotModule | null }> {
   try {
     const place = locateClient(config.DOUG_CLIENT_CODE);
     if (place?.kind === "no-folder") {
@@ -332,15 +339,59 @@ async function boot(
     } else {
       const loaded = await loadClient(config.DOUG_CLIENT_CODE);
       if (loaded) {
-        client = overridesOf(loaded);
-        if (loaded.module) modules = [...modules, loaded.module];
         log.info("client customizations", { code: loaded.code, dir: loaded.dir, module: loaded.module?.name ?? null });
+        return { client: overridesOf(loaded), module: loaded.module ?? null };
       }
     }
   } catch (error) {
     if (error instanceof ClientConfigError) log.error("client customizations failed to load", { error: error.message });
     throw error;
   }
+  return { client: null, module: null };
+}
+
+/**
+ * The installation's key wrappers as the boot builds them: `AGENTES_SECRET`'s, unless a module gives its own, then
+ * the module's older ones. For a command that seals what the server will open (`main.ts wallet-relay-attach`,
+ * docs/adr/doug-0135-doug-wallet.md §5): sealed with `AGENTES_SECRET` alone, an identity would read on a server whose
+ * module wraps keys as "sealed with a key this server doesn't have". `modules` are the entry's own, as `startServer`
+ * gets them; the client's module is added here as the boot adds it. A command builds no other adapter, so a module's
+ * `adapters` sees only the key wrappers among its `defaults`.
+ */
+export async function installationKeyWrappers(o: {
+  config: Config;
+  db: Database;
+  edition: Edition;
+  modules?: DougBotModule[];
+  log: Logger;
+}): Promise<KeyWrapper[]> {
+  const customized = await clientCustomizations(o.config, o.log);
+  const modules = [...(o.modules ?? []), ...(customized.module ? [customized.module] : [])];
+  const keys = { keyWrapper: createLocalKeyWrapper(o.config.AGENTES_SECRET), legacyKeyWrappers: [] };
+  const { adapters } = await resolveAdapters(
+    modules,
+    { config: o.config, db: o.db, edition: o.edition, version: releaseOf(o.config) },
+    keys as unknown as Adapters,
+    {},
+  );
+  return [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
+}
+
+/** Everything of the boot after the config, so `startServer` can report what fails in it. */
+async function boot(
+  { edition, modules = [], ownHostsOnly = false }: StartOptions,
+  config: Config,
+  log: Logger,
+  release: string,
+  errors: ErrorReporter,
+) {
+  // This client's customizations (ADR doug-0032), read before anything serves: its config.json and, when it has one, its
+  // client.ts as one more module. No DOUG_CLIENT_CODE: none of it, and the server behaves as the shared code does.
+  // Where the code's folder is first: a code with no folder is the team's own installs (their stacks set the code and
+  // ship no folder) and runs the shared code, so it is said and the boot goes on, never a server kept from starting.
+  const customized = await clientCustomizations(config, log);
+  const client = customized.client;
+  if (customized.module) modules = [...modules, customized.module];
   log.info("starting DougBot", { version: release, edition, config: redactConfig(config) });
   log.info(
     "error reports",
@@ -360,17 +411,32 @@ async function boot(
 
   // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
   // database steps, which turn rows made before into references to them. Without them the team is not offered.
+  // Sealed texts (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md) open with `DOUG_TEAM_TEXTS_KEY`, on the
+  // relay's own server with the key it hands out, else with the relay's unlock once its client exists (below).
   const dougTexts = dougTeamTextsSource(config.DOUG_TEAM_TEXTS);
+  let dougTextsAwaitRelay: string | null = null;
+  // Why a server given the texts can't offer the team is told to its people too (`dougTeamTrouble`).
+  setDougTeamTrouble(null);
   if (dougTexts) {
     try {
-      const texts = await loadDougTeamTexts(dougTexts, { token: config.DOUG_TEAM_TEXTS_TOKEN });
-      setDougTeamTexts(texts);
-      log.info("Doug team texts loaded", {
-        agents: Object.keys(texts.agents).length,
-        skills: Object.keys(texts.skills).length,
+      const texts = await loadDougTeamTexts(dougTexts, {
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        key: config.DOUG_TEAM_TEXTS_KEY ?? config.DOUG_CRAFT_RELAY_KEY,
       });
+      setDougTeamTexts(texts);
+      log.info("Doug team texts loaded", dougTextsCounts(texts));
     } catch (error) {
-      log.error("the Doug team's texts could not be read: the team is not offered", { error });
+      if (error instanceof SealedTextsNeedKeyError && walletModeOf(config) === "relay") dougTextsAwaitRelay = dougTexts;
+      else {
+        const cause = error instanceof SealedTextsNeedKeyError ? "relay_off" : "unreadable";
+        setDougTeamTrouble(cause);
+        log.error(
+          cause === "relay_off"
+            ? "the Doug team's texts are sealed and this server has no key and no wallet relay (DOUG_TEAM_TEXTS_KEY, WALLET_RELAY_URL): the team is not offered"
+            : "the Doug team's texts could not be read: the team is not offered",
+          { cause, error },
+        );
+      }
     }
   }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
@@ -413,6 +479,39 @@ async function boot(
   // files there (docs/adr/doug-0031-embedded-approval-portal.md).
   setPlatformCapDefault(config.PLATFORM_AI_USD_PER_MONTH);
   const platformBlobs = platformBlobStore(config, database.db);
+  const walletMode = walletModeOf(config);
+  const walletRelay =
+    walletMode === "relay"
+      ? createWalletRelayClient({
+          url: config.WALLET_RELAY_URL,
+          credentials: walletRelayCredentials(database.db, keyWrappers, config.WALLET_RELAY_URL),
+          publicUrl: config.PUBLIC_URL,
+          version: release,
+          log,
+        })
+      : null;
+  // Asked once now, behind the scenes: until the relay has answered, the wallet's services read as unavailable
+  // (docs/adr/doug-0135-doug-wallet.md §7), and no request waits on it.
+  walletRelay?.available();
+  let dougUnlock: ReturnType<typeof unlockDougTextsThroughRelay> | null = null;
+  if (dougTextsAwaitRelay) {
+    if (walletRelay)
+      dougUnlock = unlockDougTextsThroughRelay({
+        source: dougTextsAwaitRelay,
+        relay: walletRelay,
+        token: config.DOUG_TEAM_TEXTS_TOKEN,
+        db: database.db,
+        // The key is kept sealed, so a restart with the relay out of reach keeps the team (doug-0136).
+        kept: houseKeyStore(database.db, keyWrappers),
+        log,
+      });
+    else {
+      setDougTeamTrouble("relay_off");
+      log.error("the Doug team's texts are sealed and no key opens them: the team is not offered", {
+        cause: "relay_off",
+      });
+    }
+  }
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -473,11 +572,19 @@ async function boot(
       config.MEETING_BRIDGE_URL?.length && config.MEETING_BRIDGE_KEY
         ? createHttpMeetingBridge({ workerUrls: config.MEETING_BRIDGE_URL, apiKey: config.MEETING_BRIDGE_KEY })
         : null,
-    // Media generation paid in credits (ADR doug-0011), only with the Zim Mídia service's address and secret.
+    // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): the credit wallet signed straight with the Zim Mídia service's
+    // address and secret (`direct`), else the same calls through DougBot's wallet relay (`relay`), else none.
     zimMedia:
-      config.ZIM_MEDIA_URL && config.ZIM_MEDIA_SECRET
-        ? createZimMedia({ url: config.ZIM_MEDIA_URL, secret: config.ZIM_MEDIA_SECRET })
-        : null,
+      walletMode === "direct"
+        ? createZimMedia({ url: config.ZIM_MEDIA_URL as string, secret: config.ZIM_MEDIA_SECRET as string })
+        : walletRelay
+          ? createZimMediaOver(walletRelay.transport(), {
+              mode: "relay",
+              available: () => walletRelay.available(),
+              known: () => walletRelay.registered(),
+            })
+          : null,
+    walletRelay,
     // The approval portal (ADR 9001): through the installation's bridge when it has one, else the portal kept in this
     // server's own database (docs/adr/doug-0031-embedded-approval-portal.md), so every installation has its own, served
     // at its own address. An address without its token is a setup mistake, not "no bridge": the server says so and
@@ -504,6 +611,14 @@ async function boot(
     log.info(
       "Apps through Composio (Instagram, Gmail, Drive, Slack…) go through DougBot's connector relay: their sign-ins are held in DougBot's Composio project and each call's arguments and answer pass through it, which keeps only counts. COMPOSIO_RELAY_URL=off turns it off; COMPOSIO_API_KEY uses a Composio project of your own.",
       { relay: new URL(config.COMPOSIO_RELAY_URL).host },
+    );
+  }
+  log.info("Doug Wallet", { mode: walletMode });
+  if (walletMode === "relay") {
+    // Said at every boot, so whoever runs the server knows what leaves it and how to stop it (doug-0135 §7, §10).
+    log.info(
+      "Doug Wallet goes through DougBot's wallet relay: each workspace's credits, top-ups and the paid services that aren't an agent's brain (images and videos, the fixed IP and the house services) pass through DougBot's site, which keeps only what each call cost. Registering sends this server's PUBLIC_URL and version. WALLET_RELAY_URL=off turns it off.",
+      { relay: new URL(config.WALLET_RELAY_URL).host },
     );
   }
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
@@ -772,6 +887,9 @@ async function boot(
     db: database.db,
     ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
+    walletCharges: engine.walletCharges,
+    walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
+    walletRelayServe: config.WALLET_RELAY_SERVE === "on",
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -822,6 +940,13 @@ async function boot(
         if (vitals) log.info("client vitals", { vitals });
       }, 60_000);
   clientVitalsTimer?.unref?.();
+  // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
+  const routeTimings = createRouteTimings();
+  const routeTimingsTimer = setInterval(() => {
+    const routes = routeTimings.take();
+    if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
+  }, ROUTE_TIMINGS_EVERY_MS);
+  routeTimingsTimer.unref?.();
   // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
   const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
@@ -836,6 +961,7 @@ async function boot(
   });
   let stopping = false;
   const app = createApp({
+    routeTimings,
     edition,
     version,
     modules,
@@ -866,9 +992,12 @@ async function boot(
         voice: engine.voice,
         liveVoice: engine.liveVoice,
         house: engine.house,
+        wallet: engine.wallet,
+        walletRelayServices: engine.walletRelayServices,
         fixedIp: engine.fixedIp,
         phone: engine.phone,
         meetings: engine.meetings,
+        meetingsHub: engine.meetingsHub,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         gitProxy: engine.gitProxy,
@@ -894,6 +1023,21 @@ async function boot(
     artifacts: engine.artifacts,
     log,
   });
+  // The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3), only where the relay is mounted.
+  const ownWallet = engine.wallet?.wallet;
+  const walletRelayVoice =
+    config.WALLET_RELAY_SERVE === "on" && ownWallet?.charges && ownWallet.mode === "direct"
+      ? walletRelayVoiceSockets({
+          db: database.db,
+          config,
+          charges: ownWallet.charges,
+          media: ownWallet.media,
+          wallet: ownWallet,
+          rateLimiter: adapters.rateLimiter,
+          log,
+          services: engine.walletRelayServices,
+        })
+      : null;
   const realtime = createRealtime({
     db: database.db,
     auth,
@@ -905,6 +1049,8 @@ async function boot(
     liveVoice: engine.liveVoice,
     streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
     live: liveSockets,
+    ...(walletRelayVoice ? { walletRelayVoice } : {}),
+    typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
   });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
@@ -988,6 +1134,7 @@ async function boot(
   // External meeting bot pull loop (docs/adr/doug-0126-meeting-bot.md): runs outside the outbox so 4 h calls never
   // block SIGUSR2 restart-hold; uses 30 s DB leases and pauses immediately when holding for restart or stopping.
   let meetingPollRunning = false;
+  let lastAutoJoinAt = 0;
   const meetingPoller = adapters.meeting
     ? setInterval(() => {
         if (meetingPollRunning || stopping || hold.held()) return;
@@ -996,6 +1143,13 @@ async function boot(
           waitSec: 15,
           isStopping: () => stopping || hold.held(),
         })
+          // The Meetings hub's auto-join (docs/adr/doug-0127-meetings-hub.md): calls whose rules say "join", at their
+          // lead time, looked for every 30 s rather than on each 2 s pull.
+          .then(() => {
+            if (stopping || hold.held() || Date.now() - lastAutoJoinAt < 30_000) return 0;
+            lastAutoJoinAt = Date.now();
+            return autoJoinDueMeetings(engine.meetingsHub);
+          })
           .catch((error: unknown) => log.warn("meeting pull loop failed", { error: String(error) }))
           .finally(() => {
             meetingPollRunning = false;
@@ -1021,7 +1175,9 @@ async function boot(
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
     if (clientVitalsTimer) clearInterval(clientVitalsTimer);
+    clearInterval(routeTimingsTimer);
     serverCheck?.stop();
+    dougUnlock?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
@@ -1203,6 +1359,23 @@ export function composioRelayOn(
     return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
   } catch {
     return false;
+  }
+}
+
+/**
+ * How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct` with the wallet service's
+ * address and secret; else `relay` through DougBot's wallet relay, unless it is turned off or is this server itself;
+ * else `off`.
+ */
+export function walletModeOf(
+  config: Pick<Config, "ZIM_MEDIA_URL" | "ZIM_MEDIA_SECRET" | "WALLET_RELAY_URL" | "PUBLIC_URL">,
+): "direct" | "relay" | "off" {
+  if (config.ZIM_MEDIA_URL && config.ZIM_MEDIA_SECRET) return "direct";
+  if (config.WALLET_RELAY_URL === "off") return "off";
+  try {
+    return new URL(config.WALLET_RELAY_URL).host !== new URL(config.PUBLIC_URL).host ? "relay" : "off";
+  } catch {
+    return "off";
   }
 }
 

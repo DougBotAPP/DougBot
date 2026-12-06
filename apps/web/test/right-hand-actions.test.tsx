@@ -277,6 +277,75 @@ describe("a change in the workspace that names all it does", () => {
     expect(over.querySelector(".rq__kind")).toBeNull();
   });
 
+  /** The invite card as applied, with what became of its emails recorded on it (`mailWords`). */
+  const applied = (words: Record<string, string>): WorkspaceActionCard => ({
+    ...invite(words),
+    state: "applied",
+    decidedByUserId: "u-walter",
+    decidedAt: new Date().toISOString(),
+  });
+  const URL = "http://localhost:3000/invite/tok-ana";
+  const openInvitation = (delivery?: "failed" | "sent") => ({
+    id: "inv-ana",
+    email: "ana@example.com",
+    role: "member" as const,
+    status: "pending" as const,
+    expiresAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    createdAt: new Date().toISOString(),
+    invitedBy: "Walter",
+    url: URL,
+    ...(delivery ? { delivery } : {}),
+  });
+  /** What a press on "Copiar link" writes, on a clipboard of its own. */
+  const copied = async () => {
+    const writes: string[] = [];
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (s: string) => void writes.push(s) },
+    });
+    try {
+      await click(within(cardGroup()).getByRole("button", { name: "Copiar link" }));
+    } finally {
+      if (before) Object.defineProperty(navigator, "clipboard", before);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+    return writes;
+  };
+
+  test("an invite whose email the mail server refused never reads as sent: it says so and gives the link", async () => {
+    const state = withLodiCard(seedState(), invite());
+    state.invitations = [openInvitation("failed")];
+    await goWith(state, applied({ invited: "ana@example.com", mail: "failed", mail_failed: "ana@example.com" }));
+    await click(within(cardGroup()).getByRole("button", { name: "Aplicar" }));
+    const over = cardGroup();
+    expect(over.querySelector(".rq__wt b")?.textContent).toBe("Convite criado para ana@example.com.");
+    expect(over.textContent).not.toContain("Convite enviado");
+    expect(over.textContent).toContain("O e-mail para ana@example.com não saiu.");
+    expect(await copied()).toEqual([URL]);
+  });
+
+  test("on a server that sends no email, the invite card only gives the link to hand over", async () => {
+    const state = withLodiCard(seedState(), invite());
+    state.authConfig = { passwordReset: false };
+    state.invitations = [openInvitation()];
+    await goWith(state, applied({ invited: "ana@example.com", mail: "none", mail_none: "ana@example.com" }));
+    await click(within(cardGroup()).getByRole("button", { name: "Aplicar" }));
+    const over = cardGroup();
+    expect(over.textContent).not.toContain("Convite enviado");
+    expect(over.textContent).toContain("Este servidor não manda e-mail: falta mandar o link para ana@example.com.");
+    expect(await copied()).toEqual([URL]);
+  });
+
+  test("an invite whose email went reads as sent, with nothing to hand over", async () => {
+    const state = withLodiCard(seedState(), invite());
+    state.invitations = [openInvitation("sent")];
+    await goWith(state, applied({ invited: "ana@example.com" }));
+    await click(within(cardGroup()).getByRole("button", { name: "Aplicar" }));
+    expect(cardGroup().querySelector(".rq__wt b")?.textContent).toBe("Convite enviado para ana@example.com.");
+    expect(within(cardGroup()).queryByRole("button", { name: "Copiar link" })).toBeNull();
+  });
+
   test("who was already invited is read from the answer to their own tap, and stays when the card everyone reads arrives", async () => {
     const state = withLodiCard(seedState(), invite());
     const done = { state: "applied", decidedByUserId: "u-walter", decidedAt: new Date().toISOString() } as const;

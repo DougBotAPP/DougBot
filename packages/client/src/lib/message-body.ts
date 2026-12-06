@@ -3,7 +3,7 @@ import { toolActivity } from "./activity";
 import { previewOf } from "./consultations";
 import { firstName, joinNames, lowerFirst } from "./format";
 import { autoUpdateText, talkerStatusText, workEndBody } from "./long-work";
-import { hitText, mediaKindOf, mediaWord } from "./media";
+import { hitText, mediaKindOf, mediaWord, messageFileName } from "./media";
 import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
 import { githubLineKey } from "./notices";
 import { brainName } from "./outages";
@@ -25,6 +25,11 @@ const USAGE_NOTES = new Set([
   "plan_model_limit_wait_unknown",
   "plan_model_region_wait",
   "plan_model_off_wait",
+  // The same where "Automático" picked the model: the words name none.
+  "plan_model_auto_limit_wait",
+  "plan_model_auto_limit_wait_unknown",
+  "plan_model_auto_region_wait",
+  "plan_model_auto_off_wait",
   "plan_inactive_wait",
   "budget_wait",
   // A skipped ask's note where its run had none of its own to say it on: always `usageWait.closed`.
@@ -50,7 +55,7 @@ const waitCauseOf = (code: unknown) =>
 
 /**
  * The text of an agent message the server wrote itself (approval and secret
- * cards, "Done.", "File saved.", memory lines, a run cut by a deploy), in the
+ * cards, "Done.", "File saved.", a question's or a vote's line, memory lines, a run cut by a deploy), in the
  * person's language: `meta.bodyCode` + `meta.bodyParams` → `chat.body.*`, and
  * `meta.interrupted` / `meta.brainInterrupted` → what the agent wrote plus the notice. Anything else (the
  * model's own text) is shown as is; the server's English body is the fallback. A body that says where something ran
@@ -99,7 +104,15 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   const noAi =
     code === "no_ai"
       ? (m.noAi as
-          | { reason?: unknown; own?: unknown; model?: unknown; why?: unknown; owner?: unknown; plan?: unknown }
+          | {
+              reason?: unknown;
+              own?: unknown;
+              model?: unknown;
+              modelAuto?: unknown;
+              why?: unknown;
+              owner?: unknown;
+              plan?: unknown;
+            }
           | undefined)
       : undefined;
   const signedOut = noAi?.reason === "not_signed_in";
@@ -111,7 +124,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
       noAi.reason === "cli_missing" ||
       noAi.reason === "no_computer" ||
       noAi.reason === "plan_hold")
-      ? `no_ai_${noAi.reason}`
+      ? `no_ai_${noAi.reason}${noAi.modelAuto === true && noAi.reason.startsWith("model_") ? "Auto" : ""}`
       : null;
   // The plan's CLI failed: the line says what it said.
   const cliSaid = noAi?.reason === "cli_failed" && typeof noAi.why === "string" && noAi.why ? noAi.why : null;
@@ -152,7 +165,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     return `${text}\n\n_${why}_`;
   }
   // A model's daily quota (docs/adr/doug-0122): when it renews, in the reader's words and time.
-  if (code === "provider_wait_daily_quota") {
+  if (code === "provider_wait_daily_quota" || code === "provider_wait_daily_quota_key") {
     const when = typeof params.until === "string" ? usageWhen(t, locale, params.until) : "";
     return t(`chat.body.${code}`, { ...params, when, defaultValue: body });
   }
@@ -161,8 +174,8 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     const window = typeof params.window === "string" && params.window ? usageWindowText(t, params.window) : "";
     return t(`chat.body.${code}`, { ...params, window, defaultValue: body });
   }
-  // Lodi's weekly card (ADR 0137 §9): its week in the reader's words; a list without the locale keeps the body, which
-  // the server wrote in the person's language.
+  // Lodi's weekly card (ADR 0137 §9): its week in the reader's words; without a locale it keeps the body, which the
+  // server wrote in the person's language.
   if (code === "team_week")
     return locale && typeof params.from === "string" && typeof params.to === "string"
       ? params.period === "day"
@@ -234,6 +247,17 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
 }
 
 /**
+ * The language a reader's `t` speaks, for the dates and times inside a line a list formats without being told it: the
+ * language its words come from. Undefined for a plain `t` that can't say (one a test made).
+ */
+function readerLocale(t: TFunction): string | undefined {
+  const line = (t as unknown as (key: string, o: object) => string | { usedLng?: string })("common.close", {
+    returnDetails: true,
+  });
+  return typeof line === "string" ? undefined : line.usedLng;
+}
+
+/**
  * A conversation list's last-message line: a body the server wrote (`meta` from the list, same keys as
  * the message's) in the reader's language, as the chat shows it, on one plain line, never naming a computer; a GIF
  * or a sticker with no text as its word (ADR 0091: the list's `mediaKind`, or a kind its meta carries).
@@ -244,6 +268,10 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
   const typed = voiceOf(meta)?.text;
   if (typed) return previewOf(typed);
   if (isVoiceMeta(meta) || mediaKindOf(mediaKind) === "voice") return voiceWord(t, voiceLength(meta));
+  // Only files: the text, when the server sent one, is the first one's name. A picture says "Photo" instead, and a
+  // name is shown whole, never read as Markdown.
+  const only = mediaKindOf(mediaKind);
+  if (only === "photo" || only === "file") return mediaWord(t, only, messageFileName(meta) ?? text);
   // What happened on GitHub, as the chat's line says it: someone's words alone, under the agent's name, would read as
   // the agent's.
   if (meta?.bodyCode === "github_event") {
@@ -255,12 +283,18 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
     const kind = mediaKindOf(mediaKind) ?? mediaKindOf(meta?.mediaKind) ?? mediaKindOf(meta?.media);
     if (kind) return mediaWord(t, kind);
   }
-  return previewOf(meta ? serverBody(t, text, meta) : text);
+  return previewOf(meta ? serverBody(t, text, meta, readerLocale(t)) : text);
 }
 
-/** A message notification's snippet: a body the server wrote in the reader's language, else its text as it came. */
-export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null }) =>
-  l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+/**
+ * A message notification's snippet: a body the server wrote in the reader's language, a message of only files as its
+ * list says it ("📷 Foto", or the file's name), else its text as it came.
+ */
+export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null; media?: unknown }) => {
+  const kind = mediaKindOf(l.media);
+  if (kind === "photo" || kind === "file") return previewBody(t, l.text ?? "", l.meta ?? null, kind);
+  return l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+};
 
 /**
  * A search hit's line (`hitText`), and for a body the server wrote ("Approval request: …", `meta.bodyCode`) its words in

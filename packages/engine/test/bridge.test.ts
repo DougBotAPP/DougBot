@@ -39,7 +39,7 @@ const refSource: ToolSource = {
       description: "Look something up",
       scope: "github:pr.read",
       inputSchema: {
-        $defs: { id: { type: "string", minLength: 1 } },
+        $defs: { id: { type: "string", minLength: 3 } },
         oneOf: [
           { type: "object", properties: { id: { $ref: "#/$defs/id" } }, required: ["id"] },
           { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
@@ -143,9 +143,10 @@ describe("runner MCP bridge (ADR 0032)", () => {
     expect(names(listed)).not.toContain("permission_prompt");
     const lookup = listed.ok ? listed.tools.find((t) => t.name === "lookup") : undefined;
     expect(JSON.stringify(lookup?.inputSchema)).not.toContain("$ref");
+    // The $ref inlined with its bound (a `minLength` of 1 would be left out of the listing: `listedSchema`).
     expect(lookup?.inputSchema).toMatchObject({
       type: "object",
-      properties: { id: { type: "string", minLength: 1 }, name: { type: "string" } },
+      properties: { id: { type: "string", minLength: 3 }, name: { type: "string" } },
     });
     expect(lookup?.inputSchema.oneOf).toBeUndefined();
   });

@@ -14,6 +14,7 @@ import {
   useAgentProposal,
   useAskProposal,
   useAuthConfig,
+  useCardMail,
   useCardProposals,
   useChangeRole,
   useChannels,
@@ -71,6 +72,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentProposalCardView } from "@/components/ActionCard";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { CardMail } from "@/components/CardMail";
 import { DeleteAgentsDialog } from "@/components/DeleteAgentDialog";
 import { useOrg } from "@/components/org-context";
 import { RemoveMemberDialog } from "@/components/RemoveMember";
@@ -723,6 +725,11 @@ export function WorkspaceActionCardView({
   // The answer to their own tap says more than the card everyone reads (an address that already held an invitation).
   const own = decide.data?.card;
   const detail = actionCardDetail(own?.state === "applied" ? own : card, t, i18n.language);
+  // An applied invite, resend or approval says what its emails didn't do, with the links for who may invite.
+  const mail = useCardMail(org.id, own?.state === "applied" ? own : card, {
+    mayInvite: can(org, "invite_people"),
+    workspaceUrl: `${window.location.origin}/org/${org.id}`,
+  });
   const may = mayApplyCard(card, { userId: me.user.id, may: (key) => can(org, key) });
   const mine = card.forUserId === me.user.id;
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
@@ -814,6 +821,7 @@ export function WorkspaceActionCardView({
         title: sentence,
         ...(detail ? { detail } : {}),
       }}
+      body={mail.length > 0 ? <CardMail rows={mail} /> : undefined}
       actions={(!answer && decision) || undefined}
       what={label}
       locked={decide.isPending}

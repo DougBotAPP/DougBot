@@ -1,6 +1,14 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
-import type { Agent, FormerAgent, Message, ReplyChips, TeamPlan, TeamProposalCard } from "../api/types";
+import type {
+  Agent,
+  DougTeamUnavailable,
+  FormerAgent,
+  Message,
+  ReplyChips,
+  TeamPlan,
+  TeamProposalCard,
+} from "../api/types";
 import { errorText } from "./errors";
 import { can } from "./permissions";
 
@@ -43,6 +51,27 @@ export function renamedHandles(agents: readonly { handle: string }[]): string {
   const taken = agents.filter((a) => /-\d+$/.test(a.handle)).map((a) => `@${a.handle}`);
   const more = taken.length - 3;
   return [taken.slice(0, 3).join(", "), more > 0 ? `+${more}` : ""].filter(Boolean).join(" ");
+}
+
+/** The away card's name: still coming while the server tries, else not available. */
+export const dougUnavailableTitleKey = ({ retrying }: DougTeamUnavailable) =>
+  retrying ? ("dougTeam.unavailable.waiting" as const) : ("dougTeam.unavailable.title" as const);
+
+/**
+ * The words for why the Doug team is away on a server that should offer it
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), under the card's name.
+ */
+export function dougUnavailableKey({ cause, retrying }: DougTeamUnavailable) {
+  // Waiting only for the first workspace: whoever reads this has one, so it opens at the next ask.
+  if (cause === "opening" || cause === "no_workspace") return "dougTeam.unavailable.opening" as const;
+  if (cause === "relay_unreachable") return "dougTeam.unavailable.relayUnreachable" as const;
+  if (cause === "relay_refused")
+    return retrying
+      ? ("dougTeam.unavailable.relayRefusedRetrying" as const)
+      : ("dougTeam.unavailable.relayRefused" as const);
+  return cause === "relay_off"
+    ? ("dougTeam.unavailable.relayOff" as const)
+    : ("dougTeam.unavailable.unreadable" as const);
 }
 
 /** The faces a picker's row draws: all of a small team, else two and how many more, so its name keeps its room. */

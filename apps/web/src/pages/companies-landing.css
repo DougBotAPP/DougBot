@@ -151,7 +151,7 @@ html:has(.cl) {
 }
 .cl-title {
   max-width: 15ch;
-  font-size: clamp(44px, 7.4vw, 96px);
+  font-size: clamp(34px, 7.4vw, 96px);
   line-height: 0.98;
   letter-spacing: -0.05em;
 }
@@ -176,11 +176,21 @@ html:has(.cl) {
 }
 .cl-note {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+}
+.cl-note > :first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .cl-note > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .cl-head {
   display: flex;
@@ -270,6 +280,12 @@ html:has(.cl) {
 }
 @media (max-width: 440px) {
   .cl-bar__join {
+    display: none;
+  }
+}
+/* GitHub: the mark and the name, the mark alone once the bar is short of room. */
+@media (max-width: 1080px) {
+  .cl-bar__gh-name {
     display: none;
   }
 }
@@ -365,6 +381,51 @@ html:has(.cl) {
 html:not([data-pointer]) .cl-ghost:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
+}
+/* The App Store badge: the store's own two lines (a small one over its name) and Apple's mark, on the glass plate of
+   the quiet actions, at their height. */
+.cl-store {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-lg);
+  padding-block: var(--space-1);
+  padding-inline: var(--control-px-lg);
+  border-radius: var(--control-r-lg);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.3s var(--cl-ease);
+}
+/* Lit in place, as the repository's link: a badge that rises under the pointer flickers on its edge. */
+.cl-store:hover {
+  background-color: var(--raised);
+}
+html:not([data-pointer]) .cl-store:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+/* Apple's mark bare, as tall as the two lines beside it. */
+.cl-store__mark,
+.cl-store__mark svg {
+  width: 22px;
+  height: 22px;
+}
+.cl-store__words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+.cl-store__small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.cl-store__name {
+  font-size: var(--control-fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 @media (max-width: 480px) {
   .cl-ctas > * {
@@ -630,10 +691,20 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-approval__title {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   font-size: var(--text-sm);
   font-weight: 600;
+}
+.cl-approval__title > :first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .cl-approval__title > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .cl-approval__acts {
   display: flex;
@@ -659,9 +730,10 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 .cl-float {
   position: absolute;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px var(--space-3);
   inline-size: 260px;
   padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
   border-radius: 18px;
@@ -695,17 +767,25 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   block-size: 32px;
 }
 .cl-float__words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  display: contents;
 }
 .cl-float__text {
+  grid-column: 2;
+  grid-row: 1;
+  margin-block-start: calc(var(--cap-top) - 8.775px);
   font-size: 13px;
   font-weight: 500;
   line-height: 1.35;
 }
-@media (max-width: 1240px) {
+@supports (top: 1lh) {
+  .cl-float__text {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+.cl-float__words > :not(.cl-float__text) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1340px) {
   .cl-float--a {
     left: -16px;
   }
@@ -987,6 +1067,11 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   font-weight: 600;
   white-space: nowrap;
 }
+.cl-chip > .ac-avatar--xs:first-child {
+  flex: none;
+  line-height: inherit;
+  translate: 0 calc(-1.5px - var(--cap-mid));
+}
 /* The phone on the company's number. */
 .cl-phone {
   position: relative;
@@ -1128,16 +1213,26 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-portal__url {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   min-height: 32px;
-  padding: 0 var(--space-3);
+  padding: 5px var(--space-3);
   border-radius: 10px;
   background: rgb(0 0 0 / 0.3);
   box-shadow: inset 0 0 0 1px var(--cl-rim);
   color: var(--ink2);
   font-family: var(--font-mono);
   font-size: 12px;
+  line-height: 22px;
+}
+.cl-portal__url > .ac-icon:first-child {
+  flex: none;
+  translate: 0 calc(11px - var(--cap-mid) - 50% - 1.3px);
+}
+@supports (top: 1lh) {
+  .cl-portal__url > .ac-icon:first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50% - 1.3px);
+  }
 }
 .cl-portal__head {
   display: flex;
@@ -1525,53 +1620,284 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   }
 }
 
-/* ---------- A server of one's own ---------- */
-.cl-hero__self {
-  margin-top: calc(var(--space-3) * -1);
+/* ---------- Tabs: the screens and the install block ---------- */
+/* A row of glass pills in a quiet tray; the chosen one lit. Wraps on a narrow screen rather than scrolling. */
+.cl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px var(--cl-rim);
+}
+.cl-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
   font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
 }
-.cl-self {
-  max-width: 640px;
+.cl-tab:hover {
+  background: var(--db-chapa-leve);
+  color: var(--ink);
 }
-.cl-self__card {
+.cl-tab[aria-selected="true"] {
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14);
+  color: var(--ink);
+}
+html:not([data-pointer]) .cl-tab:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+/* ---------- The real screens ---------- */
+.cl-screens {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+.cl-screens__frame {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: 26px;
+}
+.cl-screens__frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+  background: #0b0b0d;
+}
+.cl-screens__frame figcaption {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+@media (max-width: 480px) {
+  .cl-screens__frame {
+    padding: var(--space-1);
+    border-radius: 18px;
+  }
+  .cl-screens__frame img {
+    border-radius: 14px;
+  }
+}
+
+/* ---------- Connections ---------- */
+.cl-conn {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-conn__item {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: var(--space-4);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--cl-rim);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+}
+/* The service's own mark in one color, drawn as a mask in the ink (`/connectors`, its README). */
+.cl-conn__logo {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--ink);
+  -webkit-mask: var(--logo) center / contain no-repeat;
+  mask: var(--logo) center / contain no-repeat;
+}
+.cl-conn__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-conn__item--more {
+  box-shadow: inset 0 0 0 1px rgb(156 250 5 / 0.32);
+  color: var(--ink);
+  font-weight: 600;
+}
+.cl-conn__item--more .ac-icon {
+  flex: none;
+  color: var(--action);
+}
+/* Its words are a sentence, not a name: they wrap to a second line rather than being cut. */
+.cl-conn__item--more .cl-conn__name {
+  overflow: visible;
+  line-height: 1.25;
+  white-space: normal;
+}
+.cl-models {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  color: var(--ink2);
+  font-size: var(--text-sm);
+}
+.cl-models__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-models__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .cl-conn {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cl-conn__item {
+    padding-inline: var(--space-3);
+  }
+}
+
+/* ---------- Install it yourself ---------- */
+.cl-start__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
   min-width: 0;
   padding: var(--space-6);
   border-radius: 28px;
 }
-.cl-self__title {
+.cl-start__panel {
+  min-width: 0;
+}
+.cl-way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.cl-way__title {
   margin: 0;
   font-size: var(--text-lg);
 }
-.cl-self__lead {
+.cl-way__lead {
+  max-width: 680px;
   margin: 0;
   color: var(--ink2);
 }
-.cl-self__links {
+.cl-way__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cl-way__get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-1);
+}
+.cl-way__version {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cl-way__links,
+.cl-start__links {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-6);
   margin: 0;
   font-size: var(--text-sm);
 }
+.cl-start__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+/* The code and the iPhone app, side by side on the left; the links go to the right. */
+.cl-start__get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+/* Beside the repository's card, the badge takes its height, corner and padding: two plates of one size. */
+.cl-start__get > .cl-store {
+  padding: var(--space-3) var(--space-4);
+  border-radius: 18px;
+}
+.cl-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.3s var(--cl-ease);
+}
+/* The link lights up in place: a card that rises on its own hover flickers under a pointer on its edge (no-blink). */
+.cl-repo:hover {
+  background-color: var(--raised);
+}
+html:not([data-pointer]) .cl-repo:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.cl-repo > .ac-icon {
+  flex: none;
+  color: var(--muted);
+}
+.cl-repo__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 @media (max-width: 480px) {
-  .cl-self__card {
+  .cl-start__card {
+    gap: var(--space-4);
     padding: var(--space-4);
     border-radius: 22px;
   }
   /* Copy goes under the line: beside it, a phone breaks the address in the middle of a word. */
-  .cl-self .dv-cmd {
+  .cl-start .dv-cmd {
     flex-direction: column;
     align-items: stretch;
   }
-  .cl-self .dv-cmd > .machine-command__code {
+  .cl-start .dv-cmd > .machine-command__code {
     padding-inline-end: var(--space-3);
     font-size: 12px;
     word-break: normal;
   }
-  .cl-self .dv-cmd > .machine-command__copy {
+  .cl-start .dv-cmd > .machine-command__copy {
     align-self: flex-end;
     margin: 0 var(--space-1) var(--space-1) 0;
   }
@@ -1597,6 +1923,10 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   align-items: center;
   gap: var(--space-4);
 }
+.cl-foot__links {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
 .cl-foot__credits {
   flex-basis: 100%;
   margin: 0;
@@ -1606,9 +1936,6 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: none;
 }
 @media (max-width: 600px) {
-  .cl-foot__links {
-    flex-wrap: wrap;
-  }
   .cl-foot__lang {
     display: inline-flex;
   }
@@ -1951,6 +2278,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-emblem__spot {
   position: relative;
+  z-index: 1;
   inline-size: 100%;
   block-size: 100%;
 }
@@ -1973,6 +2301,13 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   pointer-events: none;
   animation: cl-fade-in 1.2s 1.2s ease-out backwards;
 }
+/* The ring's two layers (`Orbit`): the back one under the icon, the front one over it. */
+.cl-emblem__ring--back {
+  z-index: 0;
+}
+.cl-emblem__ring--front {
+  z-index: 2;
+}
 .cl-emblem__orbit::before {
   content: "";
   position: absolute;
@@ -1982,6 +2317,13 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   box-shadow:
     0 0 60px rgb(156 250 5 / 0.1),
     inset 0 0 60px rgb(167 139 250 / 0.08);
+}
+/* Each layer draws its half of the line: in the ring's own plane the top half is the far side once it tilts back. */
+.cl-emblem__ring--back .cl-emblem__orbit::before {
+  clip-path: inset(-80px -80px 50% -80px);
+}
+.cl-emblem__ring--front .cl-emblem__orbit::before {
+  clip-path: inset(50% -80px -80px -80px);
 }
 .cl-emblem__sat {
   --a: calc(1turn / var(--n) * var(--i));
@@ -2007,6 +2349,35 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   }
   to {
     transform: rotateZ(1turn) translateX(var(--r)) rotateZ(-1turn) rotateX(-74deg);
+  }
+}
+/* Which layer shows a bot, on the orbit's own clock: its first half turn (0 to 180 degrees, below the icon once the ring
+   tilts back) is the side toward the eye, the second the far side. The switch falls at the ring's left and right ends,
+   where no bot is over the icon. */
+.cl-emblem__ring--front .cl-emblem__sat {
+  animation-name: cl-orbit, cl-orbit-front;
+}
+.cl-emblem__ring--back .cl-emblem__sat {
+  animation-name: cl-orbit, cl-orbit-back;
+}
+@keyframes cl-orbit-front {
+  0%,
+  50% {
+    visibility: visible;
+  }
+  50.01%,
+  100% {
+    visibility: hidden;
+  }
+}
+@keyframes cl-orbit-back {
+  0%,
+  50% {
+    visibility: hidden;
+  }
+  50.01%,
+  100% {
+    visibility: visible;
   }
 }
 @keyframes cl-fade-in {
@@ -2036,9 +2407,15 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .cl-emblem__sat,
+  .cl-emblem__ring--back .cl-emblem__sat,
+  .cl-emblem__ring--front .cl-emblem__sat,
   .cl-emblem__ring,
   .cl-emblem__bot {
     animation: none;
+  }
+  /* A still ring keeps every bot in the back layer, as it was drawn before the ring had two. */
+  .cl-emblem__ring--front {
+    display: none;
   }
 }
 
@@ -2444,6 +2821,7 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: var(--space-1) var(--space-3);
 }
 .cl-crew__name {
@@ -2466,7 +2844,6 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
   padding: 3px 10px;
   border-radius: 999px;
   background: rgb(156 250 5 / 0.12);
@@ -2513,6 +2890,8 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
+    margin-top: -4px;
+    padding-top: 4px;
     padding-bottom: var(--space-4);
   }
   .cl-crew__view::-webkit-scrollbar {
@@ -2688,11 +3067,21 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
 }
 .cl-demo__bill {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 6px 8px;
   border-radius: 8px;
   background: rgb(255 255 255 / 0.05);
+}
+.cl-demo__bill > svg.ac-icon:first-child {
+  flex: none;
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .cl-demo__bill > svg.ac-icon:first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .cl-demo__bill > span {
   display: flex;
@@ -2854,4 +3243,16 @@ html:not([data-pointer]) .cl-ghost:focus-visible {
   right: -40px;
   bottom: -22px;
   transform: translateZ(90px);
+}
+@media (max-width: 900px) {
+  .cl-ops__brief {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%) translateZ(90px);
+  }
+}
+/* Geometry: the "more" card's sentence takes the whole row, on one line, its plug beside it as on every other card
+   (wrapped in one column, the plug sat between its two lines). */
+.cl-conn__item--more {
+  grid-column: 1 / -1;
 }

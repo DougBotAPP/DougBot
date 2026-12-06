@@ -115,20 +115,21 @@ describe("what thinks, in one sentence", () => {
     expect(brainLine(t, { kind: "model", model: null, maker: "openai" }, "Automático").mark).toBe("openai");
   });
 
-  test("beside the logo: the AI and the model that runs, on Automático the one that last answered", () => {
-    // Nobody chose a model and nothing answered yet: the AI alone, never "Plano do…".
-    expect(brainLine(t, { kind: "codex", model: "auto" }, "").short).toBe("ChatGPT");
-    expect(brainLine(t, { kind: "codex", model: null, answered: "GPT-6.1 Sol" }, "").short).toBe(
-      "ChatGPT · GPT-6.1 Sol",
+  test("beside the logo: the AI and the chosen model, on Automático never the one it picked", () => {
+    // What an older server still sends of the model that last answered is never read.
+    const picked = (line: Record<string, unknown>) => line as unknown as Parameters<typeof brainLine>[1];
+    expect(brainLine(t, { kind: "codex", model: "auto" }, "").short).toBe("brain.auto.label · ChatGPT");
+    expect(brainLine(t, picked({ kind: "codex", model: null, answered: "GPT-6.1 Sol" }), "").short).toBe(
+      "brain.auto.label · ChatGPT",
     );
-    // A chosen model is what runs, whatever answered before it.
-    expect(brainLine(t, { kind: "claude_code", model: "Opus", answered: "Sonnet" }, "").short).toBe("Claude · Opus");
+    expect(brainLine(t, { kind: "claude_code", model: "Opus" }, "").short).toBe("Claude · Opus");
     expect(brainLine(t, { kind: "claude_code", model: "Sonnet" }, "", { owner: "João" }).short).toBe("Claude · Sonnet");
-    // The API on Automático: the maker of its key, then the model its last run picked.
+    // The API on Automático: the maker of its key, never the model its last run picked.
     expect(
-      brainLine(t, { kind: "model", model: null, maker: "anthropic", answered: "Claude Sonnet 5.5" }, "Claude").short,
-    ).toBe("Claude · Claude Sonnet 5.5");
-    expect(brainLine(t, { kind: "model", model: null, maker: "anthropic" }, "Claude").short).toBe("Claude");
+      brainLine(t, picked({ kind: "model", model: null, maker: "gemini", answered: "Gemini 3.5 Flash-Lite" }), "Gemini")
+        .short,
+    ).toBe("brain.auto.label · Gemini");
+    expect(brainLine(t, { kind: "model", model: null }, "Claude Sonnet 5.5").short).toBe("Claude Sonnet 5.5");
   });
 });
 

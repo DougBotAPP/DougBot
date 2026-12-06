@@ -84,6 +84,8 @@ export const shellEn = {
     events_one: "event",
     events_other: "events",
     nothingToday: "Nothing on the agenda today",
+    /** Whose a routine is, when someone else set it up: two people's rondas would read the same. */
+    by: "set up by {{name}}",
   },
 };
 
@@ -163,5 +165,6 @@ export const shellPtBR = {
     events_one: "compromisso",
     events_other: "compromissos",
     nothingToday: "Nada na agenda hoje",
+    by: "de {{name}}",
   },
 };

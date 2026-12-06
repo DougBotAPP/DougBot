@@ -17,7 +17,14 @@ import {
 import { errorCode } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames, relativeTime, timeLeft } from "@dougbot/client/lib/format";
 import { approvalCargos, linkNeedsAttention } from "@dougbot/client/lib/invite-start";
-import { approvalNews, JOIN_REASON_MAX, sendsEmail } from "@dougbot/client/lib/join-requests";
+import {
+  approvalNews,
+  emailNotOut,
+  handOffKey,
+  JOIN_REASON_MAX,
+  sendingNews,
+  sendsEmail,
+} from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { sortRoles } from "@dougbot/client/lib/roles";
 import {
@@ -48,7 +55,7 @@ import {
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useFilterCopy } from "@/components/filters";
 import { useCopied } from "@/components/invite/copied";
 import { EditInvitationDialog, EditLinkDialog } from "@/components/invite/EditDialogs";
@@ -300,7 +307,9 @@ function WaitingRequests({
   const [denying, setDenying] = useState<JoinRequest | null>(null);
   const [reason, setReason] = useState("");
   const reasonLimit = useTextLimit(JOIN_REASON_MAX);
-  const [handOff, setHandOff] = useState<{ name: string; url: string } | null>(null);
+  const [handOff, setHandOff] = useState<{ name: string; url: string; text: ReturnType<typeof handOffKey> } | null>(
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const [gone, setGone] = useState(false);
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -331,8 +340,9 @@ function WaitingRequests({
           const news = approvalNews(result);
           if ("send" in news) {
             setCopied(false);
-            setHandOff({ name: r.name, url: news.send });
+            setHandOff({ name: r.name, url: news.send, text: handOffKey(news) });
           } else if (news.said === "joined") toast.show(t("members.requests.joined", { name: r.name }));
+          else if (news.said === "sending") toast.show(t("members.invitations.sending", { email: r.email }));
           else toast.show(t("members.requests.invited", { email: r.email }));
         },
       },
@@ -491,7 +501,7 @@ function WaitingRequests({
         open={handOff !== null}
         onOpenChange={(open) => !open && setHandOff(null)}
         title={t("members.requests.copyTitle", { name: handOff?.name ?? "" })}
-        description={t("members.requests.copyText")}
+        description={t(handOff?.text ?? "members.requests.copyText", { name: handOff?.name ?? "" })}
         closeLabel={t("common.close")}
         width={440}
       >
@@ -732,7 +742,9 @@ function EmailInvitations({
   const rows = invitations.filter((i) => !hidden.has(i.id)).sort(byNewest);
   const shown = useShown(rows);
   const date = (iso: string) => formatShortDate(i18n.language, iso);
-  const words = SENT_WORDS[sendsEmail(useAuthConfig().data) ? "email" : "link"];
+  // A server that sends no email has nothing to send again: the link is copied instead (an older invitation gets one).
+  const emails = sendsEmail(useAuthConfig().data);
+  const words = SENT_WORDS[emails ? "email" : "link"];
 
   const unhide = (id: string) =>
     setHidden((prev) => {
@@ -763,9 +775,15 @@ function EmailInvitations({
   const sendAgain = (inv: InvitationWithStatus, renewing: boolean) =>
     resend.mutate(inv.id, {
       onSuccess: (res) => {
+        const news = sendingNews(t, [{ email: inv.email, delivery: res.delivery }]);
+        // Nothing reads as sent again that the mail server didn't take.
+        if (news.notSent) {
+          setResent(({ [inv.id]: _, ...rest }) => rest);
+          return toast.show(news.notSent, "error");
+        }
         setResent((prev) => ({ ...prev, [inv.id]: res.expiresAt }));
         const said = !inv.url ? words.newLink : renewing ? words.renewed : words.resent;
-        toast.show(t(`members.invitations.${said}`, { email: inv.email, date: date(res.expiresAt) }));
+        toast.show(news.sending ?? t(`members.invitations.${said}`, { email: inv.email, date: date(res.expiresAt) }));
       },
     });
 
@@ -779,6 +797,7 @@ function EmailInvitations({
           // Past its date it no longer opens, whatever the list said when it loaded.
           const off = inv.status === "expired" || !left;
           const again = resent[inv.id];
+          const stuck = !off && !again && emailNotOut(inv.delivery);
           const soon = !off && new Date(inv.expiresAt).getTime() - Date.now() < 2 * 86_400_000;
           const by = inv.invitedBy && inv.invitedBy !== me.user.name ? t("invites.by", { name: inv.invitedBy }) : null;
           const sub = [
@@ -815,7 +834,11 @@ function EmailInvitations({
               >
                 {again && !off ? (
                   <State icon="check" tone="ok">
-                    {t("members.invitations.resentState", { date: date(again) })}
+                    {t(`members.invitations.${emails ? "resentState" : "renewedState"}`, { date: date(again) })}
+                  </State>
+                ) : stuck ? (
+                  <State icon="alert" tone="bad">
+                    {t("members.invitations.mailFailed")}
                   </State>
                 ) : off ? (
                   <State icon="clock">
@@ -857,16 +880,18 @@ function EmailInvitations({
                         />
                       </Button>
                     )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon="send"
-                      disabled={!!again}
-                      loading={sending}
-                      onClick={() => sendAgain(inv, false)}
-                    >
-                      {t("members.resend")}
-                    </Button>
+                    {(emails || !inv.url) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={emails ? "send" : "refresh"}
+                        disabled={!!again}
+                        loading={sending}
+                        onClick={() => sendAgain(inv, false)}
+                      >
+                        {t(emails ? "members.resend" : "members.invitations.renew")}
+                      </Button>
+                    )}
                     <Menu
                       align="end"
                       label={t("members.invitations.more", { email: inv.email })}
@@ -894,7 +919,7 @@ function EmailInvitations({
                         {t("members.invitations.cancel")}
                       </MenuItem>
                       {/* Sending again keeps a lasting link: one that reached the wrong person stops only here. */}
-                      {inv.url && <MenuNote>{t("members.invitations.linkStays")}</MenuNote>}
+                      {emails && inv.url && <MenuNote>{t("members.invitations.linkStays")}</MenuNote>}
                     </Menu>
                   </>
                 )}

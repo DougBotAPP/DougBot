@@ -23,7 +23,7 @@ Layout
 2. Dense but comfortable, like Resend. When a screen feels crowded, regroup and space it. Don't just delete.
 3. Content takes all the width it has. Fields in one form fill its width, each control as wide as its stack.
 4. A leading square (face, icon tile, logo) never owns a column while the text beside it is squeezed: face, name and role on one line, text and controls full width below. A square beside 3 or more lines is a bug. This covers cards and the inbox. A DM has no face column at all, its header already says who it is.
-5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width.
+5. Chat messages: the name's capitals start at the face's top (`.ac-faceline` with `.ac-captop`), and message text uses the full column width. A face beside a bubble starts on the bubble's top, never lowered to its first line of words (a DM's rows too). Geometry rule `bubbletop` holds it.
 6. A dialog's inner card reads square-ish, never a wide flat strip.
 
 6a. Words the selected tab shows are not repeated as a visible title under it or on the first card: the heading stays for a screen reader (`ac-visually-hidden`).
@@ -87,8 +87,64 @@ The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2
 
 The phone's Conversas (the owner's pass of 4 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-04)
 48. A list of conversations is a chat app's: the face alone at 56 (no square or plate behind it, its presence badge on its corner), the name at 18 in bold, one line of preview at 15 in the quiet tone, the time in the code face at the right, a thin line between rows from the words' edge. At a row's right only what the app knows: the action that waits ("Publicar ↗"), a percent only where a plan counts its steps, "Em pausa" and why, "OK". One row look on every list of conversations (`ListRow` `compact`). `apps/mobile/test/features/home-light.test.ts` holds it.
-49. No card pushes the conversations down: over the title only the person's own widgets (held to edit), and what stopped work is one line whose sheet holds the notices (`StoppedLine`). No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
+49. No card pushes the conversations down: over the title only "Hoje", one closed line of what stopped and what counts (`TodayStrip`), whose chevron opens what stopped as a row and the person's own widgets small; it remembers being open. No black fill on the light stage: the kit's glass, the system's Liquid Glass only on fixed bars (a list redraws it as it scrolls).
 50. A page's title never ends in "…" nor breaks inside a word at any text size: it grows at most twice, and a search beside it takes a row of its own when the title doesn't fit. A conversation's name wraps to a second line rather than ending in "…"; its preview is the one line that may.
+51. What waits on the person is a round glass button at the top of every tab root, beside their face, with its count on its corner (the bell, `NoticesButton`), opening its page pushed with a way back. Never a fifth place in the tab bar, which keeps four so iOS 26's round search fits beside it, and never a tab hidden from the bar (it opens alone, with no way out). Where there is no round search, a large page's search is a field under its title, never one more round button at the top: four cut the workspace's name at 375. The site at a phone's width the same (`PhoneNotices`), its top bar's name giving way before its chevron (a step smaller, then "…"). `apps/mobile/test/features/home-light.test.ts` and `apps/web/test/mobile-tab-bar.test.tsx` hold it.
+52. Usage in words people use: a share of a window ("semana 36%") or money, never "tokens"; an address by its start ("ana.ribeiro…"), never wrapped over three lines; what every row would repeat ("de Ana · Todos usam") said once over the list. A plan's bar on the phone is the lime while it has room (`usePlanTone`), never black on the light stage. A tool's app is where it happens ("Publicar no Instagram", `toolNames.on`), never a noun of it. `apps/mobile/test/features/usage-sheet.test.ts` and `packages/client/test/tool-review.test.ts` hold it.
+
+The phone's browser (a self-hosted test of 4 December 2026)
+54. A side panel's × covers nothing of the page under it: a head with controls of its own at the top right puts them on
+    the ×'s line, 8 before it. Geometry rule `paneclose`.
+55. A conversation on a phone always says who it is with and has a way back. A header may drop the name only beside a
+    docked pane on a wide window. A long name wraps in its pill, never cut.
+56. The phone's floating tab bar keeps its end places 8 inside the pill's round caps, so its last word is never pressed
+    against the rim at 320 or 390. `apps/web/test/phone-browser-css.test.ts` holds 55 and 56.
+57. "Esperando você" lists a thing once: a conversation an ask already stands for is that one row, with the unread count
+    on it, and the head's count says the same (`askStandsFor`). `apps/web/test/lab-home.test.tsx` holds it.
+
+Empty places
+52. An empty place keeps the button that fills it, in simple mode and with every option alike, on the web and the phone:
+    for who may, the button on the empty page (and the head's, where the full page has one), never only a line pointing
+    elsewhere ("on the web"). For who may not, a line saying who can. A simple page that stands in for a full one
+    (`labShape`) keeps its ways to create and its "Em breve". `apps/web/test/lab-portal.test.tsx` and
+    `apps/mobile/test/features/portal-new.test.ts` hold it for Gestão.
+
+What floats (a self-hosted test of 5 December 2026)
+58. A box floating over words (a side panel, a drawer, a sheet, a column over the page, a band that holds a ×) stands on
+    an opaque or frosted ground, at every width it floats. Inside a glass panel (and on a `.dm-side` anywhere) `--pane`,
+    `--bg` and `--surface` are see-through: what floats restores them to `--vd-base` (vidro.css). Geometry rule
+    `seethrough` and `apps/web/test/vidro-rules.test.ts` hold it.
+59. Every screen of the phone app is declared in its stack (`apps/mobile/app/(app)/_layout.tsx`) with the system's bar
+    and back (`pushed`), a sheet or a modal. The stack's default shows no bar: one left out opens with its title under
+    the clock and no way back. A screen that draws its own bar is named with its way back in
+    `apps/mobile/test/app-routes.test.ts`, which holds it.
+
+60. A bubble whose name is left to screen readers keeps no empty line over its words, in a DM's column and in its
+    threads alike. Geometry rule `hollowhead` and `apps/web/test/vidro-rules.test.ts` hold it.
+
+Touch targets (a self-hosted test of 5 December 2026)
+61. A control holds the box its own pseudo-element is drawn in. A touch target grown past a plate (`::after`,
+    absolute, a negative inset) on a static control stretches over the box around it and takes every neighbour's tap.
+    `all: unset` takes the `position` too: write `position: relative` beside it whenever the element has an absolute
+    `::before` or `::after`. Geometry rule `loosehit` and `apps/web/test/unset-touch-target.test.ts` hold it.
+62. Nothing sits behind the phone's floating tab bar unless it scrolls out from under it. A page the bar stays on
+    leaves `--vd-tabbar-room` at its foot, a page laid out as a conversation (`shell__main--chat`) too when it isn't
+    one (a live file's page). Geometry rule `undertabs` and `apps/web/test/phone-browser-css.test.ts` hold it.
+
+Said once (a self-hosted test of 5 December 2026)
+63. One sentence is on a screen once. A standing notice steps aside while the page says the same thing itself, whose
+    line then carries the notice's fix, and a card opened into a row doesn't repeat the row on its own line.
+    `apps/web/test/house-texts.test.tsx` and `apps/mobile/test/features/today.test.ts` hold it.
+64. A sheet never stands empty: closing its last content, or that content being over, closes it.
+    `apps/mobile/test/features/stopped-sheet.test.ts` holds it.
+
+No machine words
+53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
+    (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
+    (`ruleSentence`, `cronSentence`), never the server's `trigger.description`, which is for the models.
+    `packages/ui/test/stray-lines.test.ts` and `apps/web/test/routine-cron-words.test.tsx` hold it. Nor the server's
+    own address: a line the server writes for a person links by name to a path of the app (`namedMessageLink`), since a
+    self-host's `PUBLIC_URL` may be a loopback. `packages/engine/test/team-incidents.test.ts` holds Doug's notice.
 
 ## Routine for every UI change
 

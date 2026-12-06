@@ -60,6 +60,10 @@
 .members-row__state[data-tone="ok"] > .ac-icon {
   color: var(--ok);
 }
+.members-row__state[data-tone="bad"],
+.members-row__state[data-tone="bad"] > .ac-icon {
+  color: var(--danger);
+}
 /* The buttons wrap among themselves only when even a line of their own is too narrow. */
 .members-row__acts {
   min-width: 0;

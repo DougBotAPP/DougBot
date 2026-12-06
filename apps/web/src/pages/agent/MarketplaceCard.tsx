@@ -27,7 +27,7 @@ export function MarketplaceCard() {
 
   return (
     <Card as="section" className="agp-card" aria-labelledby="agp-marketplace">
-      <CardHead id="agp-marketplace" icon="sparkle" title={w.publishing.cardTitle} subtitle={w.publishing.cardText} />
+      <CardHead id="agp-marketplace" icon="store" title={w.publishing.cardTitle} subtitle={w.publishing.cardText} />
       {origin && (
         <AgentMarketplaceOrigin
           agentId={agent.id}

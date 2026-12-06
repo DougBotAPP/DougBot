@@ -72,6 +72,25 @@ test("the system text: under its budget, the agent's own parts first, the CLI's 
   expect(conductFirst.dropped).toContain("Extra catalog");
 });
 
+test("the system text: what changes with the state of things goes last, and `react`'s rule stays with the tool", () => {
+  const lean = leanSystem(
+    [
+      "You are Doug.",
+      block("Where you are", 100),
+      block("Conduct", 300),
+      block("Keeping your word", 200),
+      block("Reacting", 150),
+      block("What you can do", 400),
+    ].join("\n\n"),
+  );
+  const headings = [...lean.text.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
+  // The prefix a provider caches is the same for every session of the agent: the place and the reminders come after.
+  expect(headings).toEqual(["Conduct", "What you can do", "Where you are", "Keeping your word"]);
+  expect(lean.text.startsWith("You are Doug.")).toBe(true);
+  // The CLI lists `react` with its own description, which says the same (doug-0068 addendum 2026-12-05).
+  expect(lean.dropped).toContain("Reacting");
+});
+
 test("essential memory: the agent's own items whole, pinned first, only what this conversation may read", async () => {
   f = await setup();
   const item = (v: Partial<typeof schema.contextItems.$inferInsert>) =>
@@ -140,7 +159,9 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   expect(turn?.system).toContain("# Delivering files");
   expect(turn?.system).toContain("upload_file");
   expect(turn?.skills?.map((s) => s.slug)).toEqual(["ronda", "editar-video"]);
-  expect((f.context.judge as unknown as { calls: unknown[] }).calls).toEqual([]);
+  // No judge sizes the turn; the first words' (doug-0037 addendum 2026-12-06) is the only one asked.
+  const kinds = (f.context.judge as unknown as { calls: { kind: string }[] }).calls.map((c) => c.kind);
+  expect(kinds.filter((k) => k !== "quick_ack")).toEqual([]);
 });
 
 test("edit_instructions: in place, for a person who may edit the agent, audited and undone; never unattended", async () => {

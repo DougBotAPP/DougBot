@@ -32,6 +32,9 @@
   text-decoration: none;
   cursor: pointer;
 }
+.proof-line__chip:not(.proof-line__chip--short, .proof-line__more) {
+  min-width: 84px;
+}
 .proof-line__chip--short {
   flex-shrink: 0;
 }
@@ -63,4 +66,9 @@ html:not([data-pointer]) .proof-line__chip:focus-visible {
 }
 .proof-line__more {
   flex: none;
+}
+@media (max-width: 640px) {
+  .proof-line {
+    flex-wrap: wrap;
+  }
 }

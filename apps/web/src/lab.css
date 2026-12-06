@@ -20,28 +20,32 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-pane: #101213;
   --lab-raised: #16181a;
   /* Conversation bubbles & inline cards (ADR doug-0046 addendum 2026-12-04): directional specular glass depth over the stage. */
-  --lab-theirs: #2c3138;
-  --lab-theirs-rim: rgba(255, 255, 255, 0.05);
-  --lab-theirs-glass: linear-gradient(155deg, #3a404a 0%, #2c3139 46%, #23272e 100%);
-  --lab-theirs-bevel: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(210, 220, 232, 0.16) 26%,
-    rgba(255, 255, 255, 0.05) 56%,
-    rgba(210, 220, 232, 0.24) 100%
+  --lab-theirs: #1b1e22;
+  --lab-theirs-rim: rgba(255, 255, 255, 0.085);
+  --lab-theirs-glass: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.072) 0%,
+    rgba(255, 255, 255, 0.036) 52%,
+    rgba(255, 255, 255, 0.022) 100%
   );
-  --lab-theirs-spec: rgba(255, 255, 255, 0.22);
-  --lab-mine: #2a3e19;
-  --lab-mine-rim: rgba(197, 255, 82, 0.1);
-  --lab-mine-glass: linear-gradient(155deg, #3c5823 0%, #2d4318 48%, #223412 100%);
-  --lab-mine-bevel: linear-gradient(
-    138deg,
-    rgba(224, 255, 146, 0.62) 0%,
-    rgba(182, 245, 76, 0.24) 28%,
-    rgba(197, 255, 82, 0.08) 56%,
-    rgba(197, 255, 82, 0.36) 100%
+  --lab-theirs-border-top: rgba(255, 255, 255, 0.14);
+  --lab-theirs-border-left: rgba(255, 255, 255, 0.09);
+  --lab-theirs-border-right: rgba(255, 255, 255, 0.055);
+  --lab-theirs-border-bottom: rgba(255, 255, 255, 0.045);
+  --lab-theirs-spec: rgba(255, 255, 255, 0.09);
+  --lab-mine: #1f2d16;
+  --lab-mine-rim: rgba(197, 255, 82, 0.09);
+  --lab-mine-glass: linear-gradient(
+    160deg,
+    rgba(168, 255, 52, 0.135) 0%,
+    rgba(126, 210, 32, 0.08) 52%,
+    rgba(92, 164, 20, 0.05) 100%
   );
-  --lab-mine-spec: rgba(224, 255, 146, 0.28);
+  --lab-mine-border-top: rgba(210, 252, 128, 0.22);
+  --lab-mine-border-left: rgba(197, 255, 82, 0.13);
+  --lab-mine-border-right: rgba(197, 255, 82, 0.075);
+  --lab-mine-border-bottom: rgba(197, 255, 82, 0.055);
+  --lab-mine-spec: rgba(216, 255, 138, 0.12);
   --lab-widget-bg:
     linear-gradient(160deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.022) 45%, rgba(18, 21, 26, 0.98) 100%),
     #1a1d23;
@@ -115,15 +119,22 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-lime-ink: #0c1c00;
   --lab-lime-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
-  --lab-composer-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(24, 27, 30, 0.76) 52%,
-    rgba(16, 18, 20, 0.84) 100%
-  );
-  --lab-composer-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.24), 0 20px 44px -18px rgba(0, 0, 0, 0.82);
+  /* The composer's liquid glass: a clear tint and a top-down sheen on the blur's own layer, its edge drawn in light. */
+  --lab-composer-bg:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.02) 48%,
+      rgba(255, 255, 255, 0.045) 100%
+    ),
+    rgba(20, 23, 26, 0.42);
+  --lab-composer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 0 22px rgba(255, 255, 255, 0.035),
+    0 20px 44px -18px rgba(0, 0, 0, 0.82);
   --lab-composer-focus-shadow:
-    inset 0 1.25px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 0 22px rgba(255, 255, 255, 0.045),
     0 22px 48px -18px rgba(0, 0, 0, 0.88);
   --lab-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018)), #151719;
   --lab-card-rim: linear-gradient(
@@ -137,8 +148,8 @@ html[data-shape="lab"] [data-theme="dark"] {
   --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.16) 48%, transparent 74%);
   --lab-pointer-spec: rgba(255, 255, 255, 0.11);
   --lab-composer-ready-shadow:
-    inset 0 1.25px 0 rgba(216, 255, 114, 0.42), inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
-    0 22px 48px -18px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 rgba(216, 255, 114, 0.34), inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 16px 36px -18px rgba(0, 0, 0, 0.78);
   --lab-silver: var(--lab-glass-bg);
   --lab-silver-rim: var(--lab-glass-shadow);
   --lab-light: var(--dg-reflection);
@@ -154,24 +165,18 @@ html[data-shape="lab"] [data-theme="light"] {
   --lab-theirs: #ffffff;
   --lab-theirs-rim: rgba(15, 24, 34, 0.04);
   --lab-theirs-glass: linear-gradient(155deg, #ffffff 0%, #f7faff 56%, #eef3f8 100%);
-  --lab-theirs-bevel: linear-gradient(
-    138deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.94) 24%,
-    rgba(168, 182, 198, 0.56) 62%,
-    #ffffff 100%
-  );
+  --lab-theirs-border-top: #ffffff;
+  --lab-theirs-border-left: rgba(255, 255, 255, 0.85);
+  --lab-theirs-border-right: rgba(168, 182, 198, 0.42);
+  --lab-theirs-border-bottom: rgba(168, 182, 198, 0.52);
   --lab-theirs-spec: #ffffff;
   --lab-mine: var(--vd-mine);
   --lab-mine-rim: rgba(80, 150, 0, 0.08);
   --lab-mine-glass: linear-gradient(155deg, #eefbd6 0%, #dff5b4 54%, #e6f8c4 100%);
-  --lab-mine-bevel: linear-gradient(
-    138deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.92) 24%,
-    rgba(92, 160, 20, 0.34) 60%,
-    #ffffff 100%
-  );
+  --lab-mine-border-top: #ffffff;
+  --lab-mine-border-left: rgba(255, 255, 255, 0.85);
+  --lab-mine-border-right: rgba(92, 160, 20, 0.26);
+  --lab-mine-border-bottom: rgba(80, 150, 0, 0.32);
   --lab-mine-spec: #ffffff;
   --lab-widget-bg: linear-gradient(165deg, #ffffff 0%, #f7fafd 100%);
   --lab-widget-shadow: inset 0 1.5px 0 #ffffff, 0 12px 28px -18px rgba(24, 36, 48, 0.22);
@@ -233,15 +238,15 @@ html[data-shape="lab"] [data-theme="light"] {
   --lab-lime-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(48, 96, 0, 0.22),
     inset 0 0 0 1px rgba(56, 110, 0, 0.22), 0 4px 12px -6px rgba(24, 48, 0, 0.22);
-  --lab-composer-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(245, 249, 253, 0.78) 60%,
-    rgba(255, 255, 255, 0.88) 100%
-  );
-  --lab-composer-shadow: inset 0 1.5px 0 #ffffff, 0 14px 32px -16px rgba(24, 36, 48, 0.22);
+  --lab-composer-bg:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.44) 100%),
+    rgba(236, 242, 248, 0.34);
+  --lab-composer-shadow:
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.08),
+    0 14px 32px -16px rgba(24, 36, 48, 0.22);
   --lab-composer-focus-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(24, 36, 48, 0.16), 0 18px 36px -16px rgba(24, 36, 48, 0.26);
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.18),
+    0 18px 36px -16px rgba(24, 36, 48, 0.26);
   --lab-card-bg: linear-gradient(180deg, #ffffff, #fafcfe);
   --lab-card-rim: linear-gradient(142deg, #ffffff, rgba(182, 196, 210, 0.55) 45%, #ffffff 100%);
   --lab-card-shadow: inset 0 1.5px 0 #ffffff, 0 8px 20px -14px rgba(24, 36, 48, 0.14);
@@ -341,23 +346,32 @@ html[data-shape="lab"][data-theme="light"] .ac-msg[data-look="bubbles"]:not(.ac-
     0 4px 12px -8px rgba(24, 36, 48, 0.16);
 }
 html[data-shape="lab"] .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  border: 1px solid transparent;
-  background:
-    var(--lab-theirs-glass) padding-box,
-    var(--lab-theirs-bevel) border-box;
+  border: 1px solid var(--lab-theirs-border-right);
+  border-top-color: var(--lab-theirs-border-top);
+  border-left-color: var(--lab-theirs-border-left);
+  border-bottom-color: var(--lab-theirs-border-bottom);
+  background: var(--lab-theirs-glass);
+  box-shadow:
+    inset 0 1px 0 var(--lab-theirs-spec),
+    0 6px 16px -12px rgba(0, 0, 0, 0.42);
+}
+html[data-shape="lab"][data-theme="light"]
+  .channel__messages
+  .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+  .ac-msg__text {
+  box-shadow:
+    inset 0 1px 0 var(--lab-theirs-spec),
+    0 4px 12px -8px rgba(24, 36, 48, 0.14);
 }
 html[data-shape="lab"] .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
   background: color-mix(in srgb, var(--attention) 15%, var(--lab-theirs));
 }
 html[data-shape="lab"] .channel__messages .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
-  background:
-    linear-gradient(
-      155deg,
-      color-mix(in srgb, var(--attention) 20%, var(--lab-theirs)),
-      color-mix(in srgb, var(--attention) 11%, var(--lab-theirs))
-    )
-    padding-box,
-    var(--lab-theirs-bevel) border-box;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--attention) 18%, var(--lab-theirs)),
+    color-mix(in srgb, var(--attention) 10%, var(--lab-theirs))
+  );
 }
 html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] {
   --own-bubble: var(--lab-raised);
@@ -378,24 +392,44 @@ html[data-shape="lab"][data-theme="light"] .ac-msg--own[data-look="bubbles"] .ac
   --stamp-ink: var(--muted);
 }
 html[data-shape="lab"] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
-  border: 1px solid transparent;
-  background:
-    var(--lab-mine-glass) padding-box,
-    var(--lab-mine-bevel) border-box;
+  border: 1px solid var(--lab-mine-border-right);
+  border-top-color: var(--lab-mine-border-top);
+  border-left-color: var(--lab-mine-border-left);
+  border-bottom-color: var(--lab-mine-border-bottom);
+  background: var(--lab-mine-glass);
+  box-shadow:
+    inset 0 1px 0 var(--lab-mine-spec),
+    0 6px 16px -12px rgba(0, 0, 0, 0.42);
+}
+html[data-shape="lab"][data-theme="light"] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
+  box-shadow:
+    inset 0 1px 0 var(--lab-mine-spec),
+    0 4px 12px -8px rgba(24, 36, 48, 0.14);
 }
 
-/* The floating composer: clean directional specular bevel without heavy grain. */
+/* The floating composer, liquid glass: the box itself is clear and blurs nothing (a backdrop filter here would make it
+   the backdrop root, and its glass layer would frost an empty box). The glass is its `::before`: the tint and sheen
+   over what scrolls behind, blurred and saturated. The rim is light drawn inside the edge (a hairline, a top specular,
+   a faint lower lip and a soft inner glow): a gradient painted under a clear fill showed through it as a pale smear. */
 html[data-shape="lab"] .ac-composer {
   border: 1px solid transparent;
-  background:
-    var(--lab-composer-bg) padding-box,
-    var(--lab-glass-rim) border-box;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--lab-composer-shadow);
 }
+/* Reading over the box: the conversation fades out from the bottom up as it scrolls toward the composer, over its own
+   bottom padding, so the last message at rest sits clear of the fade. A mask, not a painted veil: it fades into
+   whatever art is behind, in both themes. */
+html[data-shape="lab"] .shell__main--chat .channel__col > .channel__messages {
+  padding-bottom: 44px;
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 44px), var(--scroll-strip);
+  mask-image: linear-gradient(to top, transparent 0, #000 44px), var(--scroll-strip);
+}
 html[data-shape="lab"] .ac-composer::before {
-  background: none;
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(150%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(150%);
+  background: var(--lab-composer-bg);
+  -webkit-backdrop-filter: blur(34px) saturate(170%);
+  backdrop-filter: blur(34px) saturate(170%);
 }
 html[data-shape="lab"] .ac-composer:focus-within {
   border-color: transparent;
@@ -470,16 +504,12 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
      diagonal sheen and a 40px backdrop blur) painted over the solid pane, so a dark chat showed the sheen's steps as
      diagonal bands, the grain, and the blur's tile seams in the Mac app's WebKit. */
   html[data-shape="lab"]
-  :is(
-    .shell__pages,
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-  )::before {
+  :is(.shell__pages, .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)))::before {
     content: none;
   }
   /* The conversation beside a docked pane is a panel as the pane is: solid, drawn once behind its header and messages,
      the header inside its top corners. */
-  html[data-shape="lab"]
-  .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
     content: "";
     box-sizing: border-box;
     border: 1px solid transparent;
@@ -490,13 +520,32 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     box-shadow: var(--lab-pane-shadow);
   }
   html[data-shape="lab"] .channel__header.lab-head,
-  html[data-shape="lab"]
-    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
-    > .channel__header {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
     border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
   }
-  html[data-shape="lab"] [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
-  html[data-shape="lab"][data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+  html[data-shape="lab"] [data-theme] .dm-side:not(.dm-side--float),
+  html[data-shape="lab"][data-theme] .dm-side:not(.dm-side--float) {
+    background: var(--lab-pane);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (min-width: 1280px) {
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked)::before {
+    content: "";
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--lab-radius);
+    background:
+      linear-gradient(var(--lab-pane), var(--lab-pane)) padding-box,
+      var(--lab-pane-rim) border-box;
+    box-shadow: var(--lab-pane-shadow);
+  }
+  html[data-shape="lab"] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > .channel__header {
+    border-radius: calc(var(--lab-radius) - 1px) calc(var(--lab-radius) - 1px) 0 0;
+  }
+  html[data-shape="lab"] [data-theme] .thread-panel--docked,
+  html[data-shape="lab"][data-theme] .thread-panel--docked {
     background: var(--lab-pane);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -886,10 +935,10 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   border: 0;
   background: var(--lab-hair);
 }
-/* The Doug, alone on top: luminous glass lens with generous clearance so avatar and name never hug the border. */
+/* The Doug, alone on top: its face and name with no lens behind them, hovered, open or not (the owner, 4 December
+   2026: a pinned conversation needs no background). */
 .lab-side__doug {
   position: relative;
-  overflow: hidden;
   align-self: center;
   display: flex;
   flex-direction: column;
@@ -907,47 +956,6 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   width: 50px;
   height: 50px;
   font-size: 18px;
-}
-.lab-side__doug::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--lab-sheen);
-  background-size: 220% 100%;
-  background-position: 115% 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.lab-side__doug:hover {
-  background: var(--lab-lens-hover-bg);
-  box-shadow: var(--lab-lens-hover-shadow);
-}
-.lab-side__doug:hover::before,
-.lab-side__doug[data-status="active"]::before {
-  opacity: 1;
-  background-position: -20% 0;
-}
-.lab-side__doug[data-status="active"] {
-  background: var(--lab-lens-bg);
-  box-shadow: var(--lab-lens-shadow);
-}
-.lab-side__doug::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    220px circle at var(--spec-x, 50%) var(--spec-y, 50%),
-    var(--lab-pointer-spec),
-    transparent 68%
-  );
-  transition: opacity var(--dur-base) var(--out);
-}
-.lab-side__doug[data-spec-hot="1"]::after {
-  opacity: 1;
 }
 .lab-side__doug-name {
   max-width: 100%;
@@ -1351,6 +1359,47 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   padding: 0 4px;
   font-size: 10px;
 }
+/* Doug Wallet's balance right above the bottom pill and outside it (RailWallet.tsx, the owner's marked screenshot of
+   4 December 2026): a coin and the number on one line, the rail's own colours, hover and focus. The free space goes
+   above it, so the pill stays where it was, 8 under it. */
+.lab-rail__button.lab-rail-wallet {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+  margin-top: auto;
+  margin-bottom: var(--space-2);
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lab-rail-wallet__coin {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+}
+/* Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): the coin and the number in the
+   attention or the danger colour, the label says it and offers the top-up. */
+.lab-rail__button.lab-rail-wallet[data-alert="low"] {
+  color: var(--attention);
+}
+.lab-rail__button.lab-rail-wallet[data-alert="empty"] {
+  color: var(--danger);
+}
+.lab-rail--inline .lab-rail__button.lab-rail-wallet {
+  margin: 0 0 0 auto;
+  align-self: center;
+}
+.lab-rail--inline .lab-rail-wallet + .lab-rail__end {
+  margin-left: 0;
+}
 /* Every AI connected, over the person's face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34
    ring, a window's arc (what is left) 4.5 inside the one around it, green while there is room, amber under 30% left,
    red under 10% left and at the limit; an AI that tells no windows, its logo in the bare track. */
@@ -1458,6 +1507,12 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 }
 .lab-usage__plan > :first-child {
   grid-column: 1;
+}
+/* Beside a name with a line under it (a key's, the wallet's credits), the mark sits on the name's line, not between
+   the two (rule 10). */
+.lab-usage__plan:has(> .lab-usage__copy) > :first-child {
+  align-self: start;
+  margin-top: 1px;
 }
 /* The bare mark, 16 across, as the lab's card draws it beside the name. */
 .lab-usage__plan > .ac-brand.lab-usage__mark,
@@ -1584,6 +1639,10 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
     opacity var(--dur-fast) var(--out),
     transform var(--dur-base) var(--out);
 }
+/* The slide in a rule of its own: beside `translate` in one rule the build's minifier drops the `transform`. */
+.lab-rail-label:not([data-shown]) {
+  transform: translateX(8px);
+}
 .lab-rail-label[data-shown] {
   opacity: 1;
   transform: none;
@@ -1607,6 +1666,7 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 @media (prefers-reduced-motion: reduce) {
   .lab-rail-label,
   .lab-rail-label[data-glide],
+  .lab-rail-label:not([data-shown]),
   .lab-rail-label[data-side="right"]:not([data-shown]) {
     transform: none;
     transition: opacity var(--dur-fast) linear;
@@ -1698,15 +1758,18 @@ html[data-shape="lab"] .channel__header.lab-head {
     display: none;
   }
 }
-/* Narrower still (the agent's panel open beside it, which shows the name large): the face alone, a 40 circle. */
-@container lab-head (max-width: 400px) {
-  html[data-shape="lab"] .lab-head .lab-head__name {
-    display: none;
-  }
-  html[data-shape="lab"] .lab-head .lab-head__pill {
-    justify-content: center;
-    width: 40px;
-    padding: 0;
+/* Narrower still on a wide window (the agent's panel open beside it, which shows the name large): the face alone, a 40
+   circle. Never on a phone, where nothing else says who the conversation is with. */
+@media (min-width: 761px) {
+  @container lab-head (max-width: 400px) {
+    html[data-shape="lab"] .lab-head .lab-head__name {
+      display: none;
+    }
+    html[data-shape="lab"] .lab-head .lab-head__pill {
+      justify-content: center;
+      width: 40px;
+      padding: 0;
+    }
   }
 }
 .lab-sessions {
@@ -1787,11 +1850,30 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   .lab-sessions__title {
     max-width: 96px;
   }
-  html[data-shape="lab"] .lab-head__brain {
+  .lab-head .lab-head__brain {
     display: none;
   }
   html[data-shape="lab"] .channel__header.lab-head {
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
+  }
+  /* The name gives way by wrapping inside its pill, which keeps its place after the way back: never cut or dropped. */
+  html[data-shape="lab"] .lab-head .dm-who {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  html[data-shape="lab"] .lab-head__pill {
+    min-width: 0;
+    height: auto;
+    min-height: 40px;
+    padding-block: 2px;
+    padding-inline-end: 12px;
+  }
+  html[data-shape="lab"] .lab-head__name {
+    min-width: 0;
+    font-size: 16px;
+    line-height: 18px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   html[data-shape="lab"] .ac-composer__row {
     padding: 6px 8px;
@@ -2270,11 +2352,6 @@ html[data-shape="lab"] :is(.lab-head__pill, .settings__nav .settings__link, .ac-
 .lab-side__doug .lab-side__face {
   transition: transform var(--dur-base) var(--spring);
 }
-.lab-side__doug::before {
-  transition:
-    opacity var(--dur-base) var(--out),
-    background-position 420ms var(--out);
-}
 .lab-side__new > .ac-icon {
   transition: transform 220ms var(--spring);
 }
@@ -2343,8 +2420,6 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
 @media (prefers-reduced-motion: reduce) {
   :is(
     .lab-side__doug,
-    .lab-side__doug::before,
-    .lab-side__doug::after,
     .lab-side__doug .lab-side__face,
     .lab-side__row,
     .lab-side__rail-face,
@@ -2367,7 +2442,6 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     transition: none;
     animation: none;
   }
-  .lab-side__doug[data-spec-hot="1"]::after,
   html[data-shape="lab"] .ac-composer[data-spec-hot="1"]::after {
     opacity: 0;
   }

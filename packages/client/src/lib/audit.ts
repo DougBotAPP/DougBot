@@ -15,20 +15,42 @@ import { stepLabel, toolWhy } from "./work";
 
 export const TOOL_CALL = "tool.call";
 
-/** The shortcuts over the list: one view at a time. */
-export type AuditShow = "all" | "problems" | "waiting" | "people";
-export const AUDIT_SHOWS: readonly AuditShow[] = ["all", "problems", "waiting", "people"];
+/**
+ * The shortcuts over the list: one view at a time. `guardrails`: only guardrail and security events
+ * (docs/adr/doug-0136-guardrails-and-governance.md).
+ */
+export type AuditShow = "all" | "guardrails" | "problems" | "waiting" | "people";
+export const AUDIT_SHOWS: readonly AuditShow[] = ["all", "guardrails", "problems", "waiting", "people"];
+
+/** The period the list covers, counted back from now (ADR doug-0136). */
+export type AuditRange = "7d" | "30d" | "90d" | "all";
+export const AUDIT_RANGES: readonly AuditRange[] = ["7d", "30d", "90d", "all"];
+const RANGE_DAYS: Record<Exclude<AuditRange, "all">, number> = { "7d": 7, "30d": 30, "90d": 90 };
+
+/** Where a period starts, as the server's `from` (ISO); undefined for all time. */
+export function auditRangeFrom(range: AuditRange, now = new Date()): string | undefined {
+  if (range === "all") return undefined;
+  return new Date(now.getTime() - RANGE_DAYS[range] * 24 * 60 * 60 * 1000).toISOString();
+}
 
 /**
  * What a shortcut and the agent filter (an agent's id, or null for every agent) ask the server. An agent: what it did
- * and what people applied from its cards (`via`, ADR 0137).
+ * and what people applied from its cards (`via`, ADR 0137). `extra`: the search's words and the period (ADR doug-0136).
  */
-export function auditQueryOf(show: AuditShow, agentId: string | null): AuditQuery {
+export function auditQueryOf(
+  show: AuditShow,
+  agentId: string | null,
+  extra?: { q?: string; range?: AuditRange; now?: Date },
+): AuditQuery {
+  const q = extra?.q?.trim();
+  const from = extra?.range && extra.range !== "all" ? auditRangeFrom(extra.range, extra.now) : undefined;
+  const more: AuditQuery = { ...(q ? { q } : {}), ...(from ? { from } : {}) };
   const agent: AuditQuery = agentId ? { via: agentId } : {};
-  if (show === "problems") return { ...agent, outcome: ["refused", "failed"] };
-  if (show === "waiting") return { ...agent, waiting: true };
-  if (show === "people") return { actorType: "person", kind: "change" };
-  return agent;
+  if (show === "problems") return { ...agent, outcome: ["refused", "failed"], ...more };
+  if (show === "waiting") return { ...agent, waiting: true, ...more };
+  if (show === "guardrails") return { ...agent, guardrailsOnly: true, ...more };
+  if (show === "people") return { actorType: "person", kind: "change", ...more };
+  return { ...agent, ...more };
 }
 
 export const auditStr = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -43,7 +65,12 @@ const notThrough = (row: AuditRow) =>
  * its refusal's code (`details.refusal`, as its line in the chat): what the tool said goes to the technical part.
  */
 export function auditReason(t: TFunction, row: AuditRow): string | null {
-  if (notThrough(row)) return toolWhy(t, { refusal: auditStr(row.details.refusal) });
+  if (notThrough(row)) {
+    const refusal = auditStr(row.details.refusal);
+    // A guardrail's refusal (ADR doug-0136) has the audit's own words; the rest are the chat's.
+    if (refusal && GUARDRAIL_REFUSALS.has(refusal)) return t(`audit.refusal.${refusal}` as never);
+    return toolWhy(t, { refusal });
+  }
   const reason = auditStr(row.details.reason);
   if (!reason || row.action !== "organization.standing_changed" || row.details.to !== "hold") return reason;
   const billing = billingHoldOf({ state: "hold", reason });
@@ -51,6 +78,21 @@ export function auditReason(t: TFunction, row: AuditRow): string | null {
   const flagged = reviewFlaggedOf(reason);
   return flagged ? t(`standing.cloud.reviewWhat.${flagged}`) : reason;
 }
+
+/** The refusals a guardrail writes (`GUARDRAIL_REFUSALS` in `packages/engine/src/guardrails.ts`). */
+const GUARDRAIL_REFUSALS = new Set([
+  "guardrail_paused",
+  "guardrail_domain",
+  "guardrail_outbound",
+  "guardrail_approval",
+  "guardrail_dlp",
+]);
+
+/** The guardrails' own audit actions (`GUARDRAIL_AUDIT_ACTIONS`), each with a sentence of its own. */
+const GUARDRAIL_ACTIONS = ["policies_updated", "pause_changed", "agent_pause_changed", "dlp_detected"] as const;
+
+/** The audit action the Tool Gateway writes for a page that hid instructions for agents (ADR 0117 addendum). */
+export const PROMPT_INJECTION_ACTION = "guardrail.prompt_injection";
 
 /** Who did it, by name; null for the system (its sentence stands alone). */
 export function auditActorName(t: TFunction, row: AuditRow): string | null {
@@ -84,6 +126,11 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
         ? { kind: "usingTool" as const }
         : guessed;
     return stepLabel(t, { ...activity, tool: row.target.id ?? "" }, locale);
+  }
+  if (row.action === PROMPT_INJECTION_ACTION) return t("governance.incidents.kind.prompt_injection");
+  if (row.action.startsWith("guardrails.")) {
+    const what = GUARDRAIL_ACTIONS.find((s) => s === row.action.slice("guardrails.".length));
+    if (what) return t(`audit.change.guardrails.${what}`);
   }
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
@@ -234,6 +281,8 @@ const AREAS = [
   "credential",
   "vault",
   "video_review",
+  // Doug Wallet's services, switched on and off (docs/adr/doug-0135-doug-wallet.md §9).
+  "wallet",
 ] as const;
 
 /** What a call or a change didn't go through with, in the tool's own words (often English): the technical part's. */
@@ -364,8 +413,21 @@ export function auditSecretText(t: TFunction, s: NonNullable<AuditRow["secret"]>
 /** A value the audit kept hidden (a secret-looking field's). */
 export const AUDIT_HIDDEN = "***";
 
-/** A change's details worth showing: never an id (`connectionId`, `agentIds`…), nor the call's own fields. */
-const HIDDEN_DETAILS = new Set(["kind", "behind", "input", "reason", "refusal", "routine"]);
+/**
+ * A change's details worth showing: never an id (`connectionId`, `agentIds`…), nor the call's own fields, nor what has
+ * its own place (a DLP detection's findings, `auditDlp`; the sites that hid instructions, `auditHiddenHosts`).
+ */
+const HIDDEN_DETAILS = new Set([
+  "kind",
+  "behind",
+  "input",
+  "reason",
+  "refusal",
+  "routine",
+  "dlp",
+  "hiddenInstructions",
+  "personalOf",
+]);
 const AN_ID = /(?:^ids?|Ids?|_ids?)$/;
 export function auditDetailEntries(details: Record<string, unknown>): [string, unknown][] {
   return Object.entries(details).filter(([k, v]) => !HIDDEN_DETAILS.has(k) && !AN_ID.test(k) && v !== null && v !== "");
@@ -373,3 +435,66 @@ export function auditDetailEntries(details: Record<string, unknown>): [string, u
 
 /** A kept value as text (a nested one as JSON). */
 export const auditValueText = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+
+/** One detector's findings in a DLP detection: its name in words, how many and samples already masked. */
+export interface AuditDlpFinding {
+  detector: string;
+  label: string;
+  count: number;
+  samples: string[];
+}
+
+const DLP_ACTIONS = ["audit", "approve", "block", "redact"] as const;
+const DLP_DETECTORS = ["cpf", "cnpj", "creditCard", "email", "phoneBr", "pixKey", "customTerm"] as const;
+
+/**
+ * What a DLP detection found (`details.dlp`, ADR doug-0136): what the policy did, in words, and each detector's count
+ * with its masked samples. The engine keeps only masked samples (`maskDlpSample`); a sample that still reads as a raw
+ * value (no mask character) is dropped here too. Null for a row without one.
+ */
+export function auditDlp(t: TFunction, row: AuditRow): { action: string | null; findings: AuditDlpFinding[] } | null {
+  const dlp = row.details.dlp;
+  if (!dlp || typeof dlp !== "object" || Array.isArray(dlp)) return null;
+  const d = dlp as { action?: unknown; findings?: unknown };
+  const mode = DLP_ACTIONS.find((a) => a === d.action);
+  const findings = (Array.isArray(d.findings) ? d.findings : []).flatMap((f): AuditDlpFinding[] => {
+    if (!f || typeof f !== "object") return [];
+    const { detector, count, samplesMasked } = f as { detector?: unknown; count?: unknown; samplesMasked?: unknown };
+    const id = auditStr(detector);
+    if (!id) return [];
+    const known = DLP_DETECTORS.find((k) => k === id);
+    const samples = (Array.isArray(samplesMasked) ? samplesMasked : [])
+      .filter((v): v is string => typeof v === "string" && MASKED.test(v))
+      .slice(0, 3);
+    return [
+      {
+        detector: id,
+        label: known ? t(`governance.dlp.detector.${known}`) : humanWord(id),
+        count: typeof count === "number" && count > 0 ? count : 1,
+        samples,
+      },
+    ];
+  });
+  if (!mode && findings.length === 0) return null;
+  return { action: mode ? t(`audit.dlpAction.${mode}`) : null, findings };
+}
+
+/** A masked sample shows its mask (`maskDlpSample`): `***.***.***-12`, `j***@acme.com`, `[REDACTED]`. */
+const MASKED = /\*|^\[REDACTED\]$/;
+const humanWord = (id: string) =>
+  id
+    .replace(/[_-]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+
+/** The sites a read page hid instructions for agents on (`details.hiddenInstructions`): hosts only, never the text. */
+export function auditHiddenHosts(row: AuditRow): string[] {
+  const value = row.details.hiddenInstructions;
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  const hosts = list.flatMap((item) => {
+    const host = auditStr(typeof item === "string" ? item : (item as { host?: unknown } | null)?.host);
+    return host && HOST.test(host) ? [host.toLowerCase()] : [];
+  });
+  return [...new Set(hosts)];
+}
+const HOST = /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i;

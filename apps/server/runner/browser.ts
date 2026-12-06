@@ -346,6 +346,8 @@ const READS = new Set(["snapshot", "get", "is", "screenshot", "pdf", "console", 
 const actsOnPage = (p: Prepared) => !p.tolerate && !READS.has(p.command) && p.command !== "wait";
 /** Commands whose argument is a URL to go to. */
 const NAVIGATIONS = new Set(["open", "goto", "navigate", "read"]);
+/** Navigations that answer at DOMContentLoaded through the daemon's relay (`openQuick`); `read` keeps its own wait. */
+const QUICK_OPENS = new Set(["open", "goto", "navigate"]);
 /** Commands that write files (paths must stay in the agent's folder). */
 const FILE_OUTPUTS = new Set(["screenshot", "pdf"]);
 
@@ -1911,6 +1913,11 @@ export interface BrowserManagerOptions {
   secret: (agent: AgentScope, name: string) => Promise<{ value: string; site: string | null } | null>;
   /** The Vault's keys and redaction in this process (ADR 0144; default: the process's own, `runnerVault`). */
   vault?: RunnerVault;
+  /**
+   * Clicks and keys as `agent-browser` sends them, without a person's rhythm (`humanly`, `human-input.ts`): for the
+   * benchmarks that weigh what that rhythm costs (`apps/server/scripts/kettle-runner.ts`). Off on every computer.
+   */
+  plainInput?: boolean;
   /** System mode: root preguards this UID's fixed CDP and stream listener ports. */
   fixedPorts?: BrowserPorts;
   /** Root-owned extension in system mode; absent uses the single-user runner home. */
@@ -2099,6 +2106,8 @@ interface Session {
   deadline?: Deadline;
   /** Until when the daemon may still run an agent command that taking control cut off (`DAEMON_HOLD_MS`). */
   daemonBusyUntil?: number;
+  /** The daemon's relay port for this Chrome, once `openQuick` found it (asked again when it fails or the Chrome changes). */
+  relay?: { chrome: OwnChrome; port: number };
   /** How many agent (or server) commands are being performed now: only those make taking control wait (`takeOver`). */
   agentRunning?: number;
   /** How many `agent-browser` commands of this session are running now. */
@@ -3061,8 +3070,9 @@ export class BrowserManager {
       }
     }
     const human =
-      (HUMAN_COMMANDS.has(command) ? await this.humanly(session, command, args, timeoutMs, stops) : null) ??
-      (await this.humanAtPoint(session, command, args, timeoutMs, stops));
+      (HUMAN_COMMANDS.has(command) && !this.opts.plainInput
+        ? await this.humanly(session, command, args, timeoutMs, stops)
+        : null) ?? (await this.humanAtPoint(session, command, args, timeoutMs, stops));
     if (taken?.aborted && !human?.success) {
       // Cut off during a press, the button would stay down under the person's pointer.
       if (POINTER_COMMANDS.has(command)) await this.run(session, ["mouse", "up"], { timeoutMs: QUICK_TIMEOUT_MS });
@@ -3071,6 +3081,9 @@ export class BrowserManager {
     if (!human) await this.toolbarGoes(session, command, stops);
     const plain =
       human ??
+      (QUICK_OPENS.has(command) && args.length === 1 && !args[0]?.startsWith("-")
+        ? await this.openQuick(session, args[0] as string, timeoutMs, stops)
+        : null) ??
       // `--human`: its drag goes along an eased curve from where the pointer is, slower than a script's.
       (await this.run(
         session,
@@ -3095,6 +3108,68 @@ export class BrowserManager {
       if (left) return { success: false, data: null, error: left };
     }
     return answer;
+  }
+
+  /**
+   * An `open` that answers once the page's document is there, not after its last picture: the daemon's own
+   * navigation, asked on its relay (`/api/command`, where a person's input goes) to stop at DOMContentLoaded.
+   * `agent-browser`'s command line has no such choice and waits for the load event, so one slow image held every
+   * step that opened a page (1.2 s each, measured on `eval/browser/kettle.ts`); the server settles the page after it
+   * anyway (ADR 0054). The address was checked against the allowed sites before (`checkArgs`), and the sites are
+   * checked again after it as after any command. Null where the relay can't take it (no daemon on our Chrome yet,
+   * streaming off, a port that isn't ours, no answer): the command line runs as before. A navigation the browser
+   * refused (an unknown host) is that answer, not tried again.
+   */
+  private async openQuick(
+    session: Session,
+    raw: string,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<BrowserAnswer | null> {
+    // The first command of a Chrome connects the daemon to it: only one that answered since (the look at whether its
+    // tab shows, `foreground`, included) can take the relay.
+    if (!session.chrome || session.aliveAt === null || signal?.aborted) return null;
+    let port = session.relay?.chrome === session.chrome ? session.relay.port : null;
+    if (port === null) {
+      const status = await this.run(session, ["stream", "status"], {
+        timeoutMs: QUICK_TIMEOUT_MS,
+        ...(signal ? { signal } : {}),
+      });
+      const data = status.success && isRecord(status.data) ? status.data : null;
+      const found = data && data.connected === true && data.enabled === true ? data.port : null;
+      if (typeof found !== "number" || (this.opts.fixedPorts && found !== this.opts.fixedPorts.stream)) return null;
+      port = found;
+      session.relay = { chrome: session.chrome, port };
+    }
+    const origin = `http://127.0.0.1:${port}`;
+    const stop = AbortSignal.timeout(timeoutMs);
+    session.commandAt = this.now();
+    session.running = (session.running ?? 0) + 1;
+    try {
+      const res = await (this.opts.fetch ?? fetch)(`${origin}/api/command`, {
+        method: "POST",
+        redirect: "error",
+        signal: signal ? AbortSignal.any([stop, signal]) : stop,
+        // The relay only takes a same-origin request.
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ id: randomUUID(), action: "navigate", url: asUrl(raw), waitUntil: "domcontentloaded" }),
+      });
+      const body = (await res.json().catch(() => null)) as unknown;
+      if (!res.ok || !isRecord(body) || typeof body.success !== "boolean") {
+        session.relay = undefined;
+        return null;
+      }
+      if (body.success) return { success: true, data: body.data ?? null };
+      return typeof body.error === "string" && body.error
+        ? { success: false, data: null, error: body.error.slice(0, 2000) }
+        : null;
+    } catch {
+      // Stopped, timed out or the port closed: the navigation may be under way, which the command line takes over.
+      session.relay = undefined;
+      return signal?.aborted ? { success: false, data: null, error: "Stopped" } : null;
+    } finally {
+      session.running = (session.running ?? 1) - 1;
+    }
   }
 
   /**
@@ -3156,6 +3231,8 @@ export class BrowserManager {
       session.shownUntil = this.now() + SHOWN_RETRY_MS;
     };
     const seen = await this.run(session, ["eval", "document.visibilityState"], opts);
+    // It answered: the daemon is on this Chrome now, so even a session's first `open` can take its relay (`openQuick`).
+    if (seen.success) session.aliveAt = this.now();
     const state = isRecord(seen.data) ? seen.data.result : null;
     if (state !== "hidden") {
       if (state !== "visible") return later();
@@ -3402,6 +3479,12 @@ export class BrowserManager {
 
   private async openSession(agentId: string, agent: AgentScope, folder: string): Promise<Session> {
     const closes = this.closes;
+    // At the limit, the browser left the longest with nobody on it, nothing queued and unused for
+    // `BROWSER_RECLAIM_IDLE_MS` closes first (`reclaimIdle`, its profile and logins kept on disk): measured with
+    // several agents on one computer, the ninth was refused for minutes while eight sat idle.
+    if (this.liveSessions().length >= this.maxSessions && (await this.reclaimIdle())) {
+      this.opts.log(`the browser of ${agent.handle} took the place of one left idle (${this.maxSessions} at most)`);
+    }
     const live = this.liveSessions();
     if (live.length >= this.maxSessions) {
       throw new RunnerError(

@@ -35,7 +35,7 @@
 .tvd-step[data-state="done"] .tvd-step__mark {
   border-color: var(--ok);
   background: var(--ok);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 
 .tvd-step__body {

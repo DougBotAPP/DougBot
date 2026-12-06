@@ -12,13 +12,20 @@ import {
 } from "@dougbot/ui/motion/pull";
 import {
   Canvas,
+  type CanvasRef,
+  Circle,
+  Fill,
   Group,
   LinearGradient,
   Mask,
+  Path,
+  RadialGradient,
   Rect,
+  Shader,
   type SkImage,
   Skia,
   Image as SkiaImage,
+  usePathValue,
   vec,
 } from "@shopify/react-native-skia";
 import { cloneElement, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +42,8 @@ import {
 import { useReducedMotion, useTheme } from "../theme";
 import { DougEyes, useDougEyes } from "./DougFace";
 import { eyeInk, headArt } from "./doug-art";
+import { clamp01W, PULL_DROP_SHADER } from "./vidro-lima";
+import { getVidroEffect } from "./vidro-skia";
 
 /** Where he is drawn: iOS, where a pull opens a gap over the list. Android's list doesn't move: its wheel stays. */
 export const PULL_WITH_DOUG = Platform.OS === "ios";
@@ -100,6 +109,36 @@ function headImage(dark: boolean, px: number): SkImage | null {
 /** The canvas' height under the top bar: the deepest pull he follows, and his room. */
 const CANVAS_H = 172;
 const EDGE_MAX = 160;
+const PULL_ARM = 72;
+
+/** Builds an elastic Vidro Lima liquid droplet & surface-tension neck anchoring Doug to the top edge while pulled. */
+function buildMeniscusDropPath(
+  b: {
+    moveTo: (x: number, y: number) => void;
+    cubicTo: (x1: number, y1: number, x2: number, y2: number, x: number, y: number) => void;
+    close: () => void;
+  },
+  cx: number,
+  headTopY: number,
+  headSize: number,
+  edgeY: number,
+  snapMix: number,
+) {
+  "worklet";
+  if (edgeY <= 4) return;
+  const r = headSize * 0.58;
+  const cy = headTopY + headSize * 0.5;
+  const topY = Math.max(0, cy - r - edgeY * 0.35 * (1 - snapMix));
+  const neckHalf = r * (0.62 - 0.34 * clamp01W(snapMix));
+  const spread = r * (1.06 + 0.14 * (1 - clamp01W(snapMix)));
+
+  b.moveTo(cx - neckHalf, topY);
+  b.cubicTo(cx - neckHalf * 0.45, cy - r * 0.65, cx - spread, cy - r * 0.45, cx - r, cy);
+  b.cubicTo(cx - r, cy + r * 0.58, cx - r * 0.55, cy + r * 1.04, cx, cy + r * 1.04);
+  b.cubicTo(cx + r * 0.55, cy + r * 1.04, cx + r, cy + r * 0.58, cx + r, cy);
+  b.cubicTo(cx + spread, cy - r * 0.45, cx + neckHalf * 0.45, cy - r * 0.65, cx + neckHalf, topY);
+  b.close();
+}
 /** The fade's stops: a smoothstep from all of him to nothing at the list's edge (`pullFadeAlpha`). */
 const FADE_STOPS = [0, 0.25, 0.5, 0.75, 1];
 const FADE_COLORS = FADE_STOPS.map((k) => {
@@ -144,6 +183,7 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
   const finished = useSharedValue(done);
   const clock = useSharedValue(0);
   const hopY = useSharedValue(0);
+  const catchPulse = useSharedValue(0);
   useEffect(() => {
     on.value = refreshing;
     clock.value = 0;
@@ -153,8 +193,12 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
         withTiming(-7, { duration: HOP_MS / 2, easing: Easing.out(Easing.quad) }),
         withTiming(0, { duration: HOP_MS / 2, easing: Easing.in(Easing.quad) }),
       );
+      catchPulse.value = 0.001;
+      catchPulse.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+    } else if (!refreshing) {
+      catchPulse.value = 0;
     }
-  }, [refreshing, reduced, on, clock, hopY]);
+  }, [refreshing, reduced, on, clock, hopY, catchPulse]);
   useEffect(() => {
     finished.value = done;
     if (done) clock.value = 0;
@@ -190,18 +234,71 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
   });
 
   const x = width / 2 - PULL_HEAD / 2;
-  const place = useDerivedValue(() => [
-    { translateX: x },
-    { translateY: pullHeadTop(edge.value, pose.value.rise) + pose.value.bob + hopY.value },
-  ]);
+  const cx = width / 2;
+  const headTopY = useDerivedValue(() => pullHeadTop(edge.value, pose.value.rise) + pose.value.bob + hopY.value);
+  const place = useDerivedValue(() => [{ translateX: x }, { translateY: headTopY.value }]);
   const opacity = useDerivedValue(() => (pose.value.opacity < 0 ? 0 : pose.value.opacity > 1 ? 1 : pose.value.opacity));
   const fadeFrom = useDerivedValue(() => vec(0, edge.value - PULL_FADE));
   const fadeTo = useDerivedValue(() => vec(0, edge.value));
   // A pull that hasn't opened a gap (the list at rest, or the tab not pulling) draws nothing: the eyes' values stay,
   // but no path is built for them and the group draws nothing, which on iOS is where a pull spends most of its time.
   const shown = useDerivedValue(() => (edge.value > 0 || on.value || finished.value ? 1 : 0));
+
+  const dropPath = usePathValue((b) => {
+    "worklet";
+    if (reduced || shown.value <= 0) return;
+    const snapMix = on.value || finished.value ? 1 : clamp01W(depth.value / PULL_ARM);
+    buildMeniscusDropPath(b, cx, headTopY.value, PULL_HEAD, edge.value, snapMix);
+  });
+  const dropCenter = useDerivedValue(() => vec(cx - 6, headTopY.value + PULL_HEAD * 0.42));
+  const dropOpacity = useDerivedValue(() => {
+    if (reduced || shown.value <= 0) return 0;
+    return opacity.value * clamp01W(edge.value / 18) * (finished.value ? 0.55 : 0.92);
+  });
+  const catchRingR = useDerivedValue(() => PULL_HEAD * (0.62 + 0.72 * catchPulse.value));
+  const catchRingY = useDerivedValue(() => headTopY.value + PULL_HEAD * 0.5);
+  const catchRingOpacity = useDerivedValue(() => {
+    const p = catchPulse.value;
+    if (reduced || p <= 0.005 || p >= 0.995) return 0;
+    return (1 - p) * 0.65;
+  });
+
+  const canvasRef = useRef<CanvasRef>(null);
+  const winW = useSharedValue(width);
+  const darkSv = useSharedValue(dark ? 1 : 0);
+  useEffect(() => {
+    winW.value = width;
+    darkSv.value = dark ? 1 : 0;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        canvasRef.current?.redraw();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [width, dark, winW, darkSv]);
+
+  const pullDropEffect = getVidroEffect("pull-drop", PULL_DROP_SHADER);
+  const dropColors = dark
+    ? ["rgba(226, 255, 152, 0.34)", "rgba(156, 250, 5, 0.24)", "rgba(156, 250, 5, 0)"]
+    : ["rgba(203, 255, 88, 0.42)", "rgba(93, 190, 0, 0.22)", "rgba(93, 190, 0, 0)"];
+  const dropUniforms = useDerivedValue(() => ({
+    uSize: [Math.max(1, winW.value), CANVAS_H] as [number, number],
+    uHeadCenter: [winW.value * 0.5, headTopY.value + PULL_HEAD * 0.5] as [number, number],
+    uHeadR: PULL_HEAD * 0.5,
+    uEdgeY: edge.value,
+    uSnapMix: on.value || finished.value ? 1 : clamp01W(depth.value / PULL_ARM),
+    uPulse: catchPulse.value,
+    uAlpha: opacity.value,
+    uDark: darkSv.value,
+  }));
+
   return (
-    <Canvas pointerEvents="none" style={[styles.canvas, { top, width }]}>
+    <Canvas ref={canvasRef} pointerEvents="none" style={[styles.canvas, { top, width }]}>
       <Mask
         mode="alpha"
         mask={
@@ -210,6 +307,28 @@ function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps
           </Rect>
         }
       >
+        <Group opacity={shown}>
+          {pullDropEffect && !reduced ? (
+            <Fill>
+              <Shader source={pullDropEffect} uniforms={dropUniforms} />
+            </Fill>
+          ) : (
+            <>
+              <Path path={dropPath} opacity={dropOpacity}>
+                <RadialGradient c={dropCenter} r={PULL_HEAD * 0.85} colors={dropColors} positions={[0, 0.55, 1]} />
+              </Path>
+              <Circle
+                cx={cx}
+                cy={catchRingY}
+                r={catchRingR}
+                style="stroke"
+                strokeWidth={1.6}
+                color={dark ? "#CEFF63" : "#5DBE00"}
+                opacity={catchRingOpacity}
+              />
+            </>
+          )}
+        </Group>
         <Group transform={place} opacity={opacity}>
           <SkiaImage image={image} x={0} y={0} width={PULL_HEAD} height={PULL_HEAD} fit="fill" />
           <Group opacity={shown}>

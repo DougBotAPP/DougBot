@@ -6,6 +6,7 @@ import { createFakeEmbeddings } from "@dougbot/providers/testing";
 import {
   drainOutbox,
   EMBED_FAILURES_REPORTED,
+  enableCaches,
   indexSource,
   insertContextItem,
   postPersonMessage,
@@ -222,5 +223,54 @@ describe("a slow or failing embeddings server leaves search to its words", () =>
     server.state.mode = "ok";
     await drainOutbox(f.db, f.handlers, { now: new Date(Date.now() + 60_000) });
     expect((await documents()).get(memory.id)?.embeddingModel).toBe("fake-embed");
+  });
+});
+
+describe("a query's vector is kept (caches.queryVectors)", () => {
+  afterEach(() => enableCaches(false));
+
+  test("the same words are embedded once per workspace, a failure never kept; documents are always embedded", async () => {
+    const server = flaky();
+    let asked = 0;
+    const provider: EmbeddingProvider = {
+      ...server.provider,
+      embed: (texts, options) => {
+        asked++;
+        return server.provider.embed(texts, options);
+      },
+    };
+    f = await setup({ embeddings: { provider, kinds: ["context_item"] } });
+    enableCaches(true);
+    const query = (text: string, orgId = f.org.id) =>
+      f.gateway.embed({ orgId, texts: [text], inputType: "query", kinds: ["context_item"] });
+
+    const first = await query("o brief da rotina");
+    const calls = await embeddingCalls();
+    // Asked together or later, the same words cost no call and no usage, and give the same vector.
+    const [again, together] = await Promise.all([query("o brief da rotina"), query("o brief da rotina")]);
+    expect(again?.vectors).toEqual(first?.vectors ?? []);
+    expect(together?.vectors).toEqual(first?.vectors ?? []);
+    expect(asked).toBe(1);
+    expect(await embeddingCalls()).toBe(calls);
+    // Other words, or another workspace's, are asked.
+    await query("outra pergunta");
+    await query("o brief da rotina", crypto.randomUUID());
+    expect(asked).toBe(3);
+
+    server.state.mode = "fail";
+    await expect(query("quando falha")).rejects.toThrow();
+    server.state.mode = "ok";
+    await query("quando falha");
+    expect(asked).toBe(5);
+
+    const doc = () => f.gateway.embed({ orgId: f.org.id, texts: ["um fato"], inputType: "document" });
+    await doc();
+    await doc();
+    expect(asked).toBe(7);
+
+    // With the caches off (tests, by default) every query is asked.
+    enableCaches(false);
+    await query("o brief da rotina");
+    expect(asked).toBe(8);
   });
 });

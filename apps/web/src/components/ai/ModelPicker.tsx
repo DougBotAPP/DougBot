@@ -1,8 +1,7 @@
-import type { Agent, AgentBrain, AgentBrainInput, Message } from "@dougbot/client";
+import type { Agent, AgentBrain, AgentBrainInput } from "@dougbot/client";
 import {
   keys,
   useAgentBrain,
-  useAiAccounts,
   useApi,
   useCredentials,
   useModels,
@@ -30,8 +29,7 @@ import {
 } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
-import { modelStandInKey, planMeterText } from "@dougbot/client/lib/plan-usage";
-import { planOf } from "@dougbot/client/lib/plans";
+import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { modelChoices } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
@@ -40,8 +38,6 @@ import {
   cx,
   Dialog,
   EffortPixels,
-  EventPill,
-  EventPillAction,
   Icon,
   Input,
   Popover,
@@ -61,7 +57,6 @@ import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
-import { UseKeyForAll } from "./UseKeyForAll";
 import "./model-picker.css";
 
 /** Past this many models the list gets a search field. */
@@ -128,7 +123,7 @@ export function ModelPickerButton({
 }
 
 /** The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"). */
-function ModelPickerPopover({
+export function ModelPickerPopover({
   agent,
   trigger,
   target,
@@ -159,59 +154,7 @@ function ModelPickerPopover({
   );
 }
 
-/**
- * Under a reply "Automático" gave with another model because the plan refused the one it maps to
- * (`meta.modelStandIn`). Whoever may change the agent gets "Usar o <modelo> em todos" (the key's dialog, on that
- * model) when the key is theirs to share, and "Escolher modelo" (the picker).
- */
-export function ModelStandInLine({
-  text,
-  agent,
-  meta,
-}: {
-  text: string;
-  agent?: Agent | undefined;
-  meta: Message["meta"];
-}) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
-  const key = may ? modelStandInKey(meta) : null;
-  const ai = useAiAccounts(org.id, Boolean(key));
-  const account = key
-    ? ai.data?.accounts.find((a) => a.id === key.account && a.machineId === key.machineId && a.status === "active")
-    : undefined;
-  const [all, setAll] = useState(false);
-  return (
-    <>
-      <EventPill
-        className="cn-pill cn-pill--part"
-        mark={<Icon name="info" size={14} />}
-        actions={
-          may &&
-          agent && (
-            <>
-              {key && account && planOf(account.provider) && (
-                <EventPillAction onClick={() => setAll(true)}>
-                  {t("chat.modelStandIn.useAll", { model: key.to })}
-                </EventPillAction>
-              )}
-              <ModelPickerPopover
-                agent={agent}
-                trigger={(open) => (
-                  <EventPillAction aria-expanded={open}>{t("chat.modelStandIn.pick")}</EventPillAction>
-                )}
-              />
-            </>
-          )
-        }
-      >
-        {text}
-      </EventPill>
-      {all && account && key && <UseKeyForAll account={account} model={key.model} onClose={() => setAll(false)} />}
-    </>
-  );
-}
+export { ModelStandInLine } from "./ModelStandInLine";
 
 function ModelPickerPanel({
   agent,
@@ -303,7 +246,8 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
   const all = models.data?.models ?? [];
   const choices = modelChoices(all, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const apiModel = target?.apiModel ?? agent.model;
-  const tiles = modelPickerTiles(t, view, agent.ownerUserId, choices, apiModel, all).filter(
+  const maker = target ? (target.thinks?.mark ?? undefined) : agent.brain?.maker;
+  const tiles = modelPickerTiles(t, view, agent.ownerUserId, choices, apiModel, all, maker).filter(
     (x) => !target?.kinds || target.kinds.includes(x.kind),
   );
   const [busy, setBusy] = useState(false);
@@ -380,6 +324,16 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
   return { tiles, choices, apiModel, busy, effort, pick, setEffort };
 }
 
+/**
+ * The AI whose models are open: the one the person tapped, else the one the agent thinks with. Never fixed at the first
+ * render: the lists that name an API key's AI may come after it.
+ */
+export function useOpenTile(tiles: readonly PickerTile[]) {
+  const [tapped, setTapped] = useState<string>();
+  const tile = tiles.find((x) => x.key === tapped) ?? tiles.find((x) => x.current) ?? tiles[0];
+  return [tile, setTapped] as const;
+}
+
 function PickerBody({
   agent,
   view,
@@ -398,8 +352,7 @@ function PickerBody({
   const connect = useConnectAi();
   const openPanel = useOpenAgentPanel();
   const { tiles, choices, apiModel, busy, effort, pick: pickOn, setEffort } = usePicker(agent, view, target);
-  const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
-  const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
+  const [tile, setTileKey] = useOpenTile(tiles);
   const [accountId, setAccountId] = useState<string | null | undefined>(undefined);
   const account = tile?.accounts.find((a) => a.id === accountId) ?? tile?.accounts[0];
   const rows = tile ? modelPickerModels(t, i18n.language, view, tile, account, choices, apiModel) : [];

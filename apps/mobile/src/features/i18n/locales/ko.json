@@ -332,6 +332,11 @@
       "channels": "그룹",
       "people": "사람"
     },
+    "today": {
+      "decisions_other": "결정 {{count}}건",
+      "changes_other": "수정 {{count}}건",
+      "working_other": "{{count}}명 작업 중"
+    },
     "ok": "정상",
     "paused": {
       "limit": "일시 중지 · AI 한도",
@@ -1175,6 +1180,8 @@
     "notifications": "알림",
     "pushOff": "알림이 꺼져 있어요",
     "pushOffSub": "알림을 받으려면 휴대폰 설정에서 켜 주세요.",
+    "pushNone": "이 기기에는 알림이 없습니다",
+    "pushNoneHow": "이 앱은 이 기기에서 알림을 받을 수 없습니다. 브라우저나 컴퓨터 앱에서 DougBot을 사용하세요.",
     "language": "언어",
     "start": "앱을 열 때",
     "startHome": "대화",
@@ -1676,16 +1683,16 @@
       "question": "답변을 기다려요",
       "mission": "검토를 기다려요"
     },
+    "rowWaitLine": {
+      "approval": "내 확인 대기",
+      "question": "답변을 기다려요",
+      "mission": "검토를 기다려요"
+    },
     "doingLabel": "작업 중: {{what}}",
     "first": {
       "subtitle": "여기에 채팅으로 나타나요.",
       "create": "첫 에이전트 만들기",
       "examples": "또는 이 중 하나로 시작하기"
-    },
-    "rowWaitLine": {
-      "approval": "내 확인 대기",
-      "question": "답변을 기다려요",
-      "mission": "검토를 기다려요"
     }
   },
   "activityNow": {
@@ -3251,8 +3258,8 @@
       "viewerText": "누군가 글을 쓰면 여기서 읽을 수 있어요."
     },
     "ai": {
-      "title": "에이전트에게 생각할 AI를 주세요",
-      "text": "이미 결제 중인 플랜을 연결하면 그 플랜으로 일을 시작해요."
+      "title": "이미 결제 중인 AI 요금제를 쓸 수 있어요",
+      "text": "요금제를 연결하면 에이전트별 사용량을 여기서 볼 수 있어요."
     },
     "vaultPersonal": {
       "title": "로그인을 안전하게 보관하세요",
@@ -3761,6 +3768,13 @@
     "choose": "어시스턴트 선택",
     "locked": "잠겨 있으면 먼저 잠금을 해제합니다. 잠금 화면에는 대화가 표시되지 않습니다."
   },
+  "usageSheet": {
+    "covering": "{{name}}이(가) 대신 맡고 있어요.",
+    "usingNow": "지금 사용 중",
+    "others": "다른 계정",
+    "seeAll": "모두 보기",
+    "monthWorth": "이번 달 API로는 {{amount}}였을 거예요"
+  },
   "vidro": {
     "place": {
       "chats": "채팅",
@@ -3839,7 +3853,8 @@
         "deadline": "마감"
       },
       "events_other": "개 일정",
-      "nothingToday": "오늘은 일정이 없어요"
+      "nothingToday": "오늘은 일정이 없어요",
+      "by": "{{name}} 설정"
     },
     "home": {
       "w": {
@@ -4102,6 +4117,9 @@
         "calling": "거는 중",
         "ringing": "신호 가는 중",
         "in_call": "통화 중",
+        "live": "실시간",
+        "taken_over": "내가 이어받음",
+        "wrapping_up": "마무리 중",
         "ended": "통화 종료",
         "failed": "연결되지 않았어요"
       },
@@ -4110,7 +4128,15 @@
       "showTranscript": "나눈 얘기 보기",
       "hideTranscript": "숨기기",
       "agent": "Doug",
-      "person": "상대방"
+      "person": "상대방",
+      "youLabel": "나",
+      "fromLine": "발신 {{number}}",
+      "takeOver": "이어받기",
+      "endCall": "통화 종료",
+      "takeoverUnsupported": "이 회선은 아직 실시간 통화 이어받기를 지원하지 않아요.",
+      "callEnded": "이미 종료된 통화예요.",
+      "callerIdMine": "이 통화에서는 내 번호({{number}})가 표시돼요.",
+      "callerIdBrazil": "브라질(+55)로의 통화는 통신사가 외부 발신 번호를 차단해 {{line}} 번호로 발신돼요."
     }
   }
 }

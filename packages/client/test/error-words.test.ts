@@ -10,6 +10,7 @@ import {
   hasWordsFor,
   noAnswer,
   oauthReturnText,
+  runFailureLine,
   sendFailureOf,
   sendFailureText,
   sendNeedsEdit,
@@ -437,6 +438,7 @@ const PLAIN_LINE = new Set([
   "invalid_status",
   "client_code_taken",
   "invalid_client_code",
+  // Doug Wallet's switches offer only the services the view lists: only an API client names another.
   // The Mídia page always sends its reference in the `file` field: only an API client meets this.
   "media.ref_file",
   // The phone line's card is only its owner's, and its voice picker offers only the voices there are.
@@ -709,6 +711,25 @@ const PLAIN_LINE = new Set([
   "widget.failed_why",
   "widget.not_this_run",
   "wiki.no_free_slug",
+  // Codes that came with features and syncs with no words yet in KNOWN: the app shows the
+  // server's own line for them, as before. Each one leaves this list when it gets its words.
+  "browser.closed",
+  "email_not_verified",
+  "fixed_ip.no_key",
+  "gateway.unconfigured",
+  "invalid_challenge",
+  "invalid_return",
+  "invalid_state",
+  "jev_trial_ended",
+  "jev_trial_off",
+  "lab_path.acknowledge",
+  "lab_path.invalid",
+  "message.page",
+  "refused",
+  "relay.action",
+  "relay.not_yours",
+  "relay.toolkit",
+  "stopped",
 ]);
 
 /** Every code the server refuses with: `new XError(message, "code")`. */
@@ -786,5 +807,22 @@ describe("every refusal has words", () => {
 
   test("the plain-line list holds nothing gone or worded since", () => {
     expect([...PLAIN_LINE].filter((code) => !codes.includes(code) || hasWordsFor(code))).toEqual([]);
+  });
+});
+
+describe("a failed run's line", () => {
+  test("a provider's name keeps its capital after the agent's, any other reason goes on in lower case", async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: "pt-BR", resources: { "pt-BR": { translation: ptBR } }, initAsync: false });
+    const line = runFailureLine(
+      i18n.t,
+      "Junin",
+      { code: "run.provider_failed", params: { provider: "Gemini" } },
+      "pt-BR",
+    );
+    expect(line).toContain("Gemini respondeu com um erro");
+    expect(line).not.toContain("gemini");
+    const stuck = runFailureLine(i18n.t, "Junin", { code: "run.stuck" }, "pt-BR") ?? "";
+    expect(stuck.split(": ").at(-1)?.charAt(0)).toBe(stuck.split(": ").at(-1)?.charAt(0).toLowerCase());
   });
 });

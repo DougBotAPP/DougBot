@@ -33,6 +33,7 @@ const ALL = [
   "members",
   "invites",
   "roles",
+  "governance",
   "usage",
   "billing",
   "connectors",
@@ -62,19 +63,19 @@ describe("the person's choice", () => {
   });
 });
 
-describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-0045 addendum 2026-11-21)", () => {
+describe("the settings: five sections and Governança, and Desenvolvedor with Modo Dev (doug-0045 addendum 2026-11-21)", () => {
   const withLists = (dev: boolean) => [...(dev ? ["start", "developer"] : ["start"]), ...ALL];
   const short = (dev: boolean) => (dev ? [...SIMPLE_SETTINGS, DEV_SETTINGS] : SIMPLE_SETTINGS);
 
-  test("Geral, Pessoas e agentes, Apps conectados, IA e plano, Sua conta; everything held by one of them", () => {
+  test("Geral, Pessoas e agentes, Governança, Apps conectados, IA e plano, Sua conta; everything held by one of them", () => {
     const { main, advanced } = settingsNav(sections(withLists(true)), short(true), SIMPLE_SETTINGS_PARTS);
-    expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account", "developer"]);
+    expect(ids(main)).toEqual(["start", "members", "governance", "connectors", "usage", "account", "developer"]);
     expect(ids(advanced)).toEqual([]);
   });
 
   test("without Modo Dev the technical sections leave the list (they still open by their address)", () => {
     const { main, advanced } = settingsNav(sections(withLists(false)), short(false), SIMPLE_SETTINGS_PARTS);
-    expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account"]);
+    expect(ids(main)).toEqual(["start", "members", "governance", "connectors", "usage", "account"]);
     // Cofre, Armazenamento and Importar e exportar are tabs of Apps conectados, IA e plano and Pessoas e agentes.
     expect(ids(advanced)).toEqual(["skills", "access", "devices", "audit"]);
     expect(devModeOn({ chatPrefs: { advanced: true } })).toBe(true);
@@ -94,7 +95,17 @@ describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-004
     expect(settingsEntry("billing", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("usage");
   });
 
-  test("only what the person may open: a member sees no roles tab", () => {
+  test("Governança holds no other section: its tabs are its own, and the audit and access keep their places", () => {
+    const open = withLists(true);
+    expect(settingsTabs("governance", open, short(true), SIMPLE_SETTINGS_PARTS)).toEqual([]);
+    expect(settingsEntry("governance", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("governance");
+    expect(settingsEntry("access", new Set(open), short(true), SIMPLE_SETTINGS_PARTS)).toBe("developer");
+    // Without Modo Dev, the history still opens by its address.
+    const plain = withLists(false);
+    expect(settingsEntry("audit", new Set(plain), short(false), SIMPLE_SETTINGS_PARTS)).toBe("audit");
+  });
+
+  test("only what the person may open: a member sees no roles tab and no Governança", () => {
     const open = ["start", "account", "notifications", "members", "usage", "connectors", "skills", "vault", "devices"];
     const { main } = settingsNav(sections(open), SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS);
     expect(ids(main)).toEqual(["start", "members", "connectors", "usage", "account"]);
@@ -103,7 +114,8 @@ describe("the settings: five sections, and Desenvolvedor with Modo Dev (doug-004
 
   test("with the choice on, the team's usual list", () => {
     const { main } = settingsNav(sections(ALL), teamSettings(false), SETTINGS_PARTS);
-    expect(ids(main)).toEqual(["account", "general", "members", "roles", "usage", "connectors"]);
+    expect(ids(main)).toEqual(["account", "general", "members", "roles", "governance", "usage", "connectors"]);
+    expect(teamSettings(true)).toEqual([...teamSettings(false), "devices"]);
   });
 });
 
@@ -125,12 +137,16 @@ describe("an agent's page in simple mode", () => {
     );
   });
 
-  test("on a plan with no model chosen: the one that answered, and no effort (Automático picks it)", () => {
-    const ai = exactAi(agent({ brain: { kind: "claude_code", model: "auto", answered: "Sonnet 5.5" } }), {
+  test("on a plan or a key with no model chosen: no model named, and no effort (Automático picks both)", () => {
+    // `answered` as an older server still sends it: what Automático picked is never read.
+    const older = (brain: Record<string, unknown>) => agent({ brain } as unknown as Parameters<typeof agent>[0]);
+    const plan = exactAi(older({ kind: "claude_code", model: "auto", answered: "Sonnet 5.5" }), { t, effort: "high" });
+    expect(plan).toMatchObject({ model: null, effort: null });
+    const key = exactAi(older({ kind: "model", model: null, maker: "gemini", answered: "Gemini 3.5 Flash-Lite" }), {
       t,
-      effort: "high",
     });
-    expect(ai).toMatchObject({ model: "Sonnet 5.5", effort: null });
+    expect(key).toEqual({ ai: "Gemini", model: null, effort: null });
+    expect(exactAiLine(t, key)).toBe("simpleMode.ai.ai(Gemini) · simpleMode.ai.model(brain.auto.label)");
   });
 
   test("on a key: the maker and the model's label without it; a stored xhigh reads as high", () => {

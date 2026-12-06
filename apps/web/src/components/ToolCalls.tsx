@@ -49,7 +49,7 @@ import {
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { CodePanel, OutputView, type SteerNote, SteerWell } from "@/components/LiveCode";
 import { useOrg } from "@/components/org-context";
 

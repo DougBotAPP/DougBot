@@ -708,17 +708,26 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
       "Uruchom agentes.chat na własnym serwerze, za darmo, dla całego zespołu. Jedno polecenie wszystko przygotowuje.",
     sections: [
       {
-        id: "choose",
-        heading: "Którą konfigurację wybrać",
+        id: "install",
+        heading: "Instalacja",
         blocks: [
+          "Na serwerze uruchom:",
           {
-            list: [
-              "**agentes.chat Cloud**: dla każdego zespołu, dostępne z każdego miejsca. My je prowadzimy, aktualizujemy i robimy kopie zapasowe. Każda przestrzeń robocza dostaje własny komputer, na którym każdy agent jest osobnym użytkownikiem.",
-              "**Twój komputer, z aplikacją**: dla ciebie albo małego zespołu, dostępne, dopóki ten komputer jest włączony. Dobrze sprawdza się Mac mini, który zostaje włączony. Aktualizujesz jednym kliknięciem, a kopie zapasowe robisz ręcznie. Agenci działają na tym komputerze jako ty.",
-              "**Serwer**: dla większego zespołu, działa bez przerwy. Aktualizujesz trzema poleceniami, a kopie zapasowe może robić sam codziennie. Na Debianie 13 każdy agent jest osobnym użytkownikiem.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "Z twojego komputera na serwer: [Przenosiny na serwer](/help/run-on-your-computer#moving). Każda z tych opcji może przejąć agentów z innej dzięki [Przenieś swoich agentów](/help/import).",
+          "Instaluje to, czego brakuje, a potem zadaje kilka pytań: jak ludzie się do niego dostaną, o e-mail, czy ten serwer ma być też komputerem twoich agentów i czy wysyłać anonimowe statystyki użycia. Enter wybiera proponowaną odpowiedź. Instaluje się w `/opt/dougbot` (`~/dougbot` dla użytkownika, który już może używać Dockera), a za pierwszym razem pobiera około 2 GB.",
+          "Na końcu pokazuje adres twojego serwera i kod QR dla telefonu. Ponowne uruchomienie jest bezpieczne: zachowuje twoje ustawienia i uzupełnia tylko to, czego brakuje.",
+          "Bez instalatora ta sama konfiguracja uruchamia się z obrazu aplikacji, w bieżącym folderze, i kończy się poleceniami, które uruchamiają resztę:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Wdrożenie przez zespół",
+        blocks: [
+          "Wolisz, żebyśmy zrobili to za ciebie? Zespół DougBot wdroży go w twojej firmie. Napisz na [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -729,25 +738,22 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Serwera lub VPS z 64-bitowym Linuksem, na x64 albo arm64. Dla małego zespołu 2 CPU, 4 GB pamięci i 20 GB dysku to dobry początek. Na Macu i PC [aplikacja uruchamia agentes.chat](/help/run-on-your-computer) bez Dockera.",
               "Dockera z Compose. Na Linuksie instalator dodaje je, gdy ich brakuje, po zapytaniu.",
-              "Sposobu dostępu: darmowego konta Tailscale (domyślnie, prywatnie, bez domeny i bez otwartego portu) albo domeny wskazującej na serwer, z otwartymi portami 80 i 443.",
+              "Sposobu dostępu: darmowego konta Tailscale (prywatnie, bez domeny i bez otwartego portu) albo domeny wskazującej na serwer, z otwartymi portami 80 i 443.",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "Instalacja",
+        id: "choose",
+        heading: "Którą konfigurację wybrać",
         blocks: [
-          "Na serwerze uruchom:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Serwer**: dla większego zespołu, działa bez przerwy. Aktualizujesz trzema poleceniami, a kopie zapasowe może robić sam codziennie. Na Debianie 13 każdy agent jest osobnym użytkownikiem.",
+              "**Twój komputer, z aplikacją**: dla ciebie albo małego zespołu, dostępne, dopóki ten komputer jest włączony. Dobrze sprawdza się Mac mini, który zostaje włączony. Aktualizujesz jednym kliknięciem, a kopie zapasowe robisz ręcznie. Agenci działają na tym komputerze jako ty.",
+            ],
           },
-          "Instaluje to, czego brakuje, a potem zadaje kilka pytań: jak ludzie się do niego dostaną, o e-mail, czy ten serwer ma być też komputerem twoich agentów i czy wysyłać anonimowe statystyki użycia. Enter wybiera proponowaną odpowiedź. Instaluje się w `/opt/dougbot` (`~/dougbot` dla użytkownika, który już może używać Dockera), a za pierwszym razem pobiera około 2 GB.",
-          "Na końcu pokazuje adres twojego serwera i kod QR dla telefonu. Ponowne uruchomienie jest bezpieczne: zachowuje twoje ustawienia i uzupełnia tylko to, czego brakuje.",
-          "Z Node.js 18 lub nowszym `npx @dougbot/setup` w pustym folderze to ta sama konfiguracja. Bez Node uruchamia się z obrazu aplikacji, w bieżącym folderze, i kończy się poleceniami, które uruchamiają resztę:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "Z twojego komputera na serwer: [Przenosiny na serwer](/help/run-on-your-computer#moving). Każda z tych opcji może przejąć agentów z innej dzięki [Przenieś swoich agentów](/help/import).",
         ],
       },
       {
@@ -756,9 +762,9 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, domyślnie: prywatne HTTPS pod `https://dougbot.<twoj-tailnet>.ts.net`, tylko dla urządzeń w twojej sieci Tailscale. Przed instalacją włącz MagicDNS i HTTPS na https://console.tailscale.com/admin/dns. Konfiguracja pokaże potem link i kod QR, żeby zalogować się do Tailscale i dodać serwer.",
+              "**Tailscale**: prywatne HTTPS pod `https://dougbot.<twoj-tailnet>.ts.net`, tylko dla urządzeń w twojej sieci Tailscale. Przed instalacją włącz MagicDNS i HTTPS na https://console.tailscale.com/admin/dns. Konfiguracja pokaże potem link i kod QR, żeby zalogować się do Tailscale i dodać serwer.",
               "**Publiczna domena**: każdy w internecie może ją otworzyć, na przykład pod `https://chat.example.com`. Skieruj domenę na serwer i otwórz porty 80 i 443. Konfiguracja pobiera certyfikat i go odnawia, a przed uruchomieniem domeny prosi o założenie twojego konta.",
-              "**Tylko ta maszyna**: `http://localhost:3000`, żeby wypróbować na własnym komputerze.",
+              "**Tylko ta maszyna**, domyślnie: `http://localhost:3000`, żeby wypróbować na własnym komputerze albo na serwerze przez tunel SSH.",
             ],
           },
           "W Tailscale serwer wypada z twojej sieci, gdy wygaśnie jego klucz, po 180 dniach. Żeby go zatrzymać, otwórz menu **⋯** serwera na https://console.tailscale.com/admin/machines i wybierz **Disable Key Expiry**.",
@@ -833,6 +839,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Jeśli polecenie odpowie „permission denied” (instalacja jako administrator zostawia `.env` tylko jemu), dodaj `sudo` przed `curl` i przed każdym `docker compose`, tutaj i w pozostałych miejscach tej strony.",
           "Baza aktualizuje się sama, gdy startuje nowa wersja. Trzymaj ustawienia w `.env` i nigdy nie edytuj `docker-compose.yml`, bo każda aktualizacja go zastępuje. Zrób kopię przed dużym skokiem: baza zaktualizowana przez nowszą wersję nie otworzy się w starszej.",
         ],
       },

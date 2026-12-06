@@ -99,8 +99,20 @@ export const KEPT_KEYS: ReadonlySet<string> = new Set([
   "settings.about.basedOn",
 ]);
 
+const KEPT_LEAVES = new Set([...KEPT_KEYS].map((k) => k.slice(k.lastIndexOf(".") + 1)));
+
 /** Whether a path names one of `KEPT_KEYS`, at any depth above it: a language's tree may sit under its code. */
-const keptKey = (path: readonly string[]): boolean => path.some((_, i) => KEPT_KEYS.has(path.slice(i).join(".")));
+const keptKey = (path: readonly string[]): boolean => {
+  const last = path[path.length - 1];
+  if (!last || !KEPT_LEAVES.has(last)) return false;
+  if (KEPT_KEYS.has(last)) return true;
+  let suffix = last;
+  for (let i = path.length - 2; i >= 0; i--) {
+    suffix = `${path[i]}.${suffix}`;
+    if (KEPT_KEYS.has(suffix)) return true;
+  }
+  return false;
+};
 
 /**
  * The vendor's own phrases inside a sentence, held out of the rename: "DougBot Cloud", "DougBot plan". They name what
@@ -125,6 +137,7 @@ const HELD = "\u0001";
 export function brandText(text: string): string {
   const name = brandName();
   const upstream = (text: string) => {
+    if (!text.includes("agentes")) return text;
     let out = text.includes(UPSTREAM_NAME) ? renamed(text, UPSTREAM_WORD, name) : text;
     if (out.includes(UPSTREAM_HYPHEN_NAME)) out = renamed(out, UPSTREAM_HYPHEN, name);
     return out;
@@ -166,25 +179,51 @@ function heldOut(text: string): { held: string; restore: (text: string) => strin
  * A key in `KEPT_KEYS` names the vendor, not the product, and its string stays as written.
  */
 export function brandTree<T>(tree: T, path: readonly string[] = []): T {
-  if (typeof tree === "string") return (keptKey(path) ? tree : brandText(tree)) as T;
-  if (Array.isArray(tree)) {
-    let changed = false;
-    const out = tree.map((item, i) => {
-      const next = brandTree(item, [...path, String(i)]);
-      if (next !== item) changed = true;
-      return next;
-    });
-    return changed ? (out as T) : tree;
-  }
-  if (tree && typeof tree === "object") {
-    let changed = false;
-    const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(tree)) {
-      const next = brandTree(value, [...path, key]);
-      if (next !== value) changed = true;
-      out[key] = next;
+  const stack = [...path];
+  const walk = (node: unknown): unknown => {
+    if (typeof node === "string") return keptKey(stack) ? node : brandText(node);
+    if (Array.isArray(node)) {
+      let out: unknown[] | null = null;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        stack.push(String(i));
+        const next = walk(item);
+        stack.pop();
+        if (next !== item) {
+          out ??= node.slice(0, i);
+          out.push(next);
+        } else if (out) {
+          out.push(item);
+        }
+      }
+      return out ?? node;
     }
-    return changed ? (out as T) : tree;
-  }
-  return tree;
+    if (node && typeof node === "object") {
+      let out: Record<string, unknown> | null = null;
+      const keys = Object.keys(node);
+      const record = node as Record<string, unknown>;
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i] as string;
+        const value = record[key];
+        stack.push(key);
+        const next = walk(value);
+        stack.pop();
+        if (next !== value) {
+          if (!out) {
+            out = {};
+            for (let j = 0; j < i; j++) {
+              const prev = keys[j] as string;
+              out[prev] = record[prev];
+            }
+          }
+          out[key] = next;
+        } else if (out) {
+          out[key] = value;
+        }
+      }
+      return out ?? node;
+    }
+    return node;
+  };
+  return walk(tree) as T;
 }

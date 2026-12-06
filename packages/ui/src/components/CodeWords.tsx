@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { codeAndBoldParts } from "../markdown";
+import { codeAndBoldParts } from "../code-words-parts";
 
 /**
  * Code between backticks and **bold**, nothing else, as text nodes (never parsed HTML): copy that names a command, a

@@ -1,6 +1,7 @@
 import { type ArtifactDetail, isLiveFileKind, useApi, useArtifact } from "@dougbot/client";
 import { formatJson, highlightCode } from "@dougbot/client/lib/code";
 import { isJsonFile } from "@dougbot/client/lib/files";
+import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -58,6 +59,7 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
   const insets = useSafeAreaInsets();
   const line = useFileLine();
   const query = useArtifact(orgId, id, version);
+  const [attempt, setAttempt] = useState(0);
   const detail = query.data;
   const actions = useFileActions(detail);
   const toast = useToast();
@@ -126,7 +128,16 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
               {t("mobile.files.loadFailed")}
             </Text>
           </Center>
-        ) : !detail || !info || live ? (
+        ) : !detail ? (
+          // Its details still not here past the wait (a stalled server): said, with Tentar de novo.
+          <DetailsWait
+            key={attempt}
+            onRetry={() => {
+              setAttempt((n) => n + 1);
+              void query.refetch();
+            }}
+          />
+        ) : !info || live ? (
           <Center>
             <ActivityIndicator color={c.faint} />
           </Center>
@@ -174,6 +185,30 @@ function Viewer({ id, version, focusId }: { id: string; version?: number; focusI
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** The spinner while a file's details come, then (`usePreviewGivesWay`) that they didn't, with Tentar de novo. */
+function DetailsWait({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const stalled = usePreviewGivesWay(true, false, VIEW_WAIT_MS);
+  return (
+    <Center>
+      {stalled ? (
+        <View style={styles.stalled}>
+          <Text variant="body" tone="muted">
+            {t("mobile.files.loadFailed")}
+          </Text>
+          {/* Under its sentence's middle: the kit's button keeps its own place on the line otherwise. */}
+          <View style={styles.stalledAct}>
+            <Button variant="secondary" label={t("mobile.common.retry")} onPress={onRetry} />
+          </View>
+        </View>
+      ) : (
+        <ActivityIndicator color={c.faint} />
+      )}
+    </Center>
   );
 }
 
@@ -241,7 +276,7 @@ function PdfPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo }) {
   const [failed, setFailed] = useState(false);
   const fail = useCallback(() => setFailed(true), []);
   if (failed) return <BigCard info={info} />;
-  if (Platform.OS === "ios") return <WebPdf detail={detail} />;
+  if (Platform.OS === "ios") return <WebPdf detail={detail} onFailed={fail} />;
   return (
     <View style={[styles.page, styles.clip, { backgroundColor: c.raised }]}>
       <PdfPages detail={detail} onFailed={fail} />
@@ -249,11 +284,20 @@ function PdfPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo }) {
   );
 }
 
-/** iOS: from its short-lived link (with the session when the link is ours). */
-function WebPdf({ detail }: { detail: ArtifactDetail }) {
+/**
+ * iOS: from its short-lived link (with the session when the link is ours). A PDF the web view can't draw (PDFKit
+ * stayed on "Loading" for minutes with a broken one) or a link that never comes: the file's card (`onFailed`).
+ */
+function WebPdf({ detail, onFailed }: { detail: ArtifactDetail; onFailed: () => void }) {
   const orgId = useOrgId();
   const c = useColors();
   const link = useRemoteFile(orgId, detail.id, detail.shownVersion);
+  const [drawn, setDrawn] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const gaveWay = usePreviewGivesWay(!drawn, broken || link.isError, VIEW_WAIT_MS);
+  useEffect(() => {
+    if (gaveWay) onFailed();
+  }, [gaveWay, onFailed]);
   return (
     <View style={[styles.page, styles.clip, { backgroundColor: c.raised }]}>
       {link.data ? (
@@ -263,6 +307,9 @@ function WebPdf({ detail }: { detail: ArtifactDetail }) {
           // A link tapped in the PDF opens the app's one way (`openLink`), never inside this small frame.
           onShouldStartLoadWithRequest={(request) => pdfMayLoad(request, openLink)}
           javaScriptEnabled={false}
+          onLoadEnd={() => setDrawn(true)}
+          onError={() => setBroken(true)}
+          onHttpError={() => setBroken(true)}
           startInLoadingState
           renderLoading={() => (
             <Center>
@@ -287,7 +334,9 @@ function ImagePage({ detail, info }: { detail: ArtifactDetail; info: FileInfo })
   const c = useColors();
   const link = useRemoteFile(orgId, detail.id, detail.shownVersion);
   const [failed, setFailed] = useState(false);
-  if (failed || link.isError) return <BigCard info={info} />;
+  const [drawn, setDrawn] = useState(false);
+  const gaveWay = usePreviewGivesWay(!drawn, failed || link.isError, VIEW_WAIT_MS);
+  if (gaveWay) return <BigCard info={info} />;
   return (
     <View style={[styles.page, styles.clip, styles.picture, { backgroundColor: c.sunken }]}>
       {link.data ? (
@@ -297,6 +346,7 @@ function ImagePage({ detail, info }: { detail: ArtifactDetail; info: FileInfo })
           transition={160}
           style={StyleSheet.absoluteFill}
           onError={() => setFailed(true)}
+          onDisplay={() => setDrawn(true)}
           accessibilityLabel={info.name}
         />
       ) : (
@@ -317,7 +367,8 @@ function VideoPage({ detail, info }: { detail: ArtifactDetail; info: FileInfo })
     () => (link.data ? { uri: link.data.uri, ...(link.data.headers ? { headers: link.data.headers } : {}) } : null),
     [link.data],
   );
-  if (failed || link.isError) return <BigCard info={info} />;
+  const gaveWay = usePreviewGivesWay(!source, failed || link.isError, VIEW_WAIT_MS);
+  if (gaveWay) return <BigCard info={info} />;
   return (
     <View style={[styles.page, styles.clip, styles.video]}>
       {source ? (
@@ -358,6 +409,8 @@ function BigCard({ info }: { info: FileInfo }) {
 }
 
 const styles = StyleSheet.create({
+  stalled: { alignItems: "center", gap: 16 },
+  stalledAct: { alignItems: "center" },
   screen: { flex: 1 },
   top: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingBottom: 10 },
   spacer: { flex: 1 },

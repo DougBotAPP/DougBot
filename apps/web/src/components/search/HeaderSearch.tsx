@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
+import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { useModalSheet } from "@/hooks/useModalSheet";
@@ -41,6 +42,9 @@ export function HeaderSearch({
   const { t } = useTranslation();
   const { org } = useOrg();
   const ws = useHeaderSearch();
+  useEffect(() => {
+    if (!ws) requestHeaderSearch();
+  }, [ws]);
   const phone = useMatchMedia(COMPACT_QUERY);
   const narrow = useMatchMedia(DM_SIDE_NARROW_QUERY);
   const [sheet, setSheet] = useState(false);

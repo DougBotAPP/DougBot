@@ -167,7 +167,7 @@ test("Sign in by address: what it finds on the Tailscale network by Tailscale's 
         </I18nextProvider>,
       ),
     );
-    await act(async () => button("I have my own server")?.click());
+    await act(async () => button("My server")?.click());
     await act(async () => button("Sign in by its address")?.click());
     // Each found server shows as soon as its own check answers: both, then.
     for (let i = 0; i < 100 && el.querySelectorAll(".dk-fr__foundrow").length < 2; i++) {

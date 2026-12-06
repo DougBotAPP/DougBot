@@ -286,7 +286,9 @@ button.wiki-folder-row__act:hover {
 }
 .wiki-trash__acts {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  max-width: 100%;
 }
 .wiki-trash__list {
   display: flex;

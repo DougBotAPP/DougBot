@@ -50,6 +50,14 @@ export function namesOwnApp(text: string): boolean {
 /** A message's permalink on this server, as agents write it and the apps show it as a pill. */
 export const messageLink = (orgId: string, m: MessagePlace) => `${base}${messagePath(orgId, m)}`;
 
+/**
+ * A message's link inside words a person reads: named, and a path of the app's own. The server's address never shows:
+ * a self-host's default `PUBLIC_URL` is a loopback only that machine reaches, and the person may have come by another.
+ * Both apps open the path (`parseMessageLink`); an older one shows the name alone.
+ */
+export const namedMessageLink = (label: string, orgId: string, m: MessagePlace) =>
+  `[${label}](${messagePath(orgId, m)})`;
+
 /** The message a tool's input names: its id, or its permalink on this server (of this workspace). */
 export function messageIdOf(input: string, orgId: string): string | null {
   const text = input.trim();

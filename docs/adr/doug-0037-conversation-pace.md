@@ -72,3 +72,14 @@ the same in other words were folded in, so a DM "oi" is the same size as before 
 - Every request for work outside small talk costs one more Jev call (`quick_ack`), recorded like the other judges.
 - A second message sent more than 500 ms after the first, with no typing between, may find the first answer already on
   its way; it joins the run's inbox and is answered in the same run, after it.
+
+## Addendum 2026-12-06: the first words in a CLI session too
+
+**Context.** The line was asked only off a CLI session (`!cliPure`), and since every computer agent thinks as one
+(doug-0068), production never posted it: 0 lines and 0 `quick_ack` judgments from 2026-12-04 to 2026-12-06, with
+`QUICK_ACK=on`.
+
+**Decision.** A CLI session gets it under the same rules: only for work (`asksForWork`), never for small talk, silent
+and out of `toTurns`. The note "# You already answered" is a per-turn block, so the CLI reads it in "# This turn"
+(`thisTurnParts`) and doesn't say it again. It is the only judge a CLI session's turn asks; none sizes its work
+(doug-0068 §12). Held by `quick-ack.test.ts` ("a CLI session hears the first words too", "a CLI session: small talk").

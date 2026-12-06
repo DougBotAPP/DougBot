@@ -346,6 +346,17 @@
       "channels": "Groupes",
       "people": "Personnes"
     },
+    "today": {
+      "decisions_one": "{{count}} décision",
+      "decisions_many": "{{count}} décisions",
+      "decisions_other": "{{count}} décisions",
+      "changes_one": "{{count}} modification",
+      "changes_many": "{{count}} modifications",
+      "changes_other": "{{count}} modifications",
+      "working_one": "{{count}} au travail",
+      "working_many": "{{count}} au travail",
+      "working_other": "{{count}} au travail"
+    },
     "ok": "OK",
     "paused": {
       "limit": "En pause · limite de l'IA",
@@ -1328,6 +1339,8 @@
     "notifications": "Notifications",
     "pushOff": "Les notifications sont désactivées",
     "pushOffSub": "Activez-les dans les Réglages du téléphone pour recevoir des alertes.",
+    "pushNone": "Pas de notifications sur cet appareil",
+    "pushNoneHow": "Cette application ne peut pas recevoir de notifications sur cet appareil. Utilisez DougBot dans un navigateur ou avec l’application pour ordinateur.",
     "language": "Langue",
     "start": "À l'ouverture de l'app",
     "startHome": "Conversations",
@@ -1872,16 +1885,16 @@
       "question": "attend votre réponse",
       "mission": "attend votre avis"
     },
+    "rowWaitLine": {
+      "approval": "Vous attend",
+      "question": "Attend votre réponse",
+      "mission": "Attend votre avis"
+    },
     "doingLabel": "en cours : {{what}}",
     "first": {
       "subtitle": "Il apparaît ici, comme une discussion.",
       "create": "Créer mon premier agent",
       "examples": "Ou commencez avec l'un de ceux-ci"
-    },
-    "rowWaitLine": {
-      "approval": "Vous attend",
-      "question": "Attend votre réponse",
-      "mission": "Attend votre avis"
     }
   },
   "activityNow": {
@@ -3518,8 +3531,8 @@
       "viewerText": "Quand quelqu'un écrit, vous le lisez ici."
     },
     "ai": {
-      "title": "Donnez à vos agents une IA pour réfléchir",
-      "text": "Connectez un forfait que vous payez déjà et ils travaillent avec lui."
+      "title": "Utilisez l'abonnement IA que vous payez déjà",
+      "text": "Connectez un abonnement et suivez ici ce que chaque agent en utilise."
     },
     "vaultPersonal": {
       "title": "Gardez vos identifiants en sécurité",
@@ -4058,6 +4071,13 @@
     "choose": "Choisir l'assistant",
     "locked": "Si le téléphone est verrouillé, déverrouillez-le d'abord. Aucune conversation ne s'affiche sur l'écran de verrouillage."
   },
+  "usageSheet": {
+    "covering": "{{name}} prend le relais.",
+    "usingNow": "Qui l'utilise maintenant",
+    "others": "Autres comptes",
+    "seeAll": "Tout voir",
+    "monthWorth": "Ce mois-ci coûterait {{amount}} via l'API"
+  },
   "vidro": {
     "place": {
       "chats": "Chats",
@@ -4140,7 +4160,8 @@
       "events_one": "rendez-vous",
       "events_many": "rendez-vous",
       "events_other": "rendez-vous",
-      "nothingToday": "Rien à l'agenda aujourd'hui"
+      "nothingToday": "Rien à l'agenda aujourd'hui",
+      "by": "de {{name}}"
     },
     "home": {
       "w": {
@@ -4417,6 +4438,9 @@
         "calling": "Appel en cours",
         "ringing": "Ça sonne",
         "in_call": "En communication",
+        "live": "En direct",
+        "taken_over": "Vous avez repris",
+        "wrapping_up": "Clôture",
         "ended": "Appel terminé",
         "failed": "N'a pas abouti"
       },
@@ -4425,7 +4449,15 @@
       "showTranscript": "Voir ce qui a été dit",
       "hideTranscript": "Masquer",
       "agent": "Doug",
-      "person": "Cette personne"
+      "person": "Cette personne",
+      "youLabel": "Vous",
+      "fromLine": "Depuis {{number}}",
+      "takeOver": "Reprendre",
+      "endCall": "Raccrocher",
+      "takeoverUnsupported": "Cette ligne ne permet pas encore de reprendre un appel en direct.",
+      "callEnded": "Cet appel est déjà terminé.",
+      "callerIdMine": "Cet appel affichera votre numéro ({{number}}).",
+      "callerIdBrazil": "Les appels vers le Brésil (+55) partent de {{line}} car les opérateurs bloquent les numéros externes."
     }
   }
 }

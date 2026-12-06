@@ -6,6 +6,7 @@ import {
   type AccountKind,
   type AgentScope,
   isAccountId,
+  isAccountKind,
   LOAD_SAMPLE_MS,
   MACHINE_PROTOCOL_VERSION,
   MAX_FRAME_BYTES,
@@ -15,7 +16,7 @@ import {
   type TurnContext,
 } from "@dougbot/adapters/machine-protocol";
 import { realFoldersFor } from "./access";
-import { agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
+import { type AccountGrant, agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
 import { dropAgySignIns } from "./agy-home";
 import { BrainManager, turnContext } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
@@ -49,6 +50,7 @@ import {
   type WorkerLinkFrame,
   type WorkerState,
 } from "./supervisor";
+import { T3CodeManager } from "./t3-code";
 import { type HostedExit, TaskManager } from "./tasks";
 import { compareIdleCandidates } from "./work-hold";
 
@@ -842,6 +844,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     log,
     ...o.desktop,
   });
+  const t3Code = new T3CodeManager({ accounts, log });
   const context: HandlerContext = {
     workspaceReal,
     get exec() {
@@ -870,6 +873,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     ownHome: workspaceReal,
     browser,
     desktopUse,
+    t3Code,
   };
   const connection = new RunnerConnection({
     url: "supervisor",
@@ -893,7 +897,20 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       }
       // Root's, on the request it relays (it never passes on one the server sent).
       const grant = grantOf((req as { grant?: unknown }).grant);
-      return handleRequest(grant ? { ...ctx, grant } : ctx, req, scope);
+      const rawT3 = (req as { t3Grants?: unknown }).t3Grants;
+      let t3Grants: Map<string, AccountGrant> | undefined;
+      if (rawT3 && typeof rawT3 === "object" && !Array.isArray(rawT3)) {
+        for (const [k, v] of Object.entries(rawT3 as Record<string, unknown>)) {
+          const [kind, account] = k.split(":", 2);
+          if (!isAccountKind(kind) || !isAccountId(account)) continue;
+          const g = grantOf(v);
+          if (g) {
+            t3Grants ??= new Map();
+            t3Grants.set(`${kind}:${account}`, g);
+          }
+        }
+      }
+      return handleRequest({ ...ctx, ...(grant ? { grant } : {}), ...(t3Grants ? { t3Grants } : {}) }, req, scope);
     },
     onBrowserHandoff: (frame) => browser.setHandoff(frame.agentId, frame.handoff),
     onState: (s) => {
@@ -928,6 +945,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
   clearInterval(leases);
   clearInterval(counted);
   desktopUse.stopAll();
+  t3Code.closeAll();
   tasks.close();
   brains.close();
   codexApp.close();

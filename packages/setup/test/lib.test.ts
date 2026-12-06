@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mobileEn } from "../../../apps/mobile/src/i18n/keys.en";
 import { mobilePtBR } from "../../../apps/mobile/src/i18n/keys.pt-BR";
+import { type Lang, TEXTS } from "../src/lang";
 import {
   androidApkOf,
   appLink,
@@ -11,6 +12,7 @@ import {
   appServiceOf,
   askableRequirements,
   COMPOSE_FILES,
+  certificateOutcome,
   checkJevKey,
   checkRequirements,
   computerCommand,
@@ -40,6 +42,7 @@ import {
   hostState,
   installedCommands,
   isComposeFile,
+  isPublicAddress,
   isTailnetUrl,
   type JevCheck,
   jevStateOf,
@@ -47,6 +50,7 @@ import {
   lastLine,
   legacyEntries,
   linkEntries,
+  localPublicAddress,
   managedEntries,
   memoryEntries,
   networkOf,
@@ -78,6 +82,7 @@ import {
   SIMPLE_HOME,
   SIMPLE_USER,
   secretEntries,
+  senderFollows,
   senderFor,
   sentence,
   simpleUserOn,
@@ -277,9 +282,13 @@ describe("Jev's key (--typesafe-key)", () => {
     expect(parseOptions([], { AGENTES_SETUP_TYPESAFE_KEY: " ts_live_9f2c " })).toMatchObject({
       options: { typesafeKey: "ts_live_9f2c" },
     });
-    // In --help, after --telemetry, in the options' column.
-    expect(readFileSync(join(import.meta.dir, "../src/cli.ts"), "utf8")).toMatch(
-      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <key> {16}TypeSafe key for Jev, or an OpenRouter key \(sk-or-…\), optional \(\$\{TYPESAFE_KEYS\}\)\n/,
+    // In --help, after --telemetry, in the options' column, in both languages.
+    const help = (lang: Lang) => TEXTS[lang].help("guide", "tag", "name", "api", "sender", "keys", "user", "all");
+    expect(help("en")).toMatch(
+      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <key> {16}TypeSafe key for Jev, or an OpenRouter key \(sk-or-…\), optional \(keys\)\n/,
+    );
+    expect(help("pt")).toMatch(
+      /--telemetry <on\|off> {16}.*\n {2}--typesafe-key <chave> {14}Chave da TypeSafe para o Jev/,
     );
   });
 
@@ -431,6 +440,32 @@ describe("answers", () => {
     // The old name is still a sender: a .env that has it keeps it.
     expect(emailFromProblem("agentes <ping@chat.acme.com>")).toBeNull();
     expect(emailFromProblem("ola")).toBe('that isn\'t a sender like "DougBot <ping@example.com>".');
+  });
+
+  test("what a run notes about the sender, so only a default one follows another domain", () => {
+    const run = (content: string | null, network: "domain" | "local", domain: string | null, asked?: string) =>
+      senderFollows({ content, network, domain, asked });
+    const ping = "DougBot <ping@chat.acme.com>";
+    expect(run(null, "domain", "chat.acme.com", ping).entries).toEqual({
+      EMAIL_FROM: ping,
+      EMAIL_FROM_DOMAIN: "chat.acme.com",
+    });
+    expect(run(null, "domain", "chat.acme.com", "Ana <oi@acme.com>").entries.EMAIL_FROM_DOMAIN).toBe("");
+    // An install from before the note, going to this machine alone: noted while .env still names the domain.
+    const old = `DOMAIN=chat.acme.com\nEMAIL_FROM='${ping}'\n`;
+    expect(run(old, "local", null).entries).toEqual({ EMAIL_FROM_DOMAIN: "chat.acme.com" });
+    // A default under a name it had before.
+    expect(
+      run("DOMAIN=chat.acme.com\nEMAIL_FROM='agentes.chat <ping@chat.acme.com>'\n", "domain", "x.acme.org"),
+    ).toEqual({
+      entries: { EMAIL_FROM: "DougBot <ping@x.acme.org>", EMAIL_FROM_DOMAIN: "x.acme.org" },
+      moved: "agentes.chat <ping@chat.acme.com>",
+    });
+    // Chosen, even in the default's shape at another domain: it stays, said only where it isn't at the new domain.
+    const own = "DOMAIN=chat.acme.com\nEMAIL_FROM='DougBot <ping@acme.com>'\n";
+    expect(run(own, "domain", "app.acme.com")).toEqual({ entries: {} });
+    expect(run(own, "domain", "chat.other.org")).toEqual({ entries: {}, kept: "DougBot <ping@acme.com>" });
+    expect(run(`${old}EMAIL_FROM_DOMAIN=\n`, "domain", "chat.other.org").entries).toEqual({});
   });
 
   test("a problem shown on its own starts as a sentence", () => {
@@ -715,6 +750,23 @@ describe("Tailscale", () => {
     // The current compose file's default is DougBot's: a server it put on the tailnet is there as dougbot.
     expect(tailnetHostname("PUBLIC_URL=https://dougbot.tail1234.ts.net\n", false)).toBe("dougbot");
     expect(DEFAULT_TAG).toBe("tag:dougbot");
+  });
+
+  test("each compose file tells the app its own service's name, for the commands the app shows (ADR 0158)", () => {
+    for (const [file, service] of [
+      ["docker-compose.yml", "dougbot"],
+      ["deploy/coolify/docker-compose.yaml", "agentes"],
+      ["deploy/swas/compose.cliente.yml", "agentes"],
+    ] as const) {
+      const { services } = Bun.YAML.parse(readFileSync(join(root, file), "utf8")) as {
+        services: Record<string, { environment?: Record<string, string> | string[] }>;
+      };
+      const environment = services[service]?.environment ?? {};
+      const said = Array.isArray(environment)
+        ? environment.find((line) => line.startsWith("DOUG_COMPOSE_SERVICE="))?.split("=")[1]
+        : environment.DOUG_COMPOSE_SERVICE;
+      expect([file, said]).toEqual([file, service]);
+    }
   });
 
   test("an install an older compose file made keeps its database, address and settings on the current one", () => {
@@ -1091,7 +1143,8 @@ describe("the agents' computer", () => {
         `const { main } = await import(${JSON.stringify(join(import.meta.dir, "../src/cli.ts"))});`,
         'process.exitCode = await main(["--computer", "yes", "--json"]);',
       ].join("\n");
-      const run = Bun.spawnSync([process.execPath, "-e", script], { cwd: dir, env: { PATH: bin, HOME: bin } });
+      const env = { PATH: bin, HOME: bin, LANG: "en_US.UTF-8" };
+      const run = Bun.spawnSync([process.execPath, "-e", script], { cwd: dir, env });
       expect(JSON.parse(run.stdout.toString())).toEqual({ ok: false, ...notRoot(quoteEnvValue(dir)) });
       expect(run.exitCode).toBe(1);
       expect(existsSync(calls)).toBe(false);
@@ -1302,6 +1355,7 @@ describe("the end", () => {
     expect(local).toEqual([
       "Open http://localhost:3001 and sign in.",
       "On a server, open it from your computer through an SSH tunnel:\n$ ssh -L 3001:localhost:3001 ana@203.0.113.7",
+      "To get in from your phone, run the setup again and choose Tailscale or a domain.",
     ]);
     const proxy = nextSteps({
       network: "proxy",
@@ -2006,4 +2060,60 @@ describe("what the agents got installed", () => {
     expect(text).toContain("Google Chrome, A screen for each agent, A box");
     expect(text).toContain("apt");
   });
+});
+
+test("a certificate's failure is read from Caddy's log: its last answer, and a rate limit over the rest", () => {
+  const log = (type: string) => `{"error":"HTTP 400 urn:ietf:params:acme:error:${type} - x"}`;
+  expect(certificateOutcome(log("dns"), "a.com")).toBe("dns");
+  expect(certificateOutcome(`${log("dns")}\n${log("connection")}`, "a.com")).toBe("ports");
+  expect(certificateOutcome(log("unauthorized"), "a.com")).toBe("elsewhere");
+  expect(certificateOutcome(log("rejectedIdentifier"), "a.test")).toBe("refused");
+  expect(certificateOutcome(log("caa"), "a.com")).toBe("caa");
+  expect(certificateOutcome(`${log("rateLimited")}\n${log("connection")}`, "a.com")).toBe("ratelimit");
+  expect(certificateOutcome('{"msg":"certificate obtained successfully","identifier":"a.com"}', "a.com")).toBe(
+    "obtained",
+  );
+  expect(certificateOutcome("nothing to read", "a.com")).toBe("unknown");
+});
+
+test("this server's public address as the machine shows it: the SSH session's, else a public interface's, IPv4 first", () => {
+  const nic = (address: string, family = "IPv4", internal = false) => ({ address, family, internal });
+  expect(isPublicAddress("203.0.113.9")).toBe(true);
+  expect(isPublicAddress("2001:db8::9")).toBe(true);
+  for (const inside of [
+    "10.0.0.4",
+    "172.20.0.1",
+    "192.168.1.9",
+    "100.100.1.2",
+    "127.0.0.1",
+    "169.254.1.1",
+    "::1",
+    "fe80::1",
+    "fd7a::2",
+    "fec0::5054:ff:fe12:3456",
+    "no",
+  ]) {
+    expect(isPublicAddress(inside)).toBe(false);
+  }
+  expect(localPublicAddress({ SSH_CONNECTION: "198.51.100.7 5000 203.0.113.9 22" }, {})).toBe("203.0.113.9");
+  const nics = { lo: [nic("127.0.0.1", "IPv4", true)], eth0: [nic("2001:db8::9", "IPv6"), nic("203.0.113.9")] };
+  expect(localPublicAddress({}, nics)).toBe("203.0.113.9");
+  expect(localPublicAddress({}, { eth0: [nic("10.0.2.15")] })).toBeNull();
+});
+
+test("an IP address instead of a domain is refused with what to do: a domain, Tailscale, or this machine and a tunnel", () => {
+  for (const typed of [
+    "203.0.113.9",
+    "http://203.0.113.9:3000/",
+    "[2001:db8::9]",
+    "[2001:db8::9]:443",
+    "2001:db8::9",
+  ]) {
+    const problem = domainProblem(normalizeDomain(typed));
+    expect(problem).toContain("an IP address can't get an HTTPS certificate");
+    expect(problem).toContain("Tailscale");
+    expect(problem).toContain('"This machine only (http://localhost)"');
+    expect(problem).toContain("SSH tunnel");
+  }
+  expect(domainProblem("chat.example.com")).toBeNull();
 });

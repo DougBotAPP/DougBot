@@ -39,7 +39,10 @@ import { slideLayoutRoute, slideRoute, slideShowRoute, textRoute } from "../../s
 import { APP, appLayout, screenOptionsOf } from "../app-stack";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
-const en = readFileSync(join(import.meta.dir, "../../../../packages/i18n/src/en.ts"), "utf8");
+// English is split in a first-screen part and the rest (Core Web Vitals): the words may live in either.
+const en = ["en-boot.ts", "en-rest.ts"]
+  .map((file) => readFileSync(join(import.meta.dir, "../../../../packages/i18n/src", file), "utf8"))
+  .join("\n");
 
 const peer = (clientId: number, id: string, state: Partial<PeerState>, self = false): Peer => ({
   clientId,

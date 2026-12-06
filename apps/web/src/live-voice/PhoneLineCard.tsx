@@ -1,9 +1,12 @@
 import {
   type PhoneEngine,
+  usePhoneCallerId,
   usePhoneLine,
   useRemovePhoneLine,
   useSavePhoneLine,
   useSetPhoneEngine,
+  useSetUseCallerId,
+  useVerifyCallerId,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
@@ -19,20 +22,26 @@ import {
   List,
   Locked,
   Segmented,
+  Switch,
 } from "@dougbot/ui";
-import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { CreditsLink } from "@/components/wallet/wallet-links";
 
 /*
- * Configurações › Voz, phone calls (docs/adr/doug-0035-phone-calls.md): an owner connects their own calling service (its
- * address and token) once, for every workspace they own; the Doug here calls through an owner's line. Everyone sees
- * whether calls are on and the number they go out from; only the owner sees and changes their own line. Who configures
- * picks the calls' voice: GPT-Live 1, or the house Qwen paid by the second from the workspace's credits (Mídia).
+ * Configurações › Voz, phone calls (docs/adr/doug-0035-phone-calls.md): works plug-and-play when the server has a
+ * built-in house calling service (`source === "house"`), or an owner connects their own calling service (`source ===
+ * "owner"`). Supports choosing the call voice (GPT-Live 1 or house Qwen in credits) and 1-step Verified Caller ID so
+ * eligible outbound calls show the person's own number.
  */
 
 const TOKEN_MIN = 16;
+
+function formatCode(code: string) {
+  const clean = code.replace(/\s+/g, "");
+  return clean.length === 6 ? `${clean.slice(0, 3)} ${clean.slice(3)}` : code;
+}
 
 export function PhoneLineCard() {
   const { t } = useTranslation();
@@ -41,15 +50,25 @@ export function PhoneLineCard() {
   const save = useSavePhoneLine(org.id);
   const remove = useRemovePhoneLine(org.id);
   const setEngine = useSetPhoneEngine(org.id);
+  const callerId = usePhoneCallerId(org.id, Boolean(view && view.state === "ok")).data;
+  const verify = useVerifyCallerId(org.id);
+  const setUseCallerId = useSetUseCallerId(org.id);
+
   const [engineError, setEngineError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyInput, setVerifyInput] = useState("");
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
   const id = useId();
   if (!view) return null;
   const on = view.state === "ok";
+  const supportsCallerId = (view.capabilities ?? []).includes("caller_id");
   const close = () => {
     setOpen(false);
     setUrl("");
@@ -65,9 +84,23 @@ export function PhoneLineCard() {
     );
   };
 
+  const startVerify = () => {
+    const trimmed = verifyInput.trim();
+    if (!trimmed || verify.isPending) return;
+    setVerifyError(null);
+    verify.mutate(trimmed, {
+      onSuccess: () => {
+        setVerifyOpen(false);
+        setVerifyInput("");
+      },
+      onError: (e) => setVerifyError(errorText(t, e)),
+    });
+  };
+
   const form = (
     <form
-      className="list-col"
+      className="jev-ready"
+      style={{ width: "100%", minWidth: 0 }}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -115,6 +148,8 @@ export function PhoneLineCard() {
     </form>
   );
 
+  const showCallerIdRow = on && (supportsCallerId || callerId?.verified || callerId?.pending);
+
   return (
     <Card aria-labelledby={`${id}-title`}>
       <CardHeader
@@ -129,14 +164,24 @@ export function PhoneLineCard() {
         }
       />
       <List>
-        {on && view.fromNumber && (
+        {on && view.source === "house" && (
+          <div className="ac-list__row jev__body">
+            <div className="jev-ready__key" style={{ width: "100%", minWidth: 0 }}>
+              <span className="ai-accounts__name">{t("liveVoice.phoneLine.houseReady")}</span>
+              {view.fromNumber && (
+                <span className="small muted">{t("liveVoice.phoneLine.fromHere", { number: view.fromNumber })}</span>
+              )}
+            </div>
+          </div>
+        )}
+        {on && view.source !== "house" && view.fromNumber && (
           <div className="ac-list__row jev__body">
             <span className="small muted">{t("liveVoice.phoneLine.fromHere", { number: view.fromNumber })}</span>
           </div>
         )}
         {on && (
           <div className="ac-list__row jev__body">
-            <span className="list-col">
+            <div className="jev-ready" style={{ width: "100%", minWidth: 0 }}>
               <span className="ai-accounts__name">{t("liveVoice.phoneLine.voice")}</span>
               <Locked when={setEngine.isPending}>
                 <Segmented<PhoneEngine>
@@ -167,11 +212,115 @@ export function PhoneLineCard() {
                     : t("liveVoice.phoneLine.gptLiveHint"))}
               </span>
               {view.engine === "qwen" && view.credits && (
-                <Link to="/org/$orgId/media" params={{ orgId: org.id }} className="small">
-                  {t("liveVoice.phoneLine.addCredits")}
-                </Link>
+                <CreditsLink className="small">{t("liveVoice.phoneLine.addCredits")}</CreditsLink>
               )}
-            </span>
+            </div>
+          </div>
+        )}
+        {showCallerIdRow && (
+          <div className="ac-list__row jev__body">
+            <div className="jev-ready" style={{ width: "100%", minWidth: 0 }}>
+              <span className="ai-accounts__name">{t("liveVoice.phoneLine.callerIdTitle")}</span>
+              {callerId?.pending ? (
+                <>
+                  <span className="small muted">
+                    {t("liveVoice.phoneLine.callerIdPending", { number: callerId.pending.number })}
+                  </span>
+                  <code
+                    className="ac-inlinecode"
+                    style={{ fontSize: "1.1em", letterSpacing: "0.08em", alignSelf: "flex-start" }}
+                  >
+                    {formatCode(callerId.pending.code)}
+                  </code>
+                  <span className="ac-acts">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setVerifyInput(callerId.pending?.number ?? "");
+                        setVerifyOpen(true);
+                      }}
+                    >
+                      {t("liveVoice.phoneLine.callerIdRetry")}
+                    </Button>
+                  </span>
+                </>
+              ) : callerId?.verified && callerId.number && !verifyOpen ? (
+                <>
+                  <span className="ac-acts" style={{ alignItems: "center" }}>
+                    <span className="small">{callerId.number}</span>
+                    <Chip icon="check" tone="done">
+                      {t("liveVoice.phoneLine.callerIdVerified")}
+                    </Chip>
+                  </span>
+                  <span className="ac-actrow" style={{ alignItems: "center", gap: "var(--space-2) var(--space-3)" }}>
+                    <label htmlFor={`${id}-use-cid`} className="small ac-actrow__text">
+                      {t("liveVoice.phoneLine.callerIdUse")}
+                    </label>
+                    <Switch
+                      id={`${id}-use-cid`}
+                      checked={callerId.useAsCallerId}
+                      disabled={setUseCallerId.isPending}
+                      onCheckedChange={(checked) => setUseCallerId.mutate(checked)}
+                    />
+                  </span>
+                  {callerId.number.startsWith("+55") && (
+                    <span className="small muted">{t("liveVoice.phoneLine.callerIdBrazilNote")}</span>
+                  )}
+                  <span className="ac-acts">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setVerifyInput(callerId.number ?? "");
+                        setVerifyOpen(true);
+                      }}
+                    >
+                      {t("liveVoice.phoneLine.callerIdChange")}
+                    </Button>
+                  </span>
+                </>
+              ) : (
+                <form
+                  className="jev-ready"
+                  style={{ width: "100%", minWidth: 0 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    startVerify();
+                  }}
+                >
+                  <span className="small muted">{t("liveVoice.phoneLine.callerIdLead")}</span>
+                  <Field label={t("places.call.myNumber")} example="+1 415 555 0142" error={verifyError ?? undefined}>
+                    <Input
+                      type="tel"
+                      value={verifyInput}
+                      placeholder="+1 415 555 0142"
+                      autoComplete="tel"
+                      onChange={(e) => {
+                        setVerifyInput(e.target.value);
+                        setVerifyError(null);
+                      }}
+                    />
+                  </Field>
+                  <span className="ac-acts">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="primary"
+                      disabled={!verifyInput.trim()}
+                      loading={verify.isPending}
+                    >
+                      {t("liveVoice.phoneLine.callerIdVerify")}
+                    </Button>
+                    {verifyOpen && (
+                      <Button size="sm" variant="ghost" onClick={() => setVerifyOpen(false)}>
+                        {t("common.cancel")}
+                      </Button>
+                    )}
+                  </span>
+                </form>
+              )}
+            </div>
           </div>
         )}
         {view.mine ? (
@@ -194,7 +343,17 @@ export function PhoneLineCard() {
             )}
           </div>
         ) : (
-          !open && (
+          !open &&
+          (view.source === "house" ? (
+            view.editable && (
+              <div className="ac-list__row jev__body">
+                <span className="small muted">{t("liveVoice.phoneLine.ownLineHint")}</span>
+                <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+                  {t("liveVoice.phoneLine.useOwn")}
+                </Button>
+              </div>
+            )
+          ) : (
             <div className="ac-list__row jev__body">
               <span className="small muted">
                 {t(view.editable ? "liveVoice.phoneLine.without" : "liveVoice.phoneLine.ownerOnly")}
@@ -205,7 +364,7 @@ export function PhoneLineCard() {
                 </Button>
               )}
             </div>
-          )
+          ))
         )}
         {open && <div className="ac-list__row jev__body">{form}</div>}
       </List>

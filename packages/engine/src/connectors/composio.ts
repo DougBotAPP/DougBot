@@ -92,7 +92,8 @@ export function composioMcpTool(way: ComposioWay, tool: ComposioTool): McpTool {
   const asks =
     (tool.tags.includes("destructiveHint") && !POSTING_ACTIONS.has(tool.slug)) ||
     actionLevel(tool.slug) === "sensitive" ||
-    (way.ask ?? []).includes(tool.slug);
+    (way.ask ?? []).includes(tool.slug) ||
+    (way.drafts ?? []).includes(tool.slug);
   return {
     name: composioToolName(way, tool.slug),
     description: tool.description,

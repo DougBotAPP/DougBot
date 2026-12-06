@@ -169,6 +169,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/settings/approvals",
   "/org/*/settings/right_hand",
   "/org/*/settings/roles",
+  "/org/*/settings/governance",
   "/org/*/settings/vault",
   "/org/*/settings/about",
   "/org/*/settings/computers/*",
@@ -213,9 +214,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
   // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
   scheme: ["dougbot", "agenteschat"],
-  // The store version: 1.0.0 is the first public release. `runtimeVersion` follows it, so an update over the air only reaches
+  // The store version: bumped past 1.0.0 after 1.0 was approved on the App Store. `runtimeVersion` follows it, so an update over the air only reaches
   // builds of the same version.
-  version: "1.0.0",
+  version: "1.0.1",
   // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
   orientation: "default",
   // The icon the app ships with (ADR 0179); the others a person may pick are added by ./plugins/with-app-icons.
@@ -244,6 +245,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Live Activities (docs/adr/doug-0021-lock-screen.md): an agent at work on the lock screen and in the Dynamic
     // Island, updated by the server through APNs; frequent updates, as a run moves every few seconds.
     infoPlist: {
+      // Dark icons stay legible against the bright #B8FA32 launch screen before JS mounts; <StatusBar> adapts afterwards.
+      UIStatusBarStyle: "UIStatusBarStyleDarkContent",
       ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["audio"],
       ...(appleTargets ? { NSSupportsLiveActivities: true, NSSupportsLiveActivitiesFrequentUpdates: true } : {}),
@@ -332,14 +335,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-splash-screen",
       {
-        // The first frame of the animated splash (src/features/launch): same image, size and background as
-        // the app (white in light), so the hand-over doesn't show. Keep LOGO in launch/logic.ts in step.
+        // The first frame of the animated splash (src/features/launch/LaunchSplash.tsx): glossy black Doug head
+        // at `SPLASH_HEAD` (88 pt) on the Vidro Lima curtain (`#B8FA32`) in both themes, so the hand-over has zero cut.
         image: "./assets/images/splash-icon.png",
-        imageWidth: 120,
+        imageWidth: 88,
         resizeMode: "contain",
-        // Matches the app's stage background (`GLASS_INKS` / `LaunchSplash` `c.bg`), so the hand-over has no flash.
-        backgroundColor: "#EEF0EC",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#070807" },
+        backgroundColor: "#B8FA32",
+        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#B8FA32" },
       },
     ],
     [

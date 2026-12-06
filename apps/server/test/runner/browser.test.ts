@@ -551,7 +551,8 @@ test.if(posix)("the runner starts the agent's Chrome itself and every command co
   expect(chrome.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
   expect(chrome.args.some((a) => a.startsWith("--load-extension"))).toBe(false);
 
-  const [call] = t.logged();
+  // Before it, the quick open asked the daemon for its relay (`openQuick`), which the fake says isn't up yet.
+  const call = t.logged().find((c) => c.args.includes("open"));
   const args = call?.args ?? [];
   const flag = (name: string) => args[args.indexOf(name) + 1];
   expect(flag("--cdp")).toBe(String(chrome.port));
@@ -676,8 +677,9 @@ test("a tab in the background comes to the front before a command; one that show
   // Chrome came up with the tabs it had: the one `agent-browser` holds is behind the page Chrome started on.
   t.page({ hidden: true });
   expect(await t.act("open", ["https://a.example/"])).toMatchObject({ success: true });
-  // Looked at, found hidden, switched to again (which brings it to the front), then the command.
-  expect(calls()).toEqual([LOOK, "tab", "tab t1", "open https://a.example/"]);
+  // Looked at, found hidden, switched to again (which brings it to the front), then the command (its relay asked
+  // first, `openQuick`).
+  expect(calls()).toEqual([LOOK, "tab", "tab t1", "stream status", "open https://a.example/"]);
   expect(logs).toContain("the browser of dev brought its tab to the front");
 
   // The commands of one batch share that look; a second later it is looked at again, and shows.
@@ -990,11 +992,13 @@ describe("a person takes control while the agent's pointer and keys are going", 
         person: true,
       });
       expect(moved.success).toBe(true);
+      // On the daemon's relay (`openQuick`), or on its command line where the relay can't take it.
       expect(
         t
           .logged()
           .slice(before)
-          .some((c) => c.args.includes("open")),
+          .some((c) => c.args.includes("open")) ||
+          relay.received.some((r) => r.body.action === "navigate" && r.body.url === "https://shop.example.com/cart"),
       ).toBe(true);
       // Back to watching: the agent's commands run again.
       await t.manager.streamStart(dev, "watch");
@@ -1667,7 +1671,8 @@ test.if(posix)("a new Chrome's first command waits for its traffic counter to at
     expect(t.logged()).toEqual([]);
     reply();
     expect(await opened).toMatchObject({ success: true });
-    expect(t.logged().map((l) => l.args.at(-1))).toEqual(["https://a.example/"]);
+    // The quick open's look for the daemon's relay (`openQuick`), then the command line.
+    expect(t.logged().map((l) => l.args.at(-1))).toEqual(["status", "https://a.example/"]);
   } finally {
     held.stop();
   }
@@ -1953,15 +1958,17 @@ test.if(posix)(
   async () => {
     const t = setup();
     await t.act("open", ["https://shop.example.com"]);
-    await t.act("snapshot");
-    await t.act("snapshot");
     const commands = () => t.logged().map((c) => c.args.slice(-2).join(" "));
-    expect(commands().filter((c) => c === "stream status")).toHaveLength(0);
+    // The open's own look for the daemon's relay (`openQuick`); the reads after it ask nothing.
+    const asked = commands().filter((c) => c === "stream status").length;
+    await t.act("snapshot");
+    await t.act("snapshot");
+    expect(commands().filter((c) => c === "stream status")).toHaveLength(asked);
     // A command that failed: the browser may be gone, so the next read asks first.
     await t.act("press", ["NoSuchKeyForTheFake"]).catch(() => undefined);
     await t.act("frame", ["x"]);
     await t.act("snapshot");
-    expect(commands().filter((c) => c === "stream status")).toHaveLength(1);
+    expect(commands().filter((c) => c === "stream status")).toHaveLength(asked + 1);
   },
 );
 
@@ -2481,7 +2488,9 @@ test.if(posix)("while a help request is open, agent-browser's own idle timeout n
   const t = setup({ now: () => now, idleMs: 300_000 });
   await t.act("open", ["https://b.example"]);
   t.manager.setHandoff(dev.id, { status: "pending" });
-  const touches = () => t.logged().filter((c) => c.args.slice(-2).join(" ") === "stream status").length;
+  // Counted from after the open, whose own look for the daemon's relay (`openQuick`) isn't a touch.
+  const opened = t.logged().filter((c) => c.args.slice(-2).join(" ") === "stream status").length;
+  const touches = () => t.logged().filter((c) => c.args.slice(-2).join(" ") === "stream status").length - opened;
   now += 100_000;
   await t.manager.sweep();
   expect(touches()).toBe(0);
@@ -2686,7 +2695,8 @@ test.if(posix)("a command while the browsers close (a runner that just started) 
   expect(await t.act("open", ["https://a.example/"])).toMatchObject({ success: true });
   await closed;
   expect(startedWhileClosing).toEqual([false]);
-  expect(t.logged().map((l) => l.args.at(-1))).toEqual(["--all", "https://a.example/"]);
+  // The quick open's look for the daemon's relay (`openQuick`), then the command line.
+  expect(t.logged().map((l) => l.args.at(-1))).toEqual(["--all", "status", "https://a.example/"]);
 });
 
 test.if(posix)(
@@ -3383,6 +3393,96 @@ function fakeRelay(answer: (body: Record<string, unknown>) => Record<string, unk
   });
   return { server, received, port: server.port as number };
 }
+
+test.if(posix)(
+  "at the limit, a new browser takes the place of one left idle; one in use is never closed for it",
+  async () => {
+    let now = 1_000_000;
+    const t = setup({ now: () => now, maxSessions: 1 });
+    expect(await t.act("open", ["https://a.example/"])).toMatchObject({ success: true });
+    // Used a moment ago: nothing to close, so the other agent is told to come back later.
+    now += 30_000;
+    expect(await errorCode(() => t.act("open", ["https://b.example/"], { agent: ops }))).toBe("browser_unavailable");
+    expect(t.chromes[0]?.killed).toBe(false);
+    // Left alone past `BROWSER_RECLAIM_IDLE_MS`: its Chrome closes and the other agent's opens in its place.
+    now += BROWSER_RECLAIM_IDLE_MS;
+    expect(await t.act("open", ["https://b.example/"], { agent: ops })).toMatchObject({ success: true });
+    expect(t.chromes[0]?.killed || t.chromes[0]?.closed).toBe(true);
+    expect(t.chromes).toHaveLength(2);
+  },
+);
+
+describe.if(posix)("an open answers once the document is there (`openQuick`)", () => {
+  const opensLogged = (t: ReturnType<typeof setup>) => t.logged().filter((c) => c.args.includes("open")).length;
+
+  test("after the first command, an open goes on the daemon's relay with DOMContentLoaded, not the command line", async () => {
+    const t = setup();
+    const relay = fakeRelay((body) => ({ success: true, data: { url: body.url, title: "" } }));
+    try {
+      // The first command connects the daemon to the Chrome: the command line.
+      await t.act("open", ["https://shop.example.com"]);
+      expect(opensLogged(t)).toBe(1);
+      expect(relay.received).toEqual([]);
+      t.page({ port: relay.port });
+      const answer = await t.act("open", ["shop.example.com/cart"]);
+      expect(answer).toMatchObject({ success: true, data: { url: "https://shop.example.com/cart" } });
+      expect(opensLogged(t)).toBe(1);
+      expect(relay.received.map((r) => r.body)).toEqual([
+        expect.objectContaining({
+          action: "navigate",
+          url: "https://shop.example.com/cart",
+          waitUntil: "domcontentloaded",
+        }),
+      ]);
+      expect(relay.received[0]?.origin).toBe(`http://127.0.0.1:${relay.port}`);
+    } finally {
+      relay.server.stop(true);
+    }
+  });
+
+  test("a navigation the browser refused is the answer, not tried again on the command line", async () => {
+    const t = setup();
+    const relay = fakeRelay(() => ({ success: false, error: "Navigation failed: net::ERR_NAME_NOT_RESOLVED" }));
+    try {
+      await t.act("open", ["https://shop.example.com"]);
+      t.page({ port: relay.port });
+      const answer = await t.act("open", ["https://no-such-host.example.com"]);
+      expect(answer).toMatchObject({ success: false, error: "Navigation failed: net::ERR_NAME_NOT_RESOLVED" });
+      expect(opensLogged(t)).toBe(1);
+    } finally {
+      relay.server.stop(true);
+    }
+  });
+
+  test("with no relay to take it, the command line opens the page as before", async () => {
+    const t = setup();
+    const gone = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+    const port = gone.port as number;
+    gone.stop(true);
+    await t.act("open", ["https://shop.example.com"]);
+    t.page({ port });
+    const answer = await t.act("open", ["https://shop.example.com/cart"]);
+    expect(answer).toMatchObject({ success: true, data: { url: "https://shop.example.com/cart" } });
+    expect(opensLogged(t)).toBe(2);
+  });
+
+  test("a site outside the allowed ones never reaches the relay", async () => {
+    const t = setup();
+    const relay = fakeRelay();
+    try {
+      await t.act("open", ["https://shop.example.com"], { allowedDomains: ["shop.example.com"] });
+      t.page({ port: relay.port });
+      expect(
+        await errorCode(() =>
+          t.act("open", ["https://elsewhere.example.org"], { allowedDomains: ["shop.example.com"] }),
+        ),
+      ).toBe("not_allowed");
+      expect(relay.received).toEqual([]);
+    } finally {
+      relay.server.stop(true);
+    }
+  });
+});
 
 test.if(posix)("a person's input goes through the daemon's command relay, in order, confirmed", async () => {
   const t = setup();

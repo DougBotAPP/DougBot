@@ -69,6 +69,22 @@ export function labHome(
 }
 
 /**
+ * Excludes the right-hand agent row (`dougId`) from a lab home list when it is rendered separately in the pinned
+ * card at the top of Conversas, so Doug never appears twice (in `pinned`, `rest`, or downstream `splitUnreadLab`).
+ */
+export function withoutPinnedLab(
+  list: { pinned: readonly LabRow[]; rest: readonly LabRow[] },
+  dougId: string | undefined,
+): { pinned: LabRow[]; rest: LabRow[] } {
+  if (!dougId) return { pinned: [...list.pinned], rest: [...list.rest] };
+  const dougKey = `a:${dougId}`;
+  return {
+    pinned: list.pinned.filter((item) => item.key !== dougKey),
+    rest: list.rest.filter((item) => item.key !== dougKey),
+  };
+}
+
+/**
  * Separates unread conversations into a dedicated top group while preserving order and preventing duplicates
  * between `unread`, `pinned`, and `rest`.
  */

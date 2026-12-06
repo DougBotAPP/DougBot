@@ -128,6 +128,7 @@ export function calendarRoutes(deps: AppDeps) {
                 agentId: z.uuid(),
                 at: z.string(),
                 target: z.unknown(),
+                createdBy: z.string().nullable(),
               }),
             ),
             reminders: z.array(

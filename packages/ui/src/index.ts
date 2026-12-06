@@ -421,12 +421,17 @@ export {
   SkeletonMessage,
   type SkeletonProps,
   SkeletonRow,
-  Spinner,
   skeletonOnScreen,
   TopProgress,
   useAfterSkeleton,
   useDelayed,
 } from "./components/Skeleton";
+export {
+  SlideToApprove,
+  type SlideToApproveProps,
+  type SlideToApproveTone,
+} from "./components/SlideToApprove";
+export { Spinner } from "./components/Spinner";
 export { StepTrack, type StepTrackState, type StepTrackStep } from "./components/StepTrack";
 export {
   Alert,

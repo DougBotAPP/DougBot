@@ -740,9 +740,10 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       return upsert(state, event, { browserWait: event.wait });
     }
     case "agent.typing": {
-      const s = reopen(state, event.runId);
-      if (s.finished[event.runId]) return state;
-      return upsert(s, event, { status: "running" });
+      // Never reopens a run, as its draft never does: published on its way, one that lands after the run ended would
+      // keep it "at work" with nothing left to end it. A run that goes on says so first (`agent.run`, `agent.thinking`).
+      if (state.finished[event.runId]) return state;
+      return upsert(state, event, { status: "running" });
     }
     case "agent.draft": {
       // Never reopens a run: its words come before its message, and one late after it would draw the reply twice.

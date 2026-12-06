@@ -201,30 +201,31 @@ export const desktopEn = {
     /** The welcome window opened by the site's "Add workspace" (ADR 0154). */
     addTitle: "Add a workspace",
     addLead: "The ones you have stay here, each with its own sign-in.",
+    /** Adding a workspace with DougBot's own server signed in here: a new one there, as the quiet line. */
     addCloud: "Create a workspace on DougBot",
-    /** Adding a workspace, under "Sign in to DougBot": a new one instead. */
-    addNew: "Want a new workspace?",
-    addNewLink: "Create one",
   },
-  /** The first screen ("Onde seu workspace vai ficar?", FirstRun.tsx): the three places, the drawing following the one picked. */
+  /**
+   * The first screen (FirstRun.tsx, docs/adr/doug-0060-animations.md addendum 2026-12-05): one's own server or
+   * installing one, free; a quiet line signs in on DougBot's own server, which takes invited people only.
+   */
   place: {
     title: "Where is your DougBot?",
     lead: "Your agents work wherever it is. You can change it later.",
-    recommended: "Recommended",
-    cloud: "On Doug's server",
-    cloudText: "Always on. We take care of everything, you just use it.",
     /** One whose DougBot runs elsewhere already: its button is `haveOneLink`. */
-    own: "I have my own server",
+    own: "My server",
     ownText: "Your company's, or one you already installed.",
-    here: "On this {{device}}",
-    hereText: "Your agents work while the app is open.",
-    box: "On a computer that's always on",
-    boxText: "A Mac mini or an office computer, installed once.",
-    goCloud: "Continue",
+    install: "Install my own, free",
+    /** Where this build carries the server: here, or the one-command install on another computer. */
+    installHereText: "On this {{device}}, or on a computer that's always on.",
+    installText: "On a computer that's always on, with one command.",
     goHere: "Get this {{device}} ready",
     goBox: "See how to install",
+    /** Under "Get this {{device}} ready": the always-on install instead, its link `goBox`. */
+    boxAsk: "On a computer that's always on?",
     haveOne: "Have one already?",
     haveOneLink: "Sign in by its address",
+    /** The quiet line at the foot: signs in on DougBot's own server, never makes an account there. */
+    haveAccount: "I already have an account on dougbot.app",
   },
   /** "Num computador sempre ligado": the one-command install, and the instructions to send to whoever installs it. */
   install: {
@@ -538,6 +539,17 @@ export const desktopEn = {
     keepAwakeText: "This {{device}} stays awake while DougBot runs here. Start DougBot to keep it awake.",
     keepOn: "Done",
     keepOff: "Not yet",
+  },
+  /**
+   * The system's own dialog when the Mac app runs outside Applications (move-to-applications.ts): there it can't update
+   * itself. Each line at most 120 characters in every language: the app's labels are refused past that.
+   */
+  moveToApps: {
+    title: "Move DougBot to Applications?",
+    body: "Outside Applications, macOS won't let DougBot update itself. Move it there and it opens again by itself.",
+    allow: "Move to Applications",
+    notNow: "Not now",
+    failed: "Couldn't move it. In Finder, drag DougBot into Applications and open it from there.",
   },
   pair: {
     title: "Let agents of {{org}} work on this {{device}}?",

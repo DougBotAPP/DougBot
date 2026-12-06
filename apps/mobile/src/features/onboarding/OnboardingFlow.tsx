@@ -7,11 +7,13 @@ import {
   useApplyTeamTemplate,
   useAuthConfig,
   useDougTemplate,
+  useDougUnavailable,
   useInviteMany,
   useTeamTemplates,
 } from "@dougbot/client";
 import { errorCode } from "@dougbot/client/lib/errors";
 import { settingUp } from "@dougbot/client/lib/guards";
+import { sendingNews } from "@dougbot/client/lib/join-requests";
 import { teamThinks } from "@dougbot/client/lib/no-ai";
 import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
@@ -35,7 +37,7 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { router } from "@/ui/navigation";
 import { SkeletonList } from "@/ui/Skeleton";
-import { ToastHost } from "@/ui/Toast";
+import { ToastHost, useToast } from "@/ui/Toast";
 import { confirmationSentTo, forgetConfirmationSent } from "../auth/confirmation";
 import { InviteCrew } from "../auth/invite-parts";
 import { chatHref } from "../links/logic";
@@ -43,6 +45,7 @@ import { DeleteAccountScreen } from "../me/DeleteAccountScreen";
 import { chooseAction } from "../settings/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { TextArea } from "../shared/TextArea";
+import { DougUnavailable } from "./DougUnavailable";
 import {
   type FirstRunScreen,
   firstRunChoices,
@@ -158,9 +161,12 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const onTemplates = orgId !== null && screen === "template";
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
   const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
+  // A server that should offer the whole team and can't for now says why, over the teams it has.
+  const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
   const choices = firstRunChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
   const invite = useInviteMany(orgId ?? "");
+  const toast = useToast();
 
   const email = me.data?.user.email ?? "";
   const youName = me.data?.user.name || email;
@@ -240,7 +246,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     if (!orgId || pending || apply.isPending) return;
     setError(null);
     apply.mutate(
-      { templateId: id, locale: i18n.language },
+      { templateId: id, locale: i18n.language, basic: choices.find((c) => c.id === id)?.basic },
       {
         onSuccess: (out) => {
           if (out.state !== "created")
@@ -261,7 +267,14 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     run(async () => {
       if (!orgId) return;
       const list = typedEmails(emails);
-      if (list.length > 0) await invite.mutateAsync({ emails: list });
+      if (list.length > 0) {
+        const results = await invite.mutateAsync({ emails: list });
+        const { notSent } = sendingNews(
+          t,
+          results.filter((r) => r.status === "invited"),
+        );
+        if (notSent) toast({ title: notSent, icon: "x" });
+      }
       await api.orgs.saveOnboarding(orgId, { step: "team" });
       await qc.invalidateQueries({ queryKey: keys.me });
     });
@@ -492,11 +505,16 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
             <SkeletonList rows={3} />
           ) : (
             <Locked when={busy} style={styles.gap}>
+              {dougAway.unavailable ? (
+                <DougUnavailable unavailable={dougAway.unavailable} asking={dougAway.asking} onRetry={dougAway.retry} />
+              ) : null}
               {shownChoices.map((choice) => (
                 <OptionTile
                   key={choice.id}
                   pressed={apply.isPending && apply.variables?.templateId === choice.id}
-                  label={`${choice.name}. ${choice.sub}`}
+                  label={[choice.name, choice.sub, choice.basic ? t("dougTeam.unavailable.basic") : ""]
+                    .filter(Boolean)
+                    .join(". ")}
                   onPress={() => pick(choice.id)}
                 >
                   <View style={styles.choice}>
@@ -509,6 +527,11 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                     {choice.sub ? (
                       <Text variant="small" tone="muted">
                         {choice.sub}
+                      </Text>
+                    ) : null}
+                    {choice.basic ? (
+                      <Text variant="small" tone="ink">
+                        {t("dougTeam.unavailable.basic")}
                       </Text>
                     ) : null}
                     <Text variant="caption" tone="faint">

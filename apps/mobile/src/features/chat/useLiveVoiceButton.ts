@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useCallAction } from "../call/CallButton";
 import { useOrgId } from "../shared/hooks";
+import { useVoiceCredits } from "../voice/useVoiceCredits";
 import { liveVoiceReady } from "./live-voice";
 
 /**
@@ -32,13 +33,21 @@ export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: 
 
 /**
  * The composer's green microphone where voice messages are off here (the server has nothing that makes out words, or
- * the workspace turned them off): a tap says so instead of recording. The green button records a voice message; live
- * voice is the waveform in the bar.
+ * the workspace turned them off): a tap says so instead of recording. Off for want of credits, it says that, with the
+ * balance, and offers to add them where this phone may. The green button records a voice message; live voice is the
+ * waveform in the bar.
  */
 export function useVoiceMessagesOffHint() {
   const { t } = useTranslation();
-  return {
-    label: t("voice.record"),
-    onPress: () => Alert.alert(t("voice.settings.noEngine")),
-  };
+  const credits = useVoiceCredits();
+  const label = t("voice.record");
+  if (!credits) return { label, onPress: () => Alert.alert(t("voice.settings.noEngine")) };
+  const { title, body, add } = credits;
+  const buttons = add
+    ? [
+        { text: t("common.cancel"), style: "cancel" as const },
+        { text: t("wallet.add"), onPress: add },
+      ]
+    : [{ text: t("common.close") }];
+  return { label, onPress: () => Alert.alert(title, body, buttons) };
 }

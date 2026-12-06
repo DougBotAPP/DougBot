@@ -2,24 +2,12 @@ import {
   ApiError,
   instanceQuery,
   invitationQuery,
-  type Me,
   meQuery,
   type SignInOptions,
   type SignInProvider,
   useApi,
   useAuthConfig,
-} from "@dougbot/client";
-import {
-  ACCOUNT_NOT_LINKED,
-  authErrorText,
-  EARLY_ACCESS_OTHER_EMAIL,
-  errorText,
-  signInRefusalText,
-} from "@dougbot/client/lib/errors";
-import { membershipIn, signInFor } from "@dougbot/client/lib/guards";
-import { type HumanAction, isHumanCheckRefusal, withHumanCheck } from "@dougbot/client/lib/human-check";
-import { legalLinkFor } from "@dougbot/client/lib/legal-links";
-import { serverHost } from "@dougbot/client/lib/server";
+} from "@dougbot/client/boot";
 import {
   emailTypoFix,
   isEmail,
@@ -27,17 +15,26 @@ import {
   nameIsPassword,
   passwordState,
   webmailOf,
-} from "@dougbot/client/lib/text";
-import { Button, DougMark, Icon, Input, Locked } from "@dougbot/ui";
+} from "@dougbot/client/lib/auth-text";
+import { ACCOUNT_NOT_LINKED, EARLY_ACCESS_OTHER_EMAIL } from "@dougbot/client/lib/error-checks";
+import { signInFor } from "@dougbot/client/lib/guards";
+import { type HumanAction, isHumanCheckRefusal, withHumanCheck } from "@dougbot/client/lib/human-check";
+import { legalLinkFor } from "@dougbot/client/lib/legal-links";
+import { serverHost } from "@dougbot/client/lib/server";
+import { Button, DougMark, Icon, Input, Locked } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AuthShell } from "@/components/AuthLayout";
-import { HostingSheet } from "@/components/HostingChoice";
-import { prepareBurst } from "@/components/Sky";
+
+const LazyOwnerPasswordCommand = lazy(() =>
+  import("@/components/OwnerPasswordCommand").then((m) => ({ default: m.OwnerPasswordCommand })),
+);
+const LazyHostingSheet = lazy(() => import("@/components/HostingChoice").then((m) => ({ default: m.HostingSheet })));
+
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { announceAccountChange } from "@/lib/accounts";
 import {
@@ -48,7 +45,7 @@ import {
   newVerifier,
   SIGNED_IN_PATH,
   thisMac,
-} from "@/lib/desktop";
+} from "@/lib/desktop-env";
 import { useHumanCheck } from "@/lib/human-check";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 
@@ -100,25 +97,9 @@ const REDEEM_FOR_MS = 10 * 60_000;
 const ownerRefusal = (e: unknown) =>
   e === "owner_gone" ? "auth.desktopOwner.gone" : e === "owner_none" ? "auth.desktopOwner.none" : undefined;
 
-/**
- * If a post-sign-in destination points inside `/org/<orgId>...` and the authenticated user is not a member of `<orgId>`,
- * drop a matching `lastOrg` and send them to `/` (`landingFor`) instead of a dead-end `NotMember` screen.
- */
-export function resolvePostAuthRedirect(me: Me | null | undefined, to: string | undefined): string {
-  const dest = to ?? "/";
-  if (!me) return dest;
-  const match = /^\/org\/([^/?#]+)/.exec(dest);
-  if (!match) return dest;
-  let orgId = match[1] as string;
-  try {
-    orgId = decodeURIComponent(orgId);
-  } catch {
-    // Keep the raw segment if malformed.
-  }
-  if (membershipIn(me, orgId)) return dest;
-  if (storage.get(STORAGE_KEYS.lastOrg) === orgId) storage.remove(STORAGE_KEYS.lastOrg);
-  return "/";
-}
+import { resolvePostAuthRedirect } from "./auth-redirect";
+
+export { resolvePostAuthRedirect };
 
 /** Help under a new password, live: what's missing, or "Senha ok." */
 export function passwordHelp(t: TFunction, password: string) {
@@ -191,8 +172,24 @@ export function AuthPage({
   const [password, setPassword] = useState("");
   const [options, setOptions] = useState<SignInOptions | null>(null);
   const canReset = config.data?.passwordReset === true;
-  const refusal = refused ? signInRefusalText(t, refused, canReset) : null;
-  const [error, setError] = useState<string | null>(refusal);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!refused) {
+      setRefusal(null);
+      return;
+    }
+    let cancelled = false;
+    void import("@dougbot/client/lib/errors").then((m) => {
+      if (cancelled) return;
+      const text = m.signInRefusalText(t, refused, canReset);
+      setRefusal(text);
+      setError((prev) => prev ?? text);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refused, canReset, t]);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
   const [show, setShow] = useState(false);
@@ -304,8 +301,13 @@ export function AuthPage({
   const ownerRefused = error === t("auth.desktopOwner.gone") || error === t("auth.desktopOwner.none");
   const offerReset = providerRefused && refused === ACCOUNT_NOT_LINKED && canReset && isEmail(email);
 
-  const fail = (e: unknown) =>
-    setError(e instanceof ApiError && e.status === 429 ? t("auth.tooManyTries") : errorText(t, e));
+  const fail = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 429) {
+      setError(t("auth.tooManyTries"));
+      return;
+    }
+    void import("@dougbot/client/lib/errors").then((m) => setError(m.errorText(t, e)));
+  };
 
   /** Who is this e-mail: the next step follows from the server's answer. */
   const lookUp = async (value = email) => {
@@ -336,7 +338,8 @@ export function AuthPage({
   // `to` is a path with its query (an email's `?open=`, `?connect=ai`): an href, not a route. One under /api/ (an
   // OAuth callback that waited for this sign-in) is the server's: a full load.
   const enter = async (to: string) => {
-    prepareBurst(header.current ?? document.body)();
+    const burstTarget = header.current ?? document.body;
+    void import("@/components/Sky").then((m) => m.prepareBurst(burstTarget)());
     // An account added beside another (ADR 0183): the browser's other tabs were the other one's.
     if (adding) announceAccountChange();
     qc.clear();
@@ -358,7 +361,12 @@ export function AuthPage({
     if (!result.ok) {
       setWrong(result.status === 401);
       // Checked by code: a refused origin is a 403 too, and its own words tell an admin what to fix.
-      setError(result.status === 401 ? null : authErrorText(t, result));
+      if (result.status === 401) {
+        setError(null);
+      } else {
+        const { authErrorText } = await import("@dougbot/client/lib/errors");
+        setError(authErrorText(t, result));
+      }
       return;
     }
     rememberSignIn("email");
@@ -380,6 +388,7 @@ export function AuthPage({
       // means sign-up is closed.
       if (result.status === 403 && !isHumanCheckRefusal(result.code) && result.code !== EARLY_ACCESS_OTHER_EMAIL)
         return go("closed");
+      const { authErrorText } = await import("@dougbot/client/lib/errors");
       setError(authErrorText(t, result));
       return;
     }
@@ -403,6 +412,7 @@ export function AuthPage({
     );
     setPending(false);
     if (!result.ok) {
+      const { authErrorText } = await import("@dougbot/client/lib/errors");
       setError(authErrorText(t, result));
       return;
     }
@@ -482,6 +492,9 @@ export function AuthPage({
 
   const here = window.location.origin;
   const cloudHere = instance.data?.cloud;
+  // DougBot's own server with sign-up by invitation: this page signs in, and its words offer no account (an
+  // invitation's or an early-access link's own words aside, docs/adr/doug-0060-animations.md, addendum 2026-12-05).
+  const invitedOnly = cloudHere === true && instance.data?.signup === "invite" && !access;
   // An e-mail with no account here, in the desktop app: the account is most likely on another server, which the app's
   // window of servers opens. The web has no such door: the page is its server.
   const otherServer = desktop && desktopPicksServer();
@@ -496,7 +509,13 @@ export function AuthPage({
   const providerNames = linkedProviders.map((p) => t(`auth.provider.${p}`)).join(" · ");
   // A step with nothing to add under its question has no lead: the field and its help line say the rest.
   const bubble: Record<Step, [string, string?]> = {
-    email: start === "up" ? [t("auth.flow.emailUp")] : [t("auth.flow.email"), purpose ?? t("auth.flow.emailLead")],
+    email:
+      start === "up" && !invitedOnly
+        ? [t("auth.flow.emailUp")]
+        : [
+            t("auth.flow.email"),
+            purpose ?? (invitedOnly ? t("auth.flow.emailLeadSignIn", { server: placeName }) : t("auth.flow.emailLead")),
+          ],
     password: wrong ? [t("auth.flow.wrong")] : [t("auth.flow.password"), purpose ?? t("auth.flow.passwordLead")],
     social: [t("auth.flow.social", { providers: providerNames }), t("auth.flow.socialLead")],
     noPassword: [t("auth.flow.noPassword"), local ? t("auth.desktopOwner.text") : t("auth.flow.noPasswordLead")],
@@ -508,7 +527,9 @@ export function AuthPage({
           local ? t("auth.flow.closedOnDevice") : t("auth.flow.closedOn", { server: placeName }),
           t("auth.flow.closedOnLead"),
         ]
-      : [t("auth.flow.closed"), t("auth.flow.closedLead")],
+      : invitedOnly
+        ? [t("auth.flow.closedOn", { server: placeName }), t("auth.flow.closedInvite", { server: placeName })]
+        : [t("auth.flow.closed"), t("auth.flow.closedLead")],
     expired: [
       t("auth.flow.expired"),
       config.data?.supportEmail
@@ -528,6 +549,15 @@ export function AuthPage({
   };
   // No account yet, and only the installer's owner link makes the first one: nothing to sign in to here.
   const shown: Step = config.data?.ownerClaim ? "ownerWaits" : step;
+  const [initialShown] = useState<Step>(shown);
+  const [hasStepTransitioned, setHasStepTransitioned] = useState(false);
+  useEffect(() => {
+    if (!hasStepTransitioned && (shown !== initialShown || wrong)) {
+      setHasStepTransitioned(true);
+    }
+  }, [hasStepTransitioned, shown, initialShown, wrong]);
+  const skipInitialEntrance = !hasStepTransitioned && shown === initialShown && !wrong;
+  const noEntranceStyle = skipInitialEntrance ? { transition: "none" } : undefined;
   const [title, lead] = bubble[shown];
 
   const fix = step === "email" || step === "forgot" ? emailTypoFix(email) : null;
@@ -641,14 +671,14 @@ export function AuthPage({
             data-busy={pending || step === "browser" || undefined}
             data-mood={expression}
           />
-          <div className="auth__bubble" key={`${shown}-${wrong}`} aria-live="polite">
+          <div className="auth__bubble" key={`${shown}-${wrong}`} style={noEntranceStyle} aria-live="polite">
             <h1 className="auth__title">{title}</h1>
             {lead && <p className="auth__lead">{lead}</p>}
           </div>
         </header>
 
         {shown !== "ownerWaits" && (
-          <div className="auth__step" key={shown}>
+          <div className="auth__step" key={shown} style={noEntranceStyle}>
             <Locked when={pending || ownerPending}>
               {who}
 
@@ -818,7 +848,20 @@ export function AuthPage({
                       {t("auth.flow.otherServer")}
                     </Button>
                   )}
-                  {otherServer ? (
+                  {/* No account on DougBot's own server: the way to one's own, and how to have one. */}
+                  {!desktop && invitedOnly && (
+                    <>
+                      <Button type="button" variant="primary" size="lg" block onClick={() => setHosting(true)}>
+                        {t("auth.flow.ownServer")}
+                      </Button>
+                      <Button asChild size="lg" block>
+                        <Link to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
+                          {t("auth.flow.getServer")}
+                        </Link>
+                      </Button>
+                    </>
+                  )}
+                  {otherServer || (!desktop && invitedOnly) ? (
                     <button type="button" className="auth__quiet" onClick={() => go("email")}>
                       {t("auth.flow.fixEmail")}
                     </button>
@@ -859,9 +902,14 @@ export function AuthPage({
                     </button>
                   </>
                 ) : (
-                  <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
-                    {t("auth.forgotHere.back")}
-                  </Button>
+                  <>
+                    <Suspense fallback={null}>
+                      <LazyOwnerPasswordCommand email={email} />
+                    </Suspense>
+                    <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
+                      {t("auth.forgotHere.back")}
+                    </Button>
+                  </>
                 ))}
 
               {step === "forgot" && (
@@ -921,8 +969,10 @@ export function AuthPage({
           </button>
         )}
       </form>
-      {!desktop && cloudHere !== undefined && (
-        <HostingSheet open={hosting} onOpenChange={setHosting} here={here} cloud={cloudHere} />
+      {!desktop && cloudHere !== undefined && hosting && (
+        <Suspense fallback={null}>
+          <LazyHostingSheet open={hosting} onOpenChange={setHosting} here={here} cloud={cloudHere} />
+        </Suspense>
       )}
     </AuthShell>
   );

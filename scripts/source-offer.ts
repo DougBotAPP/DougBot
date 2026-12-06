@@ -101,7 +101,9 @@ const FORBIDDEN_FILES = [
   /^id_(rsa|dsa|ecdsa|ed25519)($|\.)/,
   /^(credentials|google-services|service-account[\w-]*)\.json$/i,
   /^GoogleService-Info\.plist$/i,
-  /^doug[\w-]*texts?[\w-]*\.json$/i,
+  // The Doug team's texts, readable or sealed (docs/adr/doug-0063, doug-0136): never in the source offered.
+  /^doug[\w-]*texts?[\w-]*\.(json|enc)$/i,
+  /^texts\.enc$/i,
   /\.(log|dump|tsbuildinfo|pyc|class)$/,
   /\.(js|mjs|cjs|css|ts)\.map$/,
   /^\.DS_Store$/,
@@ -143,6 +145,7 @@ const SECRETS: readonly [string, RegExp][] = [
  * first 16 hex digits of its SHA-256. A new one fails until it is read and listed: never list a key that ever worked.
  */
 export const KNOWN_FIXTURES = new Set([
+  "25d8aa0b887cae71", // the made-up sk-ant- key of the T3 Code runner's redaction test
   "1a5d44a2dca19669", // AWS's documented example access key
   "3c4df0d01486f40e",
   "6d6f4cba8ce207fe",

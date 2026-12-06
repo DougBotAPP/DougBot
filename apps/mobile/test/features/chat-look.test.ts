@@ -9,6 +9,9 @@ import {
 } from "@dougbot/client/lib/chat-look";
 import { AGENT_GRADIENTS, type AgentColorName, contrastOf, gradientOf, mixHex } from "@dougbot/ui/agent/engine";
 import {
+  BUBBLES_EDGE,
+  BUBBLES_FACE,
+  BUBBLES_GAP,
   BUBBLES_INSET,
   bubbleFill,
   CHAT_TEXT,
@@ -157,9 +160,38 @@ describe("the rows follow the same choice as the web", () => {
     expect(quietInset({ style: "left", faces: facesShown("left", true) })).toBe(MSG_TEXT);
   });
 
+  test("symmetric screen margins, group avatar spacing, and generous bubble breathing room", async () => {
+    expect(BUBBLES_INSET).toBe(BUBBLES_EDGE);
+    expect(BUBBLES_INSET).toBe(16);
+    expect(MSG_INSET).toBe(16);
+    expect(BUBBLES_GAP).toBe(10);
+    expect(ROW_BODY_INSET.bubbles.left).toBe(MSG_TEXT);
+    expect(MSG_TEXT).toBe(50);
+    expect(BUBBLES_INSET + BUBBLES_FACE + BUBBLES_GAP).toBe(50);
+    expect(rowBodyInset({ style: "bubbles", faces: false })).toEqual({
+      left: 16,
+      right: ROW_BODY_INSET.bubbles.right,
+    });
+    expect(quietInset({ style: "bubbles", faces: false })).toBe(16);
+    expect(quietInset({ style: "bubbles", faces: true })).toBe(50);
+
+    const look = await read("chat/look.ts");
+    const bubbleMatch = look.match(/bubble:\s*\{[^}]*\}/);
+    expect(bubbleMatch).not.toBeNull();
+    const bubbleVert = Number(bubbleMatch?.[0].match(/paddingVertical:\s*(\d+)/)?.[1]);
+    const bubbleHoriz = Number(bubbleMatch?.[0].match(/paddingHorizontal:\s*(\d+)/)?.[1]);
+    expect(bubbleVert).toBeGreaterThanOrEqual(14);
+    expect(bubbleHoriz).toBeGreaterThanOrEqual(16);
+
+    const slotMatch = look.match(/bubblesSlot:\s*\{[^}]*\}/);
+    expect(slotMatch).not.toBeNull();
+    const slotTop = Number(slotMatch?.[0].match(/paddingTop:\s*(\d+)/)?.[1]);
+    expect(slotTop).toBeGreaterThanOrEqual(2);
+  });
+
   test("the look says it, and every row with a face column and every quiet row reads it", async () => {
-    // The redesign (rule 12): in bubbles a small face beside the other side's messages, in a DM too.
-    expect(await read("chat/look.ts")).toContain('faces: style !== "left" || facesShown(style, dm)');
+    // 1-on-1 DMs omit the side-avatar gutter for symmetric 16pt margins; multi-speaker channels keep it.
+    expect(await read("chat/look.ts")).toContain("faces: facesShown(style, dm)");
     expect(await read("chat/look.ts")).toContain("paddingLeft: BUBBLES_INSET");
     expect(await read("chat/MessageRow.tsx")).toContain("{look.faces ? (");
     const queue = await read("queue/parts.tsx");

@@ -30,6 +30,7 @@ import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
 import { ALL_TOOLS } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 
 const { agentRuns, agentScopes, connectionRequests, connectorConnections, messages } = schema;
 
@@ -410,6 +411,7 @@ async function updateCard(
     messageId: row.messageId,
     card,
   });
+  await releaseHeldLine(deps, row.orgId, row.messageId);
 }
 
 /** The request's state moves on once: the row as it is now, or null when it had already moved on. */

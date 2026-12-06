@@ -3,6 +3,7 @@
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
+import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
@@ -44,6 +45,15 @@ export interface ServerUpdate {
   state: "idle" | "requested" | "updating" | "done" | "failed";
   /** When the state last changed. */
   since: string | null;
+  /** How to update by hand; absent from a server built before it said so. */
+  howTo?: UpdateHowTo;
+}
+
+/** How a server is updated by hand. `pinned`: `DOUGBOT_IMAGE` holds a version, and the command takes that out first. */
+export interface UpdateHowTo {
+  guideUrl: string;
+  command: string;
+  pinned?: boolean;
 }
 
 /** The usage report's switch, for the installation's owner (`GET /api/app/telemetry`). */
@@ -117,6 +127,8 @@ export interface JevKey {
   trial: { email: string; endsAt: string; ended: boolean } | null;
   /** Whether the owner may start the courtesy week here. */
   trialOffered: boolean;
+  /** Nothing of the installation's is set and Doug Wallet answers Jev, each workspace paying its own calls. */
+  wallet: boolean;
 }
 
 /** A DougBot account's courtesy week of Jev, on DougBot's consent page (`GET /api/app/jev-relay/trial`). */
@@ -358,6 +370,8 @@ export interface AuthConfig {
   ownerClaim?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
+  /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
+  composeService?: string | null;
   /** Linked on the sign-in screen; the line shows only when both are set. */
   termsUrl?: string | null;
   privacyUrl?: string | null;
@@ -395,6 +409,16 @@ export interface AuthConfig {
   approvalPortalEmbedded?: boolean;
   /** The server generates images and videos from a credit wallet (ADR doug-0011): the apps show Mídia. */
   zimMedia?: boolean;
+  /**
+   * How the server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's
+   * wallet relay) or null (no wallet). Absent from an older server.
+   */
+  wallet?: "direct" | "relay" | null;
+  /**
+   * Its wallet goes through DougBot's wallet relay and it never reached one, so `wallet` is null and nothing offers
+   * credits: only the wallet's own page says why. Absent or false otherwise, and from an older server.
+   */
+  walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
   /**
@@ -503,6 +527,8 @@ export interface Instance {
    * (`web_map`), and multi-page crawling (`web_crawl`). Absent or false when disabled or on an older server.
    */
   firecrawlLocal?: boolean;
+  /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
+  houseTexts?: HouseTexts;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -563,7 +589,8 @@ export type LegalService =
   | "support"
   | "telemetry"
   | "driveBackup"
-  | "houseVoice";
+  | "houseVoice"
+  | "walletRelay";
 
 /** "Abrir no celular": a sign-in for the phone, single use, a few minutes long. */
 export interface PhoneSignIn {
@@ -753,7 +780,7 @@ export interface ServerUpdateNotice {
   /** What it brings, newest first. */
   notes: string[];
   /** The guide, and the one command that updates a docker-compose install, run in its folder. */
-  howTo: { guideUrl: string; command: string };
+  howTo: UpdateHowTo;
 }
 
 /**
@@ -809,6 +836,7 @@ export interface Invitation {
   /** Roles they get on accepting. */
   roleIds?: string[];
   expiresAt: string;
+  delivery?: InvitationEmailState;
 }
 
 /** One of a workspace's roles (ADR 0085, `GET …/roles`). */
@@ -1073,7 +1101,13 @@ export interface JoinRequest {
 }
 
 /** An approval: in at once, or an invitation to the address (`emailed: false`: hand them `url` yourself). */
-export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: string; emailed: boolean };
+/**
+ * What approving a request did. `delivery`: only when the mail server didn't take the email that tells them. Joined
+ * comes with `url` (the workspace) only when they have to be told by hand: that, or a server that sends no email.
+ */
+export type JoinApproval =
+  | { outcome: "joined"; url?: string; emailed?: false; delivery?: InvitationEmailState }
+  | { outcome: "invited"; url: string; emailed: boolean; delivery?: InvitationEmailState };
 
 export interface Credential {
   id: string;
@@ -1423,8 +1457,6 @@ export interface AgentBrainLine {
   speed?: "fast";
   /** An API brain on Automático: the maker its models come from, whose logo shows beside it. */
   maker?: string;
-  /** Nobody chose its model (Automático, a CLI's own default): the one that last answered for it; absent before that. */
-  answered?: string;
 }
 
 /** `appearance` as stored: the UI only draws known values. */
@@ -1613,6 +1645,44 @@ export interface TeamTemplate {
   sub: string;
   description: string;
   team: TeamPlan;
+  /** A business's team kept in code while the Doug team is away on a server that should offer it: said as basic. */
+  basic?: boolean;
+}
+
+/**
+ * Why a server that should offer the Doug team can't for now (`dougUnavailable` of `?with=doug`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). `retrying`: it keeps asking by itself.
+ */
+export interface DougTeamUnavailable {
+  cause: HouseTextsCause;
+  retrying: boolean;
+  /** While it retries: when the server asks next. */
+  nextTryAt?: string;
+}
+
+/** Why a server given the house's texts doesn't have them. */
+export type HouseTextsCause =
+  | "opening"
+  | "no_workspace"
+  | "relay_unreachable"
+  | "relay_refused"
+  | "relay_off"
+  | "unreadable";
+
+/**
+ * Where the house's texts (the Doug team's instructions and house skills) stand on a server: here, on their way (it goes
+ * on asking), or refused until something changes and it restarts.
+ */
+export interface HouseTexts {
+  state: "ready" | "waiting" | "refused";
+  cause?: HouseTextsCause;
+  nextTryAt?: string;
+}
+
+/** What `?with=doug` answers about the Doug team: the team, why it is away, or neither (a server never given it). */
+export interface DougTeamAnswer {
+  doug?: DougTeamTemplate;
+  unavailable?: DougTeamUnavailable;
 }
 
 /**
@@ -2325,6 +2395,8 @@ export type ChannelEvent =
       change: "started" | "summarized";
       startedByUserId?: string;
     }
+  /** A Doug phone call progressed, transcribed a line, was taken over, or ended. */
+  | { type: "phone.call"; channelId: string; call: PhoneCall }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /**
@@ -2703,6 +2775,7 @@ export type UserEvent =
   | NotificationEvent
   | ThreadFollowEvent
   | VoiceDroppedEvent
+  | { type: "phone.caller_id"; number: string; verified: boolean }
   | { type: string };
 
 // ── Approvals, connectors, scopes ─────────────────────────────────────────────
@@ -2710,6 +2783,21 @@ export type UserEvent =
 export type ApprovalStatus = "pending" | "approved" | "refused" | "expired" | "canceled";
 
 /** What its approver may edit of an outbound message before approving it, with each field's whole current value. */
+/** A post or a direct message drafted on a social network, as its card shows it (docs/adr/doug-0140-post-draft-cards.md). */
+export interface PostDraft {
+  network: "x" | "instagram" | "linkedin";
+  kind: "post" | "message";
+  /** The account it goes from (`@acme`), or null. */
+  account: string | null;
+  /** Who a message goes to; null for a post. */
+  to: string | null;
+  text: string;
+  /** Pictures and videos it carries. */
+  media: number;
+  /** The link a LinkedIn share carries. */
+  link: string | null;
+}
+
 export interface ApprovalDraft {
   /** Null: this call's subject can't change (a reply or a forward keeps its thread's). */
   subject: { value: string; maxLength: number; required: boolean } | null;
@@ -2808,6 +2896,11 @@ export interface Approval {
    * Null or absent: nothing.
    */
   editableDraft?: ApprovalDraft | null;
+  /**
+   * A post or a direct message an agent drafted on X, Instagram or LinkedIn, drawn like the post it will be (the
+   * server's `post-drafts.ts`, docs/adr/doug-0140-post-draft-cards.md); null or absent for any other request.
+   */
+  post?: PostDraft | null;
 }
 
 /** A kind of call the agent runs without asking, approved for good by someone who decides its approvals. */
@@ -3370,6 +3463,8 @@ export interface OrgSettings {
   hiddenTools?: string[];
   /** Read only: this server has a speech engine. */
   voiceAvailable: boolean;
+  /** Read only: voice messages wait only for Doug Wallet credits. Absent from an older server: no. */
+  voiceNeedsCredits?: boolean;
   /** Read only: this server can search GIFs (it has a GIF provider). */
   gifsAvailable: boolean;
   /** Read only: this server can decide when agents send one (agents send none on their own without it). */
@@ -3387,6 +3482,7 @@ export type ReadOnlyOrgSettings =
   | "gifsAvailable"
   | "agentMediaAvailable"
   | "voiceAvailable"
+  | "voiceNeedsCredits"
   | "approvalsLevel"
   | "busyMessageMode";
 
@@ -3493,6 +3589,8 @@ export interface AgentStatusLine {
   emoji: string | null;
   /** ISO; null = until the run ends. */
   until: string | null;
+  /** With `provider_down`: it waits on a spent AI quota instead, with when it renews if known (docs/adr/doug-0122). */
+  quota?: { until?: string };
   /** Background work: since when. */
   since?: string;
   /** Background work: how many at once. */
@@ -3584,6 +3682,8 @@ export interface AgentWork {
   count: number;
   /** With `later`: when it comes back to that conversation (ISO). */
   at?: string;
+  /** With `outage`: it waits on a spent AI quota, with when it renews if known (docs/adr/doug-0122). */
+  quota?: { until?: string };
 }
 
 /**
@@ -3642,7 +3742,12 @@ export interface InvitationWithStatus {
   invitedBy?: string | null;
   /** Its link, the same as the email's, to copy at any time (ADR 0090); null for one sent before that. */
   url?: string | null;
+  /** What became of its last email; absent where the server sends none. */
+  delivery?: InvitationEmailState;
 }
+
+/** What became of an invitation's email: on its way, taken by the mail server, trying again, or not going. */
+export type InvitationEmailState = "sending" | "sent" | "retrying" | "failed";
 
 /** What the invite dialog sends (ADR 0090, 0184): the addresses, and the cargos, channels, agents and note for all. */
 export interface InviteBatch {
@@ -3659,6 +3764,7 @@ export interface BatchInviteResult {
   status: "invited" | "already_member" | "invalid_email" | "already_invited";
   invitationId?: string;
   url?: string;
+  delivery?: InvitationEmailState;
 }
 
 export interface AgentChannel {
@@ -3969,8 +4075,11 @@ export interface ReplyRef {
 
 // ── GIFs and stickers in chat (ADR 0091) ──────────────────────────────────────
 
-/** A message's media: a GIF or one of an agent's stickers. */
-export type MediaKind = "gif" | "sticker" | "voice";
+/**
+ * What a message with no words of its own was, as a preview, a quote or a notification names it: a GIF, one of an
+ * agent's stickers, a voice message, a picture or another file.
+ */
+export type MediaKind = "gif" | "sticker" | "voice" | "photo" | "file";
 
 /**
  * `message.meta.voice` (ADR 0100): the message is this recording. `message.body` holds its words for the agents; people
@@ -5137,7 +5246,8 @@ export type RoutineHookOutcome =
   | "bad_signature"
   | "too_large"
   | "rate_limited"
-  | "usage_cap";
+  | "usage_cap"
+  | "guardrail_paused";
 
 export interface RoutineHookCall {
   id: string;
@@ -5511,7 +5621,15 @@ export interface CalendarReminder {
 export interface CalendarRange {
   events: CalendarEvent[];
   /** Scheduled routine runs in the range. */
-  routines: { routineId: string; name: string; agentId: string; at: string; target: RoutineTarget }[];
+  /** `createdBy`: who set it up (absent on an older server). */
+  routines: {
+    routineId: string;
+    name: string;
+    agentId: string;
+    at: string;
+    target: RoutineTarget;
+    createdBy?: string | null;
+  }[];
   /** Pending reminders the viewer may see (absent on an older server). */
   reminders?: CalendarReminder[];
   /** Issues due in the range (all-day), with who has each (absent on an older server). */
@@ -7228,6 +7346,8 @@ export interface AgentBrain {
   ownUsage: Partial<Record<MachineAccountKind, PlanUsage>>;
   /** Its Autonomia (its new missions' autonomy), copied with its setup (ADR 0094); absent on older servers. */
   autonomy?: CommandApproval;
+  /** API models the workspace's keys can't answer with at all: offered nowhere (absent: none known, an older server). */
+  lackedModels?: string[];
   /** The workspace's live API keys, id and provider only: what its owner may move it onto (absent: an older server). */
   keys?: { id: string; provider: string }[];
 }
@@ -7946,6 +8066,11 @@ export type NotificationKind =
   /** ADR 0107 §7: the workspace used its Composio calls for the month (connector admins). `latest.title`: the month. */
   | "composio_limit"
   /**
+   * docs/adr/doug-0135-doug-wallet.md (addendum 2026-12-06): the Doug Wallet runs low (`latest.statusTo` `low`) or ran
+   * out (`empty`), to who may top it up. Waiting; `latest.credits` what was left. Opens the Wallet.
+   */
+  | "wallet_credits"
+  /**
    * ADR 0110: an agent's owner asks for one more browser profile for it (the people who grant profiles). Waiting;
    * `source.agentId` and its name in `source.label`. Opens the agent's page.
    */
@@ -8208,6 +8333,8 @@ export interface NotificationLatest {
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
+  /** `wallet_credits`: the credits the wallet had left when it was told. */
+  credits?: number;
   /** `app_created`: how many of each kind (`agent`, `routine`, `skill`, `memory`, `channel`). */
   created?: Record<string, number>;
   /** `run_failed`: every run the row stands for, failed for one cause close together (`latest.reason`). */
@@ -8304,6 +8431,232 @@ export interface AuditQuery {
   /** Only calls whose approval or secret nobody has answered yet. */
   waiting?: boolean;
   kind?: "tool" | "change";
+  /** Words in the row's action, title or tool (docs/adr/doug-0136-guardrails-and-governance.md). */
+  q?: string;
+  /** ISO dates: rows at or after `from`, before `to`. */
+  from?: string;
+  to?: string;
+  /** Only guardrail and security events: refusals by a guardrail, DLP detections, policy and pause changes. */
+  guardrailsOnly?: boolean;
+}
+
+/** What the audit's export takes (`GET …/audit/export`, administrators): the list's filters and a format. */
+export interface AuditExportQuery extends AuditQuery {
+  format?: "csv" | "json";
+}
+
+// ── Guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md) ──
+// The shapes of `packages/engine/src/guardrails.ts`, `guardrails-dlp.ts` and `approval-rules.ts`.
+
+/** Where agents browse and fetch, and outbound recipients: nothing, all but the list, or only the list. */
+export type DomainPolicyMode = "off" | "denylist" | "allowlist";
+/** What a DLP match does: nothing, recorded only, an approval first, refused, or the matches masked before the call. */
+export type DlpMode = "off" | "audit" | "approve" | "block" | "redact";
+/** Which calls DLP reads: those that send something out, or every tool call. */
+export type DlpScope = "outbound" | "all_tools";
+export type DlpDetectorId = "cpf" | "cnpj" | "creditCard" | "email" | "phoneBr" | "pixKey" | "customTerm";
+/** Kinds of action that always open an approval card, whatever the agent's level. */
+export type MandatoryApprovalCategory =
+  | "external_send"
+  | "delete"
+  | "deploy"
+  | "code_exec"
+  | "browser_act"
+  | "financial";
+
+/** The built-in detectors and whether each is on (custom terms are their own list). */
+export interface DlpDetectorsConfig {
+  cpf: boolean;
+  cnpj: boolean;
+  creditCard: boolean;
+  email: boolean;
+  phoneBr: boolean;
+  pixKey: boolean;
+}
+
+/** A workspace's guardrails (`organization_settings.guardrails`), every one off by default. */
+export interface WorkspaceGuardrailsConfig {
+  /** The workspace's own kill switch, apart from the operator's and the billing service's standing. */
+  pause: {
+    /** Work nobody is waiting on: routines, webhooks, agents' own and handed-off work. */
+    autonomy: boolean;
+    allAgents: boolean;
+    agentIds: string[];
+    reason: string | null;
+    updatedAt: string | null;
+    updatedByUserId: string | null;
+  };
+  domains: { mode: DomainPolicyMode; list: string[] };
+  outbound: {
+    emailDomainsMode: DomainPolicyMode;
+    emailDomains: string[];
+    whatsappMode: DomainPolicyMode;
+    whatsappNumbers: string[];
+  };
+  requireApproval: {
+    categories: MandatoryApprovalCategory[];
+    tools: string[];
+    /** Hold agents whose approvals are "Nunca perguntar" too. */
+    overrideNeverAsk: boolean;
+  };
+  dlp: {
+    mode: DlpMode;
+    detectors: DlpDetectorsConfig;
+    customTerms: string[];
+    scope: DlpScope;
+  };
+}
+
+/** A change to the policies (`PUT …/governance/policies`): only what is sent changes. Never the pause. */
+export interface GuardrailPoliciesPatch {
+  domains?: Partial<WorkspaceGuardrailsConfig["domains"]>;
+  outbound?: Partial<WorkspaceGuardrailsConfig["outbound"]>;
+  requireApproval?: Partial<WorkspaceGuardrailsConfig["requireApproval"]>;
+  dlp?: Partial<Omit<WorkspaceGuardrailsConfig["dlp"], "detectors">> & { detectors?: Partial<DlpDetectorsConfig> };
+}
+
+/** The last 7 days' guardrail counts. */
+export interface GovernanceStats {
+  totalGuardrailEvents: number;
+  dlpDetections: number;
+  dlpBlocks: number;
+  dlpRedactions: number;
+  domainBlocks: number;
+  outboundBlocks: number;
+  promptInjections: number;
+  policyRefusals: number;
+  usageCaps: number;
+  approvalsDenied: number;
+}
+
+/**
+ * One guardrail or security event of the last 30 days, built from safe fields only. `kind`: `dlp`, `domain`,
+ * `outbound`, `prompt_injection`, `usage_cap`, `approval_denied`, `config`, `paused`, `approval_required`, `policy`
+ * or `other`.
+ */
+export interface GovernanceEvent {
+  id: string;
+  at: string;
+  kind: string;
+  action: string;
+  actorName: string | null;
+  actorType: string;
+  /** One line in English from the server; the apps say it in the person's words from `kind`. */
+  summary: string;
+  outcome: string | null;
+  refusal: string | null;
+}
+
+/** An agent the reader may list, with its approvals level and whether it is paused. */
+export interface GovernanceAgentLevel {
+  id: string;
+  name: string;
+  handle: string;
+  approvalsLevel: ApprovalsLevel;
+  /** Whether the level is the agent's own (else the workspace's default). */
+  approvalsLevelOwn: boolean;
+  effectiveLevel: ApprovalsLevel;
+  paused: boolean;
+  ownerUserId: string | null;
+}
+
+/** An agent with brakes of its own (ADR 0131). */
+export interface GovernanceBrakesSummary {
+  agentId: string;
+  name: string;
+  handle: string;
+  costly: string;
+  maxUnrequested: number;
+  maxPrsPerHour: number;
+  callAgents: string;
+  project: string;
+}
+
+export interface GovernanceIsolationSummary {
+  separateOperation: boolean;
+  keptNamesCount: number;
+  isolatedChannelsCount: number;
+  restrictedBrowserChannelsCount: number;
+}
+
+/** Settings › Governance (`GET …/governance`): anyone who configures, manages agents, reads the audit or approves. */
+export interface GovernanceOverview {
+  config: WorkspaceGuardrailsConfig;
+  canEdit: boolean;
+  canPause: boolean;
+  canViewAudit: boolean;
+  canManageAgents: boolean;
+  canApproveActions: boolean;
+  approvalsDefault: ApprovalsLevel;
+  agentLevels: GovernanceAgentLevel[];
+  approvalRulesCount: number;
+  isolationSummary: GovernanceIsolationSummary;
+  brakesSummary: GovernanceBrakesSummary[];
+  stats7d: GovernanceStats;
+  recentEvents: GovernanceEvent[];
+}
+
+/** `PUT …/governance/pause`: what changes is what is sent. `cancelRunning` also stops what runs in that scope now. */
+export interface WorkspacePauseInput {
+  autonomy?: boolean;
+  allAgents?: boolean;
+  reason?: string | null;
+  cancelRunning?: boolean;
+}
+
+/** `PUT …/governance/agents/{agentId}/pause`. */
+export interface AgentPauseInput {
+  paused: boolean;
+  reason?: string | null;
+  cancelRunning?: boolean;
+}
+
+export interface PauseResult {
+  config: WorkspaceGuardrailsConfig;
+  canceledRuns: number;
+}
+
+/** One "Aprovar sempre" rule of the workspace's agents, as the governance screen lists them. */
+export interface OrgApprovalRuleView {
+  id: string;
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  /** Null: a command on the agent's computer. */
+  connectionId: string | null;
+  /** The connection's name; null for a command. */
+  server: string | null;
+  tool: string;
+  /** How the workspace labelled the tool, else its name. */
+  toolLabel: string;
+  /** The wrapped action; `''`: the tool itself. */
+  action: string;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+/** What DLP found of one detector: how many, and a few samples already masked (never the raw value). */
+export interface DlpFinding {
+  detector: DlpDetectorId;
+  count: number;
+  samplesMasked: string[];
+}
+
+/**
+ * `POST …/governance/dlp/test`: a text read by the workspace's DLP, or by the settings being edited (`dlp`), so a
+ * change can be tried before it is saved. Nothing is recorded.
+ */
+export interface DlpTestInput {
+  text: string;
+  dlp?: GuardrailPoliciesPatch["dlp"];
+}
+
+export interface DlpTestResult {
+  matched: boolean;
+  findings: DlpFinding[];
+  /** The text as `redact` would send it. */
+  redacted: string;
 }
 
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */
@@ -8636,6 +8989,8 @@ export interface ManagedTask {
     since: string;
     /** The card it waits on, when it waits on a person: its message, where its row opens. */
     card: string | null;
+    /** With `outage`: it waits on a spent AI quota, with when it renews if known. */
+    quota?: { until?: string };
   } | null;
 }
 
@@ -8650,6 +9005,8 @@ export interface TaskWait {
   /** A wait on one model's refusal (its own limit, the region it needs, switched off): the model's name, and which. */
   model: string | null;
   scope: "model" | "region" | "off" | "inactive" | null;
+  /** "Automático" picked that model: say "Automático", never `model` (absent on an older server). */
+  auto?: boolean;
   /** Paused near a limit: how far along, and the plan's window. */
   percent: number | null;
   window: string | null;
@@ -10289,8 +10646,14 @@ export interface PortalPipeline {
 /** Live voice with GPT-Live in this workspace (ADR doug-0006). */
 /** A person's phone line for their Doug (docs/adr/doug-0035-phone-calls.md): one per owner, for every workspace they own. */
 export interface PhoneLine {
-  /** `ok`: the Doug here may call, through one of the workspace's owners' lines. */
+  /** `ok`: the Doug here may call, through an owner's line or the built-in house line. */
   state: "off" | "ok";
+  /** Which line is active here (`owner` overrides `house`). */
+  source?: PhoneLineSource;
+  /** Whether the server has a built-in house calling service configured. */
+  hasHouseLine?: boolean;
+  /** Capabilities supported by the active calling service. */
+  capabilities?: string[];
   /** The number calls go out from here. */
   fromNumber: string;
   /** The person's own line, only to them: its token's last 4 characters, never the token. */
@@ -10366,6 +10729,15 @@ export interface LiveVoice {
     monthlyCredits: number | null;
     spentThisMonth: number;
   } | null;
+  /**
+   * Who pays GPT-Live here (docs/adr/doug-0135-doug-wallet.md §8.3): a key of the workspace's own, Doug Wallet (with a
+   * minute's price in credits and the balance), or nobody. Absent from an older server.
+   */
+  gptLive?: {
+    paidBy: "own" | "wallet" | "none";
+    perMinute: number | null;
+    balance: number | null;
+  };
   /** The key's last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -10452,22 +10824,61 @@ export interface HouseLiveSession {
 export type LiveSessionStart = LiveSession | HouseLiveSession | { transport: "offer" };
 /** What a Live Activity shows (docs/adr/doug-0021-lock-screen.md), as the server sends it and the widget draws it. */
 export interface LiveActivityState {
-  title: string;
-  line: string;
-  progress: number;
   phase: "queued" | "work" | "wait" | "done" | "stopped" | "failed";
+  /** The agent in front: its face is the app's drawing of it (`<agentId>-<look>-<theme>.png` in the app group). */
+  agentId: string;
+  agentName: string;
+  role: string;
+  color: string;
+  line: string;
+  detail: string;
+  stepsDone: number;
+  steps: number;
+  stepLine: string;
+  /** When the work in front started (seconds since 1970). */
+  since: number;
+  /** How many of my runs are open. */
+  open: number;
+  /** The open runs' agents, the one in front first (at most three). */
+  faces: string[];
+  /** A question's answers the lock screen offers, the first the main one. */
+  answers: string[];
+  questionId: string;
+  channelId: string;
+  threadId: string;
+  /** What it says once it is out of date. */
+  stale: string;
 }
 
-/** The run a message I sent started, for a Live Activity; `available` false: this server sends none. */
+/**
+ * The run a message I sent started, for a Live Activity, and where it follows my work from (`since`, seconds since
+ * 1970); `available`: this server also pushes its updates while the app is closed.
+ */
 export interface LiveActivityStart {
   available: boolean;
-  start: { runId: string; agentId: string; agentName: string; agentHandle: string; state: LiveActivityState } | null;
+  start: {
+    runId: string;
+    agentId: string;
+    agentName: string;
+    agentHandle: string;
+    since: number;
+    state: LiveActivityState;
+  } | null;
 }
 
-/** A Live Activity's push token for a run (an iPhone's app and Apple's environment, as its pushes). */
+/** What my Live Activity shows now; `ended`: it ends with `state` and stays `dismissInMs`; `state` null: nothing. */
+export interface LiveActivityNow {
+  state: LiveActivityState | null;
+  ended: boolean;
+  dismissInMs: number;
+  /** This server also pushes the activity's updates while the app is closed. */
+  pushes: boolean;
+}
+
+/** A Live Activity's push token for my work in a workspace (an iPhone's app and Apple's environment, as its pushes). */
 export interface LiveActivityInput {
-  runId: string;
   token: string;
+  since: number;
   appId?: string;
   sandbox?: boolean;
   locale: string;

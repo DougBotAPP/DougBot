@@ -6,6 +6,7 @@ import {
   AskStore,
   approvalMayWait,
   askEndedAt,
+  askForConsult,
   cardShows,
   lastDecidedAt,
   MAX_TIMER_MS,
@@ -288,6 +289,41 @@ describe("when a decided request ended", () => {
   test("a card whose rows only went stale has no time", () => {
     expect(lastDecidedAt([{ decidedAt: null }, { decidedAt: null }])).toBeNull();
     expect(lastDecidedAt([])).toBeNull();
+  });
+});
+
+describe("matching pending asks to a consultation's run and subscribing", () => {
+  test("matches blocking asks by agentId and runId, ignores other runs and non-blocking proposals", () => {
+    const proposal = ask("p1", 1, { kind: "proposal", agentId: "scout", runId: "r-scout" });
+    const otherRunBrowser = ask("h-other", 2, { kind: "browser", agentId: "scout", runId: "r-other" });
+    const myBrowser = ask("h-mine", 3, { kind: "browser", agentId: "scout", runId: "r-scout" });
+    const myApproval = ask("a-mine", 4, { kind: "approval", agentId: "atlas", runId: "r-atlas" });
+
+    expect(askForConsult([proposal, otherRunBrowser], "scout", "r-scout")).toBeNull();
+    expect(askForConsult([proposal, otherRunBrowser, myBrowser], "scout", "r-scout")).toEqual({
+      ask: myBrowser,
+      on: "answer",
+    });
+    expect(askForConsult([myApproval], "atlas", "r-atlas")).toEqual({ ask: myApproval, on: "approval" });
+    expect(askForConsult([myBrowser], "scout", null)).toEqual({ ask: myBrowser, on: "answer" });
+  });
+
+  test("subscribeWaiting notifies when asks are added, updated, or dropped", () => {
+    const store = new AskStore();
+    let ticks = 0;
+    const off = store.subscribeWaiting(() => {
+      ticks += 1;
+    });
+    const item = ask("h1", 1, { kind: "browser", agentId: "scout", runId: "r-1" });
+    store.put(item);
+    expect(ticks).toBe(1);
+    expect(store.getWaiting()).toEqual([item]);
+    store.put({ ...item });
+    expect(ticks).toBe(1);
+    store.drop("h1");
+    expect(ticks).toBe(2);
+    expect(store.getWaiting()).toEqual([]);
+    off();
   });
 });
 

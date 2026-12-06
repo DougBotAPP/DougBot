@@ -43,6 +43,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   approvals: "/me/approvals",
   right_hand: "/settings/right-hand",
   roles: "/settings/roles",
+  governance: "/settings/governance",
   vault: "/settings/vault",
   about: "/me/about",
 };
@@ -153,6 +154,10 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     }
     case "ai":
       return isSafeId(q.agent) ? `/agent-ai/${q.agent}` : "/ai-accounts";
+    // Doug Wallet's page (docs/adr/doug-0135-doug-wallet.md §9): the app's own screen, so a link to it tapped in the app
+    // never opens the website's page, where credits are added, inside the iPhone app (`lib/store-rules.ts`).
+    case "wallet":
+      return "/wallet";
     case "proposals":
       return "/proposals";
     // Video review (docs/adr/doug-0007-video-review.md): the list, or one video's Revisor.

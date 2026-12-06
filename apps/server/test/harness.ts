@@ -24,9 +24,11 @@ import {
   type S3Fetch,
   type StorageHost,
   TURNSTILE_SCRIPT_URL,
+  type WalletRelayClient,
   type WebPushSender,
   type WhatsAppGateway,
   type ZimMedia,
+  type ZimMediaTransport,
 } from "@dougbot/adapters";
 import { testConfig } from "@dougbot/config";
 import { eq, isNotNull, like, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
@@ -42,6 +44,7 @@ import {
   type FakeScheduleAnswers,
   type FetchAppDocument,
   type McpConnect,
+  type MeetingHubDeps,
   type ResolveHost,
   type ToolSource,
 } from "@dougbot/engine";
@@ -132,6 +135,10 @@ export async function createTestServer(
     approvalPortalEmbedded?: boolean;
     /** The Zim Mídia service (ADR doug-0011); absent = no media generation. */
     zimMedia?: ZimMedia | null;
+    /** DougBot's wallet relay as an installation reaches it (docs/adr/doug-0135-doug-wallet.md); absent = none. */
+    walletRelay?: WalletRelayClient | null;
+    /** The wallet service as this server's wallet relay reaches it (`WALLET_RELAY_SERVE`); absent = signed with `ZIM_MEDIA_*`. */
+    walletRelayTransport?: ZimMediaTransport;
     /** Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md); absent or null = none, as without its program. */
     firecrawlLocal?: { url: string } | null;
     /** GIF search (ADR 0091); absent = the fake provider (`createFakeGifs`), null = none, as without its key. */
@@ -146,6 +153,8 @@ export async function createTestServer(
     signedBlobs?: boolean;
     /** Fake speech providers (ADR 0100), for an engine set through `env`. */
     speechFetch?: typeof fetch;
+    /** The Meetings hub's connected calendars (docs/adr/doug-0127-meetings-hub.md); absent = the connections'. */
+    meetingCalendarClients?: MeetingHubDeps["calendarClients"];
     /** AI apps (ADR 0119): a fake fetch of apps' metadata documents (CIMD); absent = none answers. */
     appsFetchDocument?: FetchAppDocument;
     /** The WhatsApp gateway (`createFakeWhatsAppGateway`); absent = none, as without `WHATSAPP_GATEWAY_URL`. */
@@ -157,6 +166,8 @@ export async function createTestServer(
      * password reset). Flipping `t.email.delivers` later reaches only the routes that read it on each request.
      */
     emailDelivers?: boolean;
+    /** Queued jobs run as soon as something wakes the workers, as in a started server; without it, on `drain()`. */
+    workers?: boolean;
     /**
      * A client's customizations (ADR doug-0032), as `start.ts` reads them at boot (`overridesOf(await loadClient(code))`);
      * absent: a server with none, as without `DOUG_CLIENT_CODE`.
@@ -226,6 +237,7 @@ export async function createTestServer(
       : (options.approvalPortal ?? null),
     ...(options.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
     zimMedia: options.zimMedia ?? null,
+    walletRelay: options.walletRelay ?? null,
   };
   const provider = createFakeProvider(options.reply);
   const embeddings = createFakeEmbeddings();
@@ -243,6 +255,7 @@ export async function createTestServer(
     s3Fetch: options.s3Fetch,
     storageHost: options.storageHost,
     speechFetch: options.speechFetch,
+    meetingCalendarClients: options.meetingCalendarClients,
     resolveHost: options.resolveHost,
     github: options.github,
     judge: createFakeJudge(options.judge),
@@ -284,6 +297,7 @@ export async function createTestServer(
       config,
       adapters,
       firecrawlLocal: options.firecrawlLocal ?? null,
+      ...(options.workers ? { wakeWorkers: () => void drainOutbox(db, handlers) } : {}),
       extras: {
         http: options.http,
         mcpConnect: options.mcpConnect,
@@ -306,6 +320,8 @@ export async function createTestServer(
         speech: engine.speech,
         voice: engine.voice,
         house: engine.house,
+        wallet: engine.wallet,
+        ...(options.walletRelayTransport ? { walletRelayTransport: options.walletRelayTransport } : {}),
         fixedIp: engine.fixedIp,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
@@ -314,6 +330,7 @@ export async function createTestServer(
         liveVoice: engine.liveVoice,
         phone: engine.phone,
         meetings: engine.meetings,
+        meetingsHub: engine.meetingsHub,
         ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },
     },
@@ -329,6 +346,8 @@ export async function createTestServer(
     artifacts: engine.artifacts,
     log,
   });
+  /** Where people typed, as the socket handed it to `cliPrewarm` (start.ts wires the same). */
+  const typed: { orgId: string; channelId: string; threadId: string | null }[] = [];
   const realtime = createRealtime({
     db,
     auth,
@@ -339,6 +358,10 @@ export async function createTestServer(
     browserLive: engine.browserLive,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
     live,
+    typing: (where) => {
+      typed.push(where);
+      void engine.cliPrewarm.typing(where).catch(() => undefined);
+    },
   });
   const server = {
     db,
@@ -369,6 +392,7 @@ export async function createTestServer(
     app,
     auth,
     realtime,
+    typed,
     drain: () => drainOutbox(db, handlers),
   };
   return server;

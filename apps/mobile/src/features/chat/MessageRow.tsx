@@ -72,7 +72,7 @@ import { appAuthor, appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { type ReplyStop, showsActivity, splitCanceled } from "@dougbot/client/lib/work";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { answerRefs } from "@dougbot/ui/answer/cards";
+import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -104,6 +104,7 @@ import {
   useToast,
 } from "@/ui";
 import { AppMark } from "@/ui/AppMark";
+import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
@@ -126,6 +127,7 @@ import { ReviewChatCards } from "../review/ReviewChatCard";
 import { SettingsProposals } from "../right-hand/SettingsCard";
 import { ReplyChips, TeamCard } from "../right-hand/TeamCard";
 import { TeamWeek } from "../right-hand/TeamWeekCard";
+import { botColor } from "../shared/bot-color";
 import { AgentFace, Face, withAgentFaces } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useMyHandle, useNamesComputers, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -141,6 +143,7 @@ import { ConsultPairRow, RelayQuote, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
+import { HouseAwayLine } from "./HouseAwayLine";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -176,7 +179,7 @@ import {
   workStepsOf,
 } from "./logic";
 import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
-import { MessageText } from "./MessageText";
+import { MessageSpokenContext, MessageText, NO_SPOKEN_MENU } from "./MessageText";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
@@ -210,12 +213,45 @@ const TRAIL_RECENT_MS = 12 * 60 * 60_000;
  * action's line) faded in again on every scroll. What changes while the row shows still fades in.
  */
 export const MessageRow = memo(function MessageRow(props: RowProps) {
+  const spoken = useSpokenMenu(props);
   return (
     <LayoutAnimationConfig skipEntering>
-      <RowBody {...props} />
+      <MessageSpokenContext.Provider value={spoken}>
+        <RowBody {...props} />
+      </MessageSpokenContext.Provider>
     </LayoutAnimationConfig>
   );
 });
+
+/**
+ * The message's menu for a screen reader. The row's press area steps aside for one (`accessible={false}`): read whole,
+ * it took its words and every file, card and link inside as one element, and a double tap landed in its middle. Its
+ * words are their own elements and carry the menu as an action (`MessageSpokenContext`, read by `MessageText`), the
+ * files and cards are theirs; a finger still holds the row anywhere (ADR 0035, nested-presses test).
+ */
+function useSpokenMenu({ message, readOnly = false, onLongPress, onActions }: RowProps) {
+  const { t } = useTranslation();
+  const open = readOnly ? undefined : (onLongPress ?? onActions);
+  return useMemo(
+    () =>
+      open
+        ? {
+            accessibilityHint: t("mobile.chat.longPressHint"),
+            ...spokenActions([
+              {
+                name: "longpress",
+                label: t("mobile.files.more"),
+                run: () => {
+                  tapHaptic();
+                  open(message);
+                },
+              },
+            ]),
+          }
+        : NO_SPOKEN_MENU,
+    [open, message, t],
+  );
+}
 
 interface RowProps {
   message: Message;
@@ -236,6 +272,11 @@ interface RowProps {
   replying?: string | undefined;
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
+  /**
+   * The app's sheet of the message's actions, for a screen reader where the hold is the system's menu (iOS): offered on
+   * its words as an action (`useSpokenMenu`).
+   */
+  onActions?: (m: Message) => void;
   onRetry?: (m: Message) => void;
   /** A tap on what it answers. */
   onQuote?: (reply: ReplyRef) => void;
@@ -247,6 +288,8 @@ interface RowProps {
   readOnly?: boolean;
   /** On its thread's own screen: a long message between agents is read whole there. */
   inThread?: boolean;
+  /** True while the run that posted this message is still open/waiting (never show "✓ Feito" on a paused turn). */
+  runOpen?: boolean;
   /**
    * A reply still being written (its live run's draft): the cards its lines draw, in place of the message's own
    * (`meta.cards`), docs/adr/doug-0054-rich-answers.md.
@@ -268,6 +311,7 @@ function RowBody({
   seenBy,
   readOnly = false,
   inThread = false,
+  runOpen = false,
   answers: liveAnswers,
   run: runAt = "solo",
   above,
@@ -282,7 +326,7 @@ function RowBody({
   const when = useWhen();
   const isAgent = m.author.type === "agent";
   const agent = isAgent && m.author.id ? dir.agentById.get(m.author.id) : undefined;
-  const accent = agent ? agentLook(agent).color : undefined;
+  const accent = agent ? botColor(agentLook(agent)) : undefined;
   const color = agentLook(agent).color;
   const meta = m.meta;
   // An integration app's message (ADR 0251): its mark, its name and an "App" tag, never a person's face or profile.
@@ -337,7 +381,9 @@ function RowBody({
         ? workAnchorBody(t, said, meta, m.longWork)
         : said;
   // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
-  const body = withoutReviewLinks(fullBody);
+  // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
+  // included (docs/adr/doug-0054-rich-answers.md).
+  const body = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
   // never folded under "Ver mais": its cards are what it says.
@@ -741,7 +787,8 @@ function RowBody({
         onPress={onTap}
         onLongPress={press}
         delayLongPress={380}
-        accessibilityHint={press ? t("mobile.chat.longPressHint") : undefined}
+        // Its words, files and cards are each their own element; the menu rides on the words (`useSpokenMenu`).
+        accessible={false}
         style={({ pressed }) => [styles.me, rowFrame(rhythm.block, rowGap), pressed && press && styles.mePressed]}
       >
         <RowPartContext.Provider value={cardTop}>
@@ -934,6 +981,8 @@ function RowBody({
         </Text>
       </View>
     ) : null;
+  // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
+  const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // What is painted behind someone else's words, bottom first: the screen, then the bubble or a mention's tint.
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
   // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
@@ -984,8 +1033,6 @@ function RowBody({
       {saying(body)}
     </ClippedMessage>
   ) : null;
-  // The bubble holds its words, the tags of its name line and, at its end, the time; a row with none keeps its line.
-  const inBubble = bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply;
   // An agent's words sit in a rounded bubble on the left as a person's do, mine on the right (ADR doug-0046 addendum
   // 2026-12-04, as Muse and the chat apps the owner picked). The row's frame for any of an agent's rows, a card's alone
   // included (an approval, a question, a wait): from where its words start to the column's end, so its cards stand
@@ -1020,7 +1067,8 @@ function RowBody({
         onPress={onTap}
         onLongPress={press}
         delayLongPress={380}
-        accessibilityHint={press ? t("mobile.chat.longPressHint") : undefined}
+        // Its words, files and cards are each their own element; the menu rides on the words (`useSpokenMenu`).
+        accessible={false}
         style={({ pressed }) => [
           styles.msg,
           bubbled && lookRows.bubblesRow,
@@ -1174,6 +1222,7 @@ function RowBody({
             {isAgent && (calm || workLook !== "card") ? <ProofLine message={m} /> : null}
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
+            {isAgent ? <HouseAwayLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
@@ -1212,7 +1261,12 @@ function RowBody({
                       }
                     : null
                 }
-                line={replyLineText(t, { done: true, steps: stepCount })}
+                line={
+                  runOpen && stepCount > 0
+                    ? t("work.card.stepsAll", { count: stepCount })
+                    : replyLineText(t, { done: true, steps: stepCount })
+                }
+                done={!runOpen}
                 keep={`details:${m.id}`}
               >
                 {trailCards}
@@ -1669,9 +1723,9 @@ const BUBBLE_POINT = 4;
 /** Anyone else's bubble in `bubbles`: the same, on the left, its run's first corner pointing at the face. */
 const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBottomLeftRadius?: number }> = {
   solo: { borderTopLeftRadius: BUBBLE_POINT },
-  start: { borderTopLeftRadius: BUBBLE_POINT, borderBottomLeftRadius: BUBBLE_JOIN },
-  mid: { borderTopLeftRadius: BUBBLE_JOIN, borderBottomLeftRadius: BUBBLE_JOIN },
-  end: { borderTopLeftRadius: BUBBLE_JOIN },
+  start: { borderTopLeftRadius: BUBBLE_POINT },
+  mid: { borderTopLeftRadius: BUBBLE_POINT },
+  end: { borderTopLeftRadius: BUBBLE_POINT },
 };
 
 const styles = StyleSheet.create({
@@ -1747,8 +1801,8 @@ const styles = StyleSheet.create({
   meEnd: { alignSelf: "flex-end" },
   bubble: {
     maxWidth: "100%",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
     borderRadius: 20,
     borderWidth: 1,
     borderCurve: "continuous",

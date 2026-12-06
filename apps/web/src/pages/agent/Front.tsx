@@ -45,6 +45,7 @@ import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ModelPickerDialog } from "@/components/ai/ModelPicker";
 import { useOpenComputer } from "@/components/computer/open";
+import { HouseAwayAlert } from "@/components/HouseTexts";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NoAiChip } from "@/components/NoAi";
@@ -198,6 +199,7 @@ function AgentFrontFull({
           <AgentAvatar agentId={agent.id} size="xl" name={agent.name} />
           <h1 className="agf-name">{agent.name}</h1>
           {agent.role && <p className="agf-role">{agent.role}</p>}
+          <HouseAwayAlert house={agent.houseInstructions} />
           <div className="agf-states">
             <AgentState agent={agent} channelName={(id) => channels.data?.find((c) => c.id === id)?.name} />
             <NoAiChip agentId={agent.id} />
@@ -327,8 +329,7 @@ function CallTile({ agent }: { agent: Agent }) {
         disabled={!channelId || busy}
         onClick={() => {
           if (!channelId) return;
-          if (!live.available) setNeedsKey(true);
-          else live.callAgent(agent.id, channelId);
+          live.callAgentOr(agent.id, channelId, () => setNeedsKey(true));
         }}
       />
       {needsKey && <NeedsKeyDialog name={agent.name} onClose={() => setNeedsKey(false)} />}

@@ -99,6 +99,19 @@ export function Spans({
               </RNText>
             );
           case "link": {
+            // A message's path (a notice's "Abrir a conversa"): its name, opening it in the app.
+            const path = s.href.startsWith("/") ? ownLinkHref(`${serverUrl()}${s.href}`, serverUrl()) : null;
+            if (path)
+              return (
+                <RNText
+                  key={key}
+                  accessibilityRole="link"
+                  onPress={() => router.push(path as never)}
+                  style={[styles.link, { textDecorationColor: c.faint }]}
+                >
+                  {s.text}
+                </RNText>
+              );
             // A message or a file here: its pill, opening it in the app.
             const message = parseMessageLink(s.href, [serverUrl()]);
             if (message) return <MessageRefText key={key} link={message} />;

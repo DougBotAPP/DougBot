@@ -131,6 +131,12 @@
     "pauseHint": "Was schon läuft, wird normal fertig.",
     "pauseHintServer": "Was schon läuft, endet normal. Der Server bleibt online.",
     "resume": "Agenten fortsetzen",
+    "apps": {
+      "title": "{{agent}} benutzt {{app}}",
+      "detail": "Maus und Tastatur bleiben bei dir",
+      "stop": "Stoppen",
+      "stopped": "{{agent}} benutzt deine Apps nicht mehr"
+    },
     "open": "DougBot öffnen",
     "prefs": "Einstellungen…",
     "quit": "DougBot beenden",
@@ -181,38 +187,27 @@
     "quitTitle": "DougBot beenden?",
     "quitBody": "Agenten können diesen {{device}} nicht nutzen, solange die App geschlossen ist. Was schon läuft, wird fertig und sendet das Ergebnis, wenn du sie wieder öffnest.",
     "quitHereBody": "DougBot stoppt auf diesem {{device}}: Niemand kann ihn nutzen, weder hier noch auf deinem Handy oder denen deiner Teammitglieder, bis du die App wieder öffnest.",
-    "quitConfirm": "Beenden",
-    "apps": {
-      "title": "{{agent}} benutzt {{app}}",
-      "detail": "Maus und Tastatur bleiben bei dir",
-      "stop": "Stoppen",
-      "stopped": "{{agent}} benutzt deine Apps nicht mehr"
-    }
+    "quitConfirm": "Beenden"
   },
   "first": {
     "addTitle": "Workspace hinzufügen",
     "addLead": "Die du schon hast, bleiben hier, jeder mit seiner eigenen Anmeldung.",
-    "addCloud": "Workspace bei DougBot erstellen",
-    "addNew": "Möchtest du einen neuen Workspace?",
-    "addNewLink": "Einen erstellen"
+    "addCloud": "Workspace bei DougBot erstellen"
   },
   "place": {
     "title": "Wo ist dein DougBot?",
     "lead": "Deine Agenten arbeiten dort, wo er ist. Du kannst es später ändern.",
-    "recommended": "Empfohlen",
-    "cloud": "Auf Dougs Server",
-    "cloudText": "Immer an. Wir kümmern uns um alles, du nutzt ihn einfach.",
-    "own": "Ich habe meinen eigenen Server",
+    "own": "Mein Server",
     "ownText": "Der deiner Firma oder einer, den du schon installiert hast.",
-    "here": "Auf diesem {{device}}",
-    "hereText": "Deine Agenten arbeiten, solange die App offen ist.",
-    "box": "Auf einem Computer, der immer an ist",
-    "boxText": "Ein Mac mini oder ein Bürocomputer, einmal installiert.",
-    "goCloud": "Weiter",
+    "install": "Meinen eigenen installieren, kostenlos",
+    "installHereText": "Auf diesem {{device}} oder auf einem Computer, der immer an ist.",
+    "installText": "Auf einem Computer, der immer an ist, mit einem Befehl.",
     "goHere": "Diesen {{device}} vorbereiten",
     "goBox": "Ansehen, wie man ihn installiert",
+    "boxAsk": "Auf einem Computer, der immer an ist?",
     "haveOne": "Hast du schon einen?",
-    "haveOneLink": "Über seine Adresse anmelden"
+    "haveOneLink": "Über seine Adresse anmelden",
+    "haveAccount": "Ich habe schon ein Konto auf dougbot.app"
   },
   "install": {
     "title": "Auf einem Computer installieren, der immer an ist",
@@ -489,6 +484,13 @@
     "keepOn": "Erledigt",
     "keepOff": "Noch nicht"
   },
+  "moveToApps": {
+    "title": "DougBot in „Programme“ bewegen?",
+    "body": "Außerhalb von „Programme“ lässt macOS DougBot sich nicht aktualisieren. Dorthin bewegt, öffnet er sich neu.",
+    "allow": "In „Programme“ bewegen",
+    "notNow": "Nicht jetzt",
+    "failed": "Bewegen hat nicht geklappt. Zieh DougBot im Finder in „Programme“ und öffne ihn von dort."
+  },
   "pair": {
     "title": "Agenten von {{org}} auf diesem {{device}} arbeiten lassen?",
     "body": "{{host}} hat angefragt. Agenten bekommen Befehle, Browser und Programmiertools. Ordner folgen später in den Einstellungen.",
@@ -526,6 +528,11 @@
     "disk": "Festplattenvollzugriff",
     "diskDesc": "Lässt die Agenten deine Dateien öffnen, ohne dass macOS für jeden Ordner fragt.",
     "diskHow": "Schalte in den Einstellungen DougBot in der Liste ein oder füge es mit + hinzu.",
+    "accessibility": "Bedienungshilfen",
+    "accessibilityDesc": "Ermöglicht Agenten, Fenster zu sehen und Maus und Tastatur nach deiner Freigabe zu steuern.",
+    "automation": "Automatisierung",
+    "automationDesc": "Ermöglicht Agenten, freigegebene Apps mit AppleScript und Kurzbefehlen zu automatisieren.",
+    "automationHint": "macOS fragt beim ersten Automatisieren einer App. Öffne die Einstellungen zum Prüfen.",
     "network": "Lokales Netzwerk (Handys über WLAN)",
     "networkDesc": "Lässt die Agenten Android-Handys in deinem WLAN finden und nutzen.",
     "networkHint": "macOS verrät Apps die Antwort nie. Öffne die Einstellungen, um sie zu sehen.",
@@ -537,12 +544,7 @@
     "tookEffect": "DougBot wurde mit deinen Änderungen neu geöffnet.",
     "skip": "Vorerst überspringen",
     "prefsTitle": "Berechtigungen",
-    "prefsHint": "macOS kann sie ausschalten, wenn die App aktualisiert wird. Schalte sie hier wieder ein.",
-    "accessibility": "Bedienungshilfen",
-    "accessibilityDesc": "Ermöglicht Agenten, Fenster zu sehen und Maus und Tastatur nach deiner Freigabe zu steuern.",
-    "automation": "Automatisierung",
-    "automationDesc": "Ermöglicht Agenten, freigegebene Apps mit AppleScript und Kurzbefehlen zu automatisieren.",
-    "automationHint": "macOS fragt beim ersten Automatisieren einer App. Öffne die Einstellungen zum Prüfen."
+    "prefsHint": "macOS kann sie ausschalten, wenn die App aktualisiert wird. Schalte sie hier wieder ein."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -599,6 +601,7 @@
     "usingComputer": "{{agent}} benutzt diesen {{device}}",
     "usingBrowser": "{{agent}} benutzt den Browser",
     "computerHint": "Maus und Tastatur beim Agenten",
+    "stop": "Stoppen",
     "replied": "{{agent}} hat geantwortet",
     "asked": "{{agent}} hat gefragt",
     "approval": "{{agent}} braucht eine Freigabe",
@@ -632,13 +635,14 @@
     "open": "Öffnen",
     "openApp": "DougBot öffnen",
     "someAgent": "Ein Agent",
-    "stop": "Stoppen",
     "pin": "Angeheftet lassen",
     "unpin": "Lösen",
     "collapse": "Einklappen",
     "tasks": "Aufgaben",
     "all": "Alle",
     "agents": "Agenten",
+    "tasksWord": "Aufgaben",
+    "agentsWord": "Agenten",
     "workspaces": "Teams",
     "commands": "Befehle",
     "longest": "Längste",
@@ -648,9 +652,7 @@
     "activity": "Aktivität",
     "activeTime": "Aktive Zeit",
     "inProgress": "Läuft gerade",
-    "online": "Verbunden",
-    "tasksWord": "Aufgaben",
-    "agentsWord": "Agenten"
+    "online": "Verbunden"
   },
   "prefs": {
     "nav": {
@@ -691,6 +693,10 @@
       "notifyBrowserTitle": "Informieren, wenn ein Agent mich in seinem Browser braucht",
       "notifyBrowserDesc": "Die Anfrage kommt schon auf deinem Handy und auf der Website an. So erfährst du es auch hier.",
       "menuBarTitle": "In der Menüleiste zeigen",
+      "backgroundTitle": "Dieses {{device}} im Hintergrund erreichbar halten",
+      "backgroundDesc": "Hält Agenten verbunden, auch nachdem du die App beendet hast.",
+      "keepAwakeTitle": "Ruhezustand am Netzteil verhindern",
+      "keepAwakeDesc": "Hält dieses {{device}} am Stromnetz wach. Im Akkubetrieb schläft es normal ein.",
       "notchTitle": "Agenten in der Notch zeigen",
       "notchDesc": "Auf MacBooks mit Notch: Wer arbeitet, erscheint rund um die Kamera, und sie sagt Bescheid, wenn ein Agent den Computer oder den Browser benutzt.",
       "compatTitle": "Kompatibilitätsmodus",
@@ -701,11 +707,7 @@
       "compatTryCard": "Grafikkarte erneut versuchen",
       "compatOwn": "WEBKIT_DISABLE_DMABUF_RENDERER entscheidet das gerade. Um hier zu wählen, beende die App und öffne sie ohne diese Variable.",
       "reopenTitle": "DougBot neu öffnen?",
-      "reopenBody": "Agenten können diesen Computer nicht nutzen, bis die App wieder offen ist. Was schon läuft, wird vorher fertig.",
-      "backgroundTitle": "Dieses {{device}} im Hintergrund erreichbar halten",
-      "backgroundDesc": "Hält Agenten verbunden, auch nachdem du die App beendet hast.",
-      "keepAwakeTitle": "Ruhezustand am Netzteil verhindern",
-      "keepAwakeDesc": "Hält dieses {{device}} am Stromnetz wach. Im Akkubetrieb schläft es normal ein."
+      "reopenBody": "Agenten können diesen Computer nicht nutzen, bis die App wieder offen ist. Was schon läuft, wird vorher fertig."
     },
     "thisMac": {
       "agents": "Agenten",

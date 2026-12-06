@@ -3,6 +3,7 @@ import { caches, cachesEnabled } from "./cache";
 import { ownTyped } from "./message-origin";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
+import { onceInListing } from "./tools/listing-memo";
 
 const { agentRuns, messages, routineRuns } = schema;
 
@@ -406,7 +407,11 @@ export const fromApp = (authority: RunAuthority | null): authority is Extract<Ru
   authority?.kind === "unattended" && authority.reason === "app";
 
 /** Who is behind a run, by its id (the tool context's `runId`); unattended when the run is gone. */
-export async function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
+export function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
+  return onceInListing(`authority:${orgId}:${runId}`, () => readRunAuthorityById(db, orgId, runId));
+}
+
+async function readRunAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
   const [run] = await db
     .select({

@@ -1,6 +1,5 @@
 import { type Database, eq, schema } from "@dougbot/db";
-import { appDocsUrl } from "@dougbot/i18n/docs";
-import { changesBetween } from "./server-update";
+import { changesBetween, UPDATE_COMMAND, type UpdateHowTo, updateGuideUrl, updateHowTo } from "./server-update";
 
 /**
  * Telling a self-hosted server it is outdated (docs/adr/doug-0071-outdated-server-notice.md). DougBot's own site runs
@@ -9,8 +8,6 @@ import { changesBetween } from "./server-update";
  * administrators while the server is older.
  */
 
-/** The one command that updates a docker-compose install, run in its folder (SELF_HOSTING.md, "Updating"). */
-export const UPDATE_COMMAND = "docker compose pull && docker compose up -d";
 /** How often a server asks. */
 export const SERVER_CHECK_EVERY_MS = 24 * 60 * 60_000;
 /** How many changes the answer lists. */
@@ -29,14 +26,6 @@ export type ServerLatest = {
   behind: number | null;
   howTo: { guideUrl: string; command: string };
 };
-
-/**
- * The guide's address: the public install page's "Upgrades" section. The source repository can be private, where a
- * link into it is a 404 for whoever isn't invited, so the guide lives on the site, which anyone can open.
- */
-export function updateGuideUrl(_sourceUrl?: string) {
-  return appDocsUrl("install-on-a-server", "upgrades");
-}
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
 const sameCommit = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
@@ -154,21 +143,30 @@ export type ServerUpdateNotice = {
   current: { version: string | null; commit: string | null };
   latest: { version: string | null; commit: string; date: string | null };
   notes: string[];
-  howTo: { guideUrl: string; command: string };
+  howTo: UpdateHowTo;
 };
 
 /**
  * The notice while this server is older than the newest one it heard of; null when it is the same or newer (both
- * commits' dates say so, `DOUG_BUILT_AT`: an image can be ahead of what DougBot's site runs), or nothing was heard. A
- * server whose image doesn't say its commit (built before images carried it) is older than any that does.
+ * commits' dates say so, `DOUG_BUILT_AT`: an image can be ahead of what DougBot's site runs), or nothing was heard.
+ * A server that doesn't know its own commit (run from source, with no `DOUG_COMMIT`) is never told: it may run the
+ * newest code itself, and nothing here can say it doesn't (ADR doug-0071, addendum 2026-12-06).
  */
 export async function serverUpdateNotice(
   db: Database,
-  current: { commit: string | undefined; version: string | null; sourceUrl: string; builtAt?: string | undefined },
+  current: {
+    commit: string | undefined;
+    version: string | null;
+    sourceUrl: string;
+    builtAt?: string | undefined;
+    /** `DOUGBOT_IMAGE`, which a docker-compose install passes to the app with the rest of .env. */
+    image?: string | undefined;
+  },
 ): Promise<ServerUpdateNotice | null> {
+  if (!current.commit) return null;
   const row = await storedRow(db);
   if (!row?.latestCommit) return null;
-  if (current.commit && sameCommit(current.commit, row.latestCommit)) return null;
+  if (sameCommit(current.commit, row.latestCommit)) return null;
   if (current.builtAt && row.latestDate && Date.parse(current.builtAt) >= row.latestDate.getTime()) return null;
   // The notes were listed from the commit that asked; after an update to a commit between, they say too much.
   const notes = (row.checkedFor ?? null) === (current.commit ?? null) ? (row.notes ?? []) : [];
@@ -180,9 +178,6 @@ export async function serverUpdateNotice(
       date: row.latestDate ? row.latestDate.toISOString() : null,
     },
     notes,
-    howTo: {
-      guideUrl: row.guideUrl ?? updateGuideUrl(current.sourceUrl),
-      command: row.command ?? UPDATE_COMMAND,
-    },
+    howTo: updateHowTo({ image: current.image, guideUrl: row.guideUrl, command: row.command }),
   };
 }

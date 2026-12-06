@@ -501,6 +501,7 @@ html:not([data-pointer]) .ac-btn:focus-visible {
   flex: none;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   white-space: nowrap;
 }
 .ac-link--action > .ac-icon {
@@ -586,9 +587,14 @@ html:not([data-pointer]) .ac-link:focus-visible {
 }
 .ac-field__label-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+.ac-field__label-row > :first-child {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .ac-field__example {
   font-size: 13px;
@@ -612,6 +618,7 @@ html:not([data-pointer]) .ac-link:focus-visible {
   text-wrap: pretty;
 }
 .ac-field__error {
+  margin: 0;
   font-size: 13px;
   line-height: 18px;
   color: var(--danger);
@@ -2375,7 +2382,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 }
 .ac-logo--mono .ac-logo__chat {
   background: var(--ink);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 
 /* Select: our own trigger + listbox, never the native <select> */
@@ -5181,7 +5188,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @keyframes ac-after-skeleton {
   from {
-    opacity: 0;
+    opacity: 0.01;
   }
 }
 @keyframes ac-skeleton-sweep {
@@ -6481,6 +6488,7 @@ canvas.ac-searchpx {
   align-self: center;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   margin-left: auto;
 }
 /* Under a title too long to share its line, the action starts where the title's words do, past the key and its gap. */
@@ -6717,6 +6725,16 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 }
 .ac-tabs {
   border-bottom: 1px solid var(--line);
+}
+.ac-tabs--lens {
+  position: relative;
+}
+.ac-tabs--lens > .ac-tab {
+  position: relative;
+  z-index: var(--z-raised);
+}
+.ac-tabs__lens {
+  display: none;
 }
 .ac-tab {
   position: relative;
@@ -8546,12 +8564,13 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file {
   position: relative;
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  height: 52px;
+  height: auto;
+  min-height: 52px;
   width: 200px;
   max-width: 100%;
-  padding: 0 4px 0 6px;
+  padding: 6px 4px 6px 6px;
   border-radius: var(--radius-md);
   background: var(--raised);
   box-shadow:
@@ -8593,9 +8612,17 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .ac-composer__file-name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .ac-composer__file--image {
+  align-items: center;
   width: 52px;
+  height: 52px;
   padding: 0;
   overflow: hidden;
   background: var(--sunken);
@@ -8637,6 +8664,7 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file-remove,
 .ac-composer__file-retry {
   flex: none;
+  align-self: center;
   width: 22px;
   height: 22px;
   border: 0;
@@ -8972,7 +9000,10 @@ html:not([data-pointer]) .ac-gifs__cell:focus-visible {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
+  box-sizing: border-box;
   min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
   padding: 4px;
   border: 0;
   border-radius: var(--radius-item);
@@ -8989,7 +9020,7 @@ html:not([data-pointer]) .ac-stickers__cell:focus-visible {
 }
 .ac-stickers__cell > .ac-sticker {
   max-width: 100%;
-  max-height: 100%;
+  max-height: calc(100cqi - 8px);
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-stickers__cell {
@@ -9396,6 +9427,15 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+@media (max-width: 380px) {
+  .ac-tools__row {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .ac-tools__time {
+    display: none;
+  }
+}
 .ac-tools__label b {
   font-weight: 500;
 }
@@ -9694,7 +9734,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-tz__option {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-height: var(--menu-item-h);
   padding: calc((var(--menu-item-h) - 20px) / 2) var(--menu-item-px);
@@ -9745,6 +9785,15 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-tz__off + .ac-tz__check {
   margin-left: 0;
+}
+@media (max-width: 480px) {
+  .ac-tz__name {
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
+  .ac-tz__id {
+    min-width: 44px;
+  }
 }
 .ac-tz__empty {
   margin: 10px 12px;
@@ -10039,6 +10088,69 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 .ac-toolbar__search > .ac-searchfield {
   flex: 1;
   width: auto;
+}
+/*
+ * A page's search starts closed, a round button with the magnifier, and opens to its slot on hover, on focus (a click,
+ * Tab, "/") and while it holds words (the owner's pass of 5 December 2026). Only the field moves: its slot keeps its
+ * width, so the filters and actions beside it never shift under the pointer. Only where the toolbar is one row and a
+ * pointer hovers: on a phone or a stacked toolbar the search stays open, never a lone circle on a row (rule 1).
+ */
+@media (hover: hover) and (min-width: 761px) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search {
+    align-items: center;
+  }
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield {
+    --closed: var(--tool-h, var(--control-h-md));
+    flex: none;
+    width: 100%;
+    transition:
+      width 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
+      border-radius 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
+      background-color 0.15s var(--out),
+      box-shadow 0.15s var(--out);
+  }
+  .ac-toolbar:not([data-stack])
+    > .ac-toolbar__search
+    > .ac-searchfield:not(
+      :hover,
+      :focus-within,
+      [data-filled],
+      :has(> .ac-searchfield__input:not(:placeholder-shown))
+    ) {
+    width: var(--closed);
+    border-radius: calc(var(--closed) / 2);
+    cursor: pointer;
+  }
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
+    transition: left 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1));
+  }
+  .ac-toolbar:not([data-stack])
+    > .ac-toolbar__search
+    > .ac-searchfield:not(
+      :hover,
+      :focus-within,
+      [data-filled],
+      :has(> .ac-searchfield__input:not(:placeholder-shown))
+    ) {
+    & .ac-searchfield__icon {
+      left: calc((var(--closed) - 16px) / 2);
+    }
+    & .ac-searchfield__input {
+      cursor: pointer;
+    }
+    & .ac-searchfield__input::placeholder {
+      color: transparent;
+    }
+    & .ac-searchfield__hint {
+      display: none;
+    }
+  }
+}
+@media (hover: hover) and (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield,
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
+    transition: none;
+  }
 }
 .ac-toolbar__filters {
   display: flex;
@@ -10889,7 +11001,8 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
  * line of its own under the foot's note).
  */
 @media (max-width: 640px) {
-  .ac-card > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
+  .ac-card > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost),
+  .ac-card > .stack-4 > .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
     flex: 1 1 auto;
   }
   :is(.ac-dialog__foot, .ac-empty__actions):not(:has(> .ac-btn ~ .ac-btn)) > .ac-btn {
@@ -10911,6 +11024,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   }
   .ac-empty--page .ac-empty__actions {
     margin-top: var(--space-4);
+  }
+  .ac-link--action {
+    min-width: 0;
+    white-space: normal;
+    text-align: start;
   }
 }
 .ac-empty--inline .ac-empty__title {
@@ -11016,8 +11134,11 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     height: var(--touch-target);
   }
   /* A dialog's scroll area ends past that target too: a small button at its end would make it scroll by a sliver. */
-  :is(.ac-dialog__body, .ac-dialog__list) {
+  :is(.ac-dialog__body, .ac-dialog__list, .ac-menu.ac-date) {
     padding-bottom: calc((var(--touch-target) - var(--control-h-sm)) / 2);
+  }
+  :is(.ac-dialog__body, .ac-dialog__list):not(:last-child):not(:has(+ .ac-dialog__foot--bar)):has(.ac-hint) {
+    padding-bottom: 14px;
   }
   /* The message bar's 26px plates grow to the 32 of every small one here, 8px apart: their targets touch, never
      overlap. */
@@ -11845,6 +11966,8 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 /* Effort as a bar (EffortSlider.tsx): "Esforço  Médio" on top, the two ends' words, a 14 bar with a brain to drag
    (its fill drawn on a canvas that spills 28 past it for the top step's glow), "Recomendado" under its level. */
 .ac-effortbar {
+  overflow-x: clip;
+  overflow-y: visible;
   --effortbar-track: color-mix(in srgb, var(--ink) 7%, transparent);
   --effortbar-fill: #6fd14f;
   --effortbar-dot: var(--faint);
@@ -12182,7 +12305,7 @@ html:not([data-pointer]) .ac-effortbar__track:focus-visible {
   width: 20px;
   height: 20px;
   background: var(--ok);
-  color: var(--surface, #fff);
+  color: var(--on-ink, var(--bg));
 }
 .ac-setnote .ac-setnote__tick > .ac-icon {
   color: inherit;
@@ -12975,7 +13098,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   grid-template-columns: 32px minmax(0, max-content);
   grid-template-rows: auto auto;
   column-gap: 10px;
-  align-items: center;
+  align-items: start;
   min-width: 0;
   max-width: 100%;
   padding: 0 16px;
@@ -12996,9 +13119,28 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   color: var(--muted);
 }
 .ac-facts__label {
+  margin-block-start: calc(var(--cap-top) - 7.5px);
   font-size: 11.5px;
   line-height: 15px;
   color: var(--faint);
+}
+@supports (top: 1lh) {
+  .ac-facts__label {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+@media (max-width: 480px) {
+  .ac-facts__icon {
+    grid-row: 1;
+  }
+  .ac-facts__label {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .ac-facts__value {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
 }
 .ac-facts__value {
   margin: 0;
@@ -13118,6 +13260,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 .ac-props .ac-select__value {
   white-space: normal;
   overflow-wrap: anywhere;
+  line-height: 20px;
 }
 .ac-props :is(.ac-select__value, .ac-select__text) {
   overflow: visible;
@@ -13164,6 +13307,10 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   .ac-props > .ac-btn--sm:not(.ac-btn--icon),
   .ac-props > * > .ac-btn--sm:not(.ac-btn--icon) {
     padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  }
+  .ac-props > .ac-btn--sm:not(.ac-btn--icon):has(.ac-avatar),
+  .ac-props > * > .ac-btn--sm:not(.ac-btn--icon):has(.ac-avatar) {
+    padding-block: calc((var(--control-h-sm) - 18px) / 2);
   }
   .ac-props .ac-btn > .ac-colordot:first-child {
     align-self: flex-start;
@@ -14087,4 +14234,190 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 /* Its tile is rounded wherever it stands as a mark (sign-in, the onboarding, the desktop's pages). */
 .ac-logo__mark > .db-logo {
   border-radius: 24%;
+}
+
+/* ── SlideToApprove: high-risk slide-to-confirm track (zero idle cost, full keyboard support) ── */
+.ac-slide {
+  --slide-h: var(--control-h-sm);
+  --slide-in: 3px;
+  --slide-thumb-h: calc(var(--slide-h) - 2 * var(--slide-in));
+  --slide-thumb-w: calc(var(--slide-thumb-h) + 10px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--slide-h);
+  min-width: 196px;
+  max-width: 100%;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink) 7%, var(--sunken));
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--control-fs-sm);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: grab;
+  transition:
+    box-shadow var(--dur-fast) var(--out),
+    background-color var(--dur-fast) var(--out);
+}
+.ac-slide--md {
+  --slide-h: var(--control-h-md);
+  --slide-in: 4px;
+  min-width: 224px;
+  font-size: var(--control-fs-md);
+}
+.ac-slide--block {
+  display: flex;
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+}
+.ac-slide.is-dragging {
+  cursor: grabbing;
+}
+.ac-slide.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ac-slide.is-pending,
+.ac-slide.is-confirmed {
+  cursor: default;
+}
+html:not([data-pointer]) .ac-slide:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+@media (pointer: coarse) {
+  .ac-slide::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--slide-h) - var(--touch-target)) / 2) 0;
+  }
+}
+.ac-slide__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 42%, transparent);
+  opacity: calc(0.18 + var(--slide-p, 0) * 0.82);
+  clip-path: inset(
+    0 calc((1 - var(--slide-p, 0)) * (100% - var(--slide-thumb-w) - 2 * var(--slide-in))) 0 0 round 999px
+  );
+  transition:
+    clip-path 320ms var(--out),
+    opacity 200ms var(--out);
+}
+.ac-slide--danger .ac-slide__fill {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 44%, transparent);
+}
+.ac-slide.is-dragging .ac-slide__fill {
+  transition: none;
+}
+.ac-slide__label {
+  position: relative;
+  z-index: var(--z-raised);
+  min-width: 0;
+  padding-inline: calc(var(--slide-thumb-w) + var(--slide-in) + 8px) 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: max(0, calc(1 - var(--slide-p, 0) * 2.4));
+  transition: opacity 160ms var(--out);
+}
+.ac-slide:is(.is-pending, .is-confirmed) .ac-slide__label {
+  padding-inline: 14px calc(var(--slide-thumb-w) + var(--slide-in) + 8px);
+  opacity: 1;
+}
+.ac-slide__thumb {
+  position: absolute;
+  top: var(--slide-in);
+  left: var(--slide-in);
+  z-index: var(--z-lifted);
+  width: var(--slide-thumb-w);
+  height: var(--slide-thumb-h);
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--on-ink, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 8px -2px rgba(0, 0, 0, 0.28);
+  transform: translate3d(var(--slide-x, 0px), 0, 0) scale(var(--slide-sx, 1), var(--slide-sy, 1));
+  transition:
+    transform 360ms var(--spring),
+    box-shadow 180ms var(--out);
+}
+.ac-slide--danger .ac-slide__thumb {
+  background: var(--danger);
+  color: #ffffff;
+}
+.ac-slide.is-dragging .ac-slide__thumb {
+  transition: none;
+}
+.ac-slide__thumb > .ac-icon {
+  position: relative;
+  z-index: var(--z-raised);
+  transition: transform 160ms var(--out);
+}
+.ac-slide:hover:not(.is-disabled):not(.is-dragging):not(.is-pending):not(.is-confirmed) .ac-slide__thumb > .ac-icon {
+  transform: translateX(1.5px);
+}
+.ac-slide__sheen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.75;
+}
+.ac-slide__spinner {
+  position: relative;
+  z-index: var(--z-raised);
+}
+@keyframes ac-slide-nudge {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(8px, 0, 0);
+  }
+  70% {
+    transform: translate3d(-2px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-slide[data-nudge="true"] .ac-slide__thumb {
+    animation: ac-slide-nudge 320ms var(--out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-slide,
+  .ac-slide__fill,
+  .ac-slide__label,
+  .ac-slide__thumb,
+  .ac-slide__thumb > .ac-icon {
+    transition: none;
+  }
+  .ac-slide:hover:not(.is-disabled):not(.is-dragging):not(.is-pending):not(.is-confirmed) .ac-slide__thumb > .ac-icon {
+    transform: none;
+  }
 }

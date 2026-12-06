@@ -30,7 +30,7 @@ import {
   toolLabel,
   useConnectedById,
 } from "@/components/AccessLevels";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { LoadingLine } from "@/components/Loading";
 import { PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";

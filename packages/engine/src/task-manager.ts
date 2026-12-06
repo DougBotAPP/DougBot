@@ -6,12 +6,16 @@ import {
   agentsOnlyIn,
   anchorsSql,
   outageIn,
+  outageQuotaIn,
+  type QuotaWait,
+  quotaWaitOf,
   waitSinceIn,
   waitsOnViewerIn,
   workStateOf,
 } from "./agent-work";
 import { ACCESS_COLUMNS, managesAgentSql } from "./audience";
 import { runAuthorityById } from "./authority";
+import { AUTOMATIC_PICK } from "./automatic-pick";
 import type { ModelScope } from "./brains/select";
 import { TtlCache } from "./cache";
 import { computerQueue as lineOfComputer, seesRunSql } from "./computer-queue";
@@ -80,6 +84,8 @@ export interface TaskWait {
   /** A plan wait on one model's refusal (its own limit, the region it needs, switched off): the model's name, and which. */
   model: string | null;
   scope: ModelScope | null;
+  /** That model is one "Automático" picked: the apps name "Automático", never it (`model` says the same). */
+  auto?: true;
   /** Long work paused near a limit (`usage_pause`): how far along, and the plan's window. */
   percent: number | null;
   window: string | null;
@@ -187,6 +193,8 @@ export interface ManagedTask {
     since: string;
     /** The card it waits on, when it waits on a person (the oldest): its message, where its row opens. */
     card: string | null;
+    /** With `outage`: it waits on a spent AI quota, with when it renews if known (`AgentWork.quota`). */
+    quota?: QuotaWait;
   } | null;
 }
 
@@ -298,6 +306,7 @@ type Row = {
   /** Still on only: it waits on the caller, on its AI provider's outage, and since when it waits. */
   you: boolean | string;
   outage: boolean | string;
+  outage_quota: unknown;
   wait_since: string | Date | null;
   card_id: string | null;
   /** Still on only: when another agent handed it this work (`HANDED_AT`). */
@@ -311,6 +320,8 @@ interface StoredWait {
   plan?: string;
   model?: string | null;
   scope?: ModelScope;
+  /** With `scope`: the model is one "Automático" picked. */
+  auto?: boolean;
   resetsAt?: string;
   waitKey?: string;
   /** Ms. */
@@ -400,6 +411,7 @@ async function visibleRuns(
         rt.created_by_user_id as routine_creator, ${managesSql(userId)} as manages,
         ${which.active ? waitsOnViewerIn("r", userId) : sql`false`} as you,
         ${which.active ? outageIn("r") : sql`false`} as outage,
+        ${which.active ? outageQuotaIn("r") : sql`null`} as outage_quota,
         ${which.active ? waitSinceIn("r") : sql`null`} as wait_since,
         ${which.active ? CARD_OF_RUN : sql`null`} as card_id,
         ${which.active ? HANDED_AT : sql`null`} as handed_at
@@ -619,12 +631,14 @@ function workOf(r: Row): ManagedTask["work"] {
   });
   if (!state) return null;
   const since = state === "working" ? (r.handed_at ?? r.started_at ?? r.created_at) : (r.wait_since ?? r.created_at);
-  return { state, since: iso(since) as string, card: r.card_id };
+  const quota = state === "outage" ? quotaWaitOf(r.outage_quota) : null;
+  return { state, since: iso(since) as string, card: r.card_id, ...(quota ? { quota } : {}) };
 }
 
-/** The model of a wait on a model's own limit, by the name its plan gives it. */
-export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model">) {
+/** The model of a wait on a model's own limit, by the name its plan gives it; `AUTOMATIC_PICK` where it picked it. */
+export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model" | "auto">) {
   if (!wait.scope) return null;
+  if (wait.auto) return AUTOMATIC_PICK;
   const plan = PLAN_IDS.map(codingPlan).find((p) => p?.name === wait.plan);
   return plan ? planModel(plan, wait.model).label : (wait.model ?? null);
 }
@@ -640,6 +654,7 @@ function waitOf(r: Row): TaskWait | null {
     plan: str(wait.plan),
     model: waitModel(wait),
     scope: wait.scope ?? null,
+    ...(wait.scope && wait.auto ? { auto: true as const } : {}),
     percent: pause?.used ?? null,
     window: str(pause?.window),
     resetsAt: str(wait.resetsAt),

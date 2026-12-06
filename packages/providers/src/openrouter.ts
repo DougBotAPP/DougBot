@@ -9,10 +9,11 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
-import { openAIError, saidIn } from "./openai";
+import { brokenOff, openAIError, saidIn } from "./openai";
 import {
   type ContentBlock,
   deniedError,
+  droppedReply,
   estimateTokens,
   hasToolImages,
   laidOut,
@@ -589,8 +590,11 @@ export function createOpenRouterProvider(
   const compatible = options.compatible;
   return {
     id: compatible?.id ?? "openrouter",
-    async stream(input, { apiKey, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, endpoint, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
+      // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
+      // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
+      const relayed = !compatible && endpoint?.style === "openai" ? endpoint.baseURL : undefined;
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,
@@ -604,10 +608,12 @@ export function createOpenRouterProvider(
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
+      /** The server took the call and its reply is being read: what fails now broke the reply off. */
+      let reading = false;
       try {
         const client = new OpenAI({
           apiKey,
-          baseURL: compatible?.baseURL ?? OPENROUTER_API,
+          baseURL: compatible?.baseURL ?? relayed ?? OPENROUTER_API,
           ...(compatible ? {} : { defaultHeaders: ATTRIBUTION }),
           maxRetries: options.maxRetries ?? 2,
           fetch: options.fetch,
@@ -637,6 +643,7 @@ export function createOpenRouterProvider(
           body.reasoning_effort = near;
           stream = await open(body);
         }
+        reading = true;
         for await (const raw of stream) {
           const chunk = raw as unknown as Chunk;
           if (typeof chunk.model === "string" && chunk.model) model = chunk.model;
@@ -645,6 +652,15 @@ export function createOpenRouterProvider(
           if (!choice) continue;
           if (choice.finish_reason) finish = choice.finish_reason;
           const delta = choice.delta;
+          const thought = delta as { reasoning?: unknown; reasoning_content?: unknown } | undefined;
+          if (
+            delta?.content ||
+            delta?.tool_calls?.length ||
+            delta?.reasoning_details?.length ||
+            thought?.reasoning ||
+            thought?.reasoning_content
+          )
+            onOutput?.();
           if (typeof delta?.content === "string" && delta.content) {
             text += delta.content;
             partial.outputChars += delta.content.length;
@@ -674,7 +690,8 @@ export function createOpenRouterProvider(
             partial.outputChars += JSON.stringify(d).length;
           }
         }
-        if (!finish) throw new ProviderError("could not read the model's reply: the stream ended early", true);
+        if (!finish) throw droppedReply("could not read the model's reply: the stream ended early");
+        reading = false;
         const content: ContentBlock[] = [
           ...(details.length > 0 ? [{ type: "opaque" as const, provider: "openrouter", data: { details } }] : []),
           ...(text ? [{ type: "text" as const, text }] : []),
@@ -716,11 +733,12 @@ export function createOpenRouterProvider(
           ...(hasToolImages(request.messages) ? { imagesLeftOut: true as const } : {}),
         };
       } catch (error) {
-        const mapped = request.signal?.aborted
+        const known = request.signal?.aborted
           ? new ProviderError("request aborted", false)
           : error instanceof ProviderError
             ? error
             : routerError(error, compatible !== undefined);
+        const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;
         if (partial.outputChars > 0 || usage) mapped.partial = { ...partial, ...(usage ? usageOf(usage) : {}) };
         throw mapped;
       }

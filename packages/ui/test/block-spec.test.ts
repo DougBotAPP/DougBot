@@ -5,9 +5,11 @@ import {
   BlockSpecError,
   blockSpecText,
   compileBlock,
+  copyStudioWords,
   dryRunBlock,
   formatBlockValue,
   inputValue,
+  instagramCaptionFold,
   parseBlockSpec,
   specActs,
   viewBlock,
@@ -390,5 +392,588 @@ describe("sector cards' parts (docs/adr/doug-0020-doug-sector-cards.md)", () => 
       { state: { _acted: {} }, parts: [{ type: "actions", buttons: [{ label: "x", act: "go" }] }] },
     ];
     for (const raw of bad) expect(() => parseBlockSpec(raw)).toThrow(BlockSpecError);
+  });
+});
+
+describe("CHESS creative studio extensions (ADR doug-0138)", () => {
+  const IDEAS_SPEC = {
+    parts: [
+      {
+        type: "ideas",
+        name: "pautas",
+        label: "Mesa de Pautas",
+        note: "14 referências pesquisadas",
+        items: [
+          {
+            id: "i1",
+            format: "Carrossel · 6 lâminas",
+            funnel: "Topo",
+            title: "Café gelado não é café velho com gelo.",
+            thesis: "Quebra a objeção sobre amargor.",
+            signal: "Alta em buscas",
+            owner: "Rosa",
+            selected: true,
+          },
+          {
+            id: "i2",
+            format: "Reels · 36s",
+            funnel: "Meio",
+            title: "ASMR da extração de madrugada",
+            owner: "Sony",
+            selected: true,
+          },
+          {
+            id: "i3",
+            format: "Estático · Oferta",
+            funnel: "Fundo",
+            title: "20% OFF no primeiro copo",
+            owner: "Mark",
+            selected: false,
+          },
+          {
+            id: "i4",
+            format: "Carrossel · 5 lâminas",
+            funnel: "Meio",
+            title: "3 receitas em casa",
+            owner: "Rosa",
+            selected: false,
+          },
+        ],
+      },
+    ],
+  };
+
+  test("ideas: validates uniqueness, groups format filters, tracks selection and builds handoffs", () => {
+    expect(() => parseBlockSpec({ parts: [{ type: "ideas", items: [] }] })).toThrow(/1 to 12 ideas/);
+    expect(() =>
+      parseBlockSpec({
+        parts: [
+          {
+            type: "ideas",
+            items: [
+              { id: "dup", format: "Carrossel", title: "A" },
+              { id: "dup", format: "Reels", title: "B" },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/used twice/);
+
+    const compiled = compileBlock(parseBlockSpec(IDEAS_SPEC));
+    const start = viewBlock(compiled, {}, words);
+    const p = start.parts[0];
+    if (p?.kind !== "ideas") throw new Error("expected ideas");
+    expect(p.filters).toEqual(["Carrossel", "Reels", "Estático"]);
+    expect(p.selectedIds).toEqual(["i1", "i2"]);
+    expect(p.selectedCount).toBe(2);
+    expect(p.developLabel).toBe("Desenvolver 2 pautas selecionadas");
+    expect(p.developSay).toContain("Café gelado não é café velho com gelo.");
+    expect(p.developSay).toContain("ASMR da extração de madrugada");
+    expect(p.developSay).not.toContain("20% OFF");
+    expect(p.scheduleSay).toContain("Gestão, etapa Ideia");
+
+    // Toggle selection via state + inputValue sanitization
+    const picked = inputValue(p, ["i3", "unknown", "i3"]);
+    expect(picked).toEqual(["i3"]);
+    const updated = viewBlock(compiled, { pautas: picked }, words).parts[0];
+    if (updated?.kind !== "ideas") throw new Error("expected ideas");
+    expect(updated.selectedCount).toBe(1);
+    expect(updated.developLabel).toBe("Desenvolver 1 pauta selecionada");
+    expect(updated.developSay).toContain("20% OFF no primeiro copo");
+    expect(blockSpecText(compiled.spec)).toContain("14 referências pesquisadas");
+  });
+
+  const STUDIO_CAROUSEL = {
+    parts: [
+      { type: "tags", items: ["Carrossel · 6 lâminas", "Topo"] },
+      {
+        type: "hooks",
+        name: "gancho",
+        label: "Escolha o gancho",
+        items: [
+          { angle: "Contraintuitivo", text: "Café gelado não é café velho.", recommended: true },
+          { angle: "Curiosidade", text: "Por que 16h a frio tiram o amargor?" },
+          { angle: "Dor direta", text: "Você achou aguado porque tomou errado." },
+        ],
+      },
+      {
+        type: "slides",
+        label: "Lâminas",
+        editable: true,
+        preview: "instagram",
+        account: "@cafeaurora",
+        items: [
+          { tag: "Capa", title: "{gancho}", text: "Cold brew de 16 horas.", art: "copo macro" },
+          { tag: "Mito", title: "Expresso + gelo oxida", text: "Solta ácidos amargos.", art: "comparativo" },
+        ],
+      },
+      {
+        type: "poster",
+        eyebrow: "Cold Brew",
+        title: "{gancho}",
+        art: "fundo escuro com luz âmbar",
+      },
+      {
+        type: "copy",
+        label: "Legenda",
+        editable: true,
+        preview: "instagram",
+        text: "{gancho}\n\nQuando o café quente encosta no gelo, o choque térmico libera amargor em segundos.\n\nPassa na loja!",
+      },
+      {
+        type: "actions",
+        buttons: [
+          { label: "Cronograma", say: "Salvar no cronograma: {gancho}" },
+          { label: "Aprovar e mandar pra Rosa", say: "Aprovado com gancho: {gancho}", primary: true },
+        ],
+      },
+    ],
+  };
+
+  test("hooks: reacts live across slides cover, poster, caption and action messages", () => {
+    expect(() =>
+      parseBlockSpec({
+        parts: [{ type: "hooks", name: "g", items: [{ angle: "Só um", text: "Único" }] }],
+      }),
+    ).toThrow(/2 to 5 hooks/);
+    expect(() =>
+      parseBlockSpec({
+        parts: [
+          {
+            type: "hooks",
+            name: "g",
+            items: [
+              { angle: "A", text: "Mesmo" },
+              { angle: "B", text: "Mesmo" },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/must differ/);
+
+    const compiled = compileBlock(parseBlockSpec(STUDIO_CAROUSEL));
+    const def = viewBlock(compiled, {}, words);
+    const slidesDef = def.parts[2];
+    const actionsDef = def.parts[5];
+    if (slidesDef?.kind !== "slides" || actionsDef?.kind !== "actions") throw new Error("unexpected view");
+    expect(slidesDef.items[0]?.title).toBe("Café gelado não é café velho.");
+    expect(actionsDef.buttons[1]?.say).toBe("Aprovado com gancho: Café gelado não é café velho.");
+
+    // Switch hook -> cover slide, poster, caption and say all update without any AI turn
+    const switched = viewBlock(compiled, { gancho: "Por que 16h a frio tiram o amargor?" }, words);
+    const hooksSwitched = switched.parts[1];
+    const slidesSwitched = switched.parts[2];
+    const copySwitched = switched.parts[4];
+    const actsSwitched = switched.parts[5];
+    if (
+      hooksSwitched?.kind !== "hooks" ||
+      slidesSwitched?.kind !== "slides" ||
+      copySwitched?.kind !== "copy" ||
+      actsSwitched?.kind !== "actions"
+    )
+      throw new Error("unexpected switched view");
+    expect(inputValue(hooksSwitched, "Por que 16h a frio tiram o amargor?")).toBe(
+      "Por que 16h a frio tiram o amargor?",
+    );
+    expect(inputValue(hooksSwitched, "inexistente")).toBeUndefined();
+    expect(slidesSwitched.items[0]?.title).toBe("Por que 16h a frio tiram o amargor?");
+    expect(copySwitched.text.startsWith("Por que 16h a frio tiram o amargor?")).toBe(true);
+    expect(copySwitched.fold?.fitsHook).toBe(true);
+    expect(actsSwitched.buttons[1]?.say).toBe("Aprovado com gancho: Por que 16h a frio tiram o amargor?");
+  });
+
+  test("sparse slide/copy edits keep unedited fields reactive to hooks and propagate into say", () => {
+    const compiled = compileBlock(parseBlockSpec(STUDIO_CAROUSEL));
+    const slidesKey = "slides_parts_2";
+    const copyKey = "copy_parts_4";
+    const edited = viewBlock(
+      compiled,
+      {
+        gancho: "Você achou aguado porque tomou errado.",
+        // Only slide 0 art note is overridden, plus slide 1 title and caption text
+        [slidesKey]: { "0": { art: "luz lateral quente" }, "1": { title: "Expresso + gelo perde notas" } },
+        [copyKey]: "Legenda revisada pelo cliente.",
+      },
+      words,
+    );
+    const slides = edited.parts[2];
+    const copy = edited.parts[4];
+    const actions = edited.parts[5];
+    if (slides?.kind !== "slides" || copy?.kind !== "copy" || actions?.kind !== "actions")
+      throw new Error("unexpected edited view");
+    // Slide 0 title still reactive to hook C even though art was edited
+    expect(slides.items[0]?.title).toBe("Você achou aguado porque tomou errado.");
+    expect(slides.items[0]?.art).toBe("luz lateral quente");
+    expect(slides.items[0]?.edited).toBe(true);
+    expect(slides.items[1]?.title).toBe("Expresso + gelo perde notas");
+    expect(copy.edited).toBe(true);
+    expect(copy.text).toBe("Legenda revisada pelo cliente.");
+    // Handoff carries edit summary
+    expect(actions.buttons[1]?.say).toContain("Aprovado com gancho: Você achou aguado porque tomou errado.");
+    expect(actions.buttons[1]?.say).toContain("Edições aplicadas no bloco");
+    expect(actions.buttons[1]?.say).toContain("Lâmina 01");
+    expect(actions.buttons[1]?.say).toContain("Expresso + gelo perde notas");
+    expect(actions.buttons[1]?.say).toContain("Legenda editada");
+  });
+
+  test("instagramCaptionFold flags hooks longer than 125 chars and folds long captions", () => {
+    const shortHook = instagramCaptionFold(
+      "Gancho curto.\n\nResto do texto bem completo para testar a dobra do feed no Instagram quando a legenda passa de cento e vinte e cinco caracteres no total.",
+    );
+    expect(shortHook.fitsHook).toBe(true);
+    expect(shortHook.truncated).toBe(true);
+    const longHook = instagramCaptionFold("A".repeat(140));
+    expect(longHook.fitsHook).toBe(false);
+    expect(longHook.firstLineLen).toBe(140);
+    expect(longHook.truncated).toBe(true);
+  });
+
+  test("timeline studio fields (stage, pace, style, teleprompter) build spokenScript cleanly", () => {
+    const spec = parseBlockSpec({
+      parts: [
+        {
+          type: "timeline",
+          label: "Roteiro 36s",
+          pace: "Ritmo rápido",
+          style: "Estilo Sony",
+          teleprompter: true,
+          items: [
+            { time: "00–03s", stage: "Gancho", text: "Primeira fala.", note: "close", screen: "O CORTE" },
+            { time: "03–15s", stage: "Prova", text: "Segunda fala." },
+          ],
+        },
+      ],
+    });
+    const tl = viewBlock(compileBlock(spec), {}, words).parts[0];
+    if (tl?.kind !== "timeline") throw new Error("expected timeline");
+    expect(tl.pace).toBe("Ritmo rápido");
+    expect(tl.style).toBe("Estilo Sony");
+    expect(tl.teleprompter).toBe(true);
+    expect(tl.spokenScript).toBe("Primeira fala.\n\nSegunda fala.");
+    expect(tl.items[0]?.stage).toBe("Gancho");
+    expect(blockSpecText(spec)).toContain("Ritmo rápido");
+    expect(blockSpecText(spec)).toContain("Gancho");
+  });
+
+  test("copyStudioWords has no semicolons or em dashes in pt-BR and en (ui-polish rule 21)", () => {
+    for (const locale of ["pt-BR", "en"]) {
+      const w = copyStudioWords(locale);
+      const samples = [
+        w.all,
+        w.selectedCount(2, 4),
+        w.developButton(1),
+        w.developButton(3),
+        w.scheduleButton,
+        w.developSay([{ format: "Carrossel", title: "Post A", owner: "Rosa" }]),
+        w.scheduleSay([{ format: "Reels", title: "Post B", owner: "Sony" }]),
+        w.anglesCount(3),
+        w.recommended,
+        w.studioMode,
+        w.feedMode,
+        w.storyboardMode,
+        w.teleprompterMode,
+        w.artPrefix,
+        w.edit,
+        w.doneEditing,
+        w.reset,
+        w.edited,
+        w.editSlideHint,
+        w.slideTitleLabel,
+        w.slideTextLabel,
+        w.slideArtLabel,
+        w.moreFold,
+        w.hookFitsFold,
+        w.hookOverFold(140),
+        w.copyScript,
+        w.editsSummaryPrefix,
+        w.slideLabel(1),
+        w.captionEdited,
+        w.thesisLabel,
+      ];
+      for (const s of samples) {
+        expect(s).not.toContain(";");
+        expect(s).not.toContain("—");
+      }
+      // Check expanded Idea #1-#12 UI words too
+      const expanded = [
+        w.scheduleMode,
+        w.feedGridMode,
+        w.moveDay,
+        w.selectedCountSimple(4),
+        w.scheduleCommitDefault(3),
+        w.newCoverTag,
+        w.publishedTag,
+        w.coversHint,
+        w.showSafeZone,
+        w.hideSafeZone,
+        w.tapPinHint,
+        w.askRevision(2),
+        w.approveArt,
+        w.cutPlay,
+        w.cutPause,
+        w.burnedCaptionsOn,
+        w.burnedCaptionsOff,
+        w.majorityPrefix("A", 2),
+        w.approveSend,
+        w.decisionsLabel,
+        w.createTasksCount(4),
+        w.subtotalLabel,
+        w.includedModules(3),
+        w.readyBadge(3, 5),
+        w.nudgePending(2),
+        w.approveLaunch,
+        w.applyRefs(2),
+        ...w.quickPins,
+      ];
+      for (const s of expanded) {
+        expect(s).not.toContain(";");
+        expect(s).not.toContain("—");
+      }
+    }
+  });
+});
+
+describe("expanded visual studio & ops blocks (ADR doug-0138 Ideas #1-#12)", () => {
+  test("schedule_grid builds weekly lineup and 3x3 feed cover order with day shifting", () => {
+    const spec = parseBlockSpec({
+      parts: [
+        {
+          type: "schedule_grid",
+          name: "grade",
+          label: "Grade 07-11 Abr",
+          account: "@cafeaurora",
+          days: ["Seg", "Ter", "Qua", "Qui", "Sex"],
+          published: [{ title: "Torra", format: "Foto" }],
+          items: [
+            { id: "p1", day: "Seg", title: "Capa Cold Brew", format: "Carrossel", funnel: "Topo", selected: true },
+            { id: "p2", day: "Qua", title: "Reels Extração", format: "Reels", funnel: "Meio", selected: true },
+            { id: "p3", day: "Sex", title: "Convite VIP", format: "Oferta", funnel: "Fundo", selected: false },
+          ],
+        },
+      ],
+    });
+    const compiled = compileBlock(spec);
+    const v1 = viewBlock(compiled, {}, words).parts[0];
+    if (v1?.kind !== "schedule_grid") throw new Error("expected schedule_grid");
+    expect(v1.selectedCount).toBe(2);
+    expect(v1.feedCovers.map((c) => c.id)).toEqual(["p1", "p2"]);
+
+    const v2 = viewBlock(
+      compiled,
+      { grade: { selected: ["p1", "p3"], days: { p3: "Ter" }, order: ["p3", "p1"] } },
+      words,
+    ).parts[0];
+    if (v2?.kind !== "schedule_grid") throw new Error("expected schedule_grid");
+    expect(v2.feedCovers.map((c) => c.id)).toEqual(["p3", "p1"]);
+    expect(v2.items.find((x) => x.id === "p3")?.day).toBe("Ter");
+    expect(v2.commitSay).toContain("Ter");
+  });
+
+  test("art_review validates https images, toggles Safe Zone and lists revision pins", () => {
+    expect(() =>
+      parseBlockSpec({
+        parts: [
+          {
+            type: "art_review",
+            variants: [{ id: "a", label: "A", image: "http://insecure.example/x.png" }],
+          },
+        ],
+      }),
+    ).toThrow(BlockSpecError);
+
+    const spec = parseBlockSpec({
+      parts: [
+        {
+          type: "art_review",
+          name: "arte",
+          ratio: "4:5",
+          safeZone: true,
+          variants: [
+            { id: "a", label: "Editorial", title: "Zero amargor", tone: "dark" },
+            { id: "b", label: "Minimal creme", title: "16h a frio", tone: "light" },
+          ],
+        },
+      ],
+    });
+    const v = viewBlock(
+      compileBlock(spec),
+      { arte: { variant: "b", ratio: "9:16", pins: [{ x: 40, y: 25, note: "Subir título" }] } },
+      words,
+    ).parts[0];
+    if (v?.kind !== "art_review") throw new Error("expected art_review");
+    expect(v.activeVariantId).toBe("b");
+    expect(v.ratio).toBe("9:16");
+    expect(v.pins).toEqual([{ x: 40, y: 25, note: "Subir título" }]);
+    expect(v.reviseSay).toContain("Minimal creme");
+    expect(v.reviseSay).toContain("Subir título");
+  });
+
+  test("timeline cut review tracks flagged scenes and propagates into action say", () => {
+    const spec = parseBlockSpec({
+      parts: [
+        {
+          type: "timeline",
+          name: "corte",
+          reviewable: true,
+          durationSec: 36,
+          items: [
+            { time: "00-03s", stage: "Gancho", text: "Sem amargor." },
+            { time: "03-15s", stage: "Prova", text: "16h a frio." },
+          ],
+        },
+        { type: "actions", buttons: [{ label: "Fechar corte", say: "Corte revisado.", primary: true }] },
+      ],
+    });
+    const view = viewBlock(compileBlock(spec), { corte: { flagged: { "1": "Trocar take" } } }, words);
+    const tl = view.parts[0];
+    const actions = view.parts[1];
+    if (tl?.kind !== "timeline" || actions?.kind !== "actions") throw new Error("expected timeline + actions");
+    expect(tl.reviewable).toBe(true);
+    expect(tl.flaggedCount).toBe(1);
+    expect(tl.items[1]?.flagged).toBe(true);
+    expect(actions.buttons[0]?.say).toContain("03-15s");
+    expect(actions.buttons[0]?.say).toContain("Trocar take");
+  });
+
+  test("scope_builder + slider + compute recalculate total and margin cleanly", () => {
+    const spec = parseBlockSpec({
+      compute: {
+        total: "round(escopo * (1 - desconto / 100), 0)",
+        parcela: "round(total / parcelas, 0)",
+        margem: "total > 0 ? round((total - custo) / total * 100, 1) : 0",
+      },
+      parts: [
+        {
+          type: "scope_builder",
+          name: "escopo",
+          costName: "custo",
+          label: "Módulos da proposta",
+          items: [
+            { id: "m1", title: "Direção criativa", price: 2000, cost: 800, selected: true },
+            { id: "m2", title: "4 Reels", price: 3000, cost: 1500, selected: true },
+            { id: "m3", title: "Tráfego", price: 1000, cost: 400, selected: false },
+          ],
+        },
+        { type: "slider", name: "desconto", label: "Desconto", min: 0, max: 20, value: 10, format: "pct" },
+        { type: "slider", name: "parcelas", label: "Parcelas", min: 1, max: 6, value: 3, format: "int" },
+        {
+          type: "ad_preview",
+          account: "@cafeaurora",
+          headline: "Escopo com {escopo_count} módulos",
+          metrics: [{ label: "Total", value: "total", format: "brl" }],
+        },
+        {
+          type: "stats",
+          items: [
+            { label: "Total", value: "total", format: "brl" },
+            { label: "Margem", value: "margem", format: "pct" },
+          ],
+        },
+      ],
+    });
+    const compiled = compileBlock(spec);
+    const v1 = viewBlock(compiled, {}, words);
+    expect(v1.values.escopo).toBe(5000);
+    expect(v1.values.escopo_count).toBe(2);
+    expect(v1.values.custo).toBe(2300);
+    expect(v1.values.total).toBe(4500);
+
+    // Toggle module m3 on too -> 6000 * 0.9 = 5400
+    const v2 = viewBlock(compiled, { escopo_picks: ["m1", "m2", "m3"] }, words);
+    expect(v2.values.escopo).toBe(6000);
+    expect(v2.values.escopo_count).toBe(3);
+    expect(v2.values.total).toBe(5400);
+  });
+
+  test("collaborative votes, channel_draft, meeting_actions, compare, checklist & references work cleanly", () => {
+    expect(() =>
+      parseBlockSpec({
+        parts: [{ type: "references", items: [{ id: "r1", source: "IG", title: "Bad", url: "javascript:alert(1)" }] }],
+      }),
+    ).toThrow(BlockSpecError);
+
+    const spec = parseBlockSpec({
+      parts: [
+        {
+          type: "hooks",
+          name: "gancho",
+          collaborative: true,
+          items: [
+            { angle: "A", text: "Gancho Alfa", recommended: true },
+            { angle: "B", text: "Gancho Beta" },
+          ],
+        },
+        {
+          type: "channel_draft",
+          name: "rascunho",
+          channel: "email",
+          from: "info@zimcontent.com",
+          to: "zimdesigntb@gmail.com",
+          subject: "Convite VIP",
+          text: "Olá!",
+          tones: [{ label: "Caloroso", text: "Tudo bem?", subject: "Seu convite VIP" }],
+        },
+        {
+          type: "meeting_actions",
+          name: "ata",
+          decisions: ["Foco Cold Brew"],
+          items: [{ id: "t1", text: "Fechar capa", owner: "Rosa", due: "Sex", selected: true }],
+        },
+        {
+          type: "compare",
+          name: "lado",
+          selectable: true,
+          left: { id: "a", title: "Orgânico primeiro", metrics: [{ label: "Custo", value: 0, format: "brl" }] },
+          right: { id: "b", title: "Ads direto", metrics: [{ label: "Verba", value: 1500, format: "brl" }] },
+        },
+        {
+          type: "checklist",
+          name: "pronto",
+          items: [
+            { id: "c1", text: "Capa OK", status: "done" },
+            { id: "c2", text: "Pixel OK", owner: "Mark", status: "pending" },
+          ],
+        },
+        {
+          type: "references",
+          name: "refs",
+          items: [{ id: "r1", source: "TikTok", title: "Extração macro", url: "https://example.com/ref", saved: true }],
+        },
+      ],
+    });
+    const view = viewBlock(
+      compileBlock(spec),
+      {
+        gancho_votes: { u1: { name: "Ana Silva", pick: "Gancho Alfa" }, u2: { name: "Bia", pick: "Gancho Alfa" } },
+        rascunho: { text: "OiVIP editado" },
+        lado: "b",
+      },
+      words,
+    );
+    const [hooks, draft, meet, cmp, chk, refs] = view.parts;
+    if (hooks?.kind !== "hooks" || draft?.kind !== "channel_draft" || meet?.kind !== "meeting_actions")
+      throw new Error("unexpected studio kinds");
+    expect(hooks.totalVotes).toBe(2);
+    expect(hooks.majorityLabel).toContain("A");
+    expect(hooks.items[0]?.voters.map((v) => v.initials)).toEqual(["AS", "BI"]);
+    expect(draft.edited).toBe(true);
+    expect(draft.from).toBe("info@zimcontent.com");
+    expect(draft.to).toBe("zimdesigntb@gmail.com");
+    expect(draft.words.fromLabel).toBe("De");
+    expect(draft.words.toLabel).toBe("Para");
+    expect(draft.words.draftBadge).toBe("Rascunho");
+    expect(copyStudioWords("en").fromLabel).toBe("From");
+    expect(copyStudioWords("en").toLabel).toBe("To");
+    expect(copyStudioWords("en").draftBadge).toBe("Draft");
+    expect(draft.approveSay).toContain("OiVIP editado");
+    expect(meet.commitSay).toContain("Fechar capa");
+    if (cmp?.kind !== "compare" || chk?.kind !== "checklist" || refs?.kind !== "references")
+      throw new Error("unexpected ops kinds");
+    expect(cmp.chooseSay).toContain("Ads direto");
+    expect(chk.doneCount).toBe(1);
+    expect(chk.allReady).toBe(false);
+    expect(chk.nudgeSay).toContain("Mark");
+    expect(refs.savedCount).toBe(1);
+    expect(refs.useSay).toContain("Extração macro");
   });
 });

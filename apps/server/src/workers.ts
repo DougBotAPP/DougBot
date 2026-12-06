@@ -36,6 +36,7 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  forgetUnusedWalletRelayRegistrations,
   type HouseAi,
   isHandback,
   type JobHandlers,
@@ -44,6 +45,8 @@ import {
   type Lane,
   type LaneLimits,
   LOOP_LATE_MS,
+  labelJudgmentTruths,
+  labelRoutingOutcomes,
   listenForRunCancels,
   type MachineCaller,
   type MailDeps,
@@ -62,6 +65,7 @@ import {
   purgeApps,
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
+  purgeJudgments,
   purgeLiveActivities,
   purgeTelegramUpdates,
   queueApprovalDigests,
@@ -73,6 +77,7 @@ import {
   recoverStaleRuns,
   refreshNativeTokens,
   refreshPlanModels,
+  refreshTunedBars,
   releaseJobs,
   renewGoogleMailWatches,
   revisitOpenWork,
@@ -90,8 +95,10 @@ import {
   syncAllTwins,
   syncLiveActivities,
   trashExpiredDrafts,
+  tuneThresholds,
   unloadIdleSessions,
   type VoiceDeps,
+  type WalletCharges,
   wakeSnoozedNotifications,
 } from "@dougbot/engine";
 import { isExpectedError } from "./http/errors";
@@ -160,6 +167,12 @@ export interface WorkerDeps {
   voice?: VoiceDeps;
   /** The house AI (docs/adr/doug-0047-house-ai.md): its calls the wallet didn't take are charged again. */
   house?: HouseAi | null;
+  /** Doug Wallet's metered calls not yet charged (docs/adr/doug-0135-doug-wallet.md §6); null: not a direct server. */
+  walletCharges?: WalletCharges | null;
+  /** The voice sessions the wallet relay carries: the ones a restart lost, and charges not yet taken (§8.2, §8.3). */
+  walletRelayVoice?: { sweep(): Promise<number> } | null;
+  /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
+  walletRelayServe?: boolean;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -239,6 +252,10 @@ export const WORKER_INTERVALS_MS = {
   listWeeks: 6 * 3600_000,
   /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
+  /** Doug Wallet's metered calls, summed per wallet and service into one charge (docs/adr/doug-0135-doug-wallet.md §6). */
+  walletCharges: 20_000,
+  walletRelayVoice: 60_000,
+  walletRelayRegistrations: 3600_000,
   /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
   cliSessions: 60_000,
   /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
@@ -268,6 +285,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
+  jevOutcomes: 5 * 60_000,
   /** Time-based proactive routine events (calendar starting/ended, overdue tasks, stale/due-soon cards, unanswered WhatsApp). */
   proactiveEvents: 5 * 60_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
@@ -479,6 +498,23 @@ export function startWorkers(deps: WorkerDeps) {
     if (sent > 0) log.info("instinct check-ins sent", { sent });
   });
 
+  every("jevOutcomes", WORKER_INTERVALS_MS.jevOutcomes, async () => {
+    const labeled = await labelRoutingOutcomes(db);
+    const truths = await labelJudgmentTruths(db);
+    const purged = await purgeJudgments(db);
+    if (labeled > 0 || truths > 0 || purged > 0) log.info("jev outcomes", { labeled, truths, purged });
+    // Each kind's bar, tuned once a week from its truths, and read into this replica on every tick.
+    for (const t of await tuneThresholds(db))
+      log.info("jev bar tuned", {
+        kind: t.kind,
+        from: t.from,
+        to: t.to,
+        suggested: t.suggestion.bar,
+        labeled: t.suggestion.labeled,
+      });
+    await refreshTunedBars(db);
+  });
+
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {
     const expired = await expireApprovals({ db, pubsub: deps.pubsub });
     if (expired > 0) log.info("approvals expired", { expired });
@@ -551,6 +587,29 @@ export function startWorkers(deps: WorkerDeps) {
     every("houseAiCharges", WORKER_INTERVALS_MS.houseAiCharges, async () => {
       const charged = await settleHouseAiCharges(db, house);
       if (charged > 0) log.info("house AI calls charged late", { calls: charged });
+    });
+  }
+
+  const walletCharges = deps.walletCharges;
+  if (walletCharges) {
+    every("walletCharges", WORKER_INTERVALS_MS.walletCharges, async () => {
+      const sent = await walletCharges.settle();
+      if (sent.batches > 0) log.info("Doug Wallet charges sent", sent);
+    });
+  }
+
+  const relayVoice = deps.walletRelayVoice;
+  if (relayVoice) {
+    every("walletRelayVoice", WORKER_INTERVALS_MS.walletRelayVoice, async () => {
+      const settled = await relayVoice.sweep();
+      if (settled > 0) log.info("wallet relay voice sessions settled late", { sessions: settled });
+    });
+  }
+
+  if (deps.walletRelayServe) {
+    every("walletRelayRegistrations", WORKER_INTERVALS_MS.walletRelayRegistrations, async () => {
+      const gone = await forgetUnusedWalletRelayRegistrations(db);
+      if (gone > 0) log.info("wallet relay: registrations never used forgotten", { installations: gone });
     });
   }
 

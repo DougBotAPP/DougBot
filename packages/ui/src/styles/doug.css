@@ -164,17 +164,17 @@ pre,
 }
 
 /* ── The glass: what floats over the content (pills, bars, menus) ── */
-[data-theme] :is(.dg-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast) {
+:where([data-theme] :is(.dg-glass, .ac-menu, .ac-popover, .ac-dialog, .ac-toast)) {
   background: radial-gradient(120% 50% at 50% -12%, var(--dg-reflection), transparent 60%), var(--db-vidro);
   -webkit-backdrop-filter: blur(24px) saturate(var(--dg-saturate));
   backdrop-filter: blur(24px) saturate(var(--dg-saturate));
   border-color: transparent;
   box-shadow: var(--dg-edge), var(--dg-shadow-lg);
 }
-[data-theme] :is(.ac-menu, .ac-popover) {
+:where([data-theme] :is(.ac-menu, .ac-popover)) {
   border-radius: 16px;
 }
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   border-radius: 20px;
 }
 [data-theme] .ac-dialog__scrim {
@@ -639,7 +639,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   font-size: 16px;
   line-height: 24px;
 }
-[data-theme] .channel__title-hash {
+html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   display: grid;
   place-items: center;
   width: 24px;
@@ -703,6 +703,9 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   align-items: center;
   column-gap: 10px;
 }
+[data-theme] .dm-who__text:has(> .channel__topic) {
+  align-items: start;
+}
 [data-theme] .dm-who__text > .ac-avatar {
   float: none;
   grid-row: 1 / span 2;
@@ -711,8 +714,18 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 [data-theme] .dm-who__text > :not(.ac-avatar) {
   grid-column: 2;
 }
-[data-theme] .dm-who__text > .channel__title.ac-captop {
-  margin-top: 0;
+@media (max-width: 760px) {
+  [data-theme] .dm-who__text {
+    display: flow-root;
+  }
+  [data-theme] .dm-who__text > .ac-avatar {
+    float: left;
+    margin-right: 10px;
+  }
+  [data-theme] .dm-who__text > .channel__topic {
+    clear: left;
+    margin-top: 2px;
+  }
 }
 [data-theme] .dm-who__text > .channel__topic {
   contain: none;
@@ -755,6 +768,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   background: var(--dg-pill-hover);
 }
 [data-theme] .ac-composer__send.ac-btn {
+  min-width: 0;
   border-radius: 999px;
   border-color: transparent;
   background: var(--db-palco-4);
@@ -805,7 +819,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   font-weight: 650;
 }
 /* Cards on the panel: the portal's glass card. */
-[data-theme] .ac-card {
+:where([data-theme] .ac-card) {
   --card-face-top: color-mix(in srgb, var(--dg-luz) 4.3%, transparent);
   border-radius: 16px;
   background: var(--dg-glass-card);
@@ -815,7 +829,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 }
 
 /* ── Buttons: the portal's. The primary is the lime gradient with its glow; the rest graphite with a top light. ── */
-[data-theme] .ac-btn--primary {
+:where([data-theme] .ac-btn--primary) {
   border-color: transparent;
   background: var(--db-verde-botao);
   /* The ink on the green is its own token: dark in both themes (the stage turns light in the light theme). */
@@ -828,17 +842,17 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
     0 10px 30px -8px color-mix(in srgb, var(--db-verde-acento) 54.9%, transparent),
     0 0 22px -6px color-mix(in srgb, var(--db-verde-acento) 45.1%, transparent);
 }
-[data-theme] .ac-btn--primary:hover:not(:disabled) {
+:where([data-theme] .ac-btn--primary:hover:not(:disabled)) {
   background: var(--db-verde-botao);
   opacity: 1;
 }
 /* Disabled, the green goes quiet: lit and glowing it read as ready to press. A loading button keeps its look. */
-[data-theme] .ac-btn--primary:disabled:not(.ac-btn--loading),
-[data-theme] .ac-btn--primary[aria-disabled="true"]:not(.ac-btn--loading) {
+:where([data-theme] .ac-btn--primary:disabled:not(.ac-btn--loading)),
+:where([data-theme] .ac-btn--primary[aria-disabled="true"]:not(.ac-btn--loading)) {
   opacity: 0.45;
   box-shadow: inset 0 1px color-mix(in srgb, #fff 60%, transparent);
 }
-[data-theme] .ac-btn--secondary {
+:where([data-theme] .ac-btn--secondary) {
   background: var(--db-palco-3);
   border-color: var(--db-linha-2);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 3.9%, transparent);
@@ -866,7 +880,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   border-radius: 999px;
 }
 /* Fields: the portal's inputs. */
-[data-theme] :is(.ac-input, .ac-select__trigger, .ac-textarea) {
+:where([data-theme] :is(.ac-input, .ac-select__trigger, .ac-textarea)) {
   background: var(--db-palco-2);
 }
 /* Switch thumb: solid opaque fills across both themes so it never disappears on #9cfa05 or dark tracks. */
@@ -964,7 +978,7 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   }
 }
 /* People's faces: rounded squares of the portal's 1rem family, so a person never reads as an agent. */
-[data-theme] .ac-avatar:not(.ac-avatar--glass) {
+:where([data-theme] .ac-avatar:not(.ac-avatar--glass)) {
   border-radius: 30%;
 }
 
@@ -1047,6 +1061,8 @@ img.ac-logo__mark {
   --dg-r-side: 48px;
   --dg-r-sheet: 56px;
   --dg-side-w: 288px;
+  --control-px-md: var(--dg-s4);
+  --control-px-sm: var(--dg-s3);
 }
 [data-theme]
   :is(
@@ -1241,23 +1257,27 @@ img.ac-logo__mark {
   border-radius: 999px;
   flex: none;
 }
-/* Every row led by a face (agents, people, the right hand): a 56 pill, face and words on its middle. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar),
-[data-theme]
-  .sidebar:not([data-rail="true"])
-  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role) {
+/* Every row led by a face (agents, people, the right hand): a 56 pill, single-line rows on its middle, two-line rows
+   aligned from the face's top (`ac-captop`). */
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
   --r-outer: 28px;
   min-height: 56px;
   padding-block: var(--pad);
   align-items: center;
 }
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2)) {
+  align-items: flex-start;
+}
+[data-theme]
+  .sidebar:not([data-rail="true"])
+  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2))
+  > :is(.sidebar__unread, .ac-count) {
+  align-self: center;
+}
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar {
   width: 32px;
   height: 32px;
   border-radius: 999px;
-}
-[data-theme] .sidebar .sidebar__item .ac-captop {
-  margin-block-start: 0;
 }
 [data-theme] .sidebar .sidebar__item-label {
   line-height: 18px;
@@ -1445,11 +1465,11 @@ img.ac-logo__mark {
   display: flex;
   align-items: center;
 }
-[data-theme] .dm-who__text {
+[data-theme] .dm-who__text:not(.lab-head__pill) {
   column-gap: var(--dg-s3);
   row-gap: 2px;
 }
-[data-theme] .dm-who__text > .ac-avatar {
+[data-theme] .dm-who__text:not(.lab-head__pill) > .ac-avatar {
   width: calc(2 * var(--r-inner));
   height: calc(2 * var(--r-inner));
 }
@@ -1457,16 +1477,13 @@ img.ac-logo__mark {
   font-size: 17px;
   line-height: 20px;
 }
-[data-theme] .dm-who__text > .channel__title.ac-captop {
-  margin-block-start: 0;
-}
 [data-theme] .dm-who__text > .channel__topic {
   font-size: 12.5px;
   line-height: 16px;
   color: var(--faint);
 }
 @media (max-width: 760px) {
-  [data-theme] .channel__header,
+  [data-theme] .channel__header:not(.mh),
   [data-theme] .channel__header:has(.channel__head-text) {
     padding: var(--dg-s3) var(--dg-s3) var(--dg-s3);
   }
@@ -1492,6 +1509,14 @@ img.ac-logo__mark {
   right: var(--dg-s3);
   bottom: var(--dg-s3);
 }
+[data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+  top: -6px;
+}
+@media (hover: none), (pointer: coarse) {
+  [data-theme] .ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__actions {
+    top: -14px;
+  }
+}
 
 /* ── The composer: a 64 pill (24 from the sheet's corner), its buttons 32 circles 16 in (16 = 32 less 16) ── */
 [data-theme] .ac-composer {
@@ -1509,11 +1534,12 @@ img.ac-logo__mark {
 }
 [data-theme] .ac-composer__tools .ac-btn {
   width: 32px;
+  min-width: 0;
   height: 32px;
   min-height: 0;
   border-radius: 999px;
 }
-[data-theme] .ac-composer textarea {
+:where([data-theme] .ac-composer textarea) {
   min-height: 32px;
   padding: 5px var(--dg-s2);
 }
@@ -1529,9 +1555,15 @@ img.ac-logo__mark {
   height: 32px;
   min-height: 0;
   box-sizing: border-box;
-  padding: 6px var(--dg-s3) 6px 6px;
+  padding: 6px var(--dg-s3);
   gap: var(--dg-s2);
   border-radius: 999px;
+}
+[data-theme] .ac-composer__pills :is(.ac-composer__agent, .ac-composer__pill:has(> .ac-avatar, > .ac-rolemark)) {
+  padding-left: 6px;
+}
+[data-theme] .ac-composer__pills .ac-composer__pill.composer-reply {
+  padding-right: 10px;
 }
 [data-theme] .ac-composer__pills :is(.ac-select__trigger, .ac-composer__agent) .ac-avatar {
   width: 20px;
@@ -1566,18 +1598,20 @@ img.ac-logo__mark {
 }
 
 /* ── Menus and popovers (compact panels): a 20 corner, 12 around the rows, rows at 8 (20 less 12) ── */
-[data-theme] :is(.ac-menu, .ac-popover) {
+:where([data-theme] :is(.ac-menu, .ac-popover)) {
   --r-outer: 20px;
-  --pad: var(--dg-gap-compact);
-  padding: var(--pad);
   border-radius: var(--r-outer);
 }
-[data-theme] .ac-menu .ac-menu__item,
-[data-theme] .ac-popover .ac-menu__item {
+:where([data-theme] :is(.ac-menu:not(.ac-filter__menu, .ac-tz__menu, .ac-menu--select), .ac-popover)) {
+  --pad: var(--dg-gap-compact);
+  padding: var(--pad);
+}
+:where([data-theme] .ac-menu .ac-menu__item),
+:where([data-theme] .ac-popover .ac-menu__item) {
   border-radius: var(--r-inner);
 }
 /* Dialogs: a 40 corner, 24 around everything, the close a 32 circle 24 in (16 = 40 less 24). */
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   --r-outer: 40px;
   --pad: var(--dg-gap-panel);
   --dialog-pad: var(--dg-gap-panel);
@@ -1598,26 +1632,20 @@ img.ac-logo__mark {
   border-radius: 999px;
 }
 /* Cards: a 24 corner, 16 around their words. */
-[data-theme] .ac-card {
+:where([data-theme] .ac-card) {
   --r-outer: 24px;
   --pad: var(--dg-gap-box);
   border-radius: var(--r-outer);
 }
 /* Fields of one line and plated buttons: pills, their words 16 (12 when small) from the round ends. A field of
    several lines is never a pill: its round ends would cut the text, so it keeps the textarea's 16. */
-[data-theme] :is(.ac-input:not(textarea), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph)) {
+:where([data-theme] :is(.ac-input:not(textarea), .ac-select__trigger, .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph))) {
   border-radius: 999px;
 }
-[data-theme] .ac-btn:not(.ac-btn--icon):not(.ac-btn--glyph):not(.ac-btn--sm) {
-  padding-inline: var(--dg-s4);
-}
-[data-theme] .ac-btn--sm:not(.ac-btn--icon):not(.ac-btn--glyph) {
-  padding-inline: var(--dg-s3);
-}
-[data-theme] :is(.ac-textarea, textarea.ac-input) {
+:where([data-theme] :is(.ac-textarea, textarea.ac-input)) {
   border-radius: 16px;
 }
-[data-theme] .ac-toast {
+:where([data-theme] .ac-toast) {
   border-radius: 24px;
   padding: var(--dg-s3) var(--dg-s4);
 }
@@ -1644,6 +1672,10 @@ img.ac-logo__mark {
 [data-theme] .noai-banner .ac-btn {
   height: 32px;
   min-height: 0;
+}
+[data-theme] .cmp-banner {
+  padding: 10px;
+  border-radius: 26px;
 }
 /* An agent's setup card in its DM: a 24 corner all round, 16 under its last row. */
 [data-theme] .setup-cl {
@@ -1680,6 +1712,32 @@ img.ac-logo__mark {
   border: 0;
   border-radius: 999px;
   box-shadow: none;
+}
+@media (max-width: 480px) {
+  [data-theme] .ac-eventpill__frame {
+    font-size: 13px;
+  }
+  [data-theme] .ac-eventpill__main {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 8px 10px;
+  }
+  [data-theme] .ac-eventpill__main > .ac-eventpill__text {
+    flex: 0 1 auto;
+    max-width: calc(100% - 22px);
+  }
+  [data-theme] .ac-eventpill__actions {
+    padding: 0 10px 10px;
+  }
+  [data-theme] .ac-eventpill__action {
+    height: auto;
+    min-height: 32px;
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: 16px;
+    white-space: normal;
+    text-align: left;
+  }
 }
 /* Início's "Continue de onde parou": a 48 pill, its face 24 at 12 and its chevron 16 from the end. */
 [data-theme] .home-continue {
@@ -1732,7 +1790,7 @@ img.ac-logo__mark {
   height: 20px;
 }
 /* Dialogs: a 44 corner, so a 40 field 24 from it is concentric (20 = 44 less 24). */
-[data-theme] .ac-dialog {
+:where([data-theme] .ac-dialog) {
   --r-outer: 44px;
 }
 [data-theme] .ac-input-affix > input {
@@ -1785,13 +1843,29 @@ img.ac-logo__mark {
 /* A #group mention: a 22 pill; with a photo, the photo a 14 circle 4 in (7 = 11 less 4) and the name 8 from the end. */
 [data-theme] .channel-ref {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   padding: 0 8px;
   border-radius: 999px;
   line-height: 22px;
   background: color-mix(in srgb, var(--dg-luz) 7%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 6%, transparent);
+}
+[data-theme] .channel-ref:is(.id-ref, .file-ref) {
+  align-items: flex-start;
+}
+[data-theme] .channel-ref > svg.ac-icon {
+  margin-top: 0;
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+[data-theme] .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  [data-theme] .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 [data-theme] .channel-ref:has(> .channel-ref__photo) {
   padding-left: 4px;
@@ -1839,9 +1913,8 @@ img.ac-logo__mark {
 /* ════ The identity over it: the bots, the signature, the boot, the agent's photo ════ */
 /* ── The bots (§2, §6–8): drawn by dougbot-avatar.js in the DOM. No tile, no ring: the bot's own glass and the
    light on its floor, which spills past its box. A photo takes the bot's shape. ── */
-.ac-avatar.ac-avatar--bot {
+:where(.ac-avatar.ac-avatar--bot) {
   background: none;
-  border-radius: 0;
   overflow: visible;
   contain: none;
   box-shadow: none;
@@ -1849,10 +1922,11 @@ img.ac-logo__mark {
 .ac-avatar--bot::after {
   display: none;
 }
-.ac-bot {
+:where(.ac-bot) {
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   line-height: 0;
 }
 .ac-bot > svg,
@@ -1863,6 +1937,7 @@ img.ac-logo__mark {
   overflow: visible;
 }
 .ac-bot > .ac-bot__img {
+  border-radius: inherit;
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
@@ -1895,7 +1970,7 @@ img.ac-logo__mark {
 .ac-bot--photo[data-estado="trabalhando"] {
   filter: drop-shadow(0 0 0 var(--bot-cor)) drop-shadow(0 0 2px var(--bot-cor));
 }
-.ac-logo__mark {
+:where(.ac-logo__mark) {
   display: inline-block;
   flex: none;
   width: 1em;
@@ -2140,13 +2215,29 @@ img.ac-logo__mark {
 }
 .channel-ref {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   padding: 0 6px;
   border-radius: 6px;
   line-height: 22px;
   background: var(--db-chapa);
   box-shadow: none;
+}
+.channel-ref:is(.id-ref, .file-ref) {
+  align-items: flex-start;
+}
+.channel-ref > svg.ac-icon {
+  margin-top: 0;
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+.channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .channel-ref:is(.id-ref, .file-ref) > svg.ac-icon {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .channel-ref:has(> .channel-ref__photo) {
   padding-left: 4px;
@@ -2284,9 +2375,9 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .agent-photo {
   --r-outer: var(--db-r-3);
   --pad: var(--dg-gap-box);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: start;
   gap: var(--dg-s3) var(--dg-s4);
   margin-top: var(--dg-s4);
   padding: var(--pad);
@@ -2302,12 +2393,17 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .agent-photo__text {
   display: grid;
   gap: 2px;
-  flex: 1 1 280px;
   min-width: 0;
 }
 .agent-photo__title {
+  margin-block-start: calc(var(--cap-top) - 10px);
   font: 700 15px / 20px var(--db-f-titulo);
   letter-spacing: -0.01em;
+}
+@supports (top: 1lh) {
+  .agent-photo__title {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .agent-photo__help {
   font-size: 12px;
@@ -2315,9 +2411,22 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   color: var(--db-texto-leve);
 }
 .agent-photo__acts {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--dg-s2);
+}
+@media (max-width: 760px) {
+  .agent-photo__text {
+    display: contents;
+  }
+  .agent-photo__title {
+    align-self: center;
+    margin-block-start: 0;
+  }
+  .agent-photo__help {
+    grid-column: 1 / -1;
+  }
 }
 /* A bot's message carries its color (`--msg-name-dark` on the dark stage, the darker `--msg-name` on the light one):
    a notice it raises takes its edge from it (§6 "Aviso"). */
@@ -2487,6 +2596,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   border-radius: 16px;
   background: none;
   box-shadow: none;
+  align-items: flex-start;
 }
 [data-theme] .sidebar__org--head .sidebar__org-button--me:hover {
   background: none;
@@ -2509,6 +2619,12 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   font-weight: 700;
   white-space: normal;
   overflow-wrap: anywhere;
+  margin-block-start: calc(var(--cap-top) - 8px);
+}
+@supports (top: 1lh) {
+  [data-theme] .sidebar__org--head .sidebar__org-name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 /* The whole line, never cut: it wraps under itself when the workspace's name and counts don't fit beside the face. */
 [data-theme] .sidebar__org--head .sidebar__org-meta {
@@ -2562,7 +2678,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 [data-theme] .ac-input-affix > input {
   padding-right: var(--dg-s3);
 }
-[data-theme] .ac-select__trigger {
+:where([data-theme] .ac-select__trigger) {
   padding-right: var(--dg-s3);
 }
 [data-theme] .ac-searchfield__icon {
@@ -2578,7 +2694,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   border-radius: 4px;
 }
 /* The members column ends 24 above the sheet's foot, as its top. */
-[data-theme] .members-side {
+:where([data-theme] .members-side) {
   padding-bottom: var(--dg-s6);
 }
 /* ── The workspace's full-screen menu (the head opens it): the app blurred under the stage, no pixel horizon; the
@@ -2616,7 +2732,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 }
 .mo-you {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--dg-s3);
   padding: 6px 14px 10px;
 }
@@ -2633,6 +2749,12 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 .mo-you__name {
   font: 700 17px / 22px var(--db-f-titulo);
   letter-spacing: -0.01em;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .mo-you__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .mo-you__line {
   font-size: 13px;
@@ -2872,6 +2994,9 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 }
 [data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__head-row > .sidebar__bell, .sidebar__collapse.ac-btn) {
   width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
   border-radius: 10px;
 }
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__head-row .sidebar__org-meta {
@@ -2984,7 +3109,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   z-index: 2;
   line-height: 0;
 }
-[data-theme] .ac-avatar--bot {
+:where([data-theme] .ac-avatar--bot) {
   position: relative;
 }
 /* …and a small "working" bubble on its top corner (the identity's green, three dots that light in turn), from the
@@ -3884,6 +4009,17 @@ html[data-client-accent] [data-theme] {
   gap: var(--space-2);
   margin-block: calc((var(--msg-line) - var(--control-h-sm)) / 2);
 }
+@media (max-width: 480px) {
+  [data-theme] .ac-msg__error-row:has(> .ac-msg__error-acts) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+  [data-theme] .ac-msg__error-row > .ac-msg__error-acts {
+    grid-column: 1;
+    margin-block: 0;
+    margin-inline-start: calc(16px + 6px - var(--ghost-plate));
+  }
+}
 
 /* ── Creating an agent that runs long: the line that says it is still going. Alone on the narrow footer, it takes
    the row above Create. ── */
@@ -4044,7 +4180,7 @@ html[data-client-accent] [data-theme] {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
-  gap: 6px;
+  gap: var(--dg-s2);
   flex: none;
 }
 [data-theme] .brw-mf__top > .brw-mf__over:empty {
@@ -4054,6 +4190,20 @@ html[data-client-accent] [data-theme] {
   flex-wrap: wrap;
   justify-content: flex-end;
   margin-left: auto;
+}
+@media (max-width: 480px) {
+  [data-theme] .brw-mf__top {
+    flex-wrap: wrap;
+    row-gap: var(--dg-s2);
+  }
+  [data-theme] .brw-mf__site {
+    flex: 1 1 160px;
+  }
+  [data-theme] .brw-mf__top > .brw-mf__over {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
 }
 @media (hover: none) {
   [data-theme] .brw-mf:has(.brw-mf__now:hover > .brw-mf__hist) .brw-mf__top > .brw-mf__over:not(.is-pinned) {

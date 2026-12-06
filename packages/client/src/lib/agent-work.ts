@@ -101,6 +101,10 @@ export const WAIT_WORDS = {
   outage: "chat.consultPair.waitingProvider",
 } as const satisfies Record<Exclude<AgentWorkState, "you" | "working" | "queued" | "later">, string>;
 
+/** A wait's word in a list: a spent AI quota reads as out of limit, never as a provider that is down. */
+export const waitWordKey = (state: keyof typeof WAIT_WORDS, quota?: { until?: string }) =>
+  state === "outage" && quota ? ("presence.agent.out_of_planShort" as const) : WAIT_WORDS[state];
+
 /** Where its work is, in a list's line: "ajudando a Ada", "#vendas", "aqui", "numa rotina", "trabalhando". */
 function workPlace(t: TFunction, work: AgentWork, names: WorkPlaceNames): string {
   if (work.routine) return t("agentWork.routine");
@@ -144,7 +148,7 @@ export function workLine(
         tone,
       };
     default:
-      return { text: t(WAIT_WORDS[work.state]), short: t("agentWork.waiting"), time, tone };
+      return { text: t(waitWordKey(work.state, work.quota)), short: t("agentWork.waiting"), time, tone };
   }
 }
 

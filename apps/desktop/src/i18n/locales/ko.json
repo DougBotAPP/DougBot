@@ -129,6 +129,12 @@
     "pauseHint": "이미 실행 중인 작업은 그대로 끝나요.",
     "pauseHintServer": "이미 실행 중인 작업은 평소처럼 끝나요. 서버는 계속 켜져 있어요.",
     "resume": "에이전트 재개",
+    "apps": {
+      "title": "{{agent}}이(가) {{app}} 사용 중",
+      "detail": "마우스와 키보드는 그대로 쓸 수 있어요",
+      "stop": "중지",
+      "stopped": "{{agent}}이(가) 앱 사용을 멈췄어요"
+    },
     "open": "DougBot 열기",
     "prefs": "환경설정…",
     "quit": "DougBot 종료",
@@ -178,38 +184,27 @@
     "quitTitle": "DougBot을 종료할까요?",
     "quitBody": "앱이 닫혀 있는 동안 에이전트는 이 {{device}}을(를) 사용할 수 없어요. 이미 실행 중인 작업은 끝까지 진행되고, 앱을 다시 열면 결과를 보내요.",
     "quitHereBody": "이 {{device}}에서 DougBot이 멈춰요. 앱을 다시 열 때까지 여기서도, 내 휴대폰이나 팀원의 휴대폰에서도 아무도 쓸 수 없어요.",
-    "quitConfirm": "종료",
-    "apps": {
-      "title": "{{agent}}이(가) {{app}} 사용 중",
-      "detail": "마우스와 키보드는 그대로 쓸 수 있어요",
-      "stop": "중지",
-      "stopped": "{{agent}}이(가) 앱 사용을 멈췄어요"
-    }
+    "quitConfirm": "종료"
   },
   "first": {
     "addTitle": "워크스페이스 추가",
     "addLead": "이미 있는 워크스페이스는 각자의 로그인으로 그대로 남습니다.",
-    "addCloud": "DougBot에 워크스페이스 만들기",
-    "addNew": "새 워크스페이스가 필요하신가요?",
-    "addNewLink": "만들기"
+    "addCloud": "DougBot에 워크스페이스 만들기"
   },
   "place": {
     "title": "DougBot은 어디에 있나요?",
     "lead": "에이전트는 워크스페이스가 있는 곳에서 일해요. 나중에 바꿀 수 있어요.",
-    "recommended": "추천",
-    "cloud": "Doug의 서버",
-    "cloudText": "항상 켜져 있어요. 관리는 저희가 다 해요. 쓰기만 하세요.",
-    "own": "제 서버가 있어요",
+    "own": "내 서버",
     "ownText": "회사 서버나 이미 설치한 서버.",
-    "here": "이 {{device}}",
-    "hereText": "앱이 열려 있는 동안 에이전트가 일해요.",
-    "box": "항상 켜져 있는 컴퓨터",
-    "boxText": "Mac mini나 사무실 컴퓨터에 한 번만 설치해요.",
-    "goCloud": "계속",
+    "install": "내 서버 무료로 설치하기",
+    "installHereText": "이 {{device}} 또는 항상 켜져 있는 컴퓨터에.",
+    "installText": "항상 켜져 있는 컴퓨터에 명령 하나로.",
     "goHere": "이 {{device}} 준비하기",
     "goBox": "설치 방법 보기",
+    "boxAsk": "항상 켜져 있는 컴퓨터에 설치할까요?",
     "haveOne": "이미 있나요?",
-    "haveOneLink": "주소로 로그인"
+    "haveOneLink": "주소로 로그인",
+    "haveAccount": "dougbot.app 계정이 이미 있어요"
   },
   "install": {
     "title": "항상 켜져 있는 컴퓨터에 설치",
@@ -485,6 +480,13 @@
     "keepOn": "완료",
     "keepOff": "아직 안 됨"
   },
+  "moveToApps": {
+    "title": "DougBot을 응용 프로그램으로 옮길까요?",
+    "body": "응용 프로그램 밖에서는 macOS가 DougBot의 업데이트를 허용하지 않아요. 옮기면 다시 저절로 열려요.",
+    "allow": "응용 프로그램으로 옮기기",
+    "notNow": "나중에",
+    "failed": "옮기지 못했어요. Finder에서 DougBot을 응용 프로그램으로 끌어 놓고 거기서 여세요."
+  },
   "pair": {
     "title": "{{org}}의 에이전트가 이 {{device}}에서 일하게 할까요?",
     "body": "{{host}}에서 요청했어요. 에이전트는 명령, 브라우저, 여기 있는 코딩 도구를 쓸 수 있어요. 폴더는 나중에 환경설정에서 추가해요.",
@@ -522,6 +524,11 @@
     "disk": "전체 디스크 접근 권한",
     "diskDesc": "폴더마다 macOS가 묻지 않아도 에이전트가 파일을 열 수 있어요.",
     "diskHow": "설정 목록에서 DougBot을 켜거나 +로 추가하세요.",
+    "accessibility": "손쉬운 사용",
+    "accessibilityDesc": "승인 시 에이전트가 창을 확인하고 마우스와 키보드를 제어할 수 있게 합니다.",
+    "automation": "자동화",
+    "automationDesc": "에이전트가 허용한 앱을 AppleScript와 단축어로 자동화할 수 있게 합니다.",
+    "automationHint": "앱을 처음 자동화할 때 macOS가 묻습니다. 설정을 열어 확인하세요.",
     "network": "로컬 네트워크 (Wi-Fi로 연결한 휴대폰)",
     "networkDesc": "에이전트가 Wi-Fi에 있는 Android 휴대폰을 찾아서 쓸 수 있어요.",
     "networkHint": "macOS는 앱에 결과를 알려 주지 않아요. 설정을 열어 확인하세요.",
@@ -533,12 +540,7 @@
     "tookEffect": "변경 사항을 반영해 DougBot이 다시 열렸어요.",
     "skip": "지금은 건너뛰기",
     "prefsTitle": "권한",
-    "prefsHint": "앱이 업데이트되면 macOS가 이 권한을 끌 수 있어요. 여기서 다시 켜 주세요.",
-    "accessibility": "손쉬운 사용",
-    "accessibilityDesc": "승인 시 에이전트가 창을 확인하고 마우스와 키보드를 제어할 수 있게 합니다.",
-    "automation": "자동화",
-    "automationDesc": "에이전트가 허용한 앱을 AppleScript와 단축어로 자동화할 수 있게 합니다.",
-    "automationHint": "앱을 처음 자동화할 때 macOS가 묻습니다. 설정을 열어 확인하세요."
+    "prefsHint": "앱이 업데이트되면 macOS가 이 권한을 끌 수 있어요. 여기서 다시 켜 주세요."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -595,6 +597,7 @@
     "usingComputer": "{{agent}}이(가) 이 {{device}}을(를) 쓰는 중",
     "usingBrowser": "{{agent}}이(가) 브라우저를 쓰는 중",
     "computerHint": "마우스와 키보드는 에이전트가 쓰는 중",
+    "stop": "중지",
     "replied": "{{agent}}이(가) 답했어요",
     "asked": "{{agent}}이(가) 물어봤어요",
     "approval": "{{agent}}이(가) 승인을 기다려요",
@@ -627,13 +630,14 @@
     "open": "열기",
     "openApp": "DougBot 열기",
     "someAgent": "에이전트",
-    "stop": "중지",
     "pin": "열린 상태 고정",
     "unpin": "고정 해제",
     "collapse": "접기",
     "tasks": "작업",
     "all": "전체",
     "agents": "에이전트",
+    "tasksWord": "작업",
+    "agentsWord": "에이전트",
     "workspaces": "워크스페이스",
     "commands": "명령",
     "longest": "최장",
@@ -643,9 +647,7 @@
     "activity": "활동",
     "activeTime": "활성 시간",
     "inProgress": "진행 중",
-    "online": "연결됨",
-    "tasksWord": "작업",
-    "agentsWord": "에이전트"
+    "online": "연결됨"
   },
   "prefs": {
     "nav": {
@@ -685,6 +687,10 @@
       "notifyBrowserTitle": "에이전트가 브라우저에서 나를 찾으면 알림 받기",
       "notifyBrowserDesc": "요청은 이미 휴대폰과 사이트로 가요. 이 설정을 켜면 여기서도 알려 드려요.",
       "menuBarTitle": "메뉴 막대에 표시",
+      "backgroundTitle": "이 {{device}}을 백그라운드에서 계속 사용 가능하게 유지",
+      "backgroundDesc": "앱을 종료한 후에도 에이전트 연결을 유지합니다.",
+      "keepAwakeTitle": "전원 연결 시 잠자기 방지",
+      "keepAwakeDesc": "전원에 연결되어 있는 동안 이 {{device}}이 잠들지 않게 합니다. 배터리 사용 시에는 평소처럼 잠듭니다.",
       "notchTitle": "노치에 에이전트 표시",
       "notchDesc": "노치가 있는 MacBook에서 작업 중인 에이전트를 카메라 주변에 보여 주고, 에이전트가 컴퓨터나 브라우저를 쓸 때 알려 줘요.",
       "compatTitle": "호환 모드",
@@ -695,11 +701,7 @@
       "compatTryCard": "그래픽 카드 다시 시도",
       "compatOwn": "지금은 WEBKIT_DISABLE_DMABUF_RENDERER 변수가 이 설정을 정해요. 여기서 고르려면 앱을 종료하고 그 변수 없이 다시 여세요.",
       "reopenTitle": "DougBot을 다시 열까요?",
-      "reopenBody": "앱이 다시 열릴 때까지 에이전트는 이 컴퓨터를 사용할 수 없어요. 이미 실행 중인 작업은 먼저 끝나요.",
-      "backgroundTitle": "이 {{device}}을 백그라운드에서 계속 사용 가능하게 유지",
-      "backgroundDesc": "앱을 종료한 후에도 에이전트 연결을 유지합니다.",
-      "keepAwakeTitle": "전원 연결 시 잠자기 방지",
-      "keepAwakeDesc": "전원에 연결되어 있는 동안 이 {{device}}이 잠들지 않게 합니다. 배터리 사용 시에는 평소처럼 잠듭니다."
+      "reopenBody": "앱이 다시 열릴 때까지 에이전트는 이 컴퓨터를 사용할 수 없어요. 이미 실행 중인 작업은 먼저 끝나요."
     },
     "thisMac": {
       "agents": "에이전트",

@@ -55,11 +55,20 @@
 }
 .pu-hint {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0;
   font-size: 14px;
   color: var(--muted);
+}
+.pu-hint > :first-child {
+  flex: none;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .pu-hint > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 
 /* The table: a hairline per row, the person's face top-aligned with their name. */
@@ -343,9 +352,19 @@ th.pu-num .pu-sort {
 /* One short line, as the other links led by an icon (.mail-howto__link). */
 .pu-audit {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   align-self: flex-start;
   gap: 6px;
+  line-height: 20px;
+}
+.pu-audit > :first-child {
+  flex: none;
+  translate: 0 calc(10px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .pu-audit > :first-child {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 
 /* Limites: settings rows, every select on one right edge, an amount's field before its select. */

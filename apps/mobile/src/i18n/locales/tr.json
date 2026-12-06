@@ -66,7 +66,7 @@
       "title": "Bu sunucuya bağlanılsın mı?",
       "titleSignIn": "Bilgisayardaki hesapla giriş yapılsın mı?",
       "on": "Sunucu: {{host}}",
-      "leave": "Bu telefondaki mevcut hesabınızdan çıkış yapılır.",
+      "leave": "Kod bu sunucuda yeniden oturum açar: başka bir hesaba aitse buradaki hesabın yerini alır.",
       "confirm": "Bağlan",
       "notNow": "Şimdi değil",
       "checking": "Sunucu kontrol ediliyor…",
@@ -93,14 +93,8 @@
     "where": {
       "title": "Merhaba. DougBot’un nerede?",
       "lead": "Sonra değiştirebilirsin.",
-      "cloud": "Doug’un sunucusunda",
-      "cloudText": "En kolay yol. Her şeyle biz ilgileniriz.",
-      "own": "Kendi sunucum var",
+      "own": "Sunucum",
       "ownText": "Şirketinin sunucusu ya da senin kurduğun bir sunucu.",
-      "recommended": "Önerilen",
-      "perkReady": "Hemen hazır",
-      "perkUpdated": "Hep güncel",
-      "perkNoInstall": "Kurulum yok",
       "tagline": "İnsanlar ve yapay zekâ ajanları birlikte çalışır."
     }
   },

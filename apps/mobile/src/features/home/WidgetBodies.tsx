@@ -8,15 +8,15 @@ import {
   useWorkingRuns,
 } from "@dougbot/client";
 import { formatTime } from "@dougbot/client/lib/format";
-import { portalClientName } from "@dougbot/client/lib/portal";
+import { portalClientName, portalCountWords } from "@dougbot/client/lib/portal";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo, type ReactNode, useMemo } from "react";
+import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
-import { glassInk } from "@/ui/glass-look";
+import { glassInk, headerCarbonLook } from "@/ui/glass-look";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { Thumb } from "../activity/DecisionRow";
 import { noticeThumbPath } from "../activity/decisions";
@@ -34,6 +34,8 @@ import { type HomeWidget, widgetChoices } from "./widgets";
 
 /** A widget's height (rule 11: compact, about 144). */
 export const WIDGET_H = 144;
+/** A small widget's corner: the strip's 22 less the 8 around it (rounded inside rounded). */
+const MINI_RADIUS = 14;
 
 const LIME = ["#E2FF8F", "#9CFA05", "#84E407"] as const;
 /** The week's seven days, oldest first, as keys. */
@@ -51,6 +53,16 @@ interface FrameProps {
   children?: ReactNode;
 }
 
+/**
+ * The same widgets small (Conversas' "Hoje" opened, the owner on 4 December 2026): each one's label and figure on a
+ * low glass card in a row, no foot. Every widget below reads its own data as it does on the row, so the two never say
+ * different numbers.
+ */
+const Mini = createContext(false);
+export function MiniWidgets({ children }: { children: ReactNode }) {
+  return <Mini.Provider value>{children}</Mini.Provider>;
+}
+
 /** The widget's glass, its tiny label, its big figure, and what it is about at its foot (`.wd` of the mockup). */
 export const WidgetFrame = memo(function WidgetFrame({
   label,
@@ -62,6 +74,28 @@ export const WidgetFrame = memo(function WidgetFrame({
 }: FrameProps) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
+  const mini = useContext(Mini);
+  if (mini)
+    return (
+      // A step under the strip's own glass (`plate`), so the small cards stand apart from it while letting the top
+      // ambient glow read softly behind them.
+      <GlassCard
+        kind="plate"
+        radius={MINI_RADIUS}
+        style={[styles.mini, { backgroundColor: headerCarbonLook(scheme).miniCardFill }]}
+      >
+        <View style={styles.head}>
+          {hot ? <View style={[styles.hot, { backgroundColor: scheme === "dark" ? "#9CFA05" : "#7FD800" }]} /> : null}
+          <RNText numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.miniLabel, { color: ink.label }]}>
+            {label.toUpperCase()}
+          </RNText>
+        </View>
+        <RNText numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.miniBig, { color: ink.ink }]}>
+          {big}
+          {small ? <RNText style={[styles.miniSmall, { color: ink.ink2 }]}>{` ${small}`}</RNText> : null}
+        </RNText>
+      </GlassCard>
+    );
   return (
     <GlassCard radius={24} lit={lit} style={styles.card}>
       <View style={styles.head}>
@@ -283,7 +317,7 @@ function Portal({ lit }: { lit: boolean }) {
           line={t("mobile.vidro.home.withClient")}
         />
       ) : (
-        <FootRow title={t("mobile.vidro.home.clientsCount", { count: clients.length })} />
+        <FootRow title={portalCountWords(t, clients)} />
       )}
     </WidgetFrame>
   );
@@ -438,8 +472,11 @@ function Routines({ lit }: { lit: boolean }) {
 function Agenda({ lit }: { lit: boolean }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
-  const { query, items, today } = useAgenda();
-  const glance = query.data ? todayGlance(items, today, new Date()) : null;
+  const { query, scheduleItems, today } = useAgenda();
+  const glance = useMemo(
+    () => (query.data ? todayGlance(scheduleItems, today, new Date()) : null),
+    [query.data, scheduleItems, today],
+  );
   const next = glance?.next?.item;
   const at = glance?.next?.at;
   const owner = next ? (next.owners?.[0] ?? next.owner) : undefined;
@@ -530,6 +567,11 @@ const styles = StyleSheet.create({
   // The decision's own picture in the widget's row (`.mth`): 30, its corner 8.
   thumb: { width: 30, height: 30, borderRadius: 8, overflow: "hidden" },
   card: { height: WIDGET_H, paddingTop: 11, paddingHorizontal: 13, paddingBottom: 12 },
+  // A small widget: wide enough for its label in capitals, low enough that the list stays in sight.
+  mini: { minWidth: 100, maxWidth: 176, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 10, gap: 2 },
+  miniLabel: { flexShrink: 1, fontFamily: DB_FONTES.texto500, fontSize: 9.5, letterSpacing: 1.1 },
+  miniBig: { fontFamily: DB_FONTES.titulo800, fontSize: 24, lineHeight: 30, letterSpacing: -0.9 },
+  miniSmall: { fontFamily: DB_FONTES.texto600, fontSize: 12, letterSpacing: 0 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   hot: { width: 5, height: 5, borderRadius: 3 },
   label: { fontFamily: DB_FONTES.texto500, fontSize: 8.5, letterSpacing: 1.2 },

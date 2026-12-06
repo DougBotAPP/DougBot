@@ -39,7 +39,28 @@ interface In {
   pause(): unknown;
 }
 
+/** The few words the look says itself; English unless a caller brings its own (the setup, in Portuguese). */
+export interface TermWords {
+  yes: string;
+  no: string;
+  /** The key that chooses yes besides "y" ("s" for "Sim"). */
+  yesKey: string;
+  canceled: string;
+  stopped: string;
+  answerNeeded: string;
+}
+
+const ENGLISH: TermWords = {
+  yes: "Yes",
+  no: "No",
+  yesKey: "y",
+  canceled: "Canceled",
+  stopped: "Stopped",
+  answerNeeded: "An answer is needed.",
+};
+
 export interface TermOptions {
+  words?: TermWords;
   out?: Out;
   /** Where a refusal goes when `out` isn't a terminal (default stderr). */
   err?: Out;
@@ -56,6 +77,8 @@ export interface TermOptions {
   every?: (ms: number, tick: () => void) => () => void;
   /** Ctrl-C at a question or during a spinner, once the terminal is restored. */
   canceled?: () => never;
+  /** What a stopped run takes back, run under "Canceled"; the lines to say there (`items`' "$ " is a command). */
+  stopping?: () => string[];
 }
 
 /** The fonts of the Linux console and of Windows' old console have no ◆ ◇ ◒ (the `is-unicode-supported` rule). */
@@ -330,6 +353,7 @@ export type Term = ReturnType<typeof createTerm>;
 export type ListStyle = "numbered" | "bullets" | "plain";
 
 export function createTerm(o: TermOptions = {}) {
+  const words = o.words ?? ENGLISH;
   const out = o.out ?? process.stdout;
   const err = o.err ?? process.stderr;
   const input = o.input ?? (process.stdin as unknown as In);
@@ -449,11 +473,16 @@ export function createTerm(o: TermOptions = {}) {
    * Ctrl-C while keys are raw (a question, a spinner): the terminal back as it was, then the interrupt a terminal
    * would have sent, to the whole process group, so an installer that started this one stops with it.
    */
-  const cancel = (): never => {
+  const sayCanceled = () => {
     stopActive();
     showCursor();
     setRaw(false);
-    say([lineOf(red(S.fail), "Canceled"), ...(tty ? [dim(S.end)] : [])]);
+    say([lineOf(red(S.fail), words.canceled)]);
+    say(items(o.stopping?.() ?? [], "plain"));
+    say(tty ? [dim(S.end)] : []);
+  };
+  const cancel = (): never => {
+    sayCanceled();
     if (o.canceled) return o.canceled();
     if (process.platform !== "win32") process.kill(0, "SIGINT");
     process.exit(130);
@@ -571,11 +600,12 @@ export function createTerm(o: TermOptions = {}) {
       say(wrap(text, width - 3).map((l, i) => lineOf(i === 0 ? dim(S.end) : " ", l)));
     },
     /**
-     * └ Stopped, after a failure. A log ends on the failure itself, so whatever reads its last line for the
-     * reason (the setup reading the runner's installer, a provisioner) finds it there.
+     * └ Stopped, after a failure (`as`: other words, where "Stopped" would deny what was just said). A log ends on
+     * the failure itself, so whatever reads its last line for the reason (the setup reading the runner's installer, a
+     * provisioner) finds it there.
      */
-    stop() {
-      if (tty) term.end("Stopped");
+    stop(as = words.stopped) {
+      if (tty) term.end(as);
     },
     /** A QR code's lines (light modules drawn): forced light on dark, so phones read it on any theme. */
     qr: (lines: string[]) => say(lines.map((l) => `${bar()}  ${depth > 1 ? `\x1b[97;40m${l}\x1b[0m` : l}`)),
@@ -650,6 +680,9 @@ export function createTerm(o: TermOptions = {}) {
       };
     },
 
+    /** What Ctrl-C leaves on the screen, for a run a signal stopped where keys weren't raw. */
+    canceled: sayCanceled,
+
     /** Stops a spinner that is still turning and gives the terminal back (the end of a program). */
     close() {
       stopActive();
@@ -715,15 +748,18 @@ export function createTerm(o: TermOptions = {}) {
     /** ◆ Yes or no: ←/→ (or h/l, Tab, y, n) and Enter; `question` sits on the line of the choice. */
     async confirm(title: string, question: string, yes: boolean, description: string[] = []): Promise<boolean> {
       let value = yes;
+      const { yes: Y, no: N } = words;
+      // The room the two choices take beside the question: "  ● Yes / ○ No".
+      const choices = visible(Y) + visible(N) + 11;
       const render = () => [
         ...asking(title),
         ...described(description),
-        ...wrap(question, width - 3 - 16).map((l, i, all) =>
+        ...wrap(question, width - 3 - choices).map((l, i, all) =>
           lineOf(
             bar(accent),
             i < all.length - 1
               ? l
-              : `${l}  ${value ? `${accent(S.on)} Yes` : dim(`${S.off} Yes`)} ${dim("/")} ${value ? dim(`${S.off} No`) : `${accent(S.on)} No`}`,
+              : `${l}  ${value ? `${accent(S.on)} ${Y}` : dim(`${S.off} ${Y}`)} ${dim("/")} ${value ? dim(`${S.off} ${N}`) : `${accent(S.on)} ${N}`}`,
           ),
         ),
         accent(S.end),
@@ -731,11 +767,11 @@ export function createTerm(o: TermOptions = {}) {
       // y and n choose, Enter answers: a "y" typed with its Enter, as at a [Y/n] prompt, answers this question only.
       const answer = await keys<boolean>(render, (key, done) => {
         if (["left", "right", "h", "l", "tab"].includes(key.name ?? "")) value = !value;
-        else if (key.name === "y") value = true;
+        else if (key.name === "y" || key.name === words.yesKey) value = true;
         else if (key.name === "n") value = false;
         else if (key.name === "return" || key.name === "enter") done(value);
       });
-      term.answered(title, answer ? "Yes" : "No", `${question} `);
+      term.answered(title, answer ? words.yes : words.no, `${question} `);
       return answer;
     },
 
@@ -748,7 +784,8 @@ export function createTerm(o: TermOptions = {}) {
       const room = width - 3 - visible(label) - 2;
       const render = () => {
         const shown = cut(a.secret ? S.mask.repeat([...value].length) : value, room, S.more, true);
-        const hint = value ? "" : dim(a.placeholder ?? a.initial ?? "");
+        // What an empty Enter writes, where it writes something; else what an answer looks like.
+        const hint = value ? "" : dim(a.initial ?? a.placeholder ?? "");
         return [
           ...asking(title),
           ...described(a.description ?? []),
@@ -761,7 +798,7 @@ export function createTerm(o: TermOptions = {}) {
       const answer = await keys<string>(render, (key, done, text) => {
         if (key.name === "return" || key.name === "enter") {
           const v = value.trim() || a.initial || "";
-          problem = v ? (a.validate?.(v) ?? null) : a.optional ? null : "An answer is needed.";
+          problem = v ? (a.validate?.(v) ?? null) : a.optional ? null : words.answerNeeded;
           if (!problem) done(v);
         } else if (key.name === "backspace") value = [...value].slice(0, -1).join("");
         else if (key.ctrl && key.name === "u") value = "";

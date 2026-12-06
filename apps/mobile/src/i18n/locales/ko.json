@@ -65,7 +65,7 @@
       "title": "이 서버에 연결할까요?",
       "titleSignIn": "컴퓨터의 계정으로 로그인할까요?",
       "on": "서버: {{host}}",
-      "leave": "이 휴대폰에서 지금 계정은 로그아웃돼요.",
+      "leave": "이 코드는 이 서버에 다시 로그인해요. 다른 계정의 코드라면 여기 있는 계정을 대신해요.",
       "confirm": "연결",
       "notNow": "나중에",
       "checking": "서버를 확인하는 중…",
@@ -92,14 +92,8 @@
     "where": {
       "title": "안녕하세요. DougBot은 어디에 있나요?",
       "lead": "나중에 바꿀 수 있어요.",
-      "cloud": "Doug의 서버",
-      "cloudText": "가장 쉬운 방법이에요. 모든 걸 저희가 챙겨요.",
-      "own": "제 서버가 있어요",
+      "own": "내 서버",
       "ownText": "회사 서버나 직접 설치한 서버.",
-      "recommended": "추천",
-      "perkReady": "바로 사용",
-      "perkUpdated": "항상 최신",
-      "perkNoInstall": "설치 필요 없음",
       "tagline": "사람과 AI 에이전트가 함께 일하는 곳."
     }
   },

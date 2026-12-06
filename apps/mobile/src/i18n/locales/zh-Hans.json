@@ -65,7 +65,7 @@
       "title": "连接到此服务器？",
       "titleSignIn": "使用电脑上的账号登录？",
       "on": "服务器：{{host}}",
-      "leave": "你将在这台手机上退出当前账号。",
+      "leave": "此代码会重新登录该服务器：如果它属于另一个账号，将替换这里的账号。",
       "confirm": "连接",
       "notNow": "以后再说",
       "checking": "正在检查服务器…",
@@ -92,14 +92,8 @@
     "where": {
       "title": "你好。你的 DougBot 在哪里？",
       "lead": "之后可以更改。",
-      "cloud": "在 Doug 的服务器上",
-      "cloudText": "最简单的方式。一切都交给我们。",
-      "own": "我有自己的服务器",
+      "own": "我的服务器",
       "ownText": "你公司的服务器，或你自己安装的服务器。",
-      "recommended": "推荐",
-      "perkReady": "立即可用",
-      "perkUpdated": "始终最新",
-      "perkNoInstall": "无需安装",
       "tagline": "人与 AI 智能体一起工作的地方。"
     }
   },

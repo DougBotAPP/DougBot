@@ -970,7 +970,7 @@ export function createSetupToolSource(deps: {
           });
           if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
           return {
-            content: `Posted the invite card for ${emails.join(", ")}: nobody is invited until a person sends it from the dialog.${acts === "person" ? "" : " The person who asked can't invite: someone who may does it from the card. Say so."}`,
+            content: `Posted the invite card for ${emails.join(", ")}, above the reply you are writing: nobody is invited until a person sends it from the dialog.${acts === "person" ? "" : " The person who asked can't invite: someone who may does it from the card. Say so."}`,
             data: { actionCard: { messageId: message.id } },
           };
         } catch (error) {
@@ -1055,7 +1055,7 @@ const RIGHT_HAND_INVITES_PERSONAL =
  * The right hand's `offer_invites`: the catalog's invite card (`INVITE_ACTION`), with every address and role on it,
  * sent in one tap by whoever may invite, as themselves. Every other agent's card opens the invite dialog.
  */
-function rightHandInvites(deps: { pubsub?: PubSub }): ToolDefinition {
+function rightHandInvites(deps: { pubsub?: PubSub; server?: ServerLinks }): ToolDefinition {
   return {
     name: OFFER_INVITES_TOOL,
     description:

@@ -435,8 +435,9 @@ function NeedsYouCard({ task, now, meId }: { task: ManagedTask; now: number; meI
   return (
     <Pressable
       onPress={open}
-      accessibilityRole="button"
-      accessibilityLabel={[agent, title, words.state, sub].filter(Boolean).join(", ")}
+      // Its face (the agent's profile) and its Revisar (the same as the card's tap) are each their own element: the
+      // card steps aside for a screen reader instead of swallowing them.
+      accessible={false}
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: c.raised, borderColor: c.amber },

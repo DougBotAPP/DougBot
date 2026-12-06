@@ -94,6 +94,7 @@ import { GITHUB_EVENT_JOB, type GitHubAppEvent, handleGitHubAppEvent } from "./g
 import { FILE_JOIN_REQUEST_JOB, fileJoinRequest } from "./invite-requests";
 import { announceTaskConversation } from "./issues";
 import type { JevKey, JevKeySource } from "./jev-key";
+import { tunedBar } from "./jev-tuning";
 import { DEEP_MENTION_THRESHOLD, DEEP_WAKE_HOP, MENTION_WAKE_THRESHOLD, mentionNeedsNothing } from "./judge";
 import { announceLearned } from "./learned-line";
 import { isLearnedLine, isMemoryReviewLine, LEARNED_LINE_JOB } from "./learned-words";
@@ -264,7 +265,7 @@ export interface JobDeps extends RunExecutorDeps {
     mentionThreshold?: number;
     /** Replaces the core small-model step (e.g. an optional external classifier). */
     strategy?: RouterStrategy;
-    /** TypeSafe Jev as the chain's first step (the installation's key, never per org). */
+    /** TypeSafe Jev as the chain's first step: the installation's key, else each workspace's Doug Wallet (`forOrg`). */
     jev?: { key: JevKeySource; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
     /**
      * The author's own plan as a step (ADR 0074 §3): the computers it picks on, and this server's address. Off
@@ -313,6 +314,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
                 inputTokens: u.inputTokens,
                 outputTokens: u.outputTokens,
                 costNanoUsd: u.costNanoUsd,
+                ...(u.billedTo ? { billedTo: u.billedTo } : {}),
               });
             },
           }),
@@ -332,21 +334,37 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
     hasAi: (orgId) => orgHasAi({ db: deps.db, gateway: deps.gateway, machines: deps.machines }, orgId),
     ai: { gateway: deps.gateway, machines: deps.machines ?? null },
     outOfOffice: (orgId, ids) => outOfOfficeIds(deps.db, orgId, ids),
-    routing: { jev: () => jevPicks(jev?.key), smallModel, plans },
+    routing: { jev: (orgId) => jevPicks(jev?.key, orgId), smallModel, plans },
     quietMs: router.quietMs,
     quietByTyping: router.quietByTyping,
     pubsub: deps.pubsub,
-    // Jev bills the platform: past the workspace's platform AI for the month, only @mentions start agents.
-    ...(jev ? { platformCapReached: (orgId: string) => platformCapReached(deps.db, orgId) } : {}),
+    // Jev bills the platform: past the workspace's platform AI for the month, only @mentions start agents, unless its
+    // Doug Wallet pays its Jev from there (docs/adr/doug-0135-doug-wallet.md §8.4).
+    ...(jev
+      ? {
+          platformCapReached: async (orgId: string) =>
+            (await platformCapReached(deps.db, orgId)) && !(await paysPastCap(jev.key, orgId)),
+        }
+      : {}),
   };
 }
 
-/** Whether Jev picks now: a key its owner sees working (a limit, an outage or a slow answer don't count). */
-async function jevPicks(key: JevKeySource | undefined): Promise<boolean> {
+/**
+ * Whether Jev picks for the workspace now: a key its owner sees working (a limit, an outage or a slow answer don't
+ * count), else its Doug Wallet paying it (docs/adr/doug-0135-doug-wallet.md §8.4).
+ */
+async function jevPicks(key: JevKeySource | undefined, orgId: string): Promise<boolean> {
   if (!key) return false;
   if (typeof key === "string") return true;
-  return "view" in key ? (await (key as JevKey).view()).state === "ok" : (await key.key()) !== null;
+  if (!("view" in key)) return (await key.key()) !== null;
+  const view = await (key as JevKey).view();
+  if (view.source !== null) return view.state === "ok";
+  return key.forOrg ? (await key.forOrg(orgId).way()) !== null : false;
 }
+
+/** Whether the workspace's Jev is still paid past its platform cap (`JevKey.paysPastCap`). */
+const paysPastCap = (key: JevKeySource, orgId: string) =>
+  typeof key !== "string" && "paysPastCap" in key ? (key as JevKey).paysPastCap(orgId) : Promise.resolve(false);
 
 /** Every outbox job kind the core knows. Modules can add more through the server's worker options. */
 export function createJobHandlers(deps: JobDeps): JobHandlers {
@@ -355,7 +373,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   const routing = messageRouter(deps);
 
   // An agent's @mention is credit or a reference: it wakes the other agent only when it plainly asks it something.
-  const mentionThreshold = deps.router?.mentionThreshold ?? MENTION_WAKE_THRESHOLD;
+  // Tuned from what turned out true (docs/adr/doug-0135-jev-outcomes.md): the judge's bar is on "needs nothing". Read
+  // on each decision, never once at boot, since the workers' `jevOutcomes` tick loads the tuned bars later.
+  const mentionThreshold = () =>
+    1 - tunedBar("mention_needs_nothing", 1 - (deps.router?.mentionThreshold ?? MENTION_WAKE_THRESHOLD));
   /**
    * Which agents an agent's @mentions wake (ADR 0089, addendum 2026-11-10): the judge asks, per mentioned agent,
    * whether the message leaves it nothing to do, in any language, reading the message being answered too; it wakes
@@ -404,13 +425,14 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         const out = await mentionNeedsNothing(judge, {
           orgId: message.orgId,
           agentId: message.authorAgentId,
+          messageId: message.id,
           body: message.body,
           author: author ? `@${author.handle}` : "agent",
           answering,
           targets: others.map((t) => ({ agentId: t.id, handle: t.handle, name: t.name, role: t.role || null })),
         });
         for (const [id, nothing] of out) scores.set(id, 1 - nothing);
-        strategy = `mention-${judge.name}`;
+        strategy = `mention-${judge.nameFor?.(message.orgId) ?? judge.name}`;
       } catch (e) {
         error = e instanceof Error ? e.message.slice(0, 300) : String(e);
       }
@@ -428,8 +450,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
             others.map((t) => t.id),
           )
         : new Set<string>();
-    const bar = (id: string) =>
-      crowded.has(id) ? Math.max(mentionThreshold, DEEP_MENTION_THRESHOLD) : mentionThreshold;
+    const threshold = mentionThreshold();
+    const bar = (id: string) => (crowded.has(id) ? Math.max(threshold, DEEP_MENTION_THRESHOLD) : threshold);
     const allowed = others.filter((t) => (scores.get(t.id) ?? 0) >= bar(t.id)).map((t) => t.id);
     await deps.db
       .insert(schema.routingDecisions)

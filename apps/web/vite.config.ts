@@ -4,10 +4,12 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { bootStyles } from "./vite-boot-styles";
+import { headOrder } from "./vite-head-order";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
 import { releaseNotes } from "./vite-release-notes";
 import { preloadRoutes } from "./vite-route-preload";
+import { splitCss } from "./vite-split-css";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
 // including the WebSocket at /api/ws, to the server (port 3000). In
@@ -27,6 +29,8 @@ export default defineConfig({
     bootStyles(),
     // What a new version brings, for the card an open tab shows after an update (vite-release-notes.ts).
     releaseNotes(),
+    splitCss(),
+    headOrder(),
     precompress(),
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
@@ -46,10 +50,105 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
-    rollupOptions: {
+    // Keep unused woff2 unicode subsets (e.g. cyrillic-ext) and grain texture out of inline base64 data URIs.
+    assetsInlineLimit: (filePath) => {
+      const clean = filePath.split("?")[0] ?? "";
+      return clean.endsWith(".woff2") || clean.endsWith("vidro-grain.png") ? false : undefined;
+    },
+    rolldownOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         screen: fileURLToPath(new URL("./screen.html", import.meta.url)),
+      },
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              tags: ["$initial"],
+              test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            { name: "vendor-tanstack", tags: ["$initial"], test: /node_modules[\\/]@tanstack[\\/]/, priority: 25 },
+            {
+              name: "vendor-i18n",
+              includeDependenciesRecursively: false,
+              test: /node_modules[\\/](?:i18next|react-i18next|html-parse-stringify|void-elements)[\\/]/,
+              priority: 20,
+            },
+            {
+              // Collapse remaining static entry shards ($initial) into one chunk BEFORE non-initial groups.
+              name: "app-initial",
+              tags: ["$initial"],
+              test: (id) =>
+                !/\.css(?:\?|$)|apps[\\/]web[\\/]src[\\/]screen[\\/]|components[\\/]desktop[\\/](?:link|paste)|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url)/.test(
+                  id,
+                ),
+              priority: 15,
+            },
+            {
+              // Coalesce tiny universal boot leaves (Logo + SVG data, navigate) shared by login and app shell into one chunk.
+              name: "boot-shared",
+              includeDependenciesRecursively: false,
+              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/]Logo|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
+              priority: 15,
+            },
+            {
+              name: "vendor-radix",
+              test: /node_modules[\\/](?:@radix-ui[\\/](?!react-slot|react-compose-refs)|@floating-ui)[\\/]/,
+              priority: 12,
+            },
+            {
+              name: "vendor-markdown",
+              test: /node_modules[\\/](?:marked|dompurify|lowlight|remark|rehype|unified|micromark|mdast|hast)[\\/]/,
+              priority: 12,
+            },
+            {
+              // Consolidate tiny non-login org.$orgId shell leaves into one chunk to eliminate HTTP/1.1 RTT stalls on mobile.
+              name: "org-shell",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                !/\.css(?:\?|$)/.test(id) &&
+                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/](?:NavDrawer|nav-id|PlacesTabBar|mobile-tab-items|PhoneNotices|phone-places|WorkspaceSwitcher|ProfilePhotoView|ConnectAiProvider|RemoveMember|LoadingPrimitives|DetailsHost|details-link|SidebarResizer|ShellGhost|shell-events|org-context|web-push-hooks|new-agent[\\/](?:NewAgentDialog|new-agent-resume)|artifacts[\\/]artifact-viewer-context|invite[\\/]InviteDialog|computer[\\/](?:ComputerDialogProvider|open))|realtime[\\/](?:DeferredRealtimeProvider|live-context)|live-voice[\\/](?:DeferredLiveVoiceProvider|live-voice-context)|hooks[\\/](?:DeferredHeaderSearchProvider|header-search-context)|chat[\\/]page-text-size|lib[\\/](?:extension-env|return-to|open-param))|packages[\\/]client[\\/]src[\\/](?:api[\\/]types|lib[\\/](?:workspace-mode|permissions|seat-context|seat|places|channel-name))|packages[\\/]ui[\\/]src[\\/](?:names|components[\\/]MobileTabBar)|packages[\\/]tokens[\\/]src[\\/]names)\.(?:ts|tsx)(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 10,
+            },
+            {
+              // Consolidate login/signup UI leaves into one chunk without touching TanStack Router route facades.
+              name: "auth-ui",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                !/\.css(?:\?|$)/.test(id) &&
+                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/](?:AuthPage|auth-redirect)|components[\\/](?:AuthLayout|SocialButtons|GitHubMark)|lib[\\/]human-check)|packages[\\/]client[\\/]src[\\/]lib[\\/](?:human-check|legal-links|auth-text)|packages[\\/]ui[\\/]src[\\/]components[\\/](?:FieldCore|BootChip))\.(?:ts|tsx)(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 10,
+            },
+            {
+              // Consolidate lightweight channel first-paint leaves into one chunk to avoid HTTP/1.1 tail stalls on mobile.
+              name: "channel-fast",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                !/\.css(?:\?|$)/.test(id) &&
+                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/]ChannelFastView|hooks[\\/]useComposerDraft)|packages[\\/]ui[\\/]src[\\/](?:code-words-parts|components[\\/]CodeWords)|packages[\\/]client[\\/]src[\\/]lib[\\/](?:shown-name|message-length|composer-drafts))\.(?:ts|tsx)(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 10,
+            },
+            {
+              // Consolidate lightweight home first-paint leaves into one chunk to avoid HTTP/1.1 tail stalls on mobile.
+              name: "home-fast",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                !/\.css(?:\?|$)/.test(id) &&
+                /(?:apps[\\/]web[\\/]src[\\/](?:pages[\\/]LabHomeFastView|components[\\/]Main)|packages[\\/]client[\\/]src[\\/]lib[\\/]welcome)\.(?:ts|tsx)(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 10,
+            },
+          ],
+        },
       },
     },
   },

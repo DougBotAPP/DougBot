@@ -10,6 +10,7 @@ import {
   isSmallTalk,
   pickAckLine,
 } from "../src/quick-ack";
+import { cliAgent, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -169,4 +170,44 @@ test("default off (doug-0098): no quick_ack judge call and no stock confirmation
   expect(messages).toHaveLength(1);
   expect(messages[0]?.body).toContain("relatório de ontem");
   expect(judgeKinds()).not.toContain("quick_ack");
+});
+
+/** A run on `body` by an agent that thinks as a CLI session (doug-0068), as every computer agent does in production. */
+async function cliRunOn(body: string, work: number) {
+  f = await setup({
+    contextTools: true,
+    quietMs: 300,
+    judge: (kind) => (kind === "quick_ack" ? work : undefined),
+  });
+  await cliAgent(f);
+  const { brain, seen } = scriptedCli(() => [{ type: "done", text: "Pronto: o relatório de ontem está no Drive." }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    quickAck: true,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  const sent = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+  await drainOutbox(f.db, handlers);
+  return { seen, sentAt: new Date(sent.createdAt) };
+}
+
+test("a CLI session hears the first words too: in about a second, silent, and its turn knows it said them", async () => {
+  const { seen, sentAt } = await cliRunOn("@dev monta o relatório de vendas de ontem e salva no Drive", 0.9);
+  const [ack, answer, ...rest] = await agentMessages();
+  expect(rest).toHaveLength(0);
+  expect((ack?.meta as { ack?: { runId?: string } } | undefined)?.ack?.runId).toBe(answer?.agentRunId ?? "");
+  expect(answer?.body).toContain("relatório de ontem");
+  expect((ack?.createdAt.getTime() ?? Number.POSITIVE_INFINITY) - sentAt.getTime()).toBeLessThan(1500);
+  // The CLI reads the line in "# This turn", never as a message of the conversation.
+  expect(seen[0]?.thisTurn).toContain("You already answered");
+  expect(seen[0]?.thisTurn).toContain(ack?.body ?? "-");
+  expect(judgeKinds()).toContain("quick_ack");
+});
+
+test("a CLI session: small talk gets no line and asks no judge", async () => {
+  const { seen } = await cliRunOn("@dev oi", 1);
+  expect(await agentMessages()).toHaveLength(1);
+  expect(judgeKinds()).not.toContain("quick_ack");
+  expect(seen[0]?.thisTurn ?? "").not.toContain("You already answered");
 });

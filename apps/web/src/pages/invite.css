@@ -32,6 +32,27 @@
 .invite__org:not(:has(.invite__org-text > :nth-child(2))) {
   align-items: center;
 }
+/* With crew or inviter lines under it, keep a MediaRow so the mark never owns a column beside three lines. */
+.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: start;
+}
+.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) > .invite__org-text {
+  display: contents;
+}
+.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__org-name {
+  grid-column: 2;
+  align-self: start;
+}
+.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__org-text > :not(.invite__org-name) {
+  grid-column: 1 / -1;
+}
+.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__crew {
+  margin-top: 6px;
+}
 .invite__org-text {
   display: flex;
   flex-direction: column;

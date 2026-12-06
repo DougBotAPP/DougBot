@@ -10,7 +10,7 @@ import {
   OPENCODE_PROTOCOL,
   type PlanUsage,
 } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, isNotNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, isNotNull, ne, or, rowsOf, schema, sql } from "@dougbot/db";
 import { AUTO_MODEL, isAutoModel } from "@dougbot/providers";
 import {
   autoPlanModel,
@@ -45,7 +45,7 @@ import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
-import { loadBrainSession } from "./compaction";
+import { compactionModeOf, loadBrainSession } from "./compaction";
 import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
 import {
   BRAIN_NAMES,
@@ -897,10 +897,11 @@ export function turnLevel(plan: Pick<BrainPlan, "kind" | "model" | "effort" | "a
 
 /**
  * Brains whose CLI doesn't keep the right hand to our server's tools (ADR 0137 §4), so none of them stands in for it
- * (ADR doug-0003, addendum 2026-11-17): the Antigravity CLI from 1.5.9 lists all of its own tools in a `chat` turn's
- * `init` whatever its agent's `tools: []` says, and the runner stops every such turn before the model reads it.
+ * (ADR doug-0003, addendum 2026-11-17). None today: the Antigravity CLI was here while the runner read its `init`
+ * catalog as the agent's tools; it reads the agent the turn runs as since the addendum of 2026-12-05. A runner from
+ * before still stops such a turn, and `noteUnlocked` keeps that brain out on that computer for `UNLOCKED_MS`.
  */
-export const RIGHT_HAND_UNLOCKED: ReadonlySet<BrainKind> = new Set<BrainKind>(["antigravity"]);
+export const RIGHT_HAND_UNLOCKED: ReadonlySet<BrainKind> = new Set<BrainKind>();
 
 /** How long a CLI that broke the right hand's lock on a computer stays out of its stand-in order there. */
 export const UNLOCKED_MS = 6 * 60 * 60_000;
@@ -1129,6 +1130,85 @@ async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, session
 }
 
 /**
+ * Whether a run is a routine's firing (its own brief, or a routine calling the agent in a conversation): its session
+ * is the routine's bound one only while that one is small, `ROUTINE_SESSION_CAP` (docs/adr/doug-0068-agent-as-cli-session.md,
+ * addenda 2026-12-05 and 2026-12-06). A pause of the same run (an approval, an answer) still resumes its own session:
+ * `run.brainSessionId` is read first.
+ */
+export const routineFiringSession = (piece: { kind: string } | null) => piece?.kind === "routine";
+
+/**
+ * The context a routine's session may hold and still be resumed by its next firing (doug-0068 addendum 2026-12-06).
+ * A new session per firing cut what each call read (141k → 47k) but made the turn redo its orientation, 4 calls → 6,
+ * and lost the provider's prefix cache: the run took 61% longer. Below this the firing resumes (the cache and what
+ * it learned stay); past it a new session starts, with the last firing's steps in its handoff.
+ */
+export const ROUTINE_SESSION_CAP = 60_000;
+
+/**
+ * How full a session is, for `ROUTINE_SESSION_CAP` and `CONVERSATION_SESSION_CAP`: the larger of the session's own
+ * budget (`brain_sessions.last_used_tokens`, the last call's occupancy) and the largest context a call of its latest
+ * run read (`model_call.maxContext`). Null when neither was recorded: a routine's firing then starts afresh, a
+ * conversation keeps its session.
+ */
+export async function sessionSize(db: Executor, orgId: string, agentId: string, sessionId: string) {
+  const [row] = rowsOf<{ budget: number | null; context: number | null }>(
+    await db.execute(sql`select
+      (select b.last_used_tokens from ${schema.brainSessions} b
+        where b.org_id = ${orgId}::uuid and b.id = ${sessionId}) as budget,
+      (select max((s.data->>'maxContext')::numeric)::int from ${schema.agentRunSteps} s
+        where s.org_id = ${orgId}::uuid and s.kind = 'model_call' and s.run_id = (
+          select r.id from ${schema.agentRuns} r
+            where r.org_id = ${orgId}::uuid and r.agent_id = ${agentId}::uuid and r.brain_session_id = ${sessionId}
+            order by r.created_at desc limit 1)) as context`),
+  );
+  const sizes = [row?.budget, row?.context].map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  return sizes.length > 0 ? Math.max(...sizes) : null;
+}
+
+/** Whether a routine's firing resumes its bound session: known, and below `ROUTINE_SESSION_CAP`. */
+export const routineResumes = (size: number | null) => size !== null && size < ROUTINE_SESSION_CAP;
+
+/**
+ * The context a conversation's session (a DM, a mention's thread, a task's or a file's conversation) may hold and
+ * still be resumed by its next run (doug-0068 addendum 2026-12-06, "a conversation's session up to a cap"). Measured in
+ * production over 14 days (interactive computer turns, ms per model call p50): ~3.6–3.9 s from 20k to 100k, 5.3 s at
+ * 100–120k, 7.3 s at 140–160k; a run grows its session by 7.6k (p50), 14.6k (p75). Cut at 80k, the run after a resume
+ * stays under the ~100k knee; a new session with its handoff starts at ~56k (p50).
+ *
+ * Unlike the 150k cut doug-0093 removed, this reads occupancy (the last call's context), never a sum of a turn's calls,
+ * and only between runs: a run keeps its own session to its end (`run.brainSessionId` is read first).
+ */
+export const CONVERSATION_SESSION_CAP = 80_000;
+
+/**
+ * Whether a conversation's next run resumes its session: below `CONVERSATION_SESSION_CAP`, or of unknown size (a brain
+ * that reports neither occupancy nor `maxContext` keeps its session, as doug-0093 decided; a routine starts afresh).
+ */
+export const conversationResumes = (size: number | null) => size === null || size < CONVERSATION_SESSION_CAP;
+
+/**
+ * Whether a brain's conversations are held to `CONVERSATION_SESSION_CAP`: the ones the engine can't shrink (Claude
+ * Code compacts on its own near its window, `native`; Cursor, OpenCode and Grok don't report it, `unsupported`).
+ * Codex (`events`) and Antigravity (`handoff`) compact or rotate before a turn at 80% of the window (doug-0093 §5).
+ */
+export const conversationCapped = (kind: BrainKind) => {
+  const mode = compactionModeOf(kind, Number.MAX_SAFE_INTEGER);
+  return kind !== "model" && (mode === "native" || mode === "unsupported");
+};
+
+/** A routine's bound session its firing may resume: resumable (`boundSession`) and below the cap. */
+async function routineBinding(
+  db: Executor,
+  key: Parameters<typeof boundSession>[1],
+  where: Parameters<typeof boundSession>[2],
+) {
+  const binding = await boundSession(db, key, where);
+  if (!binding) return null;
+  return routineResumes(await sessionSize(db, key.orgId, key.agentId, binding.sessionId)) ? binding : null;
+}
+
+/**
  * The computer brain's session for a run (stored on the run, so a pause
  * resumes the same one): the conversation's previous session while it is
  * recent and small, else a fresh one. A routine or background run always starts fresh
@@ -1150,25 +1230,40 @@ async function sessionFor(
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
   }
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §2): the conversation's bound session,
-  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Routines and background runs never.
-  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine (its background runs
-  // too: one session for all its firings), else the conversation.
+  // whatever its age or prompt, while it holds less than `CONVERSATION_SESSION_CAP` (addendum 2026-12-06); a new one is
+  // bound when it can't be resumed. Background runs never.
+  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine, else the conversation.
+  // A routine is bound (its turns keep the lean system text, skills and the event log); a firing resumes the last
+  // firing's session while it holds less than `ROUTINE_SESSION_CAP`, else binds a new one: resuming without a cap made
+  // one routine re-read 200k+ tokens a call (doug-0068 addenda 2026-12-05 and 2026-12-06).
   const piece =
     agent.cliSession === true && kind !== "model"
       ? await pieceOf(db, run, conversation, await triggerMetaOf(db, run))
       : null;
-  const bound = piece !== null && (piece.kind === "routine" || (!options.fresh && !run.background));
+  const firing = routineFiringSession(piece);
+  const bound = piece !== null && (firing || (!options.fresh && !run.background));
   const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
   if (bound) {
     const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
-    const binding =
-      (await boundSession(db, key, where)) ??
-      (conversation === run.channelId || piece?.kind !== "conversation"
-        ? null
-        : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
-    let startReason: SessionStartReason = "new-session";
+    const found = firing
+      ? await routineBinding(db, key, where)
+      : ((await boundSession(db, key, where)) ??
+        (conversation === run.channelId || piece?.kind !== "conversation"
+          ? null
+          : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
+    let startReason: SessionStartReason = firing ? "background-run" : "new-session";
     let replacedFrom: SessionReplacement | undefined;
-    if (!binding) {
+    // A conversation's session past `CONVERSATION_SESSION_CAP` is replaced at this run's start, with a handoff.
+    const capped =
+      found !== null &&
+      !firing &&
+      conversationCapped(kind) &&
+      !conversationResumes(await sessionSize(db, key.orgId, key.agentId, found.sessionId));
+    const binding = capped ? null : found;
+    if (capped && found) {
+      startReason = "session-cap";
+      replacedFrom = { sessionId: found.sessionId, reason: startReason };
+    } else if (!binding && !firing) {
       // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
       const [existing] = await db
         .select()
@@ -1295,6 +1390,12 @@ async function sessionFor(
         replacedFrom = { sessionId: last.sessionId, reason: startReason };
       } else if (standingMismatch) {
         startReason = "configuration-change";
+        replacedFrom = { sessionId: last.sessionId, reason: startReason };
+      } else if (
+        conversationCapped(kind) &&
+        !conversationResumes(await sessionSize(db, run.orgId, agent.id, last.sessionId))
+      ) {
+        startReason = "session-cap";
         replacedFrom = { sessionId: last.sessionId, reason: startReason };
       } else {
         id = last.sessionId;

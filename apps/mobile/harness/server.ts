@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { AI_FIXTURES } from "./areas/ai";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
+import { LIVE_FIXTURES } from "./areas/live";
 import { PEOPLE_FIXTURES } from "./areas/people";
 import { SETTINGS_FIXTURES } from "./areas/settings";
 import { TABS_FIXTURES } from "./areas/tabs";
@@ -19,6 +20,7 @@ import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, SESSION, VE
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...LIVE_FIXTURES,
   ...AI_FIXTURES,
   ...VOICE_FIXTURES,
   ...TABS_FIXTURES,
@@ -52,6 +54,12 @@ const json = (req: Request, body: unknown, status = 200) =>
  * workspace route). Unset: nothing fails.
  */
 const failing = process.env.HARNESS_FAIL ? new RegExp(process.env.HARNESS_FAIL) : null;
+
+/**
+ * `HARNESS_HANG=<pattern>`: every API request whose path matches never answers, to see a screen's slow state (a
+ * server stalled under load: `HARNESS_HANG='/artifacts/[^/]+$'` keeps a file card waiting on its details).
+ */
+const hanging = process.env.HARNESS_HANG ? new RegExp(process.env.HARNESS_HANG) : null;
 
 /**
  * `HARNESS_PORTAL=elsewhere`: the server's approval portal is another workspace's (ADR 9001 §18), as the server answers
@@ -122,6 +130,10 @@ Bun.serve({
       const svg = imageOfArtifact(fileOf[1] ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
+    }
+    if (hanging && path.startsWith("/api/") && hanging.test(path)) {
+      log(`HANGING ${req.method} ${path}`);
+      return new Promise<Response>(() => {});
     }
     if (failing && path.startsWith("/api/") && failing.test(path)) {
       log(`FAILING ${req.method} ${path}`);

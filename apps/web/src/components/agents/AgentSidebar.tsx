@@ -31,6 +31,7 @@ import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { siteHost } from "@dougbot/client/lib/secret-requests";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { taskWaitWords, waitsFor } from "@dougbot/client/lib/task-manager";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -39,7 +40,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usd } from "@/components/AgentFields";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
-import { stepText } from "@/components/browser/BrowserCard";
+import { stepText } from "@/components/browser/held-takeover";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
 import { OpensAgent } from "@/components/OpensAgent";
@@ -55,7 +56,7 @@ import { useNow } from "@/hooks/useNow";
 import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { useWindowActive } from "@/hooks/useWindowActive";
 import { useToast } from "@/lib/toast";
-import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/RoutinesPage";
+import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/routines-helpers";
 import { useStreams } from "@/realtime/context";
 import "./agent-sidebar.css";
 import { RunPane } from "./RunPane";
@@ -564,7 +565,10 @@ function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
                     <small>
                       {[
                         ...placeOf(x),
-                        t(`agentSide.now.status.${x.status}`),
+                        // A wait on its AI says what holds it (a spent quota, a provider down), never "waiting for a reply".
+                        waitsFor(x) === "provider"
+                          ? (taskWaitWords(t, i18n.language, x)?.state ?? "")
+                          : t(`agentSide.now.status.${x.status}`),
                         relativeTime(t, i18n.language, since),
                       ].join(" · ")}
                     </small>

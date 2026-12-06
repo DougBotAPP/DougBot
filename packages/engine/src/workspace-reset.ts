@@ -95,6 +95,9 @@ export const RESET_KEEPS = [
   "live_voice_sessions",
   // The house AI's calls (docs/adr/doug-0047-house-ai.md): usage, the month's credits are summed from them.
   "house_ai_uses",
+  // Whether the Doug Wallet's low and empty notices were told (docs/adr/doug-0135-doug-wallet.md, addendum
+  // 2026-12-06): the wallet and its balance outlive a reset, so what its people heard of it does too.
+  "wallet_alerts",
   // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md): who may report, as the workspace's invitations.
   "bug_report_invites",
   // Purchases agents declared before paying (docs/adr/doug-0080-instinct-mode.md): money's history, and what the owner's
@@ -216,6 +219,8 @@ export const RESET_ERASES = [
   "issue_counters",
   "issue_projects",
   "issues",
+  // Every judgment as numbers (docs/adr/doug-0135-jev-outcomes.md): about agents and runs it erases.
+  "jev_judgments",
   "live_assets",
   "live_doc_updates",
   "live_docs",
@@ -283,6 +288,9 @@ export const RESET_ERASES = [
   "live_activities",
   "live_voice_rooms",
   "media_generations",
+  // The Meetings hub's rules and synced agenda (docs/adr/doug-0127-meetings-hub.md): read again from the calendars.
+  "meeting_calendar_rules",
+  "meeting_scheduled_events",
   "meeting_segments",
   "meeting_sessions",
   "phone_calls",
@@ -475,13 +483,18 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
         await tx.execute(sql`delete from ${sql.identifier(table)} where org_id = ${orgId}::uuid`);
       }
     }
-    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
+    // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it. The
+    // rest of the settings stay, the Doug Wallet services switched off (`wallet_off`, doug-0135 §9) among them.
     await tx
       .update(schema.organizationSettings)
       .set({
         dougTeam: null,
         commonInstructions: "",
         usageCaps: sql`${schema.organizationSettings.usageCaps} - 'agents'`,
+        // The policies stay; the agents paused by id went with the agents (docs/adr/doug-0136-guardrails-and-governance.md).
+        guardrails: sql`case when ${schema.organizationSettings.guardrails} ? 'pause'
+          then jsonb_set(${schema.organizationSettings.guardrails}, '{pause,agentIds}', '[]'::jsonb, false)
+          else ${schema.organizationSettings.guardrails} end`,
       })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx

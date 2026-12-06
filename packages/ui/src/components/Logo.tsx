@@ -1,9 +1,10 @@
-import { type CSSProperties, type HTMLAttributes, type ReactNode, useSyncExternalStore } from "react";
+import { type CSSProperties, type HTMLAttributes, lazy, type ReactNode, Suspense, useSyncExternalStore } from "react";
 import { BRAND_NAME, brandName, subscribeBrand } from "../brand/doug";
 import { DOUG_LOGO_SVG } from "../brand/doug-logo.gen";
 import type { DougBotEstado } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
-import { BotFace } from "./BotFace";
+
+const LazyBotFace = lazy(() => import("./BotFace").then((m) => ({ default: m.BotFace })));
 
 const DOUG = { bot: "doug" } as const;
 
@@ -65,7 +66,13 @@ export function DougMark({
     style: size ? { width: size, height: size, ...style } : style,
   };
   // At rest the mark is the official logo; a state (the boot's Doug at work) keeps the drawn, living head.
-  const face = estado ? <BotFace bot={DOUG} estado={estado} guess={size ?? 32} marca /> : <DougLogoImage fill />;
+  const face = estado ? (
+    <Suspense fallback={<DougLogoImage fill />}>
+      <LazyBotFace bot={DOUG} estado={estado} guess={size ?? 32} marca />
+    </Suspense>
+  ) : (
+    <DougLogoImage fill />
+  );
   return label ? (
     <span {...shared} role="img" aria-label={label}>
       {face}

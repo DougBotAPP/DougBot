@@ -60,13 +60,13 @@ import {
   asExchanges,
   consultBlocksNearEnd,
   consultNoticeFolds,
-  consultsForLine,
   relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { groupFaces as groupFacesOf } from "@dougbot/client/lib/group-faces";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import { workIsOver, workKeepsBusy } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
@@ -84,6 +84,7 @@ import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
+import { brandName } from "@dougbot/i18n/brand";
 import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
@@ -167,6 +168,7 @@ import {
   PressScale,
   type SendHow,
   Text,
+  useClearBarTop,
   useReducedMotion,
   useTapAway,
   useTheme,
@@ -212,8 +214,8 @@ import { AgentReceiptLine, EveryoneLine } from "./AgentReceipts";
 import type { ReplyAnswers } from "./Answers";
 import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStrip";
 import { markRowId, receiptMessageId } from "./agent-receipts";
-import { AskStore } from "./ask-store";
-import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, WaitingHereBar } from "./asks";
+import { AskStore, askForConsult } from "./ask-store";
+import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, useWaitingAsks, WaitingHereBar } from "./asks";
 import { BlockedGate } from "./BlockedGate";
 import { ChannelHello } from "./ChannelHello";
 import { ChannelMembersSheet } from "./ChannelMembers";
@@ -249,6 +251,7 @@ import {
   keepSameRows,
   mayStopRun,
   mergeTimeline,
+  mobileLineConsults,
   openPickOf,
   parseSlash,
   pinTarget,
@@ -497,6 +500,7 @@ function Chat({
   // waits out of view (waiting beats working).
   const [asks] = useState(() => new AskStore());
   const awayAsk = useAwayAsk(asks);
+  const waitingAsks = useWaitingAsks(asks);
 
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
@@ -961,25 +965,20 @@ function Chat({
   // state: its step, what it waits on, or what waits on me (its work for me, when that work is the hand-off's run, says
   // so before the list does).
   const presence = usePresenceOf();
-  const lineConsults = useMemo(
-    () =>
-      [
-        ...consultsForLine(
-          consults.filter((x) => x.kind !== "note"),
-          consultBlocksNearEnd(shownMessages, consultList, undefined, "first"),
-        ),
-        ...consults.filter((x) => x.kind === "note"),
-      ].map((x) => ({
-        ...x,
-        ...consultDetails(
-          x,
-          consultData ?? [],
-          (id, run) => handoffAsk(presence.agent(id)?.work, run),
-          (id) => lineStep(t, presence.agent(id)?.status?.status),
-        ),
-      })),
-    [consults, shownMessages, consultList, consultData, presence, t],
-  );
+  const lineConsults = useMemo(() => {
+    // On mobile the working line sits inline right under the asking reply's pill, so an asking hand-off already drawn
+    // near the end stays out of this line; only answered hand-offs (while the asker writes) or scrolled-away asks remain.
+    const nearEnd = consultBlocksNearEnd(shownMessages, consultList, undefined, "first");
+    return mobileLineConsults(consults, nearEnd).map((x) => ({
+      ...x,
+      ...consultDetails(
+        x,
+        consultData ?? [],
+        (id, run) => askForConsult(waitingAsks, id, run)?.on ?? handoffAsk(presence.agent(id)?.work, run),
+        (id) => lineStep(t, presence.agent(id)?.status?.status),
+      ),
+    }));
+  }, [consults, shownMessages, consultList, consultData, waitingAsks, presence, t]);
 
   // ── Following the end ──
   // The list sticks to the end only while the person is near it (Legend List's maintainScrollAtEnd); farther
@@ -1237,22 +1236,10 @@ function Chat({
         void startLiveActivity({
           api,
           orgId,
+          orgName: org?.name ?? "",
+          brand: brandName(),
           messageId: message.id,
           locale: i18n.language,
-          agentOf: (id) => {
-            const agent = dir.agentById.get(id);
-            if (!agent) return null;
-            const look = agentLook(agent);
-            return {
-              name: agent.name,
-              handle: agent.handle,
-              role: agent.role,
-              id: agent.id,
-              look: look.shape
-                ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory }
-                : null,
-            };
-          },
         });
       }
     },
@@ -1830,7 +1817,12 @@ function Chat({
           consults: lineConsults,
           typing,
           plans,
-          onSeeConsult: (id: string) => router.push(consultationHref(id, channelId)),
+          onSeeConsult: (id: string) => {
+            const c = consultData?.find((x) => x.id === id);
+            const localAsk = c ? askForConsult(waitingAsks, c.consultedAgentId, c.consultedRunId) : null;
+            if (localAsk && jumpToMessage(localAsk.ask.messageId)) return;
+            router.push(consultationHref(id, channelId));
+          },
           onOpenBrowser: (agentId: string) => {
             // The agent's browser card opens in the conversation (at the end), not another screen.
             toggleBrowser(agentId, true);
@@ -1896,14 +1888,22 @@ function Chat({
         ? groupTitle(channel)
         : "";
   const agentsHere = (roster.data ?? []).filter((r) => r.type === "agent").length;
-  // A group's faces in its header, agents first (the mockups' pair), and who is in it in words: "Rosa, Sony, Doug e
-  // você" while it is small, how many otherwise.
-  const groupFaces = useMemo(
+  // Who is in a group, agents first, said in words: "Rosa, Sony, Doug e você" while it is small, how many otherwise.
+  const groupMembers = useMemo(
     () =>
       [...(roster.data ?? [])]
         .filter((r) => !(r.type === "person" && r.id === meId))
         .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
     [roster.data, meId],
+  );
+  // Its face in the header: its photo, else two of its agents (the mockups' pair), else the "#" (`groupFaces`).
+  const groupFaces = useMemo(
+    () =>
+      groupFacesOf(roster.data ?? [], {
+        photo: Boolean(channel?.icon),
+        isDoug: (m) => isRightHand(dir.agentById.get(m.id)),
+      }),
+    [roster.data, channel?.icon, dir.agentById],
   );
   const unreadTopicsCount = useMemo(
     () =>
@@ -1916,7 +1916,7 @@ function Chat({
   const rosterGroupLine = useMemo(() => {
     if (!roster.data) return undefined;
     if (roster.data.length > 4) return t("mobile.chat.here", { count: roster.data.length });
-    const names = groupFaces.map((r) => dir.nameOf(r)).filter(Boolean);
+    const names = groupMembers.map((r) => dir.nameOf(r)).filter(Boolean);
     const withMe = roster.data.some((r) => r.type === "person" && r.id === meId);
     const all = withMe ? [...names, t("mobile.vidro.chat.youLower")] : names;
     try {
@@ -1924,7 +1924,7 @@ function Chat({
     } catch {
       return all.join(", ");
     }
-  }, [roster.data, groupFaces, dir, meId, t, i18n.language]);
+  }, [roster.data, groupMembers, dir, meId, t, i18n.language]);
   const groupLine = unreadTopics ?? rosterGroupLine;
   const subtitle = isThread
     ? rootTask
@@ -2261,8 +2261,8 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
-        subtitleDot={Boolean(!dmDoing && !sessionWords && unreadTopics)}
+        subtitle={dmAgentId ? undefined : (dmLine ?? dmDoing ?? subtitle)}
+        subtitleDot={Boolean(!dmAgentId && !dmDoing && !sessionWords && unreadTopics)}
         working={Boolean(dmDoing)}
         chevron={Boolean(dmAgentId)}
         buttons={barButtons}
@@ -2443,6 +2443,7 @@ function Chat({
         inThread={isThread}
         relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
+        onActions={sheetMenu}
         onRetry={onRetry}
         onQuote={onQuote}
         receipt={item.message.id === markAt ? receipt : undefined}
@@ -2750,7 +2751,8 @@ function Chat({
   // fades under it.
   // Peeked at from the list (iOS's long press): no bar over it and no composer, so no room for either.
   const barHeight = useHeaderHeight();
-  const headerHeight = peeking ? 0 : barHeight;
+  const iosBarHeight = useClearBarTop();
+  const headerHeight = peeking ? 0 : Platform.OS === "ios" ? iosBarHeight : barHeight;
   // The list draws a screen's height of rows past each edge of what shows (half again more ahead of the scroll): a row
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();

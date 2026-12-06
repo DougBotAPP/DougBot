@@ -1,8 +1,9 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
+import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError } from "./errors";
-import { can, getMembership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 
 const { agents, approvalRules, connectorConnections, customTools, routines, users } = schema;
 
@@ -263,6 +264,10 @@ export async function listApprovalRules(
 /** The audit row of a removed rule, `details` `{ connectionId, tool, action }`: the git proxy reads it too (`pushGrants`). */
 export const RULE_REMOVED_AUDIT = "agent.approval_rule_removed";
 
+/** Who removes an agent's rules: whoever decides its approvals (`decidesAgentApprovals`, with the membership in hand). */
+const removesRulesOf = (membership: Membership, actorId: string, agentOwnerUserId: string | null) =>
+  can(membership, "approve_actions") || agentOwnerUserId === actorId;
+
 /** Removes one rule: the next call of that kind asks again. Whoever decides its approvals (`approve_actions`, the agent's owner). */
 export async function removeApprovalRule(
   db: Database,
@@ -274,7 +279,7 @@ export async function removeApprovalRule(
   const membership = await requirePermission(db, actorId, orgId, "read");
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
-  if (!can(membership, "approve_actions") && agent.ownerUserId !== actorId) {
+  if (!removesRulesOf(membership, actorId, agent.ownerUserId)) {
     throw new ForbiddenError("Only the agent's owner or an admin can change this");
   }
   await db.transaction(async (tx) => {
@@ -296,6 +301,96 @@ export async function removeApprovalRule(
       },
     });
   });
+}
+
+export interface OrgApprovalRuleView extends ApprovalRuleView {
+  agentId: string;
+  agentName: string;
+  agentHandle: string;
+  /** Who made the rule, by name; null when unknown or since removed. */
+  createdByName: string | null;
+}
+
+/**
+ * Every "Aprovar sempre" rule of the workspace's agents, for the workspace's governance screen, by agent name and
+ * oldest first. A reader sees the rules of the agents whose approvals they decide (`approve_actions`, or the agent is
+ * theirs) or that they manage (`managesAgent`); a member with neither sees none. Rules on someone else's own connection
+ * stay out, as on the agent's page (ADR 0099 addendum).
+ */
+export async function listOrgApprovalRules(
+  db: Database,
+  actorId: string,
+  orgId: string,
+): Promise<OrgApprovalRuleView[]> {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const rows = await db
+    .select({
+      id: approvalRules.id,
+      agentId: approvalRules.agentId,
+      agentName: agents.name,
+      agentHandle: agents.handle,
+      connectionId: approvalRules.connectionId,
+      server: connectorConnections.label,
+      tool: approvalRules.tool,
+      toolLabel: customTools.label,
+      action: approvalRules.action,
+      createdByUserId: approvalRules.createdByUserId,
+      createdByName: users.name,
+      createdAt: approvalRules.createdAt,
+      connectionOwnerUserId: connectorConnections.ownerUserId,
+      ...REACH_COLUMNS,
+    })
+    .from(approvalRules)
+    .innerJoin(agents, and(eq(agents.id, approvalRules.agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+    .leftJoin(connectorConnections, eq(connectorConnections.id, approvalRules.connectionId))
+    .leftJoin(
+      customTools,
+      and(eq(customTools.connectionId, approvalRules.connectionId), eq(customTools.name, approvalRules.tool)),
+    )
+    .leftJoin(users, eq(users.id, approvalRules.createdByUserId))
+    .where(eq(approvalRules.orgId, orgId))
+    .orderBy(asc(agents.name), asc(approvalRules.createdAt), asc(approvalRules.id));
+  return rows
+    .filter(
+      (r) =>
+        (!r.connectionOwnerUserId || r.connectionOwnerUserId === actorId) &&
+        (removesRulesOf(membership, actorId, r.ownerUserId) || managesAgent(r, actorId, membership)),
+    )
+    .map((r) => ({
+      id: r.id,
+      agentId: r.agentId,
+      agentName: r.agentName,
+      agentHandle: r.agentHandle,
+      connectionId: r.connectionId,
+      server: r.server,
+      tool: r.tool,
+      toolLabel: r.toolLabel || r.tool,
+      action: r.action,
+      createdByUserId: r.createdByUserId,
+      createdByName: r.createdByName ?? null,
+      createdAt: r.createdAt.toISOString(),
+    }));
+}
+
+/**
+ * Removes one rule from the governance screen, by its id alone: its agent is looked up, then `removeApprovalRule`
+ * decides and audits as it does from the agent's page.
+ */
+export async function removeOrgApprovalRule(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  ruleId: string,
+): Promise<{ agentId: string; ruleId: string }> {
+  await requirePermission(db, actorId, orgId, "read");
+  const [rule] = await db
+    .select({ agentId: approvalRules.agentId })
+    .from(approvalRules)
+    .innerJoin(agents, and(eq(agents.id, approvalRules.agentId), isNull(agents.deletedAt)))
+    .where(and(eq(approvalRules.id, ruleId), eq(approvalRules.orgId, orgId)));
+  if (!rule) throw new NotFoundError("Rule not found");
+  await removeApprovalRule(db, actorId, orgId, rule.agentId, ruleId);
+  return { agentId: rule.agentId, ruleId };
 }
 
 /** The person each rule's own connection is of, for its audit line's `personalOf` (`listAudit`). */

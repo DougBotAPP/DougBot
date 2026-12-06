@@ -1,10 +1,10 @@
 import type { TFunction } from "i18next";
 import type { Agent, AiStatus, Model, OrgSummary } from "../api/types";
 import { type EffortLevel, effortOf } from "./brain-advanced";
-import type { ChatPrefs } from "./chat-look";
 import { planLabel, planOfAccount } from "./no-ai";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
 import { showsActivity } from "./work";
+import { labShape, showsAdvanced } from "./workspace-shape";
 
 /**
  * Whether this person's screens stay simple: no code, no tool names, no raw values a tool got or gave, only what an
@@ -30,21 +30,7 @@ export const calmChat = (org: Pick<OrgSummary, "showActivity"> | null | undefine
  * here changes what exists or who may do what: it only picks what shows first. Every address still opens what it names.
  */
 
-/**
- * Whether every option shows here: the person chose it (`advanced`); unset, simple mode. A server from before the
- * choice sends no `chatPrefs` and can't keep it, so there the screens stay as they were, with everything.
- */
-export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
-  !org || org.chatPrefs === undefined || org.chatPrefs.advanced === true;
-
-/**
- * The lab's shape (doug-0045's addendum of 2026-11-26): the conversations on the left, a slim rail of pages on the
- * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's by
- * default, in a team's workspace and a personal one alike; Modo Dev keeps the full app, and a server from before the
- * choice everything as it was.
- */
-export const labShape = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
-  Boolean(org) && !showsAdvanced(org);
+export { labShape, showsAdvanced };
 
 /**
  * Modo Dev (doug-0045's addendum of 2026-11-21, docs/adr/doug-0055-redesign-vidro.md): the same choice, "Mostrar opções
@@ -54,11 +40,12 @@ export const labShape = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null
 export const devModeOn = showsAdvanced;
 
 /**
- * A team's settings, in this order (the redesign's five sections): Geral (`start`, a list of the workspace's own pages),
- * Pessoas e agentes, Apps conectados, IA e plano, Sua conta. Modo Dev adds Desenvolvedor (`DEV_SETTINGS`). Ids are the
- * settings sections'.
+ * A team's settings, in this order (the redesign's five sections and Governança): Geral (`start`, a list of the
+ * workspace's own pages), Pessoas e agentes, Governança (docs/adr/doug-0136-guardrails-and-governance.md: shown only to
+ * who may open it, with tabs of its own), Apps conectados, IA e plano, Sua conta. Modo Dev adds Desenvolvedor
+ * (`DEV_SETTINGS`). Ids are the settings sections'.
  */
-export const SIMPLE_SETTINGS = ["start", "members", "connectors", "usage", "account"] as const;
+export const SIMPLE_SETTINGS = ["start", "members", "governance", "connectors", "usage", "account"] as const;
 /** The sixth entry, with Modo Dev on: a list of the technical sections. */
 export const DEV_SETTINGS = "developer";
 
@@ -121,7 +108,7 @@ export type AgentSimpleBlock = (typeof AGENT_SIMPLE_BLOCKS)[number];
 /** An agent's AI said exactly: the AI, the model and the effort, each null where it isn't known or chosen. */
 export interface ExactAi {
   ai: string;
-  /** Null: nobody chose it and none answered yet (Automático). */
+  /** Null: nobody chose it (Automático, a CLI's own default). */
   model: string | null;
   /** Null: an automatic model picks it, or the viewer doesn't read it (only its owner and admins load it). */
   effort: EffortLevel | null;
@@ -129,8 +116,9 @@ export interface ExactAi {
 
 /**
  * What thinks for an agent, exactly (the choice of AI stays exact in simple mode): on a plan, the plan's AI and the
- * model it runs (the chosen one, else the one that last answered); on a key, the key's maker and its model. `effort`
- * is the stored one (`AgentBrain.effort`), shown only beside a chosen model.
+ * chosen model; on a key, the key's maker and its model. With no model chosen, none is named: Automático's pick is its
+ * own (docs/adr/doug-0122, addendum 2026-12-04). `effort` is the stored one (`AgentBrain.effort`), shown only beside a
+ * chosen model.
  */
 export function exactAi(
   agent: Pick<Agent, "id" | "brain" | "model">,
@@ -151,7 +139,7 @@ export function exactAi(
     const chosen = brain.model && !isAuto(brain.model) ? brain.model : null;
     return {
       ai: planLabel(t, planOfAccount({ kind: brain.kind, provider: brain.provider ?? null })),
-      model: chosen ?? brain.answered ?? null,
+      model: chosen,
       effort: chosen ? effortOf(brain.kind, effort) : null,
     };
   }
@@ -163,7 +151,7 @@ export function exactAi(
   const label = full.startsWith(`${ai} `) ? full.slice(ai.length + 1) : full;
   return {
     ai,
-    model: auto ? (brain?.answered ?? null) : label,
+    model: auto ? null : label,
     effort: auto ? null : effortOf("model", effort),
   };
 }

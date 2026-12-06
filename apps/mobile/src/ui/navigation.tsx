@@ -13,7 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
-import { clearBarTop, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { clearBarTop, glassHeaderOptions, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { BarLeft } from "./BarLeft";
 import { IconButton } from "./IconButton";
 import { sheetColors } from "./palette";
 import { useTheme } from "./theme";
@@ -236,7 +237,11 @@ function plateBack(label: string): NativeStackNavigationOptions {
   return {
     headerBackVisible: false,
     headerLeft: ({ canGoBack }) =>
-      canGoBack ? <IconButton icon="back" label={label} plate onPress={() => goBack()} /> : null,
+      canGoBack ? (
+        <BarLeft>
+          <IconButton icon="back" label={label} plate onPress={() => goBack()} />
+        </BarLeft>
+      ) : null,
   };
 }
 
@@ -258,6 +263,15 @@ export function useScrollUnderPushedOptions(): NativeStackNavigationOptions {
       // `undefined` lets iOS 26 draw its own glass bar).
       Platform.OS === "ios" ? { headerTransparent: undefined, headerStyle: undefined, ...bar } : bar,
     [bar],
+  );
+}
+
+/** Frosted glass navigation bar for pushed scroll-under screens such as conversations, applied from frame 0. */
+export function useGlassPushedOptions(): NativeStackNavigationOptions {
+  const { scheme } = useTheme();
+  return useMemo<NativeStackNavigationOptions>(
+    () => glassHeaderOptions(scheme, Platform.OS, Platform.Version) as NativeStackNavigationOptions,
+    [scheme],
   );
 }
 

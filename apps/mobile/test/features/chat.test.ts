@@ -39,6 +39,7 @@ import {
   mergeTimeline,
   missionCardRef,
   missionPlanOf,
+  mobileLineConsults,
   narrowDrawn,
   PHRASE_FADE_MS,
   type PhraseTurn,
@@ -1619,5 +1620,28 @@ describe("an agent's @mention", () => {
     expect(owner?.backgroundColor).toMatch(/^#[0-9a-f]{6}$/);
     expect(personMentionTint("violet", "dark")?.backgroundColor).not.toBe(owner?.backgroundColor);
     expect(personMentionTint(undefined, "light")).toBeUndefined();
+  });
+});
+
+describe("mobile inline working line deduplication and ConsultPairRow layout", () => {
+  test("asking notes near the end stay out of the inline working line; answered notes and scrolled-away asks stay", () => {
+    const askingNote: LiveConsult = {
+      id: "c1",
+      runId: "r-doug",
+      agentId: "doug",
+      consultedAgentId: "scout",
+      status: "asking",
+      kind: "note",
+      since: 1_000,
+    };
+    const answeredNote: LiveConsult = {
+      ...askingNote,
+      status: "answered",
+      answeredAt: 2_000,
+    };
+    const nearEnd = new Set(["r-doug"]);
+    expect(mobileLineConsults([askingNote], nearEnd)).toEqual([]);
+    expect(mobileLineConsults([askingNote], new Set())).toEqual([askingNote]);
+    expect(mobileLineConsults([answeredNote], nearEnd)).toEqual([answeredNote]);
   });
 });

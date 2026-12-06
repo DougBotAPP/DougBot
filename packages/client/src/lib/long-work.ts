@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AgentStatusLine, WorkView } from "../api/types";
-import { runErrorText } from "./errors";
+import { reasonAsRest, runErrorText } from "./errors";
 import { formatTime, lowerFirst } from "./format";
 import { plainLines } from "./markdown";
 import { usageWhen } from "./plan-usage";
@@ -353,7 +353,7 @@ export function blockedText(
 function errorWords(t: TFunction, code: unknown, params?: unknown) {
   if (typeof code !== "string" || !code) return "";
   const values = params && typeof params === "object" ? (params as Record<string, unknown>) : {};
-  return lowerFirst((runErrorText(t, code, values) ?? "").replace(/\.$/, ""));
+  return reasonAsRest(runErrorText(t, code, values) ?? "", values);
 }
 
 /**
@@ -504,6 +504,8 @@ function calmWorkLine(t: TFunction, w: WorkView): WorkChatLineView | null {
   };
 }
 
-/** Calm chat's dots: a long work here still at work or in line, the same as a live run (`CalmTyping`). */
-export const workKeepsBusy = (w: WorkView) =>
-  w.status === "queued" || (w.status === "live" && (w.state === "working" || w.state === "queued"));
+/**
+ * Calm chat's dots: a long work here at work this very moment, the same as a live run (`CalmTyping`). One in line, or
+ * waiting on an approval, an answer, a computer or a renewed plan, is not at work: the dots never hop for it.
+ */
+export const workKeepsBusy = (w: WorkView) => w.status === "live" && w.state === "working";

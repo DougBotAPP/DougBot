@@ -29,16 +29,27 @@ export interface SpeechEngine {
   readonly minBilledSeconds: number;
   file(input: SpeechFileInput): Promise<{ text: string }>;
   /**
+   * Whether this engine answers for `orgId` now: absent, always. An engine paid by the workspace (`wallet`) answers
+   * only while that workspace's Doug Wallet is ready for speech (docs/adr/doug-0135-doug-wallet.md §8.6).
+   */
+  availableFor?(orgId: string): Promise<boolean>;
+  /** Whether it is missing for `orgId` only because there is nothing left to pay it with: an engine paid by credits. */
+  needsCredits?(orgId: string): Promise<boolean>;
+  /**
    * Tells a server of one's own that someone started recording in `orgId`, so its model loads while they speak. Only
    * where asked for (`warm`); never throws.
    */
   warm?(orgId: string): void;
 }
 
-/** `auth`: the key was refused, and retrying can't help. `busy`: try again or use the next engine. */
+/**
+ * `auth`: the key was refused, and retrying can't help. `busy`: try again or use the next engine. `unavailable`: the
+ * engine doesn't answer for this workspace now (its Doug Wallet has no credits or switched speech off): like having
+ * no engine, never a recording that failed.
+ */
 export class SpeechError extends Error {
   constructor(
-    readonly reason: "auth" | "busy" | "refused",
+    readonly reason: "auth" | "busy" | "refused" | "unavailable",
     message: string,
   ) {
     super(message);
@@ -48,7 +59,7 @@ export class SpeechError extends Error {
 
 /**
  * The words of audio from the first of `engines` that answers (`alone`: ms an engine works by itself before the next
- * starts beside it); null when every engine refused it, a throw when none could try.
+ * starts beside it; infinite, one engine at a time); null when every engine refused it, a throw when none could try.
  */
 export function firstWords(
   engines: SpeechEngine[],
@@ -90,7 +101,8 @@ export function firstWords(
           start();
         },
       );
-      if (next < engines.length) timer = setTimeout(start, alone);
+      // A finite `alone` only: an infinite one asks the next engine only after this one failed or refused.
+      if (next < engines.length && Number.isFinite(alone)) timer = setTimeout(start, alone);
     };
     start();
   });
@@ -98,8 +110,31 @@ export function firstWords(
 
 export type SpeechFetch = typeof fetch;
 
-export const SPEECH_PROVIDERS = ["assemblyai", "elevenlabs", "soniox", "groq", "openai", "local", "deepinfra"] as const;
+/** The providers an owner can pick and save a key for, or the environment can set. */
+export const SPEECH_KEY_PROVIDERS = [
+  "assemblyai",
+  "elevenlabs",
+  "soniox",
+  "groq",
+  "openai",
+  "local",
+  "deepinfra",
+] as const;
+export type SpeechKeyProviderId = (typeof SPEECH_KEY_PROVIDERS)[number];
+/**
+ * Every engine id, with `wallet`: DougBot's wallet relay transcribing on its own engines, paid by the workspace's Doug
+ * Wallet (docs/adr/doug-0135-doug-wallet.md §8.6). It has no key: nobody picks it.
+ */
+export const SPEECH_PROVIDERS = [...SPEECH_KEY_PROVIDERS, "wallet"] as const;
 export type SpeechProviderId = (typeof SPEECH_PROVIDERS)[number];
+
+/** The engines of `engines` that answer for `orgId` now (`availableFor`), in their order. */
+export async function speechEnginesFor(engines: SpeechEngine[], orgId: string): Promise<SpeechEngine[]> {
+  const answers = await Promise.all(
+    engines.map((engine) => (engine.availableFor ? engine.availableFor(orgId).catch(() => false) : true)),
+  );
+  return engines.filter((_, i) => answers[i]);
+}
 
 export interface SpeechCredentials {
   /** Optional only for `local`, whose server may take none. */
@@ -381,6 +416,8 @@ export function createSpeechEngine(
   options: SpeechOptions = {},
 ): SpeechEngine | null {
   const { apiKey, baseUrl, model } = credentials;
+  // The wallet's engine is built with the wallet (`createWalletSpeechEngine`), never from a key.
+  if (provider === "wallet") return null;
   if (provider === "local") {
     if (!baseUrl) return null;
     return openAiFormat(

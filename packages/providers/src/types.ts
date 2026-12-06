@@ -197,7 +197,10 @@ export interface StreamOptions {
   /** OpenAI organization and project (headers), when the key needs them. */
   organization?: string;
   project?: string;
-  /** A workspace's own endpoint the call goes to (`custom` provider, ADR 0146). */
+  /**
+   * A workspace's own endpoint the call goes to (`custom` provider, ADR 0146), or DougBot's wallet relay serving a house
+   * key in the provider's own shape (the reserve AI and the navigator, docs/adr/doug-0135-doug-wallet.md §8.5).
+   */
   endpoint?: Endpoint;
   /**
    * The conversation the call belongs to, the same on each of its calls and never a secret: an endpoint that routes
@@ -206,6 +209,11 @@ export interface StreamOptions {
   session?: string;
   /** Called with each text fragment as it is generated. */
   onDelta(text: string): void;
+  /**
+   * Called as the model produces anything at all: text, a tool call's input, its thinking. A reply that is only a tool
+   * call or long thinking says so here that it started. The stream's own bookkeeping and keep-alives don't count.
+   */
+  onOutput?(): void;
 }
 
 /**
@@ -269,6 +277,21 @@ export class ProviderError extends Error {
   platformKey?: boolean;
   /** This model's quota is spent: another model of the same key may still answer (docs/adr/doug-0122). */
   quota?: SpentQuota;
+  /** The call was cut for producing nothing by its deadline (docs/adr/doug-0122). */
+  silent?: true;
+  /**
+   * The reply broke off after the provider took the call, with no HTTP status: the stream cut, reset, ended early or
+   * garbled, or the provider's own server failing inside it (`droppedReply`). Reads as the provider unavailable
+   * (docs/adr/doug-0122).
+   */
+  dropped?: true;
+}
+
+/** A failure inside a reply already under way, with no status of its own (`ProviderError.dropped`): worth retrying. */
+export function droppedReply(message: string, said?: string) {
+  const error = new ProviderError(message, true, undefined, undefined, said);
+  error.dropped = true;
+  return error;
 }
 
 /**
@@ -302,7 +325,7 @@ const NO_MODEL =
  * says it on a 429, Claude on a 400 and OpenRouter on a 403 (a key's own limit).
  */
 export function providerCause(
-  error: Pick<ProviderError, "status" | "message" | "said"> & { quota?: SpentQuota },
+  error: Pick<ProviderError, "status" | "message" | "said" | "dropped"> & { quota?: SpentQuota },
 ): ProviderCause | null {
   const { status = 0 } = error;
   // Said first: a spent quota's words read like no credit ("exceeded your current quota").
@@ -314,6 +337,8 @@ export function providerCause(
   // OpenRouter's 403 is also its moderation refusing the text: no key fixes that, its words say why.
   if (status === 403) return /moderation|flagged/i.test(words) ? null : "no_access";
   if (status === 429 || /rate.?limit|too many requests/i.test(words)) return "rate_limit";
+  // A reply that broke off is the provider down, whatever the connection's words for it ("timed out", "reset").
+  if (error.dropped) return "down";
   if (status === 408 || status === 504 || status === 524 || /timed? ?out/i.test(words)) return "timeout";
   if (status >= 500 || /overloaded/i.test(words)) return "down";
   return /could not reach/.test(words) ? "unreachable" : null;

@@ -37,6 +37,8 @@ export const keys = {
   /** Live voice with GPT-Live (ADR doug-0006): whether it works here. */
   liveVoice: (orgId: string) => ["org", orgId, "live-voice"] as const,
   houseAi: (orgId: string) => ["org", orgId, "house-ai"] as const,
+  /** Doug Wallet (docs/adr/doug-0135-doug-wallet.md): the same as `walletKeys.all`. */
+  wallet: (orgId: string) => ["org", orgId, "wallet"] as const,
   fixedIp: (orgId: string) => ["org", orgId, "fixed-ip"] as const,
   phoneLine: (orgId: string) => ["org", orgId, "phone-line"] as const,
   /** A conversation's live voice room (its Join banner). */
@@ -135,6 +137,9 @@ export const keys = {
   planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
   agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
   usageCaps: (orgId: string) => ["org", orgId, "usage-caps"] as const,
+  /** Settings › Governance (docs/adr/doug-0136-guardrails-and-governance.md); the rules list sits under it. */
+  governance: (orgId: string) => ["org", orgId, "governance"] as const,
+  orgApprovalRules: (orgId: string) => ["org", orgId, "governance", "approval-rules"] as const,
   agentUsageCaps: (orgId: string, agentId: string) => ["org", orgId, "usage-caps", "agent", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,

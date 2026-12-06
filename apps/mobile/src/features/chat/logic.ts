@@ -23,11 +23,13 @@ import {
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import type { RelayedAnswer } from "@dougbot/client/lib/consult-group";
+import { consultsForLine } from "@dougbot/client/lib/consult-group";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
+import { parseMessageLink } from "@dougbot/client/lib/message-links";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -47,6 +49,7 @@ import { usagePauseCardOf } from "@dougbot/client/lib/usage-pause";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@dougbot/ui/agent/engine";
 import { type AnswerDirective, parseAnswerDirective, shownWhileWriting } from "@dougbot/ui/answer/cards";
+import { opensWithBigNumber } from "@dougbot/ui/markdown";
 import type { TFunction } from "i18next";
 import { agentLook, previewOf } from "../shared/logic";
 import { continuesReply } from "./media";
@@ -60,18 +63,18 @@ import { continuesReply } from "./media";
 // ── Layout ───────────────────────────────────────────────────────────────────
 
 /** A message row's side inset, its avatar column and the gap to the words (MessageRow, LiveRows, the queue's turn). */
-export const MSG_INSET = 14;
+export const MSG_INSET = 16;
 /** The redesign's face beside a reply (the mockups' `.bav.sm`): a 24-point tile, its words 10 after it. */
 export const MSG_AVATAR = 24;
 export const MSG_GAP = 10;
 /** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
-/** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`). */
-export const BUBBLES_INSET = 10;
+/** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`), symmetric with `BUBBLES_EDGE`. */
+export const BUBBLES_INSET = 16;
 /** The face beside a bubble: smaller than a plain row's, so the bubbles keep the width (people asked for less face). */
 export const BUBBLES_FACE = 24;
 /** The gap from a bubble's face to the bubble (`lookRows.bubblesRow`'s gap). */
-export const BUBBLES_GAP = 8;
+export const BUBBLES_GAP = 10;
 /** The room a conversation leaves at the edge of the screen, and at the other end of someone else's bubble (`lookRows.bubblesRow`). */
 export const BUBBLES_EDGE = 16;
 export const BUBBLES_END = 44;
@@ -485,6 +488,24 @@ export function workingEntries(
 }
 
 /**
+ * On mobile the working line sits inline right under the asking reply's pill (`ConsultPairRow`), so any asking
+ * consultation or note whose pill is already near the end stays out of this line. Answered notes ("terminou…") and
+ * asks scrolled farther up remain so the conversation never loses sign of them.
+ */
+export function mobileLineConsults<T extends Pick<LiveConsult, "runId" | "kind" | "status">>(
+  consults: readonly T[],
+  nearEnd: ReadonlySet<string>,
+): T[] {
+  return [
+    ...consultsForLine(
+      consults.filter((x) => x.kind !== "note" || x.status === "asking"),
+      nearEnd,
+    ),
+    ...consults.filter((x) => x.kind === "note" && x.status !== "asking"),
+  ];
+}
+
+/**
  * Still working (thinking, queued, running a tool or writing): what "Parar" stops, right away, also while
  * the words arrive. A guessed "pensando…" has no run to stop yet.
  */
@@ -823,7 +844,8 @@ export type Block =
   /** Closed until tapped (the shared `detailsAt`, ADR 0147): `body` is Markdown of its own. */
   | { kind: "details"; summary: Inline[]; body: string }
   /** A line of its own `::card[…]`, `::map[…]` or `::images[…]` (docs/adr/doug-0054-rich-answers.md): what a search found. */
-  | { kind: "answer"; directive: AnswerDirective };
+  | { kind: "answer"; directive: AnswerDirective }
+  | { kind: "divider" };
 
 /**
  * The room above a message's block by what it follows, the web's `.md--message` rhythm: 12 between blocks, a list's
@@ -1064,10 +1086,11 @@ export function parseInline(text: string): Inline[] {
       const id = loneIdRef(tok.slice(1, -1));
       out.push(id ? { kind: "id", text: tok.slice(1, -1), id, code: true } : { kind: "code", text: tok.slice(1, -1) });
     } else if (m[2]) {
-      // An image shows its words; a link to anything but the web or e-mail is just its words.
+      // An image shows its words; a link to anything but the web, e-mail or a message here is just its words.
       const label = m[3] ?? "";
       const href = m[4] ?? "";
-      if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
+      if (!tok.startsWith("!") && (SAFE_HREF.test(href) || parseMessageLink(href)))
+        out.push({ kind: "link", text: label || href, href });
       else mentions(label, out, "text");
     } else if (m[5]) out.push({ kind: "link", text: tok, href: tok });
     else if (m[6]) marked(tok.slice(2, -2), out, "bold");
@@ -1187,12 +1210,21 @@ function textBlocks(chunk: string, out: Block[]) {
       flush();
       continue;
     }
+    if (/^(?:[-*_]\s*){3,}$/.test(line.trim())) {
+      flush();
+      out.push({ kind: "divider" });
+      continue;
+    }
     const heading = /^#{1,6}\s+(.*)$/.exec(line);
     const bullet = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(line);
     const quote = /^>\s?(.*)$/.exec(line);
     if (heading) {
       flush();
       out.push({ kind: "heading", inline: parseInline(heading[1] ?? "") });
+    } else if (bullet && opensWithBigNumber(lines, n)) {
+      // "144. Tudo pronto." is a sentence, not the 144th item of a list.
+      flush();
+      para.push(line);
     } else if (bullet) {
       flush();
       out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });

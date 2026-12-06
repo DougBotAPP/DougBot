@@ -14,16 +14,8 @@ import type {
 import { widgetCardStatus } from "@dougbot/client";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import {
-  areaCells,
-  CHART_CELL,
-  cellPaths,
-  chartAreaTones,
-  chartInk,
-  lineTops,
-  smoothPath,
-} from "@dougbot/ui/sky/chart";
-import { Canvas, Path, Rect, Skia } from "@shopify/react-native-skia";
+import { smoothPath } from "@dougbot/ui/sky/chart";
+import { Canvas, Circle, Path, Skia, LinearGradient as SkiaLinearGradient, vec } from "@shopify/react-native-skia";
 import { type ComponentRef, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
@@ -37,7 +29,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { CardHorizon, CHROME_MAX_SCALE, Icon, LineIcon, PixelOrbit, PressScale, Text, useTheme } from "@/ui";
 import { useStillMotion } from "@/ui/motion/still";
+import { withAlpha } from "@/ui/palette";
 import { Line } from "../chat/ChartCard";
+import { areaFillPath, chartGlassTones } from "../chat/chart-look";
 import { AgentFace } from "../shared/Face";
 import { useSurface } from "../shared/parts";
 import { DitherShape } from "./Dither";
@@ -452,8 +446,8 @@ function Note({ text }: { text?: string | undefined }) {
 }
 
 /**
- * A trend along the card's bottom, edge to edge (the card's rounded corners clip it): the chat's clean stroke in the
- * agent's deep tone over its dither, which fades out toward the bottom edge, and a square on the last point.
+ * A trend along the card's bottom, edge to edge (the card's rounded corners clip it): a clean spline stroke in the
+ * agent's tone over a smooth vertical gradient wash, with a circular marker on the last point (zero Bayer pixel dither).
  */
 function BleedLine({ values, color, height }: { values: number[]; color: AgentColorName; height: number }) {
   const { colors: c, scheme } = useTheme();
@@ -462,32 +456,31 @@ function BleedLine({ values, color, height }: { values: number[]; color: AgentCo
   const points = useMemo(() => (width > 10 ? bleedPoints(values, width, height) : []), [values, width, height]);
   const stroke = useMemo(() => (points.length > 1 ? Skia.Path.MakeFromSVGString(smoothPath(points)) : null), [points]);
   const area = useMemo(() => {
-    if (points.length < 2) return [];
-    const cols = Math.ceil(width / CHART_CELL);
-    const rows = Math.ceil(height / CHART_CELL);
-    const cells = cellPaths(areaCells(cols, rows, lineTops(points, cols)), cols, rows, CHART_CELL, true);
-    return [...cells].flatMap(([v, d]) => {
-      const path = Skia.Path.MakeFromSVGString(d);
-      return path ? [{ v, path }] : [];
-    });
-  }, [points, width, height]);
-  const [near, far] = chartAreaTones(color, dark);
-  const ink = chartInk(color, dark);
+    const svg = points.length > 1 ? areaFillPath(points, height) : "";
+    return svg ? Skia.Path.MakeFromSVGString(svg) : null;
+  }, [points, height]);
+  const ink = chartGlassTones(color, dark).stroke;
   const last = points[points.length - 1];
-  // The square stands out of the line in a ring of the card's own color.
+  // The marker stands out of the line in a ring of the card's own color.
   const ring = softCardColor(c.raised, c.grouped, dark);
   return (
     <View onLayout={onLayout} style={[styles.bleed, { height }]} accessible={false}>
       {width > 0 && stroke ? (
         <Canvas style={{ width, height }}>
-          {area.map((p) => (
-            <Path key={p.v} path={p.path} color={p.v === 1 ? near : far} />
-          ))}
+          {area ? (
+            <Path path={area}>
+              <SkiaLinearGradient
+                start={vec(0, 0)}
+                end={vec(0, height)}
+                colors={[withAlpha(ink, dark ? 0.3 : 0.24), withAlpha(ink, 0.02)]}
+              />
+            </Path>
+          ) : null}
           <Path path={stroke} color={ink} style="stroke" strokeWidth={2.4} strokeCap="round" strokeJoin="round" />
           {last ? (
             <>
-              <Rect x={last[0] - 5} y={last[1] - 5} width={10} height={10} color={ring} />
-              <Rect x={last[0] - 3.5} y={last[1] - 3.5} width={7} height={7} color={ink} />
+              <Circle cx={last[0]} cy={last[1]} r={5} color={ring} />
+              <Circle cx={last[0]} cy={last[1]} r={3.5} color={ink} />
             </>
           ) : null}
         </Canvas>

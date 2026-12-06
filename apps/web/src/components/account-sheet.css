@@ -22,7 +22,7 @@
 }
 .vd-acct__me {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-height: 56px;
 }
@@ -33,12 +33,19 @@
   min-width: 0;
 }
 .vd-acct__who b {
+  display: block;
   overflow: hidden;
   color: var(--vd-ink);
   font-size: 18px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .vd-acct__who b {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .vd-acct__who small {
   overflow: hidden;
@@ -48,6 +55,7 @@
   white-space: nowrap;
 }
 .vd-acct__switch.ac-btn {
+  align-self: center;
   min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;

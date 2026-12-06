@@ -1,4 +1,4 @@
-import { meQuery } from "@dougbot/client";
+import { meQuery } from "@dougbot/client/boot";
 import { bugInviteAccess, earlyAccessToken, safeRedirect } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { AuthPage } from "@/pages/AuthPage";

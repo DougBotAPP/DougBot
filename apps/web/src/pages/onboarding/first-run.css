@@ -6,6 +6,8 @@
 .frun {
   height: var(--onb-h, 100dvh);
   overflow-y: auto;
+  /* A step slides in from the side: never a sideways scroll while it does. */
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -42,39 +44,82 @@ html:not([data-pointer]) .frun__me:focus-visible {
   outline: none;
 }
 
+/*
+ * The team and the dots stay while the steps change under them, at the same place on every step: the title never
+ * jumps to a new height, and the dots slide to the step on screen.
+ */
+.frun__head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--page-x, var(--space-6)) 0;
+}
+
+/* One column as wide as the page allows: a long line inside a step (a plan's list of models) never widens it. */
 .frun__main {
   flex: 1;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
   padding: var(--space-6) var(--page-x, var(--space-6)) var(--space-8);
+  --frun-from: var(--space-8);
+}
+
+.frun__main[data-dir="back"] {
+  --frun-from: calc(-1 * var(--space-8));
 }
 
 .frun__step {
   width: min(100%, 560px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  animation: frun-in var(--dur-panel) var(--out) both;
+  animation: frun-in 360ms var(--out) both;
 }
 
 .frun__step[data-wide] {
   width: min(100%, 760px);
 }
 
-/* The team in a row, rising to the Doug in the middle (the desktop's), each one a beat after the last. */
+/*
+ * The team in a row, rising to the Doug in the middle (the desktop's), each one a beat after the last. After the first
+ * screen it shrinks in place (its box and its drawing together), never drawn again.
+ */
+.frun__crew {
+  --frun-team-h: 104px;
+  height: var(--frun-team-h);
+  display: flex;
+  justify-content: center;
+  transition: height 480ms var(--out);
+}
+
+.frun__crew[data-small] {
+  height: calc(var(--frun-team-h) * 0.6);
+}
+
 .frun__team {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-8);
+  height: var(--frun-team-h);
+  transform-origin: 50% 0;
+  transition: scale 480ms var(--out);
+}
+
+.frun__crew[data-small] > .frun__team {
+  scale: 0.6;
 }
 
 .frun__member {
   display: grid;
   flex: none;
-  animation: frun-rise var(--dur-panel) var(--out) both;
+  animation: frun-rise 420ms var(--spring) both;
 }
 
 .frun__member:nth-child(1),
@@ -91,24 +136,17 @@ html:not([data-pointer]) .frun__me:focus-visible {
   translate: 0 calc(-1 * var(--space-3));
 }
 
-/* On the steps after the first, the team smaller (its faces are drawn smaller) and closer to the title. */
-.frun__team[data-small] {
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
+/* A step taken: the team hops, one after the other, as a wave. Two names so each beat plays it again. */
+.frun__bob {
+  display: grid;
 }
 
-.frun__team[data-small] > .frun__member:nth-child(1),
-.frun__team[data-small] > .frun__member:nth-child(7) {
-  translate: 0 var(--space-3);
+.frun__bob[data-beat="a"] {
+  animation: frun-hop-a 560ms var(--spring) both;
 }
 
-.frun__team[data-small] > .frun__member:nth-child(2),
-.frun__team[data-small] > .frun__member:nth-child(6) {
-  translate: 0 var(--space-1);
-}
-
-.frun__team[data-small] > .frun__member:nth-child(4) {
-  translate: 0 calc(-1 * var(--space-2));
+.frun__bob[data-beat="b"] {
+  animation: frun-hop-b 560ms var(--spring) both;
 }
 
 .frun__title {
@@ -141,7 +179,7 @@ html:not([data-pointer]) .frun__me:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-6);
+  animation: frun-fade var(--dur-panel) var(--out) both;
 }
 
 .frun__dots > span {
@@ -151,7 +189,8 @@ html:not([data-pointer]) .frun__me:focus-visible {
   background: var(--line-strong);
   opacity: 0.4;
   transition:
-    width var(--dur-base) var(--out),
+    width 420ms var(--spring),
+    background-color var(--dur-base) var(--out),
     opacity var(--dur-base) var(--out);
 }
 
@@ -189,16 +228,73 @@ html:not([data-pointer]) .frun__me:focus-visible {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--out);
+  transition:
+    border-color var(--dur-fast) var(--out),
+    box-shadow var(--dur-base) var(--out),
+    scale var(--dur-fast) var(--out);
 }
 
 .frun__card {
   position: relative;
 }
 
+/* A card to tap lights its edge under the pointer, never moving (a pointer on its edge would lose and regain it), and
+   gives under the press; its bots hop to say hello. */
 .frun__card:hover:not(:disabled),
 .frun__tpl:hover:not(:disabled) {
   border-color: var(--line-strong);
+}
+
+.frun__card:active:not(:disabled),
+.frun__tpl:active:not(:disabled) {
+  scale: 0.98;
+}
+
+.frun__card:hover:not(:disabled) .frun__card-art > *,
+.frun__tpl:hover:not(:disabled) .frun__tpl-faces > :not(.frun__tpl-more) {
+  animation: frun-hop-a 520ms var(--spring) both;
+}
+
+:is(.frun__card-art, .frun__tpl-faces) > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+:is(.frun__card-art, .frun__tpl-faces) > :nth-child(3) {
+  animation-delay: 100ms;
+}
+
+:is(.frun__card-art, .frun__tpl-faces) > :nth-child(4) {
+  animation-delay: 150ms;
+}
+
+/* The team the business asked for: its card outlined in the brand's colour, the first the eye meets. */
+.frun__tpl[data-recommended] {
+  border-color: color-mix(in srgb, var(--agent) 55%, var(--line));
+}
+
+/* The grid's cards come in one after the other. */
+.frun__grid > .frun__tpl {
+  animation: frun-rise 360ms var(--out) both;
+}
+
+.frun__grid > .frun__tpl:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.frun__grid > .frun__tpl:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.frun__grid > .frun__tpl:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.frun__grid > .frun__tpl:nth-child(5) {
+  animation-delay: 160ms;
+}
+
+.frun__grid > .frun__tpl:nth-child(n + 6) {
+  animation-delay: 200ms;
 }
 
 html:not([data-pointer]) .frun__card:focus-visible,
@@ -265,6 +361,16 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   flex-wrap: wrap;
 }
 
+/* The chip tapped pops. */
+.frun__chips .tp-chip[aria-pressed="true"] {
+  animation: frun-pop 320ms var(--spring);
+}
+
+/* A field that shows once the one before it is answered eases in under it. */
+.frun__reveal {
+  animation: frun-fade 320ms var(--out) both;
+}
+
 /* The ready-made teams: cards in a grid, as many a row as fit. */
 .frun__grid {
   width: 100%;
@@ -292,6 +398,12 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 
 .frun__tpl-text b {
   font-size: var(--text-base);
+}
+
+/* A business's team kept in code while the Doug team is away: said on its card (doug-0136). */
+.frun__tpl-basic {
+  color: var(--ink);
+  font-size: var(--text-sm);
 }
 
 .frun__tpl-foot {
@@ -337,7 +449,8 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 }
 
 /* The pieces borrowed from the app keep their own column: their action bar sits under them, never stuck over them. */
-.frun__wide .onb__actions {
+.frun__wide .onb__actions,
+.frun__wide .onb__actions:has(> .onb__skip) {
   position: static;
   margin: var(--space-6) 0 0;
   padding: 0;
@@ -356,11 +469,17 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 /* The team and the scribble while the workspace opens (the desktop's launch). */
 .frun-launch {
   height: var(--onb-h, 100dvh);
+  overflow: hidden;
   display: grid;
   place-items: center;
   align-content: center;
   gap: var(--space-2);
   background: var(--bg);
+}
+
+/* While it opens, the team bounces in a wave that never stops. */
+.frun-launch .frun__bob {
+  animation: frun-bounce 1200ms var(--out) infinite;
 }
 
 .frun-launch__loader {
@@ -404,7 +523,52 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 @keyframes frun-in {
   from {
     opacity: 0;
-    translate: 0 var(--space-2);
+    translate: var(--frun-from) 0;
+  }
+}
+
+@keyframes frun-fade {
+  from {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--space-1));
+  }
+}
+
+@keyframes frun-hop-a {
+  35% {
+    transform: translateY(calc(-1 * var(--space-3))) rotate(-4deg);
+  }
+
+  70% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+}
+
+@keyframes frun-hop-b {
+  35% {
+    transform: translateY(calc(-1 * var(--space-3))) rotate(-4deg);
+  }
+
+  70% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+}
+
+@keyframes frun-bounce {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+
+  25% {
+    transform: translateY(calc(-1 * var(--space-3)));
+  }
+}
+
+@keyframes frun-pop {
+  40% {
+    scale: 1.08;
   }
 }
 
@@ -464,8 +628,21 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .frun__step,
   .frun__member,
+  .frun__dots,
+  .frun__reveal,
+  .frun__grid > .frun__tpl,
+  .frun__bob[data-beat],
+  .frun-launch .frun__bob,
+  .frun__chips .tp-chip[aria-pressed="true"],
+  .frun__card:hover:not(:disabled) .frun__card-art > *,
+  .frun__tpl:hover:not(:disabled) .frun__tpl-faces > :not(.frun__tpl-more),
   .frun-launch__fill {
     animation: none;
+  }
+
+  .frun__crew,
+  .frun__team {
+    transition: none;
   }
 
   .frun-launch__fill {
@@ -476,5 +653,10 @@ html:not([data-pointer]) .frun__tpl:focus-visible {
   .frun__tpl,
   .frun__dots > span {
     transition: none;
+  }
+
+  .frun__card:active:not(:disabled),
+  .frun__tpl:active:not(:disabled) {
+    scale: none;
   }
 }

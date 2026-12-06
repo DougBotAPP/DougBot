@@ -47,6 +47,7 @@ import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
+import { type PostDraft, postDrafts } from "./post-drafts";
 import { accountInUse } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
 import {
@@ -162,6 +163,11 @@ export interface ApprovalView {
    * waiting outbound message, and only in a view of someone who may decide it. Null: nothing.
    */
   editableDraft: ApprovalDraft | null;
+  /**
+   * A post or a direct message an agent drafted on X, Instagram or LinkedIn, as its card draws it (`post-drafts.ts`,
+   * docs/adr/doug-0140-post-draft-cards.md); null for any other request.
+   */
+  post: PostDraft | null;
 }
 
 /** What the approval row alone doesn't say: the connector, the issue (and, for one, the trail). */
@@ -480,11 +486,12 @@ async function viewsOf(
   trail = false,
   viewer?: string,
 ) {
-  const [contexts, cardThreads, routine, drafts] = await Promise.all([
+  const [contexts, cardThreads, routine, drafts, posts] = await Promise.all([
     approvalContexts(db, rows).catch(() => new Map<string, ApprovalContext>()),
     approvalCardThreads(db, rows).catch(() => new Map<string, string | null>()),
     routineIds(db, rows).catch(() => new Set<string>()),
     editableDrafts(db, rows.filter(canDecide)).catch(() => new Map<string, ApprovalDraft>()),
+    postDrafts(db, rows).catch(() => new Map<string, PostDraft>()),
   ]);
   return rows.map((r) => {
     const {
@@ -505,7 +512,8 @@ async function viewsOf(
       if (view.title.startsWith(`${own.stored}: `)) view.title = own.label + view.title.slice(own.stored.length);
     }
     const editableDraft = drafts.get(r.id) ?? null;
-    return { ...view, threadId, ...context, editableDraft, ...(trail ? { trail: steps } : {}) };
+    const post = posts.get(r.id) ?? null;
+    return { ...view, threadId, ...context, editableDraft, post, ...(trail ? { trail: steps } : {}) };
   });
 }
 
@@ -565,6 +573,7 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
     : null,
   routine,
   editableDraft: null,
+  post: null,
 });
 
 /** What "Aprovar sempre" would keep for an approval: the kind the gateway offered on it (`rememberKinds`). */

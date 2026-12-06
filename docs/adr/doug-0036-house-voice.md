@@ -12,7 +12,7 @@ Qwen Audio 3.1 Realtime Flash, through Empirio Labs, is a duplex voice model on 
 PCM16 at 24 kHz, server voice detection, function calling, Portuguese). It is billed by token. Measured on 2026-11-19
 with a real 16-turn conversation of 11 minutes, it cost US$ 0.051, about R$ 0.28. Each answer bills the conversation so
 far again, with no cache, so the cost per minute grows with the call. Its answer starts 2.5 to 3 seconds after the
-person stops, slower than GPT-Live.
+person stops, slower than GPT-Live (1.2 to 1.5 seconds on 2026-12-03, see the addendum).
 
 The workspace already has a credit wallet for media (ADR doug-0011), which phone calls on the house voice also spend
 (docs/adr/doug-0035-phone-calls.md).
@@ -71,3 +71,30 @@ The workspace already has a credit wallet for media (ADR doug-0011), which phone
   Until then a workspace on the house voice calls from the phone only with a GPT-Live key.
 - Empirio Labs receives the call's audio, the agent's instructions and what was said, while the call lasts. The privacy
   policy lists it when the server has the house voice (`svc.houseVoice`).
+
+### Addendum 2026-12-03: a session that is ready sooner
+
+Measured with the real model that day: the socket opens in 0.3 to 0.5 s, the session is ready at 1.4 to 1.6 s and the
+greeting's first audio comes at 2.8 to 3 s, each step asked for after the one before. The turn detection stays
+`smart_turn`: `server_vad` with 250, 400 or 500 ms started its answer no sooner (1.1 to 1.6 s against 1.2 to 1.4 s) and cut
+a person who paused 0.6 s mid-sentence, `smart_turn_v2` was slower (1.8 s), and `smart_turn` takes no notice of
+`silence_duration_ms` or `threshold`.
+
+- **The model's socket opens with the session's start** (`warmModel`), before the app's socket comes, and is asked for
+  the session and the greeting in one go (`houseOpening`). What it says meanwhile is held until the app attaches
+  (`openHouseRelay`); the session is billed from then. A socket nobody attaches to is closed with its ticket; one that
+  dropped opens again when the app comes. Only on a server with the house key: through DougBot's wallet relay the
+  socket is the relay's, which bills from its opening and is opened with the session's ids
+  (docs/adr/doug-0135-doug-wallet.md §8.2), so there it still opens when the app comes.
+- **The page listens from its socket's first moment** (`early=1` on the relay's address), since the model may be ready
+  at once; a page from before this is answered a second later (`holdMs`).
+- With the steps' recorded times, the tap to the greeting goes from 3.3 to 2.5 s, and to being able to talk from 1.9 to
+  1.55 s.
+
+## Addendum 2026-12-06: a key of one's own keeps GPT-Live
+
+The house voice is the default only for a workspace that picked no engine **and** has no GPT-Live key of its own (its
+own or the owner's OpenAI speech key). Before, a server that gained `EMPIRIO_API_KEY` moved every workspace without a
+choice onto the house voice, paid in credits, including those that had brought a key and paid nothing; with an empty
+wallet their calls stopped. A key of one's own comes before the wallet (docs/adr/doug-0135-doug-wallet.md §1).
+Picking the house voice still works with a key (`liveVoiceEngineOf`).

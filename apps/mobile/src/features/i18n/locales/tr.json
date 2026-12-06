@@ -339,6 +339,14 @@
       "channels": "Gruplar",
       "people": "Kişiler"
     },
+    "today": {
+      "decisions_one": "{{count}} karar",
+      "decisions_other": "{{count}} karar",
+      "changes_one": "{{count}} değişiklik",
+      "changes_other": "{{count}} değişiklik",
+      "working_one": "{{count}} çalışıyor",
+      "working_other": "{{count}} çalışıyor"
+    },
     "ok": "Yolunda",
     "paused": {
       "limit": "Duraklatıldı · yapay zekâ sınırı",
@@ -1252,6 +1260,8 @@
     "notifications": "Bildirimler",
     "pushOff": "Bildirimler kapalı",
     "pushOffSub": "Uyarı almak için telefonun Ayarlar bölümünden açın.",
+    "pushNone": "Bu cihazda bildirim yok",
+    "pushNoneHow": "Bu uygulama bu cihazda bildirim alamıyor. DougBot’u tarayıcıda veya bilgisayar uygulamasında kullanın.",
     "language": "Dil",
     "start": "Uygulama açıldığında",
     "startHome": "Sohbetler",
@@ -1777,16 +1787,16 @@
       "question": "yanıtınızı bekliyor",
       "mission": "incelemenizi bekliyor"
     },
+    "rowWaitLine": {
+      "approval": "Sizi bekliyor",
+      "question": "Yanıtınızı bekliyor",
+      "mission": "İncelemenizi bekliyor"
+    },
     "doingLabel": "çalışıyor: {{what}}",
     "first": {
       "subtitle": "Burada bir sohbet olarak görünür.",
       "create": "İlk ajanımı oluştur",
       "examples": "Ya da bunlardan biriyle başlayın"
-    },
-    "rowWaitLine": {
-      "approval": "Sizi bekliyor",
-      "question": "Yanıtınızı bekliyor",
-      "mission": "İncelemenizi bekliyor"
     }
   },
   "activityNow": {
@@ -3392,8 +3402,8 @@
       "viewerText": "Biri yazınca burada okursunuz."
     },
     "ai": {
-      "title": "Ajanlarınıza düşünmeleri için bir yapay zekâ verin",
-      "text": "Zaten ödediğiniz bir planı bağlayın, onunla çalışmaya başlasınlar."
+      "title": "Zaten ödediğiniz yapay zeka planını kullanın",
+      "text": "Bir plan bağlayın ve her ajanın ne kadar kullandığını buradan izleyin."
     },
     "vaultPersonal": {
       "title": "Girişlerinizi güvenle saklayın",
@@ -3917,6 +3927,13 @@
     "choose": "Asistanı seç",
     "locked": "Telefon kilitliyse önce kilidini açarsın. Kilit ekranında hiçbir sohbet görünmez."
   },
+  "usageSheet": {
+    "covering": "{{name}} devraldı.",
+    "usingNow": "Şu an kim kullanıyor",
+    "others": "Diğer hesaplar",
+    "seeAll": "Tümünü gör",
+    "monthWorth": "Bu ay API üzerinden {{amount}} tutardı"
+  },
   "vidro": {
     "place": {
       "chats": "Sohbetler",
@@ -3997,7 +4014,8 @@
       },
       "events_one": "etkinlik",
       "events_other": "etkinlik",
-      "nothingToday": "Bugün ajandada bir şey yok"
+      "nothingToday": "Bugün ajandada bir şey yok",
+      "by": "{{name}} kurdu"
     },
     "home": {
       "w": {
@@ -4267,6 +4285,9 @@
         "calling": "Aranıyor",
         "ringing": "Çalıyor",
         "in_call": "Görüşmede",
+        "live": "Canlı",
+        "taken_over": "Devraldınız",
+        "wrapping_up": "Tamamlanıyor",
         "ended": "Görüşme bitti",
         "failed": "Bağlanamadı"
       },
@@ -4275,7 +4296,15 @@
       "showTranscript": "Konuşulanları gör",
       "hideTranscript": "Gizle",
       "agent": "Doug",
-      "person": "Karşı taraf"
+      "person": "Karşı taraf",
+      "youLabel": "Siz",
+      "fromLine": "{{number}} üzerinden",
+      "takeOver": "Devral",
+      "endCall": "Sonlandır",
+      "takeoverUnsupported": "Bu hat henüz canlı aramaları devralmayı desteklemiyor.",
+      "callEnded": "Bu arama zaten sona erdi.",
+      "callerIdMine": "Bu aramada numaranız ({{number}}) görünecek.",
+      "callerIdBrazil": "Operatörler harici numaraları engellediği için Brezilya'ya (+55) yapılan aramalar {{line}} hattından çıkar."
     }
   }
 }

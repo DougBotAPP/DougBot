@@ -64,8 +64,11 @@ function isOrigin(value: string): boolean {
 /** Claude model ids accepted as defaults. Prices live in `@dougbot/providers` (`MODEL_CATALOG`). */
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, "must be a model id such as claude-sonnet-5-5");
 
-/** DougBot's own browser extension (apps/extension): the id the  in its manifest gives it, unpacked or installed. */
+/** DougBot's own browser extension (apps/extension) loaded unpacked: the id the key in its manifest gives it. */
 export const DOUGBOT_EXTENSION_ID = "hildbhfekmjjhjfbhcjoofmmgnckbjnj";
+
+/** The same extension installed from the Chrome Web Store, which gives it its own id (the store package has no key). */
+export const DOUGBOT_STORE_EXTENSION_ID = "faacnnilogpdgohkdemnppmmbfjnfkgf";
 
 export const envVars = {
   NODE_ENV: {
@@ -90,6 +93,15 @@ export const envVars = {
       "Public base URL of this instance, without a trailing slash. Used for sign-in callbacks, invitation links and the allowed browser origin.",
     section: "Server",
     example: "https://chat.example.com",
+  },
+  DOUG_COMPOSE_SERVICE: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, "must be a compose service name, such as dougbot")
+      .optional(),
+    description:
+      "The app's service name in the compose file that runs it, which the apps name in the command that makes a new-password link on a server with no email (`docker compose run --rm <service> password-link <email>`, ADR 0158). `docker-compose.yml` sets it. Unset (a compose file from before this, or no compose): the apps show the command under both names it has had, `dougbot` and `agentes`.",
+    section: "Server",
   },
   EXTRA_TRUSTED_ORIGINS: {
     schema: z
@@ -118,8 +130,8 @@ export const envVars = {
   BROWSER_EXTENSION_IDS: {
     schema: z
       .string()
-      // DougBot's own extension, built from apps/extension (its manifest's key fixes this id).
-      .default(DOUGBOT_EXTENSION_ID)
+      // DougBot's own extension: from the Chrome Web Store, and unpacked from apps/extension (its manifest's key).
+      .default(`${DOUGBOT_STORE_EXTENSION_ID},${DOUGBOT_EXTENSION_ID}`)
       .transform((value) =>
         value
           .split(",")
@@ -128,7 +140,7 @@ export const envVars = {
       )
       .pipe(z.array(z.string().regex(/^[a-p]{32}$/, "must be a Chrome extension id: 32 letters from a to p"))),
     description:
-      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name it there too to keep it.",
+      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension, from the Chrome Web Store (faacnnilogpdgohkdemnppmmbfjnfkgf) and unpacked (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name them there too to keep them.",
     section: "Server",
     example: "abcdefghijklmnopabcdefghijklmnop",
   },
@@ -145,7 +157,7 @@ export const envVars = {
       .regex(/^[\w.+-]{1,64}$/, "must be a version such as 2026.10.31.4")
       .optional(),
     description:
-      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the server's own version.",
+      "This deploy's version: the release error reports are filed under, and `version` in `GET /api/instance` and `/api/health`. `deploy/deploy.sh` sets it in the image it deploys, from its second argument. Unset (default): the image's name from `DOUG_BUILT_AT` and `DOUG_COMMIT` (`2026.12.04-132086b`), else the server's own version.",
     section: "Server",
     example: "2026.10.31.4",
   },
@@ -165,6 +177,13 @@ export const envVars = {
       "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
     section: "Server",
     example: "2026-11-27T12:00:00Z",
+  },
+  DOUGBOT_IMAGE: {
+    schema: z.string().optional(),
+    description:
+      "The image the compose file runs (`ghcr.io/dougbotapp/dougbot:latest` unset), which it also passes to the app with the rest of `.env`. A version tag, a digest or an image of this machine holds that version: the updater leaves it, and the notice of a newer server takes this line out in its command.",
+    section: "Server",
+    example: "ghcr.io/dougbotapp/dougbot:1.2.3",
   },
   SERVER_UPDATE_CHECK: {
     schema: z
@@ -619,6 +638,15 @@ export const envVars = {
       "When an agent @mentions another, minimum probability (0–1) that the message plainly asks that agent to do something for it to answer. A mention is credit or a reference unless it asks: agents ask each other with ask_agent and tell_agent.",
     section: "Agents",
   },
+  READ_CACHE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "The hottest API reads kept in memory per person and workspace (`apps/server/src/http/read-cache.ts`, docs/adr/doug-0139-http-read-cache-and-precompressed-delivery.md). `on` (default) serves them from memory until a write or an event changes them; `off` answers every read from the database, the switch to use if a screen shows something old.",
+    section: "Server",
+  },
   QUICK_ACK: {
     schema: z
       .stringbool()
@@ -917,6 +945,52 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  WALLET_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => u.replace(/\/+$/, "")),
+      ])
+      .default("https://dougbot.app/api/wallet-relay/v1"),
+    description:
+      "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
+    section: "Connectors",
+  },
+  WALLET_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs DougBot's wallet relay at `/api/wallet-relay/v1` for other installations (docs/adr/doug-0135-doug-wallet.md), with this server's `ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET` and house keys: DougBot's own servers. `on` without the wallet service serves nothing.",
+    section: "Connectors",
+  },
+  WALLET_RELAY_HOUSE_VOICE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Whether DougBot's wallet relay (`WALLET_RELAY_SERVE=on`) serves the house voice to other installations (docs/adr/doug-0135-doug-wallet.md §8.2). `on`: their calls on the house voice are billed at least the list price by the minute, more when a call's provider cost plus the margin is more, and ended when what a call owes reaches what its wallet holds. Default `off` until a real long call was measured at the provider: other installations aren't offered the house voice. This server's own workspaces are not affected (their house voice depends on `EMPIRIO_API_KEY` alone).",
+    section: "Connectors",
+  },
+  PHONE_SERVICE_URL: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "Address of the server's built-in calling service, optional (docs/adr/doug-0035-phone-calls.md): when set with `PHONE_SERVICE_SECRET`, workspaces can place phone calls immediately without any owner connecting their own line. An owner's own line in `phone_lines` still wins when set. Unset (default): only workspaces whose owner connected a calling service can place phone calls.",
+    section: "Connectors",
+    example: "https://phone.example.com",
+  },
+  PHONE_SERVICE_SECRET: {
+    schema: z.string().min(16, "must be at least 16 characters").optional(),
+    description:
+      "Bearer token for the built-in calling service (`PHONE_SERVICE_URL`). Goes with `PHONE_SERVICE_URL`; it never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
   DOUG_TEAM_TEXTS: {
     schema: z.string().min(1).optional(),
     description:
@@ -931,10 +1005,82 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  DOUG_TEAM_TEXTS_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Key that opens the Doug team's texts when they come sealed, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): a `DOUG_TEAM_TEXTS` file or address answering an encrypted house craft bundle (`DOUGCRAFT1`, made by `packages/engine/scripts/doug-team-seal.ts`), or the sealed file an image carries (`/usr/local/share/dougbot/doug-team-texts.enc`). 64 hex characters or a passphrase. The bundle is opened only in this server's memory; nothing opened is written. Unset (default): a sealed bundle is opened with the key DougBot's wallet relay hands this installation, and without the relay the Doug team is not offered.",
+    section: "Connectors",
+    secret: true,
+  },
+  DOUG_CRAFT_RELAY_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The key DougBot's wallet relay hands registered installations to open the sealed Doug team texts its published image carries (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), at `POST /api/wallet-relay/v1/craft/unlock`. Only on a server with `WALLET_RELAY_SERVE=on`: DougBot's own. Never logged. Unset (default): the relay answers `craft_unavailable`.",
+    section: "Connectors",
+    secret: true,
+  },
+  SONY_AUDIO_BANK_URL: {
+    schema: z.union([z.literal("off"), z.string().url()]).optional(),
+    description:
+      "Where the house's audio bank lives, optional (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): an `https://` root that serves `index.json` (made by `bun run audio-bank:build`) and the recorded sound effects and tracks it lists, such as a storage machine of one's own. The video editor finds sounds there with `search_audio_bank` before it looks anywhere else, so effects are real recordings, never made in code. Read through the public-address guard with `SONY_AUDIO_BANK_TOKEN`, the index kept in memory for five minutes. Unset (default): `SONY_AUDIO_BANK_DIR`, `SONY_AUDIO_BANK_S3_*`, or DougBot's wallet relay when reachable; `off`: no audio bank.",
+    section: "Connectors",
+    example: "https://audio.example.com/bank",
+  },
+  SONY_AUDIO_BANK_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description: "Bearer token for an `https://` `SONY_AUDIO_BANK_URL`, sent only to it. It never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
+  SONY_AUDIO_BANK_DIR: {
+    schema: z.string().min(1).optional(),
+    description:
+      "A folder on this server holding the house's audio bank, optional: its `index.json` (made by `bun run audio-bank:build`) and the audio files it lists, read by `search_audio_bank` when `SONY_AUDIO_BANK_URL` is unset. Unset (default): no local bank.",
+    section: "Connectors",
+    example: "/srv/audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ENDPOINT: {
+    schema: z.url({ protocol: /^https?$/ }).optional(),
+    description:
+      "S3 API endpoint for the house's audio bank bucket (`SONY_AUDIO_BANK_S3_BUCKET`), optional: used with path-style SigV4 signing to read `index.json` and hand presigned URLs to `search_audio_bank` (and serve `/api/wallet-relay/v1/audio-bank/search` when `WALLET_RELAY_SERVE=on`). Unset: falls back to `STORAGE_HOST_ENDPOINT` when `SONY_AUDIO_BANK_S3_BUCKET` is set.",
+    section: "Connectors",
+    example: "https://s3.example.com",
+  },
+  SONY_AUDIO_BANK_S3_REGION: {
+    schema: z.string().min(1).optional(),
+    description: "S3 region for `SONY_AUDIO_BANK_S3_BUCKET`. Unset: `STORAGE_HOST_REGION` or `garage`.",
+    section: "Connectors",
+    example: "garage",
+  },
+  SONY_AUDIO_BANK_S3_BUCKET: {
+    schema: z.string().min(1).optional(),
+    description:
+      "S3 bucket holding the house's audio bank (`index.json` and recorded `sfx/` / `music/` files). Unset: no S3 audio bank.",
+    section: "Connectors",
+    example: "doug-audio-bank",
+  },
+  SONY_AUDIO_BANK_S3_ACCESS_KEY_ID: {
+    schema: z.string().min(1).optional(),
+    description: "Access key ID for `SONY_AUDIO_BANK_S3_BUCKET` (read-only is enough for the server).",
+    section: "Connectors",
+  },
+  SONY_AUDIO_BANK_S3_SECRET_ACCESS_KEY: {
+    schema: z.string().min(1).optional(),
+    description: "Secret access key for `SONY_AUDIO_BANK_S3_BUCKET`. It never leaves this server.",
+    section: "Connectors",
+    secret: true,
+  },
   EMPIRIO_API_KEY: {
     schema: z.string().optional(),
     description:
       "Empirio Labs key for the house voice, optional (docs/adr/doug-0036-house-voice.md): Qwen Audio 3.1 Realtime Flash on calls, Ouvir and voice samples, paid by each workspace in Zim Mídia credits by the minute. Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`. The apps' audio goes through this server to Empirio Labs; the key never leaves this server. Unset (default): calls use the workspace's own GPT-Live key.",
+    section: "Connectors",
+    secret: true,
+  },
+  LIVE_VOICE_OPENAI_KEY: {
+    schema: z.string().optional(),
+    description:
+      "The house's OpenAI key for GPT-Live, optional (docs/adr/doug-0135-doug-wallet.md §8.3): a workspace with no GPT-Live key of its own (and no owner's OpenAI speech key) calls on it, paid by its Doug Wallet by the second (GPT-Live's price plus the wallet's margin). Needs `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`; with `WALLET_RELAY_SERVE=on` it also answers other installations' GPT-Live sessions. The key never leaves this server. Unset (default): GPT-Live only on a workspace's own key, or through DougBot's wallet relay.",
     section: "Connectors",
     secret: true,
   },

@@ -68,7 +68,7 @@
       "title": "Połączyć z tym serwerem?",
       "titleSignIn": "Zalogować się kontem z komputera?",
       "on": "Serwer: {{host}}",
-      "leave": "Obecne konto na tym telefonie zostanie wylogowane.",
+      "leave": "Kod loguje ponownie na tym serwerze: jeśli należy do innego konta, zastąpi to, które tu jest.",
       "confirm": "Połącz",
       "notNow": "Nie teraz",
       "checking": "Sprawdzanie serwera…",
@@ -95,14 +95,8 @@
     "where": {
       "title": "Cześć. Gdzie jest twój DougBot?",
       "lead": "Możesz to później zmienić.",
-      "cloud": "Na serwerze Douga",
-      "cloudText": "Najprościej. Zajmiemy się wszystkim.",
-      "own": "Mam własny serwer",
+      "own": "Mój serwer",
       "ownText": "Serwer twojej firmy albo taki, który zainstalowałeś.",
-      "recommended": "Polecane",
-      "perkReady": "Gotowe od razu",
-      "perkUpdated": "Zawsze aktualne",
-      "perkNoInstall": "Nic do instalowania",
       "tagline": "Tu ludzie i agenci AI pracują razem."
     }
   },

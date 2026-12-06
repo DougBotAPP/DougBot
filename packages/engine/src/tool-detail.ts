@@ -162,6 +162,26 @@ export function toolDetail(name: string, input: Record<string, unknown> | undefi
     case "web_map":
     case "web_crawl":
       return siteOf(i.url);
+    case "t3_status":
+    case "t3_capabilities":
+      return undefined;
+    case "t3_ensure_project":
+      return short(i.title ?? i.workspace_root);
+    case "t3_launch_thread":
+      return short(i.title);
+    case "t3_send_thread":
+      return short(
+        i.pending_request_id
+          ? `answer ${String(i.thread_id ?? "")}`
+          : `${String(i.mode ?? "auto")} ${String(i.thread_id ?? "")}`,
+      );
+    case "t3_wait_thread":
+    case "t3_read_thread":
+      return short(i.thread_id ?? i.query);
+    case "t3_interrupt_thread":
+      return short(`${String(i.action ?? "interrupt")} ${String(i.thread_id ?? "")}`);
+    case "t3_call":
+      return short(i.tool);
     case PERMISSION_TOOL:
       return promptLabel(i);
     default:

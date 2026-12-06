@@ -25,6 +25,7 @@ import {
   openDm,
   orgOverview,
   postPersonMessage,
+  recordLiveVoiceUsage,
   removeChannelMember,
   resendInvitation,
   rotateCredential,
@@ -197,6 +198,21 @@ describe("agents, runs and usage", () => {
       approvalsWaitingForMe: 0,
     });
     expect(overview).not.toHaveProperty("myAgentsSpendNanoUsd");
+    // A call on the house voice the workspace's Doug Wallet paid is its own spend: it shows in the total.
+    await recordLiveVoiceUsage(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      personId: f.owner.id,
+      model: "qwen-live",
+      provider: "empirio",
+      costNanoUsd: 5_000,
+      billedTo: "wallet",
+    });
+    const withVoice = await usageReport(f.db, f.owner.id, f.org.id);
+    expect(withVoice.byKind).toEqual([
+      { kind: "agent", calls: 2, partialCalls: 0, inputTokens: 1000, outputTokens: 100, costNanoUsd: cost + 5_000 },
+    ]);
+    expect(withVoice.agents.find((a) => a.handle === "dev")?.costNanoUsd).toBe(cost + 5_000);
 
     // Owners of an agent see its runs; other members don't.
     const member = await addMember(f.db, f.org.id, "member");

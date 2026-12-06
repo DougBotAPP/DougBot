@@ -62,6 +62,32 @@ test("the DM header's button opens the tiles and models; a model of another AI s
   expect(screen().getByRole("button", { name: "Desfazer" })).toBeTruthy();
 });
 
+test("the picker opens on the AI the agent thinks with, even when the models come after it", async () => {
+  const state = seedState();
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada) ada.model = "gpt-5";
+  state.credentials.push({ ...state.credentials[0], id: "cred-oa", provider: "openai", label: "OpenAI" } as never);
+  const api = createFakeApi(state);
+  const models = api.agents.models;
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  api.agents.models = async () => {
+    await held;
+    return models();
+  };
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(8);
+  await closeSide();
+  const header = document.querySelector(".channel__header") as HTMLElement;
+  await click(within(header).getByRole("button", { name: "Mudar o modelo de Ada" }));
+  await act(async () => arrive());
+  await settle(8);
+  const open = document.querySelector('.mp .mp__tile[aria-pressed="true"]');
+  expect(open?.getAttribute("aria-label")).toBe("OpenAI por chave de API");
+});
+
 test("who can't change it reads what it thinks with, with nothing to press", async () => {
   const state = seedState();
   const ada = state.agents.find((a) => a.id === ADA_ID);
@@ -76,7 +102,7 @@ test("who can't change it reads what it thinks with, with nothing to press", asy
   expect(header.querySelector(".mp-label")?.textContent).toBeTruthy();
 });
 
-test("a reply Automático gave with another model: 'Usar o X em todos' opens the key's dialog on it, 'Escolher modelo' the picker", async () => {
+test("a reply Automático gave with another model names neither; its button opens the key's dialog on the one that answered", async () => {
   const state = seedState();
   state.messages.push({
     id: "msg-standin",
@@ -88,9 +114,8 @@ test("a reply Automático gave with another model: 'Usar o X em todos' opens the
     agentRunId: "r-standin",
     meta: {
       modelStandIn: {
+        auto: true,
         plan: "OpenCode Go",
-        from: "MiniMax M3",
-        to: "GLM-5.3",
         model: "glm-5.3",
         machineId: "machine_1",
         account: "acct_go",
@@ -124,10 +149,11 @@ test("a reply Automático gave with another model: 'Usar o X em todos' opens the
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(8);
   const line = [...document.querySelectorAll(".cn-pill")].find((p) =>
-    p.textContent?.includes("Respondi com o GLM-5.3"),
+    p.textContent?.includes("recusou um modelo do Automático"),
   ) as HTMLElement;
   expect(line).toBeTruthy();
-  await click(within(line).getByRole("button", { name: "Usar o GLM-5.3 em todos" }));
+  expect(line.textContent).not.toMatch(/GLM|MiniMax/);
+  await click(within(line).getByRole("button", { name: "Usar o que respondeu em todos" }));
   const dialog = screen().getByRole("dialog");
   expect(
     within(dialog)

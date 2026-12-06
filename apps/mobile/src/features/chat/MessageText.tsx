@@ -1,8 +1,7 @@
 import { parseChart } from "@dougbot/client/lib/chart";
 import { radius } from "@dougbot/tokens";
-import type { AgentColorName } from "@dougbot/ui/agent/engine";
-import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { createContext, memo, useContext, useMemo, useState } from "react";
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
@@ -14,6 +13,15 @@ import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline } f
 import { useRowLook } from "./look";
 import { Spans } from "./MessageSpans";
 import { TableCard } from "./TableCard";
+
+/** What a screen reader is offered on each block of a message's words: its menu (`useSpokenMenu` in `MessageRow`). */
+export interface MessageSpoken {
+  accessibilityHint?: string;
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
+}
+export const NO_SPOKEN_MENU: MessageSpoken = {};
+export const MessageSpokenContext = createContext<MessageSpoken>(NO_SPOKEN_MENU);
 
 /** The invisible copy of the stamp's room, ending a text line (`stampRoom`). */
 function Room({ text }: { text: string }) {
@@ -49,7 +57,7 @@ export const MessageText = memo(function MessageText({
    */
   selectable?: boolean;
   /** The writing agent's color: its charts take its tones. */
-  accent?: AgentColorName;
+  accent?: string;
   /** The message's `meta.channelRefs`: the channel each `#name` meant when written. */
   channelRefs?: Record<string, string>;
   /** The message's `meta.mentionsEveryone`: its `@todos` shows in the reader's language, like a mention of them. */
@@ -76,6 +84,9 @@ export const MessageText = memo(function MessageText({
 }) {
   const c = useColors();
   const look = useRowLook();
+  // Each text block is an element of its own to a screen reader, the row around it stepping aside: the message's menu
+  // rides on it.
+  const spoken = useContext(MessageSpokenContext);
   // Kept for the texts read lately (`blocksOf`): a row scrolled back into view doesn't parse its text again.
   const blocks = useMemo(() => blocksOf(body), [body]);
   const inked = ink ? { color: ink } : undefined;
@@ -85,6 +96,9 @@ export const MessageText = memo(function MessageText({
   const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;
   const line = small ? undefined : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  // A text block's own props: its size cap and, to a screen reader, the message's menu.
+  const said = { ...fit, ...spoken };
+  const plain = { ...said, selectable };
   const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
   const tone = muted ? "muted" : "ink";
   const last = blocks.length - 1;
@@ -99,16 +113,17 @@ export const MessageText = memo(function MessageText({
         // from what it ends and close to what it opens.
         const gap = blockGap(blocks[i - 1]?.kind, b.kind);
         const above = gap > 0 ? { marginTop: gap } : undefined;
+        const cut = ink ? [styles.cut, { backgroundColor: c.bg }] : null;
         switch (b.kind) {
           case "answer":
             return answers ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <AnswerBlock directive={b.directive} answers={answers} />
               </View>
             ) : (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
+              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
                 {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
               </Text>
             );
@@ -122,14 +137,14 @@ export const MessageText = memo(function MessageText({
           case "table":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <TableCard header={b.header} rows={b.rows} align={b.align} />
               </View>
             );
           case "heading":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
+              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...said}>
                 {spans(b.inline)}
                 {tail(i)}
               </Text>
@@ -148,7 +163,7 @@ export const MessageText = memo(function MessageText({
                     <View style={[styles.square, { backgroundColor: ink ?? c.faint }]} />
                   </View>
                 )}
-                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...fit}>
+                <Text variant={variant} tone={tone} style={[line, styles.bulletText, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
@@ -157,7 +172,7 @@ export const MessageText = memo(function MessageText({
           case "details":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut]}>
                 <Details
                   summary={b.summary}
                   body={b.body}
@@ -168,22 +183,29 @@ export const MessageText = memo(function MessageText({
                 />
               </View>
             );
-          case "quote":
-            // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
-            // bar at its left edge.
+          case "divider":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}>
-                <Text variant={variant} tone="muted" style={[line, inked]} {...fit}>
+              <View key={i} style={[styles.divider, { backgroundColor: ink ? `${ink}24` : c.line }, above]} />
+            );
+          case "quote": {
+            // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
+            // bar at its left edge.
+            const quoteBg = { backgroundColor: ink ? `${ink}26` : c.plate };
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <View key={i} style={[styles.quote, quoteBg, above]}>
+                <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
               </View>
             );
+          }
           default:
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
+              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} {...plain}>
                 {spans(b.inline)}
                 {tail(i)}
               </Text>
@@ -201,7 +223,7 @@ const SMALL_LINE = 18;
 const headingOf = (text: ChatText) => ({ fontSize: text.fontSize + 2, lineHeight: text.lineHeight + 1 });
 
 /** A fenced block: a ```chart that reads as one is drawn; anything else is a code card. */
-function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: AgentColorName }) {
+function Fenced({ lang, text, accent }: { lang: string; text: string; accent?: string }) {
   const isChart = lang.toLowerCase() === "chart";
   const chart = useMemo(() => (isChart ? parseChart(text) : null), [isChart, text]);
   if (chart) return <ChartCard spec={chart} {...(accent ? { accent } : {})} />;
@@ -220,7 +242,7 @@ function Details({
   summary: Inline[];
   body: string;
   muted: boolean;
-  accent?: AgentColorName;
+  accent?: string;
   channelRefs?: Record<string, string>;
   answers?: ReplyAnswers | undefined;
 }) {
@@ -280,6 +302,7 @@ const styles = StyleSheet.create({
   /** A list item's words beside its mark: as wide as they are, never zero in a bubble that sizes itself to them. */
   bulletText: { flexShrink: 1 },
   heading: { fontWeight: "600" },
+  divider: { height: StyleSheet.hairlineWidth, alignSelf: "stretch" },
   // A heading a step over the words: 19 on 25 beside the body's 17, 15 on 20 beside a page's footnote.
   headingBody: { fontSize: 19, lineHeight: 25 },
   headingSmall: { fontSize: 15, lineHeight: 20 },

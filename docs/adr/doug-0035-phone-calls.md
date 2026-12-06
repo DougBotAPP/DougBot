@@ -70,3 +70,53 @@ Before a call the Doug checks there are credits for at least a minute (`PHONE_MI
 long they pay for (`maxSeconds`, the call's time limit); when the service reports the end, the call is charged and its
 credits kept on `phone_calls.credits`. The line says which voices it can use (`GET <url>/line` answers `engines`), and a
 call refuses a voice the line can't use. A charge that fails is logged and not retried yet.
+
+Since the Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6), a call paid in credits reserves what it may cost: its
+limit at its price is held against the wallet by the call's own id, under the wallet's lock, sized against what the
+wallet can still spend beyond everything owed and held, so calls placed at once never each get the whole balance. A
+paid call runs an hour at most (`PHONE_PAID_MAX_SECONDS`), so a large balance isn't all held for one call. The hold is
+let go when the call doesn't go out or nothing is charged, and taken with the charge when the call ends.
+
+## Addendum 2026-12-04: plug-and-play house line, live call controls, takeover relay and verified caller ID
+
+1. **Plug-and-play house line (`PHONE_SERVICE_URL` + `PHONE_SERVICE_SECRET`).** A server configured with
+   `PHONE_SERVICE_URL` (HTTP/HTTPS) and `PHONE_SERVICE_SECRET` exposes a built-in ("house") calling service so workspaces
+   work out of the box without pasting URLs or bearer tokens (`openLine` falls back to `houseLine` when no workspace owner
+   has a `phone_lines` row; an owner's own line still takes precedence). `GET <url>/line` is cached in memory per `(fetch, url)`
+   (`HOUSE_CACHE_OK_MS`, 5 min on success, `HOUSE_CACHE_ERR_MS`, 15 s on error) so readiness checks stay fast.
+2. **Backward-compatible calling service contract.**
+   - `GET <url>/line`: returns `{ from, engines?, capabilities? }`, where `capabilities` lists optional features from
+     `"live" | "end" | "takeover_relay" | "takeover_phone" | "recording" | "caller_id"`. Existing services omitting
+     `capabilities` continue to work unchanged.
+   - `POST <url>/call`: accepts optional `from` (E.164 verified caller ID when eligible) and `events` (one-use webhook URL
+     `POST /api/webhooks/phone-call/:callId/:secret/event`) alongside `to`, `about`, `name`, `agent`, `engine`,
+     `maxSeconds`, and `report`.
+   - `POST <url>/call/:sid/end`: terminates an active call and triggers the final report (or answers `{ ended: true }`
+     to mark it ended immediately).
+   - `POST <url>/call/:sid/takeover`: accepts `{ mode: "relay", sampleRate }` or `{ mode: "phone", to }`. For `relay`, returns
+     `{ wsUrl, sampleRate?, token? }`; for `phone`, bridges to `to` (the person's kept number).
+   - `GET <url>/call/:sid/recording`: streams call audio (`audio/*`). The final `POST /report` webhook may also include
+     `recording: true | { path? }` (`path` resolved relative to the calling service origin). URL/path resolution and
+     `wsUrl` enforce same-origin / same-host-and-port HTTP(S)/WS(S) checks so webhooks cannot pivot to internal network hosts.
+   - `POST <url>/caller-id/verify`: accepts `{ number, report }`, returns `{ code, expiresInSeconds? }`, places a
+     verification call to `number`, and reports `{ status: "verified" | "failed" }` to
+     `POST /api/webhooks/phone-verify/:userId/:secret`.
+   - **Live events webhook (`POST /api/webhooks/phone-call/:callId/:secret/event`):** updates `phone_calls` atomically under
+     `FOR UPDATE` and publishes `phone.call` channel events (`publishPhoneCall`) for:
+     - `answered` (`answeredAt?`) → transitions `calling` → `live`
+     - `line` / `lines` (`who: "agent" | "person" | "owner"`, `text`, `at?`) → appends transcript bubbles live
+     - `taken_over` → transitions to `taken_over`
+     - `wrapping_up` → transitions to `wrapping_up`
+3. **In-app PCM takeover relay (`WS /api/phone-calls/relay`) & recordings.** `phone-call-relay.ts` brokers one-time
+   tickets (`PHONE_RELAY_PATH`) between the web browser (`openPhoneTakeoverLeg` in `apps/web/src/live-voice/phone-takeover.ts`,
+   PCM16 at `sampleRate`, default 24 kHz, via `AudioWorklet` + WebRTC loopback AEC) and the calling service's `wsUrl`
+   (`apps/server/src/realtime/ws.ts`). When `relay` is unavailable (or on mobile), takeover falls back to `mode: "phone"`
+   (bridging to the user's phone number). Finished call recordings (up to 25 MiB, `audio/*`) are fetched into org blob
+   storage (`blobs.forOrg(orgId)`) and streamed with HTTP `Range` support via `GET …/phone-calls/{callId}/recording`. Also
+   `phone_call` tool executions now post the live `meta.phoneCall` card message into the conversation immediately.
+4. **Verified Outbound Caller ID (`person_phones`) & Brazil (`+55`) carrier reality.** A person verifies their own phone
+   number once in Configurações › Voz › Ligações por telefone (`POST …/phone-caller-id/verify`), toggleable per account
+   (`PUT /account/phone/caller-id`). Verification is bound to `verifyLineUrl`, and `phone.caller_id` user events update web
+   and mobile clients live. `callerIdEligibility` omits `from` when calling the user's own number (`same_number`), when disabled,
+   when unverified on the active line, or when dialing Brazilian `+55` numbers (`brazil_blocked`), where PSTN carriers strip or
+   reject unhosted external caller IDs and calls go out on the calling line's own number instead.

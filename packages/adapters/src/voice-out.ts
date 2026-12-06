@@ -15,8 +15,18 @@ export interface VoiceOut {
   readonly id: "elevenlabs";
   /** The voices the account has: its own (cloned, designed) and the provider's. */
   voices(): Promise<VoiceOutOption[]>;
-  /** `text` in `voice`, as an MP3. */
-  speak(input: { voice: string; text: string }): Promise<{ bytes: Uint8Array; mimeType: string }>;
+  /**
+   * `text` in `voice`, as an MP3, on `model` (default `VOICE_OUT_MODEL`). `orgId`: the workspace it is for, which a
+   * voice paid by its Doug Wallet needs (docs/adr/doug-0135-doug-wallet.md §8.6); a key's own voice ignores it.
+   */
+  speak(input: {
+    voice: string;
+    text: string;
+    model?: VoiceOutModel;
+    orgId?: string;
+  }): Promise<{ bytes: Uint8Array; mimeType: string }>;
+  /** Whether it speaks for `orgId` now: absent, always (a key of the server's own). */
+  availableFor?(orgId: string): Promise<boolean>;
   /**
    * `text` in `voice` as an MP3 that arrives while it is made (a voice call, docs/adr/doug-0006-live-voice.md §11): the
    * fast model, so the first sound comes in a fraction of a second. `signal` stops it (and what is still to be made).
@@ -46,6 +56,22 @@ export const VOICE_OUT_MAX_CHARS = 1200;
 const BASE = "https://api.elevenlabs.io";
 /** ElevenLabs' low-latency model (Portuguese among its languages): what a call speaks with. */
 export const VOICE_OUT_FAST_MODEL = "eleven_flash_v2_5";
+/** The model a voice note is made with. */
+export const VOICE_OUT_MODEL = "eleven_multilingual_v2";
+/** The models this adapter uses, and nothing else. */
+export const VOICE_OUT_MODELS = [VOICE_OUT_MODEL, VOICE_OUT_FAST_MODEL] as const;
+export type VoiceOutModel = (typeof VOICE_OUT_MODELS)[number];
+export const isVoiceOutModel = (v: unknown): v is VoiceOutModel =>
+  typeof v === "string" && (VOICE_OUT_MODELS as readonly string[]).includes(v);
+/**
+ * What ElevenLabs charges per character, in nano-USD, by model: its API price list (elevenlabs.io/pricing/api, read
+ * 2026-12-04) gives Multilingual v2 US$ 0.10 and Flash v2.5 US$ 0.05 per 1,000 characters on some of its pages and
+ * US$ 0.08 and US$ 0.04 on others; the higher is kept, so a wallet never pays less than the call cost.
+ */
+export const VOICE_OUT_NANO_USD_PER_CHAR: Record<VoiceOutModel, number> = {
+  [VOICE_OUT_MODEL]: 100_000,
+  [VOICE_OUT_FAST_MODEL]: 50_000,
+};
 const TIMEOUT_MS = 60_000;
 
 export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: typeof fetch } = {}): VoiceOut {
@@ -88,12 +114,13 @@ export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: type
         return [{ id: v.voice_id, name: v.name.slice(0, 80), labels: labels.slice(0, 5) }];
       });
     },
-    async speak({ voice, text }) {
+    async speak({ voice, text, model }) {
       if (!isVoiceOutId(voice)) throw new VoiceOutError(400, "Not a voice");
+      if (model !== undefined && !isVoiceOutModel(model)) throw new VoiceOutError(400, "Not a model");
       const res = await call(`/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "audio/mpeg" },
-        body: JSON.stringify({ text: text.slice(0, VOICE_OUT_MAX_CHARS), model_id: "eleven_multilingual_v2" }),
+        body: JSON.stringify({ text: text.slice(0, VOICE_OUT_MAX_CHARS), model_id: model ?? VOICE_OUT_MODEL }),
       });
       return { bytes: new Uint8Array(await res.arrayBuffer()), mimeType: "audio/mpeg" };
     },
@@ -139,8 +166,10 @@ export function createElevenLabsVoiceOut(apiKey: string, options: { fetch?: type
 }
 
 /** A fake for tests: it says what it was asked, and keeps it. */
-export function createFakeVoiceOut(): VoiceOut & { spoken: { voice: string; text: string }[] } {
-  const spoken: { voice: string; text: string }[] = [];
+export function createFakeVoiceOut(): VoiceOut & {
+  spoken: { voice: string; text: string; model?: VoiceOutModel; orgId?: string }[];
+} {
+  const spoken: { voice: string; text: string; model?: VoiceOutModel; orgId?: string }[] = [];
   return {
     id: "elevenlabs",
     spoken,

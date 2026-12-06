@@ -1,6 +1,6 @@
 import { usdToNanoUsd } from "@dougbot/providers";
 import { cutText } from "./format";
-import { callJev, type JevKeySource, JevOffError } from "./jev-key";
+import { type JevKeySource, JevOffError, jevUsableFor, jevWayFor } from "./jev-key";
 import {
   asksAddressee,
   ROUTER_MESSAGE_CHARS,
@@ -38,6 +38,8 @@ export interface JevUsage {
   outputTokens: number;
   /** What the call cost, from `jevCostOf`. */
   costNanoUsd: number;
+  /** `wallet`: the workspace's Doug Wallet paid it (docs/adr/doug-0135-doug-wallet.md §8.4); else the platform. */
+  billedTo?: "platform" | "wallet";
 }
 
 /**
@@ -91,7 +93,8 @@ export function createJevRouterStrategy(options: {
 }): RouterStrategy {
   return {
     name: "jev",
-    on: () => typeof options.key === "string" || options.key.usable(),
+    on: (orgId) =>
+      orgId === undefined ? typeof options.key === "string" || options.key.usable() : jevUsableFor(options.key, orgId),
     async decide(input: RoutingInput): Promise<RoutingResult> {
       const handles = input.candidates.map((c) => c.handle);
       const state = {
@@ -202,23 +205,27 @@ export function createJevRouterStrategy(options: {
         };
       }
 
-      const body = await callJev<{
+      const way = await jevWayFor(options.key, input.orgId);
+      const body = await way.call<{
         model?: string;
         answers?: Record<string, JevAnswer>;
         usage?: { input_tokens?: number; output_tokens?: number; cost?: number };
-      }>(options.key, {
+      }>({
         fetch: options.fetch,
         baseURL: options.baseURL,
         body: { state, model: options.model ?? "jev-latest", questions },
         timeoutMs: options.timeoutMs ?? 2000,
       });
+      const costNanoUsd = jevCostOf(body.usage);
+      await way.paid(costNanoUsd);
       await options
         .recordUsage({
           orgId: input.orgId,
           model: body.model ?? options.model ?? "jev-latest",
           inputTokens: body.usage?.input_tokens ?? 0,
           outputTokens: body.usage?.output_tokens ?? 0,
-          costNanoUsd: jevCostOf(body.usage),
+          costNanoUsd,
+          ...(way.billedTo === "wallet" ? { billedTo: "wallet" as const } : {}),
         })
         .catch(() => {});
       const answers = body.answers ?? {};

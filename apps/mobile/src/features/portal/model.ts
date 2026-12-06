@@ -18,6 +18,7 @@ import type {
 } from "@dougbot/client";
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import {
+  isPortalProject,
   PORTAL_BOARD_COLUMNS,
   PORTAL_ZONE,
   type PortalBoardColumn,
@@ -568,12 +569,16 @@ export function orderAfterDrop(ids: readonly string[], id: string, index: number
 
 /**
  * Where a held list would land: the slot under the finger, from how far the board is scrolled (`scroll`), the
- * finger's x on the board and the lists' step, held to the `count` lists that can move.
+ * finger's x on the board (unprojected around the viewport center when zoomed out by `zoom`) and the lists' step,
+ * held to the `count` lists that can move.
  */
-export function listSlotAt(scroll: number, x: number, step: number, count: number): number {
+export function listSlotAt(scroll: number, x: number, step: number, count: number, zoom = 1, width = 0): number {
   "worklet";
   if (count <= 0 || step <= 0) return 0;
-  return Math.min(count - 1, Math.max(0, Math.floor((scroll + x - BOARD.side + BOARD.gap / 2) / step)));
+  const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1;
+  const cx = width / 2;
+  const unscaledX = z === 1 || width <= 0 ? x : cx + (x - cx) / z;
+  return Math.min(count - 1, Math.max(0, Math.floor((scroll + unscaledX - BOARD.side + BOARD.gap / 2) / step)));
 }
 
 /**
@@ -711,4 +716,29 @@ export function scheduleStart(
   if (day && portalAhead(day, time, now, zone)) return { day, time };
   const today = zone ? zoneToday(now, zone) : now;
   return { day: ymdOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)), time: "10:00" };
+}
+
+/**
+ * Gestão's list apart, clients then projects (docs/adr/doug-0111): the first chip counts the clients alone, a project
+ * being none of them, and with only projects it counts them under their own name.
+ */
+export function gestaoBoards<R extends { client: string }>(
+  rows: readonly R[],
+  boardOf: (client: string) => Pick<PortalClientSummary, "madeAs"> | undefined,
+) {
+  const isProject = (row: R) => {
+    const board = boardOf(row.client);
+    return board ? isPortalProject(board) : false;
+  };
+  const projects = rows.filter(isProject);
+  const clients = rows.filter((row) => !isProject(row));
+  const projectsAlone = clients.length === 0 && projects.length > 0;
+  return {
+    clients,
+    projects,
+    chip: {
+      label: projectsAlone ? "lab.portal.projects" : "mobile.vidro.board.portal.clients",
+      count: projectsAlone ? projects.length : clients.length,
+    } as const,
+  };
 }

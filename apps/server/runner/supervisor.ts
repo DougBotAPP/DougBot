@@ -24,6 +24,8 @@ import {
   grantedTo,
   HEARTBEAT_MS,
   inRange,
+  isAccountId,
+  isAccountKind,
   isBrainIdleTier,
   isObject,
   MAX_FRAME_BYTES,
@@ -38,6 +40,7 @@ import {
   type RunnerPause,
   type RunnerTask,
   type ServerFrame,
+  T3_CODE_LIMITS,
   type ToolNotice,
   type TurnContext,
 } from "@dougbot/adapters/machine-protocol";
@@ -587,7 +590,14 @@ export class Supervisor {
    */
   async run(sent: MachineRequest, scope: RequestScope): Promise<unknown> {
     // A grant is root's alone to give: never one the server put in the request.
-    const { grant: _forged, ...clean } = sent as MachineRequest & { grant?: unknown };
+    const {
+      grant: _forged,
+      t3Grants: _forgedT3,
+      ...clean
+    } = sent as MachineRequest & {
+      grant?: unknown;
+      t3Grants?: unknown;
+    };
     let req = clean as MachineRequest;
     if (!req.agent) throw new RunnerError("bad_request", "This request belongs to an agent");
     if (this.closed) throw new RunnerError("dropped", STOPPING);
@@ -621,6 +631,29 @@ export class Supervisor {
       if (grant?.kind === "grok_auth") w.grokAuths.add(account);
       if (!grant) await this.opts.lend?.(kind, account, w.user.uid).catch(failed);
     }
+    let t3Grants: Record<string, AccountGrant> | undefined;
+    if ((req.op === "t3.status" || req.op === "t3.call") && Array.isArray(req.accounts) && req.accounts.length > 0) {
+      const seen = new Set<string>();
+      for (const ref of req.accounts.slice(0, T3_CODE_LIMITS.accounts)) {
+        if (!ref || !isAccountKind(ref.kind) || !isAccountId(ref.id)) continue;
+        const key = `${ref.kind}:${ref.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const failed = (err: unknown) =>
+          this.opts.log(
+            `[${w.user.user}] couldn't hand it its account: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        const g = (await this.opts.grant?.(ref.kind, ref.id).catch(failed)) ?? null;
+        if (g) {
+          if (g.kind === "codex_auth") w.codexAuths.add(ref.id);
+          if (g.kind === "grok_auth") w.grokAuths.add(ref.id);
+          t3Grants ??= {};
+          t3Grants[key] = g;
+        } else {
+          await this.opts.lend?.(ref.kind, ref.id, w.user.uid).catch(failed);
+        }
+      }
+    }
     await this.ready(w, scope.signal);
     if (!w.ready) throw new RunnerError("internal", "The agent's worker isn't connected right now. Try again.");
     if (req.op === "task.start") this.own(req.taskId, w);
@@ -645,7 +678,13 @@ export class Supervisor {
       };
       w.inflight.set(id, entry);
       scope.signal.addEventListener("abort", onAbort, { once: true });
-      this.send(w, { ...req, type: "request", id, ...(grant ? { grant } : {}) } as ServerFrame);
+      this.send(w, {
+        ...req,
+        type: "request",
+        id,
+        ...(grant ? { grant } : {}),
+        ...(t3Grants ? { t3Grants } : {}),
+      } as ServerFrame);
     });
   }
 

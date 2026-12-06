@@ -1,16 +1,18 @@
 import {
   Canvas,
   Circle,
+  Fill,
   Group,
   LinearGradient,
   Path,
   RadialGradient,
   rect,
   rrect,
+  Shader,
   usePathValue,
   vec,
 } from "@shopify/react-native-skia";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   type SharedValue,
@@ -20,8 +22,21 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { haptics } from "@/ui";
+import { VOICE_METABALL_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { barHeight, easeLevel, type OrbLook, WAVE_BARS, WAVE_MAX } from "./voice-look";
+
+function parseGlowRgb(rgbStr: string): [number, number, number] {
+  const parts = rgbStr.split(",").map((p) => Number.parseFloat(p.trim()));
+  const p0 = parts[0];
+  const p1 = parts[1];
+  const p2 = parts[2];
+  const r = p0 !== undefined && Number.isFinite(p0) ? Math.min(255, Math.max(0, p0)) / 255 : 0.612;
+  const g = p1 !== undefined && Number.isFinite(p1) ? Math.min(255, Math.max(0, p1)) / 255 : 0.98;
+  const b = p2 !== undefined && Number.isFinite(p2) ? Math.min(255, Math.max(0, p2)) / 255 : 0.02;
+  return [r, g, b];
+}
 
 /**
  * The voice's clock on the UI thread: the time and the level made smooth, both advanced every frame by Reanimated with
@@ -75,6 +90,7 @@ export function VoiceOrb({
 }) {
   const { scheme } = useTheme();
   const dark = scheme === "dark";
+  const reduced = useReducedMotion();
   const breath = useBreath(t, look.breathMs);
   const [a0, a1] = look.glowAlpha;
   const glowOpacity = useDerivedValue(() => {
@@ -83,6 +99,20 @@ export function VoiceOrb({
   });
   const swell = useAnimatedStyle(() => ({
     transform: [{ scale: 1 + look.swell * Math.min(1, lv.value * 1.4) + 0.012 * breath.value }],
+  }));
+  const metaballEffect = getVidroEffect("voice-metaball", VOICE_METABALL_SHADER);
+  const glowRgb = useMemo(() => parseGlowRgb(look.glow), [look.glow]);
+  const activeFlag = look.react > 0 ? (look.swell >= 0.08 ? 1 : 0.85) : look.glowAlpha[1] > 0.1 ? 0.45 : 0;
+  const darkFlag = dark ? 1 : 0;
+  const metaballUniforms = useDerivedValue(() => ({
+    uSize: [size, size] as [number, number],
+    uOrbR: orb / 2,
+    uTime: t.value / 1000,
+    uLevel: lv.value,
+    uBreath: breath.value,
+    uDark: darkFlag,
+    uGlowRgb: glowRgb,
+    uActive: activeFlag,
   }));
   const c = size / 2;
   const box = orb + 8;
@@ -94,33 +124,52 @@ export function VoiceOrb({
   return (
     <View style={{ width: size, height: size }} pointerEvents="none">
       <Canvas style={StyleSheet.absoluteFill}>
-        <Group opacity={glowOpacity}>
-          <Circle cx={c} cy={c} r={c - 1}>
-            <RadialGradient
-              c={vec(c, c)}
-              r={c - 1}
-              colors={[
-                `rgba(${look.glow}, ${a1})`,
-                `rgba(${look.glow}, ${a1 * 0.29})`,
-                `rgba(${look.glow}, 0)`,
-                `rgba(${look.glow}, 0)`,
-              ]}
-              positions={[0, reach(1.1), reach(1.72), 1]}
-            />
-          </Circle>
-        </Group>
+        {metaballEffect && !reduced ? (
+          <Fill>
+            <Shader source={metaballEffect} uniforms={metaballUniforms} />
+          </Fill>
+        ) : (
+          <Group opacity={glowOpacity}>
+            <Circle cx={c} cy={c} r={c - 1}>
+              <RadialGradient
+                c={vec(c, c)}
+                r={c - 1}
+                colors={[
+                  `rgba(${look.glow}, ${a1})`,
+                  `rgba(${look.glow}, ${a1 * 0.29})`,
+                  `rgba(${look.glow}, 0)`,
+                  `rgba(${look.glow}, 0)`,
+                ]}
+                positions={[0, reach(1.1), reach(1.72), 1]}
+              />
+            </Circle>
+          </Group>
+        )}
         {/* The ring a little out from the sphere (`.orbbig:after`), in the state's color, faint. */}
         <Circle cx={c} cy={c} r={r + 16} style="stroke" strokeWidth={1} color={`${look.ring}2E`} />
       </Canvas>
       <Animated.View style={[styles.sphere, { width: box, height: box, left: c - m, top: c - m }, swell]}>
         <Canvas style={StyleSheet.absoluteFill}>
-          {/* The glass body, lit from the top left (35%, 30%) and clear past the middle: the glow shows through. */}
+          {/* The glass body, lit from the top left (35%, 30%) and translucent in both themes so metaballs shine through. */}
           <Circle cx={m} cy={m} r={r}>
             <RadialGradient
               c={vec(m - r * 0.3, m - r * 0.4)}
               r={r * 1.91}
-              colors={dark ? ["rgba(255, 255, 255, 0.18)", "rgba(255, 255, 255, 0.02)"] : ["#FFFFFF", "#E8EBEE"]}
+              colors={
+                dark
+                  ? ["rgba(255, 255, 255, 0.20)", "rgba(255, 255, 255, 0.02)"]
+                  : ["rgba(255, 255, 255, 0.56)", "rgba(232, 244, 224, 0.18)"]
+              }
               positions={[0, 0.6]}
+            />
+          </Circle>
+          {/* Focused top-left wet specular sheen matching Vidro Lima glass spheres. */}
+          <Circle cx={m - r * 0.28} cy={m - r * 0.32} r={r * 0.46}>
+            <RadialGradient
+              c={vec(m - r * 0.32, m - r * 0.36)}
+              r={r * 0.46}
+              colors={[dark ? "rgba(255, 255, 255, 0.30)" : "rgba(255, 255, 255, 0.65)", "rgba(255, 255, 255, 0)"]}
+              positions={[0, 1]}
             />
           </Circle>
         </Canvas>

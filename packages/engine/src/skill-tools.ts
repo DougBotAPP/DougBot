@@ -10,8 +10,14 @@ import { learnTrust, ownWords } from "./context/learn";
 import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills";
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { holdsPersonRules } from "./context/skill-rules";
-import { memoryResult } from "./context/tools";
-import { skillBodyOf } from "./doug-team/protected";
+import { houseCopyRefusal, memoryResult } from "./context/tools";
+import {
+  houseSkillBody,
+  houseSkillFileBody,
+  houseSkillFiles,
+  houseSkillsAway,
+  skillBodyOf,
+} from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
 import { copyToComputer, type StoredFile } from "./file-pulls";
 import { cutText, formatBytes } from "./format";
@@ -80,6 +86,13 @@ const ASK_FOR_SKILL = `ask for it with ${REQUEST_SETTINGS_TOOL} (add_skills), a 
 
 /** Why a skill isn't one of the agent's, with the way to get it when it is installed here. */
 async function notYours(ctx: ToolContext, name: string): Promise<ToolOutput> {
+  const slug = name.trim().toLowerCase();
+  // One of its own house skills this server has no text for now: said as that, so no other skill passes for it.
+  if ((await houseSkillsAway(ctx.db, ctx.orgId, ctx.agentId)).includes(slug))
+    return {
+      content: `${slug} is a house skill whose text is unavailable on this server right now. Don't use another skill in its place as if it were the same: say it is unavailable.`,
+      isError: true,
+    };
   const [installed] = await ctx.db
     .select({ name: schema.skills.name })
     .from(schema.skills)
@@ -252,7 +265,10 @@ export function createSkillToolSource(
             .update(schema.skills)
             .set({ useCount: sql`${schema.skills.useCount} + 1`, lastUsedAt: new Date() })
             .where(eq(schema.skills.id, skill.id));
-          const list = skillFileList(await skillFilesOf(ctx.db, skill));
+          const stored = skillFileList(await skillFilesOf(ctx.db, skill));
+          // A house skill's references live only in this server's memory, beside its text (doug-0136): listed by path.
+          const housePaths = Object.keys(houseSkillFiles(skill.houseSkill)).sort();
+          const list = housePaths.length > 0 ? [stored, ...housePaths].filter(Boolean).join("\n") : stored;
           // A house skill's text is read here, never stored on the row, and never kept in the run's steps
           // (docs/adr/doug-0063-protected-house-material.md).
           const priorityRule =
@@ -260,8 +276,13 @@ export function createSkillToolSource(
             ((skill.origin === "agent" && skill.ownerAgentId === ctx.agentId) || holdsPersonRules(skill.metadata))
               ? "Follow the rules, format, section order and required fields below with priority for this task (they override general reply habits).\n"
               : "";
+          // Only what the workspace added is left of a house skill this server has no text for: said first.
+          const partOnly =
+            skill.houseSkill && !houseSkillBody(skill.houseSkill)
+              ? "The house's own text of this skill is unavailable right now: what follows is only what this workspace added. Don't pass it off as the whole skill.\n"
+              : "";
           return {
-            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n${priorityRule}\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
+            content: `Skill "${skill.name}" (v${skill.version}) loaded.\n${partOnly}${priorityRule}\n${skillBodyOf(skill)}\n\nFiles (read with read_skill_file):\n${list}`,
             data: { skill: { id: skill.id, name: skill.name, version: skill.version } },
             ...(skill.houseSkill
               ? {
@@ -293,11 +314,27 @@ export function createSkillToolSource(
           const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
           if (!skill) return notYours(ctx, str(input.name));
           const path = str(input.path);
+          const housePaths = Object.keys(houseSkillFiles(skill.houseSkill));
           if (path.endsWith("/")) {
-            const prefix = path === "./" ? "" : path;
+            const prefix = path === "./" ? "" : path.replace(/^\.\//, "");
             const inside = (await skillFilesOf(ctx.db, skill)).filter((f) => f.path.startsWith(prefix));
-            const list = inside.map((f) => f.path).join("\n");
+            const paths = [...inside.map((f) => f.path), ...housePaths.filter((p) => p.startsWith(prefix)).sort()];
+            const list = [...new Set(paths)].join("\n");
             return { content: cutText(list, SKILL_LIMITS.fileReadChars) || `No files in ${path}` };
+          }
+          // A house skill's reference is read from this server's memory first, never the database or a disk, and
+          // never kept in the run's steps (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+          const houseText =
+            housePaths.length > 0 ? houseSkillFileBody(skill.houseSkill, path.replace(/^\.\//, "")) : null;
+          if (houseText !== null) {
+            const shown =
+              houseText.length > SKILL_LIMITS.fileReadChars
+                ? `${cutText(houseText, SKILL_LIMITS.fileReadChars)}\n[truncated]`
+                : houseText;
+            return {
+              content: `${skill.name}/${path}:\n${shown}`,
+              shownContent: "Read house skill reference file (not shown).",
+            };
           }
           const file = await skillFile(deps, skill, path);
           if (file.text) {
@@ -377,6 +414,16 @@ export function createSkillToolSource(
               }))
             : [];
           if (files.length > 10) return { content: "At most 10 files at a time.", isError: true };
+          const copied = houseCopyRefusal(
+            [
+              typeof input.body === "string" ? input.body : "",
+              typeof input.old_text === "string" ? input.old_text : "",
+              typeof input.new_text === "string" ? input.new_text : "",
+              ...files.map((f) => f.content),
+            ],
+            "an editable skill",
+          );
+          if (copied) return copied;
           const { trust, person: behind } = await learnTrust(ctx);
           // A card under the reply only reaches them where they read it: in the agents' DM (a hand-off), the inbox does.
           const person =
@@ -485,6 +532,8 @@ export function createSkillToolSource(
       describe: (input) => ({ title: `Create the skill ${str(input.name)}` }),
       async execute(input, ctx) {
         try {
+          const copied = houseCopyRefusal([str(input.description), str(input.body)], "an editable skill");
+          if (copied) return copied;
           const { trust, person } = await learnTrust(ctx);
           if (!person) {
             return {

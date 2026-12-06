@@ -1,6 +1,6 @@
 import { type RouterHistory, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { NAV_ID } from "@/components/NavDrawer";
+import { NAV_ID } from "@/components/nav-id";
 
 /**
  * What a history Back closes before it leaves the page: a dialog, a menu, a picker's list, a side pane (`SidePanel`),

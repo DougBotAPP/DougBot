@@ -1,4 +1,6 @@
 import { light } from "@dougbot/tokens";
+import { androidGlassBarTint, barTint } from "../ui/glass-look";
+import type { Scheme } from "../ui/palette";
 
 /**
  * Pure helpers for the native navigation (tab bar, headers, sheets). No React Native imports, so the
@@ -60,4 +62,42 @@ export const IOS_NAV_BAR = 44;
 export function clearBarTop(os: string, reported: number, insetTop: number): number {
   if (os !== "ios") return 0;
   return Math.max(Number.isFinite(reported) ? reported : 0, insetTop + IOS_NAV_BAR);
+}
+
+export interface GlassHeaderBarOptions {
+  headerTransparent: true;
+  headerShadowVisible: false;
+  headerStyle: { backgroundColor: string; backdropFilter?: string };
+  headerBlurEffect?: "systemChromeMaterialDark" | "systemChromeMaterialLight";
+  scrollEdgeEffects?: { top: "hidden"; bottom: "hidden"; left: "hidden"; right: "hidden" };
+}
+
+/**
+ * Navigation bar options for pushed screens with frosted glass over scroll-under content (conversations):
+ * transparent background + native material blur on iOS (hiding overlapping iOS 26 scrollEdgeEffects),
+ * translucent tint on Android where native header blur is unavailable, and backdrop-filter blur on web.
+ */
+export function glassHeaderOptions(scheme: Scheme, os: string, version: string | number): GlassHeaderBarOptions {
+  const base = {
+    headerTransparent: true as const,
+    headerShadowVisible: false as const,
+    headerStyle: { backgroundColor: "transparent" },
+  };
+  if (os === "android") {
+    return { ...base, headerStyle: { backgroundColor: androidGlassBarTint(scheme) } };
+  }
+  if (os === "web") {
+    return {
+      ...base,
+      headerStyle: { backgroundColor: barTint(scheme, true), backdropFilter: "blur(16px) saturate(180%)" },
+    };
+  }
+  const isLiquidGlass = os === "ios" && !needsHeaderBlur(os, version);
+  return {
+    ...base,
+    headerBlurEffect: scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight",
+    ...(isLiquidGlass
+      ? { scrollEdgeEffects: { top: "hidden", bottom: "hidden", left: "hidden", right: "hidden" } }
+      : null),
+  };
 }

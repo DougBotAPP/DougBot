@@ -15,13 +15,14 @@ import type {
 import { type AccessResource, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { type NoComputer, noComputerChoice, type SetupView, setupPending } from "@dougbot/client/lib/computer";
 import { clockAt, formatInt, formatPercent, relativeTime } from "@dougbot/client/lib/format";
+import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { folderName, hostDescKey, isPaused } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsHost, personalSettingsNav } from "@dougbot/client/lib/personal-view";
 import { zoneDisplayName } from "@dougbot/client/lib/routines";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
 import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
-import { skillWaitingChip } from "@dougbot/client/lib/skills";
+import { skillSourceKey, skillWaitingChip } from "@dougbot/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -37,6 +38,7 @@ export type SettingsSection =
   | "apps"
   | "integrations"
   | "general"
+  | "governance"
   | "members"
   | "invites"
   | "roles"
@@ -90,6 +92,15 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   { id: "media", group: "org", icon: "sticker", href: "/settings/media", allowed: (o) => can(o, "configure") },
   // Live voice calls and each agent's voice (ADR doug-0006): who configures the workspace.
   { id: "voice", group: "org", icon: "mic", href: "/settings/voice", allowed: (o) => can(o, "configure") },
+  // Governança (docs/adr/doug-0136-guardrails-and-governance.md): the kill switch, paused agents and the posture, for
+  // who configures, manages agents, reads the audit or decides approvals (the server's `canAccessGovernance`).
+  {
+    id: "governance",
+    group: "org",
+    icon: "shield",
+    href: "/settings/governance",
+    allowed: (o) => canOpenGovernance(o),
+  },
   // Everyone, as on the web: who invites finds the requests there, a member who may not suggests someone (ADR 0090).
   { id: "members", group: "people", icon: "members", href: "/me/members", allowed: (o) => can(o, "read") },
   // Convites (ADR 0184): who waits on an answer, the links and the invitations sent, for whoever invites.
@@ -300,9 +311,7 @@ export const AREA_ICON: Record<string, IconName> = {
 /** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
 export const SKILLS_INLINE = 6;
 
-/** "GitHub" for github.com links, "Link" for other addresses, "Enviada", "Criada aqui" (`skills.source.*`). */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
+export { skillSourceKey };
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -318,7 +327,7 @@ export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s
 /** "GitHub · Em agentes novos · v3 · 2 agentes usam": a skill's facts in the list. */
 export function skillLine(
   t: TFunction,
-  s: Pick<Skill, "source" | "sourceUrl" | "version" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
+  s: Pick<Skill, "source" | "sourceUrl" | "house" | "version" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
   users: number | null,
 ): string {
   return [

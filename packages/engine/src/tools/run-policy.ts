@@ -296,6 +296,9 @@ const HERE = new Set([
   // A video for the team's review, answered in this conversation (docs/adr/doug-0007-video-review.md).
   "send_for_review",
   "set_review_brief",
+  // The edit's timeline on that review, and the motion templates offered to pick from (docs/adr/doug-0136).
+  "set_review_timeline",
+  "present_video_templates",
   // A design piece for the same review, with its slides and editable page (docs/adr/doug-0010-design-review.md).
   "send_design_for_review",
   "follow_up",
@@ -306,6 +309,8 @@ const HERE = new Set([
 
 /** Reads under a scope that also writes, by name. */
 const READS = new Set([
+  // The house's audio bank: a list of recorded sounds and tracks, nothing written (docs/adr/doug-0136).
+  "search_audio_bank",
   "list_routines",
   "list_reminders",
   "find_agent",
@@ -333,6 +338,8 @@ const READS = new Set([
   "phone_logs",
   "portal_board",
   "portal_work",
+  // A piece in Review and its link, which the apps draw as its card (docs/adr/doug-0007-video-review.md).
+  "find_reviews",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",
@@ -340,6 +347,10 @@ const READS = new Set([
   "whatsapp_search",
   "history_search",
   "history_read",
+  "t3_status",
+  "t3_capabilities",
+  "t3_read_thread",
+  "t3_wait_thread",
 ]);
 
 /**
@@ -400,6 +411,10 @@ const LOOKS_ONLY = new Set([
   // Their card is the question: what the person may change applies from it, anything else waits on it.
   "propose_member_changes",
   "propose_instruction_change",
+  "t3_status",
+  "t3_capabilities",
+  "t3_read_thread",
+  "t3_wait_thread",
 ]);
 
 /** Internal changes outside their scope's own area, by name. */
@@ -697,7 +712,7 @@ const WHY_PROPERTY: JsonSchema = {
   minLength: WHY_MIN_CHARS,
   maxLength: WHY_MAX_CHARS,
   description:
-    "Why you ask, for the people deciding (shown on the card, where code and commands stay hidden), in their language and in plain words, with no code or tool names. Open with one short sentence, under 80 characters, that says what this action will do (it is the card's title: \"Check yesterday's sales in Mercado Pago.\"); then what you found and why.",
+    "For the people deciding, on the card: their language, plain words, no code or tool names. First one sentence under 80 characters saying what this does (the card's title: \"Check yesterday's sales in Mercado Pago.\"), then what you found and why.",
 };
 
 /** Whether a tool's own schema already has a `why` (then it is the tool's, never stripped). */

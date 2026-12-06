@@ -741,7 +741,7 @@ describe("voice notes", () => {
     expect(await answerWhatsAppChat(withVoice, job)).toBe("reply");
     expect(gateway.last("file")).toMatchObject({ kind: "audio", fileName: "audio.mp3" });
     expect(gateway.last("send")).toBeUndefined();
-    expect(voiceOut.spoken).toEqual([{ voice: DEFAULT_VOICE_OUT, text: "Oi! Fazemos sim." }]);
+    expect(voiceOut.spoken).toEqual([{ voice: DEFAULT_VOICE_OUT, text: "Oi! Fazemos sim.", orgId: f.org.id }]);
     const [mine] = await f.db.select().from(schema.whatsappMessages).where(eq(schema.whatsappMessages.fromMe, true));
     expect([mine?.kind, mine?.body, mine?.sentByAgentId]).toEqual(["audio", "Oi! Fazemos sim.", f.agent.id]);
   });

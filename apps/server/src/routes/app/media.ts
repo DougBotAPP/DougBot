@@ -14,6 +14,7 @@ import {
   startGeneration,
   uploadMediaRef,
   ValidationError,
+  workspaceReturnPath,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -120,7 +121,9 @@ const Topup = z.object({
 });
 const LedgerRow = z.object({
   id: z.number(),
-  kind: z.enum(["topup", "reserve", "release", "adjust", "call", "ai"]),
+  kind: z.enum(["topup", "welcome", "reserve", "release", "adjust", "call", "ai", "usage"]),
+  /** A `usage` row's service (docs/adr/doug-0135-doug-wallet.md §4). */
+  service: z.string().nullable().optional(),
   credits: z.number(),
   balanceAfter: z.number(),
   generationId: z.string().nullable(),
@@ -142,12 +145,24 @@ export function mediaRoutes(deps: AppDeps) {
 
   const mediaDeps = (): MediaDeps | null =>
     adapters.zimMedia && deps.extras?.artifacts
-      ? { db, zimMedia: adapters.zimMedia, artifacts: deps.extras.artifacts }
+      ? {
+          db,
+          zimMedia: adapters.zimMedia,
+          artifacts: deps.extras.artifacts,
+          observeWallet: deps.extras.wallet?.wallet.observe ?? null,
+        }
       : null;
-  const mediaOff = <C extends Context>(c: C) => apiError(c, 404, "media.off", "This server has no media generation");
+  /** `unreached`: its media goes through DougBot's wallet relay, which never answered: said as that, not as unset. */
+  const mediaOff = <C extends Context>(c: C, unreached = false) =>
+    unreached
+      ? apiError(c, 404, "media.off", "This server couldn't reach DougBot's wallet relay", { reason: "unreached" })
+      : apiError(c, 404, "media.off", "This server has no media generation");
   /** The service's own refusal as an answer: its words when it said no, 502 when it didn't answer. */
   const refused = <C extends Context>(c: C, error: unknown) => {
     if (!(error instanceof ZimMediaError)) throw error;
+    // A server whose wallet was never reached has no media (docs/adr/doug-0135-doug-wallet.md §7): said as such, never
+    // as a request to check or a service to wait for.
+    if (adapters.zimMedia?.known?.() === false) return mediaOff(c, true);
     if (error.status === 402) {
       return apiError(c, 402, "media.no_credits", error.message);
     }
@@ -231,6 +246,7 @@ export function mediaRoutes(deps: AppDeps) {
             ledger: (wallet.ledger ?? []).map((l) => ({
               id: l.id,
               kind: l.kind,
+              service: l.service ?? null,
               credits: l.credits,
               balanceAfter: l.balance_after,
               generationId: l.generation_id,
@@ -496,7 +512,18 @@ export function mediaRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Start a credit top-up: the address of Mercado Pago's checkout (who manages billing)",
-      request: { params: OrgParams, body: body(z.object({ pack: z.string().max(40) })) },
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            pack: z.string().max(40),
+            returnTo: z.string().max(300).optional().openapi({
+              description:
+                "The page of this workspace to come back to from the checkout (`/org/{orgId}/…`, docs/adr/doug-0135-doug-wallet.md §9); anything else comes back to the Mídia page.",
+            }),
+          }),
+        ),
+      },
       responses: {
         200: json(z.object({ topup: Topup, checkoutUrl: z.string() })),
         402: noCredits,
@@ -512,9 +539,11 @@ export function mediaRoutes(deps: AppDeps) {
       const zim = adapters.zimMedia;
       if (!zim) return mediaOff(c);
       try {
+        const { pack, returnTo } = c.req.valid("json");
+        const back = workspaceReturnPath(orgId, returnTo) ?? `/org/${orgId}/media`;
         const { topup, checkoutUrl } = await zim.topup(orgId, {
-          pack: c.req.valid("json").pack,
-          returnUrl: `${deps.config.PUBLIC_URL.replace(/\/$/, "")}/org/${orgId}/media`,
+          pack,
+          returnUrl: `${deps.config.PUBLIC_URL.replace(/\/$/, "")}${back}`,
           payer: { email: user.email, name: user.name },
           requestedBy: { type: "user", id: user.id, name: user.name },
         });

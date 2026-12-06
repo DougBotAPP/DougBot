@@ -212,3 +212,17 @@ export async function onFreshSession<T>(
     await Bun.sleep(RETRY_PAUSE_MS);
   }
 }
+
+/** A server's words for a tool it no longer has, or for input its listed schema no longer takes. */
+const TOOL_CHANGED =
+  /unknown tool|no such tool|tool\b[^\n]{0,80}\b(not found|does not exist|doesn't exist|is not available)|input validation error|invalid arguments for tool|invalid (tool )?input schema/i;
+
+/**
+ * Whether a call's failure (what it threw, or an error result's words) says the connection's tools changed since they
+ * were listed: its listing is read again on the next turn instead of served from the cache.
+ */
+export function toolsChanged(said: unknown): boolean {
+  if (said instanceof McpError && said.code === ErrorCode.InvalidParams) return true;
+  const words = said instanceof Error ? said.message : typeof said === "string" ? said : "";
+  return TOOL_CHANGED.test(words.slice(0, 2000));
+}

@@ -782,6 +782,24 @@
   "chats.section.people": {
     "value": "People"
   },
+  "chats.today.decisions": {
+    "value": {
+      "one": "{{count}} decision",
+      "other": "{{count}} decisions"
+    }
+  },
+  "chats.today.changes": {
+    "value": {
+      "one": "{{count}} change",
+      "other": "{{count}} changes"
+    }
+  },
+  "chats.today.working": {
+    "value": {
+      "one": "{{count}} working",
+      "other": "{{count}} working"
+    }
+  },
   "chats.ok": {
     "value": "OK"
   },
@@ -2996,6 +3014,12 @@
   "me.pushOffSub": {
     "value": "Turn them on in the phone's Settings to get alerts."
   },
+  "me.pushNone": {
+    "value": "No notifications on this device"
+  },
+  "me.pushNoneHow": {
+    "value": "This app can't receive notifications on this device. Use DougBot in a browser or the computer app."
+  },
   "me.language": {
     "value": "Language"
   },
@@ -4352,6 +4376,15 @@
   },
   "homeNow.rowWait.mission": {
     "value": "waits for your review"
+  },
+  "homeNow.rowWaitLine.approval": {
+    "value": "Waiting for you"
+  },
+  "homeNow.rowWaitLine.question": {
+    "value": "Waits for your answer"
+  },
+  "homeNow.rowWaitLine.mission": {
+    "value": "Waits for your review"
   },
   "homeNow.doingLabel": {
     "value": "working: {{what}}"
@@ -8313,10 +8346,10 @@
     "value": "When someone writes, you read it here."
   },
   "empty.ai.title": {
-    "value": "Give your agents an AI to think with"
+    "value": "Use the AI plan you already pay for"
   },
   "empty.ai.text": {
-    "value": "Connect a plan you already pay for and they start working with it."
+    "value": "Connect a plan and follow here how much each agent uses."
   },
   "empty.vaultPersonal.title": {
     "value": "Keep your logins safe here"
@@ -9617,6 +9650,21 @@
   "talkAndroid.locked": {
     "value": "With the phone locked, you unlock it first. No conversation shows on the lock screen."
   },
+  "usageSheet.covering": {
+    "value": "{{name}} is standing in."
+  },
+  "usageSheet.usingNow": {
+    "value": "Who's using it now"
+  },
+  "usageSheet.others": {
+    "value": "Other accounts"
+  },
+  "usageSheet.seeAll": {
+    "value": "See all"
+  },
+  "usageSheet.monthWorth": {
+    "value": "This month would cost {{amount}} through the API"
+  },
   "vidro.place.chats": {
     "value": "Chats"
   },
@@ -9805,6 +9853,9 @@
   },
   "vidro.agenda.nothingToday": {
     "value": "Nothing on the agenda today"
+  },
+  "vidro.agenda.by": {
+    "value": "set up by {{name}}"
   },
   "vidro.home.w.decisions": {
     "value": "Decisions"
@@ -10505,6 +10556,15 @@
   "vidro.phone.status.in_call": {
     "value": "On the call"
   },
+  "vidro.phone.status.live": {
+    "value": "Live"
+  },
+  "vidro.phone.status.taken_over": {
+    "value": "You took over"
+  },
+  "vidro.phone.status.wrapping_up": {
+    "value": "Wrapping up"
+  },
   "vidro.phone.status.ended": {
     "value": "Call ended"
   },
@@ -10529,13 +10589,28 @@
   "vidro.phone.person": {
     "value": "Them"
   },
-  "homeNow.rowWaitLine.approval": {
-    "value": "Waiting for you"
+  "vidro.phone.youLabel": {
+    "value": "You"
   },
-  "homeNow.rowWaitLine.question": {
-    "value": "Waits for your answer"
+  "vidro.phone.fromLine": {
+    "value": "From {{number}}"
   },
-  "homeNow.rowWaitLine.mission": {
-    "value": "Waits for your review"
+  "vidro.phone.takeOver": {
+    "value": "Take over"
+  },
+  "vidro.phone.endCall": {
+    "value": "End call"
+  },
+  "vidro.phone.takeoverUnsupported": {
+    "value": "This phone line doesn't support taking over live calls yet."
+  },
+  "vidro.phone.callEnded": {
+    "value": "This call has already ended."
+  },
+  "vidro.phone.callerIdMine": {
+    "value": "This call will show your number ({{number}})."
+  },
+  "vidro.phone.callerIdBrazil": {
+    "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
   }
 }

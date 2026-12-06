@@ -62,6 +62,8 @@ export const STORED = {
   homeCollapsed: "home-collapsed",
   /** The home's widgets in each workspace while the server can't keep them (JSON by workspace id; features/home). */
   homeWidgets: "home-widgets",
+  /** Conversas' "Hoje" left open ("1") or closed (anything else) on this phone (features/chats/TodayStrip). */
+  todayOpen: "today-open",
   /** The person's own number for "Me ligue", while the server can't keep it (features/phone-call). */
   myPhone: "my-phone",
   /** The Threads tab's sections the person collapsed (JSON list). */

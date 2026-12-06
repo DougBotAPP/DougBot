@@ -6,7 +6,7 @@ setupDom();
 import { ApiError, keys, type Message } from "@dougbot/client";
 import { LONG_MESSAGE, MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { ADA_ID, comfortable, createFakeApi, ENG_ID, NOW, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
@@ -46,7 +46,10 @@ const said = (id: string, who: string, body: string, minutes: number, extra: Par
     ...extra,
   }) as Message;
 
-const open = async (state = seedState()) => {
+const open = async (state = seedState(), { fullMessages = false }: { fullMessages?: boolean } = {}) => {
+  const prefs = state.me?.organizations[0]?.chatPrefs;
+  comfortable(state);
+  withChatPrefs(state, { fullMessages, ...state.me?.organizations[0]?.chatPrefs, ...prefs });
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(10);
   return { ...r, state };
@@ -80,6 +83,20 @@ describe("a tall message in the conversation", () => {
     expect(row("p2").querySelector(".msg-clip__foot:not([hidden])")).toBeNull();
     // Never cut by an ellipsis: every word is in the row.
     expect(row("p1").textContent).toContain("Linha 80 com números.");
+  });
+
+  test("full messages defaults on so tall replies render in full without See more when unset", async () => {
+    const state = seedState({
+      messages: [said("p1", "u-joao", body, 3), said("a1", ADA_ID, body, 2)],
+    });
+    comfortable(state);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(10);
+    for (const id of ["p1", "a1"]) {
+      expect(row(id).querySelector(".msg-clip--cut")).toBeNull();
+      expect(within(row(id)).queryByRole("button", { name: "Ver mais" })).toBeNull();
+      expect(row(id).textContent).toContain("Linha 80 com números.");
+    }
   });
 
   test("full messages shows both people and agents without a cut or See more", async () => {

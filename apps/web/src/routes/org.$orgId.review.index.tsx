@@ -1,4 +1,4 @@
-import { labShape } from "@dougbot/client/lib/simple-mode";
+import { labShape } from "@dougbot/client/boot";
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { useOrg } from "@/components/org-context";

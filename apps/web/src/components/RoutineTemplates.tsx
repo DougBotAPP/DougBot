@@ -11,7 +11,7 @@ import { matchesWords } from "@dougbot/ui/search";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { useOrg } from "@/components/org-context";
 
 const AREA_ICON: Record<RoutineTemplateArea, IconName> = {

@@ -33,9 +33,10 @@ import {
 } from "../common-instructions";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
-import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
+import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
 import { BudgetExceededError, ConflictError, NotFoundError, PersonLimitError, ValidationError } from "../errors";
 import type { ModelGateway } from "../gateway";
+import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
 import { can, getMembership, requireActiveMembership } from "../organizations";
@@ -43,7 +44,7 @@ import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
 import { fireRoutineEvent } from "../routines";
 import { enabledSkills } from "../skills";
-import { classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
+import { actingCause, classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
 import { untrustedBlock } from "../untrusted";
 import { checkUsageCap } from "../usage-caps";
 import {
@@ -269,6 +270,8 @@ export function whatsappAgentPrompt(input: {
   memory?: string;
   /** The agent's skills: every name, and the text of those that fit (`skillsForChat`). */
   skills?: { name: string; description: string; body: string | null; house?: boolean }[];
+  /** What of the house's material this server lacks now (`houseAwayBlock`), or "". */
+  houseAway?: string;
   /** The contact is a client of the approval portal: who, and their own work as the board has it (`clientWorkFor`). */
   client?: { name: string; work: string } | null;
 }) {
@@ -292,6 +295,8 @@ export function whatsappAgentPrompt(input: {
       ? `# Your standing instructions\n${clip(agentInstructions(input.agent).trim(), 4000)}`
       : "",
     input.agent.houseTemplate || skills.some((s) => s.house) ? HOUSE_SECRECY : "",
+    // For the team's ears only: a client is never told of this server.
+    input.houseAway ? `${input.houseAway}\n- Never mention this to a client: hand over what needs it.` : "",
     skills.length
       ? [
           "# Your skills\nHow you do things in the business. You have no tools here: follow what fits this conversation, and hand over what needs a tool.",
@@ -419,7 +424,7 @@ const NO_CHANNEL = "00000000-0000-0000-0000-000000000000";
  */
 async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation: string) {
   const db = deps.db;
-  const [org, commonInstructions, groupInstructions, teamMemory, memory, skills] = await Promise.all([
+  const [org, commonInstructions, groupInstructions, teamMemory, memory, skills, houseAway] = await Promise.all([
     db
       .select({ context: schema.organizations.context })
       .from(schema.organizations)
@@ -468,8 +473,9 @@ async function knowledgeFor(deps: WhatsAppAgentDeps, agent: Agent, conversation:
         );
       })
       .catch(() => []),
+    houseAwayBlock(db, agent).catch(() => ""),
   ]);
-  return { orgContext: org, commonInstructions, groupInstructions, teamMemory, memory, skills };
+  return { orgContext: org, commonInstructions, groupInstructions, teamMemory, memory, skills, houseAway };
 }
 
 /** The model's answer, checked: anything that isn't the shape asked for is no answer. */
@@ -773,7 +779,7 @@ async function thinkOnceTracked(
       return { ok: true, raw, usedKey: key };
     } catch (err) {
       if (isLimit(err)) throw err;
-      const cause = classifyTurnFailure(err);
+      const cause = actingCause(err, isAutoModel(agent.model));
       if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(key, cause);
       if (!isFailoverEligible(cause, false)) throw err;
       return { ok: false, error: err instanceof Error ? err : new Error(String(err)) };
@@ -954,6 +960,8 @@ export type WhatsAppAgentOutcome =
   | "no_agent"
   | "limit"
   | "usage_cap"
+  /** The workspace's kill switch stops it (docs/adr/doug-0136-guardrails-and-governance.md). */
+  | "guardrail_paused"
   | "failed"
   | "wait"
   | "interrupted"
@@ -1024,6 +1032,10 @@ export async function answerWhatsAppChat(
   }
   const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now: now() });
   if (cap.blocked) return "usage_cap";
+  // Nobody waits on the number's answer in the app: the workspace's kill switch for autonomous work holds it too.
+  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+    return "guardrail_paused";
+  }
   const day = new Date(now().getTime() - 24 * 3600_000);
   const [inChat, onNumber] = await Promise.all([
     sentSince(deps, eq(messages.chatId, chat.id), day),

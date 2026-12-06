@@ -323,6 +323,7 @@ export const APPROVALS = [
     canDecide: true,
   },
   // Junin's ads test in Ipê's channel (the `dec` mockup's "R$ 40 em anúncio"): money, so it is seen before approved.
+  // Meta Ads' own budget tool, as the connector names it: a made-up one ("ads_spend") read "Quer ads spend".
   {
     id: id(402),
     runId: "r-junin-ads",
@@ -330,7 +331,8 @@ export const APPROVALS = [
     channelId: IPE,
     threadId: null,
     messageId: "m-ipe-ads",
-    tool: "ads_spend",
+    tool: "meta_ads_set_budget",
+    connector: "meta-ads",
     scope: "ads:spend",
     title: "R$ 40 em anúncio",
     detail: "Ipê · teste de 3 dias",
@@ -528,6 +530,8 @@ export const FIXTURES: Fixture[] = [
     approvalPortal: true,
     approvalPortalEmbedded: true,
     zimMedia: true,
+    // Doug Wallet through DougBot's relay, as a self-hosted server (docs/adr/doug-0135-doug-wallet.md §2).
+    wallet: "relay",
     mobileErrorReports: null,
     errorReports: null,
   }),

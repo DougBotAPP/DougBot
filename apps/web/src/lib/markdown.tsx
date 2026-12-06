@@ -5,22 +5,25 @@ import { linkPill } from "@dougbot/client/lib/link-pills";
 import { headingId, INLINE, MENTION, parseMarkdown, parseWikiToken, SAFE_URL } from "@dougbot/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@dougbot/client/lib/message-links";
 import type { AnswerDirective } from "@dougbot/ui/answer/cards";
-import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Link, useRouter } from "@tanstack/react-router";
+import { type CSSProperties, Fragment, lazy, type ReactNode, Suspense, useMemo } from "react";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill } from "@/chat/LinkPill";
 import { MessageRef } from "@/chat/MessageRef";
-import { MermaidOrCode } from "@/components/artifacts/Mermaid";
-import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
 import { TableCard } from "@/components/TableCard";
 import { besideClick } from "@/lib/extension";
+
+const LazyMermaidOrCode = lazy(() =>
+  import("@/components/artifacts/Mermaid").then((m) => ({ default: m.MermaidOrCode })),
+);
+const LazyChartOrCode = lazy(() => import("@/components/ChartBlock").then((m) => ({ default: m.ChartOrCode })));
 
 /**
  * A small, safe Markdown renderer for chat messages and artifact documents
  * (the parser is shared: `@dougbot/client/lib/markdown`). It builds React
  * elements only: raw HTML in the source is shown as text, never interpreted.
- * Links allow http(s) and mailto. In messages, line breaks are kept and
+ * Links allow http(s), mailto and a message's path in this app. In messages, line breaks are kept and
  * @mentions become our mention chips.
  */
 export * from "@dougbot/client/lib/markdown";
@@ -100,6 +103,24 @@ function withRuns(text: string, key: string): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/** A path of this app inside words: a link that opens in place, never a new tab (a modified click still does). */
+function AppPathLink({ href, children }: { href: string; children: ReactNode }) {
+  const router = useRouter({ warn: false });
+  return (
+    <a
+      href={href}
+      className="ac-link"
+      onClick={(e) => {
+        if (!router || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        router.history.push(href);
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -189,7 +210,18 @@ export function renderInline(
       const href = parts?.[2] ?? "";
       const label = parts?.[1] ?? "";
       const own = renderInline(label, k, mention, wiki, undefined, undefined, false);
-      out.push(SAFE_URL.test(href) ? link(href, k, own, pills && label === href) : tok);
+      out.push(
+        SAFE_URL.test(href) ? (
+          link(href, k, own, pills && label === href)
+        ) : // A message's link written as a path of this app (a notice's "Abrir a conversa"): its name, opening it here.
+        parseMessageLink(href) ? (
+          <AppPathLink key={k} href={href}>
+            {own}
+          </AppPathLink>
+        ) : (
+          tok
+        ),
+      );
     } else if (m[6]) {
       const { title, label } = parseWikiToken(tok);
       out.push(
@@ -306,15 +338,34 @@ export function Markdown({
         return <p key={k}>{inline(b.text, k)}</p>;
       case "code": {
         const lang = b.lang.toLowerCase();
-        if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
-        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
+        if (lang === "chart") {
+          return (
+            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+              <LazyChartOrCode text={b.text} />
+            </Suspense>
+          );
+        }
+        if (lang === "mermaid" && !excerpt) {
+          return (
+            <Suspense key={k} fallback={<CodeBlock lang={b.lang} text={b.text} />}>
+              <LazyMermaidOrCode text={b.text} />
+            </Suspense>
+          );
+        }
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
       case "list": {
         const L = b.ordered ? "ol" : "ul";
-        // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does.
+        // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does, and
+        // numbers of three digits and more take their room from the words, never from outside the bubble.
+        const wide = String((b.start ?? 1) + b.items.length - 1).length - 2;
         const from =
-          message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
+          message && b.ordered && (b.start !== undefined || wide > 0)
+            ? ({
+                ...(b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : {}),
+                ...(wide > 0 ? { "--ol-wide": `${wide}ch` } : {}),
+              } as CSSProperties)
+            : undefined;
         return (
           <L key={k} start={b.ordered ? b.start : undefined} style={from}>
             {b.items.map((item, j) => {

@@ -9,7 +9,7 @@ real permissions. We take reports seriously and appreciate coordinated disclosur
 
 1. Use GitHub's private vulnerability reporting: in this repository, go to
    **Security → Report a vulnerability**.
-2. If that's not possible, write to the maintainers privately on GitHub, or to the person who invited you.
+2. If that's not possible, email [dev@dougbot.app](mailto:dev@dougbot.app).
 
 You'll get an acknowledgment within 72 hours. Please include reproduction steps, the version (the
 image tag, or `version` from `/api/health`) and the deployment type (dougbot.app or

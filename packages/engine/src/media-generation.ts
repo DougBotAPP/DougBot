@@ -49,6 +49,11 @@ export interface MediaDeps {
   db: Database;
   zimMedia: ZimMedia | null;
   artifacts: ArtifactDeps;
+  /**
+   * Told the balance a generation's answer (or its refusal for credits) carries, for the wallet's low and empty
+   * notices (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): `DougWallet.observe`.
+   */
+  observeWallet?: ((orgId: string, spendable: number) => void) | null;
 }
 
 export type MediaRow = typeof mediaGenerations.$inferSelect;
@@ -418,11 +423,18 @@ export async function startGeneration(
   const zim = deps.zimMedia;
   if (!zim) throw new NotFoundError("Media generation isn't set up on this server");
   const request = await mediaRequestWithFiles(deps, orgId, who, input.request, input.drive, input.tokens);
-  const { generation, balance } = await zim.generate(orgId, {
-    idempotencyKey: input.idempotencyKey,
-    actor: serviceActorOf(who),
-    request,
-  });
+  const { generation, balance } = await zim
+    .generate(orgId, {
+      idempotencyKey: input.idempotencyKey,
+      actor: serviceActorOf(who),
+      request,
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ZimMediaError && error.status === 402 && typeof error.balance === "number")
+        deps.observeWallet?.(orgId, error.balance);
+      throw error;
+    });
+  deps.observeWallet?.(orgId, balance);
   const [inserted] = await deps.db
     .insert(mediaGenerations)
     .values({
@@ -684,7 +696,7 @@ const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typ
 const failed = (error: unknown): ToolOutput => {
   if (error instanceof ZimMediaError && error.status === 402) {
     return {
-      content: `The workspace's media wallet doesn't have enough credits: this costs ${error.needed ?? "?"} and there are ${error.balance ?? 0}. Tell the person; an admin tops it up on the Mídia page.`,
+      content: `The workspace's media wallet doesn't have enough credits: this costs ${error.needed ?? "?"} and there are ${error.balance ?? 0}. Tell the person; whoever manages billing tops it up on the Doug Wallet page (Carteira).`,
       isError: true,
     };
   }

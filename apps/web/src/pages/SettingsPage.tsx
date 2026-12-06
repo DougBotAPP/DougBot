@@ -40,6 +40,7 @@ import {
   providerOf,
   shownKeys,
 } from "@dougbot/client/lib/providers";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import type { RoleTab } from "@dougbot/client/lib/roles";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
 import { DEV_SETTINGS, LIST_ENTRIES, SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
@@ -74,7 +75,7 @@ import {
   Textarea,
   useScrollSides,
 } from "@dougbot/ui";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AboutSection } from "@/components/AboutSettings";
@@ -86,11 +87,11 @@ import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
 import { AppsDownloadSection } from "@/components/AppsDownload";
 import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { EndpointForm } from "@/components/ai/EndpointForm";
 import { FixedIpCard } from "@/components/ai/FixedIpCard";
 import { HouseAiCard } from "@/components/ai/HouseAiCard";
 import { WhoPicksSection } from "@/components/ai/Jev";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
@@ -102,6 +103,7 @@ import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { DevicePage } from "@/components/devices/DevicePage";
 import { DevicesSection } from "@/components/devices/DevicesSection";
+import { GovernanceSection } from "@/components/governance/GovernanceSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
 import { IntegrationAppsSection } from "@/components/IntegrationApps";
@@ -129,8 +131,10 @@ import { VoiceSettingsSection } from "@/components/VoiceSettings";
 import { VaultSection } from "@/components/vault/VaultSection";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { WorkspaceToolsCard } from "@/components/WorkspaceTools";
+import { WalletEntryCard } from "@/components/wallet/WalletEntryCard";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useCentreCurrent } from "@/hooks/useCentreCurrent";
+import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -336,6 +340,7 @@ function Settings({
       {current === "members" && <MembersPage embedded />}
       {current === "invites" && <InvitesPage />}
       {current === "roles" && <RolesSection roleId={role} tab={tab} create={create} />}
+      {current === "governance" && <GovernanceSection />}
       {current === "vault" && <VaultSection />}
       {current === "audit" && <AuditSection agent={agent} />}
       {current === "media" && <MediaSettingsSection />}
@@ -1322,6 +1327,7 @@ function UsageSection() {
   const composio = useComposioUsage(org.id);
   return (
     <>
+      <WalletEntryCard />
       <PlanUsageCards />
       <StandInOrderCard />
       <WorkspaceUsageCapsCard />
@@ -1425,5 +1431,18 @@ function DefaultBudgetCard() {
         )}
       </form>
     </Card>
+  );
+}
+
+/** The right hand's settings live on its agent page; kept inside SettingsPage so the route stays light. */
+export function RightHandSettingsRedirect() {
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const agent = dir.agents.find(isRightHand);
+  if (dir.loading) return null;
+  return agent ? (
+    <Navigate to="/org/$orgId/agents/$agentId" params={{ orgId: org.id, agentId: agent.id }} replace />
+  ) : (
+    <Navigate to="/org/$orgId/settings" params={{ orgId: org.id }} replace />
   );
 }

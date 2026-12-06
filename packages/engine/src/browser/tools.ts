@@ -312,7 +312,7 @@ export interface BrowserToolDeps {
    * Whether the judge sees images now (Jev's vision model): a target the page's text lacks is looked for on a
    * screenshot. Asked on each call, since the installation's Jev key can come and go.
    */
-  vision?: () => boolean;
+  vision?: (orgId: string) => boolean;
   /** Tests: the memory of targets per site (default: one per source, in memory). */
   targets?: TargetCache;
   now?: () => number;
@@ -674,7 +674,7 @@ const CSS_SELECTOR = /^[\w-]*(?:[#.][\w-]+|\[[^\]]+\])/;
 const targetProp = {
   type: "string",
   description:
-    "What to act on: the element's number from the page (`e7`) or plain words (`the Sign in button`, `the Email field`, `Edit in the row for invoice 42`). For something that can't be undone (pay, delete, send), give its number.",
+    "The element's number (`e7`) or plain words (`the Sign in button`). For what can't be undone (pay, delete, send), its number.",
   maxLength: 500,
 } as const;
 
@@ -700,15 +700,15 @@ export const CONTACT_STEP_PROPS: Record<string, JsonSchema> = {
   contact: {
     type: "string",
     description:
-      "`fill_contact`: a Vault contact's id (from vault_list). Every field of the page it holds is filled by its label; the answer lists what was filled and what is missing. It never sends the form.",
+      "`fill_contact`: a Vault contact's id (vault_list). Fills the fields it holds by their labels and says what is missing; never sends the form.",
     maxLength: 64,
   },
+  // The field names in words, not one property each: the same check (`screenStepOf` keeps only these names) at a
+  // fifth of the weight on every tool list.
   fields: {
     type: "object",
-    description:
-      'Optional, `fill_contact`: fields whose label doesn\'t say what they ask, as numbers or words (`{"phone": "e7"}`).',
-    properties: Object.fromEntries(FORM_FIELDS.map((f) => [f, { type: "string", maxLength: 500 }])),
-    additionalProperties: false,
+    description: `Optional, \`fill_contact\`: fields whose label doesn't say what they ask, as numbers or words (\`{"phone": "e7"}\`). Names: ${FORM_FIELDS.join(", ")}.`,
+    additionalProperties: { type: "string", maxLength: 500 },
   },
 };
 
@@ -719,22 +719,14 @@ const STEP_SCHEMA: JsonSchema = {
     do: { type: "string", enum: [...VERBS] },
     target: targetProp,
     url: { type: "string", description: "`open`: the full address (https://…).", maxLength: 2048 },
-    text: {
-      type: "string",
-      description: "`fill`: what to write. `wait`: wait until this text shows.",
-      maxLength: 10_000,
-    },
-    value: { type: "string", description: "`select`: the option's value or visible text.", maxLength: 1000 },
-    key: { type: "string", description: "`press`: `Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
-    secret: {
-      type: "string",
-      description: "`type_secret`: the secret's name, asked with request_secret for this site.",
-      maxLength: 128,
-    },
+    text: { type: "string", description: "`fill`: what to write. `wait`: until this text shows.", maxLength: 10_000 },
+    value: { type: "string", description: "`select`: the option's value or text.", maxLength: 1000 },
+    key: { type: "string", description: "`press`: `Enter`, `Tab`, `Control+a`…", maxLength: 64 },
+    secret: { type: "string", description: "`type_secret`: a request_secret name for this site.", maxLength: 128 },
     login: {
       type: "string",
       description:
-        "`type_secret`: a Vault login's id (from vault_list) instead of `secret`: its password, typed only on its site. Type its username yourself with a `fill` step.",
+        "`type_secret`: a Vault login's id (vault_list) instead of `secret`, typed only on its site; fill its username yourself.",
       maxLength: 64,
     },
     targets: {
@@ -742,28 +734,31 @@ const STEP_SCHEMA: JsonSchema = {
       minItems: 2,
       maxItems: MAX_CODE_BOXES,
       items: { type: "string", maxLength: 500 },
-      description:
-        "`type_secret` of a code split in one box per character: every box, in order (numbers or words), instead of `target`.",
+      description: "`type_secret` of a code in one box per character: every box in order, instead of `target`.",
     },
     ...CONTACT_STEP_PROPS,
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     pixels: { type: "integer", minimum: 50, maximum: 10_000 },
     until: {
       type: "string",
-      description: "`wait`: until this is true on the page, in words (`the export finished`).",
+      description: "`wait`: until this is true on the page, in words.",
       maxLength: 500,
     },
-    seconds: { type: "integer", minimum: 1, maximum: MAX_WAIT_SECONDS, description: "`wait`: at most this long." },
+    seconds: {
+      type: "integer",
+      minimum: 1,
+      maximum: MAX_WAIT_SECONDS,
+      description:
+        "`wait`: at most this long with `until` or `text`; alone, a pause. Clicks, keys and opens already wait for the page: no wait after them.",
+    },
     find: {
       type: "string",
-      description:
-        "`read`: what to get from the page (`the order total`, `the status message`): only the lines that answer it.",
+      description: "`read`: what to get from the page (`the order total`): only the lines that answer it.",
       maxLength: 500,
     },
     expect: {
       type: "string",
-      description:
-        "After this step the page should show this (`the cart has 2 items`, `signed in`). It is checked; the plan stops there when it isn't true.",
+      description: "What the page should show after this step (`signed in`): checked, the plan stops there if not.",
       maxLength: 500,
     },
   },
@@ -1110,7 +1105,7 @@ export function createBrowserToolSource(
         return reply.answers.map((a) => (a.success ? { ok: true, data: a.data } : failed(a.error, a.code)));
       },
       async capture(opts?: { forAgent?: boolean }) {
-        if (!fast || (!opts?.forAgent && !deps.vision?.())) return null;
+        if (!fast || (!opts?.forAgent && !deps.vision?.(ctx.orgId))) return null;
         try {
           if (await renew()) return null;
           const shot = await caller.call<"browser.capture">(
@@ -1374,7 +1369,7 @@ export function createBrowserToolSource(
         },
         last: seen.within(key, FRESH_LOOK_MS),
         before: seen.within(key, KNOWN_LOOK_MS),
-        vision: deps.vision?.() === true && linked.status.protocol >= BROWSER_FAST_PROTOCOL,
+        vision: deps.vision?.(ctx.orgId) === true && linked.status.protocol >= BROWSER_FAST_PROTOCOL,
         now,
       },
       steps,
@@ -1650,7 +1645,7 @@ export function createBrowserToolSource(
   const buildDefinitions = (devices: boolean): ToolDefinition[] => [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). A form that asks for a name, company, tax id, email, phone or address: look in vault_list (kind "contact") first, fill it with one \`fill_contact\` step, and ask the person only for what it says is missing. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} Write the whole task as \`steps\` in one call, from the \`open\` to the last click. Name targets in words (\`the Email field\`): each is found on the page as it is at that step, even one you haven't seen. \`expect\` is checked; the plan stops at the first step that fails and says what the page shows. Finish with \`read\` and \`find\` to report what it says. A form asking for a name, company, tax id, email, phone or address: vault_list (kind "contact"), one \`fill_contact\` step, then ask the person only for what is missing. ${changes}`,
       {
         type: "object",
         properties: {
@@ -1676,7 +1671,7 @@ export function createBrowserToolSource(
     ),
     tool(
       "browser_open",
-      `${BROWSER_TOOL_INFO.browser_open.description} The browser is yours alone and keeps its logins between runs. It answers with what you can act on there. To open a page and do something on it, use one browser_do that starts with \`open\` instead. To see a site as on a phone or a tablet (a responsive check), open it with \`viewport\`: \`phone\` is ${BROWSER_DEVICE_SIZES.phone.width}×${BROWSER_DEVICE_SIZES.phone.height} with touch and a phone's user agent, \`tablet\` ${BROWSER_DEVICE_SIZES.tablet.width}×${BROWSER_DEVICE_SIZES.tablet.height}; \`width\` and \`height\` set an exact size. Every tab keeps it (browser_read, browser_screenshot and the person watching see it) until you open with \`viewport\` \`desktop\` and no size, the window's own.`,
+      `${BROWSER_TOOL_INFO.browser_open.description} Yours alone, it keeps its logins between runs; answers with what you can act on. To open a page and act on it, one browser_do starting with \`open\` instead. As on a phone or tablet: \`viewport\` (\`phone\` ${BROWSER_DEVICE_SIZES.phone.width}×${BROWSER_DEVICE_SIZES.phone.height} with touch, \`tablet\` ${BROWSER_DEVICE_SIZES.tablet.width}×${BROWSER_DEVICE_SIZES.tablet.height}, or \`width\` and \`height\`); every tab keeps it until you open with \`viewport\` \`desktop\` and no size.`,
       {
         type: "object",
         properties: {

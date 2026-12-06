@@ -66,7 +66,7 @@
       "title": "Connettersi a questo server?",
       "titleSignIn": "Accedere con l'account del computer?",
       "on": "Server: {{host}}",
-      "leave": "Verrai disconnesso dall'account attuale su questo telefono.",
+      "leave": "Il codice accede di nuovo a questo server: se è di un altro account, prende il posto di quello qui.",
       "confirm": "Connetti",
       "notNow": "Non ora",
       "checking": "Verifica del server…",
@@ -93,14 +93,8 @@
     "where": {
       "title": "Ciao. Dov’è il tuo DougBot?",
       "lead": "Puoi cambiarlo dopo.",
-      "cloud": "Sul server di Doug",
-      "cloudText": "Il modo più facile. Pensiamo a tutto noi.",
-      "own": "Ho un mio server",
+      "own": "Il mio server",
       "ownText": "Quello della tua azienda, o uno che hai installato.",
-      "recommended": "Consigliato",
-      "perkReady": "Pronto subito",
-      "perkUpdated": "Sempre aggiornato",
-      "perkNoInstall": "Niente da installare",
       "tagline": "Dove persone e agenti IA lavorano insieme."
     }
   },

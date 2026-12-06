@@ -77,7 +77,7 @@ test("no updater on the machine: the command comes from the server address, neve
   expect(dialog.textContent).toContain("Versão nova: 2222222");
   const code = dialog.querySelector(".machine-command code")?.textContent ?? "";
   expect(code).toBe(
-    "curl -fsSL https://app.agentes.chat/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://app.agentes.chat/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
   expect(code).not.toContain("raw.githubusercontent.com");
   expect(code).not.toContain("github.com/DougBotAPP");
@@ -95,18 +95,18 @@ test("no updater on the machine: the command comes from the server address, neve
     .getByRole("dialog", { name: "Atualizar o DougBot" })
     .querySelector(".machine-command code")?.textContent;
   expect(customCode).toBe(
-    "curl -fsSL https://meu.servidor.example/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://meu.servidor.example/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
 });
 
 test("updaterCommand normalizes the server origin and falls back cleanly", () => {
   expect(updaterCommand("https://srv.example.com/app/path")).toBe(
-    "curl -fsSL https://srv.example.com/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://srv.example.com/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
   expect(updaterCommand(null)).toBe(
-    "curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
   expect(updaterCommand("javascript:alert(1)")).toBe(
-    "curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
 });

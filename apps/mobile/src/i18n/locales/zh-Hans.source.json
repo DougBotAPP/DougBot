@@ -159,7 +159,7 @@
     "value": "Server: {{host}}"
   },
   "auth.connect.leave": {
-    "value": "You'll be signed out of the current account on this phone."
+    "value": "The code signs in to this server again: if it's another account's, it takes the place of the one here."
   },
   "auth.connect.confirm": {
     "value": "Connect"
@@ -221,29 +221,11 @@
   "auth.where.lead": {
     "value": "You can change it later."
   },
-  "auth.where.cloud": {
-    "value": "On Doug's server"
-  },
-  "auth.where.cloudText": {
-    "value": "The easiest way. We take care of everything."
-  },
   "auth.where.own": {
-    "value": "I have my own server"
+    "value": "My server"
   },
   "auth.where.ownText": {
     "value": "Your company's, or one you installed."
-  },
-  "auth.where.recommended": {
-    "value": "Recommended"
-  },
-  "auth.where.perkReady": {
-    "value": "Ready now"
-  },
-  "auth.where.perkUpdated": {
-    "value": "Always up to date"
-  },
-  "auth.where.perkNoInstall": {
-    "value": "Nothing to install"
   },
   "auth.where.tagline": {
     "value": "Where people and AI agents work together."

@@ -1,6 +1,6 @@
 import { useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
-import { latestLabel } from "@dougbot/client/lib/server-outdated";
+import { howToAlert, latestLabel } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
@@ -372,23 +372,14 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                 sub={t("serverOutdated.title", { version: latestLabel(outdated, i18n.language) })}
                 subLines={3}
                 chevron
-                onPress={() =>
-                  Alert.alert(
-                    t("serverOutdated.dialogTitle"),
-                    `${t("serverOutdated.run")}\n\n${outdated.howTo.command}`,
-                    [
-                      ...(outdated.howTo.guideUrl
-                        ? [
-                            {
-                              text: t("serverOutdated.guide"),
-                              onPress: () => openLink(outdated.howTo.guideUrl),
-                            },
-                          ]
-                        : []),
-                      { text: t("common.close"), style: "cancel" as const },
-                    ],
-                  )
-                }
+                onPress={() => {
+                  const how = howToAlert(t, outdated.howTo);
+                  const guide = how.guideUrl;
+                  Alert.alert(how.title, how.message, [
+                    ...(guide ? [{ text: t("serverOutdated.guide"), onPress: () => openLink(guide) }] : []),
+                    { text: t("common.close"), style: "cancel" as const },
+                  ]);
+                }}
               />
             ) : null}
           </GroupedList>

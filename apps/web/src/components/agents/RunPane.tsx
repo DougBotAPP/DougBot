@@ -8,11 +8,14 @@ import { toolItemsLive, toolPhrase } from "@dougbot/client/lib/work";
 import { type SheetPreview, sheetLocale } from "@dougbot/live/spreadsheet";
 import { Button, Icon, Segmented } from "@dougbot/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
-import { LiveCover, relocalize } from "@/components/live/LiveCover";
+import { relocalize } from "@/components/live/live-cover-helpers";
+
+const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) => ({ default: m.LiveCover })));
+
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
 import { useAgentPresence } from "@/hooks/usePresence";
@@ -217,7 +220,9 @@ function RunScreen({ channelId, since }: { channelId: string; since: number | nu
         <ScreenSheet preview={content.preview} />
       ) : content && (content.kind === "document" || content.kind === "slides" || content.kind === "canvas") ? (
         <div className="vd-runscreen__cover">
-          <LiveCover content={content} fileId={latest.id} size="md" here={false} />
+          <Suspense fallback={null}>
+            <LazyLiveCover content={content} fileId={latest.id} size="md" here={false} />
+          </Suspense>
         </div>
       ) : (
         <ArtifactCard artifact={{ id: latest.id, title: latest.title }} />

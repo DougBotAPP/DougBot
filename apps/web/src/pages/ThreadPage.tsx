@@ -1,5 +1,7 @@
 import { ApiError, useThreadInfo, useThreadMission } from "@dougbot/client";
+import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isOpenMission } from "@dougbot/client/lib/missions";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { EmptyState, OPEN_LAYER } from "@dougbot/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +12,7 @@ import { Main } from "@/components/Main";
 import { MissionJoinNote, MissionThreadHeader } from "@/components/missions/MissionHeader";
 import { useOrg } from "@/components/org-context";
 import { TaskConversationHeader } from "@/components/TaskConversationHeader";
-import { ArchivedNote, ContextBlock, ThreadHeader, ThreadOrigin } from "@/components/threads/ThreadView";
+import { ArchivedNote, ContextBlock, ThreadHeader, ThreadOrigin, useThreadDm } from "@/components/threads/ThreadView";
 import { useEscClose } from "@/hooks/useEscClose";
 import { ChannelPage } from "./ChannelPage";
 
@@ -56,6 +58,7 @@ export function ThreadPage({
   const thread = info.data;
   // A live file's conversation (ADR 0199): named after the file's kind, with where the file was made on top.
   const file = useFileThread(thread);
+  const dm = useThreadDm(thread);
   // A thread with a mission (ADR 0029): the mission header; who only reads gets a note.
   const mission = useThreadMission(org.id, threadId).data ?? null;
   const loaded = Boolean(thread);
@@ -93,6 +96,20 @@ export function ThreadPage({
   const task = thread.channelKind === "task";
   const isFile = isFileThread(thread);
   const kind = file?.kind ?? "file";
+  const label = isFile
+    ? t(`live.conversation.placeholder.${kind}` as "live.conversation.placeholder.file")
+    : task || asTask
+      ? t("issues.commentPlaceholder")
+      : t("threads.view.composer");
+  // A DM's, a task's and a file's channel names are internal ("dm-…"): the field never says one. A DM's thread says
+  // who it writes to, as its DM does; a task's or a file's what its box is for.
+  const placeholder = dm?.name
+    ? dm.agent
+      ? t("places.composer.agent", { ...agentGrammar(dm.name, shownName(dm.name)) })
+      : t("places.composer.person", { name: dm.name })
+    : dm || task || isFile
+      ? label
+      : undefined;
   return (
     <ChannelPage
       channelId={thread.channelId}
@@ -101,7 +118,7 @@ export function ThreadPage({
       // A DM isn't in the channel list: the thread's own view of where it lives is enough here.
       fallback={{
         id: thread.channelId,
-        name: thread.channelName,
+        name: dm ? dm.name || t("threads.dm") : thread.channelName,
         topic: "",
         visibility: "private",
         isMember: true,
@@ -135,11 +152,8 @@ export function ThreadPage({
           mission && isOpenMission(mission) && mission.role === "none" ? (
             <MissionJoinNote mission={mission} />
           ) : undefined,
-        composerLabel: isFile
-          ? t(`live.conversation.placeholder.${kind}` as "live.conversation.placeholder.file")
-          : task || asTask
-            ? t("issues.commentPlaceholder")
-            : t("threads.view.composer"),
+        composerLabel: label,
+        composerPlaceholder: placeholder,
         composerReplacement: archived ? <ArchivedNote thread={thread} /> : undefined,
         panel: Boolean(onClose),
         // A person's reply here makes it a "Responder" thread (its replies leave the channel's timeline),

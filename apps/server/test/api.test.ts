@@ -59,6 +59,21 @@ describe("sign-up policy (self-host)", () => {
     });
   });
 
+  test("auth-config says the app's compose service where it is told, for the commands run on the server", async () => {
+    const service = async () =>
+      ((await (await browser(t)("/api/app/auth-config")).json()) as { composeService: string | null }).composeService;
+    expect(await service()).toBeNull();
+    await t.close();
+    t = await createTestServer({ env: { DOUG_COMPOSE_SERVICE: "agentes" } });
+    expect(await service()).toBe("agentes");
+    await t.close();
+    // It goes into a command people paste: nothing but a service's name.
+    await expect(createTestServer({ env: { DOUG_COMPOSE_SERVICE: "dougbot; rm -rf /" } })).rejects.toThrow(
+      "DOUG_COMPOSE_SERVICE",
+    );
+    t = await createTestServer();
+  });
+
   test("the installation's code goes to a signed-in person, never to the sign-in screen", async () => {
     await t.close();
     t = await createTestServer({ env: { DOUG_CLIENT_CODE: "064", SUPPORT_EMAIL: "help@example.com" } });

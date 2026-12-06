@@ -117,7 +117,18 @@ describe("the prompt", () => {
       '"type":"card"',
       '"type":"result"',
       '"type":"actions"',
+      '"type":"ideas"',
+      '"type":"hooks"',
       '"type":"slides"',
+      '"type":"schedule_grid"',
+      '"type":"art_review"',
+      '"type":"ad_preview"',
+      '"type":"channel_draft"',
+      '"type":"meeting_actions"',
+      '"type":"scope_builder"',
+      '"type":"compare"',
+      '"type":"checklist"',
+      '"type":"references"',
       '"say"',
       "draw",
       "send",
@@ -125,7 +136,7 @@ describe("the prompt", () => {
       expect(BLOCK_MANUAL).toContain(part);
     expect(BLOCK_MANUAL).toContain("you write no HTML, CSS or colors");
     expect(BLOCK_MANUAL).toContain("runs only when a person presses it");
-    expect(BLOCK_MANUAL.length).toBeLessThan(6500);
+    expect(BLOCK_MANUAL.length).toBeLessThan(9500);
   });
 
   test("show_block is short and says to show one unprompted; the manual comes with a call without html", async () => {

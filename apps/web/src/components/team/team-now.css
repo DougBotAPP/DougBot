@@ -1,5 +1,5 @@
 /* "Seu time agora" (docs/adr/doug-0017-agents-lean.md). */
-.team-now {
+div.team-now {
   white-space: normal;
   align-self: stretch;
   width: 100%;

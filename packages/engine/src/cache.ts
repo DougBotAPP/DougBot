@@ -151,6 +151,12 @@ export const caches = {
    * turns true once a first client or card exists and a minute late is harmless, so a TTL covers it, no invalidation.
    */
   portalInUse: new TtlCache<boolean>(60_000),
+  /**
+   * A search query's vector (`gateway.embed`, `orgId:hash` of the provider, model and text): the same text always has
+   * the same vector, so nothing invalidates it: a day, so an hourly or daily routine's brief is embedded once. Capped,
+   * as each is about 8 KB.
+   */
+  queryVectors: new TtlCache<unknown>(24 * 3600_000, 1000),
   /** Light previews of design review slides (`orgId:config:previewKey`), avoiding repeated bucket reads. */
   designPreviews: new TtlCache<{ body: Uint8Array; contentType: string }>(3600_000, 200),
 };

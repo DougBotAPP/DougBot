@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
+  advanceScroll,
+  BOARD_SCROLL,
+  boardEdgeVelocity,
   cardShift,
   cardSlotAt,
   cardsWithout,
@@ -8,15 +12,20 @@ import {
   type DragCardGeo,
   type DragListGeo,
   type DragSlot,
+  LIST_SCALE,
+  LIST_ZOOM,
+  listCenterX,
   listEdge,
   listEdgeSpeed,
   listGrowth,
+  maxBoardScroll,
   pagedTo,
   scrolledBy,
   sideEdge,
   slotTop,
+  targetBoardScroll,
 } from "@/features/portal/drag";
-import { BOARD, orderAfterDrop } from "@/features/portal/model";
+import { BOARD, boardListWidth, boardStep, listSlotAt, orderAfterDrop } from "@/features/portal/model";
 
 /** Five cards of different heights, 8 apart, as a list lays them out. */
 const heights = [60, 90, 40, 70, 50];
@@ -168,5 +177,140 @@ describe("edges", () => {
     expect(scrolledBy(595, 2, 1000, 400)).toBe(600);
     expect(scrolledBy(100, 1, 1000, 400)).toBe(106);
     expect(scrolledBy(0, 2, 300, 400)).toBe(0);
+  });
+});
+
+describe("zoomed-out list reordering", () => {
+  const width = 390;
+  const listWidth = boardListWidth(width);
+  const step = boardStep(width);
+
+  test("listSlotAt unprojects screen X around viewport center during zoomed-out overview", () => {
+    // At scroll=0, center of screen (195) is list 0; right edge (360) unprojects to ~479 -> list 1.
+    expect(listSlotAt(0, 195, step, 5, LIST_ZOOM, width)).toBe(0);
+    expect(listSlotAt(0, 360, step, 5, LIST_ZOOM, width)).toBe(1);
+    // Scrolled to list 2: left edge unprojects behind list 2 -> slot 1; center -> slot 2; right edge -> slot 3.
+    expect(listSlotAt(step * 2, 25, step, 5, LIST_ZOOM, width)).toBe(1);
+    expect(listSlotAt(step * 2, 195, step, 5, LIST_ZOOM, width)).toBe(2);
+    expect(listSlotAt(step * 2, 365, step, 5, LIST_ZOOM, width)).toBe(3);
+    // Boundary clamping and safe fallbacks for invalid zoom/width/count.
+    expect(listSlotAt(0, -500, step, 5, LIST_ZOOM, width)).toBe(0);
+    expect(listSlotAt(step * 10, 500, step, 5, LIST_ZOOM, width)).toBe(4);
+    expect(listSlotAt(0, 195, step, 0, LIST_ZOOM, width)).toBe(0);
+    expect(listSlotAt(0, 195, step, 4, 0, width)).toBe(0);
+    expect(listSlotAt(0, 195, step, 4, Number.NaN, 0)).toBe(0);
+  });
+
+  test("listCenterX + listSlotAt keeps any header grab point in its own slot at lift and advances past sibling midpoints", () => {
+    for (const w of [320, 390, 430]) {
+      const lw = boardListWidth(w);
+      const st = boardStep(w);
+      const count = 4;
+      const maxS = maxBoardScroll(count, st, w);
+      for (let fromI = 0; fromI < count; fromI++) {
+        const scroll = targetBoardScroll(fromI, st, maxS);
+        for (const grabX of [0, lw / 2, lw]) {
+          const fx = BOARD.side + fromI * st - scroll + grabX;
+          const cx = listCenterX(fx, grabX, lw, LIST_SCALE);
+          expect(listSlotAt(scroll, cx, st, count, LIST_ZOOM, w)).toBe(fromI);
+        }
+      }
+    }
+    // Dragging list 1 (centered at scroll=step) past list 2's midpoint advances slot from 1 to 2.
+    const scroll1 = step;
+    const grabMid = listWidth / 2;
+    const list2CenterScreen = width / 2 + (BOARD.side + 2 * step - scroll1 + listWidth / 2 - width / 2) * LIST_ZOOM;
+    const fxPastMid = list2CenterScreen + 10;
+    expect(listSlotAt(scroll1, listCenterX(fxPastMid, grabMid, listWidth, LIST_SCALE), step, 4, LIST_ZOOM, width)).toBe(
+      2,
+    );
+  });
+
+  test("continuous board edge scroll velocity ramps cleanly and compensates for zoom", () => {
+    expect(boardEdgeVelocity(195, width, 1)).toBe(0);
+    expect(boardEdgeVelocity(195, width, LIST_ZOOM)).toBe(0);
+    expect(boardEdgeVelocity(10, 0, 1)).toBe(0);
+    expect(boardEdgeVelocity(Number.NaN, width, 1)).toBe(0);
+
+    // Symmetric left vs right edges.
+    const left = boardEdgeVelocity(12, width, 1);
+    const right = boardEdgeVelocity(width - 12, width, 1);
+    expect(left).toBeLessThan(0);
+    expect(right).toBeCloseTo(-left, 6);
+
+    // Deeper inside edge zone scrolls faster, capped within [minSpeed, maxSpeed].
+    const shallow = boardEdgeVelocity(width - BOARD_SCROLL.zone + 8, width, 1);
+    const deep = boardEdgeVelocity(width - 2, width, 1);
+    expect(shallow).toBeGreaterThanOrEqual(BOARD_SCROLL.minSpeed);
+    expect(deep).toBeGreaterThan(shallow);
+    expect(deep).toBeLessThanOrEqual(BOARD_SCROLL.maxSpeed);
+
+    // Zoomed-out board scales content velocity by 1 / LIST_ZOOM so screen motion matches 1x.
+    expect(boardEdgeVelocity(12, width, LIST_ZOOM)).toBeCloseTo(left / LIST_ZOOM, 6);
+  });
+
+  test("advanceScroll, maxBoardScroll, and targetBoardScroll stay bounded", () => {
+    const maxS = maxBoardScroll(5, step, width);
+    expect(maxS).toBe(2 * BOARD.side + 5 * listWidth + 4 * BOARD.gap - width);
+    expect(maxBoardScroll(5, step, width, 2000)).toBe(2000 - width);
+    expect(maxBoardScroll(0, step, 0)).toBe(0);
+
+    expect(advanceScroll(100, 300, 20, maxS)).toBeCloseTo(106, 6);
+    // dt capped at 50ms.
+    expect(advanceScroll(100, 300, 200, maxS)).toBeCloseTo(115, 6);
+    // Clamped to [0, maxS].
+    expect(advanceScroll(10, -500, 50, maxS)).toBe(0);
+    expect(advanceScroll(maxS - 2, 500, 50, maxS)).toBe(maxS);
+    expect(advanceScroll(Number.NaN, 100, 16, maxS)).toBe(0);
+
+    expect(targetBoardScroll(0, step, maxS)).toBe(0);
+    expect(targetBoardScroll(2, step, maxS)).toBe(2 * step);
+    expect(targetBoardScroll(10, step, maxS)).toBe(maxS);
+    expect(targetBoardScroll(-1, step, maxS)).toBe(0);
+  });
+});
+
+describe("board drag structural invariants", () => {
+  const planBoard = readFileSync(new URL("../../src/features/portal/PlanBoard.tsx", import.meta.url), "utf8");
+  const boardDrag = readFileSync(new URL("../../src/features/portal/BoardDrag.tsx", import.meta.url), "utf8");
+  const stageBoard = readFileSync(new URL("../../src/features/portal/StageBoard.tsx", import.meta.url), "utf8");
+
+  test("PlanBoard keeps DragListHead ancestors visible, interactive, and memoized", () => {
+    expect(planBoard).not.toContain("styles.hidden");
+    expect(planBoard).not.toContain("scrollEnabled={!held}");
+    expect(planBoard).toContain("const ListColumn = memo(function ListColumn");
+    expect(planBoard).toContain("useBoardZoomStyle");
+    expect(planBoard).toContain("useListHoleStyles");
+  });
+
+  test("BoardDrag splits HeldCtx from Ctx and avoids blurred boxShadow on DragOverlay", () => {
+    expect(boardDrag).not.toMatch(/\bboxShadow\s*:/);
+    expect(boardDrag).toContain("HeldCtx");
+    expect(boardDrag).toContain("export function useBoardZoomStyle");
+    expect(boardDrag).toContain("export function useListHoleStyles");
+  });
+
+  test("a drop ends with its own flight, never with an axis that had nowhere to go", () => {
+    // Reanimated ends at once an animation already at its target: a list let go with the finger level kept `oy`, and
+    // the drop was over before it flew.
+    const end = boardDrag.slice(
+      boardDrag.indexOf("const endDrag = useCallback("),
+      boardDrag.indexOf("const cancelHeld"),
+    );
+    expect(end).toMatch(
+      /flight\.value = 0;\s*flight\.value = withTiming\(1, \{ duration \}, \(\) => \{\s*scheduleOnRN\(onDrop,/,
+    );
+    expect(end.match(/scheduleOnRN\(onDrop,/g)).toHaveLength(1);
+    expect(boardDrag).toContain("cancelAnimation(flight);");
+  });
+
+  test("a list dropped on the trash leaves as it is, never back at full size for a frame", () => {
+    expect(boardDrag).toContain("if (trash) overlayShown.value = 0;");
+  });
+
+  test("StageBoard stays compatible without scrollEnabled mutations or shadow prop", () => {
+    expect(stageBoard).not.toContain("scrollEnabled={!held}");
+    expect(stageBoard).not.toContain("GHOST_SHADOW");
+    expect(stageBoard).toContain("<DragOverlay rim=");
   });
 });

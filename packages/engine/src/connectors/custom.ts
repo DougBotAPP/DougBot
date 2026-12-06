@@ -1146,21 +1146,84 @@ export async function knownToolNames(db: Database, connectionId: string): Promis
  * Our own rules' level for a Composio action the catalog gained after the connection was made: nobody has to review
  * what this server itself chose to offer. A sensitive one asks a person; what someone turned off stays off.
  */
-export async function takeSuggested(db: Database, connectionId: string, names: string[]) {
+export async function takeSuggested(db: Database, connectionId: string, names: string[], thirdParty = false) {
+  // Someone else's server: its reading tools are in, any other asks a person.
+  const free = thirdParty ? sql`('read')` : sql`('read', 'write')`;
   await db
     .update(customTools)
     .set({
-      access: sql`case when ${customTools.sensitive} or ${customTools.suggestedAccess} not in ('read', 'write') then 'approval' else ${customTools.suggestedAccess} end`,
+      access: sql`case when ${customTools.sensitive} or ${customTools.suggestedAccess} not in ${free} then 'approval' else ${customTools.suggestedAccess} end`,
     })
     .where(
       and(eq(customTools.connectionId, connectionId), inArray(customTools.name, names), isNull(customTools.access)),
     );
 }
 
-export async function classifiedTools(db: Database, connectionId: string) {
-  const rows = await toolRows(db, [connectionId]);
-  return rows.filter((t) => ACCESS.includes(t.access as ToolAccess));
+/** A connection's listed tools nobody decided about yet. */
+export async function undecidedTools(db: Database, connectionId: string): Promise<string[]> {
+  const rows = await db
+    .select({ name: customTools.name })
+    .from(customTools)
+    .where(and(eq(customTools.connectionId, connectionId), isNull(customTools.access), isNull(customTools.removedAt)));
+  return rows.map((r) => r.name);
 }
+
+/**
+ * A connection brought from another workspace (`carried_from_id`) with no tool of its own, because its source wasn't
+ * reviewed yet: the levels a person chose there since. False when there are none.
+ */
+export async function levelsFromSource(db: Database, c: ConnectorConnection): Promise<boolean> {
+  if (!c.carriedFromId || (await knownToolNames(db, c.id)).size > 0) return false;
+  const [source] = await db
+    .select()
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.id, c.carriedFromId), isNull(connectorConnections.revokedAt)));
+  // The source still reaches the same server as the same owner: never another one's choices.
+  if (!source?.reviewedAt || source.serverUrl !== c.serverUrl || source.ownerUserId !== c.ownerUserId) return false;
+  const tools = await db
+    .select()
+    .from(customTools)
+    .where(and(eq(customTools.connectionId, source.id), isNull(customTools.removedAt)));
+  if (tools.length === 0) return false;
+  await db
+    .insert(customTools)
+    .values(tools.map(({ id: _id, firstSeenAt: _seen, ...t }) => ({ ...t, orgId: c.orgId, connectionId: c.id })))
+    .onConflictDoNothing();
+  return true;
+}
+
+export async function classifiedTools(db: Database, connectionId: string) {
+  return classifiedOf(await toolRows(db, [connectionId]));
+}
+
+/** Of a connection's rows (`connectionToolRows`), the tools in use with a level: `classifiedTools`. */
+const classifiedOf = (rows: readonly ToolRow[]) =>
+  rows.filter((t) => t.removedAt === null && ACCESS.includes(t.access as ToolAccess));
+
+/**
+ * What listing a run's tools reads of each of its connections' tools (`classifiedTools`, `knownToolNames`,
+ * `undecidedTools`), for all of them in one read: removed tools too, by name like `toolRows`.
+ */
+export async function connectionToolRows(db: Database, connectionIds: string[]) {
+  const byConnection = new Map<string, ToolRow[]>(connectionIds.map((id) => [id, []]));
+  const rows =
+    connectionIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(customTools)
+          .where(inArray(customTools.connectionId, connectionIds))
+          .orderBy(asc(customTools.name));
+  for (const row of rows) byConnection.get(row.connectionId)?.push(row);
+  return {
+    classified: (id: string) => classifiedOf(byConnection.get(id) ?? []),
+    known: (id: string) => new Set((byConnection.get(id) ?? []).map((r) => r.name)),
+    undecided: (id: string) =>
+      (byConnection.get(id) ?? []).filter((r) => r.access === null && r.removedAt === null).map((r) => r.name),
+  };
+}
+
+export type ConnectionToolRows = Awaited<ReturnType<typeof connectionToolRows>>;
 
 /**
  * Applies our suggestion to every tool not classified yet (admins), in one

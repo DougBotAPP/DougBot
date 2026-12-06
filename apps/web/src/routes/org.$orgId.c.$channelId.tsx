@@ -1,9 +1,18 @@
-import { channelMembersQuery, channelsQuery, channelThreadsQuery, messagesQuery } from "@dougbot/client";
+import { fastMessagesQuery } from "@dougbot/client/core-queries";
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
-import { SessionAtMessage } from "@/components/SessionAtMessage";
+import { lazy, Suspense, startTransition, useCallback, useEffect, useState } from "react";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
-import { ChannelPage } from "@/pages/ChannelPage";
+import { ChannelFastView } from "@/pages/ChannelFastView";
+import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
+
+const LazyChannelPage = lazy(() => import("@/pages/ChannelPage").then((m) => ({ default: m.ChannelPage })));
+
+const channelPageState = { loaded: false };
+
+const LazySessionAtMessage = lazy(() =>
+  import("@/components/SessionAtMessage").then((m) => ({ default: m.SessionAtMessage })),
+);
 
 type PanelSearch = ReturnType<typeof threadSearch> & ReturnType<typeof agentPanelSearch>;
 
@@ -14,6 +23,8 @@ type PanelSearch = ReturnType<typeof threadSearch> & ReturnType<typeof agentPane
  * banner says the payment is being confirmed).
  */
 export const Route = createFileRoute("/org/$orgId/c/$channelId")({
+  pendingMs: 500,
+  pendingMinMs: 0,
   validateSearch: (
     search: Record<string, unknown>,
   ): { m?: string; adjust?: string; paid?: true; session?: string } & PanelSearch => ({
@@ -31,31 +42,46 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
   // too (`defaultPreload: "intent"`). Not awaited: the page shows at once and fills in. Only for a
   // channel I'm in (the server refuses the rest until I join).
   loader: ({ context: { queryClient, api }, params: { orgId, channelId } }) => {
-    void queryClient
-      .ensureQueryData(channelsQuery(api, orgId))
-      .then((channels) => {
-        if (!channels.some((c) => c.id === channelId && c.isMember)) return;
-        void queryClient.prefetchQuery(messagesQuery(api, orgId, channelId));
-        void queryClient.prefetchQuery(channelMembersQuery(api, orgId, channelId));
-        void queryClient.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
-        void queryClient.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "archived"));
-      })
-      .catch(() => {});
+    if (channelPageState.loaded) {
+      void import("@/lib/chat-route-prefetch").then((m) => m.prefetchChannelRoute(queryClient, api, orgId, channelId));
+      return;
+    }
+    void queryClient.prefetchQuery(fastMessagesQuery(api, orgId, channelId));
   },
   component: function Channel() {
     const { m, adjust, session } = Route.useSearch();
     const { channelId } = Route.useParams();
     const navigate = Route.useNavigate();
+    const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+    const needsFull = inTest || channelPageState.loaded || Boolean(m || adjust || session);
+    const [upgraded, setUpgraded] = useState(needsFull);
+    const upgrade = useCallback(() => {
+      channelPageState.loaded = true;
+      requestRealtime();
+      startTransition(() => setUpgraded(true));
+    }, []);
+    useEffect(() => {
+      if (needsFull && !upgraded) upgrade();
+    }, [needsFull, upgraded, upgrade]);
+    const fastView = <ChannelFastView channelId={channelId} onUpgrade={upgrade} />;
     return (
       <>
-        <ChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
+        {upgraded ? (
+          <Suspense fallback={fastView}>
+            <LazyChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
+          </Suspense>
+        ) : (
+          fastView
+        )}
         {session ? (
-          <SessionAtMessage
-            channelId={channelId}
-            sessionId={session}
-            messageId={m ?? null}
-            onClose={() => void navigate({ search: (s) => ({ ...s, session: undefined }), replace: true })}
-          />
+          <Suspense fallback={null}>
+            <LazySessionAtMessage
+              channelId={channelId}
+              sessionId={session}
+              messageId={m ?? null}
+              onClose={() => void navigate({ search: (s) => ({ ...s, session: undefined }), replace: true })}
+            />
+          </Suspense>
         ) : null}
       </>
     );

@@ -1,4 +1,4 @@
-import type { SignInProvider } from "@dougbot/client";
+import type { SignInProvider } from "@dougbot/client/boot";
 import { earlyAccessToken } from "@dougbot/client/lib/guards";
 import { createFileRoute } from "@tanstack/react-router";
 import { DesktopSignInPage } from "@/pages/DesktopSignInPage";

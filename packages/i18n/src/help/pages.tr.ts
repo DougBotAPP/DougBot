@@ -714,17 +714,26 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
       "agentes.chat'i kendi sunucunuzda, ücretsiz, tüm ekibiniz için çalıştırın. Tek bir komut her şeyi hazırlar.",
     sections: [
       {
-        id: "choose",
-        heading: "Hangi kurulumu seçmeli",
+        id: "install",
+        heading: "Kurun",
         blocks: [
+          "Sunucuda şunu çalıştırın:",
           {
-            list: [
-              "**agentes.chat Cloud**: her ekip için, her yerden erişilebilir. Onu biz çalıştırır, günceller ve yedekleriz. Her çalışma alanına kendi bilgisayarı verilir ve orada her ajan ayrı bir kullanıcıdır.",
-              "**Uygulamayla kendi bilgisayarınız**: sizin ya da küçük bir ekip için, o bilgisayar açıkken erişilebilir. Açık kalan bir Mac mini iyi iş görür. Tek tıkla güncellenir, yedeğini elle alırsınız. Ajanlar o bilgisayarda sizin adınıza çalışır.",
-              "**Bir sunucu**: daha büyük bir ekip için, her zaman açık. Üç komutla güncellenir ve her gün kendiliğinden yedek alabilir. Debian 13'te her ajan ayrı bir kullanıcıdır.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "Bilgisayarınızdan bir sunucuya: [Bir sunucuya taşıma](/help/run-on-your-computer#moving). Hepsi [Ajanlarınızı getirin](/help/import) ile başka birinden ajan getirebilir.",
+          "Eksikleri kurar, sonra birkaç soru sorar: insanların nasıl erişeceği, e-posta, bu sunucunun ajanlarınızın bilgisayarı da olup olmayacağı ve anonim kullanım istatistikleri gönderip göndermeyeceği. Önerilen cevap için Enter'a basın. `/opt/dougbot` içine kurulur (Docker'ı zaten kullanabilen bir kullanıcı için `~/dougbot`) ve ilk seferde yaklaşık 2 GB indirir.",
+          "Sonunda sunucunuzun adresini ve telefonunuz için bir QR kodu gösterir. Tekrar çalıştırmak güvenlidir: ayarlarınızı korur ve yalnızca eksik olanı tamamlar.",
+          "Kurulum programı olmadan aynı kurulum uygulamanın imajından, geçerli klasörde çalışır ve gerisini başlatan komutlarla biter:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Ekip kurulumu",
+        blocks: [
+          "Kurulumu bizim yapmamızı mı istersiniz? DougBot ekibi onu şirketinizde kurar. [dev@dougbot.app](mailto:dev@dougbot.app) adresine yazın.",
         ],
       },
       {
@@ -735,25 +744,22 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "64 bit Linux'lu bir sunucu ya da VPS, x64 veya arm64. Küçük bir ekip için 2 CPU, 4 GB bellek ve 20 GB disk iyi bir başlangıçtır. Bir Mac'te ya da PC'de [agentes.chat'i uygulama çalıştırır](/help/run-on-your-computer), Docker gerekmez.",
               "Compose ile Docker. Linux'ta eksikse kurulum programı önce sorar, sonra kurar.",
-              "Bir erişim yolu: ücretsiz bir Tailscale hesabı (varsayılan, özel, alan adı ve açık port gerekmez) ya da sunucuyu gösteren bir alan adı ve açık 80 ile 443 portları.",
+              "Bir erişim yolu: ücretsiz bir Tailscale hesabı (özel, alan adı ve açık port gerekmez) ya da sunucuyu gösteren bir alan adı ve açık 80 ile 443 portları.",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "Kurun",
+        id: "choose",
+        heading: "Hangi kurulumu seçmeli",
         blocks: [
-          "Sunucuda şunu çalıştırın:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Bir sunucu**: daha büyük bir ekip için, her zaman açık. Üç komutla güncellenir ve her gün kendiliğinden yedek alabilir. Debian 13'te her ajan ayrı bir kullanıcıdır.",
+              "**Uygulamayla kendi bilgisayarınız**: sizin ya da küçük bir ekip için, o bilgisayar açıkken erişilebilir. Açık kalan bir Mac mini iyi iş görür. Tek tıkla güncellenir, yedeğini elle alırsınız. Ajanlar o bilgisayarda sizin adınıza çalışır.",
+            ],
           },
-          "Eksikleri kurar, sonra birkaç soru sorar: insanların nasıl erişeceği, e-posta, bu sunucunun ajanlarınızın bilgisayarı da olup olmayacağı ve anonim kullanım istatistikleri gönderip göndermeyeceği. Önerilen cevap için Enter'a basın. `/opt/dougbot` içine kurulur (Docker'ı zaten kullanabilen bir kullanıcı için `~/dougbot`) ve ilk seferde yaklaşık 2 GB indirir.",
-          "Sonunda sunucunuzun adresini ve telefonunuz için bir QR kodu gösterir. Tekrar çalıştırmak güvenlidir: ayarlarınızı korur ve yalnızca eksik olanı tamamlar.",
-          "Node.js 18 veya daha yenisi varsa, boş bir klasörde `npx @dougbot/setup` aynı kurulumdur. Node yoksa uygulamanın imajından, geçerli klasörde çalışır ve gerisini başlatan komutlarla biter:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "Bilgisayarınızdan bir sunucuya: [Bir sunucuya taşıma](/help/run-on-your-computer#moving). Hepsi [Ajanlarınızı getirin](/help/import) ile başka birinden ajan getirebilir.",
         ],
       },
       {
@@ -762,9 +768,9 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, varsayılan: `https://dougbot.<tailnetiniz>.ts.net` adresinde özel HTTPS, yalnızca Tailscale ağınızdaki cihazlar için. Kurmadan önce https://console.tailscale.com/admin/dns sayfasında MagicDNS ve HTTPS'i açın. Ardından kurulum, Tailscale'de oturum açıp sunucuyu eklemeniz için bir bağlantı ve QR kodu gösterir.",
+              "**Tailscale**: `https://dougbot.<tailnetiniz>.ts.net` adresinde özel HTTPS, yalnızca Tailscale ağınızdaki cihazlar için. Kurmadan önce https://console.tailscale.com/admin/dns sayfasında MagicDNS ve HTTPS'i açın. Ardından kurulum, Tailscale'de oturum açıp sunucuyu eklemeniz için bir bağlantı ve QR kodu gösterir.",
               "**Herkese açık bir alan adı**: internetteki herkes açabilir, örneğin `https://chat.example.com` adresinde. Alan adını sunucuya yönlendirin ve 80 ile 443 portlarını açın. Kurulum sertifikayı alır ve yeniler, alan adı yayına girmeden önce de hesabınızı oluşturmanızı ister.",
-              "**Yalnızca bu makine**: `http://localhost:3000`, kendi bilgisayarınızda denemek için.",
+              "**Yalnızca bu makine**, varsayılan: `http://localhost:3000`, kendi bilgisayarınızda denemek için ya da bir sunucuda SSH tüneliyle.",
             ],
           },
           "Tailscale'de sunucu, anahtarının süresi 180 gün sonra dolunca ağınızdan çıkar. Kalması için https://console.tailscale.com/admin/machines sayfasında sunucunun **⋯** menüsünü açıp **Disable Key Expiry** seçin.",
@@ -839,6 +845,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Bir komut “permission denied” yanıtı verirse (yönetici olarak yapılan kurulumda `.env` yalnızca yöneticiye aittir), burada ve bu sayfanın geri kalanında `curl` ile her `docker compose` komutunun başına `sudo` ekleyin.",
           "Yeni sürüm başlarken veritabanı kendini günceller. Ayarlarınızı `.env` içinde tutun ve `docker-compose.yml` dosyasını asla düzenlemeyin, çünkü her güncelleme onu değiştirir. Büyük bir sıçramadan önce yedek alın: daha yeni bir sürümün güncellediği bir veritabanı eski bir sürümde açılmaz.",
         ],
       },

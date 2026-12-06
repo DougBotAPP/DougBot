@@ -1,12 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { openSearch } from "@/lib/open-param";
-import {
-  ROUTINE_STATUSES,
-  type RoutineStatusFilter,
-  RoutinesPage,
-  type RoutinesSearchState,
-} from "@/pages/RoutinesPage";
+import { RoutinesPage } from "@/pages/RoutinesPage";
+import { ROUTINE_STATUSES, type RoutineStatusFilter, type RoutinesSearchState } from "@/pages/routines-search";
 
 const isStatus = (v: unknown): v is RoutineStatusFilter =>
   typeof v === "string" && (ROUTINE_STATUSES as readonly string[]).includes(v);

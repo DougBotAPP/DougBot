@@ -29,6 +29,7 @@ import {
   type LinePlace,
   runKeys,
 } from "@dougbot/client/lib/approval-card";
+import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
 import { approvalWhy, approvalWords } from "@dougbot/client/lib/approval-origin";
 import { approvalChange } from "@dougbot/client/lib/approval-review";
@@ -42,6 +43,7 @@ import {
 import { joinNames, nextLabel, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
+import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
 import { importantApproval } from "@dougbot/ui/motion/micro";
 import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -62,7 +64,9 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { ApprovalDraftPreview, useMobileDraftButton } from "../approvals/ApprovalDraftSheet";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
+import { PostDraftsAsk } from "../approvals/PostDraftCards";
 import {
   ApprovalAheadLine,
   ApprovalChangePreview,
@@ -118,6 +122,9 @@ export function ApprovalInline({ approvalId, messageId }: { approvalId: string; 
   const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, a).map((x) =>
     asOfNow(x),
   );
+  // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
+  const drafts = postDraftsOf(items.length > 1 ? items : [a]);
+  if (drafts) return <PostDraftsAsk items={drafts} />;
   if (items.length > 1) return <ApprovalGroupAsk items={items} />;
   return <ApprovalAsk approval={a} />;
 }
@@ -612,16 +619,24 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { approve, pending, high } = useApproveNow(a, () => asks?.settle(a.id));
   const { refuse, pending: refusing } = useRefuseApproval(a, () => asks?.settle(a.id));
   const answer = useApprovalAnswer(a);
+  const draft = useMobileDraftButton(a);
   const title = approvalHeadline(t, a, i18n.language);
   const where = useApprovalWhere(a, title);
   const decided = Boolean(answer);
+  const editable = decided ? null : editableOf(a);
   const change = decided ? null : approvalChange(a);
-  // What will change: the text it writes, else an email or a message as it goes; nothing once decided.
-  const preview = decided ? undefined : change ? (
+  // What will change: the text it writes, else an email or a message as it goes (with editable draft preview when offered); nothing once decided.
+  const basePreview = decided ? undefined : change ? (
     <ApprovalChangePreview change={change} />
   ) : hasApprovalPreview(a) ? (
     <ApprovalPreview approval={a} />
   ) : undefined;
+  const preview =
+    !decided && !change && editable ? (
+      <ApprovalDraftPreview approval={a} read={basePreview} disabled={pending || refusing} />
+    ) : (
+      basePreview
+    );
   // Nothing at the foot for who can't decide when its top line says who it waits for.
   const footShown = a.canDecide || !owner;
   return (
@@ -655,13 +670,24 @@ function ApprovalAsk({ approval: a }: { approval: Approval }) {
               // switch on the request's screen, not a third button here.
               <View style={styles.itemActs}>
                 {high ? (
-                  <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
+                  <HoldButton
+                    size="card"
+                    label={draft.edited ? draft.holdLabel : t("mobile.approval.hold")}
+                    disabled={pending || refusing || draft.blocked}
+                    onConfirm={() => approve()}
+                  />
                 ) : (
                   <Button
                     variant="primary"
                     size="card"
-                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
-                    disabled={pending || refusing}
+                    label={
+                      draft.edited
+                        ? draft.label
+                        : approvalAction(a) === "draft"
+                          ? t("approval.approve.draft")
+                          : t("mobile.approval.approve")
+                    }
+                    disabled={pending || refusing || draft.blocked}
                     onPress={() => approve()}
                   />
                 )}

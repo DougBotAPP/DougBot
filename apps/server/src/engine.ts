@@ -19,10 +19,13 @@ import {
   AntigravityBrain,
   APP_FAULT_HINT,
   type ArtifactDeps,
+  type AudioBankHit,
+  type AudioBankQuery,
   agentScopeFromDb,
   approvalsLevelOf,
   asksOf,
   authorizeStream,
+  BRAVE_SEARCH_NANO_USD,
   type BrainTurn,
   blockSpecAt,
   bunHouseSocket,
@@ -51,6 +54,7 @@ import {
   createCalendarToolSource,
   createChatToolSource,
   createClaudeCodeBrain,
+  createCliPrewarm,
   createCoAuthorToolSource,
   createConnectionRequestToolSource,
   createConnectorToolSource,
@@ -63,6 +67,7 @@ import {
   createDesktopPointers,
   createDesktopToolSource,
   createDeviceToolSource,
+  createDougWallet,
   createEgressFetch,
   createEgressRelay,
   createFeedbackToolSource,
@@ -90,6 +95,7 @@ import {
   createMarketplaceToolSource,
   createMediaGenerationToolSource,
   createMediaToolSource,
+  createMeetingHubToolSource,
   createMeetingToolSource,
   createMissionHooks,
   createMissionRunToolSource,
@@ -106,6 +112,8 @@ import {
   createProductHelpToolSource,
   createPurchaseToolSource,
   createReactToolSource,
+  createRelayVoice,
+  createRelayVoiceClient,
   createReleaseAsksToolSource,
   createSandboxToolSource,
   createSayNowToolSource,
@@ -118,30 +126,42 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
+  createT3CodeToolSource,
   createTeamIncidentsToolSource,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
   createVaultToolSource,
+  createVideoAudioBankToolSource,
   createVideoReviewToolSource,
+  createVideoTemplateToolSource,
+  createWalletAlerts,
+  createWalletCharges,
+  createWalletSpeechEngine,
   createWebTaskToolSource,
   createWebToolSource,
+  createWebWallet,
   createWhatsAppToolSource,
   createWikiToolSource,
   createWithdrawRequestToolSource,
   createWorkspaceToolSource,
   createWorkToolSource,
+  creditsAt,
   deliverToApp,
   deviceWaitHooks,
   type EmailArt,
   emailArtAt,
   envSpeechEngines,
+  FIRECRAWL_SCRAPE_NANO_USD,
   feedbackDestination,
   type GatewayEmbeddings,
   type GitProxyDeps,
+  GOOGLE_TEXT_SEARCH_NANO_USD,
   GrokBrain,
   getAgentCached,
+  gptLiveOwnKey,
   type HouseAi,
+  type HouseVoiceDeps,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -156,6 +176,7 @@ import {
   MEDIA_POLL_JOB,
   type MediaDeps,
   type MeetingDeps,
+  type MeetingHubDeps,
   machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
@@ -166,6 +187,7 @@ import {
   outboundFetch,
   type PhoneDeps,
   platformCapJudge,
+  platformCapReached,
   postPersonMessage,
   prepareAgentCode,
   publicHttpsFetch,
@@ -194,16 +216,24 @@ import {
   type VaultDeps,
   type VideoReviewDeps,
   type VoiceDeps,
+  type WalletCharges,
+  type WalletViewDeps,
   type WhatsAppAgentDeps,
+  walletRelayModelAccess,
   warmAgentBrowser,
   withComposio,
   withJudgeFallback,
+  withJudgmentLog,
   withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
+import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappMeta, whatsappVoiceOut } from "./routes/app/context";
 import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
+import { createS3AudioBankSearcher } from "./routes/wallet-relay/audio-bank";
+import type { WalletRelayServiceDeps } from "./routes/wallet-relay/kit";
+import { relayHouseVoiceKey } from "./routes/wallet-relay/voice";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -244,6 +274,8 @@ export interface EngineOptions {
   storageHost?: StorageHost;
   /** Tests: fake speech providers. */
   speechFetch?: SpeechFetch;
+  /** The Meetings hub's connected calendars, in place of the connections' (tests; docs/adr/doug-0127-meetings-hub.md). */
+  meetingCalendarClients?: MeetingHubDeps["calendarClients"];
   resolveHost?: ResolveHost;
   /** Per-run stage breakdown (debug log). */
   onRunProfile?: RunExecutorDeps["onRunProfile"];
@@ -277,17 +309,68 @@ export function buildEngine(o: EngineOptions) {
   const { db, config, adapters } = o;
   const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
   const metaGateway = whatsappMeta(o.http);
-  // Phone calls (docs/adr/doug-0035-phone-calls.md): each owner's line to their calling service.
-  const phone: PhoneDeps = {
-    db,
-    pubsub: adapters.pubsub,
-    keyWrapper: adapters.keyWrapper,
-    keyWrappers,
-    publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011).
-    media: adapters.zimMedia ?? null,
-    log: o.log,
-  };
+  // The wallet a house key's service may charge (docs/adr/doug-0135-doug-wallet.md §2): only the one this server reaches
+  // itself. Through DougBot's wallet relay a server never charges; the relay meters what it serves.
+  const directWallet = adapters.zimMedia && adapters.zimMedia.mode !== "relay" ? adapters.zimMedia : null;
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §6, §7): the metered calls' charges where this server reaches the
+  // wallet itself, and the one wallet every house service asks before it answers.
+  const walletCharges: WalletCharges | null = directWallet
+    ? createWalletCharges({ db, media: directWallet, ...(o.log ? { log: o.log } : {}) })
+    : null;
+  const dougWallet = adapters.zimMedia
+    ? createDougWallet({
+        mode: directWallet ? "direct" : "relay",
+        db,
+        media: adapters.zimMedia,
+        relay: adapters.walletRelay ?? null,
+        charges: walletCharges,
+        // Direct servers: whether each service's house key is here, one line per service in the ADR's order (§8). The
+        // predicates run on each question, so one may read what is built further down. A feature changes only its line.
+        served: {
+          // Images and videos (§8.1).
+          media: () => true,
+          // The fixed IP (§8.1).
+          "fixed-ip": () => Boolean(adapters.zimMedia?.proxy),
+          // The house voice (§8.2).
+          "house-voice": () => Boolean(config.EMPIRIO_API_KEY),
+          // GPT-Live on the house key (§8.3).
+          "gpt-live": () => Boolean(config.LIVE_VOICE_OPENAI_KEY),
+          // Jev on this server's own key (§8.4).
+          jev: () => jevKey.own(),
+          // The reserve AI (§8.5).
+          "house-ai": () => Boolean(config.HOUSE_AI_DEEPSEEK_KEY),
+          // The navigator of `web_task` (§8.5).
+          navigator: () => Boolean(config.NAVIGATOR_OPENROUTER_KEY),
+          // Speech to text on the environment's engines (§8.6).
+          speech: () => speechEnvEngines.length > 0,
+          // The WhatsApp agent's voice notes (§8.6).
+          tts: () => Boolean(config.ELEVENLABS_API_KEY),
+          // Web search (§8.7).
+          "web-search": () => Boolean(config.BRAVE_SEARCH_API_KEY),
+          // Page reading (§8.7).
+          "web-scrape": () => Boolean(config.FIRECRAWL_API_KEY),
+          // Places (§8.7).
+          places: () => Boolean(config.GOOGLE_PLACES_API_KEY),
+        },
+        // Who tops the wallet up hears it runs low and ran out, once per crossing (addendum 2026-12-06).
+        observe: createWalletAlerts({ db, pubsub: adapters.pubsub, ...(o.log ? { log: o.log } : {}) }).observe,
+      })
+    : null;
+  // Who pays each service and its price, for the wallet's page (§9). Each service's feature fills its own entries where
+  // it is wired below (`walletOwn.jev = …`), so no two features touch the same lines.
+  const walletOwn: NonNullable<WalletViewDeps["own"]> = {};
+  const walletPlatform: NonNullable<WalletViewDeps["platform"]> = {};
+  const walletPrice: NonNullable<WalletViewDeps["price"]> = {};
+  const wallet: WalletViewDeps | null = dougWallet
+    ? { db, wallet: dougWallet, own: walletOwn, platform: walletPlatform, price: walletPrice }
+    : null;
+  // What each service router of the wallet relay needs (§5), filled where each service is wired below
+  // (`walletRelayServices.jev = …`); a router without its slot serves nothing.
+  const walletRelayServices: WalletRelayServiceDeps = {};
+  const audioBankOff = config.SONY_AUDIO_BANK_URL === "off";
+  const s3AudioBank = audioBankOff ? null : createS3AudioBankSearcher(config);
+  if (s3AudioBank) walletRelayServices.audioBank = s3AudioBank;
+  const audioBankRelay = !audioBankOff && !s3AudioBank ? (dougWallet?.relay ?? null) : null;
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
     o.embeddings ??
@@ -304,19 +387,48 @@ export function buildEngine(o: EngineOptions) {
             ...tuning,
           }
         : undefined);
-  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet.
+  // The house AI (docs/adr/doug-0047-house-ai.md): with the server's DeepSeek key and the credit wallet, or on a server
+  // that reaches the wallet through DougBot's relay, through the relay while it serves it (doug-0135 §8.5). Doug
+  // Wallet's switch for it stops it too.
+  const relayModels = dougWallet?.relay ? walletRelayModelAccess(dougWallet.relay) : null;
+  const houseWalletOn = dougWallet ? (orgId: string) => dougWallet.on(orgId, "house-ai") : undefined;
   const house: HouseAi | null =
-    config.HOUSE_AI_DEEPSEEK_KEY && adapters.zimMedia
-      ? { apiKey: config.HOUSE_AI_DEEPSEEK_KEY, media: adapters.zimMedia, ...(o.log ? { log: o.log } : {}) }
-      : null;
+    config.HOUSE_AI_DEEPSEEK_KEY && directWallet
+      ? {
+          apiKey: config.HOUSE_AI_DEEPSEEK_KEY,
+          media: directWallet,
+          ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+          ...(o.log ? { log: o.log } : {}),
+        }
+      : dougWallet && relayModels
+        ? {
+            relay: {
+              served: () => dougWallet.served("house-ai"),
+              baseURL: (orgId) => relayModels.baseURL("house", orgId),
+              key: relayModels.key,
+            },
+            media: dougWallet.media,
+            ...(houseWalletOn ? { walletOn: houseWalletOn } : {}),
+            ...(o.log ? { log: o.log } : {}),
+          }
+        : null;
   const gateway = createModelGateway({
     db,
     keyWrappers,
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
     house,
-    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it.
+    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it, else the
+    // workspace's, else, on a server on DougBot's wallet relay, the relay paid by the workspace's wallet (doug-0135 §8.5).
     navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorRelay:
+      dougWallet && relayModels
+        ? {
+            ready: async (orgId) => (await dougWallet.ready(orgId, "navigator")) === "ready",
+            baseURL: (orgId) => relayModels.baseURL("navigator", orgId),
+            key: relayModels.key,
+          }
+        : null,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -355,7 +467,18 @@ export function buildEngine(o: EngineOptions) {
     fetch: o.jevFetch,
     // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
     relayUrl: jevRelayOn(config) ? config.JEV_RELAY_URL : null,
+    // Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.4): each workspace's wallet answers where the installation has no
+    // key of its own, and on a `direct` server pays a workspace's Jev past its platform cap.
+    wallet: dougWallet,
+    ...(directWallet ? { platformCap: (orgId: string) => platformCapReached(db, orgId) } : {}),
   });
+  // The wallet's page (§9): a key or week of the installation's own pays every workspace's Jev; on a `direct` server
+  // the platform pays a workspace's under its cap; a judgment costs a fraction of a credit, so no price is shown.
+  walletOwn.jev = async () => !directWallet && (await jevKey.view()).source !== null;
+  walletPlatform.jev = async (orgId) => Boolean(directWallet) && jevKey.own() && !(await platformCapReached(db, orgId));
+  walletPrice.jev = async () => null;
+  // The relay's `jev/systemone` (§8.4), served with this server's own key.
+  walletRelayServices.jev = { jevKey, ...(o.jevFetch ? { fetch: o.jevFetch } : {}) };
   // The small model that routes and judges on an organization's keys (ADR 0074): the deployment's own on a
   // Claude or an OpenAI key, the catalog's routing pick on the others.
   const smallModels = { anthropic: config.ROUTER_MODEL, openai: config.OPENAI_CHEAP_MODEL };
@@ -366,23 +489,30 @@ export function buildEngine(o: EngineOptions) {
       gateway,
       resolveModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
     });
+    // Each judge kept on its own, so a fallback's answer and the failure that led to it are both on record
+    // (docs/adr/doug-0135-jev-outcomes.md).
     context.judge = withJudgeFallback(
-      platformCapJudge(
+      withJudgmentLog(
+        platformCapJudge(
+          db,
+          createJevJudge({
+            key: jevKey,
+            gateway,
+            timeoutMs: config.JEV_TIMEOUT_MS,
+            visionModel: config.JEV_VISION_MODEL,
+            fetch: o.jevFetch,
+          }),
+          (orgId) => jevKey.paysPastCap(orgId),
+        ),
         db,
-        createJevJudge({
-          key: jevKey,
-          gateway,
-          timeoutMs: config.JEV_TIMEOUT_MS,
-          visionModel: config.JEV_VISION_MODEL,
-          fetch: o.jevFetch,
-        }),
       ),
-      llmJudge,
-      () => jevKey.usable(),
+      withJudgmentLog(llmJudge, db),
+      (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).usable()),
     );
   }
   // Screenshots go only to Jev's vision model: with a fake judge (tests) nothing looks at them.
-  const vision = o.judge ? undefined : () => jevKey.usable();
+  // Per workspace: its Doug Wallet may pay Jev where the installation has no key (docs/adr/doug-0135-doug-wallet.md §8.4).
+  const vision = o.judge ? undefined : (orgId: string) => jevKey.forOrg(orgId).usable();
   // Nothing is judged for a workspace on hold or suspended: Jev bills the server, not the workspace.
   context.judge = standingJudge(db, context.judge);
   // Services through Composio (ADR 0107) share the mailboxes' client and its per-workspace count of calls.
@@ -412,7 +542,31 @@ export function buildEngine(o: EngineOptions) {
     pubsub: adapters.pubsub,
     portal: agentsPortal,
   };
-  const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
+  // Phone calls (docs/adr/doug-0035-phone-calls.md): owner's custom line or the built-in house calling service.
+  const phone: PhoneDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    publicUrl: config.PUBLIC_URL,
+    // The house voice is paid from the same credits as Mídia (ADR doug-0011). Only where this server reaches the wallet
+    // itself: phone calls take nothing through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md, "Not done").
+    media: directWallet,
+    // A call paid in credits reserves its limit as a voice session does (docs/adr/doug-0135-doug-wallet.md §6).
+    charges: directWallet ? (dougWallet?.charges ?? null) : null,
+    houseLine:
+      config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET
+        ? { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET }
+        : null,
+    blobs: artifacts.blobs,
+    log: o.log,
+  };
+  const media: MediaDeps = {
+    db,
+    zimMedia: adapters.zimMedia ?? null,
+    artifacts,
+    observeWallet: dougWallet?.observe ?? null,
+  };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
     db,
@@ -446,6 +600,7 @@ export function buildEngine(o: EngineOptions) {
   const fixedIp = createFixedIp({
     db,
     media: adapters.zimMedia?.proxy ?? null,
+    walletKnown: () => adapters.zimMedia?.known?.() ?? true,
     keyWrappers,
     hub: () => machineHub,
     log: o.log,
@@ -464,6 +619,36 @@ export function buildEngine(o: EngineOptions) {
     fixedIpAvailable: Boolean(adapters.zimMedia?.proxy),
     maxDurationMin: config.MEETING_MAX_DURATION_MIN,
     lobbyTimeoutSec: config.MEETING_LOBBY_TIMEOUT_SEC,
+    // The minutes and follow-ups of the Meetings hub (docs/adr/doug-0127-meetings-hub.md, phase 2): the workspace's
+    // small model through the Model Gateway, billed and recorded as a summary; none, and code writes them.
+    completeSummary: async (orgId, system, prompt) => {
+      const model = await smallModelFor({ db, gateway }, orgId, smallModels);
+      if (!model) return null;
+      const result = await gateway.complete({
+        orgId,
+        kind: "summary",
+        model,
+        system,
+        messages: [{ role: "user", content: prompt }],
+        maxTokens: 4096,
+        effort: "none",
+        signal: AbortSignal.timeout(60_000),
+      });
+      return result.text;
+    },
+    log: o.log,
+  };
+  // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): each person's agenda from DougBot's calendar and their
+  // connected calendars, scheduling, and the meeting bot's auto-join. Works without the bridge (no joining then).
+  const meetingsHub: MeetingHubDeps = {
+    db,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers,
+    pubsub: adapters.pubsub,
+    publicUrl: config.PUBLIC_URL,
+    connectors: connectorDeps,
+    ...(o.meetingCalendarClients ? { calendarClients: o.meetingCalendarClients } : {}),
+    meetings,
     log: o.log,
   };
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
@@ -556,6 +741,39 @@ export function buildEngine(o: EngineOptions) {
     sources: adapters.vaultSources ?? {},
     pubsub: adapters.pubsub,
   };
+  // Web search, page reading and places paid by Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7): through DougBot's
+  // relay on a server with no key of its own for them; on a server with the house keys they stay the operator's.
+  const webWallet = createWebWallet(dougWallet);
+  {
+    const direct = dougWallet?.mode === "direct";
+    const house = {
+      "web-search": Boolean(config.BRAVE_SEARCH_API_KEY),
+      "web-scrape": Boolean(config.FIRECRAWL_API_KEY),
+      places: Boolean(config.GOOGLE_PLACES_API_KEY),
+    };
+    const own = {
+      "web-search": Boolean(config.BRAVE_SEARCH_API_KEY || config.SEARXNG_URL),
+      "web-scrape": Boolean(o.firecrawlLocal || config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL),
+      places: Boolean(config.GOOGLE_PLACES_API_KEY),
+    };
+    const costs = {
+      "web-search": { unit: "query", nanoUsd: BRAVE_SEARCH_NANO_USD },
+      "web-scrape": { unit: "page", nanoUsd: FIRECRAWL_SCRAPE_NANO_USD },
+      places: { unit: "query", nanoUsd: GOOGLE_TEXT_SEARCH_NANO_USD },
+    };
+    for (const id of ["web-search", "web-scrape", "places"] as const) {
+      // A house key on a direct server is the operator's (platform); any other key or server here is the workspace's.
+      walletPlatform[id] = async () => direct && house[id];
+      walletOwn[id] = async () => own[id] && !(direct && house[id]);
+      walletPrice[id] = async (pricing) => ({ unit: costs[id].unit, credits: creditsAt(costs[id].nanoUsd, pricing) });
+    }
+    walletRelayServices.web = {
+      braveKey: config.BRAVE_SEARCH_API_KEY,
+      firecrawlKey: config.FIRECRAWL_API_KEY,
+      googlePlacesKey: config.GOOGLE_PLACES_API_KEY,
+      ...(o.resolveHost ? { resolveHost: o.resolveHost } : {}),
+    };
+  }
   // The agent's own browser on its connected computer (ADR 0040): `browser:use`, when the machine serves it.
   // Targets in words, checks and finds go to the judge (ADR 0054); screenshots only to Jev's vision model.
   // A saved login from the Vault is sealed for the agent's computer at the step that types it (ADR 0144).
@@ -580,6 +798,16 @@ export function buildEngine(o: EngineOptions) {
     vault,
     models: config.NAVIGATOR_MODELS.split(","),
   });
+  // The reserve AI and the navigator at the wallet relay and on the wallet's page (docs/adr/doug-0135-doug-wallet.md
+  // §8.5, §9): the relay serves each with its house key; the navigator is the workspace's own with an OpenRouter key of
+  // its own, and the operator's where this server's key answers it.
+  walletRelayServices.ai = {
+    houseKey: config.HOUSE_AI_DEEPSEEK_KEY ?? null,
+    navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
+    navigatorModels: config.NAVIGATOR_MODELS.split(","),
+  };
+  walletOwn.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "workspace";
+  walletPlatform.navigator = async (orgId) => (await gateway.navigatorSource(orgId)) === "server";
   // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
   const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
@@ -688,6 +916,38 @@ export function buildEngine(o: EngineOptions) {
       createMediaGenerationToolSource(media),
       // A video an agent edited, sent for the team's review (docs/adr/doug-0007-video-review.md).
       createVideoReviewToolSource(videoReviews),
+      // Recorded effects and tracks from the house's audio bank, with the mix levels (docs/adr/doug-0136).
+      createVideoAudioBankToolSource({
+        url: audioBankOff ? undefined : config.SONY_AUDIO_BANK_URL,
+        token: config.SONY_AUDIO_BANK_TOKEN,
+        dir: audioBankOff ? undefined : config.SONY_AUDIO_BANK_DIR,
+        resolveHost: o.resolveHost,
+        ...(s3AudioBank
+          ? { search: s3AudioBank.search }
+          : audioBankRelay
+            ? {
+                search: async (q: AudioBankQuery, at: { orgId: string }) => {
+                  const res = await audioBankRelay.request("audio-bank/search", {
+                    method: "POST",
+                    org: at.orgId,
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify(q),
+                    timeoutMs: 15_000,
+                  });
+                  if (!res.ok) {
+                    await res.body?.cancel().catch(() => undefined);
+                    throw new Error(`relay audio bank answered ${res.status}`);
+                  }
+                  const body = (await res.json()) as { hits?: AudioBankHit[]; total?: number };
+                  return {
+                    hits: Array.isArray(body.hits) ? body.hits : [],
+                    total: typeof body.total === "number" ? body.total : 0,
+                    source: "relay" as const,
+                  };
+                },
+              }
+            : {}),
+      }),
       createDesignReviewToolSource(videoReviews),
       // The workspace's WhatsApp numbers, read and written by their agent and the people on them, as the same person
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
@@ -695,6 +955,9 @@ export function buildEngine(o: EngineOptions) {
       createPhoneToolSource(phone),
       // External meeting bot controls (docs/adr/doug-0126-meeting-bot.md): listed only when `MEETING_BRIDGE_URL` is set.
       createMeetingToolSource(meetings),
+      // The Meetings hub for agents (docs/adr/doug-0127-meetings-hub.md): list, schedule, move and cancel meetings,
+      // and search past ones (phase 3).
+      createMeetingHubToolSource(meetingsHub),
       // The brand asked for in the Doug's conversation, no longer a screen of the onboarding (docs/adr/doug-0042).
       createBrandToolSource({ pubsub: adapters.pubsub }),
       // With no gateway too: a number of Meta's own Cloud API needs none.
@@ -721,6 +984,8 @@ export function buildEngine(o: EngineOptions) {
       createLiveFileToolSource({ artifacts, live, web: { resolveHost: o.resolveHost } }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
+      // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).
+      createVideoTemplateToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),
       createWorkspaceToolSource({ pubsub: adapters.pubsub }),
       // Setting up the workspace from the chat: Connect cards a person clicks, channels with Undo, new agents proposed.
@@ -729,7 +994,12 @@ export function buildEngine(o: EngineOptions) {
         ai: { gateway },
         context,
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
-        server: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
+        server: {
+          publicUrl: config.PUBLIC_URL,
+          secret: config.AGENTES_SECRET,
+          // The workers beside this run take the email at once: the agent reads what became of it.
+          email: { delivers: adapters.email.delivers === true },
+        },
       }),
       createIssueToolSource(artifacts),
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
@@ -761,6 +1031,11 @@ export function buildEngine(o: EngineOptions) {
         connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
         mcpApps: config.MCP_APPS === "on",
         artifacts,
+        media: connectorMediaLinks({
+          secret: config.AGENTES_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
         log: o.log,
         judge: context.judge,
         githubApp: githubAppAccess,
@@ -820,10 +1095,16 @@ export function buildEngine(o: EngineOptions) {
         machines: { hub: machineHub },
         pubsub: adapters.pubsub,
       }),
+      // Headless T3 Code orchestration for coding agents (docs/adr/doug-0137-junin-t3-code-orchestrator.md).
+      createT3CodeToolSource({
+        machines: machineHub,
+        pubsub: adapters.pubsub,
+      }),
       browserTools,
       webTask,
-      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else the agent's
-      // own browser, else DuckDuckGo's HTML page.
+      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
+      // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
+      // DuckDuckGo's HTML page.
       createWebToolSource({
         braveKey: config.BRAVE_SEARCH_API_KEY,
         searxngUrl: config.SEARXNG_URL,
@@ -839,11 +1120,12 @@ export function buildEngine(o: EngineOptions) {
         // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
         // then the workspace's fixed IP, then this server's own address.
         lent: (orgId) => egressFetch.wayOut(orgId),
+        wallet: webWallet,
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
       // OpenStreetMap's Nominatim.
-      createPlaceToolSource({ googlePlacesKey: config.GOOGLE_PLACES_API_KEY, usage: gateway }),
+      createPlaceToolSource({ googlePlacesKey: config.GOOGLE_PLACES_API_KEY, wallet: webWallet, usage: gateway }),
       // The agent's own desktop (ADR 0062): `desktop:use` with Run code, when its computer serves desktop use.
       createDesktopToolSource({
         machines: { hub: machineHub },
@@ -1053,31 +1335,49 @@ export function buildEngine(o: EngineOptions) {
       }),
   };
   // Voice messages (ADR 0100): engines from the environment, and on any other server the one its owner sets.
+  const speechEnvEngines = envSpeechEngines(
+    config.SPEECH_ENGINES,
+    {
+      assemblyai: { apiKey: config.ASSEMBLYAI_API_KEY },
+      elevenlabs: { apiKey: config.ELEVENLABS_API_KEY },
+      soniox: { apiKey: config.SONIOX_API_KEY },
+      groq: { apiKey: config.GROQ_API_KEY },
+      openai: { apiKey: config.OPENAI_SPEECH_API_KEY },
+      deepinfra: { apiKey: config.DEEPINFRA_API_KEY },
+      local: {
+        baseUrl: config.LOCAL_SPEECH_URL,
+        model: config.LOCAL_SPEECH_MODEL,
+        apiKey: config.LOCAL_SPEECH_API_KEY,
+        warm: config.LOCAL_SPEECH_WARM === "on",
+      },
+    },
+    { fetch: o.speechFetch },
+  );
   const speech = createSpeechSettings({
     db,
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     envOnly: isAgentesCloud(config.PUBLIC_URL),
     fetch: o.speechFetch,
-    envEngines: envSpeechEngines(
-      config.SPEECH_ENGINES,
-      {
-        assemblyai: { apiKey: config.ASSEMBLYAI_API_KEY },
-        elevenlabs: { apiKey: config.ELEVENLABS_API_KEY },
-        soniox: { apiKey: config.SONIOX_API_KEY },
-        groq: { apiKey: config.GROQ_API_KEY },
-        openai: { apiKey: config.OPENAI_SPEECH_API_KEY },
-        deepinfra: { apiKey: config.DEEPINFRA_API_KEY },
-        local: {
-          baseUrl: config.LOCAL_SPEECH_URL,
-          model: config.LOCAL_SPEECH_MODEL,
-          apiKey: config.LOCAL_SPEECH_API_KEY,
-          warm: config.LOCAL_SPEECH_WARM === "on",
-        },
-      },
-      { fetch: o.speechFetch },
-    ),
+    envEngines: speechEnvEngines,
+    // Last in the chain, through DougBot's relay and paid by each workspace's Doug Wallet (doug-0135 §8.6).
+    walletEngine: dougWallet?.mode === "relay" ? createWalletSpeechEngine(dougWallet) : null,
   });
+  // Doug Wallet's speech (doug-0135 §8.6): what the relay serves other installations, and the wallet page's hooks.
+  walletRelayServices.speech = {
+    engines: () => speechEnvEngines,
+    voiceOut: config.ELEVENLABS_API_KEY ? whatsappVoiceOut(config.ELEVENLABS_API_KEY) : null,
+  };
+  walletOwn.speech = async () => speech.available();
+  walletOwn.tts = async () => Boolean(config.ELEVENLABS_API_KEY);
+  walletPrice.speech = async (pricing) => {
+    const perHour =
+      dougWallet?.mode === "relay"
+        ? (await dougWallet.relay?.services())?.services.find((s) => s.id === "speech")?.costNanoUsd
+        : speechEnvEngines[0]?.nanoUsdPerHour;
+    return typeof perHour === "number" ? { unit: "hour", credits: creditsAt(perHour, pricing) } : null;
+  };
+  walletPrice.tts = async () => null;
   // An audio file an agent opens is heard by the same engines as a voice message.
   artifacts.speech = speech.chain;
   meetings.speech = speech;
@@ -1099,6 +1399,25 @@ export function buildEngine(o: EngineOptions) {
         }
       : null,
   };
+  // The voices through DougBot's wallet relay (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3): the installation's side.
+  const relayVoice = dougWallet?.mode === "relay" && dougWallet.relay ? createRelayVoiceClient(dougWallet.relay) : null;
+  const houseVoice: HouseVoiceDeps | null =
+    config.EMPIRIO_API_KEY && directWallet
+      ? { apiKey: config.EMPIRIO_API_KEY, media: directWallet, open: bunHouseSocket, charges: walletCharges }
+      : relayVoice && dougWallet
+        ? {
+            apiKey: "",
+            media: dougWallet.media,
+            open: relayVoice.openHouse,
+            // The relay metered and charged it: what it took is read back.
+            charge: async (session) => {
+              const charged = await relayVoice.charged(session.orgId, session.id);
+              if (charged?.credits == null) throw new Error("the wallet relay hasn't charged it yet");
+              return { credits: charged.credits };
+            },
+            served: () => dougWallet.served("house-voice"),
+          }
+        : null;
   // Live voice (ADR 9003): sessions opened with each workspace's own key; turns judged by its small model.
   const liveVoice: LiveVoiceDeps = {
     db,
@@ -1106,11 +1425,18 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     openSideband: bunSideband,
-    // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet.
-    house:
-      config.EMPIRIO_API_KEY && adapters.zimMedia
-        ? { apiKey: config.EMPIRIO_API_KEY, media: adapters.zimMedia, open: bunHouseSocket }
-        : null,
+    // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet, or
+    // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
+    house: houseVoice,
+    // GPT-Live on the house key, paid by the workspace's wallet (§8.3): this server's own key where it reaches the
+    // wallet itself, else the relay's.
+    gptLiveWallet: dougWallet
+      ? {
+          wallet: dougWallet,
+          apiKey: directWallet ? (config.LIVE_VOICE_OPENAI_KEY ?? null) : null,
+          relay: relayVoice,
+        }
+      : null,
     // One OpenAI key for voice messages and GPT-Live calls: the one saved in Settings › Voice messages.
     sharedOpenAiKey: speech.openaiKey,
     pickWithSmallModel: async (orgId, system, prompt) => {
@@ -1134,6 +1460,27 @@ export function buildEngine(o: EngineOptions) {
     artifacts,
     log: o.log,
   };
+  // The wallet's page for the voices (§9): a GPT-Live key of the workspace's own wins; a minute's price in credits.
+  walletOwn["gpt-live"] = (orgId) => gptLiveOwnKey(liveVoice, orgId);
+  walletPrice["gpt-live"] = async (pricing) => ({
+    unit: "minute",
+    credits: Math.ceil(creditsAt(60 * LIVE_VOICE_NANO_USD_PER_SECOND, pricing)),
+  });
+  // The relay's side of the voices, where this server reaches the wallet itself (§8.2, §8.3).
+  if (directWallet && walletCharges && dougWallet) {
+    walletRelayServices.voice = createRelayVoice({
+      db,
+      media: directWallet,
+      charges: walletCharges,
+      // What the relay serves other installations, apart from what this server offers its own workspaces: the house
+      // voice only with `WALLET_RELAY_HOUSE_VOICE=on` (§8.2: off until a long call's cost was measured).
+      houseKey: relayHouseVoiceKey(config),
+      openaiKey: config.LIVE_VOICE_OPENAI_KEY ?? null,
+      openHouse: bunHouseSocket,
+      openSideband: bunSideband,
+      ...(o.log ? { log: o.log } : {}),
+    });
+  }
   // With no gateway too: a number of Meta's own Cloud API needs none.
   const whatsappAgent: WhatsAppAgentDeps = {
     db,
@@ -1149,7 +1496,7 @@ export function buildEngine(o: EngineOptions) {
     // Voice messages heard by the same engines as the app's (ADR 0100) before the agent reads them.
     speech: speech.chain,
     // And spoken, now and then, in the number's voice (ElevenLabs, the same key).
-    voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY),
+    voiceOut: whatsappVoiceOut(config.ELEVENLABS_API_KEY, dougWallet),
     // A GIF now and then, from the same search as the app's (docs/adr/doug-0008-whatsapp-gif.md).
     gifs: adapters.gifs ?? null,
     // Pictures, stickers, videos and documents they send, understood before the agent answers; a member's go to
@@ -1314,6 +1661,8 @@ export function buildEngine(o: EngineOptions) {
   };
   return {
     gateway,
+    /** A person typing where an agent thinks as a Claude Code session: its process starts ahead of the turn. */
+    cliPrewarm: createCliPrewarm({ db, hub: machineHub }),
     /** The search index's vectors (undefined: words alone), for the boot backfill (`queueEmbeddingBackfill`). */
     embeddings,
     tools,
@@ -1353,8 +1702,15 @@ export function buildEngine(o: EngineOptions) {
     house,
     /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
     fixedIp,
+    /** Doug Wallet, for its routes and the wallet relay's (docs/adr/doug-0135-doug-wallet.md); null: no wallet. */
+    wallet,
+    /** The metered calls to charge, for the workers' tick; null where this server doesn't reach the wallet itself. */
+    walletCharges,
+    /** What the wallet relay's service routers need, one slot per service. */
+    walletRelayServices,
     phone,
     meetings,
+    meetingsHub,
     videoReviews,
     /** The number's agent thinking: drafts of a number's instructions, suggestions, dossiers. */
     whatsappAgent,

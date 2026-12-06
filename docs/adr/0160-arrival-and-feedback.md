@@ -211,3 +211,9 @@ ready" curtain, held the focus nobody saw, and the keys went to its button. Now 
 typed under the curtain goes to the conversation's box (web `lib/arrival-typing.ts`); a person who already wrote does
 not get the notice; a character typed into the open notice closes it and lands in the box (Space and Enter stay the
 button's); and closing it any way gives the cursor back to the box.
+
+## Addendum 2026-12-04: the notice names no way to write in
+
+This instance has no "Send feedback" row at the sidebar's foot (point 8), and it has no support channel to send people
+to write in. The notice's closing line pointed at that row, so it is gone from every language. Where the server takes
+feedback the form still opens from a right click (point 9).

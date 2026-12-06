@@ -1,4 +1,4 @@
-import { composes } from "@dougbot/ui";
+import { composes, typingInField } from "@dougbot/ui/boot";
 
 /** The letter a shortcut names: the key's own letter, or on a layout without Latin letters its place on a US keyboard (as browsers do). */
 const letterOf = (e: KeyboardEvent) =>
@@ -50,7 +50,7 @@ const NOT_AIMED = /^(Tab|Escape|Shift|Control|Alt|AltGraph|Meta|Fn|CapsLock|NumL
 export const aimsAtScreen = (e: KeyboardEvent, apple: boolean) =>
   pastes(e, apple) || (!e.ctrlKey && !e.metaKey && !e.altKey && !composes(e) && !NOT_AIMED.test(e.key));
 
-export { composes, typingInField } from "@dougbot/ui";
+export { composes, typingInField };
 
 /** Whether the key landed in a text field that has something in it (not a checkbox or the like, which hold no text). */
 export const holdsText = (target: EventTarget | null) => {

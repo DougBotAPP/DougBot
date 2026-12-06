@@ -33,6 +33,7 @@ import {
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
 import { capitalize, firstName, formatTime } from "@dougbot/client/lib/format";
+import { askStandsFor } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalWhen } from "@dougbot/client/lib/portal";
@@ -66,19 +67,29 @@ import {
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
-import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { useOrg } from "@/components/org-context";
-import { ScheduleDialog } from "@/components/portal/ScheduleDialog";
 import { useQueueDrag } from "@/components/queue-drag";
-import { usePortalOn } from "@/components/SidebarSetup";
+import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { useReviewWords } from "@/components/video-review/words";
 import { HomeRoster } from "@/components/widgets/HomeRoster";
-import { WidgetBoard } from "@/components/widgets/WidgetBoard";
-import { WidgetPanel } from "@/components/widgets/WidgetPanel";
+
+const LazyNewWidgetDialog = lazy(() =>
+  import("@/components/dashboards/NewWidgetDialog").then((m) => ({ default: m.NewWidgetDialog })),
+);
+const LazyScheduleDialog = lazy(() =>
+  import("@/components/portal/ScheduleDialog").then((m) => ({ default: m.ScheduleDialog })),
+);
+const LazyWidgetBoard = lazy(() =>
+  import("@/components/widgets/WidgetBoard").then((m) => ({ default: m.WidgetBoard })),
+);
+const LazyWidgetPanel = lazy(() =>
+  import("@/components/widgets/WidgetPanel").then((m) => ({ default: m.WidgetPanel })),
+);
+
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenParam } from "@/lib/open-param";
 import "@/pages/portal.css";
@@ -210,11 +221,26 @@ export function LabHome() {
     if (had) had.count += 1;
     else asks.set(key, { item, place, count: 1 });
   }
-  const waitRows = [...asks.values()];
-
-  const unreadDms = dms.filter((d) => d.unread > 0);
   const dmChannels = new Set(dms.map((d) => d.channelId));
-  const unreadChannels = channels.filter((c) => !dmChannels.has(c.id) && looksUnread(c));
+  // A conversation an ask already stands for is that one row, carrying what is unread there: never listed twice.
+  const standsFor = (
+    conversation: { channelId: string; lastMessageId?: string | null | undefined },
+    unread: number,
+  ) => {
+    const row = [...asks.values()].find((a) => askStandsFor(a.item, conversation));
+    if (row) row.count = Math.max(row.count, unread);
+    return Boolean(row);
+  };
+  const unreadDms = dms.filter(
+    (d) => d.unread > 0 && !standsFor({ channelId: d.channelId, lastMessageId: d.lastMessage?.id }, d.unread),
+  );
+  const unreadChannels = channels.filter(
+    (c) =>
+      !dmChannels.has(c.id) &&
+      looksUnread(c) &&
+      !standsFor({ channelId: c.id, lastMessageId: c.lastMessage?.id }, c.unreadCount ?? 0),
+  );
+  const waitRows = [...asks.values()];
   const working = statuses.filter((s) => s.work?.state === "working");
   const inReview = reviews.filter((r) => r.status === "in_review");
   const todayStr = new Date(now).toDateString();
@@ -414,26 +440,38 @@ export function LabHome() {
                   {t("dashboards.seeAll")}
                 </Link>
               </div>
-              <WidgetBoard
-                orgId={orgId}
-                board={activeBoard}
-                arranging={arranging && activeBoard.canEdit}
-                onOpen={(id) => setWidgetId(id)}
-              />
+              <Suspense fallback={null}>
+                <LazyWidgetBoard
+                  orgId={orgId}
+                  board={activeBoard}
+                  arranging={arranging && activeBoard.canEdit}
+                  onOpen={(id) => setWidgetId(id)}
+                />
+              </Suspense>
             </section>
           )}
         </div>
       </div>
 
-      <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
-      <WidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
-      {hasDashboards && (
-        <NewWidgetDialog
-          orgId={orgId}
-          open={adding}
-          onClose={() => setAdding(false)}
-          dashboardId={home.chosen ? home.chosen.id : null}
-        />
+      {scheduling && (
+        <Suspense fallback={null}>
+          <LazyScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
+        </Suspense>
+      )}
+      {widgetId && (
+        <Suspense fallback={null}>
+          <LazyWidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
+        </Suspense>
+      )}
+      {hasDashboards && adding && (
+        <Suspense fallback={null}>
+          <LazyNewWidgetDialog
+            orgId={orgId}
+            open={adding}
+            onClose={() => setAdding(false)}
+            dashboardId={home.chosen ? home.chosen.id : null}
+          />
+        </Suspense>
       )}
     </div>
   );

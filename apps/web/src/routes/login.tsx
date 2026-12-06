@@ -1,8 +1,9 @@
-import { authConfigQuery, invitationQuery, meQuery } from "@dougbot/client";
+import { authConfigQuery, invitationQuery, meQuery } from "@dougbot/client/boot";
 import { bugInviteAccess, safeRedirect, signInFor } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { fallBackToAccount } from "@/lib/accounts";
-import { AuthPage, resolvePostAuthRedirect } from "@/pages/AuthPage";
+import { AuthPage } from "@/pages/AuthPage";
+import { resolvePostAuthRedirect } from "@/pages/auth-redirect";
 
 export const Route = createFileRoute("/login")({
   // `error`: a provider sign-in the server refused comes back here with its code. `add`: another account beside the

@@ -1,6 +1,5 @@
 import type { LiveRun, ManagedTask } from "@dougbot/client";
 import { TASK_MANAGER_POLL_MS, useTaskManager, useTaskSteps } from "@dougbot/client";
-import { shownName } from "@dougbot/client/lib/shown-name";
 import { todayStart } from "@dougbot/client/lib/task-manager";
 import { formatDuration } from "@dougbot/client/lib/work";
 import { Popover } from "@dougbot/ui";
@@ -143,4 +142,4 @@ function PeekTask({
   );
 }
 
-export const lineName = (name: string | undefined, fallback: string) => (name ? shownName(name) : fallback);
+export { lineName } from "./line-name";

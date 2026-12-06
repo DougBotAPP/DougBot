@@ -121,6 +121,9 @@ function stepLine(r: StepReport, kind: ScreenKind): string {
     r.dismissed ? `closed ${r.dismissed} first: it covered the ${SCREEN_NOUN[kind]}` : null,
     r.via === "image" ? "found on the screen image" : null,
     r.expected?.met === true ? `✓ ${JSON.stringify(r.step.expect?.trim() ?? "")}` : null,
+    r.expected?.unchecked
+      ? `${JSON.stringify(r.step.expect?.trim() ?? "")} not checked: no judge here, see the page`
+      : null,
   ].filter(Boolean);
   const line = `${what.trim()}${extra.length > 0 ? ` (${extra.join("; ")})` : ""}.`;
   if (r.contact) return `${line}\n${contactReportText(r.contact)}`;
@@ -140,7 +143,10 @@ export interface FormattedReport {
   failed: boolean;
 }
 
-/** What changed, or the new page's controls, at most `max` characters. */
+/** A new page this short is shown whole, its text with its controls; a longer one by its controls alone. */
+const WHOLE_PAGE_CHARS = 2500;
+
+/** What changed, or the new page (whole when short, else its controls), at most `max` characters. */
 export function describeScreen(
   after: ScreenObservation | null,
   changes: ScreenChanges | null,
@@ -153,6 +159,14 @@ export function describeScreen(
     ? `${kind === "browser" ? "Now at" : "Now in"} ${after.url}${after.title ? ` — ${after.title}` : ""}`
     : null;
   if (!changes || changes.newPage || options.overview) {
+    // A short page whole, its text too: an answer that is a line of text ("Prices loaded: 39 EUR") reaches the agent
+    // without another read (measured: a wait and a read, two more turns, on a page of five lines).
+    const whole = clipLines(after.lines, WHOLE_PAGE_CHARS);
+    if (whole.omitted === 0 && whole.text) {
+      return [head, `${changes?.newPage === false ? `On the ${noun}` : `New ${noun}`}, all of it:`, whole.text]
+        .filter(Boolean)
+        .join("\n");
+    }
     const { text, omitted } = screenOverview(after, options.maxOverview ?? 6000);
     const rest = omitted > 0 ? `\n[${omitted} more lines: read the ${noun} for its text]` : "";
     return [

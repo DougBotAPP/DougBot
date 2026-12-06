@@ -34,7 +34,7 @@ import {
 } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { errorText } from "@dougbot/client/lib/errors";
-import { formatTime, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
+import { formatTime, NAMES_SHOWN, namesText, roleInSentence } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { addsAgentsTo, can } from "@dougbot/client/lib/permissions";
@@ -89,11 +89,11 @@ import {
 } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ModelSelect, modelOptions, NO_OWNER, OwnerSelect } from "@/components/AgentFields";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { PlanReplies } from "@/components/ai/PlanReplies";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
 import { SetupBand } from "@/components/new-agent/SetupBand";
 import { PersonalChip } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
@@ -198,9 +198,9 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   const hello = agent.setup?.hello?.trim() || null;
   const asked = hello || role || own ? null : askedLine(agent.instructions);
   const roleName = role
-    ? roleWord(t(`newAgent.roles.${role}.name`), i18n.language)
+    ? roleInSentence(t(`newAgent.roles.${role}.name`), i18n.language)
     : own
-      ? roleWord(own, i18n.language)
+      ? roleInSentence(own, i18n.language)
       : null;
   return (
     <Message
@@ -226,10 +226,6 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
     </Message>
   );
 }
-
-/** "Atendimento" → "atendimento" in a sentence; an acronym ("QA") stays as it is. */
-const roleWord = (name: string, locale: string) =>
-  name.length <= 3 && name === name.toUpperCase() ? name : name.toLocaleLowerCase(locale);
 
 /**
  * The checklist card. `dm`: under the agent's greeting, in its voice ("Pra eu começar"); `profile`: on its page

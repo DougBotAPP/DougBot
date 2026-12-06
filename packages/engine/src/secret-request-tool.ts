@@ -42,7 +42,7 @@ export function secretSite(raw: string): string | null {
 
 /** Asking again under a held name is how a refused key gets replaced: the newest delivery wins on the computer. */
 const AGAIN =
-  "If a key you were given is refused (a 401, or a 403 saying the key is invalid or expired), first check you sent it as the API's docs say (header, prefix, test or live address); if you did, ask once for a new one under the same `name`, with a `purpose` that says in one line, in the person's language, what failed: it replaces the old one. If the new one is refused too, don't ask again: say what failed and stop.";
+  "A key you were given refused (401, or a 403 saying it is invalid or expired): check you sent it as the API's docs say (header, prefix, test or live address); if you did, ask once for a new one under the same `name`, with a `purpose` saying in one line, in the person's language, what failed: it replaces the old one. Refused again: don't ask again; say what failed and stop.";
 
 const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -68,14 +68,14 @@ export function requestSecretTool(opts: {
     type: "string",
     maxLength: 300,
     description:
-      "For a password your browser types (browser_type_secret): the address of the page it goes into (https://…). It will only ever be typed on that site, and it stays out of your commands; leave `site` out for a secret a command uses.",
+      "A password your browser types (browser_type_secret): the sign-in page's address (https://…), the only site it is ever typed on, never in your commands. Left out for a secret a command uses.",
   } as const;
   // ADR 0144: what the card shows besides the field, and what it lets the person save to the Vault.
   const username = {
     type: "string",
     maxLength: MAX_SECRET_USERNAME,
     description:
-      "With `site`: the account's username or email. Always give it when you know it (the address you typed, your own mailbox's): the card shows it and keeps it with the password.",
+      "With `site`: the account's username or email, whenever you know it; the card shows it and keeps it with the password.",
   } as const;
   const code = {
     type: "object",
@@ -83,25 +83,25 @@ export function requestSecretTool(opts: {
     required: ["digits"],
     additionalProperties: false,
     description:
-      "With `site`: a one-time code (sent by text message or email) instead of a password: the card shows one box per digit. Never saved; type it at once.",
+      "With `site`: a one-time code (text message or email) instead of a password, one box per digit. Never saved; type it at once.",
   } as const;
   const label = {
     type: "string",
     maxLength: MAX_SECRET_LABEL,
-    description: "What the person reads, in their language (`Senha da Conta Google`). `name` stays yours.",
+    description: "What the person reads, in their language (`Senha da Conta Google`).",
   } as const;
   const purpose = {
     type: "string",
     minLength: 1,
     maxLength: 300,
-    description: "Why you need it, in one sentence, shown to the person",
+    description: "Why you need it, one sentence shown to the person",
   } as const;
   return {
     name: REQUEST_SECRET_TOOL,
     description: [
       opts.browserOnly
-        ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card; it goes encrypted straight to your computer, never through the chat or you, and it will only ever be typed on that one site (`site`, the login page's address). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Give `label`, `username` when you know the account, and `code` for a one-time code. Your run pauses until they answer (15 minutes at most); you then get only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
-        : "Ask the person who asked you for a secret your computer needs: a key no connector covers, the code that finishes a sign-in, .env values. They type it in a private card; it goes encrypted straight to your computer, never through the chat or you. Never ask for passwords, tokens or codes in a normal message. `name` is UPPER_SNAKE_CASE; `target` is `env` (an environment variable in your commands) or `file` (a path in your workspace, e.g. `.npmrc` or `.env`, written with mode 600). Give `label`. For a site your browser signs in to, give `site` (and `username` when you know it, or `code` for a one-time code). Your run pauses until they answer (15 minutes at most); you then get only whether it arrived. Use it by name, never print it. Look in the Vault first (`vault_list`) when you have it: a saved login or key needs no request. Not for a password you can make yourself: `browser_make_password`, `vault_make_password`.",
+        ? "Ask the person who asked you for a password or code to sign in on a site in your browser, and whenever they ask to send one privately. They type it in a private card, encrypted to your computer, never through the chat or you, and typed only on that one site (`site`). Never ask for passwords or codes in a normal message. `name` is UPPER_SNAKE_CASE. Your run pauses until they answer (15 minutes at most) and learns only whether it arrived. Type it with `browser_type_secret`. Not for an account you make yourself: `browser_make_password`."
+        : "Ask the person who asked you for a secret your computer needs (a key no connector covers, the code that finishes a sign-in, .env values): they type it in a private card, encrypted to your computer, never through the chat or you. Never ask for passwords, tokens or codes in a normal message. `name` is UPPER_SNAKE_CASE; `target` env (a variable in your commands) or file (a workspace path like `.env`, mode 600). A site your browser signs in to: `site`. Your run pauses until they answer (15 minutes at most) and learns only whether it arrived; use it by name, never print it. Vault first (`vault_list`) when you have it; a password you can make: `browser_make_password`, `vault_make_password`.",
       AGAIN,
     ].join(" "),
     scope: opts.scope,
@@ -126,7 +126,7 @@ export function requestSecretTool(opts: {
             label,
             purpose,
             target: { enum: ["env", "file"], description: "env (default) or file" },
-            path: { type: "string", maxLength: 300, description: "With target file: where it goes in your workspace" },
+            path: { type: "string", maxLength: 300, description: "target file: where in your workspace" },
             site,
             username,
             code,

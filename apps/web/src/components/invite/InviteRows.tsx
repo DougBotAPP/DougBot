@@ -44,7 +44,7 @@ export function Who({
 }
 
 /** A row's state, as an icon and words ("Expira em 5 dias", "Pediu pelo link há 3 h"). */
-export function State({ icon, tone, children }: { icon: IconName; tone?: "soon" | "ok"; children: ReactNode }) {
+export function State({ icon, tone, children }: { icon: IconName; tone?: "soon" | "ok" | "bad"; children: ReactNode }) {
   return (
     <span className="members-row__state ac-iconline" data-tone={tone}>
       <Icon name={icon} size={14} />

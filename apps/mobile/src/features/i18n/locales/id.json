@@ -332,6 +332,11 @@
       "channels": "Grup",
       "people": "Orang"
     },
+    "today": {
+      "decisions_other": "{{count}} keputusan",
+      "changes_other": "{{count}} perubahan",
+      "working_other": "{{count}} bekerja"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Dijeda · batas AI",
@@ -1175,6 +1180,8 @@
     "notifications": "Notifikasi",
     "pushOff": "Notifikasi mati",
     "pushOffSub": "Aktifkan di Pengaturan ponsel untuk menerima peringatan.",
+    "pushNone": "Tidak ada notifikasi di perangkat ini",
+    "pushNoneHow": "Aplikasi ini tidak bisa menerima notifikasi di perangkat ini. Gunakan DougBot di browser atau di aplikasi komputer.",
     "language": "Bahasa",
     "start": "Saat aplikasi dibuka",
     "startHome": "Percakapan",
@@ -1676,16 +1683,16 @@
       "question": "menunggu jawabanmu",
       "mission": "menunggu tinjauanmu"
     },
+    "rowWaitLine": {
+      "approval": "Menunggumu",
+      "question": "Menunggu jawabanmu",
+      "mission": "Menunggu tinjauanmu"
+    },
     "doingLabel": "sedang bekerja: {{what}}",
     "first": {
       "subtitle": "Agen akan muncul di sini, sebagai obrolan.",
       "create": "Buat agen pertamaku",
       "examples": "Atau mulai dengan salah satu ini"
-    },
-    "rowWaitLine": {
-      "approval": "Menunggumu",
-      "question": "Menunggu jawabanmu",
-      "mission": "Menunggu tinjauanmu"
     }
   },
   "activityNow": {
@@ -3251,8 +3258,8 @@
       "viewerText": "Saat ada yang menulis, kamu membacanya di sini."
     },
     "ai": {
-      "title": "Beri agenmu AI untuk berpikir",
-      "text": "Hubungkan paket yang sudah kamu bayar dan mereka mulai bekerja dengannya."
+      "title": "Pakai paket AI yang sudah kamu bayar",
+      "text": "Hubungkan paket dan pantau di sini seberapa banyak setiap agen memakainya."
     },
     "vaultPersonal": {
       "title": "Simpan login-mu dengan aman",
@@ -3761,6 +3768,13 @@
     "choose": "Pilih asisten",
     "locked": "Saat ponsel terkunci, buka kuncinya dulu. Tidak ada percakapan yang tampil di layar kunci."
   },
+  "usageSheet": {
+    "covering": "{{name}} sedang menggantikan.",
+    "usingNow": "Siapa yang memakainya sekarang",
+    "others": "Akun lain",
+    "seeAll": "Lihat semua",
+    "monthWorth": "Bulan ini akan menelan biaya {{amount}} lewat API"
+  },
   "vidro": {
     "place": {
       "chats": "Obrolan",
@@ -3839,7 +3853,8 @@
         "deadline": "Tenggat"
       },
       "events_other": "acara",
-      "nothingToday": "Tidak ada agenda hari ini"
+      "nothingToday": "Tidak ada agenda hari ini",
+      "by": "dibuat oleh {{name}}"
     },
     "home": {
       "w": {
@@ -4102,6 +4117,9 @@
         "calling": "Menelepon",
         "ringing": "Berdering",
         "in_call": "Sedang telepon",
+        "live": "Langsung",
+        "taken_over": "Anda mengambil alih",
+        "wrapping_up": "Menyelesaikan",
         "ended": "Telepon selesai",
         "failed": "Tidak tersambung"
       },
@@ -4110,7 +4128,15 @@
       "showTranscript": "Lihat yang dibicarakan",
       "hideTranscript": "Sembunyikan",
       "agent": "Doug",
-      "person": "Mereka"
+      "person": "Mereka",
+      "youLabel": "Anda",
+      "fromLine": "Dari {{number}}",
+      "takeOver": "Ambil alih",
+      "endCall": "Tutup",
+      "takeoverUnsupported": "Saluran ini belum mendukung pengambilalihan panggilan langsung.",
+      "callEnded": "Panggilan ini sudah berakhir.",
+      "callerIdMine": "Panggilan ini akan menampilkan nomor Anda ({{number}}).",
+      "callerIdBrazil": "Panggilan ke Brasil (+55) keluar dari {{line}} karena operator memblokir nomor eksternal."
     }
   }
 }

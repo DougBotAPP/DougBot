@@ -4,6 +4,7 @@ import {
   FEEDBACK_INBOX_BYTES,
   MEDIA_REF_LIMITS,
   REVIEW_VOICE_BYTES,
+  VOICE_MAX_BYTES,
 } from "@dougbot/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@dougbot/tokens/skills";
 import type { Context } from "hono";
@@ -72,6 +73,10 @@ const LIMITS: [RegExp, number][] = [
   [/\/organizations\/[^/]+\/video-reviews\/[^/]+\/design$/, Math.ceil(DESIGN_SOURCE_BYTES * 1.1) + 64 * 1024],
   // A media generation's reference file, at most a video's 50 MB, and its form (docs/adr/doug-0011-media-generation.md).
   [/\/organizations\/[^/]+\/media\/refs$/, MEDIA_REF_LIMITS.video + MULTIPART_SLACK_BYTES],
+  // Another installation's reference file through the wallet relay, at most a video's 50 MB (doug-0135 §5).
+  [/^\/api\/wallet-relay\/v1\/wallet\/v1\/wallets\/[^/]+\/refs$/, MEDIA_REF_LIMITS.video + 64 * KIB],
+  // Another installation's recording to transcribe through the wallet relay, at most a voice clip's (doug-0135 §8.6).
+  [/^\/api\/wallet-relay\/v1\/speech\/transcribe$/, VOICE_MAX_BYTES + 64 * KIB],
 ];
 
 /** The most a request to `path` may send, or null where the route caps it itself. */

@@ -1,6 +1,7 @@
 import type { WikiPageSummary } from "@dougbot/client";
 import { parseWikiToken, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { type WikiFolder, wikiTree } from "@dougbot/client/lib/wiki";
+import { opensWithBigNumber } from "@dougbot/ui/markdown";
 
 /**
  * The wiki on the phone: the home's parts (Fixadas, Editadas recentemente, Pastas and the
@@ -150,6 +151,10 @@ export function docBlocks(body: string): DocBlock[] {
     } else if (task) {
       flush();
       out.push({ kind: "task", runs: docRuns(task[2] ?? ""), done: task[1] !== " ", line: n });
+    } else if (bullet && opensWithBigNumber(lines, n)) {
+      // "144. Tudo pronto." is a sentence, not the 144th item of a list.
+      flush();
+      para.push(line);
     } else if (bullet) {
       flush();
       out.push({ kind: "bullet", runs: docRuns(bullet[2] ?? ""), ordinal: bullet[1] ?? null });

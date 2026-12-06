@@ -127,6 +127,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
   margin-right: 8px;
 }
 .home-mural .wg--fixed .wg__head .home-sec__more {
+  margin-left: 0;
   margin-right: 6px;
   font-size: 13px;
 }
@@ -222,6 +223,7 @@ html:not([data-pointer]) .home-continue:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-1) var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line2);
@@ -231,12 +233,11 @@ html:not([data-pointer]) .home-continue:focus-visible {
   overflow-wrap: anywhere;
 }
 .team-agenda__sum {
-  margin-left: auto;
   font-size: 12.5px;
   color: var(--muted);
 }
 /* Each one's queue (ADR doug-0022): a handle to move the task, its place, then the task. The handle 8 from the edge. */
-.team-queue {
+.home-tasks__list.team-queue {
   padding-top: var(--space-1);
 }
 /* Handle and place on the title's first line (15/22), however many lines the task takes. */
@@ -254,7 +255,12 @@ html:not([data-pointer]) .home-continue:focus-visible {
 /* The kit's small ghost button: a finger on it moves the task, never the page. */
 .team-queue__grip {
   flex: none;
-  margin-top: calc(var(--row-py) + (22px - 32px) / 2);
+  width: 22px;
+  height: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin-top: var(--row-py);
   cursor: grab;
   touch-action: none;
 }
@@ -266,7 +272,7 @@ html:not([data-pointer]) .home-continue:focus-visible {
   color: var(--muted);
   text-align: right;
 }
-.team-queue__task {
+.home-tasks__row.team-queue__task {
   flex: 1 1 auto;
   min-width: 0;
   padding-left: var(--space-2);

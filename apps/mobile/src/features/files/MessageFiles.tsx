@@ -2,6 +2,7 @@ import type { ArtifactDetail } from "@dougbot/client";
 import { filesShown, MESSAGE_FILES_SHOWN, MESSAGE_VIDEOS_SHOWN } from "@dougbot/client/lib/artifacts";
 import { formatBytes, pictureRatio } from "@dougbot/client/lib/files";
 import { keepWhole } from "@dougbot/client/lib/format";
+import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -251,6 +252,7 @@ export function MessageFiles({
               failed={failed}
               picture={picture}
               width={picture ? halfWidth : blockWidth}
+              rowWidth={blockWidth}
               single={tiles.length === 1}
             />
           ))}
@@ -474,7 +476,7 @@ function SavedLine({ count }: { count: number }) {
 /**
  * A video on a message: its first frame with a play key until it is pressed, then it plays in place (a player and its
  * buffering only for the one pressed: a task with ten videos made ten players fetching the originals as it opened).
- * One this phone can't play becomes the file's card.
+ * One this phone can't play, or whose link doesn't come within `PREVIEW_WAIT_MS`, becomes the file's card.
  */
 function InlineVideo({
   file,
@@ -498,7 +500,9 @@ function InlineVideo({
   const [source, setSource] = useState<{ uri: string; headers?: Record<string, string> } | null>(null);
   if (pressed && !source && link.data)
     setSource({ uri: link.data.uri, ...(link.data.headers ? { headers: link.data.headers } : {}) });
-  if (failed || link.isError) return <AttachmentTile file={file} detail={detail} width={width} single />;
+  // Pressed and its link still not here past the wait, or it failed: the file's tile, which opens the file screen.
+  const gaveWay = usePreviewGivesWay(pressed && !source, failed || link.isError, PREVIEW_WAIT_MS, `video:${file.id}`);
+  if (gaveWay) return <AttachmentTile file={file} detail={detail} width={width} single />;
   const info = detail ? fileInfo(detail) : null;
   const name = info?.name || file.title;
   const open = () => {

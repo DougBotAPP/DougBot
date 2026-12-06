@@ -5,7 +5,7 @@ import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, Icon } from "@dougbot/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { stepText } from "@/components/browser/BrowserCard";
+import { stepText } from "@/components/browser/held-takeover";
 import { useAgentComputer } from "@/components/computer/facts";
 import { KeptRunningRow } from "@/components/computer/KeptRunning";
 import { useOpenComputer } from "@/components/computer/open";

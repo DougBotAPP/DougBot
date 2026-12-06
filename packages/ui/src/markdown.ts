@@ -1,5 +1,8 @@
 import { EVERYONE_WORDS } from "@dougbot/i18n/everyone";
-import { type AnswerDirective, parseAnswerDirective } from "./answer/cards";
+import { type AnswerDirective, parseAnswerDirective, withoutStrayDirectives } from "./answer/cards";
+import { codeAndBoldParts } from "./code-words-parts";
+
+export { codeAndBoldParts };
 
 /**
  * The parsing half of a small, safe Markdown renderer for chat messages and
@@ -28,6 +31,26 @@ export type MdBlock =
 export type TableAlign = "left" | "center" | "right";
 
 const LIST = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+
+/**
+ * For a reader that goes line by line (the phone's): whether the ordered line at `index` is one lone item numbered 100
+ * or more, so a sentence that opens with a number ("144. Tudo pronto."), as `parseMarkdown` keeps it.
+ */
+export function opensWithBigNumber(lines: readonly string[], index: number): boolean {
+  const numberAt = (i: number) => {
+    const mark = lines[i]?.match(LIST)?.[1] ?? "";
+    return /\d/.test(mark) ? Number.parseInt(mark, 10) : null;
+  };
+  const first = numberAt(index);
+  if (first === null || first < 100) return false;
+  // Past the indented lines that go on with an item: another number beside it makes them a list.
+  const beside = (step: 1 | -1) => {
+    let i = index + step;
+    while (/^\s{2,}\S/.test(lines[i] ?? "") && numberAt(i) === null) i += step;
+    return numberAt(i) !== null;
+  };
+  return !beside(1) && !beside(-1);
+}
 const splitRow = (line: string) =>
   line
     .trim()
@@ -128,14 +151,16 @@ export type MdRangedBlock = MdBlock & { range: [number, number] };
 
 /**
  * `details`: `<details>` blocks become `details` (`detailsAt`) instead of text; off for editors that keep the source.
- * `answers`: a directive line becomes an `answer` block (an agent's reply, docs/adr/doug-0054-rich-answers.md).
+ * `answers`: a directive line becomes an `answer` block (an agent's reply, docs/adr/doug-0054-rich-answers.md), and
+ * one in its shape that draws nothing is left out.
  */
 type ParseOptions = { breaks?: boolean; details?: boolean; answers?: boolean };
 export function parseMarkdown(source: string, options: ParseOptions & { ranges: true }): MdRangedBlock[];
 export function parseMarkdown(source: string, options?: ParseOptions & { ranges?: false }): MdBlock[];
 export function parseMarkdown(source: string, options: ParseOptions & { ranges?: boolean } = {}): MdBlock[] {
   const join = options.breaks ? "\n" : " ";
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const text = source.replace(/\r\n?/g, "\n");
+  const lines = (options.answers ? withoutStrayDirectives(text) : text).split("\n");
   const out: MdBlock[] = [];
   let i = 0;
   let start = 0;
@@ -218,6 +243,13 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
           items[items.length - 1] += `${join}${(lines[i++] as string).trim()}`;
         } else break;
       }
+      // One lone "144. Tudo pronto." is a reply that opens with a number, not the 144th item of a list: kept as the
+      // words it is. A short list split by paragraphs keeps its numbers ("2." after a paragraph).
+      if (ordered && items.length === 1 && first >= 100) {
+        const written = lines.slice(start, i).map((l) => l.trim());
+        push({ type: "paragraph", text: written.join(join) });
+        continue;
+      }
       push({ type: "list", ordered, items, ...(first > 1 ? { start: first } : {}) });
       continue;
     }
@@ -249,38 +281,6 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
 export const INLINE =
   /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
 export const SAFE_URL = /^(https?:|mailto:)/i;
-
-/**
- * A short line's `code` and **bold** spans in order, the rest as typed (a task's title, an option's label): only the
- * marks such a line carries, never a link or a mention that would take the press of what it sits in. Each of `plain`
- * (a name someone typed, put in the line) stays as typed: its backticks and asterisks neither mark it nor pair with the
- * line's own.
- */
-export function codeAndBoldParts(
-  text: string,
-  plain: readonly (string | null | undefined)[] = [],
-): { text: string; mark?: "code" | "bold" }[] {
-  const names = plain.filter((n): n is string => !!n);
-  const hits = names.map((n) => ({ n, at: text.indexOf(n) })).filter((h) => h.at >= 0);
-  if (hits.length) {
-    const first = hits.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.n.length > a.n.length) ? b : a));
-    return [
-      ...codeAndBoldParts(text.slice(0, first.at)),
-      { text: first.n },
-      ...codeAndBoldParts(text.slice(first.at + first.n.length), names),
-    ];
-  }
-  return text
-    .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g)
-    .filter(Boolean)
-    .map((part) =>
-      part.length > 2 && part.startsWith("`") && part.endsWith("`")
-        ? { text: part.slice(1, -1), mark: "code" as const }
-        : part.length > 4 && part.startsWith("**") && part.endsWith("**")
-          ? { text: part.slice(2, -2), mark: "bold" as const }
-          : { text: part },
-    );
-}
 
 /** The words for everyone outside the handles' letters (`@全員`, `@все`); the others are handles to `MENTION` already. */
 const OTHER_SCRIPT_EVERYONE = EVERYONE_WORDS.filter((w) => !/^[a-z0-9_-]+$/.test(w));

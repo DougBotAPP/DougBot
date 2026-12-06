@@ -733,3 +733,9 @@ html:not([data-pointer]) .media-library__item:focus-visible {
   mask-repeat: no-repeat;
   mask-position: center;
 }
+
+/* With no file in it yet, the references' box holds only its hidden file field: it takes no place in the form's
+   stack, so the fields around it stay 16 apart. */
+.ac-form > .media-input:not(:has(> :not([hidden]))) {
+  display: none;
+}

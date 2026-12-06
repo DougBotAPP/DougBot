@@ -1,8 +1,20 @@
 import type { TFunction } from "i18next";
-import { ApiError, NetworkError } from "../api/http";
+import { ApiError } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
 import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
 import { billingHoldOf } from "./billing";
+import {
+  ACCOUNT_NOT_LINKED,
+  answerWithin,
+  EARLY_ACCESS_OTHER_EMAIL,
+  isGone,
+  noAnswer,
+  type SendFailure,
+  sendFailureOf,
+  sendWaits,
+  serverUnreachable,
+  sessionEnded,
+} from "./error-checks";
 import { MAX_UPLOAD_MB } from "./files";
 import { joinNames, lowerFirst } from "./format";
 import { agentGrammar } from "./grammar";
@@ -93,6 +105,7 @@ const KNOWN = {
   "team_proposal.undo_expired": "errors.teamProposal.undoExpired",
   // The Doug team and its brand step (docs/adr/doug-0030-time-doug.md).
   "doug_team.made": "errors.dougTeam.made",
+  "doug_team.away": "errors.dougTeam.away",
   "doug_team.none": "errors.dougTeam.none",
   "doug_team.unknown": "errors.dougTeam.unknown",
   "doug_team.unavailable": "errors.dougTeam.unavailable",
@@ -188,6 +201,9 @@ const KNOWN = {
   "machine.exec_disabled": "errors.mission.execDisabled",
   budget_exceeded: "agentPage.activity.errors.budget_exceeded",
   usage_cap: "agentPage.activity.errors.usage_cap",
+  "guardrails.forbidden": "governance.errors.forbidden",
+  "guardrails.agent_pause_forbidden": "governance.errors.agentPauseForbidden",
+  "guardrails.invalid": "governance.errors.invalid",
   "agent_group.not_found": "errors.agentGroup.notFound",
   "agent_group.ambiguous": "errors.agentGroup.ambiguous",
   "agent_group.too_many": "errors.agentGroup.tooMany",
@@ -419,9 +435,32 @@ const KNOWN = {
   "phone.not_allowed": "errors.phone.notAllowed",
   "phone.number_invalid": "errors.phone.numberInvalid",
   "phone.number_needed": "errors.phone.numberNeeded",
+  "phone.verify_unsupported": "errors.phone.verifyUnsupported",
+  "phone.verify_failed": "errors.phone.verifyFailed",
+  "phone.takeover_unsupported": "errors.phone.takeoverUnsupported",
+  "phone.call_ended": "errors.phone.callEnded",
+  "phone.failed": "errors.phone.failed",
+  // Doug Wallet (docs/adr/doug-0135-doug-wallet.md) and the credit service it pays from, each with what to do next.
+  "wallet.off": "errors.wallet.off",
+  "wallet.unavailable": "errors.wallet.unavailable",
+  "media.no_credits": "errors.wallet.noCredits",
+  "media.refused": "errors.wallet.refused",
+  "media.unavailable": "errors.wallet.serviceUnavailable",
   // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
   "media.ref_too_large": "errors.media.refTooLarge",
   "media.ref_type": "errors.media.refType",
+  // A switch for something the wallet doesn't pay for (docs/adr/doug-0135-doug-wallet.md §9).
+  "wallet.unknown_service": "errors.wallet.unknownService",
+  // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): scheduling, calendars and the joining rule.
+  "meeting_hub.attendee_invalid": "errors.meetingHub.attendeeInvalid",
+  "meeting_hub.too_many_attendees": "errors.meetingHub.tooManyAttendees",
+  "meeting_hub.calendar_failed": "errors.meetingHub.calendarFailed",
+  "meeting_hub.calendar_read_only": "errors.meetingHub.calendarReadOnly",
+  "meeting_hub.calendar_not_connected": "errors.meetingHub.calendarNotConnected",
+  "meeting_hub.no_link": "errors.meetingHub.noLink",
+  "meeting_hub.rules_invalid": "errors.meetingHub.rulesInvalid",
+  "meeting_hub.time_invalid": "errors.meetingHub.timeInvalid",
+  "meeting_hub.title_required": "errors.meetingHub.titleRequired",
   // Deciding on a review whose conversation was archived meanwhile (docs/adr/doug-0007-video-review.md).
   "video_review.no_conversation": "errors.review.noConversation",
   // Refusals a person can meet in the CRM, CSV imports, boards, calls, measurements, mail and reviews: said in plain words.
@@ -486,6 +525,7 @@ const KNOWN = {
   "validation.too_long": "errors.tooLongMax",
   "video_review.bad_width": "errors.review.badWidth",
   "video_review.file_removed": "errors.review.fileRemoved",
+  "video_review.bad_timeline": "errors.review.badTimeline",
   // A client's decision on the approval portal that came too late, or on a version they didn't see (doug-0031).
   "portal.already_answered": "errors.said.alreadyDone",
   "portal.version_changed": "errors.said.changed",
@@ -779,13 +819,11 @@ const KNOWN = {
 export const ACCOUNT_BLOCKED = "ACCOUNT_BLOCKED";
 
 /** Better Auth's code when an early-access link signs up another address than the one it was sent to. */
-export const EARLY_ACCESS_OTHER_EMAIL = "EARLY_ACCESS_OTHER_EMAIL";
-
 /**
  * Better Auth's refusal of a provider sign-in to an address whose password account isn't confirmed yet: it links none,
  * since whoever made that account may not own the address (mirrors apps/server auth.ts).
  */
-export const ACCOUNT_NOT_LINKED = "account_not_linked";
+export { ACCOUNT_NOT_LINKED, EARLY_ACCESS_OTHER_EMAIL };
 
 /** Where a restriction on DougBot Cloud is contested. */
 export const LEGAL_EMAIL = "legal@dougbot.app";
@@ -915,35 +953,7 @@ export function emailChangeRefusal(error: unknown): "address" | "code" | "wait" 
   return code?.startsWith("reauth.code") ? "code" : "other";
 }
 
-/**
- * What the proxy in front answers while the server restarts, is down or too slow: Caddy's 502, 503 and 504, and
- * Cloudflare's 520 to 527 and 530 (as apps/web/public/unavailable.html reads them). The server's own errors carry a
- * code of theirs (its 503 for a computer's error does).
- */
-const UNREACHABLE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
-
-/** No answer from the server itself, only from the proxy in front of it: it may be back in a moment. */
-export const serverUnreachable = (error: unknown) =>
-  error instanceof ApiError && UNREACHABLE.has(error.status) && error.code === `http_${error.status}`;
-
-/** Why the server refused a message of mine, kept on its failed row (`Message.sendFailure`). */
-export interface SendFailure {
-  status: number;
-  code: string;
-  message: string;
-  params?: Record<string, unknown>;
-}
-
-/** What to keep of a failed send, to say why on its row later: the server's refusal, or nothing for any other failure. */
-export const sendFailureOf = (error: unknown): SendFailure | undefined =>
-  error instanceof ApiError
-    ? {
-        status: error.status,
-        code: error.code,
-        message: error.message,
-        ...(error.params ? { params: error.params } : {}),
-      }
-    : undefined;
+export { answerWithin, isGone, noAnswer, type SendFailure, sendFailureOf, sendWaits, serverUnreachable, sessionEnded };
 
 /** A failed message's line: "Não enviada." and the refusal kept on it in the person's words, else that something went wrong. */
 export const sendFailureText = (t: TFunction, failure: SendFailure | undefined, locale?: string): string =>
@@ -955,28 +965,6 @@ export const sendFailureText = (t: TFunction, failure: SendFailure | undefined, 
 
 /** Sending the same text again can't work: it has to change first. */
 export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code === "message.too_long";
-
-/**
- * A message that failed to go out with no answer at all (`fetch` throws a `TypeError`: no network), or only the
- * proxy's while the server restarts: it waits for the connection instead of failing. The server refusing it, or a
- * bug, fails it.
- */
-export const sendWaits = (error: unknown) => error instanceof TypeError || serverUnreachable(error);
-
-/**
- * `promise`, or a `NetworkError` once `ms` pass with no answer: a request a dead connection holds (after a sleep, a
- * proxy that went quiet) never settles on its own, and what waits on it would wait forever.
- */
-export function answerWithin<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new NetworkError(new Error(`no answer in ${ms} ms`))), ms);
-  });
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
-}
-
-/** No answer from the server: none at all (`NetworkError`), or only the proxy's while it restarts or is down. */
-export const noAnswer = (error: unknown) => error instanceof NetworkError || serverUnreachable(error);
 
 /**
  * A known server code in the person's language, and any other limit (a 429, or `rate_limited`) as "too many tries",
@@ -1042,12 +1030,6 @@ const FIELD_ISSUES = {
 
 /** The app has its own line for this server code. */
 export const hasWordsFor = (code: string) => Object.hasOwn(KNOWN, code);
-
-/** The server knows no session for this request (401): only signing in again helps. */
-export const sessionEnded = (error: unknown) => error instanceof ApiError && error.status === 401;
-
-/** What the request named isn't there anymore (deleted, archived, or never this person's to see): trying again won't help. */
-export const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 410);
 
 /**
  * `knownErrorText` for the person an invitation is for: a full workspace says whom to tell, never its numbers,
@@ -1304,6 +1286,16 @@ export const runErrorWords = (error: string | null | undefined): string | null =
   error && !/^[a-z][a-z0-9]*(?:[_.][a-z0-9]+)*$/.test(error.trim()) ? error : null;
 
 /**
+ * A failed run's reason to go on a sentence already begun: its first letter in lower case, except where it opens with a
+ * name it was given (`params`: the provider, "Gemini"), which keeps its capital.
+ */
+export function reasonAsRest(why: string, params: Record<string, unknown> | undefined, locale?: string) {
+  const reason = why.replace(/\.$/, "");
+  const named = Object.values(params ?? {}).some((v) => typeof v === "string" && v !== "" && reason.startsWith(v));
+  return named ? reason : lowerFirst(reason, locale);
+}
+
+/**
  * A failed run as one line for the conversation: a restriction in its words, a computer that stayed busy, else
  * "couldn't answer" with the reason going on as part of the sentence. Null when no reason has words.
  */
@@ -1317,5 +1309,5 @@ export function runFailureLine(
   if (refusal) return t("channel.runRefused", { agent, reason: refusal });
   if (failure.code === "run.computer_busy") return t("channel.runBusy", { agent });
   const why = runErrorText(t, failure.code, failure.params);
-  return why ? t("channel.runFailed", { agent, reason: lowerFirst(why.replace(/\.$/, ""), locale) }) : null;
+  return why ? t("channel.runFailed", { agent, reason: reasonAsRest(why, failure.params, locale) }) : null;
 }

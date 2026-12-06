@@ -12,7 +12,6 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  FadeIn,
   interpolate,
   type SharedValue,
   useAnimatedScrollHandler,
@@ -25,121 +24,162 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { recordAction } from "@/lib/breadcrumbs";
+import { TAB_BADGE } from "@/lib/nav";
 import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
-import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
+import { Count, type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
-import { Glass } from "@/ui/Glass";
-import { barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
-import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
+import { Glass, liquidHere } from "@/ui/Glass";
+import { androidGlassBarTint, barTint, focusRim, glassInk, glassLook } from "@/ui/glass-look";
 import { ICON_BUTTON_SIZE, IconButton } from "@/ui/IconButton";
 import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
-import {
-  backdropShift,
-  headerBackdropHeight,
-  TOP_GAP,
-  TOP_ROW,
-  tabBarUnderGlowLayout,
-  tabHeaderHeight,
-} from "@/ui/motion/header-polish";
+import { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabBarUnderGlowLayout, tabHeaderHeight } from "@/ui/motion/header-polish";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
+import { useReducedTransparency } from "@/ui/transparency";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 import { HeaderStatusPill } from "./HeaderStatusPill";
 import { HeaderUsageRing } from "./HeaderUsageRing";
-import { tabRootEnd } from "./places";
+import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
+import { useNoticesButton } from "./useTabPlaces";
 
-export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
+export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 
 /**
  * The top of every tab root (rule 5; the owner, 4 December 2026): one line, the workspace's own logo (DougBot's where
- * it has none) and its name in bold with the chevron to the others, then the person's face, which opens the settings
- * sheet (rule 4). A page that searches from here (Conversas) puts a round search button before the face (`onSearch`).
- * Both are the system's own Liquid Glass (`Glass liquid`, iOS 26), cheap on this fixed bar; a blur of ours, never.
- * Fixed: clear at rest over the stage, a solid bar fading in once the list passes under it (UI thread, `y`;
- * docs/adr/doug-0070-native-chrome.md: a blur here was redrawn on every frame the list moved).
+ * it has none) and its name in bold with the chevron to the others, then what waits on the person (`NoticesButton`: the
+ * bell and its count, out of the tab bar), then their face, which opens the settings sheet (rule 4). The same on every
+ * phone: the search is the tab bar's round button on iOS 26, else a field under Conversas' title (`SearchUnderTitle`),
+ * so the name keeps its room, with `TOP_BOTTOM` breathing room below the row so circular controls stay clear of the
+ * bottom hairline.
+ * Fixed: clear at rest over the stage, a frosted `<Glass>` surface fading in once the list passes under it (UI thread,
+ * `y`), keeping the backdrop translucent on iOS/web and clean over scroll-under content on Android.
  */
 export function TabTop({
   y,
-  onSearch,
   paused = false,
 }: {
   y?: SharedValue<number>;
-  onSearch?: () => void;
   /** The tab isn't on show: the reconnect pill's timer and spinner stop. */
   paused?: boolean;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
+  const reducedTransparency = useReducedTransparency();
   const ink = glassInk(scheme);
   const me = useMyFace();
   const org = useOrg().org;
   const orgName = org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
-    <View style={[styles.top, { paddingTop: safe.top + TOP_GAP, height: tabHeaderHeight(safe.top) }]}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
-        <View style={[styles.hair, { backgroundColor: ink.hair }]} />
-      </Animated.View>
-      <View style={styles.row}>
-        {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
-        <PressScale
-          onPress={() => router.push("/workspaces-sheet")}
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
-          hitSlop={6}
-          style={styles.switcherPress}
-        >
-          <View style={styles.switcher}>
-            {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
-            <RNText
-              accessibilityRole="header"
-              numberOfLines={1}
-              maxFontSizeMultiplier={CHROME_MAX_SCALE}
-              style={[styles.brand, { color: ink.ink }]}
-            >
-              {orgName || "DougBot"}
-            </RNText>
-            <Icon name="chev" size={14} color={ink.ink2} />
-          </View>
-        </PressScale>
-        <View style={styles.right}>
-          <SectionErrorBoundary component="HeaderStatusPill" silent>
-            <HeaderStatusPill paused={paused} />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary component="HeaderUsageRing" silent>
-            <HeaderUsageRing />
-          </SectionErrorBoundary>
-          {onSearch ? <IconButton plate icon="search" label={t("mobile.vidro.search")} onPress={onSearch} /> : null}
-          {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+    <>
+      <View
+        style={[
+          styles.top,
+          { paddingTop: safe.top + TOP_GAP, paddingBottom: TOP_BOTTOM, height: tabHeaderHeight(safe.top) },
+        ]}
+      >
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
+          <Glass
+            intensity={65}
+            solid={reducedTransparency}
+            tint={barTint(scheme, true)}
+            opaque={reducedTransparency ? barTint(scheme, false) : androidGlassBarTint(scheme)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.hair, { backgroundColor: ink.hair }]} />
+        </Animated.View>
+        <View style={styles.row}>
+          {/* The workspace open now and the way to the others (the redesign's switcher, `.wsb`). */}
           <PressScale
-            onPress={() => router.push("/settings-sheet")}
+            onPress={() => router.push("/workspaces-sheet")}
             accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.settings")}
-            hitSlop={4}
-            style={styles.round}
+            accessibilityLabel={t("mobile.vidro.workspaces.switch", { name: orgName })}
+            hitSlop={6}
+            style={styles.switcherPress}
           >
-            {me.photo ? (
-              <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
-            ) : (
-              // The person's initials on the same glass as the search beside it.
-              <Glass liquid intensity={40} style={styles.roundFace}>
-                <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
-                  {initialsOf(me.name)}
-                </RNText>
-              </Glass>
-            )}
+            <View style={styles.switcher}>
+              {org?.logo ? <OrgAvatar logo={org.logo} size={LOGO} /> : <DougLogo size={LOGO} />}
+              {/* On a narrow phone (an SE with the larger display zoom, 320 wide) beside the round buttons, the name gives
+                  up a little size before it gives up words. */}
+              <RNText
+                accessibilityRole="header"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+                maxFontSizeMultiplier={CHROME_MAX_SCALE}
+                style={[styles.brand, { color: ink.ink }]}
+              >
+                {orgName || "DougBot"}
+              </RNText>
+              <Icon name="chev" size={14} color={ink.ink2} />
+            </View>
           </PressScale>
+          <View style={styles.right}>
+            <SectionErrorBoundary component="HeaderUsageRing" silent>
+              <HeaderUsageRing />
+            </SectionErrorBoundary>
+            <SectionErrorBoundary component="NoticesButton" silent>
+              <NoticesButton />
+            </SectionErrorBoundary>
+            {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
+            <PressScale
+              onPress={() => router.push("/settings-sheet")}
+              accessibilityRole="button"
+              accessibilityLabel={t("mobile.vidro.settings")}
+              hitSlop={4}
+              style={styles.round}
+            >
+              {me.photo ? (
+                <PersonAvatar name={me.name} size={ROUND} radius={ROUND / 2} photo={me.photo} />
+              ) : (
+                // The person's initials on the same glass as the search beside it.
+                <Glass liquid intensity={40} style={styles.roundFace}>
+                  <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.initials, { color: ink.ink }]}>
+                    {initialsOf(me.name)}
+                  </RNText>
+                </Glass>
+              )}
+            </PressScale>
+          </View>
         </View>
       </View>
+      <View pointerEvents="none" style={[styles.statusBannerSlot, { top: tabHeaderHeight(safe.top) }]}>
+        <SectionErrorBoundary component="HeaderStatusPill" silent>
+          <HeaderStatusPill paused={paused} />
+        </SectionErrorBoundary>
+      </View>
+    </>
+  );
+}
+
+/**
+ * What waits on the person, at the top (the owner, 4 December 2026, docs/adr/doug-0045-simple-mode.md): the round glass
+ * button beside the face, the bell in the lab's shape (Decisões' check with Modo Dev), the count of what waits on its
+ * corner as the tab bar's badge was, in the same red. It opens the page pushed, with its way back (`NOTICES_ROUTE`).
+ */
+function NoticesButton() {
+  const notices = useNoticesButton();
+  return (
+    <View>
+      <IconButton plate icon={notices.icon} label={notices.label} onPress={() => router.push(NOTICES_ROUTE)} />
+      {notices.badge ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.badge}
+        >
+          <Count value={notices.count} size={12} inverted fill={TAB_BADGE.background} color={TAB_BADGE.text} max={99} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -222,22 +262,14 @@ export function TitleRow({
   actions,
   search = true,
   find,
-  titleless = false,
   large = false,
-  autoFocus = false,
-  onClose,
 }: {
   title: string;
   actions?: HeaderAction[];
   search?: boolean;
   find?: TabSearch;
-  /** No title in sight: the search alone, the row's whole width (Conversas while its search is open). */
-  titleless?: boolean;
-  /** The large title (Conversas): no field beside it, the search is the top bar's button. */
+  /** The large title (Conversas): no field beside it; its search is the tab bar's round button or a field under it. */
   large?: boolean;
-  /** The search opened from the top bar: its field takes the keyboard at once, and "Cancelar" closes it. */
-  autoFocus?: boolean;
-  onClose?: () => void;
 }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
@@ -258,13 +290,8 @@ export function TitleRow({
         </RNText>
       </View>
     );
-  // Titleless, the field has the row to itself, as when the title doesn't fit beside it.
-  const fit = titleless ? { ...measured, stacked: true, measure: null } : measured;
-  const words = titleless ? (
-    <RNText accessibilityRole="header" style={styles.unseen}>
-      {title}
-    </RNText>
-  ) : (
+  const fit = measured;
+  const words = (
     <>
       {/* Whole, never cut with "…": stacked over the field, it wraps when it must (rule 17). */}
       <RNText
@@ -292,16 +319,7 @@ export function TitleRow({
   );
   if (find && search)
     return (
-      <SearchInPlace
-        find={find}
-        well={well}
-        stacked={fit.stacked}
-        titleless={titleless}
-        onRowWidth={fit.onRowWidth}
-        measure={fit.measure}
-        autoFocus={autoFocus}
-        {...(onClose ? { onClose } : {})}
-      >
+      <SearchInPlace find={find} well={well} stacked={fit.stacked} onRowWidth={fit.onRowWidth} measure={fit.measure}>
         {words}
       </SearchInPlace>
     );
@@ -346,8 +364,6 @@ function SearchInPlace({
   onRowWidth,
   measure,
   titleless = false,
-  autoFocus = false,
-  onClose,
   children,
 }: {
   find: TabSearch;
@@ -357,12 +373,8 @@ function SearchInPlace({
   onRowWidth: (width: number) => void;
   /** The title's measure (`useTitleFit`), laid out unseen in the row. */
   measure: ReactNode;
-  /** No title in sight: the field alone on the row, nearer the top bar. */
+  /** The field alone on its row, under a large title that stays (`SearchUnderTitle`). */
   titleless?: boolean;
-  /** Opened from the top bar's button: the keyboard comes at once. */
-  autoFocus?: boolean;
-  /** "Cancelar" pressed: the page puts its title back. */
-  onClose?: () => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -398,7 +410,6 @@ function SearchInPlace({
     find.onQuery("");
     input.current?.blur();
     setOpen(false);
-    onClose?.();
   };
   const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
@@ -443,7 +454,6 @@ function SearchInPlace({
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
-            autoFocus={autoFocus}
             clearButtonMode="while-editing"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
             keyboardAppearance={scheme}
@@ -476,6 +486,25 @@ function SearchInPlace({
     </View>
   );
 }
+
+/**
+ * A large page's search where the tab bar has no round search (Android, an iPhone before iOS 26, the web): a field of
+ * its own under the title, the row's whole width, "Cancelar" coming in at its end once focused, as the system's search
+ * bar sits under a large title. The top bar stays the same on every phone, the bell and the face, and the workspace's
+ * name keeps its room (four round buttons cut it to "Estúdio …" on a 375 wide phone).
+ */
+function SearchUnderTitle({ find }: { find: TabSearch }) {
+  const { scheme } = useTheme();
+  const wellLook = glassLook(scheme, "well");
+  const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
+  return (
+    <SearchInPlace find={find} well={well} stacked titleless onRowWidth={noRowWidth} measure={null}>
+      {null}
+    </SearchInPlace>
+  );
+}
+
+const noRowWidth = () => {};
 
 /**
  * The small search field of the redesign (rule 5) as a real input, for a screen that searches in place (Memória):
@@ -584,7 +613,6 @@ export function TabScreen({
 }: TabScreenProps) {
   const safe = useSafeAreaInsets();
   const focused = useIsFocused();
-  const reducedMotion = useReducedMotion();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
   // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
@@ -594,29 +622,15 @@ export function TabScreen({
   useScrollToTop(list);
   const route = usePathname();
   const search = find ? observeSearch(find, route) : null;
-  // A large page's search opens from the top bar's button, in the title's place, until "Cancelar"; the two fade into
-  // each other once it was opened (never as the page first draws).
-  const [searching, setSearching] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const topSearch = large && search && !noSearch ? search : null;
-  const swap = searched && !reducedMotion ? FadeIn.duration(160) : undefined;
+  // A large page (Conversas) searches from the tab bar's round button on iOS 26 (`noSearch`), else from a field under
+  // its title (`SearchUnderTitle`): never from the top bar, which keeps the bell, the face and the name's room.
+  const underSearch = large && search && !noSearch ? search : null;
   const headerH = tabHeaderHeight(safe.top);
-  const backdropH = headerBackdropHeight(safe.top, Boolean(above || aboveWithScroll));
-  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
-  const backdropStyle = useAnimatedStyle(() => ({ transform: [{ translateY: backdropShift(y.value) }] }));
+  const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
+  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   return (
     <View style={styles.screen}>
       <Stage />
-      {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once, outside
-          the list. It goes up with the list as it scrolls, and stays put while the list is pulled down: only the Doug
-          moves on a pull to refresh. A large page (the owner's reference) stays on the plain stage. */}
-      {large ? null : (
-        <Animated.View pointerEvents="none" style={[styles.backdrop, { height: backdropH }, backdropStyle]}>
-          <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
-            <HeaderCarbonBackdrop height={backdropH} />
-          </SectionErrorBoundary>
-        </Animated.View>
-      )}
       <LivePause paused={!focused}>
         <Animated.ScrollView
           ref={list}
@@ -638,21 +652,14 @@ export function TabScreen({
         >
           {above}
           {aboveWithScroll?.(y)}
-          {topSearch && searching ? (
-            <Animated.View entering={swap}>
-              <TitleRow title={title} titleless find={topSearch.find} autoFocus onClose={() => setSearching(false)} />
-            </Animated.View>
-          ) : (
-            <Animated.View entering={swap}>
-              <TitleRow
-                title={title}
-                large={large}
-                {...(actions ? { actions } : {})}
-                {...(search && !topSearch ? { find: search.find } : {})}
-                search={!noSearch && !topSearch}
-              />
-            </Animated.View>
-          )}
+          <TitleRow
+            title={title}
+            large={large}
+            {...(actions ? { actions } : {})}
+            {...(search && !large ? { find: search.find } : {})}
+            search={!noSearch && !large}
+          />
+          {underSearch ? <SearchUnderTitle find={underSearch.find} /> : null}
           {below}
           {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
               never the top bar, the tab bar or the other tabs (§0104's addendum). */}
@@ -669,7 +676,7 @@ export function TabScreen({
           paused={!focused}
           style={[
             styles.underBarGlow,
-            { left: underBarGlow.sideInset, right: underBarGlow.sideInset, bottom: underBarGlow.bottom },
+            { bottom: underBarGlow.bottom, left: underBarGlow.leftInset, right: underBarGlow.rightInset },
           ]}
         />
       ) : null}
@@ -679,18 +686,7 @@ export function TabScreen({
           <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
-      <TabTop
-        y={y}
-        paused={!focused}
-        {...(topSearch
-          ? {
-              onSearch: () => {
-                setSearched(true);
-                setSearching(true);
-              },
-            }
-          : {})}
-      />
+      <TabTop y={y} paused={!focused} />
       {foot?.node}
     </View>
   );
@@ -717,8 +713,8 @@ function observeSearch(find: TabSearch, route: string) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   underBarGlow: { position: "absolute" },
-  backdrop: { position: "absolute", left: 0, right: 0, top: 0 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
+  statusBannerSlot: { position: "absolute", left: 0, right: 0, overflow: "hidden" },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },
   brand: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 22, letterSpacing: -0.36 },
@@ -728,6 +724,8 @@ const styles = StyleSheet.create({
   right: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2 },
   roundFace: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: "center", justifyContent: "center" },
+  // The count on the button's top right corner, a little past its edge, as the system draws a bar item's badge.
+  badge: { position: "absolute", top: -4, right: -6 },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -737,15 +735,13 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   title: { flexShrink: 1, fontFamily: DB_FONTES.titulo800, fontSize: 22, lineHeight: 28, letterSpacing: -0.66 },
-  // The large title: 16 under what is above it, 12 over the chips.
-  largeRow: { paddingHorizontal: PAGE_X, paddingTop: 16, paddingBottom: 12 },
-  largeTitle: { fontFamily: DB_FONTES.titulo800, fontSize: 30, lineHeight: 36, letterSpacing: -0.9 },
+  // Compact large title so the pinned Doug card and list stay comfortably above the fold.
+  largeRow: { paddingHorizontal: PAGE_X, paddingTop: 10, paddingBottom: 8 },
+  largeTitle: { fontFamily: DB_FONTES.titulo800, fontSize: 23, lineHeight: 28, letterSpacing: -0.55 },
   // The title over the search field, when they don't fit side by side (`useTitleFit`): 8 between them.
   titleStacked: { flexDirection: "column", alignItems: "stretch", gap: 8 },
   // A titleless page's row: the field 8 under the top bar and 8 over what follows.
   titlelessRow: { paddingTop: 8, paddingBottom: 8 },
-  // Said to screen readers, never seen (a titleless page's title).
-  unseen: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" },
   // Where the title is measured on one line: far wider than any screen, never seen.
   measure: { position: "absolute", left: 0, top: 0, width: 4000, flexDirection: "row", opacity: 0 },
   action: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },

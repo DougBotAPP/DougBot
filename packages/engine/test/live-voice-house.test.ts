@@ -13,6 +13,7 @@ import {
   liveVoiceView,
   openHouseRelay,
   removeAgentFromLiveRoom,
+  removeLiveVoiceKey,
   saveLiveVoiceKey,
   setAgentVoice,
   setLiveVoiceEngine,
@@ -146,7 +147,10 @@ describe("the translation between GPT-Live's events and the model's", () => {
       JSON.stringify({
         type: "response.done",
         response: {
-          output: [{ type: "message" }, { type: "function_call", name: WORK_TOOL, call_id: "call_7", arguments: "{}" }],
+          output: [
+            { type: "message" },
+            { type: "function_call", name: WORK_TOOL, call_id: "call_7", arguments: '{"request":" Quantas? "}' },
+          ],
           usage: {
             input_tokens_details: { text_tokens: 100, audio_tokens: 50 },
             output_tokens_details: { text_tokens: 10, audio_tokens: 200 },
@@ -156,7 +160,7 @@ describe("the translation between GPT-Live's events and the model's", () => {
     );
     expect(events.find((e) => e.type === "session.delegation.created")).toEqual({
       type: "session.delegation.created",
-      delegation: { id: "call_7" },
+      delegation: { id: "call_7", request: "Quantas?" },
     });
     s.command({ type: "session.commentary.append", delegation_id: "call_7", content: "São 12 tarefas." });
     expect(up.slice(-2)).toEqual([
@@ -217,6 +221,18 @@ describe("which voice a workspace's calls use", () => {
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     await expect(setLiveVoiceEngine(d, bia.id, f.org.id, "gpt-live")).rejects.toThrow();
     await expect(setLiveVoiceEngine(deps(), f.owner.id, f.org.id, "house")).rejects.toThrow("no house voice");
+  });
+
+  test("a workspace with a GPT-Live key of its own stays on GPT-Live by default; it can still pick the house voice", async () => {
+    f = await setup();
+    const fetch = (async () => Response.json({ id: "gpt-live-1" })) as unknown as typeof globalThis.fetch;
+    const d = deps({ fetch, house: { apiKey: "k", media: wallet(1000).media, open: model().open } });
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, "sk-proj-live-voice-test-key-9f3c");
+    expect(await liveVoiceView(d, f.owner.id, f.org.id)).toMatchObject({ engine: "gpt-live", chosenEngine: null });
+    expect((await setLiveVoiceEngine(d, f.owner.id, f.org.id, "house")).engine).toBe("house");
+    expect((await setLiveVoiceEngine(d, f.owner.id, f.org.id, null)).engine).toBe("gpt-live");
+    await removeLiveVoiceKey(d, f.owner.id, f.org.id);
+    expect((await liveVoiceView(d, f.owner.id, f.org.id)).engine).toBe("house");
   });
 
   test("each agent has a house voice of its own, like its GPT-Live one; its owner or an admin picks another", async () => {
@@ -291,6 +307,68 @@ describe("a house voice session", () => {
     expect(charged).toHaveLength(1);
   });
 
+  test("the model is ready before the app's socket comes; nothing is billed until then; a dropped one opens again", async () => {
+    f = await setup();
+    const m = model();
+    const d = deps({ house: { apiKey: "k", media: wallet(1000).media, open: m.open } });
+    const input = { kind: "sample" as const, agentId: f.agent.id, transports: ["relay" as const] };
+    const s = await startLiveSession(d, f.owner.id, f.org.id, input);
+    if (s.transport !== "relay") throw new Error(s.transport);
+    await tick();
+    // Its session was asked for already, and its answer is held for the app.
+    expect(m.sent.map((e) => e.type)).toEqual(["session.update", "conversation.item.create", "response.create"]);
+    m.emit({ type: "session.created", session: { id: "sess_w" } });
+    m.emit({ type: "session.updated" });
+    m.emit({ type: "response.output_audio.delta", delta: Buffer.from([7, 7]).toString("base64") });
+    const [before] = await f.db.select().from(schema.liveVoiceSessions).where(eq(schema.liveVoiceSessions.id, s.id));
+    expect(before?.providerSessionId).toBeNull();
+    const toApp: string[] = [];
+    const audio: Uint8Array[] = [];
+    const client = { text: (t: string) => toApp.push(JSON.parse(t).type), binary: (p: Uint8Array) => audio.push(p) };
+    openHouseRelay(d, s.ticket, { ...client, close() {} })?.close();
+    expect(audio).toHaveLength(1);
+    expect(toApp[0]).toBe("session.started");
+    expect(m.sent.filter((e) => e.type === "session.update")).toHaveLength(1);
+    expect(m.sent.filter((e) => e.type === "response.create")).toHaveLength(1);
+
+    const again = await startLiveSession(d, f.owner.id, f.org.id, input);
+    if (again.transport !== "relay") throw new Error(again.transport);
+    await tick();
+    m.drop();
+    const sent = m.sent.length;
+    const relay = openHouseRelay(d, again.ticket, { text() {}, binary() {}, close() {} });
+    await tick();
+    expect(m.sent[sent]).toMatchObject({ type: "session.update" });
+    relay?.close();
+    await tick(50);
+  });
+
+  test("through the wallet relay the model's socket opens only when the app comes, with the session's ids", async () => {
+    f = await setup();
+    const m = model();
+    const dialled: ({ orgId: string; sessionId: string; maxSeconds: number } | undefined)[] = [];
+    const open: NonNullable<LiveVoiceDeps["house"]>["open"] = (url, key, handlers, session) => {
+      dialled.push(session);
+      return m.open(url, key, handlers, session);
+    };
+    // No key here: the relay holds it, bills from its socket's opening and needs the session's ids.
+    const d = deps({ house: { apiKey: "", media: wallet(1000).media, open } });
+    const s = await startLiveSession(d, f.owner.id, f.org.id, {
+      kind: "sample",
+      agentId: f.agent.id,
+      transports: ["relay"],
+    });
+    if (s.transport !== "relay") throw new Error(s.transport);
+    await tick();
+    expect(dialled).toHaveLength(0);
+    const relay = openHouseRelay(d, s.ticket, { text() {}, binary() {}, close() {} });
+    await tick();
+    expect(dialled).toEqual([{ orgId: f.org.id, sessionId: s.id, maxSeconds: s.maxSeconds }]);
+    expect(m.sent[0]).toMatchObject({ type: "session.update" });
+    relay?.close();
+    await tick(50);
+  });
+
   test("no credits for a minute, or the month's limit reached: no call", async () => {
     f = await setup();
     const poor = deps({ house: { apiKey: "k", media: wallet(10, 20).media, open: model().open } });
@@ -356,10 +434,11 @@ describe("a house voice session", () => {
     if (s.transport !== "relay") throw new Error(s.transport);
     const relay = openHouseRelay(d, s.ticket, { text() {}, binary() {}, close() {} });
     await tick();
+    expect(JSON.stringify(m.sent[0])).toContain("Answer at once, yourself");
     expect(JSON.stringify(m.sent[0])).toContain(WORK_TOOL);
     m.emit({ type: "session.updated" });
-    // It speaks first: the agent greets.
-    expect(m.sent.at(-1)).toEqual({ type: "response.create" });
+    // It speaks first: the agent greets, once.
+    expect(m.sent.filter((e) => e.type === "response.create")).toHaveLength(1);
     m.emit({ type: "conversation.item.input_audio_transcription.completed", transcript: "Faz o relatório de vendas" });
     m.emit({ type: "response.created" });
     m.emit({ type: "response.output_audio_transcript.delta", delta: "Já vejo." });

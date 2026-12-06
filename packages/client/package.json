@@ -8,8 +8,14 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./boot": "./src/boot.ts",
+    "./core-queries": "./src/api/core-queries.ts",
+    "./desktop": "./src/desktop/index.ts",
+    "./desktop/protocol": "./src/desktop/protocol.ts",
+    "./lib/portal-keys": "./src/lib/portal-keys.ts",
     "./api/http-client": "./src/api/http-client.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./realtime/streams": "./src/realtime/streams.ts",
     "./live": "./src/live/index.ts",
     "./live/testing": "./src/live/testing.ts"
   },

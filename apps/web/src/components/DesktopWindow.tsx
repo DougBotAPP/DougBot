@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { desktopPlatform } from "@/lib/desktop";
+import { desktopPlatform } from "@/lib/desktop-env";
 
 /*
  * The desktop app's window pieces that every page needs (ADR 0036), light enough for the error screen to load before

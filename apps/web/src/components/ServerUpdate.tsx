@@ -8,10 +8,13 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CommandBlock } from "./machine-bits";
 
-/** What the owner runs once in DougBot's folder on the server to turn the button on (`/install/doug-update.sh`). */
+/**
+ * What the owner runs once in DougBot's folder on the server to turn the button on (`/install/doug-update.sh`). The
+ * download too under `sudo`: an install made as the administrator keeps its folder (`/opt/dougbot`) to root.
+ */
 export function updaterCommand(serverOrigin?: string | null): string {
   const base = originOf(serverOrigin ?? "") ?? CLOUD_SERVER;
-  return `curl -fsSL ${base}/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install`;
+  return `sudo curl -fsSL ${base}/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install`;
 }
 
 /** Default command when a server address isn't known yet (`/install/doug-update.sh`). */

@@ -25,6 +25,7 @@ import {
   SQL_READS,
   sqlReadsTarget,
 } from "../approval-rules";
+import { recordAudit } from "../audit";
 import {
   fedByRoutine,
   MAX_AUTHORITY_CHAIN,
@@ -46,6 +47,16 @@ import { provenReadOnly } from "../databases/guard";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
+import { GUARDRAIL_AUDIT_ACTIONS, GUARDRAIL_REFUSALS, getGuardrailsConfig } from "../guardrails";
+import {
+  checkDomainPolicy,
+  checkOutboundPolicy,
+  type DlpConfig,
+  extractUrlsFromToolInput,
+  matchesMandatoryApproval,
+  scanDlpInput,
+  shouldScanToolForDlp,
+} from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
@@ -74,7 +85,9 @@ import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
+import { withListingMemo } from "./listing-memo";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
+import { repairInput } from "./repair-input";
 import {
   type ApprovalsLevel,
   approvalOrigin,
@@ -111,6 +124,15 @@ import type {
 
 const { approvals, agents, agentConsultations, agentRuns, agentRunSteps, messages, routines } = schema;
 type AuditOutcome = schema.AuditOutcome;
+
+/**
+ * The audit action of a tool result that carried hidden instructions for agents (ADR doug-0136). Not `guardrails.…`:
+ * Governance reads those as configuration changes and leaves them out of the week's events.
+ */
+export const PROMPT_INJECTION_AUDIT = "guardrail.prompt_injection";
+
+/** What a guardrail's refusal tells the agent after its reason: the workspace decided it, not the agent's grants. */
+const GUARDRAIL_NOTE = "This is the workspace's own rule: don't retry or work around it; tell the person in one line.";
 
 /** Merge, deploy and rollback need a person whatever a connector says, unless the agent never asks (ADR 0173). */
 export const ALWAYS_SENSITIVE = /(^|[^a-z])(merge|deploy|rollback|revert_deploy|promote)([^a-z]|$)/i;
@@ -211,7 +233,11 @@ export async function rememberKinds(
   return kinds;
 }
 
-/** Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. */
+/**
+ * Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. A connected
+ * tool whose every call is a draft a person sends from its card (`drafts`: a post or a direct message on X, Instagram
+ * or LinkedIn, docs/adr/doug-0140-post-draft-cards.md) too.
+ */
 // `run_as_admin` too (docs/adr/doug-0064-admin-commands.md): root on a computer is always one person's yes.
 const ASKING_TOOLS = new Set([
   "request_approval",
@@ -221,8 +247,10 @@ const ASKING_TOOLS = new Set([
   ADMIN_TOOL,
   "meeting_join",
 ]);
-export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
-  tool.connectionId ? tool.name === "request_branch_push" && serverGitTool(tool) : ASKING_TOOLS.has(tool.name);
+export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "drafts">) =>
+  tool.connectionId
+    ? tool.drafts === true || (tool.name === "request_branch_push" && serverGitTool(tool))
+    : ASKING_TOOLS.has(tool.name);
 
 /**
  * "Nunca perguntar" (`agents.approvals_level` = `never`, ADR 0173 as amended 2026-11-12): whether a call of this tool
@@ -374,6 +402,15 @@ const shown = (text: string) => {
   const own = text.endsWith(cue) ? text.slice(0, -cue.length) : text;
   return cutText(own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
 };
+
+/**
+ * How big a tool's whole result was, in characters and UTF-8 bytes, as the model got it: the step keeps only its first
+ * 4,000 characters (`shown`), and these numbers say what that cut left out, so results' real size can be measured.
+ */
+export const resultSize = (text: string) => ({
+  contentChars: text.length,
+  contentBytes: Buffer.byteLength(text, "utf8"),
+});
 
 /**
  * An approved action already claimed (it runs at most once): what it returned, or, with nothing recorded
@@ -620,6 +657,10 @@ export function createToolGateway(deps: {
   const now = deps.now ?? (() => new Date());
 
   async function allTools(ctx: ToolContext) {
+    return withListingMemo(() => listAllTools(ctx));
+  }
+
+  async function listAllTools(ctx: ToolContext) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
@@ -662,7 +703,7 @@ export function createToolGateway(deps: {
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
   async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return grantedFor(ctx, await authorityOf(ctx), undefined, heldBack);
+    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
   }
 
   /** `known`: this call's `allTools`, when already read. */
@@ -1259,6 +1300,7 @@ export function createToolGateway(deps: {
       approvalId: approval.id,
       isError: output.isError === true,
       content: shown(output.shownContent ?? output.content),
+      ...resultSize(output.content),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1394,6 +1436,9 @@ export function createToolGateway(deps: {
       let autoApproved: { by: string | null; reads: boolean } | null = null;
       /** It ran without the card it would have opened, because its agent never asks (`unaskedAtNever`). */
       let unasked = false;
+      /** The workspace's DLP found something in this call: its audit rows keep the input with it masked (ADR doug-0136). */
+      let dlpFound: DlpConfig | null = null;
+      const auditedInput = () => (dlpFound ? scanDlpInput(call.input, dlpFound).redactedInput : call.input);
       // The audit (agent-audit.ts): every call that matters, with how it ended. A routine's belongs where it
       // delivers, never to its room.
       const actionChannel =
@@ -1420,8 +1465,8 @@ export function createToolGateway(deps: {
           tool: tool.name,
           kind,
           connector: tool.connectorLabel ?? null,
-          title: callTitle(tool, call.input),
-          input: call.input,
+          title: callTitle(tool, auditedInput()),
+          input: auditedInput(),
           outcome,
           approvalRules: approvedBy,
           unasked: unasked && outcome !== "refused",
@@ -1443,12 +1488,32 @@ export function createToolGateway(deps: {
           name: call.name,
           isError: output.isError === true,
           content: shown(output.shownContent ?? output.content),
+          ...resultSize(output.content),
           // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
           ...(tool?.external ? { external: true } : {}),
           ...(data ? { data } : {}),
           ...(autoApproved ? { autoApproved } : {}),
         });
         const refusal = typeof output.data?.refusal === "string" ? output.data.refusal : null;
+        // A page that hid instructions for AI agents (ADR 0117 addendum): its hosts go to the audit, never its text, and
+        // Governance counts them (ADR doug-0136).
+        const hiddenHosts = ran && tool ? hiddenHostsOf(output.data?.hiddenInstructions) : [];
+        if (hiddenHosts.length > 0 && tool) {
+          await recordAudit(ctx.db, {
+            orgId: ctx.orgId,
+            actor: { type: "agent", id: ctx.agentId },
+            action: PROMPT_INJECTION_AUDIT,
+            target: { type: "tool", id: tool.name },
+            details: {
+              tool: tool.name,
+              hiddenInstructions: hiddenHosts,
+              ...(tool.ownerUserId ? { personalOf: tool.ownerUserId } : {}),
+            },
+            runId: ctx.runId || null,
+            channelId: actionChannel || null,
+            onBehalfOfUserId: authority?.personId ?? null,
+          }).catch(() => {});
+        }
         if (outcome)
           await audit(
             outcome,
@@ -1467,6 +1532,15 @@ export function createToolGateway(deps: {
         if (lost) return finish({ content: lost, isError: true, data: { code: "tool.personal_lost" } });
         const content = `${unknownInDirectory ?? `Unknown tool ${call.name}`}${missing}`;
         return finish({ content, isError: true, data: unknown });
+      }
+      // Put right before anything reads it: every check below sees what will really run.
+      const { why: saidWhy, ...bare } = call.input;
+      if (
+        !("why" in ((tool.inputSchema.properties as object | undefined) ?? {})) &&
+        validateJson(tool.inputSchema, bare).length > 0
+      ) {
+        const repaired = repairInput(tool.inputSchema, bare);
+        if (repaired) call = { ...call, input: saidWhy === undefined ? repaired : { ...repaired, why: saidWhy } };
       }
       // A tool that runs other actions (Composio's executor): a call whose actions all only read is the
       // connection's read, when the agent may read the connection. Everything below then sees a read.
@@ -1588,6 +1662,105 @@ export function createToolGateway(deps: {
           "refused",
         );
       }
+      // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
+      // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
+      const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
+      const refusedBy = (content: string, data: Record<string, unknown>) =>
+        finish({ content: `${content} ${GUARDRAIL_NOTE}`, isError: true, data }, "refused");
+      if (guardrails.domains.mode !== "off") {
+        const urls = extractUrlsFromToolInput(tool.name, call.input);
+        const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
+        if (verdict && !verdict.allowed) {
+          return refusedBy(
+            `Blocked by the workspace's domain policy: ${verdict.reason ?? "that domain is not allowed"}.`,
+            {
+              code: "guardrail.domain_blocked",
+              refusal: GUARDRAIL_REFUSALS.domain,
+              domain: verdict.blockedDomain,
+            },
+          );
+        }
+      }
+      if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
+        const verdict = checkOutboundPolicy(tool.name, tool.scope, call.input, guardrails.outbound);
+        if (!verdict.allowed) {
+          return refusedBy(
+            `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
+            { code: "guardrail.outbound_blocked", refusal: GUARDRAIL_REFUSALS.outbound, target: verdict.target },
+          );
+        }
+      }
+      /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
+      let dlpAsks: string | null = null;
+      if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, outside)) {
+        const scan = scanDlpInput(call.input, guardrails.dlp);
+        if (scan.matched) {
+          dlpFound = guardrails.dlp;
+          // Detectors and counts only: never the data itself, in the answer or the log.
+          const found = scan.findings.map((f) => `${f.detector}(${f.count})`).join(", ");
+          if (guardrails.dlp.mode === "block") {
+            return refusedBy(
+              `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove or redact it and try again.`,
+              {
+                code: "guardrail.dlp_blocked",
+                refusal: GUARDRAIL_REFUSALS.dlp,
+                detectors: scan.findings.map((f) => f.detector),
+              },
+            );
+          }
+          await recordAudit(ctx.db, {
+            orgId: ctx.orgId,
+            actor: { type: "agent", id: ctx.agentId },
+            action: GUARDRAIL_AUDIT_ACTIONS.dlpDetected,
+            target: { type: "tool", id: tool.name },
+            details: {
+              tool: tool.name,
+              title: callTitle(tool, scan.redactedInput),
+              dlp: { action: guardrails.dlp.mode, findings: scan.findings },
+              ...(tool.ownerUserId ? { personalOf: tool.ownerUserId } : {}),
+            },
+            runId: ctx.runId || null,
+            channelId: actionChannel || null,
+            onBehalfOfUserId: authority?.personId ?? null,
+          }).catch(() => {});
+          if (guardrails.dlp.mode === "redact") call = { ...call, input: scan.redactedInput };
+          if (guardrails.dlp.mode === "approve") dlpAsks = `The workspace's DLP policy asks a person first (${found}).`;
+        }
+      }
+      // A call the workspace says a person approves: the agent's "Nunca perguntar" too when the policy says so.
+      const mandatory = matchesMandatoryApproval(
+        {
+          name: tool.name,
+          scope: tool.scope,
+          connectionId: tool.connectionId ?? null,
+          connector: tool.connector ? { slug: tool.connector.key, tool: tool.connector.tool } : null,
+          sensitive: tool.sensitive,
+          opensPullRequest: tool.opensPullRequest,
+        },
+        call.input,
+        guardrails.requireApproval,
+      );
+      const mandatoryAsks =
+        mandatory.matched && (guardrails.requireApproval.overrideNeverAsk || level !== "never")
+          ? `The workspace requires a person's approval for this (${mandatory.matchedBy}).`
+          : null;
+      /**
+       * The workspace holds this call for a person: nothing lifts that ("Aprovar sempre", a routine's own job, a
+       * standing rule, a merge allowed alone, "Nunca perguntar"), and its card offers no "Aprovar sempre".
+       */
+      const forced = dlpAsks ?? mandatoryAsks;
+      if (forced) {
+        approves = true;
+        unasked = false;
+        whyMissing = false;
+        // A tool that wouldn't have asked never had its `why` taken out.
+        if (!why && "why" in call.input) {
+          const taken = takeWhy(tool.inputSchema, call.input);
+          why = taken.why ?? "";
+          call = { ...call, input: taken.input };
+        }
+        why = why ? `${why}\n\n${forced}` : forced;
+      }
       // The call's arguments (GitHub repositories, mail folders and recipients…), before running or asking anyone.
       const check = await checkToolCall(tool, call.input, ctx);
       if (!check.ok) return finish({ content: check.message, isError: true, data: check.data ?? {} }, "refused");
@@ -1595,7 +1768,7 @@ export function createToolGateway(deps: {
       // say, so that one command goes there first. Held after all, it asks with this why, whatever the computer offered.
       const script = askedByWhy ? tool.rememberCommand?.(call.input) : null;
       const computerDecides = Boolean(script && loneMerge(script)) && (await mergeReposOfCall(ctx)).length > 0;
-      if (computerDecides) approves = false;
+      if (computerDecides && !forced) approves = false;
       // "Aprovar sempre": a call of a kind someone approved for good runs like an allowed one, why or not.
       const ruled = tool;
       /** The first saved rule that covers the call, kept for its line in the chat and the audit. */
@@ -1613,7 +1786,7 @@ export function createToolGateway(deps: {
         }
         return false;
       };
-      const kinds = approves ? await rememberKinds(tool, call.input, authority, level) : [];
+      const kinds = approves && !forced ? await rememberKinds(tool, call.input, authority, level) : [];
       const remember = kinds[0] ?? null;
       if (await coveredBy(kinds)) approves = false;
       // The routine's own job: an action its creator allowed when they set it up runs like an allowed one, every run,
@@ -1622,7 +1795,7 @@ export function createToolGateway(deps: {
       // joined it (the end of a task, another routine's report, another agent's message) is not the job the person
       // set up, and would choose an allowed action's arguments.
       const ownJobBrief =
-        !approves || level === "always"
+        !approves || level === "always" || forced
           ? null
           : authority?.kind === "routine"
             ? authority.brief
@@ -1636,7 +1809,7 @@ export function createToolGateway(deps: {
       if (ownJob) approves = false;
       // A standing rule a person set covers this call (the owner's purchase rule, docs/adr/doug-0080-instinct-mode.md).
       const byStandingRule =
-        approves && tool.standingRule
+        approves && !forced && tool.standingRule
           ? await tool.standingRule(takeWhy(tool.inputSchema, call.input).input, ctx).catch(() => null)
           : null;
       if (byStandingRule) approves = false;
@@ -1657,11 +1830,13 @@ export function createToolGateway(deps: {
       if (keysAsk !== null) approves = true;
       // "Pode fazer merge sem perguntar": a merge in a repository its owner or an admin chose, with no card. An agent
       // that never asks merges anywhere it may, and leaves the same receipt.
-      const mergeAlone: MergeDone | null = approves
-        ? await connectorMerge(ctx, tool, call.input)
-        : unasked
-          ? mergeOfCall(tool, call.input)
-          : null;
+      const mergeAlone: MergeDone | null = forced
+        ? null
+        : approves
+          ? await connectorMerge(ctx, tool, call.input)
+          : unasked
+            ? mergeOfCall(tool, call.input)
+            : null;
       if (mergeAlone) approves = false;
       // Approved ahead: the exact call a person approved for this routine run's slot runs like an allowed one, why
       // or not; the one they refused never runs, whatever the agent's level, a write its creator's run does unasked too.
@@ -1845,7 +2020,7 @@ export function createToolGateway(deps: {
           : keysAsk === null && ownJobBrief
             ? await routineKind(ctx, ownJobBrief, tool, call.input)
             : null;
-        return askPerson(why, own ?? remember);
+        return askPerson(why, forced ? null : (own ?? remember));
       }
       const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId };
       // Our own tools only (`schedule_action`), never a connected server's.

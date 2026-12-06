@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { AgentAccess, AgentForYouItem, Memory, OrgSummary, PlanUsage } from "@dougbot/client";
+import type { AgentAccess, AgentForYouItem, AgentWork, Memory, OrgSummary, PlanUsage } from "@dougbot/client";
 import { listsAgent, mailLossText, widenQuestion } from "@dougbot/client/lib/audience";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { planLine } from "@dougbot/ui/plan-state";
-import { monthShare, TEAM_ORDER, teamNowOf, todayRows } from "../../src/features/agents/lite";
+import { heldWords, monthShare, TEAM_ORDER, teamNowOf, todayRows } from "../../src/features/agents/lite";
 import {
   aiValue,
   byPlaybook,
@@ -318,12 +318,14 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
     });
   });
 
-  test("the bars as the web colors them: each window by its own level, the words and the compact bar by the plan's", async () => {
+  test("the bars by level: each window by its own, the words and the compact bar by the plan's, the lime with room", async () => {
     const parts = await Bun.file(new URL("../../src/features/usage/parts.tsx", import.meta.url).pathname).text();
-    expect(parts).toContain('const tone = c[PLAN_TONE[planLevel(shown.top?.used ?? 0, shown.state === "limited")]];');
-    expect(parts).toContain('{ color: c[PLAN_TONE[planLevel(used, state === "limited")]] }');
+    expect(parts).toContain('const tone = toneOf(planLevel(shown.top?.used ?? 0, shown.state === "limited"));');
+    expect(parts).toContain('{ color: toneOf(planLevel(used, state === "limited")) }');
     expect(parts).toContain("const level = planLevel(w.used);");
     expect(parts.match(/color=\{tone\}/g)).toHaveLength(2);
+    // With room the lime, as the usage ring (the owner's pass of 4 December 2026); the meters' levels past 80%.
+    expect(parts).toContain('level === "ok" ? (scheme === "dark" ? c.green : c.greenText) : c[PLAN_TONE[level]]');
   });
 
   test("an account's name wraps beside its plan's tag, and whose it is too, as on the web: never an ellipsis", async () => {
@@ -451,6 +453,52 @@ describe("the light profile (the phone keeps no agents' setup)", () => {
     expect(TEAM_ORDER.waiting).toBe(TEAM_ORDER.working);
     expect(TEAM_ORDER.working).toBeLessThan(TEAM_ORDER.free);
     expect(TEAM_ORDER.free).toBeLessThan(TEAM_ORDER.stopped);
+    expect(TEAM_ORDER.working).toBeLessThan(TEAM_ORDER.held);
+    expect(TEAM_ORDER.held).toBeLessThan(TEAM_ORDER.free);
+  });
+
+  test("Seu time agora: an agent paused by a spent quota or a provider that is down has no question for you", async () => {
+    const t = await translator("pt-BR");
+    // Its run is parked (`waiting_input`), as any wait's is.
+    const parked = [{ ...work("mark", ago(1)), what: null, waiting: true }];
+    const paused = (extra: Partial<AgentWork> = {}): AgentWork => ({
+      state: "outage",
+      ask: null,
+      since: ago(1),
+      runId: "r1",
+      channelId: "c1",
+      channelKind: "dm",
+      channelName: null,
+      threadId: null,
+      messageId: null,
+      forAgentId: null,
+      routine: false,
+      count: 1,
+      ...extra,
+    });
+    const quota = teamNowOf({ presence: "working", work: parked, waiting: [], theirs: paused({ quota: {} }) });
+    expect(quota.kind).toBe("held");
+    const down = teamNowOf({ presence: "online", work: parked, waiting: [], theirs: paused() });
+    expect(down.kind).toBe("held");
+    if (down.kind !== "held" || quota.kind !== "held") throw new Error("held");
+
+    // The web's words: the status line when it says one, else the list's own word for the wait.
+    const said = "O limite de uso da IA acabou · volta às 19:45";
+    expect(heldWords(t, "pt-BR", quota.work, said, NOW.getTime())).toEqual({ line: said, sub: null });
+    expect(heldWords(t, "pt-BR", down.work, null, NOW.getTime()).line).toBe(t("chat.consultPair.waitingProvider"));
+    expect(heldWords(t, "pt-BR", quota.work, null, NOW.getTime()).line).toBe(t("presence.agent.out_of_planShort"));
+
+    // A question of its own is still yours, and so is a wait on you. An older server says nothing of the wait.
+    const asked = { presence: "online" as const, work: parked, theirs: paused() };
+    expect(teamNowOf({ ...asked, waiting: [{ title: "Qual é o orçamento?" }] }).kind).toBe("waiting");
+    expect(teamNowOf({ presence: "waiting", work: parked, waiting: [], theirs: paused({ state: "you" }) }).kind).toBe(
+      "waiting",
+    );
+    expect(teamNowOf({ presence: "online", work: parked, waiting: [] }).kind).toBe("waiting");
+    // Another of its runs at work while a parked one waits on nobody the list names: it works.
+    expect(
+      teamNowOf({ presence: "working", work: [...parked, work("mark", ago(0.1))], waiting: [], theirs: null }).kind,
+    ).toBe("working");
   });
 
   test("the profile: Ligar, Tarefas, Ajustes; Conversar at the foot; the month opens its usage", async () => {

@@ -1,21 +1,49 @@
-import { instanceQuery, meQuery, useApi, useClientLook, useMe } from "@dougbot/client";
-import { Button, DougLost, EmptyState, setClientProductName } from "@dougbot/ui";
+import { instanceQuery, meQuery, useApi, useClientLook, useMe } from "@dougbot/client/boot";
+import { setClientProductName } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { createRootRouteWithContext, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { RouterContext } from "@/app/router-context";
-import { ContextMenuHost } from "@/components/DesktopMenus";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { BootCurtain, DougMoments, WorkspaceSwitch } from "@/components/DougScreens";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { rebrandLoaded } from "@/i18n";
 import { switchAccount } from "@/lib/accounts";
-import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop";
-import { dispatchPushOpen } from "@/lib/push-open";
+import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { subscribeContextMenuDemand } from "@/lib/context-menu";
+import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop-env";
+import { dispatchPushOpen } from "@/lib/push-open-core";
 import { firstScreenPainted } from "@/lib/vitals";
-import { listenForPushOpens } from "@/lib/web-push";
+
+const LazyNotFound = lazy(() => import("@/components/NotFoundScreen").then((m) => ({ default: m.NotFoundScreen })));
+
+function NotFoundFallback() {
+  return (
+    <Suspense fallback={null}>
+      <LazyNotFound />
+    </Suspense>
+  );
+}
+
+const LazyContextMenuHost = lazy(() =>
+  import("@/components/DesktopMenus").then((m) => ({ default: m.ContextMenuHost })),
+);
+
+function LazyContextMenu() {
+  const [needed, setNeeded] = useState(inDesktopApp);
+  useEffect(() => {
+    if (needed) return;
+    return subscribeContextMenuDemand(() => setNeeded(true));
+  }, [needed]);
+  if (!needed) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyContextMenuHost />
+    </Suspense>
+  );
+}
 
 // An account on its way out sees only this screen: it brings the deletion and sign-in forms, which no other page of the
 // first load needs, so it loads when an account has a deletion date (ADR 0088).
@@ -25,7 +53,7 @@ const AccountDeletingScreen = lazy(() =>
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: Root,
-  notFoundComponent: NotFound,
+  notFoundComponent: NotFoundFallback,
   errorComponent: ErrorScreen,
 });
 
@@ -82,20 +110,57 @@ function SignedIn() {
   // A click on a browser notification while the app is open in a tab (ADR 0071): the open workspace opens it
   // where its inbox would (`PushOpens`); on any other page the tab moves to its address.
   // One for another account signed in on this browser (ADR 0183): the browser moves to it, then opens it.
-  useEffect(
-    () =>
-      listenForPushOpens((click) => {
-        const theirs = click.data?.user;
-        if (theirs && myId && theirs !== myId) return void switchAccount(api, theirs, click.path).catch(() => {});
-        dispatchPushOpen(click, (path) => router.history.push(path));
-      }),
-    [router, api, myId],
-  );
+  useEffect(() => {
+    if (!myId || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let idleId: number | null = null;
+    const start = () => {
+      if (cancelled) return;
+      void import("@/lib/web-push").then(({ listenForPushOpens }) => {
+        if (cancelled) return;
+        stop = listenForPushOpens((click) => {
+          const theirs = click.data?.user;
+          if (theirs && theirs !== myId) return void switchAccount(api, theirs, click.path).catch(() => {});
+          dispatchPushOpen(click, (path) => router.history.push(path));
+        });
+      });
+    };
+    if (inTest) {
+      start();
+      return () => {
+        cancelled = true;
+        stop?.();
+      };
+    }
+    const kick = () => {
+      if (cancelled) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(start, { timeout: 2000 });
+      } else {
+        start();
+      }
+    };
+    const off = onBootCoverRemoved(() => {
+      timer = setTimeout(kick, 5000);
+    });
+    const fallback = setTimeout(kick, 11500);
+    return () => {
+      cancelled = true;
+      off();
+      if (timer !== null) clearTimeout(timer);
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
+      clearTimeout(fallback);
+      stop?.();
+    };
+  }, [router, api, myId]);
   return (
     <>
       <ClientBrand />
       {inDesktopApp() && !inWorkspace && <DesktopDragStrip />}
-      <ContextMenuHost />
+      <LazyContextMenu />
       <BootCurtain />
       <WorkspaceSwitch />
       <DougMoments />
@@ -147,25 +212,4 @@ function ClientBrand() {
     // unread count in front of it.
   }, [known, client.name, client.accent, i18n]);
   return null;
-}
-
-function NotFound() {
-  const { t } = useTranslation();
-  return (
-    <div className="page page--mid">
-      <header className="page__header">
-        <h1 className="page-title">{t("empty.notFoundTitle")}</h1>
-      </header>
-      <EmptyState
-        art={<DougLost />}
-        actions={
-          <Button asChild>
-            <Link to="/">{t("empty.goHome")}</Link>
-          </Button>
-        }
-      >
-        {t("empty.notFoundText")}
-      </EmptyState>
-    </div>
-  );
 }

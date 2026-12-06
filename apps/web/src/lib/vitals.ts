@@ -1,7 +1,7 @@
 import type { ApiClient } from "@dougbot/client";
 import { type AppPresence, createVitals, type StartupPhases, type VitalsHost } from "@dougbot/client/lib/vitals";
 import type { QueryClient } from "@tanstack/react-query";
-import { desktopPlatform } from "./desktop";
+import { desktopPlatform } from "./desktop-env";
 
 /**
  * Web and desktop-renderer vitals adapter for `@dougbot/client/lib/vitals` (ADR 0268): reports navigation cold start,

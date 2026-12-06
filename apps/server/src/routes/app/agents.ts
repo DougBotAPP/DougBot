@@ -34,6 +34,7 @@ import {
   createProposedRoutine,
   createTeam,
   DOUG_QGS,
+  DOUG_TEAM_TROUBLES,
   DOUG_TEMPLATE,
   decideCostlyProposal,
   deleteAgent,
@@ -42,7 +43,9 @@ import {
   denyAgentProposal,
   denyTeam,
   dougTeamTextsLoaded,
+  dougTeamTrouble,
   dougTemplateView,
+  dougTextsState,
   type EndpointNet,
   editAgent,
   editorsOf,
@@ -60,6 +63,7 @@ import {
   getNewAgentSetup,
   getRonda,
   getTeam,
+  isPersonalWorkspace,
   LAB_REFUSALS,
   listAgentGroups,
   listAgents,
@@ -91,6 +95,7 @@ import {
   removeCredentialCopies,
   requireAgentManager,
   requirePermission,
+  retryDougTeam,
   reviewAgentMemory,
   revokeCredential,
   rightHandWidgetsReady,
@@ -176,6 +181,9 @@ import {
 } from "./schemas";
 
 const tags = ["Agents"];
+
+/** How long a "try again" waits for the Doug team before the answer goes out saying it is still away. */
+const DOUG_RETRY_WAIT_MS = 4000;
 
 const RondaSourcesSchema = z
   .object({
@@ -992,6 +1000,9 @@ export function agentRoutes(deps: AppDeps) {
                     subject: z.string().nullable(),
                     emoji: z.string().nullable(),
                     until: z.string().nullable(),
+                    quota: z.object({ until: z.string().optional() }).optional().openapi({
+                      description: "With `provider_down`: it waits on a spent AI quota, with when it renews if known.",
+                    }),
                     since: z.string().optional().openapi({ description: "Background work: since when." }),
                     count: z.number().optional().openapi({ description: "Background work: how many at once." }),
                     second: z.string().nullable().optional().openapi({ description: "A second work's title." }),
@@ -1033,6 +1044,9 @@ export function agentRoutes(deps: AppDeps) {
                     routine: z.boolean().openapi({ description: "A routine's work: no conversation holds it." }),
                     count: z.number().int().openapi({ description: "How many runs it has on." }),
                     at: z.string().optional().openapi({ description: "With `later`: when it comes back (ISO)." }),
+                    quota: z.object({ until: z.string().optional() }).optional().openapi({
+                      description: "With `outage`: it waits on a spent AI quota, with when it renews if known.",
+                    }),
                   })
                   .nullable()
                   .openapi({
@@ -1544,6 +1558,10 @@ export function agentRoutes(deps: AppDeps) {
       sub: z.string(),
       description: z.string(),
       team: TeamProposalCard.shape.params,
+      basic: z.boolean().optional().openapi({
+        description:
+          "A business's team kept in code, on a server that should make it of the Doug team and can't for now (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). Shown as a basic version; `use` takes `basic: true` for it.",
+      }),
     })
     .openapi("TeamTemplate");
 
@@ -1593,6 +1611,17 @@ export function agentRoutes(deps: AppDeps) {
           z.object({
             templates: z.array(TemplateView),
             doug: DougView.optional().openapi({ description: "With `?with=doug` only: the Doug team." }),
+            dougUnavailable: z
+              .object({
+                cause: z.enum(DOUG_TEAM_TROUBLES),
+                retrying: z.boolean().openapi({ description: "The server keeps asking by itself." }),
+                nextTryAt: z.iso.datetime().optional().openapi({ description: "When it asks next, while it does." }),
+              })
+              .optional()
+              .openapi({
+                description:
+                  "With `?with=doug` only, on a server that should offer the Doug team and can't for now: why. `doug` is then absent.",
+              }),
           }),
         ),
         ...errors,
@@ -1603,9 +1632,28 @@ export function agentRoutes(deps: AppDeps) {
       const { locale, with: ask } = c.req.valid("query");
       const userId = c.get("user").id;
       const context = deps.extras?.context;
+      // While the team is away it is asked after again now, for whoever tries again, without holding them long. The
+      // gallery waits for the same try: the first run reads both at once, and one answered before the texts open would
+      // offer basic teams beside the Doug team itself (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+      if (dougTeamTrouble() && (ask === "doug" || !(await isPersonalWorkspace(db, orgId)))) {
+        await requirePermission(db, userId, orgId, "create_agents");
+        await Promise.race([retryDougTeam(), Bun.sleep(DOUG_RETRY_WAIT_MS)]);
+      }
       const templates = await listTeamTemplates({ db, context }, userId, orgId, locale);
-      // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered.
-      if (ask !== "doug" || !dougTeamTextsLoaded()) return c.json({ templates }, 200);
+      if (ask !== "doug") return c.json({ templates }, 200);
+      // Without the team's texts (`DOUG_TEAM_TEXTS`, docs/adr/doug-0063-protected-house-material.md) it is not offered,
+      // and a server that should have them says why (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+      const house = dougTextsState();
+      if (house && house.state !== "ready") {
+        const next = house.state === "waiting" ? house.nextTryAt : null;
+        const dougUnavailable = {
+          cause: house.cause,
+          retrying: house.state === "waiting",
+          ...(next ? { nextTryAt: next.toISOString() } : {}),
+        };
+        return c.json({ templates, dougUnavailable }, 200);
+      }
+      if (!dougTeamTextsLoaded()) return c.json({ templates }, 200);
       return c.json({ templates, doug: await dougTemplateView({ db, context }, userId, orgId, locale) }, 200);
     },
   );
@@ -1632,6 +1680,10 @@ export function agentRoutes(deps: AppDeps) {
                 .openapi({ description: "The Doug team only: the templates' handles chosen (`members[].handle`)." }),
               activateProactive: z.boolean().optional().openapi({
                 description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
+              }),
+              basic: z.boolean().optional().openapi({
+                description:
+                  "A business template only: make the basic version its card showed (`basic` in the gallery), even if the Doug team has arrived meanwhile. While the team is on its way, only this makes one (409 `doug_team.away` without it).",
               }),
             }),
           ),
@@ -1680,7 +1732,16 @@ export function agentRoutes(deps: AppDeps) {
         });
         return c.json(out, 200);
       }
-      const out = await useTeamTemplate({ ...teamDeps(), context }, c.get("user").id, orgId, templateId, input?.locale);
+      const out = await useTeamTemplate(
+        { ...teamDeps(), context },
+        c.get("user").id,
+        orgId,
+        templateId,
+        input?.locale,
+        {
+          basic: input?.basic,
+        },
+      );
       return c.json(out, 200);
     },
   );

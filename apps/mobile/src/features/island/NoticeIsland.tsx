@@ -3,7 +3,7 @@ import { useNotificationAction, useNotificationReply } from "@dougbot/client";
 import { type IslandItem, islandLead, noticeLine } from "@dougbot/client/lib/island";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { quickReply, waitingCardOf } from "@dougbot/client/lib/notifications";
-import { StatusBar } from "expo-status-bar";
+import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,13 +12,22 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { brandSpot } from "@/lib/brand-spot";
@@ -27,10 +36,14 @@ import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { Assinatura, haptics, Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
+import { ISLAND_OUTER_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { router } from "@/ui/navigation";
 import { variantStyle } from "@/ui/Text";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { isDashboardNotice } from "../dashboards/logic";
+import { useLaunched } from "../launch/launched";
 import { notificationHref, notificationWebPath } from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { Face } from "../shared/Face";
@@ -72,6 +85,8 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55) {
   return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
 }
 
+const OUTER_CANVAS_H = 520;
+
 /**
  * The island on the phone (ADR 0071 §9): what reaches me while the app is open grows out of the camera's island (on
  * an iPhone with a notch it hangs from the notch; on other phones it drops from the top as a pill), with the face of
@@ -82,7 +97,8 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55) {
  */
 export function NoticeIsland() {
   const { t } = useTranslation();
-  const { motion, reducedMotion } = useTheme();
+  const { scheme, motion, reducedMotion } = useTheme();
+  const launched = useLaunched();
   const insets = useSafeAreaInsets();
   const { width, height: screenHeight } = useWindowDimensions();
   const { status } = useRealtime();
@@ -183,6 +199,10 @@ export function NoticeIsland() {
   const fade = useSharedValue(0);
   const content = useSharedValue(0);
   const drag = useSharedValue(0);
+  const sweep = useSharedValue(1);
+  const ripple = useSharedValue(1);
+  const prevSeq = useRef(snap.seq);
+  const prevShape = useRef<Shape>(shape);
   useEffect(() => {
     const to = (v: number) => (reducedMotion ? withTiming(v, { duration: 160 }) : withSpring(v, motion.pop));
     w.value = to(size.w);
@@ -190,6 +210,18 @@ export function NoticeIsland() {
     r.value = to(corner);
     y.value = to(top);
     dim.value = withTiming(shape === "brand" || shape === "none" ? 0 : 1, { duration: 220 });
+    const seqChanged = snap.seq !== prevSeq.current;
+    const shapeChanged = shape !== prevShape.current;
+    prevSeq.current = snap.seq;
+    prevShape.current = shape;
+    if (!reducedMotion && (seqChanged || shapeChanged) && shape !== "none") {
+      sweep.value = 0.001;
+      sweep.value = withTiming(1, { duration: 1100, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+      if (seqChanged || shape === "open" || (shapeChanged && shape === "pill")) {
+        ripple.value = 0.001;
+        ripple.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
+      }
+    }
     if (shape === "none") {
       content.value = withTiming(0, { duration: 120 });
       // Back into the camera's island (or a dot), then gone.
@@ -202,6 +234,7 @@ export function NoticeIsland() {
     }
   }, [
     shape,
+    snap.seq,
     size.w,
     size.h,
     corner,
@@ -217,6 +250,8 @@ export function NoticeIsland() {
     dim,
     fade,
     content,
+    sweep,
+    ripple,
   ]);
 
   // Swiped up: what isn't waiting leaves, what is shrinks beside the camera. The island is the finger while it is
@@ -253,6 +288,26 @@ export function NoticeIsland() {
     transform: [{ translateY: y.value + drag.value }],
   }));
   const inner = useAnimatedStyle(() => ({ opacity: content.value }));
+  const outerEffect = getVidroEffect("island-outer", ISLAND_OUTER_SHADER);
+  const darkFlag = scheme === "dark" ? 1 : 0;
+  const outerUniforms = useDerivedValue(() => {
+    const iy = y.value + drag.value;
+    const ih = h.value * 0.5;
+    return {
+      uSize: [Math.max(1, width), OUTER_CANVAS_H] as [number, number],
+      uCamCenter: [width * 0.5, CAMERA.top + CAMERA.height * 0.5] as [number, number],
+      uCamHalf: (camera ? [CAMERA.width * 0.5, CAMERA.height * 0.5] : [0, 0]) as [number, number],
+      uCamR: CAMERA.height * 0.5,
+      uIslandCenter: [width * 0.5, iy + ih] as [number, number],
+      uIslandHalf: [w.value * 0.5, ih] as [number, number],
+      uIslandR: r.value,
+      uDragY: drag.value,
+      uRipple: ripple.value,
+      uGlow: shape === "brand" ? 0.55 : 1.0,
+      uDark: darkFlag,
+      uAlpha: fade.value,
+    };
+  });
 
   const item = lead ?? shown.current;
   // The signature leaving still fades out, drawn.
@@ -268,14 +323,32 @@ export function NoticeIsland() {
           accessibilityRole="button"
         />
       ) : null}
-      {attached ? <StatusBar hidden={coversBar} animated /> : null}
+      {/* Only whether the bar shows. Its color is the root's (dark over the lime launch, then the theme's) or the open
+          screen's own: React Native's `StatusBar` with no `barStyle` leaves it, where Expo's always sets one. */}
+      {attached && launched ? <StatusBar hidden={coversBar} animated /> : null}
       <View pointerEvents="box-none" style={styles.place}>
+        {outerEffect && shape !== "none" && !reducedMotion ? (
+          <Canvas pointerEvents="none" style={[styles.neckCanvas, { width, height: OUTER_CANVAS_H }]}>
+            <Fill>
+              <Shader source={outerEffect} uniforms={outerUniforms} />
+            </Fill>
+          </Canvas>
+        ) : null}
         <GestureDetector gesture={pan}>
           <Animated.View
             pointerEvents={shape === "none" || shape === "brand" ? "none" : "auto"}
             style={[styles.island, box]}
           >
-            <IslandGlass dim={dim} />
+            <IslandGlass
+              dim={dim}
+              w={w}
+              h={h}
+              r={r}
+              sweep={sweep}
+              ripple={ripple}
+              reduced={reducedMotion}
+              active={shape !== "none"}
+            />
             <Animated.View style={[styles.fill, inner]}>
               {shape === "brand" || leavingBrand || (shape === "none" && !item) ? (
                 <View style={[styles.brand, { paddingTop: brand.clear }]}>
@@ -397,6 +470,8 @@ function Pill({
       accessibilityRole="button"
       accessibilityLabel={[title, line].filter(Boolean).join(", ")}
       accessibilityHint={t("island.expand")}
+      // Its "Ver" is the pill's action, never swallowed.
+      {...spokenActions([opener.canOpen ? { name: "see", label: t("island.see"), run: opener.open } : null])}
     >
       <IslandFace n={item.n} size={40} round />
       <View style={styles.grow}>
@@ -414,7 +489,11 @@ function Pill({
           </Text>
         </View>
       ) : null}
-      {opener.canOpen ? <Chip label={t("island.see")} onPress={opener.open} /> : null}
+      {opener.canOpen ? (
+        <View {...SPOKEN_ELSEWHERE}>
+          <Chip label={t("island.see")} onPress={opener.open} />
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -687,6 +766,7 @@ function IslandFace({ n, size, round = false }: { n: AppNotification; size: numb
 const styles = StyleSheet.create({
   // The island's place: centered, whatever its width while it grows (its top moves with its shape).
   place: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", zIndex: 100 },
+  neckCanvas: { position: "absolute", top: 0, left: 0 },
   island: {
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,

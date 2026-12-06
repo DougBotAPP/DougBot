@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CLEANING_VERSION, contentDigest, IMAGE_RULES } from "../packages/engine/scripts/doug-team-image";
+import { sealHouseBundle } from "../packages/engine/src/doug-team/sealed-bundle";
 import { TEST_DOUG_TEAM_TEXTS } from "../packages/engine/test/doug-team-texts";
 
 const root = resolve(import.meta.dir, "..");
@@ -63,7 +64,13 @@ const cleaned = JSON.stringify({
 const check = "docker run --rm -i --network none -v ";
 
 let runs = 0;
-function machine(opts: { builder?: boolean; platforms: string; published?: string[]; texts?: string | null }) {
+function machine(opts: {
+  builder?: boolean;
+  platforms: string;
+  published?: string[];
+  texts?: string | null;
+  sealed?: Uint8Array | Buffer;
+}) {
   runs += 1;
   const repo = join(dir, `repo-${runs}`);
   const state = join(dir, `state-${runs}`);
@@ -77,7 +84,10 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   git(repo, "commit", "--quiet", "-m", "first");
   const commit = git(repo, "rev-parse", "HEAD");
   const builtAt = git(repo, "log", "-1", "--format=%cI");
-  if (opts.texts !== null) {
+  if (opts.sealed !== undefined) {
+    mkdirSync(join(repo, ".doug-texts"));
+    writeFileSync(join(repo, ".doug-texts/texts.enc"), opts.sealed);
+  } else if (opts.texts !== null) {
     mkdirSync(join(repo, ".doug-texts"));
     writeFileSync(join(repo, ".doug-texts/texts.json"), opts.texts ?? cleaned);
   }
@@ -170,8 +180,14 @@ describe("deploy/publish-image.sh", () => {
   });
 
   /** Published all the same, with the warning at the start and at the end. */
-  function publishedWithout(texts: string | null, why: string) {
-    const at = machine({ builder: true, platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64"], texts });
+  function publishedWithout(texts: string | null, why: string, sealed?: Uint8Array | Buffer) {
+    const at = machine({
+      builder: true,
+      platforms: amd64WithArm,
+      published: ["linux/amd64", "linux/arm64"],
+      texts,
+      sealed,
+    });
     const { code, out, calls } = at.publish();
     expect(code).toBe(0);
     expect(out.split("WARNING: this image goes WITHOUT the Doug team:").length - 1).toBe(2);
@@ -182,17 +198,36 @@ describe("deploy/publish-image.sh", () => {
   }
 
   test("without the texts it publishes without the team, and says so", () => {
-    const calls = publishedWithout(null, ".doug-texts/texts.json");
+    const calls = publishedWithout(null, ".doug-texts/texts.enc or .doug-texts/texts.json");
     expect(calls.some((c) => c.startsWith(check))).toBe(false);
   });
 
   test("the original, which the cleaning never marked, publishes without the team", () => {
-    publishedWithout(JSON.stringify(TEST_DOUG_TEAM_TEXTS), "was not accepted (refused: it holds skills kept out");
+    publishedWithout(JSON.stringify(TEST_DOUG_TEAM_TEXTS), "the original is never published");
     publishedWithout(JSON.stringify(standIns), "the original is never published");
   });
 
   test("a broken file publishes without the team", () => {
     publishedWithout("{ broken", "was not accepted (refused: the file is not JSON)");
+  });
+
+  test("a sealed bundle publishes with the team and no warning", () => {
+    const sealed = sealHouseBundle(TEST_DOUG_TEAM_TEXTS, "a".repeat(64));
+    const at = machine({
+      builder: true,
+      platforms: amd64WithArm,
+      published: ["linux/amd64", "linux/arm64"],
+      texts: null,
+      sealed,
+    });
+    const { code, out, calls } = at.publish();
+    expect(code).toBe(0);
+    expect(out).not.toContain("WITHOUT the Doug team");
+    expect(calls[0]).toStartWith(check);
+  });
+
+  test("a corrupt sealed file publishes without the team", () => {
+    publishedWithout(null, ".doug-texts/texts.enc was not accepted", Buffer.from("not-sealed"));
   });
 
   test("the check runs on the Bun the Dockerfile builds with", () => {

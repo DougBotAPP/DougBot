@@ -50,6 +50,7 @@ import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
+import { Route as OrgOrgIdMeetingsRouteImport } from './routes/org.$orgId.meetings'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
 import { Route as OrgOrgIdMemoryRouteImport } from './routes/org.$orgId.memory'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
@@ -63,6 +64,7 @@ import { Route as OrgOrgIdTaskManagerRouteImport } from './routes/org.$orgId.tas
 import { Route as OrgOrgIdTeamRouteImport } from './routes/org.$orgId.team'
 import { Route as OrgOrgIdToolsRouteImport } from './routes/org.$orgId.tools'
 import { Route as OrgOrgIdWaitingRouteImport } from './routes/org.$orgId.waiting'
+import { Route as OrgOrgIdWalletRouteImport } from './routes/org.$orgId.wallet'
 import { Route as OrgOrgIdWhatsappRouteImport } from './routes/org.$orgId.whatsapp'
 import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
 import { Route as OrgOrgIdAgentsNewRouteImport } from './routes/org.$orgId.agents.new'
@@ -298,6 +300,11 @@ const OrgOrgIdMediaRoute = OrgOrgIdMediaRouteImport.update({
   path: '/media',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdMeetingsRoute = OrgOrgIdMeetingsRouteImport.update({
+  id: '/meetings',
+  path: '/meetings',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
   id: '/members',
   path: '/members',
@@ -361,6 +368,11 @@ const OrgOrgIdToolsRoute = OrgOrgIdToolsRouteImport.update({
 const OrgOrgIdWaitingRoute = OrgOrgIdWaitingRouteImport.update({
   id: '/waiting',
   path: '/waiting',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdWalletRoute = OrgOrgIdWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdWhatsappRoute = OrgOrgIdWhatsappRouteImport.update({
@@ -559,6 +571,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -572,6 +585,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
@@ -643,6 +657,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -656,6 +671,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId': typeof OrgOrgIdIndexRoute
@@ -729,6 +745,7 @@ export interface FileRoutesById {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
+  '/org/$orgId/meetings': typeof OrgOrgIdMeetingsRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
   '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
@@ -742,6 +759,7 @@ export interface FileRoutesById {
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/tools': typeof OrgOrgIdToolsRoute
   '/org/$orgId/waiting': typeof OrgOrgIdWaitingRoute
+  '/org/$orgId/wallet': typeof OrgOrgIdWalletRoute
   '/org/$orgId/whatsapp': typeof OrgOrgIdWhatsappRoute
   '/org/$orgId/wiki': typeof OrgOrgIdWikiRoute
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
@@ -816,6 +834,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -829,6 +848,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
@@ -900,6 +920,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -913,6 +934,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId'
@@ -985,6 +1007,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
     | '/org/$orgId/media'
+    | '/org/$orgId/meetings'
     | '/org/$orgId/members'
     | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
@@ -998,6 +1021,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/team'
     | '/org/$orgId/tools'
     | '/org/$orgId/waiting'
+    | '/org/$orgId/wallet'
     | '/org/$orgId/whatsapp'
     | '/org/$orgId/wiki'
     | '/org/$orgId/'
@@ -1355,6 +1379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMediaRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/meetings': {
+      id: '/org/$orgId/meetings'
+      path: '/meetings'
+      fullPath: '/org/$orgId/meetings'
+      preLoaderRoute: typeof OrgOrgIdMeetingsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/members': {
       id: '/org/$orgId/members'
       path: '/members'
@@ -1444,6 +1475,13 @@ declare module '@tanstack/react-router' {
       path: '/waiting'
       fullPath: '/org/$orgId/waiting'
       preLoaderRoute: typeof OrgOrgIdWaitingRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/wallet': {
+      id: '/org/$orgId/wallet'
+      path: '/wallet'
+      fullPath: '/org/$orgId/wallet'
+      preLoaderRoute: typeof OrgOrgIdWalletRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/whatsapp': {
@@ -1660,6 +1698,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
+  OrgOrgIdMeetingsRoute: typeof OrgOrgIdMeetingsRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
   OrgOrgIdMemoryRoute: typeof OrgOrgIdMemoryRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
@@ -1673,6 +1712,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdTeamRoute: typeof OrgOrgIdTeamRoute
   OrgOrgIdToolsRoute: typeof OrgOrgIdToolsRoute
   OrgOrgIdWaitingRoute: typeof OrgOrgIdWaitingRoute
+  OrgOrgIdWalletRoute: typeof OrgOrgIdWalletRoute
   OrgOrgIdWhatsappRoute: typeof OrgOrgIdWhatsappRoute
   OrgOrgIdWikiRoute: typeof OrgOrgIdWikiRoute
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
@@ -1713,6 +1753,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
+  OrgOrgIdMeetingsRoute: OrgOrgIdMeetingsRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
   OrgOrgIdMemoryRoute: OrgOrgIdMemoryRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,
@@ -1726,6 +1767,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdTeamRoute: OrgOrgIdTeamRoute,
   OrgOrgIdToolsRoute: OrgOrgIdToolsRoute,
   OrgOrgIdWaitingRoute: OrgOrgIdWaitingRoute,
+  OrgOrgIdWalletRoute: OrgOrgIdWalletRoute,
   OrgOrgIdWhatsappRoute: OrgOrgIdWhatsappRoute,
   OrgOrgIdWikiRoute: OrgOrgIdWikiRoute,
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,

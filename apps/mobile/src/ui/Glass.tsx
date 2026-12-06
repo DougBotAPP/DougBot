@@ -12,6 +12,10 @@ export interface GlassProps {
   solid?: boolean;
   /** The system's Liquid Glass where iOS has it (iOS 26), like the bar's own buttons; the blur before it. */
   liquid?: boolean;
+  /** iOS 26 Liquid Glass surface variant (`"regular"` by default, or `"clear"` for lighter overlays). */
+  liquidStyle?: "regular" | "clear";
+  /** Optional subtle tint passed to native `GlassView` only (kept separate from opaque/legacy `tint`). */
+  liquidTint?: string;
   /** Liquid Glass that answers a touch (the default); off for a surface that only holds things. */
   interactive?: boolean;
   /** The tint over the blur (the theme's glass by default): a top bar takes the stage's own. */
@@ -33,6 +37,8 @@ export function Glass({
   intensity = 60,
   solid = false,
   liquid = false,
+  liquidStyle = "regular",
+  liquidTint,
   interactive = true,
   tint,
   opaque,
@@ -61,7 +67,8 @@ export function Glass({
   if (liquid && liquidHere)
     return (
       <GlassView
-        glassEffectStyle="regular"
+        glassEffectStyle={liquidStyle}
+        {...(liquidTint ? { tintColor: liquidTint } : {})}
         isInteractive={interactive}
         colorScheme={scheme}
         style={[{ overflow: "hidden" }, style]}

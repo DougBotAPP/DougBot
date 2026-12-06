@@ -28,11 +28,15 @@ export interface Place {
 export const isHere = (task: Pick<ManagedTask, "channelId" | "threadId">, place: Place) =>
   task.channelId === place.channelId && (task.threadId ?? null) === place.threadId;
 
-/** `held`: it waits on no person but on its computer (full or away), its plan's limit or the budget (`held`). */
+/**
+ * `held`: it waits on no person but on its computer (full or away), its plan's limit, the budget (`held`) or its AI
+ * provider (down, or a spent quota).
+ */
 export type RowState = "working" | "ok" | "answer" | "queued" | "stopping" | HeldState;
-export type HeldState = "computerBusy" | "computerOffline" | "plan" | "budget";
+export type HeldState = "computerBusy" | "computerOffline" | "plan" | "budget" | "provider";
 
-const HELD: Record<NonNullable<ManagedTask["held"]>, HeldState> = {
+const HELD: Record<NonNullable<ManagedTask["held"]> | "provider", HeldState> = {
+  provider: "provider",
   computer_busy: "computerBusy",
   computer_offline: "computerOffline",
   plan: "plan",
@@ -41,7 +45,7 @@ const HELD: Record<NonNullable<ManagedTask["held"]>, HeldState> = {
 
 /** A task's state on its row: one asked to stop here says so until it leaves the list. */
 export function rowState(
-  task: Pick<ManagedTask, "runId" | "status" | "held">,
+  task: Pick<ManagedTask, "runId" | "status" | "held"> & Partial<Pick<ManagedTask, "work">>,
   stopping: ReadonlySet<string>,
 ): RowState {
   if (stopping.has(task.runId)) return "stopping";
@@ -54,7 +58,11 @@ export function rowState(
 
 /** It waits on no person (a computer, a plan, a budget): grey, not "espera você". */
 export const isHeld = (state: RowState): state is HeldState =>
-  state === "computerBusy" || state === "computerOffline" || state === "plan" || state === "budget";
+  state === "computerBusy" ||
+  state === "computerOffline" ||
+  state === "plan" ||
+  state === "budget" ||
+  state === "provider";
 
 /**
  * A task's state on its row: a wait says what holds it and what comes next ("Pausada: plano a 99% da semana", "Volta
@@ -63,7 +71,7 @@ export const isHeld = (state: RowState): state is HeldState =>
 export function taskStateWords(
   t: TFunction,
   locale: string,
-  task: Pick<ManagedTask, "status" | "held" | "line" | "wait">,
+  task: Pick<ManagedTask, "status" | "held" | "line" | "wait"> & Partial<Pick<ManagedTask, "work">>,
   state: RowState,
   now: number,
 ): { state: string; next: string | null } {

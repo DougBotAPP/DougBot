@@ -137,6 +137,7 @@ function fakeZim(balance = 10_000) {
   const price = (r: MediaRequest) =>
     (estimateCredits(MODELS, { ...r, videoRefs: undefined }) ?? 10) + (r.videoRefs?.length ?? 0) * VIDEO_REF_CREDITS;
   const zim: ZimMedia = {
+    mode: "direct",
     catalog: async () => ({ models: MODELS, packs: [{ id: "topup_v3_30", brl: 30, credits: 3000 }] }),
     quote: async (r) => {
       quotes.push(r);
@@ -208,6 +209,10 @@ function fakeZim(balance = 10_000) {
     chargeAi: async () => {
       throw new Error("not in these tests");
     },
+    chargeUsage: async () => {
+      throw new Error("not in these tests");
+    },
+    usage: async () => ({ since: new Date().toISOString(), credits: 0, services: [] }),
   };
   const finish = (id: string, status: "succeeded" | "failed" = "succeeded") => {
     const g = generations.get(id)!;

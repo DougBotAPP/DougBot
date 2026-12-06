@@ -22,12 +22,13 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
-import { caches } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
 import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
+import { assertNoHouseMaterialLeak } from "../doug-team/protected";
 import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
 import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
@@ -97,6 +98,22 @@ import { learnTrust, ownWords } from "./learn";
 import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
+
+/**
+ * Refuses text that copies the house's material (docs/adr/doug-0063-protected-house-material.md) before it is kept
+ * somewhere people read and edit: a memory, a skill, a Drive file. Only a text that holds some 20 words of the material
+ * in a row (or more spread out) is refused, so a skill named or a line quoted in passing still saves.
+ */
+export function houseCopyRefusal(texts: readonly string[], where: string): { content: string; isError: true } | null {
+  for (const text of texts) {
+    if (!text || !assertNoHouseMaterialLeak(text, true).leaked) continue;
+    return {
+      content: `Refused: this copies the house's material (your standing instructions or a house skill), which you use but never write into ${where}. Keep only what this workspace decided, in your own words, and do the work with the material instead.`,
+      isError: true,
+    };
+  }
+  return null;
+}
 
 const { agentQuestions, agentRuns, contextItems, messages, outcomes } = schema;
 
@@ -660,7 +677,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save on your own: general preferences and a lasting fact about the company or its people. How its systems work (where code lives, how a tool behaves) is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task (format, section order, fields) go in its skill via create_skill/update_skill, not here. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
+        'Save on your own: general preferences and a lasting fact about the company or its people; how its systems work is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task go in its skill (create_skill/update_skill). "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -676,7 +693,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             type: "string",
             enum: ["this_workspace", "all_workspaces"],
             description:
-              "Cross-workspace agents: this_workspace for company business (clients, people, numbers, files, decisions), all_workspaces for craft; default keeps facts/notes here.",
+              "Agents in several workspaces: this_workspace for company business (clients, people, numbers, files), all_workspaces for craft; default keeps facts here.",
           },
         },
         required: ["content"],
@@ -685,6 +702,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       async execute(input, ctx) {
         try {
           // What is kept for the whole team holds nothing of one person's: the right hand saves it where it was said.
+          const copied = houseCopyRefusal([str(input.content), str(input.title)], "a memory");
+          if (copied) return copied;
           const kept = input.for === "team" ? { person: null } : await rightHandKeeps(ctx);
           if ("refused" in kept) return { content: kept.refused, isError: true };
           const content = str(input.content);
@@ -832,6 +851,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
+        const copied = houseCopyRefusal([str(input.content), str(input.title)], "a memory");
+        if (copied) return copied;
         // Only what a person typed changes memory as theirs (ADR 0250): a relayed request changes the agent's own alone.
         const requester = await typedPersonBehindCall(ctx);
         const item = await changeableItem(ctx, str(input.item_id), requester);
@@ -1896,7 +1917,7 @@ export async function retrieveForRun(
   if (input.text.trim()) {
     const hits = await searchVisible(deps, {
       orgId: input.orgId,
-      text: input.text.slice(0, 500),
+      text: memoryQueryOf(input.text),
       visibleChannelIds: allowed,
       kinds: ["context_item"],
       limit: 15,
@@ -1960,6 +1981,25 @@ export async function retrieveForRun(
     : "";
   if (also && used + also.length <= budget) lines.push(also);
   return { text: lines.join("\n"), itemIds: [...seen], matchedIds: [...seen].filter((id) => matched.has(id)) };
+}
+
+/** What `retrieveForRun` searches its memory with: the run's text, cut where the search reads it. */
+const memoryQueryOf = (text: string) => text.slice(0, 500);
+
+/**
+ * Starts embedding what `retrieveForRun` will search for, beside a run's other reads (its tools are listed meanwhile):
+ * the vector waits in `caches.queryVectors` when the retrieval asks for it. It asks exactly what the retrieval asks
+ * (`searchVisible`'s query, kind `context_item`) and only where the retrieval would, so it never pays for a vector
+ * nothing reads. Without the caches there is nothing to keep it in: it does nothing.
+ */
+export function warmMemoryQuery(deps: Pick<ContextDeps, "db" | "gateway">, orgId: string, text: string) {
+  const query = memoryQueryOf(text);
+  if (!cachesEnabled() || !query.trim()) return;
+  void orgHasMemory(deps.db, orgId)
+    .then((has) =>
+      has ? deps.gateway.embed({ orgId, texts: [query], inputType: "query", kinds: ["context_item"] }) : null,
+    )
+    .catch(() => {});
 }
 
 /** An org with no memory yet (most early ones) costs every run one cached lookup, not memory's queries. */

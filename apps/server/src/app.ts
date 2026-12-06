@@ -1,10 +1,10 @@
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { MisconfiguredError } from "@dougbot/engine";
 import { isHelpSlug } from "@dougbot/i18n/help";
 import type { ClientOverrides, DougBotModule, Edition, ModuleContext } from "@dougbot/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
-import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
 import updaterScript from "../../../deploy/update/doug-update.sh" with { type: "text" };
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
@@ -12,10 +12,14 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { authHandler, signInPageUrl } from "./auth";
 import { apiBodyLimit } from "./http/body-limit";
-import { requestLimitIp } from "./http/client-ip";
+import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
+import { createLocalizedPage } from "./http/page-lang";
+import { createReadCache } from "./http/read-cache";
+import type { RouteTimings } from "./http/route-timings";
+import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
@@ -54,6 +58,7 @@ import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
+import { governanceRoutes } from "./routes/app/governance";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
@@ -102,6 +107,7 @@ import { vaultRoutes } from "./routes/app/vault";
 import { videoReviewRoutes } from "./routes/app/video-reviews";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
+import { walletRoutes } from "./routes/app/wallet";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
 import { composioRelayRoutes } from "./routes/composio-relay";
@@ -125,12 +131,14 @@ import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./
 import { registerPortalPublicRoutes } from "./routes/portal-public";
 import { pushRelayRoutes } from "./routes/push-relay";
 import { registerWaitlist } from "./routes/waitlist";
+import { walletRelayRoutes } from "./routes/wallet-relay";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
 import { loadSourceOffer, registerSourceOffer } from "./source-offer";
+import { releaseOf } from "./version";
 
 export interface AppOptions {
   edition: Edition;
-  /** The package's version; the config's `APP_VERSION` (the deploy's) takes its place when set. */
+  /** The package's version; the deploy's (`releaseOf`: `APP_VERSION`, else the image's name) takes its place. */
   version: string;
   modules: DougBotModule[];
   /**
@@ -153,6 +161,8 @@ export interface AppOptions {
   /** Directory with the built web app (Vite SPA). Skipped when absent. */
   webDir?: string;
   log?: Logger;
+  /** Each `/api/*` route's time to answer, kept in memory and logged by the server (`http/route-timings.ts`). */
+  routeTimings?: RouteTimings;
 }
 
 /**
@@ -179,6 +189,8 @@ export interface AppOptions {
  * - `/api/v1/*`           public: integration apps' API, `agi_` bearer tokens only (ADR 0251)
  * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
  *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
+ * - `/api/wallet-relay/v1/*` other installations' Doug Wallet and its house services, server to server (only with
+ *   WALLET_RELAY_SERVE on a server that reaches the wallet service itself, docs/adr/doug-0135-doug-wallet.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/api/jev-relay/v1/*` other installations' courtesy week of Jev (only with JEV_RELAY_SERVE,
@@ -191,6 +203,7 @@ export interface AppOptions {
  * - `/install`            the self-host installer, `install.sh` (`curl -fsSL <server>/install | sh`)
  * - `/i/<code>`           a new computer's installer with a connect link baked in (`/i/<code>/ps` for Windows)
  * - `/install/docker-compose.yml` the compose file of this release, which the setup downloads
+ * - `/install/ip`         the caller's public address, which the setup shows to point a domain at
  * - `/install/doug-update.sh` the machine updater script for docker-compose installs (ADR doug-0063)
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
@@ -210,7 +223,7 @@ export function extensionFrameCsp(ids: readonly string[] | undefined, developmen
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
-  const version = options.services?.config.APP_VERSION ?? options.version;
+  const version = options.services ? releaseOf(options.services.config, options.version) : options.version;
   const api = new OpenAPIHono({ defaultHook: validationHook() });
   api.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
@@ -315,6 +328,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", planUsageRoutes(deps));
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", usageCapsRoutes(deps));
+    api.route("/app", governanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
@@ -340,6 +354,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", meetingRoutes(deps));
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
+    api.route("/app", walletRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
     api.route("/app", agentMailRoutes(deps));
@@ -436,6 +451,26 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
+    // DougBot's wallet relay for other installations (docs/adr/doug-0135-doug-wallet.md §5): only where this server
+    // reaches the wallet service itself.
+    const ownWallet = deps.extras?.wallet;
+    if (deps.config.WALLET_RELAY_SERVE === "on" && ownWallet?.wallet.charges && ownWallet.wallet.mode === "direct") {
+      api.route(
+        "/wallet-relay/v1",
+        walletRelayRoutes({
+          db: deps.db,
+          config: deps.config,
+          charges: ownWallet.wallet.charges,
+          media: ownWallet.wallet.media,
+          wallet: ownWallet.wallet,
+          rateLimiter: deps.adapters.rateLimiter,
+          log,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          ...(deps.extras?.walletRelayTransport ? { transport: deps.extras.walletRelayTransport } : {}),
+          ...(deps.extras?.walletRelayServices ? { services: deps.extras.walletRelayServices } : {}),
+        }),
+      );
+    }
     // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
     // Jev key: each call checks the key is still there.
     if (deps.config.JEV_RELAY_SERVE === "on" && deps.extras?.jevKey) {
@@ -493,6 +528,8 @@ export function createApp(options: AppOptions) {
     if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
     return apiError(c, 500, "internal_error", "Something went wrong on our side");
   });
+  // First, so it times everything the request goes through.
+  if (options.routeTimings) app.use("/api/*", options.routeTimings.middleware);
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   app.use("/api/*", apiBodyLimit);
@@ -533,6 +570,12 @@ export function createApp(options: AppOptions) {
     registerPortalPublicRoutes(app, { ...options.services, sourceDownload: sourceOffer?.url ?? null });
   // A link a person opens in a browser that the API refuses: our page, never the JSON on screen (ADR 0157).
   app.use("/api/*", errorPages(options.services?.config.PUBLIC_URL));
+  // The hottest reads kept in memory per person and workspace, ended by every write and event that changes them
+  // (`http/read-cache.ts`). Last before the routes: the headers above are set on a kept answer as on a fresh one.
+  if (options.services && options.services.config.READ_CACHE === "on") {
+    const readCache = createReadCache({ auth: options.services.auth, pubsub: options.services.adapters.pubsub });
+    app.use("/api/*", readCache.middleware);
+  }
   app.route("/api", api);
   if (options.services) {
     registerConnectScripts(app, { log, ...options.services });
@@ -551,6 +594,13 @@ export function createApp(options: AppOptions) {
       ipOf: (c) => requestLimitIp(c.req.raw.headers, services.config.TRUSTED_PROXIES),
     },
   );
+  // The caller's own public address, as this server sees it: the setup shows it to point a domain at, which a server
+  // behind NAT can't tell by itself.
+  app.get("/install/ip", (c) => {
+    const ip = requestIp(c.req.raw.headers, services?.config.TRUSTED_PROXIES).replace(/^::ffff:/, "");
+    c.header("cache-control", "no-store");
+    return isIP(ip) && !isInternal(ip) ? c.text(ip) : c.text("Not found", 404);
+  });
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
@@ -578,13 +628,13 @@ export function createApp(options: AppOptions) {
   );
 
   if (options.webDir) {
-    // The build leaves a `.br` and a `.gz` beside each text file (apps/web/vite-precompress.ts): sent as they are to
-    // a browser that takes them, so nothing is compressed per request. A file with no copy goes as it is.
-    const assets = serveStatic({ root: options.webDir, precompressed: true });
+    // The build leaves a `.zst`, `.br` and `.gz` beside each text file (apps/web/vite-precompress.ts): sent from
+    // memory as they are (`createPrecompressedStatic`), spending zero time reading or compressing per request.
+    const assets = createPrecompressedStatic({ root: options.webDir });
     // Client-side routing: unknown non-API paths render the web app.
-    const spa = serveStatic({ root: options.webDir, path: "index.html", precompressed: true });
+    const spa = createPrecompressedStatic({ root: options.webDir, path: "index.html" });
     const isApi = (path: string) => path.startsWith("/api/");
-    const isSourceMap = (path: string) => /\.map(?:\.(?:br|gz))?$/i.test(path);
+    const isSourceMap = (path: string) => /\.map(?:\.(?:zst|br|gz))?$/i.test(path);
     // DougBot: the setup the installer downloads (`install.sh`, ADR doug-0044), built into the image beside the web
     // app, so a server hands out the setup of its own build. Never the SPA when missing.
     const setupFile = join(options.webDir, "install", "setup.js");
@@ -648,13 +698,17 @@ export function createApp(options: AppOptions) {
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
+    // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
+    // would send the file as built.
+    const page = createLocalizedPage(join(options.webDir, "index.html"));
+    app.on("GET", ["/", "/index.html"], async (c, next) => (await page(c)) ?? next());
     app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
     // and `vite:preloadError` then load the new version. No CDN keeps the 404.
     app.get("/assets/*", (c) => c.text("Not found", 404, { "cache-control": "no-store" }));
     // Source maps are never served from static roots even if present in WEB_DIR; workspace routes keep working.
     app.get("/*", (c, next) =>
-      /^\/[^/]+\.map(?:\.(?:br|gz))?$/i.test(c.req.path)
+      /^\/[^/]+\.map(?:\.(?:zst|br|gz))?$/i.test(c.req.path)
         ? c.text("Not found", 404, { "cache-control": "no-store" })
         : next(),
     );
@@ -674,7 +728,7 @@ export function createApp(options: AppOptions) {
       "/sitemap-index.xml",
     ];
     app.on("GET", crawlerFiles, (c) => c.text("Not found", 404));
-    app.get("/*", (c, next) => (isApi(c.req.path) ? next() : spa(c, next)));
+    app.get("/*", async (c, next) => (isApi(c.req.path) ? next() : ((await page(c)) ?? spa(c, next))));
   }
 
   return app;

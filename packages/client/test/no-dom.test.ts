@@ -35,10 +35,10 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bimport\.meta\.env\b/, "import.meta.env (Vite)"],
   [/\b(HTMLElement|HTMLCanvasElement|HTMLInputElement|FileList|MutationObserver|IntersectionObserver)\b/, "DOM type"],
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
-  // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip`, `/plan-state` and `/mcp-apps` are plain
-  // TypeScript the engine or both apps read too (held below).
+  // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip`, `/plan-state`, `/mcp-apps` and
+  // `/message-file` are plain TypeScript the engine or both apps read too (held below).
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|clip|plan-state|mcp-apps)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|clip|plan-state|mcp-apps|message-file)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -64,13 +64,15 @@ describe("@dougbot/client stays platform-neutral", () => {
   });
 
   test.each([
-    ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards"]],
+    ["markdown.ts", ["@dougbot/i18n/everyone", "./answer/cards", "./code-words-parts"]],
+    ["code-words-parts.ts", []],
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["answer/cards.ts", []],
     ["clip.ts", []],
     ["plan-state.ts", []],
     ["mcp-apps/index.ts", []],
+    ["message-file.ts", []],
   ])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {
     const source = code(readFileSync(join(SRC, "..", "..", "ui", "src", file), "utf8"));
     expect(FORBIDDEN.filter(([re]) => re.test(source)).map(([, what]) => what)).toEqual([]);

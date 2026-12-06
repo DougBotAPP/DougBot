@@ -388,7 +388,8 @@ async function seedDecisions() {
     agent: junin,
     channel: ipe,
     ask: "@junin testa um impulsionamento pequeno no post de renda fixa da Ipê.",
-    tool: "meta_ads_budget",
+    // Meta Ads' own budget tool (`set_budget`): a name with no verb reads in English on the card ("Quer budget").
+    tool: "meta_ads_set_budget",
     scope: "ads:spend",
     title: "R$ 40 em anúncio",
     detail: "Ipê Investimentos · teste de 3 dias",

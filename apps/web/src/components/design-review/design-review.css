@@ -64,6 +64,10 @@
     0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent),
     0 18px 48px -18px rgb(0 0 0 / 0.55);
 }
+.dr-board:has(> .dr-loading) {
+  min-width: min(100%, 240px);
+  min-height: 120px;
+}
 .dr-frame,
 .dr-picture {
   position: absolute;
@@ -168,8 +172,31 @@
 .dr-note[data-active] {
   background: color-mix(in srgb, var(--agent) 8%, transparent);
 }
+.vr-note.dr-note:has(> .dr-pin--row) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+}
+.vr-note.dr-note:has(> .dr-pin--row) > .dr-pin--row {
+  grid-column: 1;
+  grid-row: 1;
+}
+.vr-note.dr-note:has(> .dr-pin--row) > .vr-note__words {
+  display: contents;
+}
+.vr-note.dr-note:has(> .dr-pin--row) .vr-note__body {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  line-height: 24px;
+}
+.vr-note.dr-note:has(> .dr-pin--row) .vr-note__words > :not(.vr-note__body) {
+  grid-column: 1 / -1;
+}
 .dr-pop {
   z-index: 3;
+  min-width: min(260px, calc(100vw - 32px));
 }
 .dr-pop .vr-pop__time {
   font-family: inherit;
@@ -180,7 +207,7 @@
   display: flex;
   gap: var(--space-2);
   margin: 0;
-  padding: var(--space-1) 0 var(--space-2);
+  padding: var(--space-1) 4px var(--space-2);
   list-style: none;
   overflow-x: auto;
 }

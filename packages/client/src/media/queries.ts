@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
+import { walletKeys } from "../wallet/queries";
 import type { MediaGenerateInput, MediaGenerationView, MediaQuoteInput } from "./types";
 
 /** Media generation (ADR doug-0011): the wallet, the models and the generations, through the server only. */
@@ -12,6 +13,10 @@ export const mediaKeys = {
   generations: (orgId: string, mine: boolean) => ["org", orgId, "media", "generations", mine] as const,
   topup: (orgId: string, id: string) => ["org", orgId, "media", "topup", id] as const,
 };
+
+/** A server whose media goes through dougbot.app and never reached it: not one without media. */
+export const mediaUnreached = (error: unknown) =>
+  error instanceof ApiError && error.code === "media.off" && error.params?.reason === "unreached";
 
 /** While one runs, the list asks again this often: the server checks it with the service and saves the file. */
 export const MEDIA_RUNNING_POLL_MS = 5_000;
@@ -90,13 +95,24 @@ export const useGenerateMedia = (orgId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: MediaGenerateInput) => mediaOf(api).generate(orgId, input),
-    onSettled: () => qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
+    // A generation spends the wallet's credits: Doug Wallet's balance (the rail's too) follows.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
+        qc.invalidateQueries({ queryKey: walletKeys.all(orgId) }),
+      ]),
   });
 };
 
+/** A top-up: the pack, or the pack and the page of this workspace the checkout comes back to (Doug Wallet's). */
 export const useMediaTopup = (orgId: string) => {
   const api = useApi();
-  return useMutation({ mutationFn: (pack: string) => mediaOf(api).topup(orgId, pack) });
+  return useMutation({
+    mutationFn: (input: string | { pack: string; returnTo?: string }) =>
+      typeof input === "string"
+        ? mediaOf(api).topup(orgId, input)
+        : mediaOf(api).topup(orgId, input.pack, input.returnTo),
+  });
 };
 
 /** A top-up back from Mercado Pago: checked until Mercado Pago says yes or no (the server asks it). */
@@ -107,7 +123,10 @@ export const useMediaTopupStatus = (orgId: string, id: string | null) => {
     queryKey: mediaKeys.topup(orgId, id ?? ""),
     queryFn: async () => {
       const r = await mediaOf(api).topupStatus(orgId, id ?? "");
-      if (r.topup.status !== "pending") void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
+      if (r.topup.status !== "pending") {
+        void qc.invalidateQueries({ queryKey: mediaKeys.overview(orgId) });
+        void qc.invalidateQueries({ queryKey: walletKeys.all(orgId) });
+      }
       return r;
     },
     enabled: id !== null,

@@ -107,6 +107,7 @@ export function AttachmentStrip({
             accessibilityRole="button"
             accessibilityLabel={t("mobile.chat.attach.more")}
             style={[styles.thumb, styles.add, { borderColor: c.line2 }]}
+            contentStyle={styles.centered}
           >
             <Icon name="plus" size={20} color={c.faint} />
           </PressScale>
@@ -156,6 +157,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  add: { borderWidth: 1, borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
+  add: { borderWidth: 1, borderStyle: "dashed" },
+  centered: { alignItems: "center", justifyContent: "center" },
   pressed: { opacity: 0.7 },
 });

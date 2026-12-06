@@ -35,6 +35,10 @@ import {
   NotFoundError,
   type OrgEvent,
   openHouseRelay,
+  openPhoneRelay,
+  PHONE_RELAY_PATH,
+  type PhoneRelayClient,
+  phoneRelayWaiting,
   profileIdOfKey,
   publishTyping,
   readRefusal,
@@ -47,6 +51,7 @@ import {
 import type { Auth, SessionUser } from "../auth";
 import type { Logger } from "../logger";
 import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
+import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
 import {
   BROWSER_FRAMES_PATH,
   BROWSER_INPUT_PER_SECOND,
@@ -109,8 +114,12 @@ export interface RealtimeDeps {
   liveVoice?: LiveVoiceDeps;
   /** Live files (ADR 0196): one socket per open spreadsheet, presentation or canvas (`/api/live`). */
   live?: LiveSockets;
+  /** The wallet relay's voice sockets (docs/adr/doug-0135-doug-wallet.md §8.2, §8.3); absent: no relay here. */
+  walletRelayVoice?: WalletRelayVoiceSockets;
   /** How often an open socket checks its session and channels again (`SESSION_RECHECK_MS`; tests go faster). */
   sessionRecheckMs?: number;
+  /** A person typing in a conversation they may read (`cliPrewarm`: the agents' processes start ahead). */
+  typing?: (where: { orgId: string; channelId: string; threadId: string | null }) => void;
 }
 
 /** A browser tab of the web app. */
@@ -164,13 +173,22 @@ export interface FrameSocketData {
 export interface RelaySocketData {
   kind: "live.relay";
   ticket: string;
+  /** The page listens from the socket's first moment (`early=1`). */
+  early: boolean;
   relay: ReturnType<typeof openHouseRelay>;
+  pinger?: ReturnType<typeof setInterval>;
+}
+
+export interface PhoneRelaySocketData {
+  kind: "phone.relay";
+  ticket: string;
+  relay: ReturnType<typeof openPhoneRelay>;
   pinger?: ReturnType<typeof setInterval>;
 }
 
 /**
  * Every socket of the server: browsers (`/api/ws`), runners (`/api/machines/connect`), streams (ADR 0058), house voice
- * relays and live files (ADR 0196).
+ * relays, phone takeover relays and live files (ADR 0196).
  */
 export type SocketData =
   | BrowserSocketData
@@ -178,7 +196,9 @@ export type SocketData =
   | StreamSocketData
   | FrameSocketData
   | RelaySocketData
-  | LiveSocketData;
+  | PhoneRelaySocketData
+  | LiveSocketData
+  | WalletVoiceSocketData;
 
 type BrowserSocket = Bun.ServerWebSocket<BrowserSocketData>;
 type MachineSocket = Bun.ServerWebSocket<MachineSocketData>;
@@ -188,10 +208,14 @@ const isFrames = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocke
   ws.data.kind === "browser.frames";
 const isRelay = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<RelaySocketData> =>
   ws.data.kind === "live.relay";
+const isPhoneRelay = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<PhoneRelaySocketData> =>
+  ws.data.kind === "phone.relay";
 const isStream = (ws: Bun.ServerWebSocket<SocketData>): ws is StreamSocket =>
   ws.data.kind === "stream.viewer" || ws.data.kind === "stream.data";
 const isLive = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<LiveSocketData> =>
   ws.data.kind === "live";
+const isWalletVoice = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWebSocket<WalletVoiceSocketData> =>
+  ws.data.kind === "wallet.voice";
 
 export type ClientFrame =
   | { type: "subscribe" | "unsubscribe"; channelId: string }
@@ -578,26 +602,33 @@ export function createRealtime(deps: RealtimeDeps) {
 
   /** `GET /api/live-voice/relay?ticket=`: a house voice session's socket (docs/adr/doug-0036-house-voice.md). */
   function upgradeRelay(req: Request, server: Bun.Server<SocketData>): Response | undefined {
-    const ticket = new URL(req.url).searchParams.get("ticket") ?? "";
+    const query = new URL(req.url).searchParams;
+    const ticket = query.get("ticket") ?? "";
     if (!ticket || !houseRelayWaiting(ticket)) return new Response("Unknown or expired ticket", { status: 403 });
-    const data: RelaySocketData = { kind: "live.relay", ticket, relay: null };
+    const data: RelaySocketData = { kind: "live.relay", ticket, early: query.get("early") === "1", relay: null };
     return server.upgrade(req, { data }) ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
   }
 
   const relaySocket = {
     open(socket: Bun.ServerWebSocket<RelaySocketData>) {
       if (!deps.liveVoice) return socket.close(1011, "no live voice");
-      socket.data.relay = openHouseRelay(deps.liveVoice, socket.data.ticket, {
-        text: (data) => {
-          if (socket.readyState === 1) socket.send(data);
+      socket.data.relay = openHouseRelay(
+        deps.liveVoice,
+        socket.data.ticket,
+        {
+          text: (data) => {
+            if (socket.readyState === 1) socket.send(data);
+          },
+          binary: (pcm) => {
+            if (socket.readyState === 1) socket.sendBinary(pcm);
+          },
+          close: () => {
+            if (socket.readyState === 1) socket.close(1000, "ended");
+          },
         },
-        binary: (pcm) => {
-          if (socket.readyState === 1) socket.sendBinary(pcm);
-        },
-        close: () => {
-          if (socket.readyState === 1) socket.close(1000, "ended");
-        },
-      });
+        // A page opened before this was deployed listens only after its audio is set up.
+        { holdMs: socket.data.early ? 0 : 1000 },
+      );
       if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
       socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
     },
@@ -605,6 +636,42 @@ export function createRealtime(deps: RealtimeDeps) {
       socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
     },
     close(socket: Bun.ServerWebSocket<RelaySocketData>) {
+      clearInterval(socket.data.pinger);
+      socket.data.relay?.close();
+    },
+  };
+
+  /** `GET /api/phone-calls/relay?ticket=`: live takeover audio relay for a phone call (docs/adr/doug-0035-phone-calls.md). */
+  function upgradePhoneRelay(req: Request, server: Bun.Server<SocketData>): Response | undefined {
+    const ticket = new URL(req.url).searchParams.get("ticket") ?? "";
+    if (!ticket || !phoneRelayWaiting(ticket)) return new Response("Unknown or expired ticket", { status: 403 });
+    const data: PhoneRelaySocketData = { kind: "phone.relay", ticket, relay: null };
+    return server.upgrade(req, { data }) ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+  }
+
+  const phoneRelaySocket = {
+    open(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
+      const client: PhoneRelayClient = {
+        text: (data) => {
+          if (socket.readyState === 1) socket.send(data);
+        },
+        binary: (pcm) => {
+          if (socket.readyState === 1) socket.sendBinary(pcm);
+        },
+        close: (code = 1000, reason = "ended") => {
+          if (socket.readyState === 1) socket.close(code, reason);
+        },
+      };
+      socket.data.relay = openPhoneRelay(socket.data.ticket, client, {
+        onClose: () => clearInterval(socket.data.pinger),
+      });
+      if (!socket.data.relay) return socket.close(4403, "unknown or expired ticket");
+      socket.data.pinger = setInterval(() => socket.ping(), STREAM_LIMITS.pingMs);
+    },
+    message(socket: Bun.ServerWebSocket<PhoneRelaySocketData>, raw: string | Buffer) {
+      socket.data.relay?.message(typeof raw === "string" ? raw : new Uint8Array(raw));
+    },
+    close(socket: Bun.ServerWebSocket<PhoneRelaySocketData>) {
       clearInterval(socket.data.pinger);
       socket.data.relay?.close();
     },
@@ -794,6 +861,7 @@ export function createRealtime(deps: RealtimeDeps) {
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
       if (path === HOUSE_RELAY_PATH && deps.liveVoice?.house) return upgradeRelay(req, server);
+      if (path === PHONE_RELAY_PATH) return upgradePhoneRelay(req, server);
       if (deps.machines && path === deps.machines.path) {
         return deps.machines.upgrade(req, server as unknown as Bun.Server<MachineSocketData>);
       }
@@ -801,6 +869,8 @@ export function createRealtime(deps: RealtimeDeps) {
         return deps.streams.upgrade(req, server as unknown as Bun.Server<StreamSocketData>);
       }
       if (deps.live?.paths.has(path)) return deps.live.upgrade(req, server as unknown as Bun.Server<LiveSocketData>);
+      if (deps.walletRelayVoice?.matches(path))
+        return deps.walletRelayVoice.upgrade(req, server as unknown as Bun.Server<WalletVoiceSocketData>);
       return next(req);
     },
 
@@ -837,9 +907,11 @@ export function createRealtime(deps: RealtimeDeps) {
       async open(socket: Bun.ServerWebSocket<SocketData>) {
         if (isFrames(socket)) return frameSocket.open(socket);
         if (isRelay(socket)) return relaySocket.open(socket);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.open(socket);
         if (isMachine(socket)) return deps.machines?.open(socket);
         if (isStream(socket)) return deps.streams?.open(socket);
         if (isLive(socket)) return deps.live?.open(socket);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.open(socket);
         const ws = socket as BrowserSocket;
         if (!(await liveSession(ws, true))) return;
         browsers.add(ws);
@@ -928,9 +1000,11 @@ export function createRealtime(deps: RealtimeDeps) {
       async message(socket: Bun.ServerWebSocket<SocketData>, raw: string | Buffer): Promise<void> {
         if (isFrames(socket)) return frameSocket.message(socket, raw);
         if (isRelay(socket)) return relaySocket.message(socket, raw);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.message(socket, raw);
         if (isMachine(socket)) return deps.machines?.message(socket, raw);
         if (isStream(socket)) return deps.streams?.message(socket, raw);
         if (isLive(socket)) return deps.live?.message(socket, raw);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.message(socket, raw);
         const ws = socket as BrowserSocket;
         const browserFrame = deps.browserLive ? parseBrowserClientFrame(raw) : null;
         // Numbered as it came, before anything awaits: a rate sent after a watch must win over it (`browserRate`).
@@ -973,6 +1047,7 @@ export function createRealtime(deps: RealtimeDeps) {
             userId: ws.data.user.id,
             kind: frame.kind,
           });
+          deps.typing?.({ orgId: ws.data.orgId, channelId, threadId: frame.threadId });
           return;
         }
         if (frame.type === "unsubscribe") {
@@ -1017,9 +1092,11 @@ export function createRealtime(deps: RealtimeDeps) {
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);
         if (isRelay(socket)) return relaySocket.close(socket);
+        if (isPhoneRelay(socket)) return phoneRelaySocket.close(socket);
         if (isMachine(socket)) return deps.machines?.close(socket, code, reason);
         if (isStream(socket)) return deps.streams?.close(socket, code);
         if (isLive(socket)) return deps.live?.close(socket);
+        if (isWalletVoice(socket)) return deps.walletRelayVoice?.close(socket);
         const ws = socket as BrowserSocket;
         browsers.delete(ws);
         if (ws.data.sessionTimer) clearInterval(ws.data.sessionTimer);

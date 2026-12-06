@@ -11,6 +11,7 @@
 
 import { type AppLocale, appLocale } from "@dougbot/i18n/locale";
 import { clipWhole } from "@dougbot/ui/clip";
+import type { PreviewMediaKind } from "./message-preview";
 import { pushStrings } from "./push/messages";
 
 export type PushLocale = AppLocale;
@@ -40,8 +41,11 @@ export interface PushTextInput {
   suggestedBy?: string | null;
   /** Snippet of what was said. */
   text?: string | null;
-  /** A GIF or a sticker with no words (ADR 0091), or a voice message (ADR 0100): the push says so in place of the snippet. */
-  media?: "gif" | "sticker" | "voice" | null;
+  /**
+   * A GIF or a sticker with no words (ADR 0091), a voice message (ADR 0100) or a picture: the push says so in place of
+   * the snippet. Another file with no words is quoted by its name.
+   */
+  media?: PreviewMediaKind | null;
   /** An approval of a production, irreversible or external action. */
   highRisk?: boolean;
   /** The routine that asked for an approval while nobody watched (ADR 0053 §8): the push says so. */
@@ -55,6 +59,8 @@ export interface PushTextInput {
   /** `usage_limit`: what happened (`latest.statusTo`) and the share of the limit used. */
   status?: string | null;
   percent?: number | null;
+  /** `wallet_credits`: the credits the wallet had left (`latest.credits`). */
+  credits?: number | null;
   /** `widget_failed`: its coded reason (ADR 0135 §6); `agent_reported` sends the agent's words in `text`. */
   reason?: string | null;
   /** The workspace is personal (ADR 0159): the words for one person and their agents, where a team's would differ. */
@@ -78,8 +84,11 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
   const s = pushStrings(locale);
   const actor = input.actorName?.trim() || (input.actorType === "agent" ? s.anAgent : s.someone);
   // A GIF or a sticker alone (ADR 0091) says what it was where its words would go.
-  const sent = input.media ? { gif: s.sentGif, sticker: s.sentSticker, voice: s.sentVoice }[input.media] : "";
-  const text = input.text?.trim() || sent;
+  const sent = input.media
+    ? { gif: s.sentGif, sticker: s.sentSticker, voice: s.sentVoice, photo: s.sentPhoto, file: "" }[input.media]
+    : "";
+  // A picture's text is only its file's name: the words for a photo say more.
+  const text = input.media === "photo" ? sent : input.text?.trim() || sent;
   const what = input.title?.trim() || input.label?.trim() || "";
   const out = (title: string, body: string) => ({
     title: clip(title, PUSH_TITLE_MAX),
@@ -136,6 +145,11 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
         s.planResetUnknownTitle(input.title?.trim() || "AI"),
         s.planResetUnknownBody(input.label?.trim() || actor),
       );
+    case "wallet_credits":
+      // Low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): topping up happens in the app.
+      return input.status === "empty"
+        ? out(s.walletEmptyTitle, s.walletEmptyBody)
+        : out(s.walletLowTitle(Math.max(0, Math.floor(input.credits ?? 0))), s.walletLowBody);
     case "ai_limit":
       // `title`: the account's name.
       return out(s.aiLimitTitle(input.title?.trim() || "AI"), s.aiLimitBody);

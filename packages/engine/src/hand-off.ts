@@ -6,6 +6,7 @@ import { fromApp, runAuthority } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
+import { houseAwayMark } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
@@ -67,16 +68,15 @@ const REPORT_LIST = {
 
 const REPORT_PROPERTY = {
   type: "object",
-  description:
-    "The report in parts, shown to the people before `message` (which stays the full text): short items in their language, each a few words to one sentence.",
+  description: "Shown before `message` (still the full text): short items in their language.",
   properties: {
-    checked: { ...REPORT_LIST, description: "What you looked at and what you found." },
-    missing: { ...REPORT_LIST, description: "What is still missing or pending." },
-    next: { ...REPORT_LIST, description: "What happens next, by you or by them." },
+    checked: { ...REPORT_LIST, description: "What you looked at and found." },
+    missing: { ...REPORT_LIST, description: "Still missing or pending." },
+    next: { ...REPORT_LIST, description: "What happens next, by whom." },
     blocked: {
       type: "string",
       maxLength: REPORT_LINE,
-      description: "Something you need that is out of your reach (an access, a file), in one sentence.",
+      description: "What you need and can't reach (an access, a file), in one sentence.",
     },
     nothing_new: { type: "boolean", description: "Nothing changed since the last report." },
     headline: {
@@ -89,7 +89,7 @@ const REPORT_PROPERTY = {
 } as const;
 
 const REPORT_HELP =
-  " When the message reports work, also give `report`: `checked`, `missing` and `next` as a few short items each, `blocked` when something you need is out of your reach, and `nothing_new` with a one-line `headline` when nothing changed since the last report. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
+  " A message that reports work also gives `report`. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
 
 /** `hand_off`'s `report`, cleaned: trimmed, credentials masked, empty parts left out. Null: none worth showing. */
 export function routineReportParts(input: unknown): RoutineReportParts | null {
@@ -166,8 +166,9 @@ const PROPOSALS_MAX = 4;
 const PROPOSALS_PROPERTY = {
   type: "array",
   maxItems: PROPOSALS_MAX,
+  // Each kind's fields named once here, not described one by one: a call missing one is told which (`routineProposals`).
   description:
-    "Optional 1-click action cards shown under `message` for the person to approve or dismiss (`calendar_event`, `draft_message`, `move_kanban_card`, `create_task`). Nothing executes until they click approve.",
+    "Cards under `message` the person approves or dismisses; nothing runs before. calendar_event: start_at (ISO 8601), end_at. draft_message: channel, to, body, subject (email), account_id, chat_id. move_kanban_card: card_id, to_list_id, board_id. create_task: description, due_date (YYYY-MM-DD), priority, assignee_id, assignee_type.",
   items: {
     type: "object",
     properties: {
@@ -177,19 +178,19 @@ const PROPOSALS_PROPERTY = {
       },
       title: { type: "string", minLength: 1, maxLength: 160 },
       summary: { type: "string", maxLength: 300 },
-      start_at: { type: "string", description: "For calendar_event: ISO 8601 start date-time." },
-      end_at: { type: "string", description: "For calendar_event: ISO 8601 end date-time." },
+      start_at: { type: "string" },
+      end_at: { type: "string" },
       description: { type: "string", maxLength: 1000 },
-      channel: { type: "string", enum: ["whatsapp", "email"], description: "For draft_message." },
-      to: { type: "string", maxLength: 200, description: "For draft_message: recipient name, number or address." },
-      subject: { type: "string", maxLength: 200, description: "For draft_message (email): subject line." },
-      body: { type: "string", maxLength: 1500, description: "For draft_message: the drafted reply for approval." },
-      account_id: { type: "string", description: "Optional account UUID for draft_message." },
-      chat_id: { type: "string", description: "Optional chat UUID for draft_message." },
-      card_id: { type: "string", description: "For move_kanban_card: kanban card UUID." },
-      to_list_id: { type: "string", description: "For move_kanban_card: target column/list UUID." },
-      board_id: { type: "string", description: "Optional board UUID for move_kanban_card." },
-      due_date: { type: "string", description: "For create_task: YYYY-MM-DD." },
+      channel: { type: "string", enum: ["whatsapp", "email"] },
+      to: { type: "string", maxLength: 200, description: "A name, number or address." },
+      subject: { type: "string", maxLength: 200 },
+      body: { type: "string", maxLength: 1500, description: "The drafted reply." },
+      account_id: { type: "string" },
+      chat_id: { type: "string" },
+      card_id: { type: "string" },
+      to_list_id: { type: "string" },
+      board_id: { type: "string" },
+      due_date: { type: "string" },
       priority: { type: "string", enum: ["low", "normal", "medium", "high", "urgent"] },
       assignee_id: { type: "string" },
       assignee_type: { type: "string", enum: ["person", "agent"] },
@@ -200,7 +201,7 @@ const PROPOSALS_PROPERTY = {
 } as const;
 
 const PROPOSALS_HELP =
-  " When you have a concrete next action ready for the person's 1-click approval (scheduling an event, sending a drafted WhatsApp or email reply, moving a board card, creating a task), pass it in `proposals` so they can approve or dismiss it directly from the card.";
+  " A concrete next action ready for the person's 1-click approval (an event, a drafted WhatsApp or email reply, a board card's move, a task) goes in `proposals`.";
 
 export function routineProposals(input: unknown): { proposals: RoutineProposal[] } | { error: string } {
   if (input === undefined || input === null) return { proposals: [] };
@@ -494,6 +495,14 @@ export async function deliverRoutineReport(
         };
       }
     }
+    // A routine that ran without the house's material says so on its report, as a reply does (doug-0136).
+    const [reporting] = await tx
+      .select({ id: schema.agents.id, orgId: schema.agents.orgId, houseTemplate: schema.agents.houseTemplate })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, run.orgId), eq(schema.agents.id, run.agentId)));
+    const withoutHouse = reporting
+      ? await houseAwayMark(tx, reporting, brief.deliverTo.channelId, brief.deliverTo.threadId ?? null)
+      : {};
     const message = await insertMessage(tx, {
       orgId: run.orgId,
       channelId: brief.deliverTo.channelId,
@@ -512,6 +521,7 @@ export async function deliverRoutineReport(
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
         ...(relays ? { readOutside: true } : {}),
         ...hiding,
+        ...withoutHouse,
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
@@ -1118,7 +1128,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
   const tool: ToolDefinition = {
     name: HAND_OFF_TOOL,
     description:
-      "Post this routine's message where it reports, once. `message` is posted as-is as your own message to the people there: write the message itself (the greeting, the digest, the reminder, what you found and what you recommend), in their language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside it hears nothing (tell_agent reaches it). Set `wake_me` only when what you found needs you to act or decide in that conversation: then `message` is a note to you there (you'll be woken with it and tell the people yourself), not posted as-is. Without it nothing is posted." +
+      "Post this routine's message where it reports, once: `message` goes as-is as your own message, so write the message itself (the greeting, the digest, what you found and recommend) in the people's language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside hears nothing (tell_agent reaches it). `wake_me` only when what you found needs you to act or decide there: `message` is then a note to you (you are woken with it and tell the people yourself), not posted. Without hand_off nothing is posted." +
       REPORT_HELP +
       PROPOSALS_HELP,
     scope: "",

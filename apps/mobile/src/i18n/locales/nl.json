@@ -66,7 +66,7 @@
       "title": "Verbinden met deze server?",
       "titleSignIn": "Inloggen met het account van de computer?",
       "on": "Server: {{host}}",
-      "leave": "Je wordt op deze telefoon uitgelogd uit het huidige account.",
+      "leave": "De code meldt opnieuw aan bij deze server: is hij van een ander account, dan komt dat in de plaats van het account hier.",
       "confirm": "Verbinden",
       "notNow": "Niet nu",
       "checking": "Server controleren…",
@@ -93,14 +93,8 @@
     "where": {
       "title": "Hoi. Waar staat je DougBot?",
       "lead": "Je kunt dit later wijzigen.",
-      "cloud": "Op de server van Doug",
-      "cloudText": "De makkelijkste manier. Wij regelen alles.",
-      "own": "Ik heb mijn eigen server",
+      "own": "Mijn server",
       "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd.",
-      "recommended": "Aanbevolen",
-      "perkReady": "Direct klaar",
-      "perkUpdated": "Altijd up-to-date",
-      "perkNoInstall": "Niets te installeren",
       "tagline": "Waar mensen en AI-agents samenwerken."
     }
   },

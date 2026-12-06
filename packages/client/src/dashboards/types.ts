@@ -149,6 +149,8 @@ export interface WidgetWait {
   resetsAt: string | null;
   scope: "model" | "region" | "off" | "inactive" | null;
   model: string | null;
+  /** "Automático" picked that model: say "Automático", never `model` (absent on an older server). */
+  auto?: boolean;
   since: string | null;
   canContinue: boolean;
 }

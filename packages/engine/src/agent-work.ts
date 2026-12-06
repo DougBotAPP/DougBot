@@ -1,5 +1,6 @@
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { decidableBySql } from "./approvals";
+import { maySql } from "./permissions";
 import { replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
@@ -44,6 +45,13 @@ export interface AgentWork {
   count: number;
   /** With `later`: when it comes back to that conversation. */
   at?: string;
+  /** With `outage`: it waits on a spent AI quota (docs/adr/doug-0122), with when it renews if the provider said. */
+  quota?: QuotaWait;
+}
+
+/** A parked outage that is a spent quota, as the apps are told it. */
+export interface QuotaWait {
+  until?: string;
 }
 
 const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')");
@@ -87,6 +95,18 @@ export const outageIn = (r: string) =>
   sql.raw(`(${r}.status = 'waiting_input' and ${r}.transcript -> 'outage' is not null
     and ${r}.waiting_machine_id is null and ${r}.transcript -> 'waitingForBrain' is null)`);
 
+/** For a run parked on a spent quota (`outageQuotaSql`), over the run alias `r`: what `quotaWaitOf` reads. */
+export const outageQuotaIn = (r: string) =>
+  sql`case when ${outageIn(r)} then ${sql.raw(`${r}.transcript -> 'outage' -> 'quota'`)} end`;
+
+/** The stored quota of a parked outage (JSON, as text from some drivers); null when the wait is no spent quota. */
+export function quotaWaitOf(value: unknown): QuotaWait | null {
+  const quota = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+  if (!quota || typeof quota !== "object") return null;
+  const { until } = quota as QuotaWait;
+  return typeof until === "string" ? { until } : {};
+}
+
 /**
  * Since when a run waits, over `r`: in line for room, on its computer, plan or provider, by that wait's own clock; on a
  * person, since the oldest card it waits on; in line before it ever started, since it was made. Its last change only
@@ -102,14 +122,18 @@ export const waitSinceIn = (r: string) =>
         (select min(pq.created_at) from agent_questions pq
           where pq.org_id = ${r}.org_id and pq.run_id = ${r}.id and pq.status = 'open'),
         (select min(ps.created_at) from secret_requests ps
-          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'))
+          where ps.org_id = ${r}.org_id and ps.run_id = ${r}.id and ps.status = 'pending'),
+        (select min(bh.created_at) from browser_handoffs bh
+          where bh.org_id = ${r}.org_id and bh.run_id = ${r}.id and bh.kind = 'ask'
+            and bh.status in ('pending', 'active')))
       when 'queued' then case when ${r}.started_at is null then ${r}.created_at end
     end,
     ${r}.updated_at)`);
 
 /**
  * Whether a run waits on `viewerId`, over the run alias `r`: an approval they may decide (`decidableBySql`), or the
- * question or secret asked of them. An agent's line and the task manager's rows read the same rule.
+ * question, secret, or browser/desktop help asked of them. An agent's line and the task manager's rows read the same
+ * rule.
  */
 export const waitsOnViewerIn = (r: string, viewerId: string) => {
   const run = sql.raw(r);
@@ -124,6 +148,17 @@ export const waitsOnViewerIn = (r: string, viewerId: string) => {
       or exists (select 1 from secret_requests s
         where s.org_id = ${run}.org_id and s.run_id = ${run}.id and s.status = 'pending'
           and s.requested_for_user_id = ${viewer})
+      or exists (select 1 from browser_handoffs bh
+        where bh.org_id = ${run}.org_id and bh.run_id = ${run}.id and bh.kind = 'ask'
+          and bh.status = 'pending' and bh.expires_at > now()
+          and ((bh.screen = 'desktop' and ${maySql(sql`bh.org_id`, viewer, "own_computers")})
+            or (bh.screen <> 'desktop' and ${maySql(sql`bh.org_id`, viewer, "own_browsers")}))
+          and (bh.requested_for_user_id = ${viewer}
+            or exists (select 1 from agents ba
+              where ba.id = bh.agent_id and ba.org_id = bh.org_id and ba.owner_user_id = ${viewer})
+            or (bh.requested_for_user_id is null
+              and ((bh.screen = 'desktop' and ${maySql(sql`bh.org_id`, viewer, "control_computers")})
+                or (bh.screen <> 'desktop' and ${maySql(sql`bh.org_id`, viewer, "control_browsers")})))))
     else false end`;
 };
 
@@ -133,6 +168,7 @@ type Row = {
   status: string;
   on_machine: boolean | string;
   outage: boolean | string;
+  quota: unknown;
   wait_code: string | null;
   work_since: string | Date;
   wait_since: string | Date;
@@ -206,7 +242,7 @@ export async function agentWorkFor(
   const rows = rowsOf<Row>(
     await db.execute(sql`with ${anchorsSql(orgId)}
       select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
-        ${outageIn("r")} as outage, r.transcript->'waitingForBrain'->>'code' as wait_code,
+        ${outageIn("r")} as outage, ${outageQuotaIn("r")} as quota, r.transcript->'waitingForBrain'->>'code' as wait_code,
         coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,
         t.for_agent, a.id <> r.id as anchored, a.background as anchor_background,
         c.id as channel_id, c.kind as channel_kind, c.name as channel_name, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
@@ -236,8 +272,10 @@ export async function agentWorkFor(
     if (!state) continue;
     const routine = truthy(r.anchor_background);
     const placed = truthy(r.readable) && !routine;
+    const quota = state === "outage" ? quotaWaitOf(r.quota) : null;
     const work: AgentWork & { rank: number } = {
       state,
+      ...(quota ? { quota } : {}),
       ask: state !== "you" ? null : r.status === "waiting_approval" ? "approval" : "answer",
       since: iso(state === "working" ? r.work_since : r.wait_since),
       runId: r.run_id,

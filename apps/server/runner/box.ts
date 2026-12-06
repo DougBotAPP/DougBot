@@ -24,6 +24,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
+import { appArmorRestricts, type BoxReason, type BoxStatusJson, pastaRefused } from "@dougbot/setup/src/box";
 import {
   afterRun,
   BOX_CONTROL_ENV,
@@ -73,8 +74,9 @@ import { runnerContained } from "./contained";
 import { RUNNER_VERSION } from "./errors";
 import { runningCompiled, thisRunner } from "./launch";
 import { readLines } from "./lines";
-import { acquireLock, type LockInfo, type LockResult } from "./lock";
+import { acquireLock, type LockInfo, type LockResult, pidAlive, readLock } from "./lock";
 import { usualDirs } from "./login-path";
+import { selinuxEnforcing } from "./selinux";
 import { execFile, spawn, spawnSync } from "./spawn";
 
 /**
@@ -167,13 +169,19 @@ export function boxSwitch(env: NodeJS.ProcessEnv, home: string): { off: false } 
   return { off: false };
 }
 
-/** `box off` and `box on`: the marker the owner's switch is, read by the next start. */
+/**
+ * `box off` and `box on`: the marker the owner's switch is, read by the next start. `on` also forgets a box put aside
+ * for failing: the person asked for it to be tried again.
+ */
 export function setBoxOff(home: string, off: boolean): void {
   const file = boxFile(home, BOX_OFF_FILE);
   if (off) {
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(file, "");
-  } else rmSync(file, { force: true });
+  } else {
+    rmSync(file, { force: true });
+    rmSync(boxFile(home, BOX_STATE_FILE), { force: true });
+  }
 }
 
 export function readState(home: string): BoxState {
@@ -568,6 +576,10 @@ export interface BoxContext {
   log: Log;
   /** This process's own, for tests. */
   env?: NodeJS.ProcessEnv;
+  /** Whether AppArmor holds user namespaces here (default: asked of the kernel). */
+  appArmor?: boolean;
+  /** Whether SELinux is enforcing here (default: asked of the kernel). */
+  selinux?: boolean;
 }
 
 export interface Ready {
@@ -590,13 +602,24 @@ export interface Refusal {
   fix?: string;
   /** What is missing, for the installer's `--requirements box`. */
   missing?: BoxTool[];
+  /** The kind of it, for what says it in other words (`box status --json`). */
+  reason: BoxReason;
+  /** The tools, hosts or programs it is about. */
+  names?: string[];
 }
 
-const refuse = (why: string, fix?: string, missing?: BoxTool[]): Refusal => ({
+const refuse = (
+  reason: BoxReason,
+  why: string,
+  fix?: string,
+  more: { missing?: BoxTool[]; names?: string[] } = {},
+): Refusal => ({
   ok: false,
+  reason,
   why,
   ...(fix ? { fix } : {}),
-  ...(missing ? { missing } : {}),
+  ...(more.missing ? { missing: more.missing } : {}),
+  ...(more.names?.length ? { names: more.names } : {}),
 });
 
 /**
@@ -802,10 +825,13 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
   const env = ctx.env ?? process.env;
   const home = ctx.userHome ?? os.homedir();
   const [runtime, script] = thisRunner();
-  if (!runtime || !script) return refuse("this runner is a single executable");
+  if (!runtime || !script) return refuse("ineligible", "this runner is a single executable");
   const found = boxTools(env, ctx.systemDirs);
   if (!found.ok) {
-    return refuse(`this computer lacks ${found.missing.join(", ")}`, fixFor(found.missing), found.missing);
+    return refuse("tools", `this computer lacks ${found.missing.join(", ")}`, fixFor(found.missing), {
+      missing: found.missing,
+      names: found.missing,
+    });
   }
   // The runner's home is the runner's own place; the box's files are in it.
   const runnerHome = path.resolve(env.AGENTES_RUNNER_HOME?.trim() || ctx.home);
@@ -816,17 +842,18 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
   // What the box may reach of the network, from the server it is for.
   const pins = readPins(ctx.home);
   const server = ctx.command === "host" ? ctx.server : (pins.server ?? ctx.server);
-  if (!server) return refuse("the server's address isn't known yet (this computer isn't connected)");
+  if (!server) return refuse("failed", "the server's address isn't known yet (this computer isn't connected)");
   let access: ServerAccess;
   try {
     const host = new URL(server).hostname.replace(/^\[|\]$/g, "");
     access = serverAccess(server, await resolveHost(host), ownAddresses());
   } catch {
-    return refuse(`the server's address isn't one: ${server}`);
+    return refuse("failed", `the server's address isn't one: ${server}`);
   }
-  if (access.kind === "invalid") return refuse(`the server's address isn't one: ${server}`);
+  if (access.kind === "invalid") return refuse("failed", `the server's address isn't one: ${server}`);
   if (access.kind === "own") {
     return refuse(
+      "server",
       `the server is at ${access.address}, an address of this computer itself, which the box can't reach (inside it that address is its own)`,
       "Use 127.0.0.1 for a server on this computer.",
     );
@@ -950,36 +977,58 @@ export interface ProbeResult {
   ok: boolean;
   /** One sentence. */
   why?: string;
+  reason?: BoxReason;
+  /** The hosts the box didn't reach, or the programs that didn't run in it. */
+  names?: string[];
   /** The box came up (whatever the probe's own command said). */
   started: boolean;
   exit?: number;
   stderr: string;
 }
 
-/** The words of what bubblewrap and pasta say when a computer can't do this, as what to change. */
-export function explainFailure(stderr: string): string | null {
-  if (
-    /No permissions to create new namespace|Operation not permitted.*namespace|setting up uid map|clone\(\)/i.test(
-      stderr,
-    )
-  ) {
-    return "this computer doesn't let a user make a namespace (set `sysctl kernel.unprivileged_userns_clone=1` and `user.max_user_namespaces` above 0, or let bubblewrap through AppArmor)";
-  }
-  if (/Failed to make .* slave|mount.*Permission denied|Can't mount proc/i.test(stderr)) {
-    return "this computer's setup doesn't let a namespace mount (a container without the rights, or a hardened kernel)";
-  }
+/** What bubblewrap and pasta say when a computer can't do this: the kind of it, and what to change. */
+const FAILURES: readonly (readonly [reason: BoxReason, said: (stderr: string) => boolean, words: string])[] = [
+  [
+    "userns",
+    (e) =>
+      /No permissions to create new namespace|Operation not permitted.*namespace|setting up uid map|clone\(\)|uid_map: (Operation not permitted|Permission denied)|Couldn't configure user mappings|clone: Operation not permitted/i.test(
+        e,
+      ),
+    "this computer doesn't let a user make a namespace (set `sysctl kernel.unprivileged_userns_clone=1` and `user.max_user_namespaces` above 0, or let pasta and bubblewrap through AppArmor)",
+  ],
+  [
+    "mount",
+    (e) => /Failed to make .* slave|mount.*Permission denied|Can't mount proc/i.test(e),
+    "this computer's setup doesn't let a namespace mount (a container without the rights, or a hardened kernel)",
+  ],
   // pasta's own words first: "unrecognized option" is what bubblewrap says too.
-  if (
-    /pasta|passt|--dns-forward|--config-net/i.test(stderr) &&
-    /unrecognized|unknown option|invalid option/i.test(stderr)
-  ) {
-    return "this pasta is too old (a passt of 2023 or newer is needed)";
-  }
-  if (/Unknown option --json-status-fd|unrecognized option/i.test(stderr)) {
-    return "this bubblewrap is too old (0.4.1 or newer is needed)";
-  }
-  if (/firewall rules were refused/i.test(stderr)) return "the box's network can't load its firewall (nftables)";
-  return null;
+  [
+    "pasta-old",
+    (e) => /pasta|passt|--dns-forward|--config-net/i.test(e) && /unrecognized|unknown option|invalid option/i.test(e),
+    "this pasta is too old (a passt of 2023 or newer is needed)",
+  ],
+  [
+    "bwrap-old",
+    (e) => /Unknown option --json-status-fd|unrecognized option/i.test(e),
+    "this bubblewrap is too old (0.4.1 or newer is needed)",
+  ],
+  ["firewall", (e) => /firewall rules were refused/i.test(e), "the box's network can't load its firewall (nftables)"],
+];
+
+const failureOf = (stderr: string) => FAILURES.find(([, said]) => said(stderr));
+
+/** The words of what bubblewrap and pasta say when a computer can't do this, as what to change. */
+export const explainFailure = (stderr: string): string | null => failureOf(stderr)?.[2] ?? null;
+
+/**
+ * A user namespace refused where AppArmor holds them to the programs a profile names (Ubuntu 23.10 and newer,
+ * docs/adr/doug-0108-contained-runner-everywhere.md, addendum 2026-12-05): said as that, with the command that fixes it.
+ */
+export function appArmorRefusal(server: string) {
+  return {
+    why: "AppArmor lets only the programs a profile names make a user namespace here (Ubuntu 23.10 and newer), and pasta got none",
+    fix: `To turn the box on, run as root: curl -fsSL ${withoutSlashes(server)}/api/machines/install.sh | sh -s -- --requirements box, then restart the runner.`,
+  };
 }
 
 /** How long the probe has: its server check alone may take 8 s, its two tries at the hosts 8 s, a program 10 s. */
@@ -1004,17 +1053,18 @@ export function probeChain(ready: Ready, command: string[], ms = PROBE_MS): Prob
   const stderr = raw.split("\n").filter(keepLine).join("\n").trim().slice(-1500);
   const exit = status.exit ?? run.status ?? undefined;
   if (run.error && !status.started) {
-    return { ok: false, started: false, stderr, why: `it didn't run (${run.error.message})` };
+    return { ok: false, started: false, stderr, reason: "failed", why: `it didn't run (${run.error.message})` };
   }
   if (!status.started) {
+    const known = failureOf(stderr);
+    const firewall = exit === FIREWALL_REFUSED_EXIT;
     return {
       ok: false,
       started: false,
       stderr,
       ...(exit === undefined ? {} : { exit }),
-      why:
-        explainFailure(stderr) ??
-        (exit === FIREWALL_REFUSED_EXIT ? "the box's firewall wasn't loaded" : "it didn't come up"),
+      reason: known?.[0] ?? (firewall ? "firewall" : "failed"),
+      why: known?.[2] ?? (firewall ? "the box's firewall wasn't loaded" : "it didn't come up"),
     };
   }
   if (exit === 0) return { ok: true, started: true, exit: 0, stderr };
@@ -1024,6 +1074,13 @@ export function probeChain(ready: Ready, command: string[], ms = PROBE_MS): Prob
     ...(exit === undefined ? {} : { exit }),
     stderr,
     why: probeWhy(exit, said),
+    ...(exit === PROBE_EXITS.server
+      ? { reason: "server" as const }
+      : exit === PROBE_EXITS.reach
+        ? { reason: "reach" as const, ...(said.reach ? { names: said.reach } : {}) }
+        : exit === PROBE_EXITS.tools
+          ? { reason: "programs" as const, ...(said.tools ? { names: said.tools } : {}) }
+          : { reason: "failed" as const }),
   };
 }
 
@@ -1125,16 +1182,23 @@ export async function checkBox(ctx: BoxContext, mode: "start" | "look"): Promise
     ctx.userHome ?? os.homedir(),
     ctx.chrome ?? null,
   );
-  if ("refuse" in planned) return refuse(planned.refuse);
+  if ("refuse" in planned) return refuse("proxy", planned.refuse);
   const probe = probeChain(ready, [ready.facts.runtime, "-e", probeScript(planned.plan)]);
   if (probe.ok) return ready;
   // The server not answering from the box matters only if it answers from outside: otherwise it may just be down.
   if (probe.exit === PROBE_EXITS.server && !(await serverAnswers(ready.server))) return ready;
+  const said = probe.stderr ? ` (${probe.stderr.split("\n").slice(-2).join(" | ").slice(0, 300)})` : "";
+  if (probe.reason === "userns" && (ctx.appArmor ?? appArmorRestricts())) {
+    const apparmor = appArmorRefusal(ready.server);
+    return refuse("apparmor", `${apparmor.why}${said}`, apparmor.fix);
+  }
   return refuse(
-    `${probe.why ?? "it failed"}${probe.stderr ? ` (${probe.stderr.split("\n").slice(-2).join(" | ").slice(0, 300)})` : ""}`,
+    probe.reason ?? "failed",
+    `${probe.why ?? "it failed"}${said}`,
     probe.exit === PROBE_EXITS.server
       ? "The server is reachable from this computer but not from the box: a server on this computer's own network address, or behind a proxy, can't be reached from it. `dougbot-runner box off` turns the box off."
       : undefined,
+    probe.names ? { names: probe.names } : {},
   );
 }
 
@@ -1308,7 +1372,12 @@ export async function enterBox(
     log(`box: put aside until ${state.pausedUntil} (${state.last ?? "it kept failing"}); the runner starts without it`);
     return null;
   }
-  const lock = acquireLock(ctx.home, ctx.command, { version: RUNNER_VERSION, protocol: ctx.protocol, boxed: true });
+  const lock = acquireLock(ctx.home, ctx.command, {
+    version: RUNNER_VERSION,
+    protocol: ctx.protocol,
+    boxed: true,
+    log,
+  });
   if (!lock.ok) return ctx.locked(lock.holder);
   // A restart asked while the box is being checked (an update's SIGUSR2) waits for the runner: the signal's own
   // action would end this process. Where no box comes of it, the caller restarts once its handler is in (`takeEarlyRestart`).
@@ -1317,7 +1386,7 @@ export async function enterBox(
   };
   process.on("SIGUSR2", asked);
   const checked = await checkBox(ctx, "start").catch((err: unknown) =>
-    refuse(err instanceof Error ? err.message : String(err)),
+    refuse("failed", err instanceof Error ? err.message : String(err)),
   );
   if (!checked.ok) {
     process.off("SIGUSR2", asked);
@@ -1350,35 +1419,68 @@ export async function enterBox(
 
 // ── What a person asks ──────────────────────────────────────────────────────
 
-/** The box's state in a few lines, for `box status` and the installer: what it is, and what to do when it isn't on. */
-export async function boxReport(ctx: BoxContext): Promise<{ on: boolean; lines: string[] }> {
+export interface BoxReport {
+  on: boolean;
+  lines: string[];
+  reason?: BoxReason;
+  why?: string;
+  names?: string[];
+  until?: string;
+}
+
+/** The box's state in a few lines, for `box status`, and as `box status --json` gives it to the setup. */
+export async function boxReport(ctx: BoxContext): Promise<BoxReport> {
   const env = ctx.env ?? process.env;
+  const not = (reason: BoxReason, why: string, lines: string[], more: Partial<BoxReport> = {}): BoxReport => ({
+    on: false,
+    reason,
+    why,
+    lines,
+    ...more,
+  });
   if (process.platform !== "linux") {
-    return { on: false, lines: ["Box: not available on this system (the CLIs keep their own sandboxes)."] };
+    return not("ineligible", "not available on this system", [
+      "Box: not available on this system (the CLIs keep their own sandboxes).",
+    ]);
   }
   if (runnerContained(env)) return { on: true, lines: ["Box: this runner runs inside one."] };
   const off = boxSwitch(env, ctx.home);
-  if (off.off) return { on: false, lines: [`Box: off (${off.why}). \`dougbot-runner box on\` turns it back on.`] };
+  if (off.off) return not("off", off.why, [`Box: off (${off.why}). \`dougbot-runner box on\` turns it back on.`]);
+  if (ctx.selinux ?? selinuxEnforcing()) {
+    const why = "SELinux is enforcing here, and under it the runner in the box stops as soon as it starts";
+    return not("selinux", why, [`Box: not used (${why}). The CLIs keep their own sandboxes.`]);
+  }
   const no = ineligible(ctx);
-  if (no) return { on: false, lines: [`Box: not used (${no}).`] };
+  if (no) return not("ineligible", no, [`Box: not used (${no}).`]);
   const state = readState(ctx.home);
-  const paused = breakerOpen(state, Date.now(), RUNNER_VERSION)
-    ? [`Box: put aside until ${state.pausedUntil} (${state.last ?? "it kept failing"}).`]
-    : [];
+  const until = breakerOpen(state, Date.now(), RUNNER_VERSION) ? state.pausedUntil : undefined;
+  const paused = until ? [`Box: put aside until ${until} (${state.last ?? "it kept failing"}).`] : [];
   const checked = await checkBox(ctx, "look").catch((err: unknown) =>
-    refuse(err instanceof Error ? err.message : String(err)),
+    refuse("failed", err instanceof Error ? err.message : String(err)),
   );
   if (!checked.ok) {
-    return {
-      on: false,
-      lines: [
+    return not(
+      checked.reason,
+      checked.why,
+      [
         `Box: not used (${checked.why}). The CLIs keep their own sandboxes.`,
         ...(checked.fix ? [checked.fix] : []),
         ...paused,
       ],
-    };
+      checked.names ? { names: checked.names } : {},
+    );
   }
-  return { on: paused.length === 0, lines: [`${onLine(checked).replace("box: on", "Box: on")}.`, ...paused] };
+  const on = `${onLine(checked).replace("box: on", "Box: on")}.`;
+  if (!until) return { on: true, lines: [on] };
+  return not("paused", state.last ?? "it kept failing", [on, ...paused], { until });
+}
+
+/** What `box status --json` prints: the report, and whether the runner that is up here runs in a box. */
+export function boxStatusJson(report: BoxReport, home: string, env: NodeJS.ProcessEnv = process.env): BoxStatusJson {
+  const holder = readLock(home);
+  const running = runnerContained(env) || Boolean(holder?.boxed && pidAlive(holder.pid));
+  const { lines: _lines, ...rest } = report;
+  return { ...rest, running };
 }
 
 /** Whether this home's runner would be boxed where the computer can have a box: Linux, the owner's switch on, a runner the box suits. */
@@ -1387,11 +1489,18 @@ export function boxApplies(home: string, env: NodeJS.ProcessEnv = process.env): 
 }
 
 /** What to say after an install or an update, with no probe: whether the box will be used when the runner starts. */
-export function boxLine(home: string, env: NodeJS.ProcessEnv = process.env): string | null {
+export function boxLine(
+  home: string,
+  env: NodeJS.ProcessEnv = process.env,
+  refused: () => boolean = pastaRefused,
+): string | null {
   if (process.platform !== "linux") return null;
   const off = boxSwitch(env, home);
   if (off.off) return `Box: off (${off.why}).`;
   const found = boxTools(env);
   if (!found.ok) return `Box: not used until this computer has ${found.missing.join(", ")}. ${fixFor(found.missing)}`;
+  if (refused()) {
+    return "Box: not used: AppArmor lets only the programs a profile names make a user namespace here, and none is pasta's. Run the computers' installer as root with `--requirements box`, then restart the runner.";
+  }
   return "Box: this computer has what the runner's box needs (bubblewrap, passt, nftables). The runner checks it at every start and runs in it when it works: `dougbot-runner box status` says whether it does now, `dougbot-runner box off` turns it off.";
 }

@@ -1,5 +1,6 @@
 import { useChannels, usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { clientRoomOf } from "@dougbot/client/lib/portal";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -12,8 +13,9 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ClientFaces } from "@/components/Sidebar";
-import { usePortalOn, useTeamFirst } from "@/components/SidebarSetup";
+import { ChannelPhoto } from "@/components/ProfilePhotoView";
+import { ClientFaces } from "@/components/sidebar-helpers";
+import { usePortalOn, useTeamFirst } from "@/components/sidebar-setup-hooks";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
 
@@ -103,10 +105,14 @@ export function HomeRoster() {
                     params={{ orgId: org.id, channelId: c.id }}
                     className="vd-roster__row"
                   >
-                    {last ? (
+                    {/* Who spoke last stands for a client's room only: any other group is its photo or a round "#",
+                        never a person's face nor its name's first letter (`groupFaces`). */}
+                    {last && key === "clients" && clientsKnown ? (
                       <ClientFaces last={last} rightHandId={doug?.id ?? null} />
+                    ) : c.icon ? (
+                      <ChannelPhoto icon={c.icon} size={36} />
                     ) : (
-                      <Avatar name={title} size="md" />
+                      <Avatar name={title} initials={GROUP_MARK} size="md" />
                     )}
                     <span className="vd-roster__text">
                       <b>{title}</b>

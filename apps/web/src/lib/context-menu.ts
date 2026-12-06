@@ -1,7 +1,7 @@
 import type { IconName } from "@dougbot/ui";
 import type { MouseEvent } from "react";
 import { matchesNow, TOUCH } from "@/hooks/useMatchMedia";
-import { inDesktopApp } from "./desktop";
+import { inDesktopApp } from "./desktop-env";
 import { STORAGE_KEYS, storage } from "./storage";
 
 /**
@@ -159,10 +159,23 @@ const tauriInvoke = (): Invoke | null => {
 };
 
 let show: ((menu: OpenMenu | null) => void) | null = null;
+let lazyHostReady = false;
+let pendingOpen: { x: number; y: number; raw: MenuEntry[]; target?: EventTarget | null } | null = null;
+const demandListeners = new Set<() => void>();
 let seq = 0;
 /** The system's menu answers with its token and the chosen id (menus.ts); older menus are ignored. */
 let systemToken = 0;
 let systemRuns = new Map<string, () => void>();
+
+/** Registers lazy context menu availability on web so right-click bundles load only when opened. */
+export function subscribeContextMenuDemand(onDemand: () => void): () => void {
+  lazyHostReady = true;
+  demandListeners.add(onDemand);
+  return () => {
+    demandListeners.delete(onDemand);
+    if (demandListeners.size === 0) lazyHostReady = false;
+  };
+}
 
 /** `ContextMenuHost` draws our menu through this. */
 export function setMenuHost(host: ((menu: OpenMenu | null) => void) | null) {
@@ -172,6 +185,11 @@ export function setMenuHost(host: ((menu: OpenMenu | null) => void) | null) {
     w.__agentesContextMenu = (token, id) => {
       if (Number(token) === systemToken) systemRuns.get(id)?.();
     };
+    const queued = pendingOpen;
+    if (queued) {
+      pendingOpen = null;
+      openContextMenu(queued.x, queued.y, queued.raw, queued.target);
+    }
   } else delete w.__agentesContextMenu;
 }
 
@@ -214,13 +232,18 @@ export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?:
     void invoke("context_menu", { token: systemToken, items }).catch(() => show?.({ key: ++seq, x, y, entries }));
     return;
   }
+  if (!show && lazyHostReady) {
+    pendingOpen = { x, y, raw, target };
+    for (const listener of demandListeners) listener();
+    return;
+  }
   // On a thing's text, beside the line pointed at, never over it (the system's menus sit under the pointer's tip).
   const line = target ? lineUnder(x, y, target) : null;
   show?.(line ? { key: ++seq, x, y: line.top, height: line.height, entries } : { key: ++seq, x, y, entries });
 }
 
 /** Things with their own menu (a message, a channel) get it on right click, in the browser too. */
-export const contextMenusOn = () => show !== null;
+export const contextMenusOn = () => show !== null || lazyHostReady;
 
 /**
  * `onContextMenu` for something with its own menu (a message, a channel): the innermost one wins, and

@@ -24,7 +24,7 @@
 }
 .vr-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
@@ -45,6 +45,26 @@
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--line);
 }
+.vr-row:has(> .vr-row__cover) .vr-row__title {
+  margin-block-start: calc(var(--cap-top) - 11px);
+}
+@supports (top: 1lh) {
+  .vr-row:has(> .vr-row__cover) .vr-row__title {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
+}
+.vr-row:not(.vr-row--icon) > .ac-avatar--sm {
+  line-height: 22px;
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .vr-row:not(.vr-row--icon) > .ac-avatar--sm {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+.vr-row > .ac-chip {
+  align-self: center;
+}
 .vr-row__words {
   display: flex;
   flex: 1;
@@ -59,6 +79,33 @@
 .vr-row__meta {
   color: var(--muted);
   font-size: var(--text-sm);
+}
+@media (max-width: 480px) {
+  .vr-row:not(.vr-row--icon) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2) var(--space-3);
+  }
+  .vr-row:not(.vr-row--icon):has(> .vr-row__tick) {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .vr-row:not(.vr-row--icon) > .vr-row__words {
+    display: contents;
+  }
+  .vr-row:not(.vr-row--icon) .vr-row__title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .vr-row:not(.vr-row--icon):has(> .vr-row__tick) .vr-row__title {
+    grid-column: 3;
+  }
+  .vr-row:not(.vr-row--icon) .vr-row__meta,
+  .vr-row:not(.vr-row--icon) > .ac-chip {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-left: 0;
+  }
 }
 
 /* A task's videos together (doug-0012 §13): the task's line, its videos under it. */
@@ -117,7 +164,7 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
 .vr-parts__one[aria-current="page"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--surface);
+  color: var(--on-ink, var(--bg));
 }
 
 /* One video. */
@@ -193,6 +240,12 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
     inset-inline: var(--space-2);
     width: auto;
     translate: none;
+  }
+  .vr-pop.dr-pop {
+    inset-inline-start: 50%;
+    inset-inline-end: auto;
+    translate: -50% 0;
+    width: min(360px, calc(100vw - 32px));
   }
 }
 .vr-pop__head {
@@ -659,6 +712,7 @@ html:not([data-pointer]) .vr-ask:focus-visible {
 .vr-attach__link {
   flex: 1;
   min-width: 0;
+  height: var(--control-h-sm);
 }
 .vr-note__words .vr-attach__list {
   margin-top: var(--space-1);
@@ -793,6 +847,7 @@ html:not([data-pointer]) .vr-ask:focus-visible {
 /* Selecting: a box on each piece, the bar with the count and the action. */
 .vr-pickbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

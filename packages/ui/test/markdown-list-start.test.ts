@@ -14,3 +14,16 @@ describe("an ordered list split by paragraphs", () => {
     expect(bullets).toEqual({ type: "list", ordered: false, items: ["x"] });
   });
 });
+
+describe("a reply that opens with a large number", () => {
+  test("is a sentence, not the 144th item of a list", () => {
+    expect(parseMarkdown("144. Tudo pronto por aqui após o reinício.")).toEqual([
+      { type: "paragraph", text: "144. Tudo pronto por aqui após o reinício." },
+    ]);
+  });
+
+  test("a real list that far keeps being one", () => {
+    const [list] = parseMarkdown("144. a\n145. b");
+    expect(list).toEqual({ type: "list", ordered: true, items: ["a", "b"], start: 144 });
+  });
+});

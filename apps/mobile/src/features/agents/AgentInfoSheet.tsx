@@ -42,6 +42,7 @@ import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
 import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSettings, openAgentSkills, useRemoveAgent } from "./elsewhere";
+import { useHouseLine } from "./HouseTexts";
 import { openAgentInstructions } from "./InstructionsScreen";
 import { agentRoutinesCount, aiValue, enabledSkillsCount, permissionsSummary } from "./logic";
 
@@ -69,6 +70,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const meId = useMeId();
   const dir = useDirectory();
   const agent = dir.agentById.get(id);
+  const houseLine = useHouseLine(agent?.houseInstructions);
   const details = seesDetails(agent);
   const rightHand = isRightHand(agent);
   const mine = Boolean(meId && agent?.ownerUserId === meId);
@@ -149,7 +151,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
       <GroupedHeader>{t("simpleMode.agent.does")}</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          label={instructions || t("mobile.agentInfo.doesEmpty")}
+          label={instructions || (agent.houseInstructions ? houseLine : t("mobile.agentInfo.doesEmpty"))}
           labelLines={3}
           {...(instructions ? {} : { faint: true })}
           {...(manages && !rightHand

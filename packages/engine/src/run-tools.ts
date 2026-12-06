@@ -5,6 +5,7 @@ import { announceAgentStatus, followWork } from "./agent-status";
 import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
 import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
+import { toolGroupLabel } from "./capabilities";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
 import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
@@ -17,6 +18,7 @@ import {
   describeTools,
   searchTools,
   unwrapToolCall,
+  withToolGroup,
 } from "./cli-session/tool-catalog";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { NotFoundError } from "./errors";
@@ -24,6 +26,7 @@ import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStep
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
 import { pgSafeStringify } from "./format";
 import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
+import { noteJudgmentEvidence } from "./jev-tuning";
 import type { Judge } from "./judge";
 import { insertMessage, type Message, messageView } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
@@ -49,7 +52,14 @@ import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import { type StepOutcome, stepOutcome } from "./step-outcome";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
-import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
+import {
+  CORE_GROUPS,
+  directoryRole,
+  HARNESS_PREFIX,
+  ON_DEMAND_USE,
+  resolveDirectoryTool,
+  toolGroupKey,
+} from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
@@ -165,6 +175,11 @@ export interface ToolSideEffects {
    * (`meta.hiddenInstructions`): hosts only, at most `HIDDEN_HOSTS_MAX`.
    */
   hiddenInstructions?: string[];
+  /**
+   * It posted a card, or made a change whose email didn't go: what the run posts is held to what really happened
+   * (`holdUnmadeClaims`).
+   */
+  checkClaims?: boolean;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -332,6 +347,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (goal) t.goal = goal;
   const hidden = hiddenHostsOf(data.hiddenInstructions);
   if (hidden.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hidden);
+  if (data.actionCard || data.mailNotOut === true) t.checkClaims = true;
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
@@ -357,6 +373,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.pick) t.pick = e.pick;
   if (e.goal) t.goal = e.goal;
+  if (e.checkClaims) t.checkClaims = true;
   if (e.hiddenInstructions?.length) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, e.hiddenInstructions);
 }
 
@@ -379,6 +396,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.saidNow?.length ||
       e.pick ||
       e.goal ||
+      e.checkClaims ||
       e.hiddenInstructions?.length,
   );
 
@@ -601,6 +619,11 @@ export async function invokeWithChip(
   const command = toolCommand(use.name, input);
   // The agent's line follows what it does now (ADR 0084 §10), beside the call, never in its way.
   if (def) void followWork(deps, ctx, def).catch(() => {});
+  // The tool group it used, for whether the tool-groups judgment was right (docs/adr/doug-0135-jev-outcomes.md).
+  if (def && where.runId && !directoryRole(def)) {
+    const group = toolGroupKey(def);
+    if (!CORE_GROUPS.has(group)) noteJudgmentEvidence(deps.db, where.runId, "tool_groups", group);
+  }
   // Its own words, else the line worded for it while it said nothing (`progress-line.ts`).
   const words = takeStepWords(where.runId) ?? progressWords(where.runId);
   // What it wrote before staying quiet was never meant for people: shown, it would vanish with the pass. Before its line
@@ -748,13 +771,17 @@ async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<B
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // The line before slow work (ADR 0207) and the goal of the work (doug-0042) are in hand from the first round, never
   // behind a computer brain's tool search.
+  // Each with its group, for a CLI session's catalog (`withToolGroup`).
+  const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
   if (!(authority?.kind === "routine" && authority.brief?.widget))
     return ordered.map((t) =>
-      isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t),
+      grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
     );
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+  return ordered.map((t) =>
+    grouped(t, widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+  );
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */

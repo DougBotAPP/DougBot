@@ -1,11 +1,15 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { brotliCompress, constants, gzip } from "node:zlib";
+import { brotliCompress, constants, gzip, zstdCompress } from "node:zlib";
 import type { Plugin } from "vite";
 
 const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
+const zstd = promisify(zstdCompress);
+const ZSTD_BUILD_LEVEL = 17;
+/** Bound concurrent compression workers so zstd + brotli never spike RAM on large builds. */
+const PRECOMPRESS_CONCURRENCY = 4;
 
 /** Text the server may send compressed. Source maps stay as they are: only developer tools ask for them. */
 export const COMPRESSED = /\.(?:js|mjs|css|html|svg|json|txt|xml|webmanifest)$/;
@@ -21,8 +25,8 @@ async function filesUnder(dir: string): Promise<string[]> {
 }
 
 /**
- * A `.br` and a `.gz` copy beside every text file of the build, made once here at the highest level, so the server
- * sends them as they are (`precompressed` in apps/server/src/app.ts) and spends no time compressing per request.
+ * A `.zst`, `.br` and `.gz` copy beside every text file of the build, made once here at the highest level, so the
+ * server sends them as they are and spends no time compressing per request.
  * A copy that isn't smaller is not written, and the server then sends the file itself.
  */
 export function precompress(): Plugin {
@@ -35,11 +39,15 @@ export function precompress(): Plugin {
     },
     async closeBundle() {
       const files = (await filesUnder(outDir)).filter((file) => COMPRESSED.test(file));
-      await Promise.all(
-        files.map(async (file) => {
+      let nextIndex = 0;
+      const worker = async () => {
+        while (nextIndex < files.length) {
+          const file = files[nextIndex++];
+          if (!file) break;
           const bytes = await readFile(file);
-          if (bytes.length < MIN_BYTES) return;
-          const [br, gzipped] = await Promise.all([
+          if (bytes.length < MIN_BYTES) continue;
+          const [zst, br, gzipped] = await Promise.all([
+            zstd(bytes, { params: { [constants.ZSTD_c_compressionLevel]: ZSTD_BUILD_LEVEL } }),
             brotli(bytes, {
               params: {
                 [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
@@ -48,10 +56,13 @@ export function precompress(): Plugin {
             }),
             gz(bytes, { level: constants.Z_BEST_COMPRESSION }),
           ]);
+          if (zst.length < bytes.length) await writeFile(`${file}.zst`, zst);
           if (br.length < bytes.length) await writeFile(`${file}.br`, br);
           if (gzipped.length < bytes.length) await writeFile(`${file}.gz`, gzipped);
-        }),
-      );
+        }
+      };
+      const workers = Math.min(PRECOMPRESS_CONCURRENCY, files.length);
+      await Promise.all(Array.from({ length: workers }, () => worker()));
     },
   };
 }

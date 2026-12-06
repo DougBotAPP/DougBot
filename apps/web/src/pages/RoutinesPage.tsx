@@ -63,7 +63,6 @@ import {
   isStoppable,
   pausedFix,
   type RoutineFix,
-  routineChannelOf,
   routineStateTime,
   routineStateWords,
   runMessageLink,
@@ -82,7 +81,6 @@ import {
   browserTimezone,
   hookCurl,
   isRefusedHookCall,
-  onceParts,
   routineBrainSummary,
   routineHookUrl,
   timezoneName,
@@ -134,7 +132,6 @@ import {
   zonedInstant,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { type CSSProperties, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FoldedBody } from "@/chat/FoldedBody";
@@ -147,14 +144,13 @@ import {
   type ConnectorTriggerDraft,
   ConnectorTriggerFields,
   cleanConnectorFilter,
-  connectorWhen,
   MILLIONSEND_EMAIL,
   useEmailEventConnections,
 } from "@/components/ConnectorTrigger";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { DetailsLink } from "@/components/details-link";
 import { EditInPlace, useFocusAtEnd, useSavedFlash, useSent } from "@/components/EditInPlace";
-import { cleanFilter, type EmailTriggerDraft, EmailTriggerFields, emailWhen, INBOX } from "@/components/EmailTrigger";
+import { cleanFilter, type EmailTriggerDraft, EmailTriggerFields, INBOX } from "@/components/EmailTrigger";
 import { EventWebhookSetup } from "@/components/EventWebhookSetup";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
@@ -211,15 +207,10 @@ const mailTrouble = (r: Routine) =>
     ? r.trigger.status
     : null;
 
-/** A run of it is working now (Parar stops it). */
-const isRunning = (r: Routine) => r.state === "running";
-/** A run of it is at work: working, waiting for a person or its computer, or paused near its plan's limit. */
-const isAtWork = (r: Routine) =>
-  isRunning(r) || r.state === "waiting_person" || r.state === "waiting_computer" || r.state === "usage_paused";
-/** A one-off that already fired (or was cancelled): no switch, no "Rodar agora", nothing left to run. */
-export const hasFired = (r: Routine) => r.trigger.type === "once" && !r.active;
-/** A one-off that fired and whose run ended: shown muted, under "Concluídos" (while its run works, it is live). */
-export const isDoneOnce = (r: Routine) => hasFired(r) && !isAtWork(r);
+import { hasFired, isDoneOnce, isRunning, routineTitle, useRoutineControls, useWhen } from "./routines-helpers";
+
+export { hasFired, isDoneOnce, routineTitle, useRoutineControls, useWhen };
+
 /** Paused: inactive and not a one-off (a fired one-off is done, or live while its run works). */
 const isPaused = (r: Routine) => !r.active && r.trigger.type !== "once";
 
@@ -305,39 +296,9 @@ function useLook() {
   };
 }
 
-/** "Quando" in words, in the routine's zone (the zone shows only when it isn't mine). */
-export function useWhen() {
-  const { t, i18n } = useTranslation();
-  const { me, org } = useOrg();
-  const actors = useActors();
-  const mailboxes = useMailAccounts(org.id);
-  const myZone = actors.dir.memberById.get(me.user.id)?.timezone || browserTimezone() || "UTC";
-  return (r: Routine) => {
-    if (r.trigger.type === "email") return emailWhen(t, r, mailboxes.data);
-    if (r.trigger.type === "connector") return connectorWhen(t, r);
-    if (r.trigger.type === "webhook") return t("routines.webhook.when");
-    const zone = r.trigger.type === "event" ? "" : r.trigger.timezone || "UTC";
-    const zoneNote = zone && zone !== myZone ? ` (${timezoneName(zone, i18n.language)})` : "";
-    if (r.trigger.type === "schedule")
-      return `${
-        r.trigger.rule
-          ? ruleSentence(t, i18n.language, fromApiRule(r.trigger.rule, toYmd(new Date())), new Date(), false)
-          : everyMinutes(t, r.trigger.cron) || r.trigger.description
-      }${zoneNote}`;
-    if (r.trigger.type === "once")
-      return t("routines.once", { ...onceParts(i18n.language, r.trigger.at, zone), zone: zoneNote });
-    return t(`routines.event.${r.trigger.event}`);
-  };
-}
+import { ROUTINE_STATUSES, type RoutineStatusFilter, type RoutinesSearchState } from "./routines-search";
 
-export const ROUTINE_STATUSES = ["all", "active", "paused", "event"] as const;
-export type RoutineStatusFilter = (typeof ROUTINE_STATUSES)[number];
-export interface RoutinesSearchState {
-  status?: RoutineStatusFilter;
-  q?: string;
-  agent?: string;
-  done?: boolean;
-}
+export { ROUTINE_STATUSES, type RoutineStatusFilter, type RoutinesSearchState };
 
 const parseAgents = (agent?: string) => (agent ? agent.split(",").filter(Boolean) : []);
 
@@ -629,21 +590,6 @@ function useAgentNames(): string[] {
   return dir.agents.map((a) => a.name);
 }
 
-export function routineTitle(r: Pick<Routine, "name" | "prompt">) {
-  const name = r.name.trim();
-  if (name !== (r.prompt ?? "").trim() && name.length <= 80) return name;
-  const first = (name.split("\n")[0] ?? name).trim();
-  if (first.length <= 60) return first;
-  const cut = first.slice(0, 60);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
-}
-
-/** "A cada 30 minutos" for a routine every N minutes (kept as cron `*\/N * * * *`, no rule); "" otherwise. */
-function everyMinutes(t: TFunction, cron: string) {
-  const every = /^\*\/(\d+) \* \* \* \*$/.exec(cron.trim())?.[1] ?? (cron.trim() === "* * * * *" ? "1" : null);
-  return every ? t("recurrence.s.minutely", { count: Number(every) }) : "";
-}
-
 /** The runs as words, for the strip's label and the horizon's tooltips. */
 function useRunWords() {
   const { t, i18n } = useTranslation();
@@ -706,67 +652,6 @@ function useNextText() {
       });
     }
     return t("routines.next", { when: nextLabel(i18n.language, r.nextRunAt) });
-  };
-}
-
-/** Pause, resume, run, stop, the one-tap fixes and delete: one place for the toasts they say. */
-export function useRoutineControls(r: Routine) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const actors = useActors();
-  const toast = useToast();
-  const action = useRoutineAction(org.id);
-  const running = isRunning(r);
-  return {
-    action,
-    setActive: (active: boolean, onDone?: () => void) =>
-      action.mutate(
-        { type: "active", id: r.id, active },
-        {
-          onSuccess: () => {
-            toast.show(
-              t(active ? "routines.resumedToast" : running ? "routines.pausedRunningToast" : "routines.pausedToast"),
-            );
-            onDone?.();
-          },
-        },
-      ),
-    run: () => action.mutate({ type: "run", id: r.id }),
-    stop: () =>
-      action.mutate(
-        { type: "stop", id: r.id },
-        {
-          onSuccess: () =>
-            toast.show(t(r.state === "usage_paused" ? "routines.usagePause.canceledToast" : "routines.stoppedToast")),
-        },
-      ),
-    continueUsage: () =>
-      action.mutate(
-        { type: "continueUsage", id: r.id },
-        {
-          onSuccess: (saved) =>
-            (saved as Routine).state !== "usage_paused" && toast.show(t("routines.usagePause.continuedToast")),
-          onError: (error) => toast.show(errorText(t, error), "error"),
-        },
-      ),
-    fix: (fix: RoutineFix) => {
-      const channelId = routineChannelOf(r.target);
-      if (fix === "add_agent" && channelId)
-        action.mutate(
-          { type: "addAgent", id: r.id, agentId: r.agentId, channelId },
-          {
-            onSuccess: () =>
-              toast.show(t("routines.fix.addedToast", { name: actors.name({ type: "agent", id: r.agentId }) })),
-          },
-        );
-      else if (fix === "take_over")
-        action.mutate({ type: "takeOver", id: r.id }, { onSuccess: () => toast.show(t("routines.fix.takenToast")) });
-      else
-        action.mutate(
-          { type: "active", id: r.id, active: true },
-          { onSuccess: () => toast.show(t("routines.resumedToast")) },
-        );
-    },
   };
 }
 
@@ -1304,7 +1189,12 @@ function RoutineHorizon({
               {next && !a.running && (
                 <span
                   className={cx("routines-horizon__next", soon && "is-soon", at > 60 && "is-before")}
-                  style={{ left: `max(${at}%, calc(${nowAt}% + 12px))` }}
+                  style={
+                    {
+                      left: `max(${at}%, calc(${nowAt}% + 12px))`,
+                      "--next-x": `max(${at}%, calc(${nowAt}% + 12px))`,
+                    } as CSSProperties
+                  }
                 >
                   {soon
                     ? t("format.inMinutes", {
@@ -2564,7 +2454,9 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
       <span>
         <b>
           {[
-            t(`routines.webhook.outcome.${c.outcome}`),
+            c.outcome === "guardrail_paused"
+              ? t("audit.refusal.guardrail_paused")
+              : t(`routines.webhook.outcome.${c.outcome}`),
             ...(c.bytes > 0 ? [formatBytes(i18n.language, c.bytes)] : []),
             ...(c.test ? [t("routines.webhook.callTest")] : []),
           ].join(" · ")}

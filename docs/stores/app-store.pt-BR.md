@@ -71,10 +71,10 @@ Não coletados: contatos, localização, saúde, dados financeiros, histórico d
 ## Notas para a revisão (App Review Information)
 
 - **Entrada obrigatória:** sim. Conta de demonstração: `{{e-mail de demonstração}}` / `{{senha de demonstração}}`, já membro de um workspace chamado `{{nome do workspace}}` que tem um agente de IA configurado, para o revisor conversar com ele.
-- Na primeira abertura o app pergunta onde fica o DougBot. Escolha **"No servidor do Doug"**.
+- Na primeira abertura o app pergunta onde fica o DougBot. Toque em **"Já tenho conta no dougbot.app"**, no pé da tela.
 - **Conteúdo de IA:** as respostas com o nome de um agente são geradas por modelos de IA. Podem ser denunciadas (segure a mensagem e toque em Denunciar). Uma pessoa pode ser bloqueada em Membros (toque na pessoa e em Bloquear). Quem é bloqueado não consegue escrever para quem bloqueou, e as mensagens dele nos canais ficam recolhidas.
 - **Apagar a conta:** Você, depois Conta, depois Apagar conta.
 - **Permissões:** câmera (fotos, QR codes), microfone (mensagens e chamadas de voz), fotos (escolher uma imagem) e notificações. Todas são pedidas só quando o recurso é usado.
 - **Entrar com a Apple** aparece ao lado de Google e e-mail.
 - **Criptografia:** só o HTTPS do sistema (`ITSAppUsesNonExemptEncryption` é falso).
-- As Live Activities não fazem parte desta versão.
+- **Live Activities:** quando você manda trabalho para um agente, o andamento aparece na tela bloqueada e na Dynamic Island (o que ele está fazendo, os passos do plano, uma pergunta dele com as respostas em botões, o que ele entregou). Elas podem ser desligadas nos Ajustes do iPhone, DougBot, Live Activities.

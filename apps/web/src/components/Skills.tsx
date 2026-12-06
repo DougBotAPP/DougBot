@@ -44,6 +44,7 @@ import {
   skillRefusalText,
   skillRemovalText,
   skillScopes,
+  skillSourceKey,
   skillSourceViaText,
   skillsSplit,
   skillUpdateErrorText,
@@ -90,7 +91,8 @@ import { Link } from "@tanstack/react-router";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
-import { ConnectorIcon } from "@/components/ConnectorCatalog";
+import { ConnectorIcon } from "@/components/connector-icon";
+import { HouseLine } from "@/components/HouseTexts";
 import { LoadingLine, LoadingList, useStepText } from "@/components/Loading";
 import { MarketplaceOriginChip, SkillMarketplaceOrigin } from "@/components/marketplace/OriginBanner";
 import { PublishMarketplaceDialog } from "@/components/marketplace/PublishMarketplaceDialog";
@@ -113,10 +115,6 @@ const SOURCE_ICON: Record<Skill["source"], IconName> = {
   manual: "edit",
 };
 
-/** "GitHub" for github.com links, "Link" for other URLs, "Enviada", "Criada aqui". */
-const sourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
-
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export function searchSkills(skills: Skill[], query: string, { nameOnly = false } = {}) {
@@ -137,11 +135,11 @@ const GITHUB_MARK = { iconUrl: "/connectors/github.svg", brandColor: null };
 
 function SourceChip({ skill }: { skill: Skill }) {
   const { t } = useTranslation();
-  const key = sourceKey(skill);
+  const key = skillSourceKey(skill);
   const name = t(`skills.source.${key}`);
   return (
     <Chip
-      icon={SOURCE_ICON[skill.source] ?? "document"}
+      icon={skill.house ? "members" : (SOURCE_ICON[skill.source] ?? "document")}
       lead={key === "github" ? <ConnectorIcon def={GITHUB_MARK} label={name} /> : undefined}
     >
       {name}
@@ -1550,7 +1548,7 @@ export function SkillSheet({
         subtitle={
           s
             ? [
-                t(`skills.source.${sourceKey(s)}`),
+                t(`skills.source.${skillSourceKey(s)}`),
                 t("skills.version", { version: s.version }),
                 t("skills.updated", { when: relativeTime(t, i18n.language, s.updatedAt) }),
               ]
@@ -1620,7 +1618,7 @@ export function SkillSheet({
               )}
               {manages && <SourceUpdate skill={s} />}
               {manages && <AgentImprove skill={s} />}
-              {s.house && <p className="muted">{t("skills.house")}</p>}
+              <HouseLine house={s.house} here={t("skills.house")} />
               {editing ? <EditSkill skill={s} onDone={() => setEditing(false)} /> : <Markdown source={s.body} />}
             </div>
             <nav className="skill-sheet__files" aria-label={t("skills.files")}>

@@ -9,7 +9,13 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
 import { landedAfterSql } from "./message-place";
-import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
+import {
+  type PreviewMediaKind,
+  type PreviewMeta,
+  previewMediaKind,
+  previewMeta,
+  readableBody,
+} from "./message-preview";
 import { quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
@@ -291,7 +297,7 @@ export interface DmSummary {
     /** What the app needs to show a server-written body in the reader's language; null for a plain message. */
     meta: PreviewMeta | null;
     /** A GIF or a sticker sent with no text (ADR 0091): the app says which where `body` is empty; else null. */
-    mediaKind: "gif" | "sticker" | "voice" | null;
+    mediaKind: PreviewMediaKind | null;
     createdAt: Date;
     authorType: string;
   } | null;

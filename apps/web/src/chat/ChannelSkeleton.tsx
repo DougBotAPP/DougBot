@@ -1,6 +1,6 @@
-import { cx, Skeleton, SkeletonConversationRows, SkeletonGroup } from "@dougbot/ui";
+import { cx, Skeleton, SkeletonConversationRows, SkeletonGroup } from "@dougbot/ui/boot";
 import { useTranslation } from "react-i18next";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavToggle } from "@/components/nav-id";
 
 // Its own module, not the conversation's: a page change shows it while the conversation's code still loads (the
 // router's pending page, components/PagePending.tsx), so it must not bring that code with it.

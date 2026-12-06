@@ -3,13 +3,15 @@ import { runsAtWork, useTaskConversation, useTaskUnread } from "@dougbot/client"
 import { conversationLine } from "@dougbot/client/lib/issues";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { Button, CountBadge, CountChip, Icon } from "@dougbot/ui";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { useOrg } from "@/components/org-context";
 import { ThreadLineBody } from "@/components/threads/ThreadLines";
-import { ThreadPage } from "@/pages/ThreadPage";
 import { useStreams } from "@/realtime/context";
 import "@/components/threads/threads.css";
+
+const LazyThreadPage = lazy(() => import("@/pages/ThreadPage").then((m) => ({ default: m.ThreadPage })));
 
 /*
  * A task's conversation (ADR 0145): the app's own thread panel, as a column of the task's dialog or page. Its
@@ -130,5 +132,9 @@ export function TaskConversationPanel({
   const { org } = useOrg();
   const at = useTaskConversation(org.id, issue, true);
   if (!at) return <ChannelSkeleton thread panel />;
-  return <ThreadPage threadId={at.rootId} focusMessageId={focusMessageId} onClose={onClose} asTask />;
+  return (
+    <Suspense fallback={<ChannelSkeleton thread panel />}>
+      <LazyThreadPage threadId={at.rootId} focusMessageId={focusMessageId} onClose={onClose} asTask />
+    </Suspense>
+  );
 }

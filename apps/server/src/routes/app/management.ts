@@ -38,6 +38,7 @@ import {
   inviteMany,
   LEGACY_AGENT_SORT,
   listAgentChannels,
+  listInvitations,
   listInvitationsWithStatus,
   listMembers,
   listRuns,
@@ -113,6 +114,7 @@ import {
   security,
 } from "./context";
 import { credentialOut } from "./credential-view";
+import { emailStates, emailStatesAfterSending, InvitationEmail } from "./email-delivery";
 import {
   AgentAppearance,
   AgentAudience,
@@ -261,6 +263,10 @@ const Settings = z
     voiceAvailable: z.boolean().openapi({
       description: "Read only: this server has a speech engine now, from its environment or from its owner's Settings.",
     }),
+    voiceNeedsCredits: z.boolean().openapi({
+      description:
+        "Read only: voice messages are off here only because the workspace's Doug Wallet has no credits left for speech (docs/adr/doug-0135-doug-wallet.md §8.6).",
+    }),
     gifsAvailable: z.boolean().openapi({
       description:
         "Read only: this server has a GIF provider with a key now (`GIPHY_API_KEY`, or the one the installation's owner added in Settings). Without it there are no GIFs at all.",
@@ -355,6 +361,7 @@ const InvitationWithStatus = z
           "Its link, the same one the email carries, to copy at any time (ADR 0090). Null for an invitation sent " +
           "before links could be shown again: sending it again gives it one.",
       }),
+    delivery: InvitationEmail.optional(),
   })
   .openapi("InvitationWithStatus");
 
@@ -551,6 +558,7 @@ const ManagedTask = z
         plan: z.string().nullable(),
         model: z.string().nullable(),
         scope: z.enum(["model", "region", "off", "inactive"]).nullable(),
+        auto: z.boolean().optional(),
         percent: z.number().int().nullable(),
         window: z.string().nullable(),
         resetsAt: z.string().nullable(),
@@ -570,6 +578,9 @@ const ManagedTask = z
           .uuid()
           .nullable()
           .openapi({ description: "The card it waits on, when it waits on a person: its message." }),
+        quota: z.object({ until: z.string().optional() }).optional().openapi({
+          description: "With `outage`: it waits on a spent AI quota, with when it renews if known.",
+        }),
       })
       .nullable()
       .openapi({
@@ -634,11 +645,22 @@ export function managementRoutes(deps: AppDeps) {
   app.use("/organizations/*", requireSession(deps.auth));
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
   /** What this server can do for GIFs and agents' stickers (ADR 0091 §5), so no switch does nothing. */
-  const mediaAvailable = async () => ({
+  const mediaAvailable = async (orgId: string) => ({
     // The provider follows the installation's key, which its owner may add or remove at any time.
     gifsAvailable: adapters.gifs?.available() ?? false,
-    voiceAvailable: deps.extras?.speech?.available() ?? false,
-    agentMediaAvailable: Boolean((await deps.extras?.jevKey?.view())?.source),
+    // An engine of the installation's own, or the workspace's Doug Wallet while it pays (doug-0135 §8.6).
+    voiceAvailable: (await deps.extras?.speech?.availableFor(orgId)) ?? false,
+    voiceNeedsCredits: (await deps.extras?.speech?.needsCredits(orgId)) ?? false,
+    // Jev judges an agent's media: the installation's key or week, else the workspace's Doug Wallet paying it
+    // (docs/adr/doug-0135-doug-wallet.md §8.4).
+    agentMediaAvailable: deps.extras?.jevKey
+      ? Boolean((await deps.extras.jevKey.view()).source) ||
+        (await deps.extras.jevKey
+          .forOrg(orgId)
+          .way()
+          .then((way) => way !== null)
+          .catch(() => false))
+      : false,
   });
 
   // ── Organization ──────────────────────────────────────────────────────────
@@ -657,7 +679,10 @@ export function managementRoutes(deps: AppDeps) {
       const actor = c.get("user").id;
       const settings = await getOrgSettings(db, actor, orgId);
       const [seesCost, viewer] = await Promise.all([canViewCost(db, actor, orgId), getMembership(db, actor, orgId)]);
-      return c.json({ ...settingsFor(settings, seesCost, can(viewer, "configure")), ...(await mediaAvailable()) }, 200);
+      return c.json(
+        { ...settingsFor(settings, seesCost, can(viewer, "configure")), ...(await mediaAvailable(orgId)) },
+        200,
+      );
     },
   );
 
@@ -728,7 +753,7 @@ export function managementRoutes(deps: AppDeps) {
         await publishWorkspaceMode(adapters.pubsub, orgId, settings.mode);
       const seesCost = await canViewCost(db, actor, orgId);
       // Only who configures the workspace gets here (`updateOrgSettings`).
-      return c.json({ ...settingsFor(settings, seesCost, true), ...(await mediaAvailable()) }, 200);
+      return c.json({ ...settingsFor(settings, seesCost, true), ...(await mediaAvailable(orgId)) }, 200);
     },
   );
 
@@ -1278,6 +1303,7 @@ export function managementRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const rows = await listInvitationsWithStatus(db, c.get("user").id, orgId, new Date(), config.AGENTES_SECRET);
+      const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
           invitations: rows.map((i) => ({
@@ -1292,6 +1318,7 @@ export function managementRoutes(deps: AppDeps) {
             createdAt: i.createdAt.toISOString(),
             invitedBy: i.invitedBy,
             url: i.token ? inviteUrl(i.token) : null,
+            ...(delivery.has(i.id) ? { delivery: delivery.get(i.id) } : {}),
           })),
         },
         200,
@@ -1373,6 +1400,7 @@ export function managementRoutes(deps: AppDeps) {
                 status: z.enum(["invited", "already_member", "invalid_email", "already_invited"]),
                 invitationId: z.uuid().optional(),
                 url: z.string().optional(),
+                delivery: InvitationEmail.optional(),
               }),
             ),
           }),
@@ -1398,12 +1426,20 @@ export function managementRoutes(deps: AppDeps) {
           secret: config.AGENTES_SECRET,
         });
       }
-      deps.wakeWorkers?.();
+      const invited = new Set(results.flatMap((r) => (r.status === "invited" ? [r.invitationId] : [])));
+      const queued = (await listInvitations(db, orgId)).filter((i) => invited.has(i.id));
+      const delivery = await emailStatesAfterSending(deps, orgId, queued);
       return c.json(
         {
           results: results.map((r) =>
             r.status === "invited"
-              ? { email: r.email, status: r.status, invitationId: r.invitationId, url: inviteUrl(r.token) }
+              ? {
+                  email: r.email,
+                  status: r.status,
+                  invitationId: r.invitationId,
+                  url: inviteUrl(r.token),
+                  ...(delivery.has(r.invitationId) ? { delivery: delivery.get(r.invitationId) } : {}),
+                }
               : { email: r.email, status: r.status, ...(r.invitationId ? { invitationId: r.invitationId } : {}) },
           ),
         },
@@ -1421,7 +1457,10 @@ export function managementRoutes(deps: AppDeps) {
       summary: "Resend: the same link, a new 7-day expiry (ADR 0090)",
       description: "An invitation sent before links could be shown again gets a new link: the old one stops working.",
       request: { params: OrgParams.extend({ invitationId: z.uuid() }), body: body(z.object({})) },
-      responses: { 200: json(z.object({ url: z.string(), expiresAt: z.string() })), ...errors },
+      responses: {
+        200: json(z.object({ url: z.string(), expiresAt: z.string(), delivery: InvitationEmail.optional() })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId, invitationId } = c.req.valid("param");
@@ -1442,8 +1481,11 @@ export function managementRoutes(deps: AppDeps) {
         inviterId: c.get("user").id,
         secret: config.AGENTES_SECRET,
       });
-      deps.wakeWorkers?.();
-      return c.json({ url: inviteUrl(token), expiresAt: invitation.expiresAt.toISOString() }, 200);
+      const delivery = (await emailStatesAfterSending(deps, orgId, [invitation])).get(invitationId);
+      return c.json(
+        { url: inviteUrl(token), expiresAt: invitation.expiresAt.toISOString(), ...(delivery ? { delivery } : {}) },
+        200,
+      );
     },
   );
 

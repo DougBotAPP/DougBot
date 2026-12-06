@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { useChannelActions } from "@/components/channel-actions";
-import { useNow } from "@/components/missions/MissionBits";
+import { useNow } from "@/components/missions/mission-panel";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -385,7 +385,7 @@ export function ChannelThreadsButton({
   const open = control?.open ?? own;
   const setOpen = control?.onOpenChange ?? setOwn;
   const list = useChannelThreads(org.id, channelId, "all");
-  const archived = useChannelThreads(org.id, channelId, "archived");
+  const archived = useChannelThreads(org.id, channelId, "archived", open);
   const threads = list.data?.threads ?? [];
   const more = Boolean(list.data?.nextCursor);
   const count = more ? t("threads.popover.many", { count: threads.length }) : String(threads.length);

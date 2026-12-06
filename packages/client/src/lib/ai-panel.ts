@@ -184,21 +184,19 @@ export const fullModelName = (label: string, models: readonly Pick<Model, "label
 
 /**
  * The model an agent thinks with as its chip says it, by its full name ("Claude Opus 5.5"): a computer brain's model
- * is named without its maker ("Opus 5.5"), which the catalog's label completes; nobody chose one: the one that last
- * answered, else `auto` (Automático's word).
+ * is named without its maker ("Opus 5.5"), which the catalog's label completes; nobody chose one: `auto`
+ * (Automático's word), never the model it picked (docs/adr/doug-0122, addendum 2026-12-04).
  */
 export function agentModelChip(
-  agent: { model: string; brain?: { kind: string; model: string | null; answered?: string } | null },
+  agent: { model: string; brain?: { kind: string; model: string | null } | null },
   models: readonly Pick<Model, "id" | "label">[],
   auto: string,
 ): string {
-  const full = (label: string) => fullModelName(label, models);
   const brain = agent.brain;
   if (brain && brain.kind !== "model") {
-    const named = brain.model ?? brain.answered;
-    return named ? full(named) : auto;
+    return brain.model && !isAuto(brain.model) ? fullModelName(brain.model, models) : auto;
   }
-  if (isAuto(agent.model)) return brain?.answered ? full(brain.answered) : auto;
+  if (isAuto(agent.model)) return auto;
   return models.find((m) => m.id === agent.model)?.label ?? agent.model;
 }
 
@@ -301,7 +299,15 @@ export function intentOptions(
   locale: string,
   view: Pick<
     AgentBrain,
-    "brain" | "model" | "effectiveModel" | "options" | "accounts" | "account" | "ownSignIn" | "ownUsage"
+    | "brain"
+    | "model"
+    | "effectiveModel"
+    | "options"
+    | "accounts"
+    | "account"
+    | "ownSignIn"
+    | "ownUsage"
+    | "lackedModels"
   > & { ownSignedOut?: Parameters<typeof modelPickerTiles>[1]["ownSignedOut"] },
   ownerUserId: string | null,
   api: [string, ModelChoice[]][],

@@ -113,7 +113,20 @@ describe("a template agent's greeting", () => {
     await openDm(state);
     const text = document.body.textContent ?? "";
     expect(text).not.toContain("Você me pediu");
-    expect(text).toContain("a nova de atendimento");
+    expect(text).toContain("Eu sou a Ada. Minha função aqui: atendimento.");
+  });
+
+  test('a role that is a job reads as well as one that is an area, never "o novo de editor"', async () => {
+    const state = seedState();
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) {
+      ada.setup = { role: null, done: [] };
+      ada.role = "Editor de vídeo";
+    }
+    await openDm(state);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Minha função aqui: editor de vídeo.");
+    expect(text).not.toMatch(/nov[oa] de editor/);
   });
 
   test("an agent with no role says back what it was asked, closing its sentence once", async () => {

@@ -1,4 +1,5 @@
 import type { Approval } from "@dougbot/client";
+import { CAR_FACES } from "./faces";
 import {
   CAR_APPROVAL_LINE,
   CAR_APPROVALS_EVERY_MS,
@@ -59,7 +60,7 @@ export interface CarDeps {
   approvals(agent: CarAgent): Promise<Pick<Approval, "id" | "agentId" | "status">[]>;
   /** A call had in the phone app is on. */
   busy(): boolean;
-  t(key: string): string;
+  t(key: string, values?: Record<string, string>): string;
   now(): number;
 }
 
@@ -330,7 +331,12 @@ export class CarController {
     const { t } = this.o;
     const name = this.current?.name ?? "DougBot";
     return this.o.native.showVoice({
-      states: CAR_STATES.map((id) => ({ id, titles: [`${name} · ${t(`state.${id}`)}`, t(`state.${id}`)] })),
+      // The name once, as it calls; after that the state alone, read at a glance.
+      states: CAR_STATES.map((id) => ({
+        id,
+        titles: id === "connecting" ? [t("calling", { name }), t(`state.${id}`)] : [t(`state.${id}`)],
+        seconds: CAR_FACES[id].seconds,
+      })),
       state: "connecting",
       labels: { mute: t("mute"), unmute: t("unmute"), end: t("end"), agents: t("agents") },
     });

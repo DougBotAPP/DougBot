@@ -129,6 +129,8 @@ describe("calendar", () => {
     // One a day, counted in a week that is always ahead (today's 9:00 may already be past).
     const ahead = await calendarRange(deps, bia.id, f.org.id, "2099-01-05T00:00:00Z", "2099-01-09T00:00:00Z");
     expect(ahead.routines.length).toBe(4);
+    // Whose each is: two people's rondas would otherwise read as one routine twice.
+    expect(ahead.routines.every((r) => r.createdBy === f.owner.id)).toBe(true);
     expect(
       (await calendarRange(deps, outsider.id, f.org.id, "2026-10-19T00:00:00Z", "2026-10-23T00:00:00Z")).events,
     ).toEqual([]);

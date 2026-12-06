@@ -250,7 +250,7 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   font-size: 13.5px;
   color: var(--muted);
 }
-.plan-legend {
+div.plan-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -395,6 +395,14 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   letter-spacing: -0.01em;
   color: var(--ink);
 }
+.plan-sentence .ac-hint {
+  translate: 0 calc(13.3px - var(--cap-mid) - 8px);
+}
+@supports (top: 1lh) {
+  .plan-sentence .ac-hint {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 8px);
+  }
+}
 .plan-axis {
   display: grid;
   grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr));
@@ -412,7 +420,7 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
 }
 .plan-source {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 120px;
+  grid-template-columns: minmax(0, 1fr) 150px 180px;
   align-items: center;
   gap: 14px;
   padding: 12px 0;

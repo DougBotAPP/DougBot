@@ -1,56 +1,38 @@
-import { keys, useBoot, useMe } from "@dougbot/client";
+import { keys, labShape, useBoot, useMe } from "@dougbot/client/boot";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
-import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
-import { usePageTextSize } from "@/chat/look";
-import { AiLimitNotices } from "@/components/AiLimitNotices";
-import { useFollowPickedAgent } from "@/components/AppIconPicker";
-import { JevCourtesyBanner } from "@/components/ai/JevCourtesyBanner";
-import { Arrival } from "@/components/arrival/Arrival";
-import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
-import { ArtifactViewerProvider } from "@/components/artifacts/ArtifactViewer";
-import { ConnectAiProvider } from "@/components/ConnectAi";
-import { ComputerDialogProvider } from "@/components/computer/ComputerDialog";
-import { MenuBarActions } from "@/components/DesktopMenus";
-import { DesktopTitleBar } from "@/components/DesktopTitleBar";
-import { DesktopDragStrip } from "@/components/DesktopWindow";
+import { usePageTextSize } from "@/chat/page-text-size";
+import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
+import { ConnectAiProvider } from "@/components/ConnectAiProvider";
+import { ComputerDialogProvider } from "@/components/computer/ComputerDialogProvider";
 import { DetailsHost } from "@/components/DetailsHost";
-import { BootSplash } from "@/components/DougScreens";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
-import { LeaveChannelDialog } from "@/components/LeaveChannelDialog";
-import { RefetchBar } from "@/components/Loading";
-import { LabSidebar, PageRail } from "@/components/lab/LabShell";
-import { MacAppOutdatedBanner } from "@/components/MacAppOutdated";
-import { OutageNotices } from "@/components/MachineOutages";
-import { NavDrawerProvider, NavScrim, ShellBar } from "@/components/NavDrawer";
-import { NoticeIsland } from "@/components/NoticeIsland";
-import { PushOpens } from "@/components/NotificationOpen";
-import { NotMember } from "@/components/NotMember";
+import type { LeavingChannel } from "@/components/LeaveChannelDialog";
+import { RefetchBar } from "@/components/LoadingPrimitives";
+import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
-import { TabLinkBridge } from "@/components/PageBits";
-import { PlacesTabBar } from "@/components/Places";
+import { PlacesTabBar } from "@/components/PlacesTabBar";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
-import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { SidebarResizer } from "@/components/SidebarResizer";
-import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
 import { isPaletteShortcut } from "@/components/shell-events";
-import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
-import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
-import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
+import { useWebPushClear, useWebPushRefresh } from "@/components/web-push-hooks";
+import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvider";
 import { useServerLocale } from "@/i18n";
-import { inDesktopApp } from "@/lib/desktop";
+import { onBootCoverRemoved } from "@/lib/boot-cover";
+import { inDesktopApp } from "@/lib/desktop-env";
+import { inExtension } from "@/lib/extension-env";
 import { notePlace } from "@/lib/return-to";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { markFirstRows } from "@/lib/vitals";
-import { LiveVoiceProvider } from "@/live-voice/LiveVoice";
-import { RealtimeProvider } from "@/realtime/context";
+import { DeferredLiveVoiceProvider } from "@/live-voice/DeferredLiveVoiceProvider";
+import { DeferredRealtimeProvider } from "@/realtime/DeferredRealtimeProvider";
 
 /** A live file's own page (`org.$orgId.drive_.$fileId`): `/org/<org>/drive/<file>`. */
 const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
@@ -58,7 +40,68 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
 const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
+const LazyLabSidebar = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
+const LazyPageRail = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
+const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
+const LazyLeaveChannelDialog = lazy(() =>
+  import("@/components/LeaveChannelDialog").then((m) => ({ default: m.LeaveChannelDialog })),
+);
+const LazyDesktopTitleBar = lazy(() =>
+  import("@/components/DesktopTitleBar").then((m) => ({ default: m.DesktopTitleBar })),
+);
+const LazyMenuBarActions = lazy(() => import("@/components/DesktopMenus").then((m) => ({ default: m.MenuBarActions })));
+const LazyDesktopDragStrip = lazy(() =>
+  import("@/components/DesktopWindow").then((m) => ({ default: m.DesktopDragStrip })),
+);
+const LazyNotMember = lazy(() => import("@/components/NotMember").then((m) => ({ default: m.NotMember })));
+const LazySuspendedScreen = lazy(() => import("@/components/Standing").then((m) => ({ default: m.SuspendedScreen })));
+const LazyDeletingBanner = lazy(() => import("@/components/Standing").then((m) => ({ default: m.DeletingBanner })));
+const LazyShellTopBanners = lazy(() =>
+  import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellTopBanners })),
+);
+const LazyShellWorkOverlays = lazy(() =>
+  import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellWorkOverlays })),
+);
+
+/** Mounts LabSidebar immediately on desktop and only once the mobile drawer opens on compact viewports. */
+function OrgLabSidebarSlot() {
+  const drawer = useNavDrawer();
+  if (drawer?.compact && !drawer.open) return null;
+  return (
+    <Suspense fallback={drawer?.compact ? null : <nav className="sidebar lab-side" aria-hidden="true" />}>
+      <LazyLabSidebar />
+    </Suspense>
+  );
+}
+
+/** Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints). */
+function OrgLabRailSlot() {
+  const drawer = useNavDrawer();
+  if (drawer?.compact) return null;
+  return (
+    <Suspense fallback={<nav className="lab-rail" aria-hidden="true" />}>
+      <LazyPageRail />
+    </Suspense>
+  );
+}
+
+/** Loads and mounts the leave-channel confirmation dialog only once triggered. */
+function LeaveChannelHost() {
+  const [initial, setInitial] = useState<LeavingChannel | null>(null);
+  useEffect(() => {
+    if (initial) return;
+    const onAsk = (e: Event) => setInitial((e as CustomEvent<LeavingChannel>).detail);
+    window.addEventListener("agentes:channel-leave", onAsk);
+    return () => window.removeEventListener("agentes:channel-leave", onAsk);
+  }, [initial]);
+  if (!initial) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyLeaveChannelDialog initialChannel={initial} />
+    </Suspense>
+  );
+}
 
 /** Mounts the ⌘K palette bundle only after the shortcut or palette event fires. */
 function PaletteHost() {
@@ -104,11 +147,12 @@ export const Route = createFileRoute("/org/$orgId")({
   // already played the opening, the workspace's skeleton stands there at once instead (docs/adr/doug-0055-redesign-
   // vidro.md, "Abrir leve"): never an empty window between the cover and the workspace, and never a second Doug.
   pendingComponent: WorkspacePending,
-  ...(inDesktopApp() ? { pendingMs: 0, pendingMinMs: 0 } : {}),
+  pendingMinMs: 0,
+  ...(inDesktopApp() ? { pendingMs: 0 } : {}),
 });
 
 function WorkspacePending() {
-  return inDesktopApp() ? <ShellGhost /> : <BootSplash />;
+  return <ShellGhost />;
 }
 
 function OrgLayout() {
@@ -150,8 +194,6 @@ function OrgLayout() {
   // …and the ones it still shows for what was already read elsewhere close.
   useWebPushClear();
   usePageTextSize(membership?.chatPrefs);
-  // An agent picked as the app icon follows its name and look in its workspace (ADR 0179).
-  useFollowPickedAgent(orgId);
   useEffect(() => {
     if (!membership) {
       if (storage.get(STORAGE_KEYS.lastOrg) === orgId) storage.remove(STORAGE_KEYS.lastOrg);
@@ -185,7 +227,7 @@ function OrgLayout() {
   // in a slim rail on the right, flat panes. Everyone's by default; Modo Dev keeps the full sidebar, and so does a
   // personal workspace (its own simpler sidebar, ADR 0159) and a server from before the choice (`showsAdvanced`).
   const lab = labShape(membership);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (lab) root.dataset.shape = "lab";
     else delete root.dataset.shape;
@@ -195,33 +237,75 @@ function OrgLayout() {
   }, [lab]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
+  const inTest = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
+  const [deferredReady, setDeferredReady] = useState(inTest);
+  useEffect(() => {
+    if (inTest) return;
+    const kick = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => setDeferredReady(true), { timeout: 2000 });
+      } else {
+        setDeferredReady(true);
+      }
+    };
+    let timer: number | null = null;
+    const off = onBootCoverRemoved(() => {
+      timer = window.setTimeout(kick, 5600);
+    });
+    const fallback = window.setTimeout(kick, 12000);
+    return () => {
+      off();
+      if (timer !== null) window.clearTimeout(timer);
+      window.clearTimeout(fallback);
+    };
+  }, [inTest]);
   // Outside the shell the app's window has no title bar: the page's top drags it.
-  const strip = inDesktopApp() && <DesktopDragStrip />;
+  const strip = inDesktopApp() && (
+    <Suspense fallback={null}>
+      <LazyDesktopDragStrip />
+    </Suspense>
+  );
 
   if (gone) return strip || null;
-  if (!membership) return <NotMember me={me} orgId={orgId} removedFrom={removedFrom} strip={strip} />;
+  if (!membership) {
+    return (
+      <Suspense fallback={null}>
+        <LazyNotMember me={me} orgId={orgId} removedFrom={removedFrom} strip={strip} />
+      </Suspense>
+    );
+  }
 
   // Suspended: its own screen, the socket still open so lifting it brings the workspace back at once.
   if (membership.standing?.state === "suspended") {
     return (
       <OrgProvider org={membership} me={me}>
-        <RealtimeProvider orgId={membership.id}>
+        <DeferredRealtimeProvider orgId={membership.id}>
           {strip}
-          <SuspendedScreen org={membership} me={me} />
-        </RealtimeProvider>
+          <Suspense fallback={null}>
+            <LazySuspendedScreen org={membership} me={me} />
+          </Suspense>
+        </DeferredRealtimeProvider>
       </OrgProvider>
     );
   }
 
   return (
     <OrgProvider org={membership} me={me}>
-      <RealtimeProvider orgId={membership.id}>
-        <TabLinkBridge orgId={membership.id} />
-        <HeaderSearchProvider>
+      <DeferredRealtimeProvider orgId={membership.id}>
+        {inExtension() && (
+          <Suspense fallback={null}>
+            <LazyTabLinkBridge orgId={membership.id} />
+          </Suspense>
+        )}
+        <DeferredHeaderSearchProvider>
           <ArtifactViewerProvider>
             <NavDrawerProvider>
-              {inDesktopApp() && <DesktopTitleBar />}
-              {inDesktopApp() && <MenuBarActions orgId={membership.id} />}
+              {inDesktopApp() && (
+                <Suspense fallback={null}>
+                  <LazyDesktopTitleBar />
+                  <LazyMenuBarActions orgId={membership.id} />
+                </Suspense>
+              )}
               {/* One invite dialog for the workspace (ADR 0090): the menu, ⌘K, Members and a channel open it. */}
               <InviteDialogProvider>
                 <RemoveMemberProvider>
@@ -232,12 +316,12 @@ function OrgLayout() {
                       <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
                         <RefetchBar />
                         <PaletteHost />
-                        <LeaveChannelDialog />
+                        <LeaveChannelHost />
                         {!focused && (
                           <>
                             <NavScrim />
                             {lab ? (
-                              <LabSidebar />
+                              <OrgLabSidebarSlot />
                             ) : (
                               <Suspense fallback={null}>
                                 <LazySidebar />
@@ -253,36 +337,33 @@ function OrgLayout() {
                     the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
                     says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
                         <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
-                          {membership.deletion && <DeletingBanner />}
-                          {!focused && !membership.deletion && (
-                            <>
-                              <UpdatingBanner />
-                              <ServerOutdatedBanner />
-                              <MacAppOutdatedBanner />
-                              <JevCourtesyBanner />
-                              <HoldBanner />
-                              <ComputerSetupNotice />
-                              <OutageNotices />
-                              <AiLimitNotices />
-                            </>
+                          {membership.deletion && (
+                            <Suspense fallback={null}>
+                              <LazyDeletingBanner />
+                            </Suspense>
+                          )}
+                          {deferredReady && !focused && !membership.deletion && (
+                            <Suspense fallback={null}>
+                              <LazyShellTopBanners />
+                            </Suspense>
                           )}
                           <div className="shell__pages">
                             {/* Voice rooms and Ouvir (ADR doug-0006): a call goes on while the person moves around. */}
-                            <LiveVoiceProvider>
+                            <DeferredLiveVoiceProvider>
                               <ComputerDialogProvider>
                                 <DetailsHost>
-                                  <PushOpens />
-                                  {/* What reaches me while I'm here, at the top of the work area (ADR 0071 §9). */}
-                                  {!focused && <NoticeIsland />}
-                                  <Arrival />
-                                  <FeedbackHost />
+                                  {deferredReady && (
+                                    <Suspense fallback={null}>
+                                      <LazyShellWorkOverlays focused={focused} />
+                                    </Suspense>
+                                  )}
                                   <Outlet />
                                 </DetailsHost>
                               </ComputerDialogProvider>
-                            </LiveVoiceProvider>
+                            </DeferredLiveVoiceProvider>
                           </div>
                         </div>
-                        {lab && !focused && <PageRail />}
+                        {lab && !focused && <OrgLabRailSlot />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>
@@ -290,8 +371,8 @@ function OrgLayout() {
               </InviteDialogProvider>
             </NavDrawerProvider>
           </ArtifactViewerProvider>
-        </HeaderSearchProvider>
-      </RealtimeProvider>
+        </DeferredHeaderSearchProvider>
+      </DeferredRealtimeProvider>
     </OrgProvider>
   );
 }

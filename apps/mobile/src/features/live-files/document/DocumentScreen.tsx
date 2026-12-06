@@ -968,6 +968,7 @@ function FormatBar({
           accessibilityRole="button"
           accessibilityLabel={askLabel}
           style={[styles.formatButton, { backgroundColor: c.plate }]}
+          contentStyle={styles.centered}
         >
           <Face who={{ type: "agent", id: agent }} size={22} live={false} />
         </PressScale>
@@ -996,6 +997,7 @@ function FormatButton({
       accessibilityLabel={label}
       accessibilityState={{ selected: on }}
       style={[styles.formatButton, on && { backgroundColor: c.plate }]}
+      contentStyle={styles.centered}
     >
       <Icon name={icon} size={20} color={c.ink} />
     </PressScale>
@@ -1040,6 +1042,7 @@ function LinkBar({
         accessibilityRole="button"
         accessibilityLabel={t("mobile.common.cancel")}
         style={styles.formatButton}
+        contentStyle={styles.centered}
       >
         <Icon name="x" size={18} color={c.muted} />
       </PressScale>
@@ -1049,6 +1052,7 @@ function LinkBar({
         accessibilityRole="button"
         accessibilityLabel={t("mobile.live.doc.linkApply")}
         style={styles.formatButton}
+        contentStyle={styles.centered}
       >
         <Icon name="check" size={20} color={c.ink} />
       </PressScale>
@@ -1125,12 +1129,11 @@ const styles = StyleSheet.create({
   },
   linkBar: { gap: 4, justifyContent: "flex-start" },
   linkField: { flex: 1, paddingVertical: 8 },
+  centered: { alignItems: "center", justifyContent: "center" },
   formatButton: {
     width: 44,
     height: 44,
     borderRadius: Math.round(44 * 0.3),
-    alignItems: "center",
-    justifyContent: "center",
   },
   boneTitle: { height: 28, width: "70%", borderRadius: 6, marginBottom: 20 },
   boneLine: { height: 12, borderRadius: 4, marginBottom: 12 },

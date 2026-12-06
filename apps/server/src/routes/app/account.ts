@@ -108,7 +108,7 @@ import { apiError, errorResponse } from "../../http/errors";
 import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
 import { imageFile } from "../../http/image-file";
-import { releaseOf } from "../../version";
+import { buildName, releaseOf } from "../../version";
 import { landingPageOn } from "./companies";
 import {
   type AppDeps,
@@ -122,6 +122,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { emailStates, InvitationEmail } from "./email-delivery";
 import { Invitation, Member, Organization, Role } from "./schemas";
 
 const tags = ["Account"];
@@ -231,6 +232,10 @@ const Me = z
         howTo: z.object({
           guideUrl: z.string(),
           command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+          pinned: z.literal(true).optional().openapi({
+            description:
+              "`DOUGBOT_IMAGE` holds this server on a version: the command takes that line out of .env first.",
+          }),
         }),
       })
       .optional()
@@ -387,9 +392,10 @@ export function accountRoutes(deps: AppDeps) {
     if (!acts) return {};
     const notice = await serverUpdateNotice(db, {
       commit: config.DOUG_COMMIT,
-      version: config.APP_VERSION ?? null,
+      version: config.APP_VERSION ?? buildName(config),
       sourceUrl: config.SOURCE_URL,
       builtAt: config.DOUG_BUILT_AT,
+      image: config.DOUGBOT_IMAGE,
     });
     return notice ? { updateAvailable: notice } : {};
   };
@@ -458,6 +464,10 @@ export function accountRoutes(deps: AppDeps) {
               description: "No account yet, and only the owner link (`OWNER_CLAIM_SHA256`) creates the first one.",
             }),
             passwordReset: z.boolean().openapi({ description: 'Offer "forgot password" (e-mail is configured).' }),
+            composeService: z.string().nullable().openapi({
+              description:
+                "The app's service name in this server's compose file (`DOUG_COMPOSE_SERVICE`), for the new-password link's command (ADR 0158). Null: not known.",
+            }),
             termsUrl: z
               .string()
               .nullable()
@@ -505,7 +515,15 @@ export function accountRoutes(deps: AppDeps) {
             }),
             zimMedia: z.boolean().openapi({
               description:
-                "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011): the apps show the Mídia page.",
+                "This server generates images and videos from a credit wallet (ZIM_MEDIA_URL, ADR doug-0011, or through DougBot's wallet relay while it answers, docs/adr/doug-0135-doug-wallet.md): the apps show the Mídia page.",
+            }),
+            wallet: z.enum(["direct", "relay"]).nullable().openapi({
+              description:
+                "How this server reaches Doug Wallet (docs/adr/doug-0135-doug-wallet.md §2): `direct`, `relay` (through DougBot's wallet relay, once this server reached it) or null (no wallet, or a relay never reached).",
+            }),
+            walletUnreached: z.boolean().openapi({
+              description:
+                "The wallet goes through DougBot's wallet relay and this server never reached it (`wallet` is null meanwhile): the wallet's page says so, and nothing offers credits.",
             }),
             localApps: z.boolean().openapi({
               description:
@@ -573,11 +591,17 @@ export function accountRoutes(deps: AppDeps) {
           firstRun: users === 0 && !ownerWaits,
           ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
           passwordReset: deps.adapters.email.delivers === true,
+          composeService: config.DOUG_COMPOSE_SERVICE ?? null,
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
-          zimMedia: Boolean(deps.adapters.zimMedia),
+          // A relay that isn't there shows nothing new (doug-0135 §7): Mídia while it doesn't answer, and the wallet
+          // itself on a server that never reached one (a new installation while DougBot's relay is off has no wallet,
+          // rather than a page saying it didn't answer). One that did keeps its page, which says when the relay is away.
+          zimMedia: Boolean(deps.adapters.zimMedia) && (deps.adapters.zimMedia?.available?.() ?? true),
+          wallet: (deps.adapters.zimMedia?.known?.() ?? true) ? (deps.adapters.zimMedia?.mode ?? null) : null,
+          walletUnreached: deps.adapters.zimMedia?.known?.() === false,
           localApps: config.LOCAL_APPS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
@@ -1963,12 +1987,16 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Pending invitations",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ invitations: z.array(Invitation) })), ...errors },
+      responses: {
+        200: json(z.object({ invitations: z.array(Invitation.extend({ delivery: InvitationEmail.optional() })) })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "invite_people");
       const rows = await listInvitations(db, orgId);
+      const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
           invitations: rows.map((i) => ({
@@ -1977,6 +2005,7 @@ export function accountRoutes(deps: AppDeps) {
             role: i.role,
             roleIds: i.roleIds,
             expiresAt: i.expiresAt.toISOString(),
+            ...(delivery.has(i.id) ? { delivery: delivery.get(i.id) } : {}),
           })),
         },
         200,

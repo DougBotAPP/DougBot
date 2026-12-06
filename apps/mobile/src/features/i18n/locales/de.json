@@ -339,6 +339,14 @@
       "channels": "Gruppen",
       "people": "Personen"
     },
+    "today": {
+      "decisions_one": "{{count}} Entscheidung",
+      "decisions_other": "{{count}} Entscheidungen",
+      "changes_one": "{{count}} Änderung",
+      "changes_other": "{{count}} Änderungen",
+      "working_one": "{{count}} arbeitet",
+      "working_other": "{{count}} arbeiten"
+    },
     "ok": "OK",
     "paused": {
       "limit": "Pausiert · KI-Limit",
@@ -1252,6 +1260,8 @@
     "notifications": "Benachrichtigungen",
     "pushOff": "Benachrichtigungen sind aus",
     "pushOffSub": "Schalte sie in den Einstellungen des Handys ein, um Hinweise zu bekommen.",
+    "pushNone": "Keine Benachrichtigungen auf diesem Gerät",
+    "pushNoneHow": "Diese App kann auf diesem Gerät keine Benachrichtigungen empfangen. Nutze DougBot im Browser oder in der Computer-App.",
     "language": "Sprache",
     "start": "Beim Öffnen der App",
     "startHome": "Unterhaltungen",
@@ -1777,16 +1787,16 @@
       "question": "wartet auf deine Antwort",
       "mission": "wartet auf deine Prüfung"
     },
+    "rowWaitLine": {
+      "approval": "Wartet auf dich",
+      "question": "Wartet auf deine Antwort",
+      "mission": "Wartet auf deine Prüfung"
+    },
     "doingLabel": "arbeitet an: {{what}}",
     "first": {
       "subtitle": "Er erscheint hier als Chat.",
       "create": "Meinen ersten Agenten erstellen",
       "examples": "Oder starte mit einem davon"
-    },
-    "rowWaitLine": {
-      "approval": "Wartet auf dich",
-      "question": "Wartet auf deine Antwort",
-      "mission": "Wartet auf deine Prüfung"
     }
   },
   "activityNow": {
@@ -3392,8 +3402,8 @@
       "viewerText": "Wenn jemand schreibt, liest du es hier."
     },
     "ai": {
-      "title": "Gib deinen Agenten eine KI zum Denken",
-      "text": "Verbinde einen Plan, den du schon bezahlst, und sie arbeiten damit."
+      "title": "Nutze das KI-Abo, das du schon bezahlst",
+      "text": "Verbinde ein Abo und verfolge hier, wie viel jeder Agent davon nutzt."
     },
     "vaultPersonal": {
       "title": "Bewahre deine Logins sicher auf",
@@ -3917,6 +3927,13 @@
     "choose": "Assistent wählen",
     "locked": "Ist das Handy gesperrt, entsperrst du es zuerst. Auf dem Sperrbildschirm erscheint keine Unterhaltung."
   },
+  "usageSheet": {
+    "covering": "{{name}} springt ein.",
+    "usingNow": "Wer es gerade nutzt",
+    "others": "Weitere Konten",
+    "seeAll": "Alles ansehen",
+    "monthWorth": "Diesen Monat würde es über die API {{amount}} kosten"
+  },
   "vidro": {
     "place": {
       "chats": "Chats",
@@ -3997,7 +4014,8 @@
       },
       "events_one": "Termin",
       "events_other": "Termine",
-      "nothingToday": "Heute steht nichts an"
+      "nothingToday": "Heute steht nichts an",
+      "by": "von {{name}} eingerichtet"
     },
     "home": {
       "w": {
@@ -4267,6 +4285,9 @@
         "calling": "Ruft an",
         "ringing": "Es klingelt",
         "in_call": "Im Gespräch",
+        "live": "Aktiv",
+        "taken_over": "Übernommen",
+        "wrapping_up": "Wird beendet",
         "ended": "Anruf beendet",
         "failed": "Nicht zustande gekommen"
       },
@@ -4275,7 +4296,15 @@
       "showTranscript": "Ansehen, was gesagt wurde",
       "hideTranscript": "Ausblenden",
       "agent": "Doug",
-      "person": "Die Person"
+      "person": "Die Person",
+      "youLabel": "Du",
+      "fromLine": "Von {{number}}",
+      "takeOver": "Übernehmen",
+      "endCall": "Auflegen",
+      "takeoverUnsupported": "Diese Leitung unterstützt noch keine Übernahme laufender Anrufe.",
+      "callEnded": "Dieser Anruf ist bereits beendet.",
+      "callerIdMine": "Dieser Anruf zeigt deine Nummer ({{number}}).",
+      "callerIdBrazil": "Anrufe nach Brasilien (+55) laufen über {{line}}, da Anbieter fremde Rufnummern blockieren."
     }
   }
 }

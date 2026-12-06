@@ -711,17 +711,26 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "Draai agentes.chat op je eigen server, gratis, voor je hele team. Eén opdracht zet alles klaar.",
     sections: [
       {
-        id: "choose",
-        heading: "Welke opzet je kiest",
+        id: "install",
+        heading: "Installeren",
         blocks: [
+          "Voer op de server uit:",
           {
-            list: [
-              "**agentes.chat Cloud**: voor elk team, overal bereikbaar. Wij draaien het, werken het bij en maken back-ups. Elke werkruimte krijgt een eigen computer, waarop elke agent een eigen gebruiker is.",
-              "**Je computer, met de app**: voor jou of een klein team, bereikbaar zolang die computer aanstaat. Een Mac mini die aan blijft, werkt goed. Je werkt het bij met één klik en maakt zelf back-ups. Agents draaien als jij op die computer.",
-              "**Een server**: voor een groter team, altijd bereikbaar. Je werkt het bij met drie opdrachten, en het kan elke dag vanzelf een back-up maken. Op Debian 13 is elke agent een eigen gebruiker.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "Van je computer naar een server: [Verhuizen naar een server](/help/run-on-your-computer#moving). Elk van de drie kan agents uit een andere meenemen met [Je agents meenemen](/help/import).",
+          "Het installeert wat ontbreekt en stelt dan een paar vragen: hoe mensen erbij komen, e-mail, of deze server ook de computer van je agents is en of het anonieme gebruiksstatistieken stuurt. Enter neemt het voorgestelde antwoord. Het komt in `/opt/dougbot` (`~/dougbot` voor een gebruiker die Docker al kan gebruiken), en de eerste keer downloadt het ongeveer 2 GB.",
+          "Aan het eind toont het het adres van je server en een QR-code voor je telefoon. Het opnieuw uitvoeren kan geen kwaad: je instellingen blijven, en alleen wat ontbreekt wordt aangevuld.",
+          "Zonder het installatieprogramma draait dezelfde installatie vanuit de image van de app, in de huidige map, en eindigt met de opdrachten die de rest starten:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Implementatie door het team",
+        blocks: [
+          "Liever dat wij het doen? Het DougBot-team zet het op bij jouw bedrijf. Schrijf naar [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -732,25 +741,22 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Een server of VPS met 64-bit Linux, op x64 of arm64. Voor een klein team zijn 2 CPU's, 4 GB geheugen en 20 GB schijf een goed begin. Op een Mac of een pc [draait de app agentes.chat](/help/run-on-your-computer) zonder Docker.",
               "Docker met Compose. Op Linux zet het installatieprogramma ze erop als ze ontbreken, nadat het heeft gevraagd.",
-              "Een manier om erbij te komen: een gratis Tailscale-account (de standaard, privé, zonder domein en zonder open poort), of een domein dat naar de server wijst, met poort 80 en 443 open.",
+              "Een manier om erbij te komen: een gratis Tailscale-account (privé, zonder domein en zonder open poort), of een domein dat naar de server wijst, met poort 80 en 443 open.",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "Installeren",
+        id: "choose",
+        heading: "Welke opzet je kiest",
         blocks: [
-          "Voer op de server uit:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Een server**: voor een groter team, altijd bereikbaar. Je werkt het bij met drie opdrachten, en het kan elke dag vanzelf een back-up maken. Op Debian 13 is elke agent een eigen gebruiker.",
+              "**Je computer, met de app**: voor jou of een klein team, bereikbaar zolang die computer aanstaat. Een Mac mini die aan blijft, werkt goed. Je werkt het bij met één klik en maakt zelf back-ups. Agents draaien als jij op die computer.",
+            ],
           },
-          "Het installeert wat ontbreekt en stelt dan een paar vragen: hoe mensen erbij komen, e-mail, of deze server ook de computer van je agents is en of het anonieme gebruiksstatistieken stuurt. Enter neemt het voorgestelde antwoord. Het komt in `/opt/dougbot` (`~/dougbot` voor een gebruiker die Docker al kan gebruiken), en de eerste keer downloadt het ongeveer 2 GB.",
-          "Aan het eind toont het het adres van je server en een QR-code voor je telefoon. Het opnieuw uitvoeren kan geen kwaad: je instellingen blijven, en alleen wat ontbreekt wordt aangevuld.",
-          "Met Node.js 18 of nieuwer is `npx @dougbot/setup` in een lege map dezelfde installatie. Zonder Node draait die vanuit de image van de app, in de huidige map, en eindigt met de opdrachten die de rest starten:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "Van je computer naar een server: [Verhuizen naar een server](/help/run-on-your-computer#moving). Elk van de drie kan agents uit een andere meenemen met [Je agents meenemen](/help/import).",
         ],
       },
       {
@@ -759,9 +765,9 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, de standaard: privé HTTPS op `https://dougbot.<jouw-tailnet>.ts.net`, alleen voor apparaten in je Tailscale-netwerk. Zet vóór de installatie MagicDNS en HTTPS aan op https://console.tailscale.com/admin/dns. De installatie toont daarna een link en een QR-code om in te loggen bij Tailscale en de server toe te voegen.",
+              "**Tailscale**: privé HTTPS op `https://dougbot.<jouw-tailnet>.ts.net`, alleen voor apparaten in je Tailscale-netwerk. Zet vóór de installatie MagicDNS en HTTPS aan op https://console.tailscale.com/admin/dns. De installatie toont daarna een link en een QR-code om in te loggen bij Tailscale en de server toe te voegen.",
               "**Een openbaar domein**: iedereen op internet kan het openen, bijvoorbeeld op `https://chat.example.com`. Laat het domein naar de server wijzen en open poort 80 en 443. De installatie haalt het certificaat op en vernieuwt het, en laat je je account maken voordat het domein online gaat.",
-              "**Alleen deze machine**: `http://localhost:3000`, om het op je eigen computer te proberen.",
+              "**Alleen deze machine**, de standaard: `http://localhost:3000`, om het op je eigen computer te proberen, of op een server via een SSH-tunnel.",
             ],
           },
           "Bij Tailscale verlaat de server je netwerk als zijn key verloopt, na 180 dagen. Om hem te houden, open je het menu **⋯** van de server op https://console.tailscale.com/admin/machines en kies je **Disable Key Expiry**.",
@@ -836,6 +842,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "Antwoordt een opdracht met “permission denied” (een installatie als beheerder houdt `.env` voor de beheerder), zet dan `sudo` voor `curl` en voor elke `docker compose`, hier en elders op deze pagina.",
           "De database werkt zichzelf bij als de nieuwe versie start. Houd je instellingen in `.env` en bewerk `docker-compose.yml` nooit, want elke update vervangt het. Maak een back-up vóór een grote sprong: een database die een nieuwere versie heeft bijgewerkt, opent niet in een oudere.",
         ],
       },

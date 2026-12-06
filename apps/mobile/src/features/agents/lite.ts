@@ -1,4 +1,8 @@
+import type { AgentWork } from "@dougbot/client";
+import { WAIT_WORDS, workLine } from "@dougbot/client/lib/agent-work";
+import { isAuto } from "@dougbot/client/lib/providers";
 import type { WorkItem } from "@dougbot/client/lib/working";
+import type { TFunction } from "i18next";
 import type { DidLine } from "./logic";
 
 /*
@@ -49,35 +53,68 @@ export function monthShare(input: {
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
+/** A wait that isn't on you: another's approval or answer, its computer, its AI provider or a spent quota. */
+export type HeldWork = AgentWork & { state: keyof typeof WAIT_WORDS };
+
 /** What an agent shows in "Seu time agora". */
 export type TeamNow =
   | { kind: "working"; work: WorkItem; progress: number | null }
   | { kind: "waiting"; what: string | null }
+  | { kind: "held"; work: HeldWork }
   | { kind: "free" }
   | { kind: "stopped"; why: "out" | "offline" };
 
+const heldWork = (work: AgentWork | null | undefined): HeldWork | null =>
+  work && work.state in WAIT_WORDS ? (work as HeldWork) : null;
+
 /**
- * One agent's line for the team: waiting on you first (a run stopped on your ok or answer, or a request of its own),
- * then at work (its newest work, a bar when it has a plan), then stopped (out of office, held or without an AI),
- * else free.
+ * One agent's line for the team: waiting on you first (your ok or answer, or a request of its own), then paused on
+ * something else (`theirs`, the work its status says, as the web's list reads it), then at work (its newest work, a
+ * bar when it has a plan), then stopped (out of office, held or without an AI), else free.
+ *
+ * A run in `waiting_input` is parked on anything, its AI provider and a spent quota included: it waits on you only
+ * where the status says so. `theirs` undefined: an older server says nothing of it, and a parked run reads as yours.
  */
 export function teamNowOf(input: {
   presence: "online" | "working" | "waiting" | "out" | "offline" | null;
   work: readonly WorkItem[];
   waiting: readonly { title: string }[];
+  theirs?: AgentWork | null | undefined;
 }): TeamNow {
   const stuck = input.work.find((w) => w.waiting);
-  if (stuck || input.waiting.length > 0 || input.presence === "waiting")
+  if (input.waiting.length > 0 || input.presence === "waiting" || (stuck && input.theirs === undefined))
     return { kind: "waiting", what: stuck?.what ?? input.waiting[0]?.title ?? null };
-  const at = input.work[0];
+  const held = heldWork(input.theirs);
+  if (held) return { kind: "held", work: held };
+  const at = input.work.find((w) => !w.waiting);
   if (at) return { kind: "working", work: at, progress: progressOf(at.plan) };
   if (input.presence === "out" || input.presence === "offline") return { kind: "stopped", why: input.presence };
   return { kind: "free" };
+}
+
+/**
+ * A paused agent's two lines, in the web's words: its status line ("O limite de uso da IA acabou · volta às 19:45"),
+ * else the list's short word for the wait ("IA fora do ar") with how long under it.
+ */
+export function heldWords(
+  t: TFunction,
+  locale: string,
+  held: HeldWork,
+  said: string | null | undefined,
+  now = Date.now(),
+): { line: string; sub: string | null } {
+  if (said) return { line: said, sub: null };
+  const word = workLine(t, locale, held, { agentName: () => undefined }, now);
+  return { line: word?.text ?? "", sub: word?.time ?? null };
 }
 
 /** A plan's share done, 0–1; null without one. */
 export const progressOf = (plan: WorkItem["plan"]): number | null =>
   plan && plan.total > 0 ? Math.max(0, Math.min(1, plan.done / plan.total)) : null;
 
-/** The team's order: at work or waiting on you, then free, then stopped; inside each, as the directory lists them. */
-export const TEAM_ORDER: Record<TeamNow["kind"], number> = { waiting: 0, working: 0, free: 1, stopped: 2 };
+/** The team's order: at work or waiting on you, then paused, free, stopped; inside each, as the directory lists them. */
+export const TEAM_ORDER: Record<TeamNow["kind"], number> = { waiting: 0, working: 0, held: 1, free: 2, stopped: 3 };
+
+/** The model a key's agent thinks with, as its settings row says it: Automático by its word, never "auto". */
+export const keyModelWords = (t: TFunction, model: string, labelOf: (model: string) => string | null | undefined) =>
+  isAuto(model) ? t("brain.auto.label") : (labelOf(model) ?? model);

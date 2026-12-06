@@ -94,6 +94,11 @@ export interface ComposioWay {
   actions: readonly string[];
   /** Actions that always ask a person, whatever their words say (they publish, spend or invite). */
   ask?: readonly string[];
+  /**
+   * Actions whose every call is a draft a person sends from its card, whatever the agent's approvals level: a post or
+   * a direct message (docs/adr/doug-0140-post-draft-cards.md). They ask like `ask`, and never by "Aprovar sempre".
+   */
+  drafts?: readonly string[];
   /** What the actions start with when it isn't the toolkit in capitals. */
   prefix?: string;
 }
@@ -1233,6 +1238,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "INSTAGRAM_SEND_IMAGE",
       ],
       ask: ["INSTAGRAM_POST_IG_COMMENT_REPLIES"],
+      drafts: ["INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", "INSTAGRAM_SEND_TEXT_MESSAGE", "INSTAGRAM_SEND_IMAGE"],
     },
   },
   {
@@ -1294,6 +1300,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "LINKEDIN_CREATE_COMMENT_ON_POST",
         "LINKEDIN_DELETE_POST",
       ],
+      drafts: ["LINKEDIN_CREATE_LINKED_IN_POST", "LINKEDIN_CREATE_ARTICLE_OR_URL_SHARE", "LINKEDIN_CREATE_VIDEO_POST"],
     },
   },
   {

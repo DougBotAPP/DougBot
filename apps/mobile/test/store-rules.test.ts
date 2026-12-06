@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { lookUpStep } from "../src/features/auth/human-check";
-import { saysWhereToPay, signUpInApp, webPathOpens } from "../src/lib/store-rules";
+import { addsCredits, saysWhereToPay, signUpInApp, webPathOpens } from "../src/lib/store-rules";
 
 describe("what the iPhone app leaves out for the App Store", () => {
   test("where the plan is paid is said only off iOS, and only to who may pay", () => {
@@ -9,11 +9,15 @@ describe("what the iPhone app leaves out for the App Store", () => {
     expect(saysWhereToPay(true, "ios")).toBe(false);
   });
 
-  test("accounts are not made on iOS on agentes.chat's own servers, and are anywhere else", () => {
-    expect(signUpInApp("ios", true)).toBe(false);
-    expect(signUpInApp("ios", false)).toBe(true);
-    expect(signUpInApp("ios", undefined)).toBe(true);
-    expect(signUpInApp("android", true)).toBe(true);
+  test("accounts are not made in the apps on DougBot's own servers, and are anywhere else", () => {
+    for (const os of ["ios", "android"]) {
+      expect(signUpInApp(os, true)).toBe(false);
+      expect(signUpInApp(os, false)).toBe(true);
+      expect(signUpInApp(os, undefined)).toBe(true);
+    }
+    // An early-access link was sent to its person: it opens the sign-up there, off iOS.
+    expect(signUpInApp("android", true, true)).toBe(true);
+    expect(signUpInApp("ios", true, true)).toBe(false);
   });
 
   test("a new e-mail reads as sign-up closed where the phone makes no account", () => {
@@ -23,6 +27,12 @@ describe("what the iPhone app leaves out for the App Store", () => {
     // An account that exists signs in as always.
     const known = { account: true, password: true, providers: [], canSignUp: false } as never;
     expect(lookUpStep(known, false, false)).toBe("password");
+  });
+
+  test("credits are added on the website, never in the iPhone app, which shows the balance alone", () => {
+    expect(addsCredits("ios")).toBe(false);
+    expect(addsCredits("android")).toBe(true);
+    expect(addsCredits("web")).toBe(true);
   });
 
   test("only the plan's page stays closed on iOS", () => {

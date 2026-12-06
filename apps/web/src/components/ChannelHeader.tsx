@@ -1,22 +1,25 @@
 import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
 import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { groupFaces } from "@dougbot/client/lib/group-faces";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, MenuCheckboxItem, MenuItem } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChannelPinsButton } from "@/components/ChannelPins";
-import { QueueButton } from "@/components/ComputerQueue";
 import { ConversationPill } from "@/components/ConversationPill";
+
+const LazyQueueButton = lazy(() => import("@/components/ComputerQueue").then((m) => ({ default: m.QueueButton })));
+
 import { useChannelMenu } from "@/components/entity-menus";
 import { NavBack } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { ChannelPhoto } from "@/components/ProfilePhoto";
-import { usePortalOn } from "@/components/SidebarSetup";
+import { ChannelPhoto } from "@/components/ProfilePhotoView";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
+import { usePortalOn } from "@/components/sidebar-setup-hooks";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
@@ -67,7 +70,8 @@ export function ChannelHeader({
   // name ("Rosa, Sony, Doug, você e Bruno"), the agents first; the topic is the name's tooltip and the details'.
   // The team's agents first, the Doug after them (the mock's "Rosa, Sony, Doug…" and its two faces, Rosa's and Sony's).
   const team = [...agents.filter((a) => !isRightHand(a)), ...agents.filter((a) => isRightHand(a))];
-  const faces = channel.icon ? [] : team.slice(0, 2);
+  // Two of them, else the "#": one face alone reads as a conversation with that one (`groupFaces`).
+  const faces = groupFaces(agents, { photo: Boolean(channel.icon), isDoug: isRightHand });
   const names = [
     ...team.map((a) => shownName(a.name)),
     ...people.map((p) => (p.userId === me.user.id ? t("common.you") : p.name)),
@@ -126,7 +130,11 @@ export function ChannelHeader({
           />
         </div>
         <div className="channel__acts">
-          <QueueButton machineId={queueMachine} />
+          {queueMachine && (
+            <Suspense fallback={null}>
+              <LazyQueueButton machineId={queueMachine} />
+            </Suspense>
+          )}
           {/* The mock's header (docs/adr/doug-0055-redesign-vidro.md): a client's group shows its portal and its
               Cronograma, then the glass pill; threads, pins, the group's settings, members and the search are in its
               "···" (nothing lost, moved), opening where their icons did. */}

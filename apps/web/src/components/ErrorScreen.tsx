@@ -1,15 +1,17 @@
-import { noAnswer } from "@dougbot/client/lib/errors";
-import { Button, DougNap, EmptyState } from "@dougbot/ui";
+import { noAnswer } from "@dougbot/client/boot";
+import { BootEmptyState, Button } from "@dougbot/ui/boot";
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useBrowserOffline } from "@/chat/offline";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { BootSplash } from "@/components/DougScreens";
 import { useServerBack } from "@/hooks/useServerBack";
 import { onVersionReload, reloadIfStale, reloadingForNewVersion } from "@/lib/app-version";
-import { inDesktopApp, pageReadyAfterPaint } from "@/lib/desktop";
+import { inDesktopApp, pageReadyAfterPaint } from "@/lib/desktop-env";
 import { onReportTaken, reportError, reportTaken, shortErrorId } from "@/lib/error-reports";
+
+const LazyDougNap = lazy(() => import("@dougbot/ui/components/doug-scenes").then((m) => ({ default: m.DougNap })));
 
 /**
  * A page that broke, in place of the router's own screen: a short message, a reload, and the code of its report
@@ -48,8 +50,12 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
         </h1>
       </header>
       {unreachable ? (
-        <EmptyState
-          art={<DougNap awake={back} />}
+        <BootEmptyState
+          art={
+            <Suspense fallback={null}>
+              <LazyDougNap awake={back} />
+            </Suspense>
+          }
           actions={
             back ? undefined : (
               <Button variant="primary" icon="refresh" onClick={reload}>
@@ -59,9 +65,9 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
           }
         >
           {back ? null : t(offline ? "empty.offlineText" : "empty.unreachableText")}
-        </EmptyState>
+        </BootEmptyState>
       ) : (
-        <EmptyState
+        <BootEmptyState
           icon="alert"
           actions={
             <Button variant="primary" icon="refresh" onClick={reload}>
@@ -71,7 +77,7 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
         >
           {t("empty.crashText")}
           {id && sent && ` ${t("empty.crashCode", { id: shortErrorId(id) })}`}
-        </EmptyState>
+        </BootEmptyState>
       )}
     </div>
   );

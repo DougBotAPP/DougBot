@@ -18,6 +18,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { mentionsEveryone } from "@dougbot/i18n/everyone";
+import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
@@ -221,7 +222,9 @@ export const messageView = (m: Message): MessageView => {
     channelId: m.channelId,
     threadId: m.threadId,
     author: { type: m.authorType, id: authorIdOf(m) },
-    body: m.body,
+    // A line an agent wrote in the answer lines' shape that draws nothing never reaches an app, whatever its version
+    // (docs/adr/doug-0054-rich-answers.md). A person's words are as typed.
+    body: m.authorType === "agent" ? withoutStrayDirectives(m.body) : m.body,
     mentionedAgentIds: m.mentionedAgentIds,
     mentionedUserIds: m.mentionedUserIds,
     agentRunId: m.agentRunId,
@@ -1663,14 +1666,14 @@ export async function classifyAddressees(
     const scores = targets.map((t) => ({ agentId: t.id, score: judged.get(t.id) ?? 0 }));
     const addressees = pickAddressees(scores);
     return {
-      strategy: `addressees-${judge.name}`,
+      strategy: `addressees-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores,
       addressees,
       referenced: everyone.filter((id) => !addressees.includes(id)),
     };
   } catch (error) {
     return {
-      strategy: `addressees-${judge.name}`,
+      strategy: `addressees-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores: everyone.map((agentId) => ({ agentId, score: 0 })),
       addressees: everyone,
       referenced: [],
@@ -1763,7 +1766,7 @@ export async function classifyEveryone(
     const runs = answer === "each" ? ids : chosen ? [chosen] : [];
     const scoreIds = chosen && !ids.includes(chosen) ? [...ids, chosen] : ids;
     return {
-      strategy: `everyone-${judge.name}`,
+      strategy: `everyone-${judge.nameFor?.(input.orgId) ?? judge.name}`,
       scores: scoreIds.map((agentId) => ({ agentId, score: runs.includes(agentId) ? 1 : 0 })),
       addressees: runs,
       referenced: ids.filter((id) => !runs.includes(id)),

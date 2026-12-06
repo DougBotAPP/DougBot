@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { openSearch } from "@/lib/open-param";
-import { APPROVAL_FILTERS, type ApprovalFilter, ApprovalsPage, type ApprovalsSearchState } from "@/pages/ApprovalsPage";
+import { ApprovalsPage } from "@/pages/ApprovalsPage";
+import { APPROVAL_FILTERS, type ApprovalFilter, type ApprovalsSearchState } from "@/pages/approvals-search";
 
 const isFilter = (v: unknown): v is ApprovalFilter =>
   typeof v === "string" && (APPROVAL_FILTERS as readonly string[]).includes(v);

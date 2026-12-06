@@ -299,30 +299,6 @@ html:not([data-pointer]) .ap-conn-mark:focus-visible {
   overflow-y: auto;
 }
 
-/* Hold to approve: a fill grows while pressed. */
-.ap-hold {
-  position: relative;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-  touch-action: none;
-}
-.ap-hold::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  transform-origin: left;
-  transform: scaleX(0);
-  background: color-mix(in srgb, var(--bg) 30%, transparent);
-  transition: transform 0.25s var(--out);
-  pointer-events: none;
-}
-.ap-hold.is-holding::before {
-  transform: scaleX(1);
-  transition: transform 1.1s linear;
-}
-
 /* Refuse with a reason. */
 .ap-refuse {
   display: flex;
@@ -552,9 +528,6 @@ html:not([data-pointer]) .ap-link:focus-visible {
   .ap-card__running::after {
     animation: none;
   }
-  .ap-hold.is-holding::before {
-    transition: none;
-  }
 }
 
 /* Approved ahead: the later run approving covers, under the action (ApprovalAsk). */
@@ -731,6 +704,17 @@ html:not([data-pointer]) .ap-li:focus-visible {
 .ap-li .ac-chip {
   flex: none;
 }
+@media (max-width: 640px) {
+  .ap-li > .ac-mediarow__end {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    justify-self: start;
+    height: auto;
+  }
+  .ap-li > :is(.ac-mediarow__face, .ac-mediarow__head) {
+    --mediarow-axis: var(--mediarow-face);
+  }
+}
 
 /* Several of one kind: one row that unfolds into each. */
 .ap-run {
@@ -744,6 +728,10 @@ html:not([data-pointer]) .ap-li:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.ap-group__acts > .ac-slide,
+.ap-run__acts > .ac-slide {
+  flex: 1 1 200px;
 }
 /* "Ver cada um" unfolds the run and "Mudar quando perguntar" opens its agent's choices: one line under its buttons,
    their words on its start edge. */
@@ -915,6 +903,14 @@ html:not([data-pointer]) .ap-li:focus-visible {
 .ap-bar--acts > .ap-bar__acts {
   justify-content: flex-start;
 }
+.ap-bar__acts > .ac-slide {
+  flex: 0 1 auto;
+}
+@media (max-width: 640px) {
+  .ap-bar__acts > .ac-slide {
+    flex: 1 1 100%;
+  }
+}
 .ap-bar--acts.ap-bar--float {
   padding: 10px;
 }
@@ -980,8 +976,13 @@ html:not([data-pointer]) .ap-li:focus-visible {
 }
 
 /* A failed action's ways out, side by side at the end of its outcome's head. */
+.ap-outcome .ac-card__action {
+  max-width: calc(100% - 22px - 10px);
+}
 .ap-outcome__acts {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  max-width: 100%;
 }

@@ -2,23 +2,38 @@ import type { Artifact, ArtifactContent, ArtifactFileContent, ArtifactRef } from
 import { isLiveFileKind, useArtifact } from "@dougbot/client";
 import { documentStart, KIND_ICON, parseDelimited, patchCounts } from "@dougbot/client/lib/artifacts";
 import { fileIcon, formatBytes, pictureRatio, previewKind, previewKindOfName } from "@dougbot/client/lib/files";
+import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Button, Icon, type IconName, Menu, Tip } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ChoicesCard } from "@/components/blocks/ChoicesCard";
-import { LiveBlockCard } from "@/components/blocks/LiveBlock";
-import { PollCard } from "@/components/blocks/PollCard";
 import { MenuEntries } from "@/components/DesktopMenus";
-import { LiveCover } from "@/components/live/LiveCover";
+
+const LazyChoicesCard = lazy(() => import("@/components/blocks/ChoicesCard").then((m) => ({ default: m.ChoicesCard })));
+const LazyLiveBlockCard = lazy(() =>
+  import("@/components/blocks/LiveBlock").then((m) => ({ default: m.LiveBlockCard })),
+);
+const LazyPollCard = lazy(() => import("@/components/blocks/PollCard").then((m) => ({ default: m.PollCard })));
+const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) => ({ default: m.LiveCover })));
+
 import { openLivePage } from "@/components/live/open";
 import { useSaveAsAppAction } from "@/components/local-apps/SaveAsApp";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { useLocalAppsOn } from "@/components/SidebarSetup";
+import { useLocalAppsOn } from "@/components/sidebar-setup-hooks";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
@@ -61,6 +76,14 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
   // A live file is the file as it is now (ADR 0196 §7), whichever version the message named: its head's preview.
   const live = Boolean(a && isLiveFileKind(a.kind));
   const head = useArtifact(org.id, live && ref.version ? ref.id : null).data;
+  // Details that keep not coming give way to the file's tile, which opens the viewer (it loads the file itself):
+  // never a card on "loading" that does nothing under the pointer (`usePreviewGivesWay`).
+  const gaveWay = usePreviewGivesWay(
+    !ref.deleted && !a && !query.isError,
+    false,
+    PREVIEW_WAIT_MS,
+    `tile:${ref.id}@${ref.version ?? "latest"}`,
+  );
   // Deleted (to the trash): a quiet placeholder, never a broken card.
   if (ref.deleted) {
     return (
@@ -77,11 +100,34 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
       </div>
     );
   }
-  if (!a) return <LoadingTile title={ref.title} ratio={pictureRatio(ref)} />;
+  if (!a)
+    return (
+      <LoadingTile
+        title={ref.title}
+        ratio={pictureRatio(ref)}
+        gaveWay={gaveWay}
+        onOpen={() => viewer.open(ref.id, ref.version)}
+      />
+    );
   // What lives in the conversation isn't a file: the thing itself, not a tile that opens it (ADR 0113).
-  if (a.kind === "block") return <LiveBlockCard id={a.id} version={a.shownVersion} />;
-  if (a.kind === "poll") return <PollCard id={a.id} version={a.shownVersion} />;
-  if (a.kind === "choices") return <ChoicesCard id={a.id} version={a.shownVersion} />;
+  if (a.kind === "block")
+    return (
+      <Suspense fallback={null}>
+        <LazyLiveBlockCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
+  if (a.kind === "poll")
+    return (
+      <Suspense fallback={null}>
+        <LazyPollCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
+  if (a.kind === "choices")
+    return (
+      <Suspense fallback={null}>
+        <LazyChoicesCard id={a.id} version={a.shownVersion} />
+      </Suspense>
+    );
   // A live file opens on its own page, as it is now (ADR 0196 §9); the rest in the viewer, at the version they name.
   const open = () => {
     if (live) openLivePage(navigate, org.id, a.id);
@@ -149,7 +195,11 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
     return tile({
       icon: KIND_ICON[a.kind],
       meta: metaOf(t, content, a.shownVersion),
-      cover: <LiveCover content={content} fileId={a.id} size="tile" />,
+      cover: (
+        <Suspense fallback={<span aria-hidden="true" />}>
+          <LazyLiveCover content={content} fileId={a.id} size="tile" />
+        </Suspense>
+      ),
     });
   if (content.kind !== "file")
     return tile({
@@ -201,13 +251,35 @@ export function ArtifactCard({ artifact: ref }: { artifact: ArtifactRef }) {
 /**
  * A tile before its file's details arrive, in the box it keeps once they do, so the rows around it never move: a
  * picture or a video by its name ("tela.png"), as the phone reads it; anything else a cover over its name, which wraps
- * as it will.
+ * as it will. A click already opens the viewer, which loads the file itself. Past `PREVIEW_WAIT_MS` (`gaveWay`) it is
+ * the file's tile: its type's mark and its extension, a picture or a video too.
  */
-function LoadingTile({ title = "", ratio }: { title?: string; ratio?: number }) {
-  const kind = previewKindOfName(title);
+function LoadingTile({
+  title = "",
+  ratio,
+  gaveWay,
+  onOpen,
+}: {
+  title?: string;
+  ratio?: number;
+  gaveWay: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const kind = gaveWay ? null : previewKindOfName(title);
+  const ext = extOf(title).toUpperCase();
+  const open = (
+    <button
+      type="button"
+      className="artifact-tile__open"
+      aria-label={t("artifacts.open", { title })}
+      onClick={onOpen}
+    />
+  );
   if (kind === "video")
     return (
       <div className="artifact-tile artifact-tile--loading" data-kind="video" aria-busy="true">
+        {open}
         <span className="ac-video ac-video--tile">
           <span className="ac-video__media" />
         </span>
@@ -215,18 +287,27 @@ function LoadingTile({ title = "", ratio }: { title?: string; ratio?: number }) 
     );
   return (
     <div
-      className="artifact-tile artifact-tile--loading"
+      className={gaveWay ? "artifact-tile" : "artifact-tile artifact-tile--loading"}
       data-media={kind === "image" || undefined}
+      data-gave-way={gaveWay || undefined}
       {...(kind === "image" ? ratioProps(ratio) : {})}
-      aria-busy="true"
+      aria-busy={!gaveWay}
     >
-      <div className="artifact-tile__cover" />
+      {open}
+      <div className="artifact-tile__cover">
+        {gaveWay && (
+          <span className="artifact-tile__type">
+            <Icon name={fileIcon(title)} size={20} />
+            {ext && <span>{ext}</span>}
+          </span>
+        )}
+      </div>
       {kind !== "image" && (
         <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
           <Icon name={fileIcon(title)} size={16} />
           <span className="artifact-tile__name">
             <span className="artifact-tile__title">{title || "\u00a0"}</span>
-            <span className="artifact-tile__meta">{"\u00a0"}</span>
+            <span className="artifact-tile__meta">{gaveWay && ext ? ext : "\u00a0"}</span>
           </span>
         </div>
       )}

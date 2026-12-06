@@ -1,4 +1,4 @@
-import { type AgentColor, agentGradient } from "@dougbot/ui";
+import { type AgentColor, agentGradient } from "@dougbot/ui/boot";
 import { resetArrivalTyping } from "./arrival-typing";
 
 /**

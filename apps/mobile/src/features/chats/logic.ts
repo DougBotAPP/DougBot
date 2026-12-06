@@ -684,3 +684,16 @@ export function agentDmWorkDisplay(input: {
     showAgentLine: nonRoutineWorking && input.statusKind !== "routine",
   };
 }
+
+/**
+ * Where a thread or a mission lives, for its line: "in #channel", or in a DM who it is with, since a DM's channel name
+ * is internal ("dm-…") and is never shown ("" while the DM isn't known yet).
+ */
+export function threadHome(
+  thread: Pick<ThreadInfo, "channelId" | "channelKind" | "channelName">,
+  dms: readonly Pick<DirectMessage, "channelId" | "with">[] | undefined,
+): { kind: "channel"; channel: string } | { kind: "dm"; name: string } {
+  return thread.channelKind === "dm"
+    ? { kind: "dm", name: dms?.find((d) => d.channelId === thread.channelId)?.with.name ?? "" }
+    : { kind: "channel", channel: thread.channelName };
+}

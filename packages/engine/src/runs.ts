@@ -1,8 +1,9 @@
 import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@dougbot/db";
-import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@dougbot/providers";
+import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { wakeLineOfRun } from "./approval-order";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { cutText, pgSafeJson } from "./format";
+import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
 import { standingErrorDetail } from "./standing";
 import { cliErrorWords, redactCredentials } from "./tool-detail";
@@ -127,6 +128,28 @@ export const KEPT_ON_HOLD = "plan_hold";
 export const PERSON_LIMIT = "person_limit" as const;
 /** A run's error when a workspace or agent daily/monthly usage cap blocked new work. */
 export const USAGE_CAP = USAGE_CAP_ERROR;
+/**
+ * A run's error when the workspace's kill switch stopped it before its first turn
+ * (docs/adr/doug-0136-guardrails-and-governance.md): `guardrail_paused:<scope>[:<reason>]`.
+ */
+export const guardrailPausedRunError = (pause: GuardrailPauseMatch): string =>
+  `${GUARDRAIL_PAUSED_ERROR}:${pause.scope}${pause.reason ? `:${pause.reason}` : ""}`;
+
+/** The scope (and reason) of a `guardrailPausedRunError`, or null for any other error. */
+export function parseGuardrailPausedRunError(
+  error: string | null | undefined,
+): { scope?: GuardrailPauseMatch["scope"]; reason?: string } | null {
+  if (!error) return null;
+  if (error === GUARDRAIL_PAUSED_ERROR) return {};
+  if (!error.startsWith(`${GUARDRAIL_PAUSED_ERROR}:`)) return null;
+  const rest = error.slice(GUARDRAIL_PAUSED_ERROR.length + 1);
+  const at = rest.indexOf(":");
+  const scope = at < 0 ? rest : rest.slice(0, at);
+  const reason = at < 0 ? "" : rest.slice(at + 1).trim();
+  if (scope !== "all" && scope !== "autonomy" && scope !== "agent") return null;
+  return { scope, ...(reason ? { reason } : {}) };
+}
+
 /** An older run's error from when a run waited at most 30 minutes for room on its computer (still worded). */
 export const COMPUTER_BUSY = "computer_busy" as const;
 /** A run's error when it went in circles and its kind of run can't end with Continuar (a routine's). */
@@ -303,16 +326,25 @@ export function keyRefused(error: ProviderError) {
 }
 
 /**
+ * What our adapters write when the provider explained nothing ("provider error", a bare status, a reply we couldn't
+ * read): for the run's record, never read to a person.
+ */
+const UNEXPLAINED = /^(?:provider error|provider rejected the request \([^)]*\)|could not read the model's reply.*)$/;
+
+/**
  * A provider failure in the terms the apps word it: a known cause, `ours` (it came on the server's own key, so nothing
- * of the person's is wrong), or `said` (only the provider's own words, masked and cut, tell).
+ * of the person's is wrong), or `said` (only the provider's own words, masked and cut, tell). `words`: there is
+ * something to repeat; without it the apps say only that it answered with an error.
  */
 export function providerFailureOf(error: ProviderError) {
   const found = providerCause(error);
   const ours = error.platformKey && found !== null && OUR_KEY_CAUSES.has(found);
   return {
     cause: ours ? "ours" : (found ?? "said"),
+    words: Boolean(error.said) || !UNEXPLAINED.test(error.message),
     provider: error.provider ?? "",
-    detail: cutText(redactCredentials(error.said ?? error.message), 200),
+    // What people read of the provider's words names no model (docs/adr/doug-0122).
+    detail: cutText(withoutModelNames(redactCredentials(error.said ?? error.message)), 200),
   };
 }
 
@@ -355,6 +387,14 @@ export function runErrorDetail(error: string | null | undefined): {
   if (simple.includes(error)) return { errorCode: `run.${error}` };
   const cap = parseUsageCapRunError(error);
   if (cap) return { errorCode: "run.usage_cap", ...(cap.resetsAt ? { errorParams: { resetsAt: cap.resetsAt } } : {}) };
+  const paused = parseGuardrailPausedRunError(error);
+  if (paused) {
+    const params = {
+      ...(paused.scope ? { scope: paused.scope } : {}),
+      ...(paused.reason ? { reason: paused.reason } : {}),
+    };
+    return { errorCode: "run.guardrail_paused", ...(Object.keys(params).length > 0 ? { errorParams: params } : {}) };
+  }
   if (error === STALLED_ERROR) return { errorCode: "run.stuck" };
   if (error === "timeout") return { errorCode: "run.computer_timeout", errorParams: { code: error } };
   const cli = CLI_FAILURE.exec(error);
@@ -379,9 +419,9 @@ export function runErrorDetail(error: string | null | undefined): {
   const coded = PROVIDER_FAILURE.exec(error.replace(/^(?:provider_error|gave_up):\s*/, ""));
   if (coded) {
     const [, cause, provider = "", detail = ""] = coded;
-    return cause === "ours"
-      ? { errorCode: "run.our_error", errorParams: { provider } }
-      : { errorCode: `run.provider_${cause}`, errorParams: { provider, detail } };
+    if (cause === "ours") return { errorCode: "run.our_error", errorParams: { provider } };
+    const code = cause === "said" && UNEXPLAINED.test(detail) ? "failed" : cause;
+    return { errorCode: `run.provider_${code}`, errorParams: { provider, detail } };
   }
   if (error.startsWith("provider_error:")) {
     const detail = error.slice(15).trim();

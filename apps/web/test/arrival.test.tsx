@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { FeedbackInput } from "@dougbot/client";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
@@ -71,6 +71,13 @@ describe("the arrival, right after the onboarding", () => {
     await settle(6);
     expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();
     expect(screen().queryByRole("dialog", { name: CONNECT })).toBeNull();
+  });
+
+  test("where the server takes feedback, the notice points at no row and asks nobody to write in", async () => {
+    await open(seedState({ authConfig: { feedback: true } }), "?arrival=beta");
+    const beta = screen().getByRole("dialog", { name: BETA });
+    expect(within(beta).getByText("O seu feedback decide o que vem")).toBeTruthy();
+    expect(beta.textContent).not.toMatch(/barra lateral|escrever para a gente/);
   });
 
   test("no mark in the address, no notice", async () => {
@@ -241,12 +248,16 @@ describe("writing while arriving (ADR 0160, addendum 2026-12-03): nothing typed 
   const later = () => act(async () => new Promise((r) => setTimeout(r, 80)));
 
   afterEach(() => {
+    domWindow().happyDOM.settings.device.prefersReducedMotion = "reduce";
     if (dougMomentNow()) endDougMoment();
     resetArrivalTyping();
     localStorage.clear();
   });
 
   test("under the ready curtain the notice waits, and keys typed in no box reach the message box", async () => {
+    // With motion, the scene plays its seconds: with reduced motion the curtain went a quarter second after it showed,
+    // which a loaded machine spends opening the app.
+    domWindow().happyDOM.settings.device.prefersReducedMotion = "no-preference";
     showWorkspaceReady("Acme", null);
     await open(seedState(), dm());
     expect(screen().queryByRole("dialog", { name: BETA })).toBeNull();

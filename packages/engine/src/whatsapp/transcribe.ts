@@ -1,4 +1,4 @@
-import { firstWords, type SpeechEngine, whatsappFileMessage } from "@dougbot/adapters";
+import { firstWords, type SpeechEngine, speechEnginesFor, whatsappFileMessage } from "@dougbot/adapters";
 import { and, desc, eq, gt, schema } from "@dougbot/db";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import {
@@ -64,7 +64,7 @@ export async function hearWhatsAppAudio(
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id">,
   terms: string[] = [],
 ): Promise<number> {
-  const engines = deps.speech?.() ?? [];
+  const engines = await speechEnginesFor(deps.speech?.() ?? [], account.orgId);
   const gateway = gatewayOrNull(deps, account);
   if (engines.length === 0 || !gateway || account.status !== "connected") return 0;
   try {
@@ -144,7 +144,7 @@ export async function transcribeWhatsAppMessage(
   if ((row.media?.seconds ?? 0) > WHATSAPP_HEAR_MAX_SECONDS) {
     throw new ValidationError("The recording is too long", "whatsapp.recording_long");
   }
-  const engines = deps.speech?.() ?? [];
+  const engines = await speechEnginesFor(deps.speech?.() ?? [], orgId);
   if (engines.length === 0) throw new ConflictError("This server doesn't hear recordings", "whatsapp.voice_off");
   if (account.status !== "connected") throw new ValidationError("This number isn't connected");
   const file = await gatewayForAccount(deps, account).downloadMedia(await accountToken(deps, account), { message });

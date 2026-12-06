@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { LOCALES } from "@dougbot/i18n/locale";
 import { createCallAudio } from "../../src/features/call/logic";
 import { type CarAgent, type CarCall, CarController, type CarDeps } from "../../src/features/carplay/controller";
+import { CAR_FACES } from "../../src/features/carplay/faces";
 import {
   CAR_APPROVAL_LINE,
   CAR_GIVE_UP_MS,
@@ -215,8 +216,8 @@ describe("the conversation", () => {
 
   test("it opens on the voice, the screen before the microphone, with the chosen agent and the driving rules", async () => {
     const t = await talking();
-    expect(t.shown[0]).toBe("voice:DougBot · state.connecting");
-    expect(t.shown[1]).toBe("voice:Doug · state.connecting");
+    expect(t.shown[0]).toBe("voice:calling");
+    expect(t.shown[1]).toBe("voice:calling");
     expect(t.first.agent).toEqual(A);
     expect(t.first.rules).toBe(CAR_RULES);
     expect(t.call.log).toEqual(["start"]);
@@ -461,6 +462,24 @@ describe("DOUGBOT_CARPLAY", () => {
     ];
     for (const line of said)
       expect(line).not.toMatch(/\b(unlock|open|allow|sign in|log in|pick up|desbloque|abra|entre|libere|pegue)\w*/i);
+  });
+
+  test("the Doug in every state, within Apple's numbers, his frames in the app", () => {
+    const { faces, FACES } = require("../../plugins/with-carplay") as {
+      faces: (root: string) => string[];
+      FACES: string;
+    };
+    const files = faces(APP);
+    for (const id of [...CAR_STATES, "notice"] as const) {
+      const face = CAR_FACES[id];
+      expect(face.seconds).toBeGreaterThanOrEqual(0.3);
+      expect(face.seconds).toBeLessThanOrEqual(5);
+      for (let i = 0; i < face.frames.length; i++) expect(files).toContain(`${FACES}/doug-car-${id}-${i}@2x.png`);
+      expect(files).not.toContain(`${FACES}/doug-car-${id}-${face.frames.length}@2x.png`);
+    }
+    // Light enough to carry: 150 points at twice, a few frames each.
+    const bytes = files.reduce((n, f) => n + Bun.file(join(APP, f)).size, 0);
+    expect(bytes).toBeLessThan(2_000_000);
   });
 
   test("words in every language", () => {

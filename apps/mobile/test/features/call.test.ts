@@ -347,4 +347,10 @@ describe("conversation controls: person-to-person calls stay, agent-only actions
     const allSrc = readFileSync(resolve(import.meta.dir, "../../src/features/chats/AllSheet.tsx"), "utf8");
     expect(allSrc).toContain("conversation.agents !== false");
   });
+
+  test("AgentCallView keeps danger tone unshadowed by an explicit undefined color when failed", () => {
+    const viewSrc = readFileSync(resolve(import.meta.dir, "../../src/features/call/AgentCallView.tsx"), "utf8");
+    expect(viewSrc).toContain("failed ? undefined : { color:");
+    expect(viewSrc).not.toContain("{ color: failed ? undefined");
+  });
 });

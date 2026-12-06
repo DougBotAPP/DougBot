@@ -1,7 +1,7 @@
 import { type DehydratedState, dehydrate, hydrate, type Query, type QueryClient } from "@tanstack/react-query";
 import { artifactRefs } from "../lib/artifacts";
 import { ME_HASH } from "./keys";
-import { MISSIONS_WAITING_COUNT } from "./missions";
+import { MISSIONS_WAITING_COUNT } from "./mission-keys";
 import type { Artifact, Me, Message } from "./types";
 
 /**

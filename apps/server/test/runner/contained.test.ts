@@ -21,7 +21,7 @@ const bypass = { name: "run_command", args: { CommandLine: "python3 x.py", Bypas
 test("outside a box every CLI keeps its sandbox", () => {
   delete process.env[RUNNER_CONTAINED_ENV];
   expect(runnerContained()).toBe(false);
-  expect(antigravityTurnArgs({ prompt: "oi" })).toContain("--sandbox");
+  expect(antigravityTurnArgs({})).toContain("--sandbox");
   expect(agyAcpAllows(bypass, "work")).toBe(false);
   expect(codexSandbox("work")).toBe("workspace-write");
   expect(codexThreadPolicy("work").approvalPolicy).toBe("untrusted");
@@ -29,10 +29,10 @@ test("outside a box every CLI keeps its sandbox", () => {
 
 test("in a box a work turn has it whole; plan and the right hand keep theirs", () => {
   process.env[RUNNER_CONTAINED_ENV] = "1";
-  expect(antigravityTurnArgs({ prompt: "oi" })).not.toContain("--sandbox");
-  expect(antigravityTurnArgs({ prompt: "oi", chat: "c1" })).not.toContain("--sandbox");
-  expect(antigravityTurnArgs({ prompt: "oi", profile: "plan" })).toContain("--sandbox");
-  expect(antigravityTurnArgs({ prompt: "oi", locked: true })).toContain("--sandbox");
+  expect(antigravityTurnArgs({})).not.toContain("--sandbox");
+  expect(antigravityTurnArgs({ chat: "c1" })).not.toContain("--sandbox");
+  expect(antigravityTurnArgs({ profile: "plan" })).toContain("--sandbox");
+  expect(antigravityTurnArgs({ locked: true })).toContain("--sandbox");
   expect(agyAcpAllows(bypass, "work")).toBe(true);
   expect(agyAcpAllows(bypass, "plan")).toBe(false);
   expect(codexSandbox("work")).toBe("danger-full-access");

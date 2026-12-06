@@ -332,6 +332,11 @@
       "channels": "群组",
       "people": "成员"
     },
+    "today": {
+      "decisions_other": "{{count}} 个决定",
+      "changes_other": "{{count}} 处修改",
+      "working_other": "{{count}} 人在工作"
+    },
     "ok": "正常",
     "paused": {
       "limit": "已暂停 · AI 额度",
@@ -1175,6 +1180,8 @@
     "notifications": "通知",
     "pushOff": "通知已关闭",
     "pushOffSub": "在手机的设置中开启，即可收到提醒。",
+    "pushNone": "此设备没有通知",
+    "pushNoneHow": "此应用无法在这台设备上接收通知。请在浏览器或电脑应用中使用 DougBot。",
     "language": "语言",
     "start": "打开应用时",
     "startHome": "对话",
@@ -1676,16 +1683,16 @@
       "question": "等你回答",
       "mission": "等你审阅"
     },
+    "rowWaitLine": {
+      "approval": "等你处理",
+      "question": "等你回答",
+      "mission": "等你审阅"
+    },
     "doingLabel": "工作中：{{what}}",
     "first": {
       "subtitle": "它会以聊天的形式出现在这里。",
       "create": "创建我的第一个智能体",
       "examples": "或从下面这些开始"
-    },
-    "rowWaitLine": {
-      "approval": "等你处理",
-      "question": "等你回答",
-      "mission": "等你审阅"
     }
   },
   "activityNow": {
@@ -3251,8 +3258,8 @@
       "viewerText": "有人发消息后，你可以在这里查看。"
     },
     "ai": {
-      "title": "给智能体一个用来思考的 AI",
-      "text": "连接你已经付费的套餐，它们就能用它开始工作。"
+      "title": "使用你已付费的 AI 套餐",
+      "text": "连接套餐后，可以在这里查看每个智能体的用量。"
     },
     "vaultPersonal": {
       "title": "安全保存你的登录信息",
@@ -3761,6 +3768,13 @@
     "choose": "选择助理",
     "locked": "手机锁定时，需要先解锁。锁屏上不会显示任何对话。"
   },
+  "usageSheet": {
+    "covering": "{{name}}正在顶替。",
+    "usingNow": "现在谁在用",
+    "others": "其他账户",
+    "seeAll": "查看全部",
+    "monthWorth": "本月若通过 API 将花费 {{amount}}"
+  },
   "vidro": {
     "place": {
       "chats": "聊天",
@@ -3839,7 +3853,8 @@
         "deadline": "截止"
       },
       "events_other": "项日程",
-      "nothingToday": "今天没有安排"
+      "nothingToday": "今天没有安排",
+      "by": "由 {{name}} 设置"
     },
     "home": {
       "w": {
@@ -4102,6 +4117,9 @@
         "calling": "正在拨号",
         "ringing": "响铃中",
         "in_call": "通话中",
+        "live": "进行中",
+        "taken_over": "你已接管",
+        "wrapping_up": "正在结束",
         "ended": "通话已结束",
         "failed": "未接通"
       },
@@ -4110,7 +4128,15 @@
       "showTranscript": "查看通话内容",
       "hideTranscript": "隐藏",
       "agent": "Doug",
-      "person": "对方"
+      "person": "对方",
+      "youLabel": "你",
+      "fromLine": "来自 {{number}}",
+      "takeOver": "接管",
+      "endCall": "挂断",
+      "takeoverUnsupported": "此线路暂不支持接管实时通话。",
+      "callEnded": "该通话已结束。",
+      "callerIdMine": "本次通话将显示你的号码 ({{number}})。",
+      "callerIdBrazil": "由于运营商屏蔽外部主叫号码，拨往巴西 (+55) 的电话将通过 {{line}} 呼出。"
     }
   }
 }

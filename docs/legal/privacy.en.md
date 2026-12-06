@@ -114,6 +114,9 @@ Besides model providers, the installation may use external services. Each is tur
 {{#if svc.houseVoice}}
 - **The house voice on calls** (Qwen Audio, through Empirio Labs), paid in the media service's credits. It receives the call's audio, the agent's instructions and what was said on the call while the call lasts. The key stays on the server.
 {{/if}}
+{{#if svc.walletRelay}}
+- **Doug Wallet, through DougBot's relay** (dougbot.app). The workspace's credits, their top-ups (through Mercado Pago's checkout) and the paid services that aren't an agent's own AI reach their providers through DougBot's site, which keeps nothing of what passes through it, only what each call cost, per workspace. Once, to register, it receives this installation's address and version. Then, for each call a workspace pays with credits, it receives the workspace's identifier and what that service needs: the request and the references of an image or a video, and the finished file; a call's audio and the agent's instructions (the house voice, through Empirio Labs, or GPT-Live, through OpenAI); the questions put to the Jev router, with the stretches of conversation and the screens it needs (TypeSafe); the recordings to transcribe and the text an agent says on WhatsApp (the speech services); search terms, page addresses and place searches (Brave, Firecrawl, Google); and the requests of the reserve AI (DeepSeek), which carry the conversation it answers, and of the planner that guides an agent's browser (OpenRouter). A service the workspace has a key of its own for, or switched off, sends nothing this way.
+{{/if}}
 {{#if svc.speech}}
 - **Voice transcription** through a speech service configured by the installation (AssemblyAI, ElevenLabs, Soniox, Groq, OpenAI or DeepInfra, in the order the installation tries them). It receives the voice message's audio. Agents that speak on WhatsApp with ElevenLabs send it the text they are about to say. A speech server of the installation's own, on the same network, sends nothing out.
 {{/if}}
@@ -299,6 +302,7 @@ The table shows, for each service, whether it is on in this installation, accord
 | Voice transcription | Turning audio into text | The voice message's audio | {{on:svc.speech}} |
 | Live voice | Speaking on a call | The call's audio | According to the workspace's key |
 | House voice (Empirio Labs) | Speaking on a call | The call's audio | {{on:svc.houseVoice}} |
+| DougBot wallet relay (Doug Wallet) | Paying in credits for the AI services that aren't an agent's own | What each service paid with credits needs, on its way to the provider | {{on:svc.walletRelay}} |
 | Firebase and Apple (notifications) | Delivering the notice to the device | The notice's text and the device token | {{on:svc.pushDirect}} |
 | DougBot notification relay | Delivering the notice to the device | The notice's text and the device token | {{on:svc.pushRelay}} |
 | Browser notifications | Delivering the notice to the browser | The notice, encrypted | Always |

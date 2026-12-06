@@ -338,16 +338,31 @@ glass and no black fills on the light stage, the faces without squares behind th
 a widget over the list that is useful and each person's own. This replaces points 1 to 3 above:
 
 1. **The top bar** (every tab root, `TabTop`): one line, the workspace's own logo (DougBot's where it has none) and its
-   name in bold with its chevron, then the person's face on the system's Liquid Glass (`Glass liquid`). Conversas puts
-   a round glass search before it (`IconButton plate`, `onSearch`) that opens the search in the title's place, with
-   "Cancelar". The system's glass only on this fixed bar: in the list it would be drawn again as it scrolls
-   (docs/adr/doug-0070-native-chrome.md), so the list keeps the kit's flat glass. The launch's walk lands on the same
-   logo (`TAB_LOGO`).
-2. **The person's widgets over the title.** The home's widgets (the redesign's rule 11, the web's: Decisões, Alterações,
-   Time agora and Agenda by default, held to edit, "+ Widget"), each person's own and kept on the server
-   (`chatPrefs.homeWidgets`), take the place of "Hoje". What stopped work (an AI account at its limit, a computer
-   offline) is one line over the list, its sheet holding the notices whole (`StoppedLine`). Then the large title
-   "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
+   name in bold with its chevron (a little smaller before it is cut on a narrow phone), then what waits on the person
+   and their face, both on the system's Liquid Glass (`Glass liquid`). What waits left the tab bar for this bar at the
+   owner's word (the notifications out of the bottom bar, up top): Notificações' bell (Decisões' check with Modo
+   Dev, `noticesButton`), the count of what waits on its corner in the red the tab's badge had, opening the page pushed
+   with its way back (`app/(app)/activity.tsx`, `NOTICES_ROUTE`). Never a tab hidden from the bar: expo-router draws a
+   hidden tab alone, with no bar and no way back. The tab bar keeps four places (Conversas, Gestão, Revisão,
+   Ferramentas), and Buscar is the system's search tab on iOS 26 (`role="search"`, `SEARCH_TAB_ROUTE`): a round button
+   apart beside the tab bar that grows into the search field across the bar's place (`SearchTab`, the system's search
+   bar). A phone's bar takes five items with it, so it shows only with four places or fewer (`searchTabShown`); with
+   five, iOS put the fifth into "More". Where there is no search tab (Android, an iPhone before iOS 26, the web),
+   Conversas has a field of its own under its title (`SearchUnderTitle`), so the top bar is the same on every phone: a
+   round search up there beside the bell cut the workspace's name to "Estúdio …" on a 375 wide phone. The site at a
+   phone's width follows (the phone browser's `PlacesTabBar`): four tabs, the bell in its top bar (`PhoneNotices`,
+   `phone-places.ts`), held by `apps/web/test/mobile-tab-bar.test.tsx`'s parity with the app's places; the
+   workspace's name there gives way before its chevron, a step smaller and only then "…". The system's glass
+   only on this fixed bar: in the list it would be drawn again as it scrolls (docs/adr/doug-0070-native-chrome.md), so
+   the list keeps the kit's flat glass. The launch's walk lands on the same logo (`TAB_LOGO`).
+2. **"Hoje", closed until opened, over the title** (`TodayStrip`; the owner found the old widget row, always open,
+   too close to what the app had before). One line of the kit's glass says what it holds in a few words: what stopped
+   work first (an AI account at its limit, a computer offline: "Rosa parou"), then the counts of the person's own
+   widgets that count something ("4 decisões · 1 alteração · 2 trabalhando", `todaySummary`), its dot amber while
+   something stopped or waits. Opened: what stopped as a row whose sheet holds the notices whole (`StoppedRow`), then
+   the person's widgets small in a row (the web's home widgets, the same choice kept on the server, drawn small by
+   `MiniWidgets`), and the round "+" that chooses them. Open or closed is remembered on the phone (`STORED.todayOpen`).
+   Then the large title "Conversas" and the chips, on the plain stage (`TabScreen` `large`: no carbon behind the top).
 3. **Chips from the first day**: Todas, Não lidas, the person's categories and "+", the kit's own, so the way to make a
    category is in sight before the first one.
 4. **A conversation's row**: the face alone at 56 with its presence badge, the name at 18 in bold with a dot when
@@ -357,3 +372,16 @@ a widget over the list that is useful and each person's own. This replaces point
    agent's own color (`botColor`), only where the run's plan counts its steps, "Em pausa · limite da IA" (or the AI
    down, the month's budget, its computer off) in place of the last line, and "OK" for an agent at rest that says in
    its own words what it watches over.
+5. **Uso at a glance** (the owner, the same day): the usage ring at the top opens a sheet of its own (`UsageSheet`,
+   `app/(app)/usage-sheet.tsx`, half the screen and all of it pulled up), not the page of settings: the account
+   closest to its limit (`tightestAccount`, the ring's too), whose it is, where it stands in a sentence and who
+   answers for it ("No limite até 21:54." then "Claude 2 está cobrindo. Rosa parou.": the person's first stand-in on
+   that computer with room, `coverOf`, and the agents its AI limit alert says stopped), its windows as bars with when
+   each renews, who is using it now with their part of the window, the other accounts one line each, and "Ver tudo"
+   to IA e uso. On that page the open account shows its windows once (the closed row's bar repeated the 5 hours), an
+   address by its start (`emailStart`), whose the accounts are once over the list when the same for all
+   (`sharedOwner`), and parts of a window or money, never tokens (`shareFact`). A plan's bar is the lime while it has
+   room, as the ring, then the meters' levels (`usePlanTone`); the agents' parts in the bar's own tone, never an
+   agent's color.
+6. **A tool's app is a place**: an app named among a tool's words is where the action happens, said as each language
+   says it ("Publicar no Instagram", `toolNames.on` in `toolName`), never one of its nouns ("Publicar instagram").

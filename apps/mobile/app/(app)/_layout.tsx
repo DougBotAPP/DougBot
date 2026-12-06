@@ -20,6 +20,7 @@ import { useOrg, useOrgGate } from "@/providers/org";
 import {
   coverBarOptions,
   useFormSheetOptions,
+  useGlassPushedOptions,
   usePushedOptions,
   useScrollUnderPushedOptions,
   useTheme,
@@ -112,6 +113,7 @@ function AppStack() {
   useSendWaiting(orgId, useConnection(), (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }));
   const pushed = usePushedOptions();
   const scrollUnder = useScrollUnderPushedOptions();
+  const glassPushed = useGlassPushedOptions();
   // A request reads as grouped facts (its white groups on the sheet's gray), as the system's own sheets do.
   const approvalSheet = useFormSheetOptions([0.64, 1]);
   const formSheet = useFormSheetOptions([1]);
@@ -126,6 +128,8 @@ function AppStack() {
   // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): tall enough to show Aparência and
   // Sair without scrolling, with full height for Desenvolvedor and small screens.
   const settingsSheet = useFormSheetOptions([0.76, 1]);
+  // The usage ring's glance (the owner's pass of 4 December 2026): half the screen, all of it pulled up.
+  const usageSheet = useFormSheetOptions([0.6, 1]);
   // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
   const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);
@@ -139,7 +143,7 @@ function AppStack() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
     >
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="chat/[channelId]" options={pushed} />
+      <Stack.Screen name="chat/[channelId]" options={{ ...pushed, ...glassPushed }} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
       <Stack.Screen name="consultation/[id]" options={formSheet} />
       <Stack.Screen name="block/[id]" options={pushed} />
@@ -156,7 +160,9 @@ function AppStack() {
       <Stack.Screen name="account-delete" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="ai-accounts" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="backup-accounts" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="key-for-all/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="usage" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="wallet" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-usage/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-ai/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-model/[id]" options={{ ...pushed, ...scrollUnder }} />
@@ -168,6 +174,7 @@ function AppStack() {
       <Stack.Screen name="agent-skills/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-editors/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />
@@ -208,7 +215,10 @@ function AppStack() {
       <Stack.Screen name="agents" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="calendar" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
+      {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}
+      <Stack.Screen name="activity" options={{ ...pushed, ...scrollUnder }} />
       {/* WhatsApp (docs/adr/doug-0001-whatsapp-numbers.md): the numbers from Início, a number's conversations, one. */}
       <Stack.Screen name="whatsapp/index" options={{ ...pushed, ...scrollUnder }} />
       {/* A number's list and a conversation draw WhatsApp's own bars, the app's round back in them. */}
@@ -296,6 +306,7 @@ function AppStack() {
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
       <Stack.Screen name="settings-sheet" options={settingsSheet} />
+      <Stack.Screen name="usage-sheet" options={usageSheet} />
       <Stack.Screen name="phone-call" options={phoneCallSheet} />
       {/* Another workspace (ADR 0154): on a server of one's own a new one there first, then DougBot or the team's
           own server; a short sheet fitted to its rows. */}
@@ -366,6 +377,7 @@ function AppStack() {
       <Stack.Screen name="settings/computers/agent" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/governance" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-connect" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/apps-token" options={{ ...pushed, ...scrollUnder }} />

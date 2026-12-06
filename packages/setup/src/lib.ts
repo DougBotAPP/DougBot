@@ -2,11 +2,15 @@
  * The pure parts of the setup: options, .env editing, what Tailscale's status and Docker's errors mean,
  * the plan and the next steps. Everything that touches the disk, Docker or the terminal is in cli.ts.
  */
+
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
+import { askedLang, type Lang, parseLang, t } from "./lang";
+import { en } from "./text/en";
 
 /**
  * The one-line installer (install.sh at the repository's root, which calls it INSTALL_URL too). DougBot's: served by
@@ -78,6 +82,8 @@ export interface Problem {
 // ── Options ─────────────────────────────────────────────────────────────────
 
 export interface Options {
+  /** `--lang`: the language asked for by flag or DOUGBOT_SETUP_LANG (`detectLang` also reads the locale). */
+  lang?: Lang;
   network?: (typeof NETWORKS)[number];
   tailscaleKey?: string;
   tailscaleTag: string;
@@ -109,6 +115,7 @@ export interface Options {
 }
 
 const OPTIONS = {
+  lang: { type: "string" },
   network: { type: "string" },
   "tailscale-key": { type: "string" },
   "tailscale-tag": { type: "string" },
@@ -153,7 +160,7 @@ export function parseOptions(
   try {
     ({ values } = parseArgs({ args: argv, options: OPTIONS, strict: true, allowPositionals: false }));
   } catch (error) {
-    return { error: `${(error as Error).message}. Run with --help for the options.` };
+    return { error: unreadableOptions(error as Error & { code?: string }) };
   }
   const text = (name: OptionName): string | undefined => {
     const value = typeof values[name] === "string" ? (values[name] as string) : optionEnv(env, name);
@@ -161,26 +168,29 @@ export function parseOptions(
   };
   const flag = (name: OptionName) =>
     values[name] === true || /^(1|true|yes)$/i.test(optionEnv(env, name)?.trim() ?? "");
+  const words = t().options;
 
+  const langText = text("lang");
+  const lang = langText === undefined ? undefined : parseLang(langText);
+  if (lang === null) return { error: words.lang };
+  const asked = askedLang(argv, env);
+  if (asked !== undefined && !parseLang(asked)) return { error: words.langEnv };
   const network = text("network");
-  if (network !== undefined && !isOneOf(network, NETWORKS))
-    return { error: "--network is tailscale, domain or local." };
+  if (network !== undefined && !isOneOf(network, NETWORKS)) return { error: words.network };
   const email = text("email");
-  if (email !== undefined && !isOneOf(email, EMAIL_CHOICES)) return { error: "--email is skip, smtp or api." };
+  if (email !== undefined && !isOneOf(email, EMAIL_CHOICES)) return { error: words.email };
   const computer = text("computer");
-  if (computer !== undefined && !isOneOf(computer, YES_NO)) return { error: "--computer is yes or no." };
+  if (computer !== undefined && !isOneOf(computer, YES_NO)) return { error: words.computer };
   const commands = text("computer-commands");
-  if (commands !== undefined && !isOneOf(commands, YES_NO)) return { error: "--computer-commands is yes or no." };
+  if (commands !== undefined && !isOneOf(commands, YES_NO)) return { error: words.computerCommands };
   const requirementsText = text("requirements");
   const requirements = requirementsText === undefined ? undefined : parseRequirements(requirementsText);
-  if (requirements === null) {
-    return { error: `--requirements is all, none, or some of ${REQUIREMENTS.join(", ")} (comma-separated).` };
-  }
+  if (requirements === null) return { error: words.requirements(REQUIREMENTS.join(", ")) };
   const telemetry = text("telemetry");
-  if (telemetry !== undefined && !isOneOf(telemetry, ON_OFF)) return { error: "--telemetry is on or off." };
+  if (telemetry !== undefined && !isOneOf(telemetry, ON_OFF)) return { error: words.telemetry };
   const timeoutText = text("timeout");
   const timeout = timeoutText === undefined ? DEFAULT_TIMEOUT_S : Number(timeoutText);
-  if (!Number.isInteger(timeout) || timeout < 1) return { error: "--timeout is a number of seconds." };
+  if (!Number.isInteger(timeout) || timeout < 1) return { error: words.timeout };
 
   const checks: [OptionName, string | undefined, (value: string) => string | null][] = [
     ["tailscale-key", text("tailscale-key"), tailscaleKeyProblem],
@@ -202,6 +212,7 @@ export function parseOptions(
   const domain = text("domain");
   return {
     options: {
+      ...(lang ? { lang } : {}),
       ...(network ? { network } : {}),
       ...optional("tailscaleKey", text("tailscale-key")),
       tailscaleTag: text("tailscale-tag") ?? DEFAULT_TAG,
@@ -228,6 +239,20 @@ export function parseOptions(
       help: flag("help"),
     },
   };
+}
+
+/** Node's and Bun's refusal of the command line, said in the run's language. */
+function unreadableOptions(error: Error & { code?: string }): string {
+  const words = t().options;
+  if (error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+    const option = /'([^']+)'/.exec(error.message)?.[1];
+    if (option) return words.unknown(option);
+  }
+  if (error.code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE") return words.value(error.message);
+  if (error.code === "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL") {
+    return words.unexpected(error.message.split(". ")[0] ?? error.message);
+  }
+  return words.unreadable(error.message);
 }
 
 const optional = <K extends string>(key: K, value: string | undefined) =>
@@ -272,22 +297,15 @@ export function resolveChoice<T extends string>(answer: string, values: readonly
 // ── Answers ─────────────────────────────────────────────────────────────────
 
 export function tailscaleKeyProblem(key: string): string | null {
-  if (key.startsWith("tskey-api-")) {
-    return "that's an API access token. Paste an auth key (tskey-auth-…) or an OAuth client secret (tskey-client-…).";
-  }
-  if (!/^tskey-(auth|client)-[A-Za-z0-9-]{8,}(\?[A-Za-z0-9=&]+)?$/.test(key)) {
-    return "that isn't a Tailscale auth key: one starts with tskey-auth- (or tskey-client- for an OAuth client secret) and has no spaces.";
-  }
+  if (key.startsWith("tskey-api-")) return t().answers.tailscaleApiToken;
+  if (!/^tskey-(auth|client)-[A-Za-z0-9-]{8,}(\?[A-Za-z0-9=&]+)?$/.test(key)) return t().answers.tailscaleKey;
   return null;
 }
 
-export const tagProblem = (tag: string) =>
-  /^tag:[A-Za-z0-9][A-Za-z0-9-]*$/.test(tag) ? null : "a tag looks like tag:dougbot.";
+export const tagProblem = (tag: string) => (/^tag:[A-Za-z0-9][A-Za-z0-9-]*$/.test(tag) ? null : t().answers.tag);
 
 export const hostnameProblem = (name: string) =>
-  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)
-    ? null
-    : "a device name has lowercase letters, digits and dashes, like dougbot.";
+  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? null : t().answers.hostname;
 
 /** "https://Chat.Example.com/" → "chat.example.com": people paste addresses as often as names. */
 export const normalizeDomain = (input: string) =>
@@ -298,9 +316,13 @@ export const normalizeDomain = (input: string) =>
     .replace(/[/?#].*$/, "");
 
 export function domainProblem(domain: string): string | null {
-  if (domain.endsWith(".ts.net")) return "a ts.net name comes from Tailscale: choose Tailscale instead.";
+  // An address, with or without its port: no certificate comes for one, so it says what to do instead.
+  if (isIP(domain.replace(/^\[(.*)\](:\d+)?$/, "$1")) || isIP(domain.replace(/:\d+$/, ""))) {
+    return t().answers.domainAddress(t().ui.reachLocal);
+  }
+  if (domain.endsWith(".ts.net")) return t().answers.domainTailnet;
   if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/.test(domain)) {
-    return "that isn't a domain name like chat.example.com.";
+    return t().answers.domain;
   }
   return null;
 }
@@ -309,14 +331,14 @@ export function smtpUrlProblem(url: string): string | null {
   const parsed = parseUrl(url);
   return parsed && (parsed.protocol === "smtp:" || parsed.protocol === "smtps:") && parsed.hostname
     ? null
-    : "that isn't an SMTP URL like smtps://user:password@smtp.example.com:465 (percent-encode special characters in the user and password).";
+    : t().answers.smtpUrl;
 }
 
 export function httpUrlProblem(url: string): string | null {
   const parsed = parseUrl(url);
   return parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname
     ? null
-    : "that isn't an address like https://api.resend.com.";
+    : t().answers.httpUrl;
 }
 
 /** The name every email is sent under: the server's own default sender's (`SENDER_NAME` in packages/engine/src/email.ts). */
@@ -329,11 +351,73 @@ export const senderAt = (domain: string) => `${SENDER_NAME} <ping@${domain}>`;
 export const senderFor = (network: Network, domain: string | null) =>
   network === "domain" && domain ? senderAt(domain) : undefined;
 
+/**
+ * Written beside `EMAIL_FROM`: the domain whose default sender the setup put there, "" for one the person chose. A
+ * later run with another domain moves only a default one: the domain may have left .env since (a certificate that
+ * never came, a way in without a domain).
+ */
+export const SENDER_DOMAIN_KEY = "EMAIL_FROM_DOMAIN";
+
+/** Every default sender the setup has written at a domain, under the names it has had. */
+const defaultSenders = (domain: string) => [
+  senderAt(domain),
+  `agentes.chat <ping@${domain}>`,
+  `agentes.chat <ola@${domain}>`,
+];
+
+/** The domain .env's sender is the default of; null where the person chose it, or there is none. */
+export function senderDomain(content: string | null): string | null {
+  const from = envValue(content, "EMAIL_FROM");
+  // An install from before the setup noted it: the domain .env names is the one its default would be of.
+  const domain = envValue(content, SENDER_DOMAIN_KEY) ?? envValue(content, "DOMAIN");
+  return from && domain && defaultSenders(domain).includes(from) ? domain : null;
+}
+
+/** Whether mail from `sender` goes out under `domain`: its address is at it, or at a domain above it. */
+function sendsFrom(sender: string, domain: string) {
+  const host = /@([^\s<>@]+?)>?$/.exec(sender)?.[1]?.toLowerCase();
+  return Boolean(host && (domain === host || domain.endsWith(`.${host}`)));
+}
+
+/**
+ * What a run writes about the sender once the way in is chosen. `--email-from` is the person's choice. A default
+ * sender follows a new public domain (`moved`, the sender before); one the person chose stays, and is said (`kept`)
+ * where it isn't at the domain.
+ */
+export function senderFollows(input: {
+  content: string | null;
+  network: Network;
+  domain: string | null;
+  /** `--email-from`. */
+  given?: string | undefined;
+  /** The sender this run's email questions wrote, where .env had none. */
+  asked?: string | undefined;
+}): { entries: Record<string, string>; moved?: string; kept?: string } {
+  const domain = input.network === "domain" ? input.domain : null;
+  const noted = (from: string, chosen: boolean) => ({
+    EMAIL_FROM: from,
+    [SENDER_DOMAIN_KEY]: !chosen && domain && from === senderAt(domain) ? domain : "",
+  });
+  if (input.given) return { entries: noted(input.given, true) };
+  if (input.asked) return { entries: noted(input.asked, false) };
+  const now = envValue(input.content, "EMAIL_FROM");
+  if (!now) return { entries: {} };
+  const of = senderDomain(input.content);
+  if (of && domain && of !== domain) return { entries: noted(senderAt(domain), false), moved: now };
+  // Noted before a way in without a domain takes DOMAIN out of .env, so the next domain still finds it.
+  if (of) return { entries: envValue(input.content, SENDER_DOMAIN_KEY) === of ? {} : { [SENDER_DOMAIN_KEY]: of } };
+  return { entries: {}, ...(domain && !sendsFrom(now, domain) ? { kept: now } : {}) };
+}
+
+/** The sender .env had before a run, to put back when the new domain doesn't go live; null where it had none. */
+export function senderBefore(content: string | null): Record<string, string> | null {
+  const from = envValue(content, "EMAIL_FROM");
+  return from ? { EMAIL_FROM: from, [SENDER_DOMAIN_KEY]: senderDomain(content) ?? "" } : null;
+}
+
 /** The shapes `EMAIL_FROM` takes: a bare address, or `Name <address>`. */
 export const emailFromProblem = (from: string) =>
-  /^(?:[^<>]+<)?[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>?$/.test(from)
-    ? null
-    : `that isn't a sender like "${senderAt("example.com")}".`;
+  /^(?:[^<>]+<)?[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>?$/.test(from) ? null : t().answers.emailFrom(senderAt("example.com"));
 
 function parseUrl(url: string): URL | null {
   try {
@@ -346,10 +430,7 @@ function parseUrl(url: string): URL | null {
 // ── .env ────────────────────────────────────────────────────────────────────
 
 /** The top of a .env the setup creates. */
-export const ENV_HEADER = `# DougBot settings, written by its installer (running it again is safe). The guide:
-# ${GUIDE_URL}. DOUGBOT_SECRET encrypts the keys stored in the
-# database: back it up apart from the database, and never change it.
-`;
+export const envHeader = () => t().envHeader(GUIDE_URL);
 
 const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/;
 
@@ -417,6 +498,15 @@ export function unquoteEnvValue(raw: string): string {
   }
   // Unquoted, " #" starts a comment.
   return raw.replace(/\s+#.*$/, "");
+}
+
+/**
+ * Takes the folder's .env out of `env`: Bun loads it into the setup's own environment as it starts, and Compose lets a
+ * variable of the environment win over the same line of .env. Left there, the values from before a run undid what it
+ * wrote, and choosing another way in changed nothing. The .env is what the setup writes and Compose is to read.
+ */
+export function forgetDotEnv(env: Record<string, string | undefined>, content: string | null): void {
+  for (const key of envEntries(content ?? "").keys()) delete env[key];
 }
 
 const list = (value: string | null) =>
@@ -567,6 +657,22 @@ export function readTailscaleLogin(raw: string): TailnetLogin {
 
 export const isTailnetUrl = (url: string | null) => /^https:\/\/[^/]+\.ts\.net\/?$/i.test(url ?? "");
 
+/** Whether Tailscale is already the way in: its profile on, and an address it gave. Such a server is never taken off. */
+export const onTailnet = (content: string | null) =>
+  networkOf(content) === "tailscale" && isTailnetUrl(envValue(content, "PUBLIC_URL"));
+
+/**
+ * A .env whose Tailscale didn't come up: the way in of before (`wayBefore`, unless it already named Tailscale) or this
+ * machine alone, with no key of Tailscale's and no tag an OAuth secret asked for.
+ */
+export function withoutTailnet(content: string, before: Record<string, string> | null): string {
+  const kept = before && !list(before.COMPOSE_PROFILES ?? null).includes("tailscale") ? before : null;
+  const next = kept
+    ? upsertEnv(content, kept)
+    : upsertEnv(withNetworkProfile(content, null), wayIn(content, "local", null).entries);
+  return upsertEnv(next, linkEntries(next, envValue(next, "TS_EXTRA_ARGS")));
+}
+
 /**
  * The server's name on the tailnet: the .env's `TS_HOSTNAME`; else, for a server an older compose file put on one,
  * that file's default it joined under (kept, so its address doesn't change); else DougBot's.
@@ -617,37 +723,32 @@ export const isLocalUrl = (url: string | null) => /^http:\/\/(localhost|127\.0\.
 
 /** A tailnet setting's fix doesn't say "run the setup again": on a terminal, the setup waits for the click. */
 export const PROBLEMS = {
-  magicDns: {
-    check: "tailscale.magicdns",
-    error: "MagicDNS is off in your tailnet, so devices can't find this server by name.",
-    fix: `Open ${TS.dns} and click "Enable MagicDNS".`,
+  get magicDns(): Problem {
+    const words = t().tailscale;
+    return { check: "tailscale.magicdns", error: words.magicDnsError, fix: words.magicDnsFix(TS.dns) };
   },
-  https: {
-    check: "tailscale.https",
-    error: "HTTPS certificates are off in your tailnet.",
-    fix: `Open ${TS.dns}, under "HTTPS Certificates" click "Enable HTTPS" and confirm.`,
+  get https(): Problem {
+    const words = t().tailscale;
+    return { check: "tailscale.https", error: words.httpsError, fix: words.httpsFix(TS.dns) };
   },
-  key: {
-    check: "tailscale.key",
-    error: "Tailscale refused the auth key: it expired, was revoked, or was a one-off key that's already used.",
-    fix: `Generate a new one at ${TS.keys} ("Generate auth key"), then run the setup again with it.`,
+  get key(): Problem {
+    const words = t().tailscale;
+    return { check: "tailscale.key", error: words.keyError, fix: words.keyFix(TS.keys) };
   },
-  keyMissing: {
-    check: "tailscale.key",
-    error: "Tailscale needs an auth key to add this server to your tailnet.",
-    fix: `Generate one at ${TS.keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or DOUGBOT_SETUP_TAILSCALE_KEY). In a terminal, the setup also signs in with a link.`,
+  get keyMissing(): Problem {
+    const words = t().tailscale;
+    return { check: "tailscale.key", error: words.keyMissingError, fix: words.keyMissingFix(TS.keys) };
   },
-  approval: {
-    check: "tailscale.approval",
-    error: "This server is waiting for approval in your tailnet.",
-    fix: `Open ${TS.machines}, find the server marked "Needs approval", and choose Approve in its … menu. A pre-approved auth key skips this.`,
+  get approval(): Problem {
+    const words = t().tailscale;
+    return { check: "tailscale.approval", error: words.approvalError, fix: words.approvalFix(TS.machines) };
   },
-} satisfies Record<string, Problem>;
+};
 
 export const tagProblemFor = (tag: string): Problem => ({
   check: "tailscale.tag",
-  error: `Tailscale refused the tag ${tag} for this key.`,
-  fix: `Pass the tag the OAuth client was created with (--tailscale-tag), and list it under "tagOwners" in ${TS.policy}.`,
+  error: t().tailscale.tagError(tag),
+  fix: t().tailscale.tagFix(TS.policy),
 });
 
 export type TailnetState =
@@ -709,55 +810,35 @@ const desktopUrl = (platform: Platform) =>
     ? "https://docs.docker.com/desktop/setup/install/windows-install/"
     : "https://docs.docker.com/desktop/setup/install/mac-install/";
 
-/** A Mac's Docker may be any of three: each fix says its own way. */
-const MAC_COMPOSE =
-  "Docker Desktop and OrbStack include it: update the one you use. With Colima: brew install docker-compose, then mkdir -p ~/.docker/cli-plugins and ln -sfn $(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose. Then run the setup again.";
-
-export const dockerProblems = (platform: Platform) => ({
-  missing: {
-    check: "docker",
-    error: "Docker isn't installed.",
-    fix:
-      platform === "linux"
-        ? "Install it with Docker's script, curl -fsSL https://get.docker.com | sudo sh, then run the setup again."
-        : `Install Docker Desktop (${desktopUrl(platform)}), open it, then run the setup again.`,
-  },
-  compose: {
-    check: "docker.compose",
-    error: "Docker Compose v2 (docker compose) isn't installed.",
-    fix:
-      platform === "linux"
-        ? "Install it with Docker's script, curl -fsSL https://get.docker.com | sudo sh (it includes Compose), or see https://docs.docker.com/compose/install/linux/. Then run the setup again."
-        : platform === "darwin"
-          ? MAC_COMPOSE
-          : "Update Docker Desktop, which includes Compose, then run the setup again.",
-  },
-  composeOld: (version: string): Problem => ({
-    check: "docker.compose",
-    error: `Docker Compose ${version} is too old: this compose file needs ${MIN_COMPOSE} or newer.`,
-    fix:
-      platform === "linux"
-        ? "Update Docker (on Debian or Ubuntu with Docker's repository: sudo apt-get update && sudo apt-get install docker-compose-plugin), then run the setup again."
-        : platform === "darwin"
-          ? MAC_COMPOSE
-          : "Update Docker Desktop, then run the setup again.",
-  }),
-  down: {
-    check: "docker.daemon",
-    error: "Docker is installed but not running.",
-    fix:
-      platform === "linux"
-        ? "Start it with sudo systemctl start docker, then run the setup again."
-        : platform === "darwin"
-          ? "Open Docker Desktop or OrbStack, or run colima start, wait until it's running, then run the setup again."
-          : "Open Docker Desktop and wait until it says it's running, then run the setup again.",
-  },
-  permission: {
-    check: "docker.permission",
-    error: "Your user can't use Docker (permission denied on /var/run/docker.sock).",
-    fix: "Add yourself to the docker group, sudo usermod -aG docker $USER, log out and back in, then run the setup again.",
-  },
-});
+export const dockerProblems = (platform: Platform) => {
+  const words = t().docker;
+  const linux = platform === "linux";
+  const mac = platform === "darwin";
+  return {
+    missing: {
+      check: "docker",
+      error: words.missingError,
+      fix: linux ? words.missingFixLinux : words.missingFixDesktop(desktopUrl(platform)),
+    },
+    compose: {
+      check: "docker.compose",
+      error: words.composeError,
+      // A Mac's Docker may be any of three: its fix says each one's way.
+      fix: linux ? words.composeFixLinux : mac ? words.composeFixMac : words.composeFixWindows,
+    },
+    composeOld: (version: string): Problem => ({
+      check: "docker.compose",
+      error: words.oldError(version, MIN_COMPOSE),
+      fix: linux ? words.oldFixLinux : mac ? words.composeFixMac : words.oldFixWindows,
+    }),
+    down: {
+      check: "docker.daemon",
+      error: words.downError,
+      fix: linux ? words.downFixLinux : mac ? words.downFixMac : words.downFixWindows,
+    },
+    permission: { check: "docker.permission", error: words.permissionError, fix: words.permissionFix },
+  };
+};
 
 /** Why `docker version` failed: not running, or not allowed. */
 export function diagnoseDocker(output: string, platform: Platform): Problem {
@@ -765,26 +846,73 @@ export function diagnoseDocker(output: string, platform: Platform): Problem {
   return /permission denied/i.test(output) ? problems.permission : problems.down;
 }
 
-export const domainDnsProblem = (domain: string): Problem => ({
+export const domainDnsProblem = (domain: string, address: string | null = null): Problem => ({
   check: "domain.dns",
-  error: `${domain} doesn't resolve to an address yet.`,
-  fix: "Add a DNS A record for it pointing at this server's public IP (AAAA for IPv6), wait a few minutes, then run the setup again.",
+  error: t().domain.dnsError(domain),
+  fix: address ? t().domain.dnsFixAt(domain, address.includes(":") ? "AAAA" : "A", address) : t().domain.dnsFix(domain),
 });
+
+// ── A domain's certificate ──────────────────────────────────────────────────
+
+/** Why Let's Encrypt's certificate didn't come, from Caddy's log; "unknown" when it doesn't say. */
+export type CertificateFailure = "dns" | "ports" | "elsewhere" | "ratelimit" | "refused" | "caa" | "unknown";
+
+const ACME_ERRORS: Record<string, CertificateFailure> = {
+  dns: "dns",
+  connection: "ports",
+  tls: "ports",
+  unauthorized: "elsewhere",
+  incorrectResponse: "elsewhere",
+  rejectedIdentifier: "refused",
+  caa: "caa",
+};
+
+/**
+ * What stopped the certificate, read in Caddy's log (its last ACME answer; a rate limit anywhere, since nothing after
+ * it is tried), or "obtained" when Caddy has it and only this server couldn't open its own address.
+ */
+export function certificateOutcome(logs: string, domain: string): CertificateFailure | "obtained" {
+  if (logs.split("\n").some((line) => line.includes("certificate obtained successfully") && line.includes(domain))) {
+    return "obtained";
+  }
+  if (/acme:error:rateLimited|too many (certificates|failed authorizations|requests)|HTTP 429/i.test(logs)) {
+    return "ratelimit";
+  }
+  const types = [...logs.matchAll(/acme:error:(\w+)/g)].map((m) => m[1] ?? "");
+  return ACME_ERRORS[types.pop() ?? ""] ?? "unknown";
+}
+
+/** The certificate's failure as a person reads it: the real reason, what to do, and the way out without the domain. */
+export function certificateProblem(domain: string, why: CertificateFailure, address: string | null = null): Problem {
+  const words = t().certificate;
+  const said = words[why];
+  return {
+    check: why === "unknown" ? "domain.https" : `domain.${why}`,
+    error: words.error(domain, said.reason),
+    fix: words.fix(said.fix(words.thisAddress(address)), t().ui.reachLocal),
+  };
+}
+
+/** The .env lines of a way in. */
+const WAY_KEYS = ["PUBLIC_URL", "DOMAIN", "COMPOSE_PROFILES"] as const;
+
+/**
+ * The way people reached this server before a run, to put back when a new one doesn't come up: the .env lines about
+ * it. Null where there was none from outside (a new folder, or this machine only): nothing to lose.
+ */
+export function wayBefore(content: string | null): Record<string, string> | null {
+  const url = envValue(content, "PUBLIC_URL");
+  if (!url || isLocalUrl(url)) return null;
+  return Object.fromEntries(WAY_KEYS.map((key) => [key, envValue(content, key) ?? ""]));
+}
 
 /** A port another program already listens on, and what to do about it. */
 export function portBusy(port: string, platform: Platform): Problem {
   const who = platform === "darwin" ? `lsof -nP -iTCP:${port} -sTCP:LISTEN` : `sudo ss -ltnp 'sport = :${port}'`;
+  const words = t().docker;
   return port === "80" || port === "443"
-    ? {
-        check: "port",
-        error: `Port ${port} on this machine is in use by another program, and a public domain needs ports 80 and 443.`,
-        fix: `Stop that program (${who} shows which), then run the setup again.`,
-      }
-    : {
-        check: "port",
-        error: `Port ${port} on this machine is in use by another program.`,
-        fix: `Set HOST_PORT to a free port in .env (HOST_PORT=3001), or stop that program (${who} shows which), then run the setup again.`,
-      };
+    ? { check: "port", error: words.portWebError(port), fix: words.portWebFix(who) }
+    : { check: "port", error: words.portError(port), fix: words.portFix(who) };
 }
 
 /** A `docker compose` failure people hit often, said with its fix; null for anything else. */
@@ -794,22 +922,16 @@ export function diagnoseCompose(output: string, platform: Platform): Problem | n
   // denied") or in the registry's address (".../v2/<name>/manifests/<tag>": denied).
   const named = /Image (\S+) Error\b[^\n]*\b(?:denied|unauthorized)\b/i.exec(output)?.[1];
   const url = /https:\/\/([^/\s"]+)\/v2\/([^\s"]+)\/manifests\/([^\s"]+)"?:\s*(?:denied|unauthorized)/i.exec(output);
-  const refused =
-    named ??
-    (url ? `${url[1]}/${url[2]}:${url[3]}` : undefined) ??
-    (/error from registry: (denied|unauthorized)|pull access denied|requested access to the resource is denied/i.test(
+  const ref = named ?? (url ? `${url[1]}/${url[2]}:${url[3]}` : undefined);
+  const unnamed =
+    /error from registry: (denied|unauthorized)|pull access denied|requested access to the resource is denied/i.test(
       output,
-    )
-      ? "an image"
-      : undefined);
-  if (refused) {
-    const first = refused.split("/")[0] ?? "";
-    const registry = refused !== "an image" && /[.:]/.test(first) ? first : "<registry>";
-    return {
-      check: "image",
-      error: `Docker couldn't download ${refused}: the registry refused it.`,
-      fix: `It may be private: sign in with docker login ${registry} (with a token that can read packages), or set DOUGBOT_IMAGE in .env to an image this computer can download. Then run the setup again.`,
-    };
+    );
+  if (ref || unnamed) {
+    const first = ref?.split("/")[0] ?? "";
+    const registry = /[.:]/.test(first) ? first : "<registry>";
+    const words = t().docker;
+    return { check: "image", error: words.refusedError(ref ?? words.anImage), fix: words.refusedFix(registry) };
   }
   const busy = output.split("\n").find((line) => /port is already allocated|address already in use/i.test(line));
   if (busy !== undefined) {
@@ -854,23 +976,21 @@ export function dfAvailableMb(output: string): number | null {
 export const outOfSpace = (output: string) => /no space left on device|\bENOSPC\b/i.test(output);
 
 /** How to get room on Docker's disk, which on a Mac and Windows is a virtual machine's own. */
-const roomFix = (platform: Platform) =>
-  platform === "linux"
-    ? "Free some space (docker system prune removes unused images) or make this machine's disk bigger (20 GB or more is comfortable)"
-    : "Docker keeps a disk of its own here. Docker Desktop: raise Settings › Resources › Virtual disk limit. Colima: colima stop, then colima start --disk 40. OrbStack: free space on this computer. docker system prune removes unused images";
+const roomFix = (platform: Platform) => (platform === "linux" ? t().disk.roomLinux : t().disk.roomDesktop);
 
-const gb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
+/** MiB as gigabytes with one decimal, without the unit. */
+export const gigabytes = (mb: number) => t().number((mb / 1024).toFixed(1));
 
 export const diskProblem = (freeMb: number, needMb: number, platform: Platform): Problem => ({
   check: "disk",
-  error: `Not enough disk space: Docker has ${gb(freeMb)} free, and downloading DougBot needs about ${gb(needMb)}.`,
-  fix: `${roomFix(platform)}. Then run the setup again: your answers are kept in .env.`,
+  error: t().disk.lowError(gigabytes(freeMb), gigabytes(needMb)),
+  fix: t().disk.lowFix(roomFix(platform)),
 });
 
 export const noSpaceProblem = (platform: Platform): Problem => ({
   check: "disk",
-  error: "This machine is out of disk space (No space left on device).",
-  fix: `${roomFix(platform)}. Then run the setup again.`,
+  error: t().disk.fullError,
+  fix: t().disk.fullFix(roomFix(platform)),
 });
 
 /** The lines after "Invalid configuration" in the app's log (read without Compose's prefix): what to fix in .env. */
@@ -881,10 +1001,11 @@ export function diagnoseAppLogs(logs: string, service = APP_SERVICE, platform: P
   const at = logs.lastIndexOf("Invalid configuration");
   if (at < 0) return null;
   const issues = [...logs.slice(at).matchAll(/^\s+- (.+)$/gm)].map((m) => (m[1] ?? "").trim()).slice(0, 5);
+  const words = t().app;
   return {
     check: "app.config",
-    error: `The app refused its configuration${issues.length ? `: ${issues.join(". ")}` : ""}.`,
-    fix: `Fix those values in .env, then run the setup again. docker compose logs ${service} shows the whole message.`,
+    error: issues.length ? words.configErrorWith(issues.join(". ")) : words.configError,
+    fix: words.configFix(service),
   };
 }
 
@@ -894,18 +1015,14 @@ export function diagnoseAppLogs(logs: string, service = APP_SERVICE, platform: P
  */
 export const databasePasswordProblem = (user: string, service = APP_SERVICE): Problem => ({
   check: "database.password",
-  error: "The database here is from an earlier install, and it refuses the POSTGRES_PASSWORD in .env.",
-  fix: `Your data is still there. Best: put the earlier install's .env back in this folder (it also holds the DOUGBOT_SECRET that reads your saved keys), then run the setup again. If that file is lost, give the database the new password instead: docker compose exec postgres psql -U ${user} -d postgres -c '\\password ${user}' (type the POSTGRES_PASSWORD from .env), then docker compose up -d --force-recreate ${service}. AI keys saved before then have to be entered again.`,
+  error: t().app.passwordError,
+  fix: t().app.passwordFix(user, service),
 });
 
 // ── Usage statistics ────────────────────────────────────────────────────────
 
-/** The question's words are the web app's switch's (Settings → General), so every place says the same. */
-export const TELEMETRY_TEXT = [
-  "Send anonymous usage statistics to DougBot: counts such as people, agents,",
-  "machine sizes, AI tokens used and how much data the agents' browsers send and",
-  "receive. Never messages, files, names or sites.",
-];
+/** The usage statistics question in English; the run asks it in its own language (`t().telemetry`). */
+export const TELEMETRY_TEXT = en.telemetry.text;
 
 export function telemetryOf(content: string | null): OnOff | null {
   const on = envFlag(content, "TELEMETRY");
@@ -928,13 +1045,13 @@ export function decideTelemetry(p: { flag?: OnOff; content: string | null; answe
 // first account only through the owner link they hand over, and the operator API for their own panel on this machine.
 
 export const ownerClaimProblem = (value: string): string | null =>
-  /^[0-9a-f]{64}$/i.test(value) ? null : "the SHA-256 of the owner link's token, 64 hex characters.";
+  /^[0-9a-f]{64}$/i.test(value) ? null : t().answers.ownerClaim;
 
 export const inviteProblem = (value: string): string | null =>
-  /^[A-Za-z0-9_-]{8,64}$/.test(value) ? null : "the invitation's code, 8 to 64 letters, digits, - or _.";
+  /^[A-Za-z0-9_-]{8,64}$/.test(value) ? null : t().answers.invite;
 
 export const portProblem = (value: string): string | null =>
-  /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : "a port, from 1 to 65535.";
+  /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : t().answers.port;
 
 /**
  * What the managed flags write into .env: OWNER_CLAIM_SHA256 when it differs, and an operator token only when .env has
@@ -1005,9 +1122,7 @@ const throughOpenRouter = (key: string) => key.startsWith("sk-or-");
 
 /** A whole key is printable ASCII: a pasted curly quote or space can't go in a request, which would read as no answer. */
 export const jevKeyProblem = (key: string) =>
-  /^[\x21-\x7E]{8,512}$/.test(key)
-    ? null
-    : `that isn't a whole key. Copy it again from ${TYPESAFE_KEYS}, or ${OPENROUTER_KEYS} for an OpenRouter key.`;
+  /^[\x21-\x7E]{8,512}$/.test(key) ? null : t().answers.jevKey(TYPESAFE_KEYS, OPENROUTER_KEYS);
 
 /**
  * What an answer says about a key, first match first, as the server reads it (`jevStateOf` in
@@ -1097,25 +1212,20 @@ export async function jevStep(p: {
   // An OpenRouter key is OpenRouter's to accept, and its credit is there.
   const openRouter = throughOpenRouter(p.flag);
   const who = openRouter ? "OpenRouter" : "TypeSafe";
+  const words = t().jev;
   if (state === "invalid") {
     return {
       problem: {
         check: "jev",
-        error: `${who} didn't accept --typesafe-key.`,
-        fix: `Copy the key again from ${openRouter ? OPENROUTER_KEYS : TYPESAFE_KEYS}, or leave the option out and add it later in Settings › AI accounts.`,
+        error: words.refused(who),
+        fix: words.refusedFix(openRouter ? OPENROUTER_KEYS : TYPESAFE_KEYS),
       },
     };
   }
   const said = {
-    ok: { ok: true, text: "Jev: key checked" },
-    no_credit: {
-      ok: false,
-      text: `Jev: the key works but has no credit. Add credit at ${openRouter ? OPENROUTER_CREDITS : TYPESAFE_CONSOLE} and Jev starts by itself.`,
-    },
-    unchecked: {
-      ok: false,
-      text: `Jev: ${who} didn't answer, so the key wasn't checked. DougBot checks it when it uses it.`,
-    },
+    ok: { ok: true, text: words.ok },
+    no_credit: { ok: false, text: words.noCredit(openRouter ? OPENROUTER_CREDITS : TYPESAFE_CONSOLE) },
+    unchecked: { ok: false, text: words.unchecked(who) },
   }[state];
   return { value: state, entries: { TYPESAFE_API_KEY: p.flag }, said };
 }
@@ -1178,63 +1288,28 @@ export function computerOffer(
   dir: string,
 ): ComputerOffer {
   const no = (error: string, fix: string): ComputerOffer => ({ problem: { check: "computer", error, fix } });
-  const later = "connect a computer later in Settings › Devices";
-  if (image) {
-    return no(
-      "Inside the image, the setup can't make this machine the agents' computer.",
-      `Run the installer on the server for this folder instead, with --dir <folder> --computer yes: ${GUIDE_URL}#computers`,
-    );
-  }
+  const words = t().computer;
+  if (image) return no(words.imageError, words.imageFix(GUIDE_URL));
   const conflict = hostTokenConflict(content);
-  if (conflict?.off === "ALLOW_SIGNUP=false") {
-    return no(
-      "Sign-up is open here (ALLOW_SIGNUP=true), and this machine works for agents only while people join by invitation.",
-      `Set ALLOW_SIGNUP=false in .env, or ${later}.`,
-    );
-  }
-  if (conflict) {
-    return no(
-      "Each workspace here gets a computer of its own from a provisioner (MACHINE_PROVISIONING=external), and no other computer joins it.",
-      "Set MACHINE_PROVISIONING=off in .env to use this machine instead.",
-    );
-  }
+  if (conflict?.off === "ALLOW_SIGNUP=false") return no(words.signupError, words.signupFix(words.later));
+  if (conflict) return no(words.provisionedError, words.provisionedFix);
   const mac = machine.platform === "darwin";
-  if (!mac && machine.platform !== "linux") return no("The agents' computer runs on Linux or a Mac.", `So ${later}.`);
+  if (!mac && machine.platform !== "linux") return no(words.platformError, words.laterFix(words.later));
   // Simple mode needs root as well: it makes the user the agents share.
   if (!mac && !machine.root) {
-    return no(
-      "Making this machine your agents' computer needs root: the setup adds users and a service for them.",
-      `Run it as root, in this folder (curl -fsSL ${INSTALL_URL} | sudo sh -s -- --dir ${quoteEnvValue(dir)} --computer yes), or ${later}.`,
-    );
+    return no(words.rootError, words.rootFix(INSTALL_URL, quoteEnvValue(dir), words.later));
   }
-  if (!mac && !machine.systemd) {
-    return no("The agents' computer runs as a system service, and systemd isn't running here.", `So ${later}.`);
-  }
+  if (!mac && !machine.systemd) return no(words.systemdError, words.laterFix(words.later));
   const simple = !mac && !machine.bpf;
   if (machine.connected) {
     // Its service would be replaced, and the server it's connected to would lose this computer.
-    return no(
-      "This machine is already connected to DougBot as a computer, so it can't also be this server's own.",
-      `Its connection stays as it is. So ${later}.`,
-    );
+    return no(words.connectedError, words.connectedFix(words.later));
   }
   if (mac) return { mac, simple: false, yes: true, why: null };
-  if (!machine.apt) {
-    return {
-      mac,
-      simple,
-      yes: false,
-      why: "This machine has no apt-get, so the packages agents' screens and browsers need would be yours to install.",
-    };
-  }
+  if (!machine.apt) return { mac, simple, yes: false, why: words.noApt };
   if (machine.memory >= COMPUTER_MIN_MEMORY) return { mac, simple, yes: true, why: null };
-  const gb = Number((machine.memory / 1024 ** 3).toFixed(1));
-  return {
-    mac,
-    simple,
-    yes: false,
-    why: `This machine has ${gb} GB of memory. Each agent's screen needs about 0.2 GB, and its browser 0.6 GB more.`,
-  };
+  const gb = t().number(String(Number((machine.memory / 1024 ** 3).toFixed(1))));
+  return { mac, simple, yes: false, why: words.smallMemory(gb) };
 }
 
 /** Whether a runner's config.json is a connected computer's: it has a token (the computers' installer checks the same). */
@@ -1292,10 +1367,7 @@ export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/${SIMPLE_RUNNER_NAMES.dir}`;
 export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
 /** What the question about simple mode says: why not each agent its own user, and what sharing one means. */
-export const SIMPLE_MODE_WHY = [
-  "This machine can't give each agent a user of its own: its systemd isn't built with BPF_FRAMEWORK (Ubuntu's isn't; Debian 13's is).",
-  `In simple mode all agents work as one user, ${SIMPLE_USER}, without sudo: they can see each other's folders, but not yours or the server's.`,
-];
+export const simpleModeWhy = () => t().computer.simpleWhy(SIMPLE_USER);
 
 export interface ComputerInstall {
   /** Where this machine reaches DougBot. */
@@ -1375,8 +1447,11 @@ export function checkRequirements(m: {
   arch: string;
   exists: (path: string) => boolean;
   home?: string;
+  /** AppArmor refuses the box's pasta a user namespace (`pastaRefused`, box.ts): its tools alone make no box. */
+  refused?: boolean;
 }): RequirementCheck[] {
   const any = (paths: string[]) => paths.some(m.exists);
+  const words = t().requirements;
   if (m.mac) {
     const at = (name: string) => [
       ...(m.home ? [`${m.home}/.local/bin/${name}`] : []),
@@ -1386,13 +1461,13 @@ export function checkRequirements(m: {
     return [
       {
         id: "claude",
-        label: "Claude Code (for agents that think with a Claude plan)",
+        label: words.claude,
         present: any(at("claude")),
         withComputer: false,
       },
       {
         id: "codex",
-        label: "Codex (for agents that think with a ChatGPT plan)",
+        label: words.codex,
         present: any(at("codex")),
         withComputer: false,
       },
@@ -1402,27 +1477,25 @@ export function checkRequirements(m: {
   return [
     {
       id: "browser",
-      label: arm
-        ? "Chromium (the agents' browser; Google makes no Chrome for Linux on ARM)"
-        : "Google Chrome (the agents' browser)",
+      label: arm ? words.chromium : words.chrome,
       present: any(["/opt/google/chrome/chrome", ...(arm ? ["/usr/bin/chromium", "/snap/bin/chromium"] : [])]),
       withComputer: !m.simple,
     },
     {
       id: "desktop",
-      label: "A screen for each agent (Xtigervnc and XFCE, about 300 MB)",
+      label: words.desktop,
       present: any(["/usr/bin/Xtigervnc"]) && any(["/usr/bin/xfce4-session"]),
       withComputer: !m.simple,
     },
     {
       id: "claude",
-      label: "Claude Code (for agents that think with a Claude plan)",
+      label: words.claude,
       present: any(["/usr/local/bin/claude", "/usr/bin/claude"]),
       withComputer: false,
     },
     {
       id: "codex",
-      label: "Codex (for agents that think with a ChatGPT plan)",
+      label: words.codex,
       present: any(["/usr/local/bin/codex", "/usr/bin/codex"]),
       withComputer: false,
     },
@@ -1430,9 +1503,9 @@ export function checkRequirements(m: {
       ? [
           {
             id: "box" as const,
-            label:
-              "A box for the agents' computer (bubblewrap, passt and nftables: their coding CLIs then work with full access inside it, safely)",
+            label: words.box,
             present:
+              !m.refused &&
               any(["/usr/bin/bwrap", "/bin/bwrap"]) &&
               any(["/usr/bin/pasta", "/bin/pasta"]) &&
               any(["/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft"]),
@@ -1449,20 +1522,24 @@ export function requirementsOutcome(asked: Requirement[], after: RequirementChec
   return { installed: asked.filter((id) => !missing.some((c) => c.id === id)), missing };
 }
 
-export const requirementsMissingText = (missing: RequirementCheck[], apt: boolean) =>
-  `Not installed: ${missing.map((c) => c.label.split(" (")[0]).join(", ")}. ${
-    apt
-      ? "The package manager couldn't bring it (see above)."
-      : "The computers' installer installs these with apt, which this machine doesn't have."
-  } DougBot works, and agents here go without ${missing.length > 1 ? "them" : "it"}${
-    apt
-      ? " until you install what's missing and run the setup again."
-      : `: Debian or Ubuntu bring all of it.${
-          missing.some((c) => c.id === "box")
-            ? " Without the box (not used under SELinux, Fedora's and AlmaLinux's default) their coding CLIs keep their own sandboxes."
-            : ""
-        }`
-  }`;
+/** A requirement's short name: its label up to the parenthesis. */
+export const shortName = (check: RequirementCheck) => check.label.split(" (")[0] as string;
+
+export function requirementsMissingText(missing: RequirementCheck[], apt: boolean): string {
+  const words = t().requirements;
+  const names = missing.map(shortName).join(", ");
+  const many = missing.length > 1;
+  if (apt) return many ? words.missingAptMany(names) : words.missingApt(names);
+  const text = many ? words.missingNoAptMany(names) : words.missingNoApt(names);
+  return missing.some((c) => c.id === "box") ? `${text} ${words.noBox}` : text;
+}
+
+/**
+ * The requirements a line may name as here or as installed: never the box, which only its own check can say anything
+ * of (`settleBox`, box.ts).
+ */
+export const announced = <T extends Requirement | RequirementCheck>(list: T[]): T[] =>
+  list.filter((r) => (typeof r === "string" ? r : r.id) !== "box");
 
 /** The requirements to ask about: missing and not brought by the computer's own installer. */
 export const askableRequirements = (checks: RequirementCheck[]) => checks.filter((c) => !c.present && !c.withComputer);
@@ -1522,8 +1599,8 @@ export function decideComputer(p: {
       return {
         problem: {
           check: "computer",
-          error: `DougBot doesn't start with this machine's token (HOST_COMPUTER_TOKEN in .env) and ${conflict.now} together.`,
-          fix: `Set ${conflict.off} in .env, or run the setup again with --computer no.`,
+          error: t().computer.conflictError(conflict.now),
+          fix: t().computer.conflictFix(conflict.off),
         },
       };
     }
@@ -1652,22 +1729,16 @@ export function hostState(log: string): HostState | null {
 }
 
 export const COMPUTER_PROBLEMS = {
-  off: {
-    check: "computer.off",
-    error: "DougBot runs without this machine's token (HOST_COMPUTER_TOKEN in .env).",
-    fix: "Run docker compose up -d --force-recreate, then the setup again.",
+  get off(): Problem {
+    return { check: "computer.off", error: t().computer.offError, fix: t().computer.offFix };
   },
-  refused: {
-    check: "computer.token",
-    error: "DougBot refused this machine's token: host-computer-token and HOST_COMPUTER_TOKEN in .env differ.",
-    fix: "Run the setup again: it writes the file from .env.",
+  get refused(): Problem {
+    return { check: "computer.token", error: t().computer.tokenRefusedError, fix: t().computer.tokenRefusedFix };
   },
-  no_token: {
-    check: "computer.token",
-    error: "The agents' computer can't read its token, host-computer-token.",
-    fix: "Run the setup again: it writes the file from .env.",
+  get no_token(): Problem {
+    return { check: "computer.token", error: t().computer.noTokenError, fix: t().computer.tokenRefusedFix };
   },
-} satisfies Record<string, Problem>;
+};
 
 // ── An SSH tunnel ───────────────────────────────────────────────────────────
 
@@ -1683,6 +1754,31 @@ export interface SshTarget {
 const PRIVATE_ADDRESS =
   /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
 
+/** An address the rest of the internet can reach: not this machine's own, a private network's or a tailnet's. */
+export const isPublicAddress = (address: string) => {
+  const family = isIP(address);
+  // IPv6's public addresses are 2000::/3; the rest (local, unique local, the old site local) reach nobody outside.
+  if (family === 6) return /^[23][0-9a-f]{3}:/i.test(address);
+  return family === 4 && !PRIVATE_ADDRESS.test(address) && !/^(0\.|127\.|169\.254\.)/.test(address);
+};
+
+/**
+ * This server's public address as the machine itself shows it, where nothing outside could be asked: the one the SSH
+ * session came in on, else a public one on an interface. Null behind NAT, where neither knows it.
+ */
+export function localPublicAddress(
+  env: Record<string, string | undefined>,
+  interfaces: Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>,
+): string | null {
+  const ssh = env.SSH_CONNECTION?.trim().split(/\s+/)[2];
+  if (ssh && isPublicAddress(ssh)) return ssh;
+  const reachable = Object.values(interfaces)
+    .flatMap((list) => list ?? [])
+    .filter((i) => !i.internal && isPublicAddress(i.address));
+  // IPv4 first: the record most providers ask for.
+  return (reachable.find((i) => isIP(i.address) === 4) ?? reachable[0])?.address ?? null;
+}
+
 /**
  * The tunnel's login, from the setup's environment. The user: the person behind sudo, else this user; a
  * placeholder when neither is set (inside the image, where Docker sets neither), never a guess like root, which
@@ -1694,7 +1790,7 @@ export function sshTarget(env: Record<string, string | undefined>): SshTarget {
   const [client, , server, port] = env.SSH_CONNECTION?.trim().split(/\s+/) ?? [];
   const natted = !!server && PRIVATE_ADDRESS.test(server) && !PRIVATE_ADDRESS.test(client ?? "");
   return {
-    user: env.SUDO_USER || env.USER || env.LOGNAME || "<user>",
+    user: env.SUDO_USER || env.USER || env.LOGNAME || t().ssh.user,
     host: client && server && !natted ? server : null,
     port: port && port !== "22" ? port : null,
   };
@@ -1705,7 +1801,7 @@ export function sshTarget(env: Record<string, string | undefined>): SshTarget {
  * the browser's address has to be PUBLIC_URL, http://localhost:<port>, the only origin the app accepts.
  */
 export const sshTunnel = (port: string, to: SshTarget) =>
-  `ssh ${to.port ? `-p ${to.port} ` : ""}-L ${port}:localhost:${port} ${to.user}@${to.host ?? "<server-address>"}`;
+  `ssh ${to.port ? `-p ${to.port} ` : ""}-L ${port}:localhost:${port} ${to.user}@${to.host ?? t().ssh.server}`;
 
 /**
  * Whether a public domain starts privately first (`privateStart`): only while PUBLIC_URL isn't the domain yet and
@@ -1723,10 +1819,7 @@ export const startsPrivately = (envContent: string | null, domain: string) =>
  */
 export function privateStart(p: { domain: string; port: string; ssh: SshTarget }) {
   return {
-    steps: [
-      `From your computer, open a tunnel to this server:\n$ ${sshTunnel(p.port, { ...p.ssh, host: p.domain })}`,
-      `Open http://localhost:${p.port} and create your account: the first one owns the instance. It has to be port ${p.port} on your computer too: until ${p.domain} goes live, sign-up works only at that address.`,
-    ],
+    steps: [t().next.tunnel(sshTunnel(p.port, { ...p.ssh, host: p.domain })), t().next.tunnelAccount(p.port, p.domain)],
   };
 }
 
@@ -1746,7 +1839,7 @@ export const hasAppLink = (url: string) => url.startsWith("https://");
 export function theEnd(p: {
   network: Network;
   url: string;
-  app: { health: Record<string, unknown>; firstRun: boolean } | null;
+  app: { health: Record<string, unknown>; firstRun: boolean; dougTeam?: string | undefined } | null;
   keyExpiry: string | null;
   choices: { computer: ComputerPlan["state"]; telemetry: OnOff; jev: JevChoice } | null;
   first?: string[];
@@ -1757,6 +1850,8 @@ export function theEnd(p: {
   /** The Android app's APK (`androidApkOf`); null: none to offer. */
   androidApk?: string | null;
   claimed?: boolean;
+  /** What became of the agents' computer's box (`boxSaid`, box.ts): when it is off, why and what to type. */
+  box?: { last: string | null; result: object } | null;
 }) {
   const link = hasAppLink(p.url) ? appLink(p.url) : null;
   const testflight = p.testflight ?? null;
@@ -1772,6 +1867,7 @@ export function theEnd(p: {
       androidApk: p.androidApk ?? null,
       claimed: p.claimed ?? false,
     }),
+    ...(p.box?.last ? [p.box.last] : []),
   ];
   return {
     link,
@@ -1783,6 +1879,7 @@ export function theEnd(p: {
       network: p.network,
       url: p.url,
       health: p.app?.health ?? null,
+      ...(p.app?.dougTeam ? { dougTeam: p.app.dougTeam } : {}),
       ownerExists: p.app ? !p.app.firstRun : null,
       appLink: link,
       phoneLink: link,
@@ -1790,9 +1887,25 @@ export function theEnd(p: {
       testflight,
       androidApk: p.androidApk ?? null,
       ...p.choices,
+      ...(p.box ? { box: p.box.result } : {}),
       nextSteps: steps,
     },
   };
+}
+
+/**
+ * What the end says of the Doug team, by where the server says its texts stand (`house`) and why they aren't there
+ * (`cause`): here, on their way with the first account, or not opened and what to check. Null: a server never given the
+ * team.
+ */
+export function dougTeamEnd(house: string | undefined, cause: string | undefined) {
+  const words = t().dougTeam;
+  if (!cause) return house === "ready" ? { tone: "ok" as const, text: words.ready } : null;
+  // The relay answers, and hands the key for a workspace: the first account makes one.
+  if (cause === "no_workspace") return { tone: "ok" as const, text: words.withAccount };
+  if (cause === "relay_off") return { tone: "warn" as const, text: words.off };
+  if (cause === "relay_refused" || cause === "unreadable") return { tone: "warn" as const, text: words.refused };
+  return { tone: "warn" as const, text: words.unreachable };
 }
 
 /** A QR code in half blocks, light modules drawn: on a terminal it needs light on dark (cli.ts sets the colors). */
@@ -1828,114 +1941,97 @@ export interface PlanInput {
 }
 
 function computerStep(c: ComputerPlan): string {
-  if (c.state === "off" && c.wasOn) {
-    return `agents' computer: not this machine any more (HOST_COMPUTER_TOKEN emptied, ${HOST_TOKEN_FILE} removed)`;
-  }
-  if (c.state === "off") return "agents' computer: not this machine (connect one later in Settings › Devices)";
-  if (c.state === "skipped") return `agents' computer: skipped. ${c.why}`;
+  const words = t().plan;
+  if (c.state === "off" && c.wasOn) return words.computerStops(HOST_TOKEN_FILE);
+  if (c.state === "off") return words.computerOff;
+  if (c.state === "skipped") return words.computerSkipped(c.why);
   const who = c.mac
-    ? `this Mac, agents working as you in folders of their own, commands ${c.commands ? "on" : "off"}`
+    ? c.commands
+      ? words.computerMac
+      : words.computerMacNoCommands
     : c.simple
-      ? `this machine in simple mode, every agent as the user ${SIMPLE_USER} (no sudo), commands ${c.commands ? "on" : "off"}`
-      : "this machine, each agent a user of its own with a screen";
-  return `agents' computer: ${who} (HOST_COMPUTER_TOKEN, also in ${HOST_TOKEN_FILE})`;
+      ? c.commands
+        ? words.computerSimple(SIMPLE_USER)
+        : words.computerSimpleNoCommands(SIMPLE_USER)
+      : words.computerSystem;
+  return words.computerOn(who, HOST_TOKEN_FILE);
 }
 
-function telemetryStep(t: PlanInput["telemetry"]): string {
-  if (t.kept) return `usage statistics: keep what .env has (TELEMETRY=${t.value})`;
-  return t.value === "on"
-    ? "usage statistics: sent to DougBot (TELEMETRY=on)"
-    : "usage statistics: not sent (TELEMETRY=off)";
+function telemetryStep(kept: boolean, value: OnOff): string {
+  if (kept) return t().plan.telemetryKept(value);
+  return value === "on" ? t().plan.telemetryOn : t().plan.telemetryOff;
 }
 
 /** What the setup is about to do, step by step: the --dry-run output and the live run say the same. */
 export function planSteps(p: PlanInput): string[] {
+  const words = t().plan;
   const steps: string[] = [];
-  if (p.image) steps.push("Docker: not checked here (setup inside the image)");
+  if (p.image) steps.push(words.image);
   else if (p.docker) steps.push(p.docker);
-  if (p.questions.length) steps.push(`asks: ${p.questions.join(", ")}`);
+  if (p.questions.length) steps.push(words.asks(p.questions.join(", ")));
   steps.push(
     p.envExists
-      ? `.env: keep it and add only what's missing${p.newSecrets.length ? ` (${p.newSecrets.join(", ")})` : ""}`
-      : `.env: create it, readable by you only, with ${p.newSecrets.join(" and ")} generated`,
+      ? p.newSecrets.length
+        ? words.envKeepAdd(p.newSecrets.join(", "))
+        : words.envKeep
+      : words.envCreate(p.newSecrets.join(words.and)),
   );
   if (p.network === "tailscale") {
-    steps.push(`network: Tailscale, COMPOSE_PROFILES=tailscale, device name ${p.hostname}`);
+    steps.push(words.tailscale(p.hostname));
     steps.push(
       {
-        given: "Tailscale: join the tailnet with the key given",
-        env: "Tailscale: join the tailnet with the key in .env",
-        joined: "Tailscale: already on the tailnet, no key needed",
-        ask: "Tailscale: sign in with a link (or paste an auth key)",
-        missing: "Tailscale: stop, an auth key is needed (--tailscale-key)",
+        given: words.tailscaleGiven,
+        env: words.tailscaleEnv,
+        joined: words.tailscaleJoined,
+        ask: words.tailscaleAsk,
+        missing: words.tailscaleMissing,
       }[p.tailscale],
     );
   } else if (p.network === "domain") {
-    steps.push(`network: public domain ${p.domain ?? "(asked)"}, HTTPS by Caddy on ports 80 and 443`);
+    steps.push(words.publicDomain(p.domain ?? words.asked));
   } else if (p.network === "proxy") {
-    steps.push(`network: your own proxy or tunnel at ${p.publicUrl.now} (PUBLIC_URL and COMPOSE_PROFILES stay)`);
+    steps.push(words.proxy(String(p.publicUrl.now)));
   } else {
-    steps.push("network: this machine only, http://localhost");
+    steps.push(words.local);
   }
   if (p.publicUrl.next) {
-    steps.push(`PUBLIC_URL: ${p.publicUrl.next}${p.publicUrl.now ? `, replacing ${p.publicUrl.now}` : ""}`);
+    steps.push(p.publicUrl.now ? words.urlReplacing(p.publicUrl.next, p.publicUrl.now) : words.url(p.publicUrl.next));
   }
-  steps.push(
-    {
-      skip: "email: none for now (set SMTP_URL or MILLIONSEND_API_KEY later)",
-      smtp: "email: an SMTP server",
-      api: "email: a Resend-compatible API",
-      set: "email: keep what .env has",
-    }[p.email],
-  );
+  steps.push({ skip: words.emailSkip, smtp: words.emailSmtp, api: words.emailApi, set: words.emailSet }[p.email]);
   steps.push(computerStep(p.computer));
-  if (p.requirements.present.length) steps.push(`already here for the agents: ${p.requirements.present.join(", ")}`);
-  steps.push(telemetryStep(p.telemetry));
-  if (p.jev === "kept") steps.push("Jev: keep what .env has (TYPESAFE_API_KEY)");
-  else if (p.jev !== "off") steps.push("Jev: TYPESAFE_API_KEY from --typesafe-key, checked when the setup runs");
-  steps.push(p.compose ? `compose: use ${p.compose}` : `compose: download docker-compose.yml from ${COMPOSE_URL}`);
+  if (p.requirements.present.length) steps.push(words.present(p.requirements.present.join(", ")));
+  steps.push(telemetryStep(p.telemetry.kept, p.telemetry.value));
+  if (p.jev === "kept") steps.push(words.jevKept);
+  else if (p.jev !== "off") steps.push(words.jevGiven);
+  steps.push(p.compose ? words.composeUse(p.compose) : words.composeDownload(COMPOSE_URL));
   if (p.image || !p.start) {
-    steps.push("start: print the commands to run (docker compose up -d) and how to finish");
+    steps.push(words.printCommands);
     return steps;
   }
-  if (p.stop) steps.push(`stop: docker ${p.stop.join(" ")}, the way in it no longer uses`);
+  if (p.stop) steps.push(words.stop(p.stop.join(" ")));
   if (p.network === "tailscale") {
-    steps.push("start: docker compose up -d tailscale, wait until it's on the tailnet with HTTPS");
-    steps.push("PUBLIC_URL: write the address Tailscale gives it (https://<device>.<tailnet>.ts.net)");
-    steps.push("start: docker compose up -d, wait for the HTTPS certificate and /api/health");
+    steps.push(words.startTailscale, words.tailnetUrl, words.startCertificate);
   } else if (p.network === "domain" && p.publicUrl.now === `https://${p.domain}`) {
-    steps.push(`start: docker compose up -d, wait for https://${p.domain}`);
+    steps.push(words.startDomain(String(p.domain)));
   } else if (p.network === "domain") {
-    steps.push("start: docker compose up -d on localhost first, wait for /api/health");
-    steps.push("owner: wait for the first account (through an SSH tunnel), so nobody else can take the instance");
-    steps.push(`PUBLIC_URL: https://${p.domain ?? "<domain>"}, COMPOSE_PROFILES=https, then wait for the certificate`);
+    steps.push(words.startPrivately, words.owner, words.domainLive(p.domain ?? words.anyDomain));
   } else {
-    steps.push("start: docker compose up -d, wait for /api/health");
+    steps.push(words.start);
   }
   if (p.computer.state === "on" && p.requirements.install.length) {
-    steps.push(`install for the agents: ${requirementsCommand(p.computer.install, p.requirements.install)}`);
+    steps.push(words.install(requirementsCommand(p.computer.install, p.requirements.install)));
   }
   if (p.computer.state === "on" && p.computer.simple) {
-    steps.push(
-      `user ${SIMPLE_USER}: create it if missing (no sudo), keep its services running (loginctl enable-linger), give it ${SIMPLE_TOKEN_FILE}`,
-    );
+    steps.push(words.simpleUser(SIMPLE_USER, SIMPLE_TOKEN_FILE));
   }
   if (p.computer.state === "on") {
-    steps.push(
-      `agents' computer: ${p.computer.kept ? "if it isn't running and up to date, " : ""}${computerCommand(p.computer.install)}, then wait up to ${COMPUTER_WAIT_S} s for it to answer`,
-    );
+    const wait = p.computer.kept ? words.keptComputer : words.runComputer;
+    steps.push(wait(computerCommand(p.computer.install), String(COMPUTER_WAIT_S)));
   }
   const linked = p.network === "proxy" ? hasAppLink(p.publicUrl.now ?? "") : p.network !== "local";
-  steps.push(
-    linked
-      ? "finish: the address, the link that opens the DougBot phone or desktop app on it with its QR code, and what to do next"
-      : "finish: the address and what to do next",
-  );
+  steps.push(linked ? words.finishLinked : words.finish);
   return steps;
 }
-
-/** The phone app's sign-in screen (apps/mobile i18n, `auth.server`): its English labels and the Portuguese ones. */
-const SCAN_IN_APP = `tap "Change" next to the server, then "Scan QR code" ("Trocar" and "Escanear QR code" in Portuguese)`;
 
 /** What the person does once the setup is done. */
 export function nextSteps(p: {
@@ -1949,50 +2045,34 @@ export function nextSteps(p: {
   /** OWNER_CLAIM_SHA256 is set: only the owner link makes the first account (doug-0055). */
   claimed?: boolean;
 }): string[] {
+  const words = t().next;
   const steps: string[] = [];
-  const account =
-    p.firstRun === false
-      ? "sign in"
-      : p.claimed
-        ? "create the owner's account with the owner link (/owner#claim=…), the only way in until then"
-        : "create your account: the first one owns this instance";
+  const account = p.firstRun === false ? words.signIn : p.claimed ? words.claim : words.create;
   // The iPhone app before the App Store lists it (doug-0055), then the desktop app opened on this server.
   const stores = [
-    p.testflight
-      ? `iPhone: install TestFlight from the App Store, then open ${p.testflight.url} on the iPhone or type the code ${p.testflight.code} in TestFlight`
-      : null,
-    p.androidApk ? `Android: download ${p.androidApk}` : null,
+    p.testflight ? words.iphone(p.testflight.url, p.testflight.code) : null,
+    p.androidApk ? words.android(p.androidApk) : null,
   ].filter(Boolean);
-  const phoneApp = stores.length ? `install the DougBot app (${stores.join("; ")})` : "install the DougBot app";
-  const desktop = `Mac or Windows: install the DougBot app from ${DOWNLOAD_URL}, then open the App link above on that computer.`;
+  const phoneApp = stores.length ? words.phoneAppFrom(stores.join("; ")) : words.phoneApp;
+  const desktop = words.desktop(DOWNLOAD_URL);
   if (p.network === "tailscale") {
-    steps.push(
-      `On your computer, install Tailscale (${TS.download}) and sign in with the same account. Then open ${p.url} and ${account}.`,
-    );
-    steps.push(
-      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
-    );
+    steps.push(words.tailnetComputer(TS.download, p.url, account));
+    steps.push(words.tailnetPhone(TS.download, phoneApp, words.scan));
     steps.push(desktop);
-    steps.push(
-      `People you invite need your tailnet too: invite them to it (${TS.users}, "Invite users"), or share this server with theirs (its … menu in ${TS.machines}, "Share").`,
-    );
-    if (p.keyExpiry) {
-      steps.push(
-        `In ${TS.machines}, open this server's … menu and choose "Disable Key Expiry", or it leaves your tailnet on ${p.keyExpiry.slice(0, 10)}.`,
-      );
-    }
+    steps.push(words.tailnetPeople(TS.users, TS.machines));
+    if (p.keyExpiry) steps.push(words.keyExpiry(TS.machines, p.keyExpiry.slice(0, 10)));
   } else if (p.network === "domain" || p.network === "proxy") {
-    steps.push(`Open ${p.url} and ${account}.`);
+    steps.push(words.open(p.url, account));
     if (hasAppLink(p.url)) {
-      steps.push(
-        `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
-      );
+      steps.push(words.phone(phoneApp, words.scan));
       steps.push(desktop);
     }
   } else {
     const port = new URL(p.url).port || "80";
-    steps.push(`Open ${p.url} and ${account}.`);
-    steps.push(`On a server, open it from your computer through an SSH tunnel:\n$ ${sshTunnel(port, p.ssh)}`);
+    steps.push(words.open(p.url, account));
+    steps.push(words.localTunnel(sshTunnel(port, p.ssh)));
+    // A phone reaches only its own localhost: how to let it in, since this machine only is the default.
+    steps.push(words.localPhone);
   }
   return steps;
 }

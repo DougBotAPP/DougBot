@@ -1,7 +1,10 @@
+import { useDesktopLatest } from "@dougbot/client";
+import { downloadHref } from "@dougbot/client/lib/machines";
+import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
-import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo } from "@dougbot/ui";
+import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo, ProviderLogo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useCallback, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { CommandBlock } from "@/components/machine-bits";
@@ -31,8 +34,100 @@ const NAMES: Record<DougBotNome, string> = {
 /** The comparison's rows: what a cloud bot service does (from its own page), and what DougBot does instead. */
 const ROWS = ["where", "talk", "setup", "price"] as const;
 const STEPS = ["join", "talk", "install"] as const;
-/** The one line that installs DougBot on a server of one's own. */
+/**
+ * The one line that installs DougBot on a server of one's own. The installer speaks Portuguese where the server's
+ * locale names no language (most fresh servers, install.sh), so a page in any other language asks it for English.
+ */
 const SELF_HOST_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
+const SELF_HOST_COMMAND_EN = `${SELF_HOST_COMMAND} -s -- --lang en`;
+/** The official repository: the code, the issues and the pull requests (docs/adr/doug-0044-dougbot-official-repo.md). */
+const GITHUB_URL = "https://github.com/DougBotAPP/DougBot";
+/** Where people who run DougBot on their own server, and developers, write to the team. */
+const SUPPORT_EMAIL = "dev@dougbot.app";
+
+/**
+ * Real screens of the app, the same set the repository's README shows, served from `/landing/<en|pt>-<file>.webp`:
+ * Portuguese for a page in Portuguese, English for every other language.
+ */
+const SCREENS = [
+  { key: "channel", file: "channel" },
+  { key: "doug", file: "doug" },
+  { key: "team", file: "team" },
+  { key: "video", file: "video-review" },
+  { key: "portal", file: "portal" },
+  { key: "whatsapp", file: "whatsapp" },
+] as const;
+type ScreenKey = (typeof SCREENS)[number]["key"];
+
+/**
+ * Connections the catalog offers (`packages/engine/src/connectors/presets.ts`, the native ones and the mailboxes), by
+ * their one-color icon in `/connectors` and the service's own name, which stays the same in every language.
+ */
+const CONNECTIONS: { icon: string; name: string }[] = [
+  { icon: "whatsapp", name: "WhatsApp" },
+  { icon: "gmail", name: "Gmail" },
+  { icon: "googlecalendar", name: "Google Calendar" },
+  { icon: "googledrive", name: "Google Drive" },
+  { icon: "googledocs", name: "Google Docs" },
+  { icon: "googlesheets", name: "Google Sheets" },
+  { icon: "notion", name: "Notion" },
+  { icon: "github", name: "GitHub" },
+  { icon: "linear", name: "Linear" },
+  { icon: "jira", name: "Jira" },
+  { icon: "asana", name: "Asana" },
+  { icon: "clickup", name: "ClickUp" },
+  { icon: "monday", name: "monday.com" },
+  { icon: "airtable", name: "Airtable" },
+  { icon: "hubspot", name: "HubSpot" },
+  { icon: "stripe", name: "Stripe" },
+  { icon: "mercadopago", name: "Mercado Pago" },
+  { icon: "instagram", name: "Instagram" },
+  { icon: "facebook", name: "Facebook" },
+  { icon: "meta", name: "Meta Ads" },
+  { icon: "tiktok", name: "TikTok" },
+  { icon: "youtube", name: "YouTube" },
+  { icon: "linkedin", name: "LinkedIn" },
+  { icon: "x", name: "X" },
+  { icon: "threads", name: "Threads" },
+  { icon: "telegram", name: "Telegram" },
+  { icon: "figma", name: "Figma" },
+  { icon: "miro", name: "Miro" },
+  { icon: "calendly", name: "Calendly" },
+  { icon: "dropbox", name: "Dropbox" },
+  { icon: "zendesk", name: "Zendesk" },
+  { icon: "intercom", name: "Intercom" },
+  { icon: "supabase", name: "Supabase" },
+  { icon: "vercel", name: "Vercel" },
+  { icon: "sentry", name: "Sentry" },
+  { icon: "zapier", name: "Zapier" },
+  { icon: "webflow", name: "Webflow" },
+  { icon: "frameio", name: "Frame.io" },
+  { icon: "klaviyo", name: "Klaviyo" },
+  { icon: "todoist", name: "Todoist" },
+  { icon: "posthog", name: "PostHog" },
+];
+
+/** The AI a workspace brings (a plan or an API key), by the maker's mark (`brand/marks.ts`) and name. */
+const MODELS: { id: string; name: string }[] = [
+  { id: "claude", name: "Claude" },
+  { id: "openai", name: "ChatGPT" },
+  { id: "gemini", name: "Gemini" },
+  { id: "deepseek", name: "DeepSeek" },
+  { id: "kimi", name: "Kimi" },
+  { id: "zai", name: "Z.ai" },
+  { id: "minimax", name: "MiniMax" },
+  { id: "openrouter", name: "OpenRouter" },
+];
+
+/** Where DougBot installs, the install block's tabs: a server of one's own, or the desktop app on each system. */
+type Way = "server" | "mac" | "windows" | "linux";
+const WAYS: Way[] = ["server", "mac", "windows", "linux"];
+/** Each system's build (`/api/app/desktop/latest`'s target, as `/download` asks for it) and its maker's mark. */
+const DESKTOP: Record<Exclude<Way, "server">, { target: "darwin" | "windows" | "linux"; logo: string }> = {
+  mac: { target: "darwin", logo: "apple" },
+  windows: { target: "windows", logo: "windows" },
+  linux: { target: "linux", logo: "linux" },
+};
 
 /** What the team is doing, on the moving strip under the hero: who, which line, and in which state. */
 type State = "done" | "working" | "waiting";
@@ -57,9 +152,11 @@ const FLOATERS: { bot: DougBotNome; key: string; state: State; className: string
 const ORBIT: DougBotNome[] = ["rosa", "sony", "mark", "chess", "kiara", "junin"];
 
 /**
- * The public landing of `/empresas` (ADR doug-0033): what the team does that a chat of bots doesn't, the team that
- * comes with it, how DougBot differs from cloud bot services, how a company gets it, and the waiting list (`form`, one
- * email field). Always on the identity's dark stage, in glass: the Doug's icon comes in over the hero and scrolls away
+ * The public landing of `/empresas` (ADR doug-0033): what the team does that a chat of bots doesn't, the app's real
+ * screens, the team that comes with it, the connections, how DougBot differs from cloud bot services, how to install it
+ * for free (the open-source code on GitHub, a server's one-line install and the desktop apps), and the list for an
+ * implementation by the DougBot team (`form`, one email field): DougBot is installed in each company by the team, not
+ * sold as a cloud subscription. Always on the identity's dark stage, in glass: the Doug's icon comes in over the hero and scrolls away
  * with it (the bar keeps its own mark), a field of shards swirls around the pointer, a window the scroll brings
  * level, a sentence that lights up word by word, a camera that travels between four scenes, the team sliding by, and
  * pieces that come in as they reach the screen. Every piece that moves by itself stops with less motion. The window,
@@ -80,10 +177,13 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
       <main>
         <Hero />
         <Activity />
+        <Screens />
         <Manifesto />
         <WhyStage />
         <Crew />
+        <Connections />
         <Compare />
+        <GetStarted />
         <Steps />
 
         <section className="cl-section cl-join" id="lista" aria-labelledby="cl-join">
@@ -126,8 +226,6 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
             </span>
           </div>
         </section>
-
-        <SelfHost />
       </main>
 
       <footer className="cl-foot">
@@ -139,6 +237,18 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
           <span className="cl-foot__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
+          <a className="ac-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <Link className="ac-link" to="/docs">
+            {t("companies.landing.foot.docs")}
+          </Link>
+          <Link className="ac-link" to="/download">
+            {t("companies.landing.foot.download")}
+          </Link>
+          <a className="ac-link" href={`mailto:${SUPPORT_EMAIL}`}>
+            {t("companies.landing.foot.support")}
+          </a>
           <Link className="ac-link" to={inPt ? "/termos" : "/terms"}>
             {t("companies.page.terms")}
           </Link>
@@ -164,7 +274,7 @@ export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinSt
   );
 }
 
-/** The floating glass bar: the logo, the sections, the language, sign in and the list. */
+/** The floating glass bar: the logo, the sections, the language, the code on GitHub, sign in and the list. */
 function Bar() {
   const { t } = useTranslation();
   return (
@@ -174,14 +284,21 @@ function Bar() {
           <Logo size={24} />
         </Link>
         <nav className="cl-bar__nav" aria-label={t("companies.landing.navLabel")}>
-          <a href="#diferenca">{t("companies.landing.nav.difference")}</a>
+          <a href="#telas">{t("companies.landing.nav.screens")}</a>
           <a href="#time">{t("companies.landing.nav.team")}</a>
-          <a href="#como">{t("companies.landing.nav.how")}</a>
+          <a href="#conexoes">{t("companies.landing.nav.connections")}</a>
+          <a href="#instalar">{t("companies.landing.nav.install")}</a>
         </nav>
         <span className="cl-bar__end">
           <span className="cl-bar__lang">
             <LanguageSelect signedIn={false} align="end" />
           </span>
+          <Button asChild size="sm" variant="ghost" className="cl-bar__gh">
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label={t("companies.landing.github")}>
+              <ProviderLogo id="github" size="xs" />
+              <span className="cl-bar__gh-name">GitHub</span>
+            </a>
+          </Button>
           <Button asChild size="sm" variant="ghost" className="cl-bar__signin">
             <Link to="/login">{t("companies.landing.nav.signIn")}</Link>
           </Button>
@@ -202,21 +319,34 @@ function Bar() {
 function Emblem() {
   return (
     <div className="cl-emblem">
-      <span className="cl-emblem__ring" aria-hidden="true">
-        <span className="cl-emblem__orbit">
-          {ORBIT.map((b, i) => (
-            <span key={b} className="cl-emblem__sat" style={{ "--i": i, "--n": ORBIT.length } as CSSProperties}>
-              <span className="cl-emblem__bot">
-                <BotFace bot={BOTS[b]} guess={44} />
-              </span>
-            </span>
-          ))}
-        </span>
-      </span>
+      <Orbit side="back" />
       <div className="cl-emblem__spot">
         <DougLogo className="cl-emblem__logo" />
       </div>
+      <Orbit side="front" />
     </div>
+  );
+}
+
+/**
+ * The ring the team circles on, drawn twice with the same orbit: the back half under the Doug's icon and the front
+ * half over it, each bot shown in one of them at a time. A bot passes behind the icon at the top of the ring and in
+ * front of it at the bottom, as a ring in 3D does, while the icon stays out of the ring's 3D space (its blurred layers
+ * would flatten the ring's faces there).
+ */
+function Orbit({ side }: { side: "back" | "front" }) {
+  return (
+    <span className={`cl-emblem__ring cl-emblem__ring--${side}`} aria-hidden="true">
+      <span className="cl-emblem__orbit">
+        {ORBIT.map((b, i) => (
+          <span key={b} className="cl-emblem__sat" style={{ "--i": i, "--n": ORBIT.length } as CSSProperties}>
+            <span className="cl-emblem__bot">
+              <BotFace bot={BOTS[b]} guess={44} />
+            </span>
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -255,18 +385,26 @@ function Hero() {
           <Button asChild variant="primary" size="lg">
             <a href="#lista">{t("companies.landing.hero.join")}</a>
           </Button>
-          <a className="cl-ghost cl-glass" href="#porque">
-            {t("companies.landing.hero.compare")}
+          <a className="cl-ghost cl-glass" href="#instalar">
+            {t("companies.landing.hero.install")}
             <Icon name="arrowDown" size={16} />
           </a>
+          <a
+            className="cl-ghost cl-glass"
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("companies.landing.github")}
+          >
+            <ProviderLogo id="github" size="xs" />
+            GitHub
+          </a>
+          <AppStoreBadge />
         </div>
         <p className="cl-note cl-rise" style={{ "--d": 4 } as CSSProperties}>
           <Icon name="lock" size={16} />
           {t("companies.landing.hero.note")}
         </p>
-        <a className="ac-link cl-hero__self cl-rise" href="#servidor" style={{ "--d": 4 } as CSSProperties}>
-          {t("companies.landing.self.jump")}
-        </a>
       </div>
 
       <div className="cl-hero__stage cl-rise" style={{ "--d": 5 } as CSSProperties}>
@@ -517,27 +655,277 @@ function Steps() {
   );
 }
 
-/** The way in for whoever runs a server of their own, small under the list: the one-line install, its guide, the apps. */
-function SelfHost() {
+/**
+ * Arrow keys move along a row of tabs (the WAI-ARIA tabs pattern, activation follows focus): the next or previous
+ * value, wrapping at the ends, and the focus goes with it.
+ */
+function tabKeys<T extends string>(values: readonly T[], value: T, pick: (v: T) => void, attr: string) {
+  return (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = values.indexOf(value);
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = values[(i + step + values.length) % values.length] as T;
+    pick(next);
+    e.currentTarget.querySelector<HTMLElement>(`[${attr}="${next}"]`)?.focus();
+  };
+}
+
+/** The app as it is: a row of tabs over one real screen at a time, with what it shows in a line under it. */
+function Screens() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language?.toLowerCase().startsWith("pt") ? "pt" : "en";
+  const [shown, setShown] = useState<ScreenKey>("channel");
+  const keys = SCREENS.map((s) => s.key);
+  const screen = SCREENS.find((s) => s.key === shown) ?? SCREENS[0];
+  const caption = t(`companies.landing.screens.items.${shown}.caption` as never) as string;
+  return (
+    <section className="cl-section" id="telas" aria-labelledby="cl-screens">
+      <SectionHead
+        id="cl-screens"
+        eyebrow={t("companies.landing.screens.eyebrow")}
+        title={t("companies.landing.screens.title")}
+        lead={t("companies.landing.screens.lead")}
+      />
+      <div className="cl-screens" data-reveal>
+        <div
+          className="cl-tabs"
+          role="tablist"
+          aria-label={t("companies.landing.screens.label")}
+          onKeyDown={tabKeys(keys, shown, setShown, "data-screen")}
+        >
+          {SCREENS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              role="tab"
+              className="cl-tab"
+              id={`cl-screen-${s.key}`}
+              data-screen={s.key}
+              aria-selected={s.key === shown}
+              aria-controls="cl-screen-panel"
+              tabIndex={s.key === shown ? 0 : -1}
+              onClick={() => setShown(s.key)}
+            >
+              {t(`companies.landing.screens.items.${s.key}.tab` as never)}
+            </button>
+          ))}
+        </div>
+        <figure
+          className="cl-screens__frame cl-glass cl-glass--thick"
+          id="cl-screen-panel"
+          role="tabpanel"
+          aria-labelledby={`cl-screen-${shown}`}
+        >
+          <img
+            src={`/landing/${lang}-${screen.file}.webp`}
+            alt={caption}
+            width={1600}
+            height={1000}
+            loading="lazy"
+            decoding="async"
+          />
+          <figcaption aria-hidden="true">{caption}</figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+/** What DougBot connects to: the catalog's apps as a grid of marks, any MCP server, and the AI each workspace brings. */
+function Connections() {
   const { t } = useTranslation();
   return (
-    <section className="cl-section cl-self" id="servidor" aria-labelledby="cl-self">
-      <div className="cl-self__card cl-glass" data-reveal>
-        <h2 className="cl-self__title" id="cl-self">
-          {t("companies.landing.self.title")}
-        </h2>
-        <p className="cl-self__lead">{t("companies.landing.self.lead")}</p>
-        <CommandBlock command={SELF_HOST_COMMAND} labelled />
-        <p className="cl-self__links">
+    <section className="cl-section" id="conexoes" aria-labelledby="cl-conn">
+      <SectionHead
+        id="cl-conn"
+        eyebrow={t("companies.landing.connections.eyebrow")}
+        title={t("companies.landing.connections.title")}
+        lead={t("companies.landing.connections.lead")}
+      />
+      <ul className="cl-conn" aria-label={t("companies.landing.connections.label")} data-reveal>
+        {CONNECTIONS.map((c) => (
+          <li key={c.icon} className="cl-conn__item">
+            <span
+              className="cl-conn__logo"
+              style={{ "--logo": `url(/connectors/${c.icon}.svg)` } as CSSProperties}
+              aria-hidden="true"
+            />
+            <span className="cl-conn__name">{c.name}</span>
+          </li>
+        ))}
+        <li className="cl-conn__item cl-conn__item--more">
+          <Icon name="plug" size={16} />
+          <span className="cl-conn__name">{t("companies.landing.connections.more")}</span>
+        </li>
+      </ul>
+      <div className="cl-models" data-reveal>
+        <span className="cl-models__lead">{t("companies.landing.connections.models")}</span>
+        <ul className="cl-models__list">
+          {MODELS.map((m) => (
+            <li key={m.id} className="cl-models__item">
+              <ProviderLogo id={m.id} size="chip" />
+              {m.name}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Install it yourself, as an open-source project's page does: tabs for a server of one's own (the one-line install)
+ * and the desktop app on each system (its newest build, straight from here, and the full steps at `/download`), then
+ * the code on GitHub, the docs and the team's address.
+ */
+function GetStarted() {
+  const { t } = useTranslation();
+  const [way, setWay] = useState<Way>("server");
+  return (
+    <section className="cl-section cl-start" id="instalar" aria-labelledby="cl-start">
+      <SectionHead
+        id="cl-start"
+        eyebrow={t("companies.landing.start.eyebrow")}
+        title={t("companies.landing.start.title")}
+        lead={t("companies.landing.start.lead")}
+      />
+      <div className="cl-start__card cl-glass cl-glass--thick" data-reveal>
+        <div
+          className="cl-tabs"
+          role="tablist"
+          aria-label={t("companies.landing.start.label")}
+          onKeyDown={tabKeys(WAYS, way, setWay, "data-way")}
+        >
+          {WAYS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              role="tab"
+              className="cl-tab"
+              id={`cl-way-${w}`}
+              data-way={w}
+              aria-selected={w === way}
+              aria-controls="cl-way-panel"
+              tabIndex={w === way ? 0 : -1}
+              onClick={() => setWay(w)}
+            >
+              {w === "server" ? <Icon name="cloud" size={16} /> : <ProviderLogo id={DESKTOP[w].logo} size="xs" />}
+              {w === "server" ? t("companies.landing.start.server") : t(`machines.os.${DESKTOP[w].target}`)}
+            </button>
+          ))}
+        </div>
+        <div className="cl-start__panel" role="tabpanel" id="cl-way-panel" aria-labelledby={`cl-way-${way}`}>
+          {way === "server" ? <ServerWay /> : <DesktopWay key={way} system={way} />}
+        </div>
+      </div>
+      <div className="cl-start__more" data-reveal>
+        <div className="cl-start__get">
+          <a className="cl-repo cl-glass" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+            <ProviderLogo id="github" size="sm" />
+            <span className="cl-repo__name">DougBotAPP/DougBot</span>
+            <Icon name="external" size={16} />
+          </a>
+          <AppStoreBadge />
+        </div>
+        <p className="cl-start__links">
+          <Link className="ac-link" to="/docs">
+            {t("companies.landing.start.docs")}
+          </Link>
           <Link className="ac-link" to="/docs/$slug" params={{ slug: "install-on-a-server" }}>
             {t("companies.landing.self.guide")}
           </Link>
-          <Link className="ac-link" to="/download">
-            {t("companies.landing.self.apps")}
-          </Link>
+          <a className="ac-link" href={`mailto:${SUPPORT_EMAIL}`}>
+            {SUPPORT_EMAIL}
+          </a>
         </p>
       </div>
     </section>
+  );
+}
+
+/** A server of one's own: the one line to paste, and what happens after it. */
+function ServerWay() {
+  const { t, i18n } = useTranslation();
+  const inPt = i18n.language?.toLowerCase().startsWith("pt");
+  return (
+    <div className="cl-way">
+      <h3 className="cl-way__title">{t("companies.landing.start.serverTitle")}</h3>
+      <p className="cl-way__lead">{t("companies.landing.self.lead")}</p>
+      <CommandBlock command={inPt ? SELF_HOST_COMMAND : SELF_HOST_COMMAND_EN} labelled />
+      <p className="cl-way__note">{t("companies.landing.start.serverNote")}</p>
+    </div>
+  );
+}
+
+/**
+ * The desktop app on one system: its newest build as the button (the same release `/download` offers), or that page
+ * while the release is being read or can't be; Windows and Linux also come for ARM64.
+ */
+function DesktopWay({ system }: { system: Exclude<Way, "server"> }) {
+  const { t } = useTranslation();
+  const [arm, setArm] = useState(false);
+  const { target } = DESKTOP[system];
+  const build = useDesktopLatest(target, system === "mac" || arm ? "aarch64" : "x86_64");
+  const release = build.data ?? null;
+  const name = t(`machines.os.${target}`);
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const search = { system, ...(arm ? { arch: "arm64" as const } : {}) };
+  return (
+    <div className="cl-way">
+      <h3 className="cl-way__title">{t("companies.landing.start.desktopTitle", { system: name })}</h3>
+      <p className="cl-way__lead">{t("install.page.text")}</p>
+      <div className="cl-way__get">
+        <Button asChild variant="primary" size="lg">
+          {release ? (
+            <a href={downloadHref(release.url, origin)} download>
+              <Icon name="download" />
+              {t("devices.downloadFor", { system: name })}
+            </a>
+          ) : (
+            <Link to="/download" search={search}>
+              <Icon name="download" />
+              {t("devices.downloadFor", { system: name })}
+            </Link>
+          )}
+        </Button>
+        {release && <span className="cl-way__version">{t("install.page.version", { version: release.version })}</span>}
+      </div>
+      <p className="cl-way__links">
+        <Link className="ac-link" to="/download" search={search}>
+          {t("install.fullGuide")}
+        </Link>
+        {system !== "mac" && (
+          <button type="button" className="ac-link" onClick={() => setArm(!arm)}>
+            {arm ? t("install.page.useX64") : t("install.page.useArm")}
+          </button>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The iPhone app on the App Store, as the store's own badge reads ("Download on the" over "App Store", Apple's mark
+ * before them), on the landing's glass.
+ */
+function AppStoreBadge() {
+  const { t } = useTranslation();
+  if (!PHONE_STORES.appStore) return null;
+  return (
+    <a
+      className="cl-store cl-glass"
+      href={PHONE_STORES.appStore}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={t("companies.landing.appStore.label")}
+    >
+      <ProviderLogo id="apple" size="xs" className="cl-store__mark" />
+      <span className="cl-store__words">
+        <span className="cl-store__small">{t("companies.landing.appStore.small")}</span>
+        <span className="cl-store__name">App Store</span>
+      </span>
+    </a>
   );
 }
 

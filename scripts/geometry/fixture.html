@@ -1,5 +1,7 @@
 <!-- check.ts lays this out before any screen: each rule must catch its bad-* and leave its good-* alone. -->
 <style>
+  .hit-card::after { content: ""; position: absolute; inset: 0; }
+  .hit-target::after { content: ""; position: absolute; inset: -4px; }
   .box { border: 1px solid #000; width: 400px; margin: 8px; }
   .inline { display: flex; align-items: center; }
   .float { pointer-events: none; }
@@ -236,6 +238,9 @@
 <div class="ag-rc bad-undoinline" style="display: flex; gap: 8px; width: 320px"><span>Mudei as instruções de Iara.</span><button type="button">Desfazer</button></div>
 <p class="ag-rc good-undoinline" style="display: block; width: 320px">Mudei as instruções de Iara. <button type="button" data-undo="">Desfazer</button></p>
 
+<div style="position: relative; width: 300px; height: 80px"><button type="button" class="thread-panel__close" style="position: absolute; top: 8px; right: 8px; width: 32px; height: 32px">×</button><div class="thread-panel__page"><div style="display: flex; justify-content: flex-end; padding: 16px 16px 0"><button type="button" class="bad-paneclose" style="width: 32px; height: 32px">…</button></div></div></div>
+<div style="position: relative; width: 300px; height: 80px"><button type="button" class="thread-panel__close" style="position: absolute; top: 8px; right: 8px; width: 32px; height: 32px">×</button><div class="thread-panel__page"><div style="display: flex; justify-content: flex-end; padding: 8px 48px 0 0"><button type="button" class="good-paneclose" style="width: 32px; height: 32px">…</button></div></div></div>
+
 <div class="ac-typing bad-barend" data-active="true" style="width: 300px"><span><b>Nina</b> consultando o Email…</span><span class="stop-run-wrap"><button type="button" class="stop-run" aria-label="Parar"></button></span></div>
 <div class="ac-typing good-barend" data-active="true" style="width: 300px"><span style="flex: 1 1 0; min-width: 0"><b>Nina</b> consultando o Email…</span><span class="stop-run-wrap"><button type="button" class="stop-run" aria-label="Parar"></button></span></div>
 
@@ -267,3 +272,26 @@
 <div class="good-strayend--inset" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 240px"><span style="flex: 1 1 auto">Aprovado por você</span><span style="flex: 1 1 100%; margin-left: 32px">Executou às 10:02</span></div>
 <div class="good-strayend--control" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 180px"><span>Avisar por e-mail</span><button type="button" class="ac-btn ac-btn--sm" style="margin-left: auto">Ativar</button></div>
 <div class="bad-strayend--status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 180px"><span>Importar do Slack</span><span class="ac-chip" style="margin-left: auto">Concluído</span></div>
+<!-- A panel floating over words with no ground of its own puts two texts on top of each other. -->
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o painel cobre</p><aside class="bad-seethrough" style="position: absolute; inset: 0"><p style="margin: 0">Detalhes do agente</p></aside></div>
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o painel cobre</p><aside class="bad-seethrough--faint" style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.05)"><p style="margin: 0">Detalhes do agente</p></aside></div>
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o painel cobre</p><aside class="good-seethrough" style="position: absolute; inset: 0; background: #fff"><p style="margin: 0">Detalhes do agente</p></aside></div>
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o painel cobre</p><aside class="good-seethrough--frost" style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(24px)"><p style="margin: 0">Detalhes do agente</p></aside></div>
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o painel cobre</p><aside class="good-seethrough--gradient" style="position: absolute; inset: 0; background: linear-gradient(rgb(12, 13, 12), rgb(12, 13, 12))"><p style="margin: 0; color: #fff">Detalhes do agente</p></aside></div>
+<div style="position: relative; width: 400px; height: 80px"><svg class="ac-icon" width="16" height="16" style="position: absolute; top: 2px; left: 4px"><path d="M0 0h16v16H0z"/></svg><aside class="bad-seethrough--icons" style="position: absolute; inset: 0"><p style="margin: 0">Versões do arquivo</p></aside></div>
+<!-- A dim over a stage inside a grounded dialog: the dialog already stands between its words and the page's. -->
+<div style="position: relative; width: 400px; height: 80px"><p style="margin: 0">Uma resposta longa que o diálogo cobre</p><div style="position: absolute; inset: 0; background: #fff"><div class="good-seethrough--within" style="position: absolute; inset: 0"><p style="margin: 0">A tela ainda não abriu</p></div></div></div>
+<!-- A bubble's head with nothing to show (a name left to screen readers) keeps no line. -->
+<div class="ac-msg__bubble-head bad-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Ada</span></span></div>
+<div class="ac-msg__bubble-head good-hollowhead" style="width: 200px; height: 20px"><span class="ac-msg__author">Ada</span></div>
+<article class="ac-msg bad-bubbletop" style="width: 320px"><span class="ac-msg__avatar" style="padding-top: 10px"><span class="ac-avatar" style="width: 24px; height: 24px; border-radius: 50%; background: #888"></span></span><div class="ac-msg__body"><div class="ac-msg__text" style="width: fit-content; padding: 10px 16px; border-radius: 20px; background: #e8e8e8; font: 15px/22px var(--font-sans)">Faltam 14.</div></div></article>
+<article class="ac-msg good-bubbletop" style="width: 320px"><span class="ac-msg__avatar" style="padding-top: 0px"><span class="ac-avatar" style="width: 24px; height: 24px; border-radius: 50%; background: #888"></span></span><div class="ac-msg__body"><div class="ac-msg__text" style="width: fit-content; padding: 10px 16px; border-radius: 20px; background: #e8e8e8; font: 15px/22px var(--font-sans)">Faltam 14.</div></div></article>
+<!-- A touch target grown past a button is the button's own: on a static one it stretches over the whole bar. -->
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target bad-loosehit" style="position: static; width: 36px; height: 36px">+</button></div>
+<div style="position: relative; display: flex; gap: 24px; width: 360px; padding: 8px"><button type="button" class="hit-target good-loosehit" style="position: relative; width: 36px; height: 36px">+</button></div>
+<!-- A phone's tab bar: a control behind it that nothing scrolls out from under it takes no tap. -->
+<div class="vd-tabbar" style="position: fixed; left: 0; bottom: 0; width: 220px"><div class="ac-tabbar__capsule" style="height: 60px; background: #eee"></div></div>
+<div style="position: fixed; left: 8px; bottom: 12px"><button type="button" class="bad-undertabs" style="width: 90px; height: 32px">Salvar</button></div>
+<div style="position: fixed; left: 8px; bottom: 80px"><button type="button" class="good-undertabs" style="width: 90px; height: 32px">Salvar</button></div>
+<div style="position: fixed; left: 108px; bottom: 0; width: 100px; height: 100px; overflow-y: auto"><div style="height: 56px"></div><button type="button" class="good-undertabs--scrolls" style="width: 90px; height: 32px">Salvar</button><div style="height: 200px"></div></div>
+<div style="position: relative; width: 200px; height: 60px"><button type="button" class="hit-card good-loosehit--card" style="position: static">Painel de erros</button></div>

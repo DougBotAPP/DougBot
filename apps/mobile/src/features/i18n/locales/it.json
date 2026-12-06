@@ -346,6 +346,17 @@
       "channels": "Gruppi",
       "people": "Persone"
     },
+    "today": {
+      "decisions_one": "{{count}} decisione",
+      "decisions_many": "{{count}} decisioni",
+      "decisions_other": "{{count}} decisioni",
+      "changes_one": "{{count}} modifica",
+      "changes_many": "{{count}} modifiche",
+      "changes_other": "{{count}} modifiche",
+      "working_one": "{{count}} al lavoro",
+      "working_many": "{{count}} al lavoro",
+      "working_other": "{{count}} al lavoro"
+    },
     "ok": "OK",
     "paused": {
       "limit": "In pausa · limite dell'IA",
@@ -1328,6 +1339,8 @@
     "notifications": "Notifiche",
     "pushOff": "Le notifiche sono disattivate",
     "pushOffSub": "Attivale nelle Impostazioni del telefono per ricevere gli avvisi.",
+    "pushNone": "Nessuna notifica su questo dispositivo",
+    "pushNoneHow": "Questa app non può ricevere notifiche su questo dispositivo. Usa DougBot nel browser o nell’app per computer.",
     "language": "Lingua",
     "start": "Quando si apre l'app",
     "startHome": "Conversazioni",
@@ -1872,16 +1885,16 @@
       "question": "aspetta la tua risposta",
       "mission": "aspetta la tua revisione"
     },
+    "rowWaitLine": {
+      "approval": "Ti aspetta",
+      "question": "Aspetta la tua risposta",
+      "mission": "Aspetta la tua revisione"
+    },
     "doingLabel": "al lavoro: {{what}}",
     "first": {
       "subtitle": "Compare qui, come una chat.",
       "create": "Crea il mio primo agente",
       "examples": "Oppure inizia con uno di questi"
-    },
-    "rowWaitLine": {
-      "approval": "Ti aspetta",
-      "question": "Aspetta la tua risposta",
-      "mission": "Aspetta la tua revisione"
     }
   },
   "activityNow": {
@@ -3518,8 +3531,8 @@
       "viewerText": "Quando qualcuno scrive, lo leggi qui."
     },
     "ai": {
-      "title": "Dai ai tuoi agenti un'IA con cui pensare",
-      "text": "Collega un piano che già paghi e inizieranno a lavorare con quello."
+      "title": "Usa il piano IA che già paghi",
+      "text": "Collega un piano e segui qui quanto ne usa ogni agente."
     },
     "vaultPersonal": {
       "title": "Tieni al sicuro i tuoi login",
@@ -4058,6 +4071,13 @@
     "choose": "Scegli l'assistente",
     "locked": "Con il telefono bloccato, prima lo sblocchi. Nessuna conversazione appare nella schermata di blocco."
   },
+  "usageSheet": {
+    "covering": "{{name}} sta coprendo.",
+    "usingNow": "Chi lo sta usando ora",
+    "others": "Altri account",
+    "seeAll": "Vedi tutto",
+    "monthWorth": "Questo mese costerebbe {{amount}} tramite l'API"
+  },
   "vidro": {
     "place": {
       "chats": "Chat",
@@ -4140,7 +4160,8 @@
       "events_one": "impegno",
       "events_many": "impegni",
       "events_other": "impegni",
-      "nothingToday": "Niente in agenda oggi"
+      "nothingToday": "Niente in agenda oggi",
+      "by": "di {{name}}"
     },
     "home": {
       "w": {
@@ -4417,6 +4438,9 @@
         "calling": "Chiamata in corso",
         "ringing": "Squilla",
         "in_call": "In chiamata",
+        "live": "Dal vivo",
+        "taken_over": "Hai preso il controllo",
+        "wrapping_up": "Chiusura",
         "ended": "Chiamata terminata",
         "failed": "Non è andata a buon fine"
       },
@@ -4425,7 +4449,15 @@
       "showTranscript": "Vedi cosa è stato detto",
       "hideTranscript": "Nascondi",
       "agent": "Doug",
-      "person": "Quella persona"
+      "person": "Quella persona",
+      "youLabel": "Tu",
+      "fromLine": "Da {{number}}",
+      "takeOver": "Subentra",
+      "endCall": "Termina",
+      "takeoverUnsupported": "Questa linea non supporta ancora il subentro nelle chiamate in diretta.",
+      "callEnded": "Questa chiamata è già terminata.",
+      "callerIdMine": "Questa chiamata mostrerà il tuo numero ({{number}}).",
+      "callerIdBrazil": "Le chiamate verso il Brasile (+55) partono da {{line}} perché gli operatori bloccano i numeri esterni."
     }
   }
 }

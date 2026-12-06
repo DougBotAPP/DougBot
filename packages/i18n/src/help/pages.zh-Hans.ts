@@ -695,17 +695,26 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "在你自己的服务器上免费运行 agentes.chat，供整个团队使用。一条命令就能装好。",
     sections: [
       {
-        id: "choose",
-        heading: "选哪种方式",
+        id: "install",
+        heading: "安装",
         blocks: [
+          "在服务器上运行：",
           {
-            list: [
-              "**agentes.chat Cloud**：适合任何团队，在哪里都能访问。由我们运行、更新和备份。每个工作区都有自己的电脑，每个智能体在上面都是独立的用户。",
-              "**你的电脑，配合应用**：适合你自己或小团队，在那台电脑开机时可以访问。一台一直开着的 Mac mini 就很合适。一键更新，手动备份。智能体在那台电脑上以你的身份运行。",
-              "**服务器**：适合更大的团队，一直在线。用三条命令更新，还可以每天自动备份。在 Debian 13 上，每个智能体都是独立的用户。",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "从你的电脑迁移到服务器：[迁移到服务器](/help/run-on-your-computer#moving)。任何一种方式都可以通过 [带上你的智能体](/help/import) 从另一种方式带来智能体。",
+          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
+          "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
+          "不用安装程序，同样的设置可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "由团队部署",
+        blocks: [
+          "想让我们来做？DougBot 团队可以为你的公司完成部署。请写信至 [dev@dougbot.app](mailto:dev@dougbot.app)。",
         ],
       },
       {
@@ -716,25 +725,22 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "一台 64 位 Linux（x64 或 arm64）服务器或 VPS。小团队可以从 2 个 CPU、4 GB 内存和 20 GB 磁盘起步。在 Mac 或 PC 上，[应用就能运行 agentes.chat](/help/run-on-your-computer)，不需要 Docker。",
               "带 Compose 的 Docker。在 Linux 上，缺少时安装程序会先问你，再帮你装上。",
-              "一种访问方式：一个免费的 Tailscale 账号（默认方式，私有，不需要域名，也不用开放端口），或者一个指向服务器的域名，并开放 80 和 443 端口。",
+              "一种访问方式：一个免费的 Tailscale 账号（私有，不需要域名，也不用开放端口），或者一个指向服务器的域名，并开放 80 和 443 端口。",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "安装",
+        id: "choose",
+        heading: "选哪种方式",
         blocks: [
-          "在服务器上运行：",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**服务器**：适合更大的团队，一直在线。用三条命令更新，还可以每天自动备份。在 Debian 13 上，每个智能体都是独立的用户。",
+              "**你的电脑，配合应用**：适合你自己或小团队，在那台电脑开机时可以访问。一台一直开着的 Mac mini 就很合适。一键更新，手动备份。智能体在那台电脑上以你的身份运行。",
+            ],
           },
-          "它会装好缺少的东西，然后问几个问题：大家怎么访问、邮件、这台服务器是否也当作智能体的电脑，以及是否发送匿名使用统计。按 Enter 采用建议的答案。它装在 `/opt/dougbot`（已经能用 Docker 的用户装在 `~/dougbot`），第一次会下载大约 2 GB。",
-          "最后它会显示服务器的地址和一个给手机用的二维码。再运行一次也没关系：它会保留你的设置，只补上缺少的部分。",
-          "有 Node.js 18 或更新版本时，在空文件夹里运行 `npx @dougbot/setup` 是同样的设置。没有 Node 的话，它可以从应用的镜像在当前文件夹里运行，最后会给出启动其余部分的命令：",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "从你的电脑迁移到服务器：[迁移到服务器](/help/run-on-your-computer#moving)。任何一种方式都可以通过 [带上你的智能体](/help/import) 从另一种方式带来智能体。",
         ],
       },
       {
@@ -743,9 +749,9 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale**，默认方式：在 `https://dougbot.<你的tailnet>.ts.net` 上的私有 HTTPS，只有你 Tailscale 网络里的设备能打开。安装前，先在 https://console.tailscale.com/admin/dns 打开 MagicDNS 和 HTTPS。随后设置会显示一个链接和二维码，用来登录 Tailscale 并添加服务器。",
+              "**Tailscale**：在 `https://dougbot.<你的tailnet>.ts.net` 上的私有 HTTPS，只有你 Tailscale 网络里的设备能打开。安装前，先在 https://console.tailscale.com/admin/dns 打开 MagicDNS 和 HTTPS。随后设置会显示一个链接和二维码，用来登录 Tailscale 并添加服务器。",
               "**公开域名**：互联网上任何人都能打开，比如 `https://chat.example.com`。把域名指向服务器，开放 80 和 443 端口。设置会申请并续期证书，并在域名上线前让你先创建账号。",
-              "**只在这台机器**：`http://localhost:3000`，用来在你自己的电脑上试用。",
+              "**只在这台机器**，默认方式：`http://localhost:3000`，用来在你自己的电脑上试用，在服务器上则通过 SSH 隧道打开。",
             ],
           },
           "在 Tailscale 上，服务器的密钥 180 天后过期，过期后服务器会离开你的网络。要让它一直在，打开 https://console.tailscale.com/admin/machines ，在服务器的 **⋯** 菜单里选择 **Disable Key Expiry**。",
@@ -820,6 +826,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "如果命令返回“permission denied”（以管理员身份安装时，`.env` 只有管理员能读），请在本节和本页其他命令的 `curl` 和每条 `docker compose` 前加上 `sudo`。",
           "新版本启动时，数据库会自动更新。把设置放在 `.env` 里，不要修改 `docker-compose.yml`，每次升级都会替换它。大版本跨越前先备份：被新版本更新过的数据库，旧版本打不开。",
         ],
       },

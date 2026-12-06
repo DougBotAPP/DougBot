@@ -30,6 +30,14 @@ import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { personAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
+import {
+  type LostInvitation,
+  lostInvitations,
+  type MailOut,
+  mailWords,
+  type QueuedEmail,
+  stillTrying,
+} from "./email/delivery";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { approveJoinRequest, denyJoinRequest } from "./invite-requests";
@@ -82,6 +90,7 @@ import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { releaseHeldLine } from "./unmade-claims";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
 const {
@@ -133,6 +142,11 @@ export interface ActionDeps {
 export interface ServerLinks {
   publicUrl: string;
   secret?: string;
+  /**
+   * How this server's emails go: what became of an action's emails is then said on its card, its receipt and to the
+   * agent (`mailWords`). Absent: nothing is said of them.
+   */
+  email?: MailOut;
 }
 
 /** What an action did: its receipt's target and words, and what its Undo puts back. */
@@ -149,6 +163,8 @@ export interface ActionDone {
    * which everyone in the conversation reads.
    */
   own?: Record<string, string>;
+  /** The emails it queued, read once the change is in (`mailWords`). */
+  emails?: QueuedEmail[];
 }
 
 /**
@@ -1393,7 +1409,7 @@ const resendInvitationAction: WorkspaceAction = {
       new Date(),
       deps.server.secret,
     );
-    await queueInvitationEmail(deps.db, {
+    const queued = await queueInvitationEmail(deps.db, {
       orgId,
       invitationId: invitation.id,
       email: invitation.email,
@@ -1406,6 +1422,7 @@ const resendInvitationAction: WorkspaceAction = {
       target: { type: "person", id: invitation.id, title: invitation.email },
       words: { email: invitation.email },
       final: true,
+      emails: [queued],
     };
   },
 };
@@ -1462,21 +1479,35 @@ const joinRequestAction: WorkspaceAction = {
       );
     if (!row) throw new NotFoundError(`No request to join from ${str(input.email)}`);
     const id = row.id;
+    const emails: QueuedEmail[] = [];
+    let joined = false;
     if (input.approve === true) {
       if (!deps.server) throw new Error("Letting someone in needs the server's address");
-      await approveJoinRequest(
-        { db: deps.db, pubsub: deps.pubsub, ...(deps.server.secret ? { secret: deps.server.secret } : {}) },
+      const approval = await approveJoinRequest(
+        {
+          db: deps.db,
+          pubsub: deps.pubsub,
+          queued: (email) => emails.push(email),
+          ...(deps.server.secret ? { secret: deps.server.secret } : {}),
+        },
         deps.server.publicUrl,
         actorId,
         orgId,
         id,
         list(input.roleIds),
       );
+      joined = approval.outcome === "joined";
     } else await denyJoinRequest({ db: deps.db, pubsub: deps.pubsub }, actorId, orgId, id, str(input.reason) || null);
     return {
       target: { type: "person", id, title: str(input.email) },
-      words: { email: str(input.email), variant: input.approve === true ? "approve" : "deny" },
+      // `joined`: they're in already, so what an email didn't say is told with the workspace's address, no invitation's.
+      words: {
+        email: str(input.email),
+        variant: input.approve === true ? "approve" : "deny",
+        ...(joined ? { joined: "true" } : {}),
+      },
       final: true,
+      emails,
     };
   },
 };
@@ -1588,16 +1619,19 @@ const invitePeopleAction: WorkspaceAction = {
         "Everyone on this card is already in the workspace or already invited. Dismiss it, or resend an invitation in People.",
         "action_card.nobody_new",
       );
+    const emails: QueuedEmail[] = [];
     for (const r of invited) {
-      await queueInvitationEmail(deps.db, {
-        orgId,
-        invitationId: r.invitationId,
-        email: r.email,
-        role: "member",
-        url: `${publicUrl.replace(/\/$/, "")}/invite/${r.token}`,
-        inviterId: actorId,
-        ...(secret ? { secret } : {}),
-      });
+      emails.push(
+        await queueInvitationEmail(deps.db, {
+          orgId,
+          invitationId: r.invitationId,
+          email: r.email,
+          role: "member",
+          url: `${publicUrl.replace(/\/$/, "")}/invite/${r.token}`,
+          inviterId: actorId,
+          ...(secret ? { secret } : {}),
+        }),
+      );
     }
     return {
       target: { type: "person", id: first.invitationId, title: first.email },
@@ -1610,6 +1644,7 @@ const invitePeopleAction: WorkspaceAction = {
       // Open invitations are for who may invite: the conversation's other readers never learn an address holds one.
       own: { already_invited: left("already_invited") },
       final: true,
+      emails,
     };
   },
 };
@@ -2328,12 +2363,61 @@ export async function actNow(
       (d) => recordOf(a, d),
     );
     await events.flush();
-    return done;
+    const mail = deps.server?.email;
+    if (!mail || !done.emails?.length) return done;
+    // The change is in: what its emails did goes on its receipt before the reply carries it, and to the agent.
+    const words = await mailWords(ctx.db, ctx.orgId, mail, done.emails);
+    if (words.mail && ctx.runId) {
+      await ctx.db
+        .update(agentActions)
+        .set({ params: withWords(words) })
+        .where(
+          and(
+            eq(agentActions.orgId, ctx.orgId),
+            eq(agentActions.runId, ctx.runId),
+            eq(agentActions.kind, WORKSPACE_ACTION_KIND),
+            eq(agentActions.targetId, done.target.id),
+            isNull(agentActions.messageId),
+            sql`${agentActions.params}->>'action' = ${a.id}`,
+          ),
+        );
+    }
+    return { ...done, words: { ...done.words, ...words } };
   } catch (error) {
     if (error instanceof ForbiddenError) return { refused: error.message };
     throw error;
   }
 }
+
+/** A receipt's params with these words added. */
+const withWords = (words: Record<string, string>) => sql`${agentActions.params} || ${JSON.stringify(words)}::jsonb`;
+
+/**
+ * What the agent reads of an action's emails that did not go, so it never says it sent one, nor says wrong what the
+ * server does next; null when the mail server took them all (or the server says nothing of them).
+ */
+function mailSaid(words: Record<string, string>): string | null {
+  const listed = (v: string | undefined) => (v ? v.split(", ") : []);
+  const retrying = listed(words.mail_retrying);
+  const gone = listed(words.mail_failed).filter((a) => !retrying.includes(a));
+  const said = [
+    gone.length > 0 &&
+      `The email to ${gone.join(", ")} did NOT go: the mail server didn't take it, and the server will NOT try it again by itself. Never say it was sent or that it will arrive. Say it didn't go, that they copy the invitation link under your reply or in People › Invitations (where it can also be resent once the email settings are right), and that whoever runs the server checks its email settings.`,
+    retrying.length > 0 &&
+      `The email to ${retrying.join(", ")} has NOT gone yet: the mail server didn't take it, and ${stillTrying({ triesLeft: Number(words.mail_tries), minutesLeft: Number(words.mail_minutes) })}. Never say it was sent or arrived, and never that it won't be sent again. Say it hasn't gone yet and that the server keeps trying by itself; they can also copy the invitation link under your reply or in People › Invitations, and whoever runs the server checks its email settings.`,
+    words.mail_none &&
+      `This server sends no email: nothing was emailed to ${words.mail_none}. Never say it was sent. Say they copy the link under your reply or in People › Invitations and hand it over.`,
+    words.mail_sending &&
+      `The email to ${words.mail_sending} has had no answer from the mail server yet: say it is on its way, never that it arrived.`,
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(" ") : null;
+}
+
+/** What the agent reads of a resend card's last email, which didn't go. */
+const lastEmailSaid = (lost: LostInvitation) =>
+  lost.state === "failed"
+    ? ` The last email to ${lost.email} did NOT go: the mail server didn't take it and the server will NOT try it again by itself, so nothing has reached that address. Say so, never that it was sent or that it arrives by itself; its invitation link is in People › Invitations.`
+    : ` The last email to ${lost.email} has NOT gone yet: the mail server didn't take it, and ${stillTrying(lost)}. Nothing has reached that address so far. Say so, never that it was sent, nor that it won't be sent again; its invitation link is in People › Invitations.`;
 
 /** The tool's card tools (`cardsLeft`, `hopOf`), passed in as `teamTools` takes them. */
 export interface CardTools {
@@ -2393,7 +2477,8 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
           const done = await actNow(deps, ctx, person, a, resolved.input);
           if (!("refused" in done))
             return {
-              content: `Done at once${a.revert ? ", with Undo under your reply" : " (it can't be undone)"}: ${a.id} (${describe(done.words)}). Say it is done.`,
+              content: `Done at once${a.revert ? ", with Undo under your reply" : " (it can't be undone)"}: ${a.id} (${describe(done.words)}). ${mailSaid(done.words) ?? "Say it is done."}`,
+              ...(done.words.mail_failed || done.words.mail_none ? { data: { mailNotOut: true } } : {}),
             };
           // Refused by the engine's own rules (a role above theirs, a key they don't hold): someone who may decides.
           refused = done.refused;
@@ -2411,7 +2496,7 @@ export function workspaceActionTool(deps: { pubsub?: PubSub; server?: ServerLink
  * `refused`: the screen's own rule already turned the person down, in its words.
  */
 export async function offerWorkspaceAction(
-  deps: { pubsub?: PubSub } & CardTools,
+  deps: { pubsub?: PubSub; server?: ServerLinks } & CardTools,
   ctx: ToolContext,
   person: string,
   a: WorkspaceAction,
@@ -2441,19 +2526,29 @@ export async function offerWorkspaceAction(
     decidedAt: null,
   };
   const message = await postActionCard(deps, ctx, at, card);
+  // Sending again: what became of the last one, so the reply never takes it as on its way.
+  const lost =
+    may && a.id === "resend_invitation" ? await lostInvitations(ctx.db, ctx.orgId, [str(resolved.input.email)]) : [];
+  const noEmail =
+    deps.server?.email?.delivers === false &&
+    (a.id === INVITE_ACTION ||
+      (a.id === "decide_join_request" && card.params.input.approve === true) ||
+      a.id === "resend_invitation");
   return {
-    content: `Posted a card to ${a.id} (${describe(resolved.words)}). ${
+    // The card goes out now and the reply after it: said so, or the reply points the wrong way ("below").
+    content: `Posted a card to ${a.id} (${describe(resolved.words)}), above the reply you are writing: if you point at it, say it is above, never below. ${
       may
         ? "They apply it there."
         : `They can't make this change${refused ? ` (the app says: ${refused})` : ""}: the card lets them send it to whoever may. Say so.`
-    } Nothing has changed yet.`,
+    } Nothing has changed yet. Say only that you left the card for them to apply, never that it was done or sent.${noEmail ? " This server sends no email: once applied, the card gives the link to copy and hand over. Don't promise an email." : ""}${lost.map(lastEmailSaid).join("")}`,
     data: { actionCard: { messageId: message } },
   };
 }
 
 const describe = (words: Record<string, string>) =>
   Object.entries(words)
-    .filter(([, v]) => v)
+    // What an email did is said in its own sentence (`mailSaid`).
+    .filter(([k, v]) => v && !k.startsWith("mail"))
     .map(([k, v]) => `${k}: ${v}`)
     .join(", ");
 
@@ -2546,6 +2641,7 @@ export async function decideWorkspaceAction(
     throw new ForbiddenError("Only the person it was for applies it", "action_card.not_requester");
   const events = holdEvents(deps.pubsub);
   let own: Record<string, string> = {};
+  let queued: QueuedEmail[] = [];
   const deciding = deps.db.transaction(async (tx) => {
     const db = tx as unknown as Database;
     // Locked: two clicks at once never apply it twice.
@@ -2591,6 +2687,7 @@ export async function decideWorkspaceAction(
       });
       card.params = { ...card.params, words: { ...card.params.words, ...done.words } };
       own = done.own ?? {};
+      queued = done.emails ?? [];
     }
     await db
       .update(messages)
@@ -2637,8 +2734,24 @@ export async function decideWorkspaceAction(
   });
   await events.flush();
   await resolveNotifications(deps, orgId, { groupKey: `${ASK_GROUP}${messageId}` }).catch(() => 0);
+  // The change is in: what its emails did goes on the card and its receipt, never "sent" for one the server refused.
+  const mail = deps.server?.email ? await mailWords(deps.db, orgId, deps.server.email, queued) : {};
+  if (mail.mail) {
+    next.params.words = { ...next.params.words, ...mail };
+    await deps.db
+      .update(messages)
+      .set({
+        meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,words}', ${messages.meta}->'actionCard'->'params'->'words' || ${JSON.stringify(mail)}::jsonb)`,
+      })
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
+    await deps.db
+      .update(agentActions)
+      .set({ params: withWords(mail) })
+      .where(and(eq(agentActions.orgId, orgId), eq(agentActions.messageId, messageId)));
+  }
   await announceCard(deps, { ...found.message }, next);
   if (decision === "apply") await publishMessageActions(deps, orgId, messageId);
+  await releaseHeldLine(deps, orgId, messageId);
   // Their own tap's answer, and only it, carries the words kept from the conversation.
   return { ...next, params: { ...next.params, words: { ...next.params.words, ...own } } };
 }

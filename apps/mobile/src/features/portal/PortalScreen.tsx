@@ -2,6 +2,7 @@ import type { PortalClientSummary, PortalPipelineEntry } from "@dougbot/client";
 import { isPortalOff, usePortalOverview, usePortalPipeline } from "@dougbot/client";
 import { lowerFirst } from "@dougbot/client/lib/format";
 import {
+  isPortalProject,
   type PortalClientStatus,
   pipelineClients,
   pipelineNextPost,
@@ -33,7 +34,8 @@ import { TabScreen } from "../shell/TabScreen";
 import { ClientEditSheet } from "./ClientEditSheet";
 import { GlassChips, GlassLabel, ProgressRing } from "./glass-parts";
 import { usePortalKnown, usePortalOn, usePortalRights, usePortalWords } from "./hooks";
-import { approvedShare, latestAnswers, statusLine, summaryStatus } from "./model";
+import { approvedShare, gestaoBoards, latestAnswers, statusLine, summaryStatus } from "./model";
+import { NewBoardSheet } from "./NewBoardSheet";
 import { openCard, openClient, openPost, PortalNotice } from "./parts";
 import { shortWhen } from "./short-when";
 
@@ -75,6 +77,8 @@ function Clients() {
   const { changes } = usePortalRights();
   const sheet = useSheet();
   const edit = changes ? (client: string) => sheet.open(<ClientEditSheet client={client} />) : undefined;
+  // A new client or project, from the title's "+" and from the page with none yet.
+  const make = changes && overview.data ? () => sheet.open(<NewBoardSheet />) : null;
   const asking = (client: string) => (summaries.get(client)?.counts.adjusting ?? 0) > 0;
   // A link kept after the changes were answered shows every client, never an empty list.
   const onlyAsking = alteracoes === "1" && clients.some((c) => asking(c.client));
@@ -92,6 +96,21 @@ function Clients() {
   const allAnswers = useMemo(() => latestAnswers(entries ?? []), [entries]);
   const allScheduled = useMemo(() => (entries ?? []).filter((e) => e.stage === "scheduled"), [entries]);
   const told = (e: PortalPipelineEntry) => named(e.client) || matches(query, e.title, e.note);
+  const boards = gestaoBoards(shown, (client) => summaries.get(client));
+  const card = ({ client, status, own }: (typeof shown)[number]) => {
+    const summary = summaries.get(client);
+    const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
+    return (
+      <ClientCard
+        key={client}
+        client={client}
+        status={status}
+        summary={summary}
+        next={next ? shortWhen(i18n.language, next) : null}
+        onEdit={edit}
+      />
+    );
+  };
   const answers = query.trim() ? allAnswers.filter(told) : allAnswers;
   const scheduled = query.trim() ? allScheduled.filter(told) : allScheduled;
   if (off) return <PortalSoon title={w.title} />;
@@ -101,7 +120,7 @@ function Clients() {
       value={view}
       onChange={(k) => setView(k as View3)}
       items={[
-        { key: "clients", label: t("mobile.vidro.board.portal.clients"), count: shown.length },
+        { key: "clients", label: t(boards.chip.label), count: boards.chip.count },
         { key: "answers", label: t("mobile.vidro.board.portal.answers"), count: answers.length },
         { key: "scheduled", label: t("mobile.vidro.board.portal.scheduled") },
       ]}
@@ -111,6 +130,11 @@ function Clients() {
     <TabScreen
       title={w.title}
       {...header}
+      actions={
+        make
+          ? [{ icon: "plus", sf: "plus", label: t("portal.newBoard.label"), onPress: make }, ...header.actions]
+          : header.actions
+      }
       find={{ query, onQuery: setQuery }}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
@@ -122,7 +146,15 @@ function Clients() {
         ) : !overview.data ? (
           <RetryLine onRetry={() => void overview.refetch()} />
         ) : clients.length === 0 ? (
-          <EmptyState size="page" agent title={w.noClients} subtitle={w.noClientsText} />
+          <EmptyState
+            size="page"
+            agent
+            title={t("portal.empty.clients")}
+            subtitle={t(changes ? "portal.empty.clientsText" : "portal.empty.clientsViewer")}
+            action={
+              make ? <Button variant="primary" icon="plus" label={t("portal.newBoard.button")} onPress={make} /> : null
+            }
+          />
         ) : view === "answers" ? (
           <>
             <PortalNotice state={overview.data.state} />
@@ -168,20 +200,11 @@ function Clients() {
             {shown.length === 0 && query.trim() ? (
               <EmptyLine text={t("mobile.find.nothing", { q: query.trim() })} />
             ) : null}
-            {shown.map(({ client, status, own }) => {
-              const summary = summaries.get(client);
-              const next = own && pipeline.data ? pipelineNextPost(own, pipeline.data.day) : (summary?.next ?? null);
-              return (
-                <ClientCard
-                  key={client}
-                  client={client}
-                  status={status}
-                  summary={summary}
-                  next={next ? shortWhen(i18n.language, next) : null}
-                  onEdit={edit}
-                />
-              );
-            })}
+            {boards.clients.map(card)}
+            {boards.clients.length > 0 && boards.projects.length > 0 ? (
+              <GlassLabel inset={16}>{t("lab.portal.projects")}</GlassLabel>
+            ) : null}
+            {boards.projects.map(card)}
             {answers[0] ? (
               <View>
                 <GlassLabel inset={16}>{t("mobile.vidro.board.portal.lastAnswer")}</GlassLabel>
@@ -266,7 +289,9 @@ const ClientCard = memo(function ClientCard({
   const name = summary?.name || portalClientName(client);
   const waits = portalStatusWaits(status);
   // One short line (the owner's call): "3 com o cliente · próximo 21/11 10h".
-  const line = [statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
+  // A project says so, first: it is no client (docs/adr/doug-0111).
+  const project = summary && isPortalProject(summary) ? t("portalHome.project") : null;
+  const line = [project, statusLine(w, status), next ? w.nextShort(next) : null].filter(Boolean).join(" · ");
   const share = approvedShare(summary);
   const asked = summary?.counts.adjusting ?? 0;
   return (

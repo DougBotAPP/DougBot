@@ -121,7 +121,10 @@ export function useThreadControls() {
     const back = UNDO[action];
     toast.show(
       one
-        ? t(`threads.toast.${action}`, { title: threadTitle(one), channel: one.channelName })
+        ? // These name where the thread lives: a DM is "the conversation", its channel's name being internal.
+          one.channelKind === "dm" && (action === "close" || action === "move" || action === "return")
+          ? t(`threads.toast.${action}Dm`)
+          : t(`threads.toast.${action}`, { title: threadTitle(one), channel: one.channelName })
         : t(`threads.toast.${action}Many`, { count: done.length }),
       "info",
       back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,

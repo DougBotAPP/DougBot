@@ -74,11 +74,18 @@ test("stored once a day; a failed check keeps what was heard; an updated server 
   // Updated to the newest: nothing to say, and the next look asks again at once.
   expect(await serverUpdateNotice(db, { commit: NEW, version: null, sourceUrl: SOURCE })).toBeNull();
   expect(await serverCheckDue(db, NEW, later)).toBe(true);
-  // An image that doesn't say its commit is older than any that does, without the notes of another commit.
-  expect(await serverUpdateNotice(db, { commit: undefined, version: null, sourceUrl: SOURCE })).toMatchObject({
-    current: { commit: null },
-    notes: [],
-  });
+  // A server that doesn't know its commit (run from source, `DOUG_COMMIT` unset) can't tell it is older: it may run
+  // that very code. It is never told of a new version, whatever its date says.
+  expect(await serverUpdateNotice(db, { commit: undefined, version: null, sourceUrl: SOURCE })).toBeNull();
+  expect(await serverUpdateNotice(db, { commit: "", version: null, sourceUrl: SOURCE })).toBeNull();
+  expect(
+    await serverUpdateNotice(db, {
+      commit: undefined,
+      version: null,
+      sourceUrl: SOURCE,
+      builtAt: "2020-01-01T00:00:00Z",
+    }),
+  ).toBeNull();
 });
 
 test("an image newer than what the site runs is not told of a new version", async () => {
@@ -92,4 +99,30 @@ test("an image newer than what the site runs is not told of a new version", asyn
   expect(await ask("2026-11-26T08:00:00Z")).not.toBeNull();
   // An image that doesn't say its date goes by the commit, as before.
   expect(await ask(undefined)).not.toBeNull();
+});
+
+test("a server held on a version gets the command that takes its pin out, whatever the newest says", async () => {
+  const { db } = handle;
+  await checkServerLatest(db, { url: "https://dougbot.app", commit: OLD, fetch: answering(latestBody) });
+  const notice = (image?: string) =>
+    serverUpdateNotice(db, { commit: OLD, version: null, sourceUrl: SOURCE, ...(image ? { image } : {}) });
+  for (const image of [
+    undefined,
+    "ghcr.io/dougbotapp/dougbot:latest",
+    "ghcr.io/dougbotapp/dougbot:edge",
+    "localhost:5000/dougbot",
+  ]) {
+    expect((await notice(image))?.howTo).toEqual(latestBody.howTo);
+  }
+  for (const image of [
+    "ghcr.io/dougbotapp/dougbot:doug-2d4a65f",
+    "ghcr.io/dougbotapp/dougbot@sha256:abc",
+    "agentes:current",
+  ]) {
+    expect((await notice(image))?.howTo).toEqual({
+      guideUrl: latestBody.howTo.guideUrl,
+      command: "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d",
+      pinned: true,
+    });
+  }
 });

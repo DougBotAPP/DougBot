@@ -98,6 +98,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <ComputerIcon kind={WORKSPACE_COMPUTER_KIND} size={16} />
       </span>
     );
+  if (n.kind === "wallet_credits")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="wallet" size={16} />
+      </span>
+    );
   if (n.kind === "composio_limit")
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
@@ -256,7 +262,7 @@ export function Headline({
         {...TYPED_VALUES}
       />
     );
-  if (own) return t(own, { name: n.source.label });
+  if (own) return t(own, { name: n.source.label, credits: n.latest.credits ?? 0 });
   if (n.kind === "app_created") return appCreatedLine(t, n);
   if (deviceNoticeOf(n)) return <DeviceHeadline n={n} dir={dir} />;
   // A board's notice (ADR 0135): the agent who looks after the widget or asks to publish the board.

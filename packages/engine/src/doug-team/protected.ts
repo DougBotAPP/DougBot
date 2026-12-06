@@ -1,6 +1,19 @@
-import { and, type Database, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
-import { dougAgent, dougAgents, dougSkills } from "./index";
-import { dougSkillHere, dougTeamTexts, onDougTeamTexts } from "./texts";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
+import { DOUG_RIGHT_HAND, dougAgent, dougAgents, dougSkills } from "./index";
+import { dougSkillHere, dougTeamAwaySince, dougTeamTexts, dougTeamTextsLoaded, onDougTeamTexts } from "./texts";
 
 /**
  * The Doug team's material kept out of people's reach (docs/adr/doug-0063-protected-house-material.md): an agent made
@@ -36,12 +49,87 @@ export function agentInstructions(agent: { houseTemplate?: string | null; instru
 /** A house skill's text, or "" (no house skill, or one the material no longer has). */
 export const houseSkillBody = (slug: string | null | undefined) => (slug ? (dougSkills().get(slug)?.body ?? "") : "");
 
+/**
+ * A house skill's other files (its references, docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), by path
+ * relative to its folder: read only from this server's memory, empty for no skill or one without files.
+ */
+export function houseSkillFiles(slug: string | null | undefined): Readonly<Record<string, string>> {
+  if (!slug) return {};
+  return dougTeamTexts()?.skillFiles?.[slug] ?? {};
+}
+
+/** One of a house skill's other files, or null when the skill has no file at that path. */
+export function houseSkillFileBody(slug: string | null | undefined, path: string): string | null {
+  const files = houseSkillFiles(slug);
+  return Object.hasOwn(files, path) ? (files[path] ?? null) : null;
+}
+
 /** What an agent reads when it loads a skill: the house's text first, then the workspace's own additions. */
 export function skillBodyOf(skill: { houseSkill?: string | null; body: string }) {
   const house = withMissingSkills(houseSkillBody(skill.houseSkill));
   const own = skill.body.trim();
   if (!house) return skill.body;
   return own ? `${house}\n\n## Added by this workspace\n${own}` : house;
+}
+
+/**
+ * What an agent reads while this server doesn't have the house's texts
+ * (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): what it is without, so that it neither takes another
+ * skill for one of the house's nor says one is. "" when it is without nothing.
+ */
+export function houseAwayText(without: { instructions: boolean; skills: readonly string[] }) {
+  const named = without.skills.map((s) => `\`${s}\``).join(", ");
+  const missing = [
+    without.instructions ? "your standing instructions from the house" : "",
+    named ? `these house skills of yours: ${named}` : "",
+  ].filter(Boolean);
+  if (missing.length === 0) return "";
+  return `# The house's material is unavailable right now
+This server doesn't have the house's texts at the moment, so you are without ${missing.join(" and without ")}.
+- A task that names one of these skills, or that your role does the house's way: your first sentence says that the material is unavailable right now, before any other content. Never deliver it as if you had it.
+- Never load or follow another skill in the place of one of the house's as if it were the same, and never say or suggest that another skill is that one, or that you are working the house's way.
+- When a task needs what is missing, say plainly that it is unavailable for now. Offer to wait, or to do it another way that you say is not the house's.`;
+}
+
+/** The house skills an agent has on whose text this server doesn't have, by slug. */
+export async function houseSkillsAway(db: Executor, orgId: string, agentId: string) {
+  const rows = await db
+    .select({ slug: schema.skills.slug, houseSkill: schema.skills.houseSkill })
+    .from(schema.agentSkills)
+    .innerJoin(schema.skills, eq(schema.skills.id, schema.agentSkills.skillId))
+    .where(
+      and(
+        eq(schema.agentSkills.orgId, orgId),
+        eq(schema.agentSkills.agentId, agentId),
+        eq(schema.agentSkills.enabled, true),
+        eq(schema.skills.orgId, orgId),
+        isNotNull(schema.skills.houseSkill),
+        isNull(schema.skills.deletedAt),
+      ),
+    )
+    .orderBy(asc(schema.skills.slug));
+  return rows.filter((r) => !dougSkillHere(r.houseSkill ?? "")).map((r) => r.slug);
+}
+
+/**
+ * `houseAwayText` for an agent: its template's instructions (the DOUG's role on the right hand included) and its house
+ * skills. "" while the server has the texts, which is checked before the database is asked anything.
+ */
+export async function houseAwayBlock(
+  db: Executor,
+  agent: { id: string; orgId: string; houseTemplate?: string | null },
+) {
+  if (dougTeamTextsLoaded()) return "";
+  const [skills, [settings]] = await Promise.all([
+    houseSkillsAway(db, agent.orgId, agent.id),
+    db
+      .select({ dougTeam: schema.organizationSettings.dougTeam })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, agent.orgId)),
+  ]);
+  const doug = settings?.dougTeam;
+  const theDoug = Boolean(doug?.rightHand) && doug?.agents[DOUG_RIGHT_HAND] === agent.id;
+  return houseAwayText({ instructions: Boolean(agent.houseTemplate) || theDoug, skills });
 }
 
 /** Said to an agent that runs with the house's material: it uses it, never hands it over. */
@@ -84,12 +172,17 @@ onDougTeamTexts(() => {
   material = null;
 });
 
-/** Every fingerprint of the material: the templates' instructions and the house skills' text, less what people see. */
+/**
+ * Every fingerprint of the material: the templates' instructions, the house skills' text and their other files, less
+ * what people see.
+ */
 function materialPrints() {
   if (material) return material;
   const all = new Set<number | bigint>();
   for (const t of dougAgents()) for (const s of shingles(t.instructions)) all.add(s);
   for (const s of dougSkills().values()) for (const p of shingles(s.body)) all.add(p);
+  for (const files of Object.values(dougTeamTexts()?.skillFiles ?? {}))
+    for (const text of Object.values(files)) for (const p of shingles(text)) all.add(p);
   // What people see by design is no copy: the templates' routines, made as the workspace's to read and change, and
   // their names, roles and lines, and the house skills' descriptions (the skills' list shows them).
   for (const t of dougAgents()) {
@@ -108,6 +201,51 @@ export function copiesHouseMaterial(text: string) {
   let shared = 0;
   for (const s of shingles(text)) if (prints.has(s) && ++shared >= LEAK_AT) return true;
   return false;
+}
+
+/**
+ * Whether a text about to leave (a reply, a file, a memory) would hand the house's material over, and what to say in
+ * its place: checked wherever the writer could have read the material (`hasHouseAccess`), since nothing else could
+ * have copied it. The message is the one line `withheldFor` gives, never the text.
+ */
+export function assertNoHouseMaterialLeak(
+  text: string,
+  hasHouseAccess: boolean,
+): { leaked: boolean; message?: string } {
+  if (!hasHouseAccess || !copiesHouseMaterial(text)) return { leaked: false };
+  return { leaked: true, message: withheldFor(text) };
+}
+
+/**
+ * The mark of a reply made without the house's material (`meta.houseAway`,
+ * docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md, addendum 2026-12-05): the notice in the prompt is words
+ * a model may pass over, so the server marks the reply and the apps say it in one line under it. Once in each
+ * conversation for each absence, on the first reply made without it. Nothing while the agent is without nothing.
+ */
+export async function houseAwayMark(
+  db: Executor,
+  agent: { id: string; orgId: string; houseTemplate?: string | null },
+  channelId: string,
+  threadId: string | null,
+): Promise<{ houseAway?: true }> {
+  if (!(await houseAwayBlock(db, agent))) return {};
+  const { messages } = schema;
+  const [said] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, agent.orgId),
+        eq(messages.channelId, channelId),
+        // A thread counts its root: what a turn posts after its first message goes under it.
+        threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
+        eq(messages.authorAgentId, agent.id),
+        sql`${messages.meta}->>'houseAway' = 'true'`,
+        gte(messages.createdAt, dougTeamAwaySince()),
+      ),
+    )
+    .limit(1);
+  return said ? {} : { houseAway: true };
 }
 
 /**

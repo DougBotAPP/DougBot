@@ -382,7 +382,7 @@
   }
   .agp-savebar {
     bottom: 10px;
-    width: 100%;
+    width: calc(100% - 2 * var(--agp-gutter, 16px));
     padding: 8px 8px 8px 12px;
   }
   .agp-savebar__where {
@@ -475,7 +475,7 @@
   }
   .agp-savebar {
     bottom: 10px;
-    width: 100%;
+    width: calc(100% - 2 * var(--agp-gutter, 16px));
     padding: 8px 8px 8px 12px;
   }
   .agp-savebar__where {
@@ -587,6 +587,12 @@
     grid-column: 1 / -1;
     translate: none;
   }
+  .outage.ai-limit:has(> .ac-brand:first-child) > .ac-brand:first-child {
+    translate: none;
+  }
+  .outage.ai-limit > .outage__acts {
+    grid-column: 1 / -1;
+  }
   /* A lone main button takes the notice's width, under the words (rule 23). */
   .outage:not(.server-outdated) > .outage__acts:has(> .ac-btn:only-child:not(.ac-btn--ghost)) {
     grid-column: 1 / -1;
@@ -632,6 +638,24 @@
   .server-outdated > .outage__close {
     grid-column: 4;
     margin: 0 -8px 0 0;
+  }
+}
+@media (max-width: 380px) {
+  .server-outdated {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .server-outdated > .outage__acts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    justify-self: stretch;
+  }
+  .server-outdated > .outage__acts > .ac-btn:only-child:not(.ac-btn--ghost) {
+    flex: 1 1 auto;
+  }
+  .server-outdated > .outage__close {
+    grid-column: 3;
+    grid-row: 1;
   }
 }
 

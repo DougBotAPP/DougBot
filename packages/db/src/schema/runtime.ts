@@ -389,8 +389,10 @@ export const usageRecords = pgTable(
      * Who it is billed to: `org` for model calls and embeddings, also when the
      * platform model key paid (`credentialId` null), `platform` for internal
      * services on this server's own keys (Jev, with its TypeSafe key), and
-     * `plan` for a computer brain's plan. Org usage reports keep `platform`
-     * rows apart.
+     * `plan` for a computer brain's plan, `house` for the house AI and `wallet`
+     * for a house service the workspace paid from Doug Wallet
+     * (docs/adr/doug-0135-doug-wallet.md §7), which the platform cap never
+     * counts. Org usage reports keep `platform` rows apart.
      */
     billedTo: text().notNull().default("org"),
     /**
@@ -518,6 +520,12 @@ export const routingDecisions = pgTable(
     /** The router's steps that failed before one decided (`jev: TypeSafe answered 529`), or `no_ai`. */
     error: text(),
     usageRecordId: uuid(),
+    /**
+     * Whether the pick held, read from what happened next (docs/adr/doug-0135-jev-outcomes.md, `labelRoutingOutcomes`):
+     * `kept`, `redirected`, `declined`, `quiet` or `missed`. Null until labeled. Added by `EXTRA_COLUMNS`.
+     */
+    outcome: text(),
+    outcomeAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.messageId), index().on(t.orgId, t.createdAt)],

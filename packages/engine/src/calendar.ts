@@ -938,12 +938,27 @@ export async function calendarRange(deps: CalendarDeps, userId: string, orgId: s
             sql`coalesce(${routines.target}->>'type', '') <> 'widget'`,
           ),
         );
-  const routineRuns: { routineId: string; name: string; agentId: string; at: string; target: unknown }[] = [];
+  const routineRuns: {
+    routineId: string;
+    name: string;
+    agentId: string;
+    at: string;
+    target: unknown;
+    /** Who set it up: two people's routines of one agent (their rondas) read the same without it. */
+    createdBy: string | null;
+  }[] = [];
   const sees = await routineSeer(db, orgId, userId);
   for (const r of routineRows) {
     if (r.deletedAt || !sees(r)) continue;
     for (const at of routineSlots(r, from, to)) {
-      routineRuns.push({ routineId: r.id, name: r.name, agentId: r.agentId, at: at.toISOString(), target: r.target });
+      routineRuns.push({
+        routineId: r.id,
+        name: r.name,
+        agentId: r.agentId,
+        at: at.toISOString(),
+        target: r.target,
+        createdBy: r.createdByUserId,
+      });
     }
   }
 

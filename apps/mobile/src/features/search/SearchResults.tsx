@@ -1,6 +1,5 @@
 import { useChannels, useDms, useSearch } from "@dougbot/client";
-import { hitText } from "@dougbot/client/lib/media";
-import { previewBody } from "@dougbot/client/lib/message-body";
+import { previewBody, searchHitText } from "@dougbot/client/lib/message-body";
 import { makesAgents } from "@dougbot/client/lib/permissions";
 import { searchTerms } from "@dougbot/client/lib/search-filters";
 import type { ReactNode } from "react";
@@ -145,7 +144,7 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
                   ) : (
                     <Tile icon="reply" size={RESULT_LEAD} />
                   ),
-                  label: previewOf(h.snippet || h.title),
+                  label: previewOf(searchHitText(t, h) || h.title),
                   marks: terms,
                   hint: [
                     h.author?.name,
@@ -173,7 +172,7 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
                   ) : (
                     <Tile icon="chat" size={RESULT_LEAD} />
                   ),
-                  label: previewOf(hitText(t, h) || h.title),
+                  label: previewOf(searchHitText(t, h) || h.title),
                   marks: terms,
                   hint: [
                     h.author?.name,

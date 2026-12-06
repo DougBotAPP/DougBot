@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -31,6 +32,7 @@ import {
   isBrainEffort,
   isContextTokens,
   isRunToolToken,
+  type MachineReplies,
   OWN_USAGE_ID,
   PERMISSION_PROMPT_TOOL,
   PERMISSION_WAIT_MS,
@@ -188,6 +190,17 @@ export const BRAIN_IDLE_MS = 3 * 60_000;
 export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
 export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
 export const BRAIN_MAX_PROCESSES = 1;
+/**
+ * A session's last launch kept for `prewarm` this long after its turn: a person coming back to the conversation
+ * within it finds its process started while they type. Past it the launch is forgotten (its sign-in with it). A day:
+ * a fifth of the people who came back to an agent's DM did so between 6 and 24 hours later (doug-0095 addendum
+ * 2026-12-06).
+ */
+export const PREWARM_LAUNCH_MS = 24 * 60 * 60_000;
+/** Sessions whose last launch is kept for `prewarm` (the least recently used goes first). */
+export const PREWARM_LAUNCHES_KEPT = 64;
+/** A process started by `prewarm` that no turn took closes after this: the person typed and sent nothing. */
+export const PREWARM_UNUSED_MS = 2 * 60_000;
 /**
  * How long a session's first system text is kept after its last use: Claude Code's prompt cache lives 1 hour
  * (subscriptions, and `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` on keys), plus a margin.
@@ -2116,6 +2129,30 @@ export interface BrainManagerOptions {
   log?: (line: string) => void;
 }
 
+/**
+ * What a session's last turn launched its process with (`prewarm`). `ctx` is null for one read back from disk after
+ * the runner restarted: the agent's folder, secrets and sign-in are looked up again, as its next turn would.
+ */
+interface Launch {
+  session: string;
+  cwd: string;
+  req: BrainTurnRequest;
+  ctx: BrainTurnContext | null;
+  at: number;
+}
+
+/** A launch as kept on disk (`<root>/launches`): the request without the turn's own prompt and run token. */
+interface KeptLaunch {
+  key: string;
+  agentId: string;
+  session: string;
+  req: BrainTurnRequest;
+  at: number;
+}
+
+/** What `prewarm` needs to start a launch read back from disk: the agent's own context, as a turn gets it. */
+export type PrewarmBase = Omit<BrainTurnContext, "emit" | "signal">;
+
 interface Live {
   key: string;
   agentId: string;
@@ -2288,6 +2325,14 @@ export class BrainManager {
   private readonly liveSettersUnsupported = new Set<string>();
   /** Count of structural process restarts due to configuration changes (docs/adr/doug-0093-stable-cli-session.md). */
   private configRestarts = 0;
+  /**
+   * Each session's last launch (`brainKey`): what its process started with, kept after the process closed so
+   * `prewarm` can start it again, the same, before its next turn. Never a delegated turn's (its worker link is that
+   * turn's), nor one on a sign-in root lent it, nor a background one's (nothing stays alive for those). Kept on disk
+   * too (`launchDir`): the runner restarts several times a day (its updates), and a restart forgot every launch.
+   */
+  private readonly launches = new Map<string, Launch>();
+  private launchesRead = false;
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: BrainManagerOptions) {
@@ -2468,6 +2513,39 @@ export class BrainManager {
         secrets: { env: {}, redact: redactTokenShapes },
       });
     }
+    const placed = await this.placeTurn(req, ctx);
+    if ("type" in placed) return placed;
+    return this.queueTurn(session, placed.cwd, req, placed.ctx);
+  }
+
+  private async queueTurn(session: string, cwd: string, req: BrainTurnRequest, ctx: BrainTurnContext) {
+    const key = brainKey(ctx.agent.id, session);
+    const prev = this.chains.get(key) ?? Promise.resolve();
+    const run = prev.catch(() => undefined).then(() => this.runTurn(key, session, cwd, req, ctx));
+    this.chains.set(key, run);
+    try {
+      return await run;
+    } finally {
+      if (this.chains.get(key) === run) this.chains.delete(key);
+    }
+  }
+
+  private desiredModelOf(req: BrainTurnRequest, ctx: BrainTurnContext): string | null {
+    const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
+    const plan = keyPlan && planForTurn(keyPlan, req.model);
+    const raw = plan ? claudeCodeModel(plan, req.model) : typeof req.model === "string" ? req.model : undefined;
+    return raw && MODEL.test(raw) ? raw : null;
+  }
+
+  /**
+   * Where a turn of the agent's own runs (not a delegated one), and on which sign-in: its folder or the one it names
+   * inside what it may use, and the account's folder (ADR 0041). An error event when it can't run.
+   */
+  private async placeTurn(
+    req: BrainTurnRequest,
+    ctx: BrainTurnContext,
+  ): Promise<{ cwd: string; ctx: BrainTurnContext } | WireBrainEvent> {
+    const chat = req.permissions?.mode === "chat";
     let cwd = ctx.folder;
     // A `chat` turn starts in the agent's own folder, whatever the request names.
     if (!chat && typeof req.cwd === "string" && req.cwd.trim() !== "") {
@@ -2492,26 +2570,159 @@ export class BrainManager {
         secrets: withSignIn(ctx.secrets, signIn),
       };
     }
-    return this.queueTurn(session, cwd, req, ctx);
+    return { cwd, ctx };
   }
 
-  private async queueTurn(session: string, cwd: string, req: BrainTurnRequest, ctx: BrainTurnContext) {
-    const key = brainKey(ctx.agent.id, session);
-    const prev = this.chains.get(key) ?? Promise.resolve();
-    const run = prev.catch(() => undefined).then(() => this.runTurn(key, session, cwd, req, ctx));
-    this.chains.set(key, run);
+  private rememberLaunch(key: string, launch: Omit<Launch, "at" | "ctx"> & { ctx: BrainTurnContext }) {
+    this.readLaunches();
+    this.launches.delete(key);
+    // Nothing of the turn itself: its output, its stop and its prompt belong to it alone.
+    const ctx: BrainTurnContext = { ...launch.ctx, emit: () => {} };
+    delete ctx.signal;
+    const at = this.now();
+    this.launches.set(key, { ...launch, ctx, at });
+    for (const old of this.launches.keys()) {
+      if (this.launches.size <= PREWARM_LAUNCHES_KEPT) break;
+      this.forgetLaunch(old);
+    }
+    // On disk, the request only: the folder, secrets and sign-in are looked up again (`placeTurn`), and the turn's
+    // own prompt and run token stay with it.
+    const { prompt: _prompt, mcp: _mcp, ...rest } = launch.req;
+    const req: BrainTurnRequest = { ...rest, prompt: "", mcp: { token: "" } };
+    const kept: KeptLaunch = { key, agentId: ctx.agent.id, session: launch.session, req, at };
     try {
-      return await run;
-    } finally {
-      if (this.chains.get(key) === run) this.chains.delete(key);
+      const dir = this.launchDir();
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const file = this.launchFile(key);
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(kept), { mode: 0o600 });
+      renameSync(tmp, file);
+    } catch (err) {
+      this.log(`brain launch not kept on disk: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  private desiredModelOf(req: BrainTurnRequest, ctx: BrainTurnContext): string | null {
-    const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
-    const plan = keyPlan && planForTurn(keyPlan, req.model);
-    const raw = plan ? claudeCodeModel(plan, req.model) : typeof req.model === "string" ? req.model : undefined;
-    return raw && MODEL.test(raw) ? raw : null;
+  /** Where the launches are kept across restarts: under the manager's root, which turns never read. */
+  private launchDir() {
+    return path.join(this.opts.root, "launches");
+  }
+
+  private launchFile(key: string) {
+    return path.join(this.launchDir(), `${createHash("sha256").update(key).digest("hex").slice(0, 32)}.json`);
+  }
+
+  private forgetLaunch(key: string) {
+    this.launches.delete(key);
+    rmSync(this.launchFile(key), { force: true });
+  }
+
+  /** Once per manager: the launches a runner before this restart kept, the recent ones, oldest first. */
+  private readLaunches() {
+    if (this.launchesRead) return;
+    this.launchesRead = true;
+    let names: string[] = [];
+    try {
+      names = readdirSync(this.launchDir()).filter((n) => n.endsWith(".json"));
+    } catch {
+      return;
+    }
+    const read: { key: string; launch: Launch }[] = [];
+    for (const name of names) {
+      const file = path.join(this.launchDir(), name);
+      try {
+        const kept = JSON.parse(readFileSync(file, "utf8")) as KeptLaunch;
+        const fresh =
+          typeof kept.at === "number" &&
+          this.now() - kept.at <= PREWARM_LAUNCH_MS &&
+          typeof kept.session === "string" &&
+          SESSION_ID.test(kept.session) &&
+          kept.key === brainKey(kept.agentId, kept.session) &&
+          kept.req?.kind === "claude_code";
+        if (!fresh) {
+          rmSync(file, { force: true });
+          continue;
+        }
+        read.push({ key: kept.key, launch: { session: kept.session, cwd: "", req: kept.req, ctx: null, at: kept.at } });
+      } catch {
+        rmSync(file, { force: true });
+      }
+    }
+    read.sort((a, b) => a.launch.at - b.launch.at);
+    for (const { key, launch } of read.slice(-PREWARM_LAUNCHES_KEPT))
+      if (!this.launches.has(key)) this.launches.set(key, launch);
+  }
+
+  /**
+   * The person started typing in a conversation of this session (protocol 79): its process starts now, as its last
+   * turn launched it, so the next turn finds it warm instead of waiting for the CLI to start (a cold start). Exactly
+   * the process the last turn would have left had it not idled out or given way to another conversation: a turn
+   * that asks for other launch settings restarts it as it would any warm one. Starts nothing over the agent's cap
+   * unless an idle process can give way, as a turn would, and nothing for a session it has no launch of. A launch a
+   * runner before a restart kept (on disk) starts from `base`, the agent's context as its handler gives a turn.
+   */
+  async prewarm(agentId: string, session: string, base?: PrewarmBase): Promise<MachineReplies["brain.prewarm"]> {
+    if (this.closed || !SESSION_ID.test(session)) return { status: "unknown" };
+    const key = brainKey(agentId, session);
+    if (this.warm(key)) return { status: "warm" };
+    if (this.chains.has(key)) return { status: "busy" };
+    this.readLaunches();
+    const launch = this.launches.get(key);
+    if (!launch || this.now() - launch.at > PREWARM_LAUNCH_MS || (!launch.ctx && base?.agent.id !== agentId)) {
+      if (launch && this.now() - launch.at > PREWARM_LAUNCH_MS) this.forgetLaunch(key);
+      return { status: "unknown" };
+    }
+    const started = (async (): Promise<MachineReplies["brain.prewarm"]> => {
+      let { cwd, req, ctx } = launch;
+      // Kept on disk by a turn before the restart: the session ran, as `ran` would have remembered.
+      const fromDisk = !ctx;
+      if (!ctx) {
+        // Read back from disk: placed again as its next turn will be, so the process is the one that turn keeps.
+        // A locked-down (`chat`) turn gets neither the agent's secrets nor its folders (`doBrainTurn`).
+        const { secrets, grants, ...own } = base as PrewarmBase;
+        const chat = req.permissions?.mode === "chat";
+        const placed = await this.placeTurn(req, {
+          ...own,
+          secrets: chat ? null : (secrets ?? null),
+          ...(grants && !chat ? { grants } : {}),
+          emit: () => {},
+        });
+        if ("type" in placed) return { status: "unknown" };
+        ({ cwd, ctx } = placed);
+        this.launches.set(key, { ...launch, cwd, ctx });
+      }
+      if (this.alive(agentId) >= this.max) {
+        const idle = this.lruIdle(agentId);
+        if (!idle) return { status: "busy" };
+        this.closeIdle(idle, "for a conversation someone is typing in");
+      }
+      await yieldRoute("claude_code", ctx.accountHome);
+      if (this.closed || this.live.has(key)) return { status: this.live.has(key) ? "warm" : "unknown" };
+      const sigParts = this.signatureParts(cwd, req, ctx);
+      const resume = this.resumeFor(cwd, session, req, ctx, fromDisk);
+      const live = await this.spawn(key, session, cwd, req, ctx, JSON.stringify(sigParts), sigParts, true, resume);
+      // Nobody's turn yet: idle, and closed soon when none comes.
+      live.busy = false;
+      live.lastUsed = this.now();
+      live.idleTimer = setTimeout(() => {
+        if (live.busy || live.dropped) return;
+        if (!this.canRelease(live)) return this.armIdle(live);
+        this.log(`brain process ${session.slice(0, 8)} started ahead, no turn came; closing`);
+        this.drop(live);
+      }, PREWARM_UNUSED_MS);
+      live.idleTimer.unref?.();
+      this.log(`[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} started ahead (someone is typing)`);
+      return { status: "started" };
+    })().catch((err: unknown) => {
+      this.log(`brain prewarm for ${session.slice(0, 8)} failed: ${err instanceof Error ? err.message : String(err)}`);
+      return { status: "unknown" } as const;
+    });
+    // A turn arriving meanwhile waits for it, then finds the process warm.
+    this.chains.set(key, started);
+    try {
+      return await started;
+    } finally {
+      if (this.chains.get(key) === started) this.chains.delete(key);
+    }
   }
 
   private desiredEffortOf(req: BrainTurnRequest): BrainEffort | null {
@@ -2666,6 +2877,8 @@ export class BrainManager {
       live = undefined;
     }
     const keepAlive = req.keepAlive !== false;
+    // Not a sign-in root lent for this turn alone (system mode): it may be taken back before the next.
+    if (keepAlive && !ctx.delegated && !ctx.grant) this.rememberLaunch(key, { session, cwd, req, ctx });
     warm = Boolean(live);
     if (!live) {
       const resume = this.resumeFor(cwd, session, req, ctx);

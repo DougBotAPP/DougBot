@@ -190,6 +190,7 @@ import {
   type WorkerDesktopUse,
   type WorkerState,
 } from "./supervisor";
+import { T3CodeManager } from "./t3-code";
 import { type SettledTask, TaskManager } from "./tasks";
 import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalUser } from "./terminal";
 import { requestUseOf, type ToolUse, toolUseOf } from "./tool-use";
@@ -386,6 +387,8 @@ interface Session {
   desktopUse: DesktopManager;
   /** The person's apps (ADR 0258); never in system mode. */
   apps: AppControl;
+  /** Single-user mode: per-agent headless T3 Code server manager (ADR doug-0137); system mode uses workers. */
+  t3Code: T3CodeManager | null;
   connection: RunnerConnection;
   /** System mode: the agents' workers, where all their work runs. */
   supervisor: Supervisor | null;
@@ -1687,6 +1690,13 @@ export class RunnerDaemon implements RequestObserver {
       });
       this.phones.start();
     }
+    const t3Code = supervisor
+      ? null
+      : new T3CodeManager({
+          accounts: this.accounts,
+          toolsDir: path.join(home, "tools", "t3-code"),
+          log,
+        });
     const context: HandlerContext = {
       workspaceReal,
       ...(this.opts.platform ? { platform: this.opts.platform } : {}),
@@ -1751,6 +1761,7 @@ export class RunnerDaemon implements RequestObserver {
       browserViews: views,
       desktopUse,
       apps,
+      ...(t3Code ? { t3Code } : {}),
       macAutomation: this.macAutomation,
       ...(this.macDesktop ? { macDesktop: this.macDesktop } : {}),
       desktopTaken: (agentId) => {
@@ -1931,6 +1942,7 @@ export class RunnerDaemon implements RequestObserver {
       streams,
       desktopUse,
       apps,
+      t3Code,
       connection,
       supervisor,
       agentUser,
@@ -2251,6 +2263,7 @@ export class RunnerDaemon implements RequestObserver {
     s.connection.stop();
     s.streams.closeAll();
     s.desktopUse.stopAll();
+    s.t3Code?.closeAll();
     await s.supervisor?.close();
     s.tasks.close();
     s.brains.close();

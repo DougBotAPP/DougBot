@@ -1,15 +1,27 @@
 import type { ApiClient, SocketFactory } from "@dougbot/client";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { i18n as I18n } from "i18next";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import type { AuthClient } from "@/auth/client";
 import { AuthProvider } from "@/auth/context";
-import { UpdateCard } from "@/components/UpdateCard";
+import { useUpdateCard } from "@/lib/release-notes";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastProvider, type ToastStore } from "@/lib/toast";
-import { SocketFactoryContext } from "@/realtime/context";
+import { SocketFactoryContext } from "@/realtime/socket-factory";
+
+const LazyUpdateCard = lazy(() => import("@/components/UpdateCard").then((m) => ({ default: m.UpdateCard })));
+
+function UpdateCardHost() {
+  const update = useUpdateCard();
+  if (!update) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyUpdateCard />
+    </Suspense>
+  );
+}
 
 export interface AppServices {
   api: ApiClient;
@@ -29,7 +41,11 @@ export function AppProviders({ services, children }: { services: AppServices; ch
         <QueryClientProvider client={services.queryClient}>
           <ApiProvider client={services.api}>
             <AuthProvider client={services.auth}>
-              <ToastProvider store={services.toasts} closeLabel={services.i18n.t("common.close")} lead={<UpdateCard />}>
+              <ToastProvider
+                store={services.toasts}
+                closeLabel={services.i18n.t("common.close")}
+                lead={<UpdateCardHost />}
+              >
                 {services.createSocket ? (
                   <SocketFactoryContext.Provider value={services.createSocket}>
                     {children}

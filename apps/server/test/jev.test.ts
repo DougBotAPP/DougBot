@@ -80,6 +80,7 @@ test("only the installation's first account reaches it: signed out 401, anyone e
     month: { decisions: 0, costUsd: 0 },
     trial: null,
     trialOffered: true,
+    wallet: false,
   });
 });
 

@@ -61,17 +61,17 @@
   align-items: center;
   gap: 4px;
 }
-.team-now {
+span.team-now {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: var(--muted);
   white-space: nowrap;
 }
-.team-now[data-busy] {
+span.team-now[data-busy] {
   color: var(--ink);
 }
-.team-now[data-waiting] {
+span.team-now[data-waiting] {
   color: var(--agent);
 }
 .team-now__dot,

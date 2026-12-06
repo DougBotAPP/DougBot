@@ -1,6 +1,8 @@
 import { useRouterState } from "@tanstack/react-router";
-import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
-import { LoadingPage } from "@/components/Loading";
+import { lazy, Suspense } from "react";
+
+const LazyChannelSkeleton = lazy(() => import("@/chat/ChannelSkeleton").then((m) => ({ default: m.ChannelSkeleton })));
+const LazyLoadingPage = lazy(() => import("@/components/LoadingPage").then((m) => ({ default: m.LoadingPage })));
 
 /** What a workspace address is, for the skeleton that stands in for it while its page loads. */
 export type PendingShape = "channel" | "dm-agent" | "dm-person" | "thread" | "page" | "none";
@@ -28,18 +30,36 @@ export function PagePending() {
   const shape = pendingShape(pathname);
   switch (shape) {
     case "channel":
-      return <ChannelSkeleton delayMs={0} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChannelSkeleton delayMs={0} />
+        </Suspense>
+      );
     case "dm-agent":
-      return <ChannelSkeleton dm="agent" delayMs={0} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChannelSkeleton dm="agent" delayMs={0} />
+        </Suspense>
+      );
     case "dm-person":
-      return <ChannelSkeleton dm="person" delayMs={0} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChannelSkeleton dm="person" delayMs={0} />
+        </Suspense>
+      );
     case "thread":
-      return <ChannelSkeleton thread delayMs={0} />;
+      return (
+        <Suspense fallback={null}>
+          <LazyChannelSkeleton thread delayMs={0} />
+        </Suspense>
+      );
     case "page":
       return (
         <main className="shell__main">
           <div className="page page--mid">
-            <LoadingPage delayMs={0} />
+            <Suspense fallback={null}>
+              <LazyLoadingPage delayMs={0} />
+            </Suspense>
           </div>
         </main>
       );

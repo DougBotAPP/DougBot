@@ -1,5 +1,5 @@
 import { clipWhole } from "@dougbot/ui/clip";
-import { readableBody } from "./message-preview";
+import { readableBody, readableWords } from "./message-preview";
 import { isQuickAck } from "./quick-ack";
 
 /**
@@ -120,7 +120,7 @@ export function spokenDelegationReply(messages: AgentReplyMessage[]): string {
   let written = false;
   for (const m of messages) {
     const meta = m.meta ?? {};
-    const text = readableBody(m.body, meta).trim();
+    const text = readableWords(m.body, meta).trim();
     const params = record(meta.bodyParams);
     files.push(...fileTitles(meta));
     if (hasResults(meta)) placed.add("cards with the results");

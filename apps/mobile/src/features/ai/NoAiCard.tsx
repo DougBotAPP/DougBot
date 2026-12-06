@@ -40,6 +40,7 @@ import { router } from "@/ui/navigation";
 import { AskButtons, AskDone, AskFoot, AskNote, AskWaiting } from "../chat/asks";
 import { TeamTemplatesSheet } from "../right-hand/TeamCard";
 import { useDirectory, useMeId } from "../shared/hooks";
+import { useOpenCredits } from "../wallet/hooks";
 import { usePlanHold } from "./parts";
 
 type Answer = "pending" | "answering" | "still_missing";
@@ -133,7 +134,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const title = answering
     ? t("noAi.card.answering", { name })
     : planLine
-      ? t(planLineKey(planLine, card.why), {
+      ? t(planLineKey(planLine, card.why, card.modelAuto), {
           name,
           model: card.model,
           why: card.why,
@@ -259,6 +260,7 @@ function HouseWay({
   const { orgId } = useOrg();
   const house = useHouseAi(orgId, isRightHand(agent));
   const set = useSetHouseAi(orgId);
+  const openCredits = useOpenCredits();
   const way = houseWayOut(agent, house.data, line);
   if (!way) return children({ pill: null, line: null });
   if (way === "turn_on")
@@ -280,7 +282,8 @@ function HouseWay({
       ),
     });
   return children({
-    pill: <EventPillAction key="house" label={t("noAi.house.buy")} onPress={() => router.push("/media")} />,
+    // No "buy credits" where this phone adds none (the iPhone app, `lib/store-rules.ts`): the line says why alone.
+    pill: openCredits ? <EventPillAction key="house" label={t("noAi.house.buy")} onPress={openCredits} /> : null,
     line: (
       <EventPillText>
         <Text variant="footnote" tone="muted">

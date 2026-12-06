@@ -9,6 +9,10 @@
 .audit__agent {
   min-width: 180px;
 }
+/* The search's bar sits under the views' bar as one group: 8 apart, the toolbar's own gap, not the section's. */
+.audit > .ac-toolbar + .audit__find {
+  margin-top: calc(8px - var(--space-4));
+}
 .audit__list {
   list-style: none;
   margin: 0;
@@ -283,4 +287,67 @@ html:not([data-pointer]) .audit-row:focus-visible {
   gap: 8px;
   padding: 14px 24px;
   border-top: 1px solid var(--line);
+}
+
+/* What a DLP detection found (ADR doug-0136): what the policy did, then each detector with its masked samples. */
+.audit-dlp__action {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.audit-dlp__action > .ac-icon {
+  color: var(--muted);
+}
+.audit-dlp__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-item);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  overflow: hidden;
+}
+.audit-dlp__finding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  font-size: 14.5px;
+}
+.audit-dlp__finding + .audit-dlp__finding {
+  border-top: 1px solid var(--line);
+}
+.audit-dlp__name {
+  color: var(--ink);
+}
+.audit-dlp__samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.audit-dlp__samples code {
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--plate-soft);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+/* The sites whose pages hid instructions for agents: hosts only, never the text. */
+.audit-hidden__hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.audit-hidden__hosts .ac-chip {
+  max-width: 100%;
+}
+.audit-hidden__hosts .ac-icon {
+  color: var(--warn);
 }

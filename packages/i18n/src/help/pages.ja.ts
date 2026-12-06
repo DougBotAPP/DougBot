@@ -711,17 +711,26 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "自分のサーバーで agentes.chat を無料で動かし、チーム全員で使えます。コマンドひとつで準備できます。",
     sections: [
       {
-        id: "choose",
-        heading: "どの方法を選ぶか",
+        id: "install",
+        heading: "インストール",
         blocks: [
+          "サーバーで次を実行します。",
           {
-            list: [
-              "**agentes.chat Cloud**: どんなチームにも向いていて、どこからでもアクセスできます。運用、アップデート、バックアップはこちらで行います。ワークスペースごとに専用のコンピューターがあり、そこでエージェントはそれぞれ専用のユーザーになります。",
-              "**自分のコンピューターとアプリ**: あなた自身や小さなチーム向けで、そのコンピューターが起動している間アクセスできます。つけたままの Mac mini が向いています。アップデートはワンクリックで、バックアップは手動です。エージェントはそのコンピューターであなたとして動きます。",
-              "**サーバー**: もっと大きなチーム向けで、いつも動いています。アップデートは 3 つのコマンドで、毎日自動でバックアップすることもできます。Debian 13 では、エージェントごとに専用のユーザーになります。",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "自分のコンピューターからサーバーへ: [サーバーに移す](/help/run-on-your-computer#moving)。どの方法でも、[エージェントを連れてくる](/help/import) でほかの方法からエージェントを連れてこられます。",
+          "足りないものを入れてから、いくつか質問します。アクセスの方法、メール、このサーバーをエージェントのコンピューターにもするか、匿名の利用統計を送るかです。Enter で提案された答えになります。インストール先は `/opt/dougbot` (すでに Docker を使えるユーザーなら `~/dougbot`) で、初回は約 2 GB をダウンロードします。",
+          "最後に、サーバーのアドレスとスマートフォン用の QR コードが表示されます。もう一度実行しても問題ありません。設定はそのままで、足りないものだけを補います。",
+          "インストーラーを使わなくても、同じセットアップをアプリのイメージから現在のフォルダーで実行できます。最後に残りを起動するコマンドが表示されます。",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "チームによる導入",
+        blocks: [
+          "導入をまかせたい場合は、DougBot チームがあなたの会社に導入します。[dev@dougbot.app](mailto:dev@dougbot.app) までご連絡ください。",
         ],
       },
       {
@@ -732,25 +741,22 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "64 ビット Linux (x64 または arm64) のサーバーか VPS。小さなチームなら、2 CPU、メモリ 4 GB、ディスク 20 GB から始めるのがおすすめです。Mac や PC なら、[アプリで agentes.chat を動かせます](/help/run-on-your-computer)。Docker は不要です。",
               "Docker と Compose。Linux では、足りなければインストーラーが確認したうえで入れます。",
-              "アクセスの方法。無料の Tailscale アカウント (標準。非公開で、ドメインも開いたポートも不要) か、サーバーを指すドメインとポート 80 と 443 の開放のどちらかです。",
+              "アクセスの方法。無料の Tailscale アカウント (非公開で、ドメインも開いたポートも不要) か、サーバーを指すドメインとポート 80 と 443 の開放のどちらかです。",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "インストール",
+        id: "choose",
+        heading: "どの方法を選ぶか",
         blocks: [
-          "サーバーで次を実行します。",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**サーバー**: もっと大きなチーム向けで、いつも動いています。アップデートは 3 つのコマンドで、毎日自動でバックアップすることもできます。Debian 13 では、エージェントごとに専用のユーザーになります。",
+              "**自分のコンピューターとアプリ**: あなた自身や小さなチーム向けで、そのコンピューターが起動している間アクセスできます。つけたままの Mac mini が向いています。アップデートはワンクリックで、バックアップは手動です。エージェントはそのコンピューターであなたとして動きます。",
+            ],
           },
-          "足りないものを入れてから、いくつか質問します。アクセスの方法、メール、このサーバーをエージェントのコンピューターにもするか、匿名の利用統計を送るかです。Enter で提案された答えになります。インストール先は `/opt/dougbot` (すでに Docker を使えるユーザーなら `~/dougbot`) で、初回は約 2 GB をダウンロードします。",
-          "最後に、サーバーのアドレスとスマートフォン用の QR コードが表示されます。もう一度実行しても問題ありません。設定はそのままで、足りないものだけを補います。",
-          "Node.js 18 以降があれば、空のフォルダーで `npx @dougbot/setup` を実行しても同じセットアップです。Node がなければアプリのイメージから現在のフォルダーで実行でき、最後に残りを起動するコマンドが表示されます。",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "自分のコンピューターからサーバーへ: [サーバーに移す](/help/run-on-your-computer#moving)。どの方法でも、[エージェントを連れてくる](/help/import) でほかの方法からエージェントを連れてこられます。",
         ],
       },
       {
@@ -759,9 +765,9 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Tailscale** (標準): `https://dougbot.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにしておきます。セットアップがリンクと QR コードを表示するので、それで Tailscale にサインインしてサーバーを追加します。",
+              "**Tailscale**: `https://dougbot.<あなたのtailnet>.ts.net` で非公開の HTTPS。Tailscale のネットワークにある端末だけが開けます。インストール前に https://console.tailscale.com/admin/dns で MagicDNS と HTTPS をオンにしておきます。セットアップがリンクと QR コードを表示するので、それで Tailscale にサインインしてサーバーを追加します。",
               "**公開ドメイン**: インターネット上の誰でも開けます (例: `https://chat.example.com`)。ドメインをサーバーに向け、ポート 80 と 443 を開けます。セットアップが証明書を取得して更新し、ドメインを公開する前にアカウントを作るよう案内します。",
-              "**このマシンだけ**: `http://localhost:3000`。自分のコンピューターで試すためのものです。",
+              "**このマシンだけ** (標準): `http://localhost:3000`。自分のコンピューターで試すためのもので、サーバーでは SSH トンネルで開きます。",
             ],
           },
           "Tailscale では、キーの期限 (180 日) が切れるとサーバーがネットワークから外れます。外れないようにするには、https://console.tailscale.com/admin/machines でサーバーの **⋯** メニューを開き、**Disable Key Expiry** を選びます。",
@@ -836,6 +842,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "コマンドが「permission denied」と返す場合（管理者としてインストールすると `.env` は管理者専用になります）は、このページのどのコマンドでも `curl` と各 `docker compose` の前に `sudo` を付けてください。",
           "新しいバージョンが起動すると、データベースは自動で更新されます。設定は `.env` に置き、`docker-compose.yml` は編集しないでください。アップデートのたびに置き換わります。大きく上げる前にはバックアップを取ってください。新しいバージョンが更新したデータベースは、古いバージョンでは開けません。",
         ],
       },

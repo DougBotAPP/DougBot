@@ -90,7 +90,9 @@ export * from "./channel-policies";
 export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
+export * from "./chess-studio";
 export * from "./claude-auth-policy";
+export * from "./cli-prewarm";
 export * from "./cli-session/bindings";
 export * from "./cli-session/cleanup";
 export * from "./cli-session/default";
@@ -105,6 +107,7 @@ export * from "./cli-session/review";
 export * from "./cli-session/switch";
 export * from "./cli-session/tool-catalog";
 export * from "./cli-session/turn-context";
+export * from "./cli-session/weight";
 export * from "./common-instructions";
 export * from "./company-requests";
 export * from "./composio-relay";
@@ -244,8 +247,10 @@ export * from "./doug-team";
 export * from "./doug-team/brand";
 export * from "./doug-team/brand-tool";
 export * from "./doug-team/create";
+export * from "./doug-team/house-key";
 export * from "./doug-team/picks";
 export * from "./doug-team/protected";
+export * from "./doug-team/sealed-bundle";
 export * from "./doug-team/skills-job";
 export * from "./doug-team/texts";
 export * from "./doug-team/texts-load";
@@ -255,6 +260,7 @@ export * from "./editor-delivery";
 export * from "./egress-fetch";
 export * from "./egress-share";
 export * from "./email";
+export * from "./email/delivery";
 export * from "./email-change";
 export * from "./email-codes";
 export * from "./endpoints";
@@ -290,6 +296,42 @@ export * from "./git/repo-listing";
 export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
+export * from "./guardrails";
+export {
+  type ApprovalToolInfo,
+  checkDomainPolicy,
+  checkOutboundPolicy,
+  DLP_DETECTORS,
+  DLP_MAX_DEPTH,
+  DLP_OUTBOUND_TOOLS,
+  DLP_PLACEHOLDERS,
+  DLP_SAMPLES_PER_DETECTOR,
+  type DlpConfig,
+  type DlpDetectorId,
+  type DlpFinding,
+  type DlpInputScanResult,
+  type DlpScanResult,
+  type DomainPolicy,
+  type DomainVerdict,
+  dlpActive,
+  domainMatchesPattern,
+  extractOutboundRecipients,
+  extractUrlsFromToolInput,
+  isReadOnlyTool,
+  isValidCnpj,
+  isValidCpf,
+  isValidLuhn,
+  type MandatoryApprovalPolicy,
+  maskDlpSample,
+  matchesMandatoryApproval,
+  normalizeDomainPattern,
+  normalizePhoneTarget,
+  type OutboundPolicy,
+  type OutboundVerdict,
+  scanDlpInput,
+  scanDlpText,
+  shouldScanToolForDlp,
+} from "./guardrails-dlp";
 export * from "./hand-off";
 export * from "./history/handoff";
 export * from "./history/queries";
@@ -314,7 +356,9 @@ export * from "./issue-work";
 export * from "./issues";
 export * from "./issues-view";
 export * from "./jev-key";
+export * from "./jev-outcomes";
 export * from "./jev-relay";
+export * from "./jev-tuning";
 export * from "./jobs";
 export * from "./judge";
 export * from "./kanban";
@@ -333,6 +377,7 @@ export * from "./live-voice-house";
 export * from "./live-voice-prompt";
 export * from "./live-voice-reply";
 export * from "./live-voice-transcript";
+export * from "./live-voice-wallet";
 export * from "./local-apps";
 export * from "./mac-tools";
 export * from "./machine-access";
@@ -365,6 +410,8 @@ export * from "./media";
 export * from "./media-generation";
 export * from "./media-tools";
 export * from "./meetings";
+export * from "./meetings-hub";
+export * from "./meetings-insights";
 export * from "./member-status";
 export * from "./message-links";
 export * from "./message-memories";
@@ -430,6 +477,7 @@ export * from "./person-browser";
 export * from "./person-reviews";
 export * from "./person-usage";
 export * from "./person-usage-report";
+export * from "./phone-call-relay";
 export * from "./phone-calls";
 export { forgetPictures, type PictureSize } from "./picture";
 export * from "./pins";
@@ -537,6 +585,7 @@ export * from "./stretch";
 export * from "./stuck";
 export * from "./support";
 export * from "./support-tools";
+export * from "./t3-code";
 export * from "./task-access";
 export * from "./task-conversation";
 export * from "./task-manager";
@@ -559,6 +608,7 @@ export * from "./tool-loading";
 export * from "./tools/directory";
 export * from "./tools/gateway";
 export * from "./tools/json-schema";
+export * from "./tools/listing-memo";
 export * from "./tools/permission";
 export * from "./tools/run-policy";
 export * from "./tools/schema-compat";
@@ -576,13 +626,18 @@ export * from "./usage-queue";
 export * from "./usage-tools";
 export * from "./vault";
 export * from "./vault/tools";
+export * from "./video-audio-bank";
 export * from "./video-reviews";
+export * from "./video-templates";
+export * from "./video-timeline";
 export * from "./voice";
 export * from "./waiting";
 export * from "./waitlist";
+export * from "./wallet";
 export * from "./web-push";
 export * from "./web-task";
 export * from "./web-tools";
+export * from "./web-wallet";
 export * from "./webhooks";
 export * from "./whatsapp/accounts";
 export * from "./whatsapp/agent";

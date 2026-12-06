@@ -14,6 +14,7 @@ import {
   LIVE_VOICE_API,
   LIVE_VOICE_MIN_SECONDS,
   LIVE_VOICE_MODEL,
+  LIVE_VOICE_NANO_USD_PER_SECOND,
   type LiveVoiceEngine,
   liveVoiceChoices,
   liveVoiceCost,
@@ -25,28 +26,34 @@ import { audienceSql } from "./audience";
 import { recordAudit } from "./audit";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
+import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
 import { openSecret, sealSecret } from "./crypto";
-import { agentInstructions } from "./doug-team/protected";
+import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
-import { type HouseSessionSetup, houseSession, type LiveDialectEvent } from "./live-voice-house";
+import { type HouseSessionSetup, houseOpening, houseSession, type LiveDialectEvent } from "./live-voice-house";
 import {
   agentCallInstructions,
   type ChatLine,
   callInstructions,
+  clockText,
   listenInstructions,
   sampleInstructions,
   type VoiceAgent,
 } from "./live-voice-prompt";
 import { type AgentReplyMessage, isAnswerMessage, spokenDelegationReply } from "./live-voice-reply";
 import { askThatFits, splitSaid, transcriptMessage } from "./live-voice-transcript";
-import { readableBody } from "./message-preview";
+import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wallet";
+import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
 import { rightHandId } from "./right-hand";
+import { isTerminal } from "./runs";
 import { monthStartUtc } from "./usage";
+import type { WalletCharges } from "./wallet/charges";
+import type { DougWallet } from "./wallet/doug-wallet";
 
 type LiveRoomLine = schema.LiveRoomLine;
 type LiveRoomPerson = schema.LiveRoomPerson;
@@ -67,6 +74,7 @@ const {
   messages,
   channelMembers,
   messageReactions,
+  agentRuns,
 } = schema;
 
 /** A socket to OpenAI beside the browser's own connection, for the session's usage and its time limit. */
@@ -77,14 +85,54 @@ export interface SidebandSocket {
 export type OpenSideband = (
   url: string,
   apiKey: string,
-  on: { message(data: string): void; close(): void },
+  /** `open`, when the socket says so: the wallet relay tells a session it reached from one OpenAI no longer has. */
+  on: { open?(): void; message(data: string): void; close(): void },
 ) => SidebandSocket;
+/** The session a house voice socket is for: through DougBot's wallet relay it names the workspace and its limit. */
+export interface HouseSocketSession {
+  orgId: string;
+  sessionId: string;
+  maxSeconds: number;
+}
 /** A socket to the house voice's model: like the sideband, and it says when it opened. */
 export type OpenHouseSocket = (
   url: string,
   apiKey: string,
   on: { open(): void; message(data: string): void; close(): void },
+  session?: HouseSocketSession,
 ) => SidebandSocket;
+
+/** The house voice here (docs/adr/doug-0036-house-voice.md, docs/adr/doug-0135-doug-wallet.md §8.2). */
+export interface HouseVoiceDeps {
+  /** The house key; empty through the wallet relay, which holds it. */
+  apiKey: string;
+  /** The wallet as this server reaches it: its price and balance. */
+  media: ZimMedia;
+  open: OpenHouseSocket;
+  /**
+   * What an ended session was charged, once, by its id. Absent: the wallet's `chargeCall` (a server that reaches the
+   * wallet itself). Through the relay: what the relay charged. Throws when it can't say yet (tried again).
+   */
+  charge?: (session: { orgId: string; id: string }, seconds: number) => Promise<{ credits: number }>;
+  /** Whether it is served now (a relay server: the relay lists it). Absent: always. */
+  served?: () => Promise<boolean>;
+  /**
+   * On a server that reaches the wallet itself: what each session reserves against the wallet while it runs, so
+   * sessions at once never spend the same credits (docs/adr/doug-0135-doug-wallet.md §6, §8.2). Absent: through the
+   * relay, which reserves them itself.
+   */
+  charges?: WalletCharges | null;
+}
+
+/**
+ * GPT-Live on the house's OpenAI key, paid by the workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.3):
+ * on a server that reaches the wallet itself, `apiKey` and the wallet's charges; on a relay server, `relay`.
+ */
+export interface GptLiveWalletDeps {
+  wallet: Pick<DougWallet, "ready" | "balance" | "creditsFor" | "charges">;
+  apiKey: string | null;
+  relay: RelayVoiceClient | null;
+}
 
 export interface LiveVoiceDeps {
   db: Database;
@@ -98,7 +146,9 @@ export interface LiveVoiceDeps {
    * The house voice (docs/adr/doug-0036-house-voice.md): the server's Empirio key, the wallet that pays it and how a
    * socket to the model opens. Absent: calls use the workspace's GPT-Live key only.
    */
-  house?: { apiKey: string; media: ZimMedia; open: OpenHouseSocket } | null;
+  house?: HouseVoiceDeps | null;
+  /** GPT-Live paid by the wallet (docs/adr/doug-0135-doug-wallet.md §8.3); absent: only keys of the workspace's own. */
+  gptLiveWallet?: GptLiveWalletDeps | null;
   /**
    * The OpenAI key the server's owner saved for voice messages (`SpeechSettings.openaiKey`): a workspace without its
    * own GPT-Live key calls on it, so one key does both. Absent or null: only the workspace's key.
@@ -185,6 +235,8 @@ export interface LiveVoiceView {
   sharedKey: boolean;
   /** The house voice, where this server has it: its price, the wallet, and the month against its limit. */
   house: HouseVoiceView | null;
+  /** Who pays GPT-Live here (docs/adr/doug-0135-doug-wallet.md §8.3). */
+  gptLive: GptLiveView;
   /** Its last 4 characters, for who configures the workspace. */
   hint: string | null;
   editable: boolean;
@@ -206,13 +258,16 @@ export async function liveVoiceView(deps: LiveVoiceDeps, userId: string, orgId: 
     .where(eq(schema.organizationSettings.orgId, orgId));
   const engine = await liveVoiceEngineOf(deps, orgId);
   const shared = row ? null : await sharedKeyOf(deps);
+  const house = await houseHere(deps);
+  const gptLive = await gptLiveView(deps, orgId, Boolean(row || shared));
   return {
-    state: engine === "house" || row || shared ? "ok" : "off",
+    state: engine === "house" || gptLive.paidBy !== "none" ? "ok" : "off",
     engine,
     chosenEngine: (await chosenEngineOf(deps, orgId)) ?? null,
     gptLiveKey: Boolean(row || shared),
     sharedKey: Boolean(shared),
-    house: deps.house ? await houseView(deps, orgId) : null,
+    house: house ? await houseView(deps, orgId) : null,
+    gptLive,
     hint: editable ? (row?.hint ?? shared?.hint ?? null) : null,
     editable,
     callNotes: settings?.notes ?? "",
@@ -230,6 +285,48 @@ export interface HouseVoiceView {
   monthlyCredits: number | null;
   /** Credits the house voice took this month. */
   spentThisMonth: number;
+}
+
+export interface GptLiveView {
+  /** `own`: a key of the workspace's (or the owner's speech key); `wallet`: the house key, paid in credits; `none`. */
+  paidBy: "own" | "wallet" | "none";
+  /** With the wallet: a minute in credits and the wallet's balance (null when it didn't answer). */
+  perMinute: number | null;
+  balance: number | null;
+}
+
+/** The house voice when it is served here now; null otherwise. */
+async function houseHere(deps: LiveVoiceDeps): Promise<HouseVoiceDeps | null> {
+  const house = deps.house;
+  if (!house) return null;
+  if (house.served && !(await house.served().catch(() => false))) return null;
+  return house;
+}
+
+/** GPT-Live's minute in credits on the wallet: its price plus the wallet's margin. */
+async function gptLivePerMinute(w: GptLiveWalletDeps) {
+  return Math.max(1, Math.ceil(await w.wallet.creditsFor(60 * LIVE_VOICE_NANO_USD_PER_SECOND)));
+}
+
+async function gptLiveView(deps: LiveVoiceDeps, orgId: string, own: boolean): Promise<GptLiveView> {
+  if (own) return { paidBy: "own", perMinute: null, balance: null };
+  const w = deps.gptLiveWallet;
+  const ready = w ? await w.wallet.ready(orgId, "gpt-live").catch(() => "unavailable" as const) : "unserved";
+  if (!w || ready === "unserved" || ready === "off") return { paidBy: "none", perMinute: null, balance: null };
+  const [perMinute, balance] = await Promise.all([
+    gptLivePerMinute(w).catch(() => null),
+    w.wallet.balance(orgId).catch(() => null),
+  ]);
+  return { paidBy: "wallet", perMinute, balance };
+}
+
+/** Whether the workspace has a GPT-Live key of its own, or the owner's OpenAI speech key applies (the wallet's page). */
+export async function gptLiveOwnKey(deps: LiveVoiceDeps, orgId: string): Promise<boolean> {
+  const [row] = await deps.db
+    .select({ orgId: liveVoiceKeys.orgId })
+    .from(liveVoiceKeys)
+    .where(eq(liveVoiceKeys.orgId, orgId));
+  return Boolean(row || (await sharedKeyOf(deps)));
 }
 
 /** The price when the wallet's catalog doesn't say (Zim Mídia's own default for `qwen-live`). */
@@ -253,13 +350,20 @@ async function chosenEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveV
   return s?.engine === "house" || s?.engine === "gpt-live" ? s.engine : null;
 }
 
-/** The voice calls use here: the one picked, the house voice by default where this server has it, else GPT-Live. */
+/**
+ * The voice calls use here: the one picked; with none picked, GPT-Live where the workspace has a key of its own (it
+ * pays nothing for it, and a key of one's own comes before the wallet: docs/adr/doug-0135-doug-wallet.md §1), else the
+ * house voice where this server has it, else GPT-Live. A server that gains the house voice never moves a workspace
+ * that brought its own key onto credits.
+ */
 export async function liveVoiceEngineOf(deps: LiveVoiceDeps, orgId: string): Promise<LiveVoiceEngine> {
   const chosen = await chosenEngineOf(deps, orgId);
-  if (chosen === "gpt-live" || !deps.house) return "gpt-live";
-  return "house";
+  if (chosen === "gpt-live" || !(await houseHere(deps))) return "gpt-live";
+  if (chosen === "house") return "house";
+  return (await gptLiveOwnKey(deps, orgId)) ? "gpt-live" : "house";
 }
 
+/** Credits the voices took from the wallet this month: the house voice and wallet-paid GPT-Live (their one limit). */
 async function houseSpentThisMonth(deps: LiveVoiceDeps, orgId: string) {
   const [row] = await deps.db
     .select({ credits: sql<number>`coalesce(sum(${liveVoiceSessions.credits}), 0)::int` })
@@ -267,7 +371,7 @@ async function houseSpentThisMonth(deps: LiveVoiceDeps, orgId: string) {
     .where(
       and(
         eq(liveVoiceSessions.orgId, orgId),
-        eq(liveVoiceSessions.engine, "house"),
+        or(eq(liveVoiceSessions.engine, "house"), eq(liveVoiceSessions.paidBy, "wallet")),
         sql`${liveVoiceSessions.startedAt} >= ${monthStartUtc(now(deps)).toISOString()}::timestamptz`,
       ),
     );
@@ -300,7 +404,7 @@ export async function setLiveVoiceEngine(
   engine: LiveVoiceEngine | null,
 ) {
   await requirePermission(deps.db, userId, orgId, "configure");
-  if (engine === "house" && !deps.house)
+  if (engine === "house" && !(await houseHere(deps)))
     throw new ValidationError("This server has no house voice", "live_voice.no_house");
   await deps.db
     .insert(schema.organizationSettings)
@@ -414,12 +518,109 @@ async function sharedKeyOf(deps: LiveVoiceDeps) {
   return deps.sharedOpenAiKey ? await deps.sharedOpenAiKey().catch(() => null) : null;
 }
 
-async function openKey(deps: LiveVoiceDeps, orgId: string): Promise<string> {
+/** Who pays a GPT-Live session, and the key it opens with (none through the wallet relay, which holds it). */
+export type GptLivePayer =
+  | { paidBy: "own"; key: string }
+  | { paidBy: "wallet"; key: string | null; wallet: GptLiveWalletDeps };
+
+/**
+ * GPT-Live's key and who pays (docs/adr/doug-0135-doug-wallet.md §1, §8.3): the workspace's own key, else the owner's
+ * OpenAI speech key, else the house key paid by the workspace's Doug Wallet when it is ready. Throws `live_voice.off`
+ * with none, `live_voice.no_credits` with an empty wallet.
+ */
+export async function openKey(deps: LiveVoiceDeps, orgId: string): Promise<GptLivePayer> {
   const [row] = await deps.db.select().from(liveVoiceKeys).where(eq(liveVoiceKeys.orgId, orgId));
   const own = row ? await openSecret(deps.keyWrappers, row, AAD(orgId)).catch(() => null) : null;
   const key = own ?? (await sharedKeyOf(deps))?.key ?? null;
-  if (!key) throw new ValidationError("This workspace has no GPT-Live key", "live_voice.off");
-  return key;
+  if (key) return { paidBy: "own", key };
+  const w = deps.gptLiveWallet;
+  const ready = w ? await w.wallet.ready(orgId, "gpt-live").catch(() => "unavailable" as const) : "unserved";
+  if (w && ready === "ready") return { paidBy: "wallet", key: w.apiKey, wallet: w };
+  if (ready === "empty")
+    throw new ValidationError(
+      "Not enough credits in the Doug Wallet for a minute of GPT-Live",
+      "live_voice.no_credits",
+    );
+  if (ready === "unavailable")
+    throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+  throw new ValidationError("This workspace has no GPT-Live key", "live_voice.off");
+}
+
+/**
+ * A wallet-paid voice session may start: credits for a minute and room under the month's limit. Answers the seconds the
+ * wallet (and the limit) pays for, up to `cap`. With `hold` (a server that reaches the wallet itself), the session
+ * reserves them as the wallet relay's do (docs/adr/doug-0135-doug-wallet.md §6): sized against what the wallet can still
+ * spend beyond everything owed and held, one at a time per wallet under its lock, and its limit at its price held by
+ * the session's own id until its charge is written (`releaseWalletHold`), so calls at once never take the same credits.
+ */
+async function walletSeconds(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  perMinute: number,
+  balance: number | null,
+  cap: number,
+  hold?: { charges: WalletCharges; id: string },
+) {
+  const [spent, [settings]] = await Promise.all([
+    houseSpentThisMonth(deps, orgId),
+    deps.db
+      .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, orgId)),
+  ]);
+  const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
+  const decide = (available: number) => {
+    if (monthLeft < perMinute)
+      throw new ValidationError("The voices reached this month's limit here", "live_voice.month_limit");
+    if (available < perMinute)
+      throw new ValidationError(
+        `Not enough credits: a minute costs ${perMinute} and the workspace has ${Math.max(0, Math.floor(available))}`,
+        "live_voice.no_credits",
+      );
+    return Math.min(cap, Math.floor((Math.min(available, monthLeft) / perMinute) * 60));
+  };
+  if (!hold) {
+    if (balance === null)
+      throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+    return decide(balance);
+  }
+  const seconds = await hold.charges.reserve(orgId, async (available, tx) => {
+    const paid = decide(available);
+    await tx.insert(schema.walletRelayHolds).values({
+      id: hold.id,
+      wallet: orgId,
+      credits: Math.ceil((paid * perMinute) / 60),
+      // A little past its limit: a session that is never settled (a crash) holds nothing for good.
+      expiresAt: new Date(now(deps).getTime() + (paid + WALLET_HOLD_SLACK_SECONDS) * 1000),
+    });
+    return paid;
+  });
+  if (seconds === null) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+  return seconds;
+}
+
+/** How long a wallet-paid session's hold outlives its limit, for its charge to be written. */
+const WALLET_HOLD_SLACK_SECONDS = 10 * 60;
+
+/** A wallet-paid session's hold is over: its charge is written, or there was nothing to charge. */
+const releaseWalletHold = (charges: WalletCharges | null | undefined, id: string) =>
+  charges?.release(id).catch(() => {});
+
+/**
+ * The seconds a wallet-paid GPT-Live session may run, up to `cap` (throws without a minute's credits or past the month's
+ * limit). With `holdId` on a server that reaches the wallet itself, they are held by that id (`walletSeconds`).
+ */
+async function gptLiveWalletSeconds(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  w: GptLiveWalletDeps,
+  cap: number,
+  holdId?: string,
+) {
+  const perMinute = await gptLivePerMinute(w);
+  const charges = !w.relay ? w.wallet.charges : null;
+  if (holdId && charges) return walletSeconds(deps, orgId, perMinute, null, cap, { charges, id: holdId });
+  return walletSeconds(deps, orgId, perMinute, await w.wallet.balance(orgId), cap);
 }
 
 // ─── Sessions ────────────────────────────────────────────────────────────────
@@ -469,6 +670,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   const counted = reported ?? watch?.seconds ?? null;
   const seconds = Math.min(max, counted ?? clockSeconds(row.startedAt, at));
   if (row.engine === "house") return settleHouse(deps, row, seconds, reason, at);
+  if (row.paidBy === "wallet") return settleWalletGptLive(deps, row, seconds, reason, at);
   const billed = row.providerSessionId ? seconds : 0;
   const cost = row.providerSessionId ? liveVoiceCost(billed) : 0;
   const [ended] = await deps.db
@@ -501,17 +703,20 @@ async function settleHouse(
     .set({ endedAt: at, endReason: reason, seconds: billed })
     .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
     .returning({ id: liveVoiceSessions.id });
-  if (!ended || billed === 0 || !deps.house) return;
+  const house = deps.house;
+  if (!ended) return;
+  // Its hold (a server that reaches the wallet itself) goes once the wallet took its charge; a charge it never takes
+  // leaves the hold to expire a little past the session's limit.
+  if (billed === 0 || !house) return releaseWalletHold(house?.charges, row.id);
+  const charge =
+    house.charge ??
+    (async (s: { orgId: string; id: string }, seconds: number) =>
+      house.media.chargeCall(s.orgId, { idempotencyKey: s.id, engine: HOUSE_VOICE_ENGINE, seconds }));
   let credits: number | null = null;
   for (let attempt = 0; attempt < 3 && credits === null; attempt++) {
     if (attempt) await new Promise((done) => setTimeout(done, attempt * 2000));
     try {
-      const charged = await deps.house.media.chargeCall(row.orgId, {
-        idempotencyKey: row.id,
-        engine: HOUSE_VOICE_ENGINE,
-        seconds: billed,
-      });
-      credits = charged.credits;
+      credits = (await charge({ orgId: row.orgId, id: row.id }, billed)).credits;
     } catch (error) {
       deps.log?.warn("live voice: the wallet didn't take a house voice session", {
         sessionId: row.id,
@@ -520,6 +725,8 @@ async function settleHouse(
       });
     }
   }
+  if (credits === null) return;
+  await house.charges?.takeHold(row.id, credits).catch(() => {}); // taken: counts against balances read before it (§6)
   if (!credits) return;
   const cost = credits * CREDIT_NANO_USD;
   await deps.db.update(liveVoiceSessions).set({ credits, costNanoUsd: cost }).where(eq(liveVoiceSessions.id, row.id));
@@ -532,6 +739,77 @@ async function settleHouse(
       model: HOUSE_VOICE_MODEL,
       costNanoUsd: cost,
       provider: "empirio",
+      billedTo: "wallet",
+    },
+    at,
+  );
+}
+
+/**
+ * A GPT-Live session the wallet paid for ended (docs/adr/doug-0135-doug-wallet.md §8.3): on a server that reaches the
+ * wallet itself its cost is charged once, by its id, as a metered call; through the relay, what the relay charged is
+ * read back (it metered the session itself). Either way the credits are kept on the row, for the month's limit, and the
+ * usage row is the wallet's.
+ */
+async function settleWalletGptLive(
+  deps: LiveVoiceDeps,
+  row: typeof liveVoiceSessions.$inferSelect,
+  seconds: number,
+  reason: string,
+  at: Date,
+) {
+  let billed = row.providerSessionId ? seconds : 0;
+  const [ended] = await deps.db
+    .update(liveVoiceSessions)
+    .set({ endedAt: at, endReason: reason, seconds: billed })
+    .where(and(eq(liveVoiceSessions.id, row.id), isNull(liveVoiceSessions.endedAt)))
+    .returning({ id: liveVoiceSessions.id });
+  const w = deps.gptLiveWallet;
+  if (!ended) return;
+  // What it held is over once its charge is written (below), or now when nothing opened at OpenAI.
+  const holds = w && !w.relay ? w.wallet.charges : null;
+  if (!row.providerSessionId || !w) return releaseWalletHold(holds, row.id);
+  let credits: number | null = null;
+  if (w.relay) {
+    const relay = w.relay;
+    for (let attempt = 0; attempt < 3 && credits === null; attempt++) {
+      if (attempt) await new Promise((done) => setTimeout(done, attempt * 2000));
+      try {
+        const charged = await relay.charged(row.orgId, row.id);
+        if (charged?.credits != null) {
+          credits = charged.credits;
+          billed = charged.seconds;
+        }
+      } catch (error) {
+        deps.log?.warn("live voice: the wallet relay didn't say what a GPT-Live session cost", {
+          sessionId: row.id,
+          attempt,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  } else if (w.wallet.charges) {
+    const costNanoUsd = liveVoiceCost(billed);
+    await w.wallet.charges.charge({ wallet: row.orgId, service: "gpt-live", costNanoUsd, key: row.id });
+    // Its unsent charge counts against the wallet from now on, in place of the hold.
+    await releaseWalletHold(holds, row.id);
+    credits = Math.ceil(await w.wallet.creditsFor(costNanoUsd));
+  }
+  if (credits === null) return;
+  const cost = credits * CREDIT_NANO_USD;
+  await deps.db
+    .update(liveVoiceSessions)
+    .set({ credits, costNanoUsd: cost, seconds: billed })
+    .where(eq(liveVoiceSessions.id, row.id));
+  await recordLiveVoiceUsage(
+    deps.db,
+    {
+      orgId: row.orgId,
+      agentId: row.agentId,
+      personId: row.userId,
+      model: LIVE_VOICE_MODEL,
+      costNanoUsd: cost,
+      billedTo: "wallet",
     },
     at,
   );
@@ -554,11 +832,23 @@ export async function sweepLiveVoiceSessions(deps: LiveVoiceDeps, orgId?: string
   for (const r of rows) await settle(deps, r.id, "swept");
 }
 
+/** How a session's sideband opens: with a key at OpenAI, or through DougBot's wallet relay. */
+type SidebandOpener = (on: { message(data: string): void; close(): void }) => SidebandSocket | null;
+
+function sidebandFor(deps: LiveVoiceDeps, orgId: string, providerSessionId: string, payer: GptLivePayer) {
+  const relay = payer.paidBy === "wallet" ? payer.wallet.relay : null;
+  if (relay) return (on: Parameters<SidebandOpener>[0]) => relay.attachGptLive(orgId, providerSessionId, on);
+  const key = payer.key;
+  const open = deps.openSideband;
+  if (!open || !key) return null;
+  return (on: Parameters<SidebandOpener>[0]) =>
+    open(`${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${providerSessionId}/attach`, key, on);
+}
+
 function watchSession(
   deps: LiveVoiceDeps,
   id: string,
-  providerSessionId: string,
-  apiKey: string,
+  openSideband: SidebandOpener | null,
   maxSeconds: number,
   brain: AgentBrain | null = null,
 ) {
@@ -567,8 +857,26 @@ function watchSession(
   const call = brain ? agentCall(deps, id, brain, (event) => watch.socket?.send(JSON.stringify(event))) : null;
   if (call && brain) {
     const startedAt = Date.now();
-    watch.onEnd = () => postCallSummary(deps, brain, id, call.lines(), startedAt);
+    watch.onEnd = () => {
+      logTimings(deps, id, "gpt-live", call.timings());
+      return postCallSummary(deps, brain, id, call.lines(), startedAt);
+    };
+    watch.timers.push(
+      unref(
+        setTimeout(() => {
+          if (call.untouched())
+            watch.socket?.send(
+              JSON.stringify({
+                type: "session.instructions.append",
+                delegation_id: null,
+                content: "The call is on. Greet the person now in one short sentence.",
+              }),
+            );
+        }, GREET_NUDGE_MS),
+      ),
+    );
     const idle = setInterval(() => {
+      call.tellTime();
       if (call.idleFor() > AGENT_CALL_IDLE_MS) watch.socket?.send(JSON.stringify({ type: "session.close" }));
     }, 30_000);
     watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
@@ -577,30 +885,26 @@ function watchSession(
   // At its limit OpenAI is asked to close it; if nothing answers, the clock settles it.
   watch.timers.push(unref(setTimeout(closeNow, maxSeconds * 1000)));
   watch.timers.push(unref(setTimeout(() => void settle(deps, id, "limit").catch(() => {}), (maxSeconds + 30) * 1000)));
-  if (!deps.openSideband) return;
+  if (!openSideband) return;
   try {
-    watch.socket = deps.openSideband(
-      `${LIVE_VOICE_API.replace(/^http/, "ws")}/live/sessions/${providerSessionId}/attach`,
-      apiKey,
-      {
-        message(data) {
-          let event: { type?: string; usage?: { seconds?: number }; reason?: string };
-          try {
-            event = JSON.parse(data);
-          } catch {
-            return;
-          }
-          if (typeof event.usage?.seconds === "number") watch.seconds = event.usage.seconds;
-          call?.event(event as LiveServerEvent);
-          if (event.type === "session.closed")
-            void settle(deps, id, event.reason ?? "closed", watch.seconds).catch(() => {});
-        },
-        close() {
-          // The session may still run in the browser: what OpenAI counted so far, and the clock after it.
-          watch.socket = null;
-        },
+    watch.socket = openSideband({
+      message(data) {
+        let event: { type?: string; usage?: { seconds?: number }; reason?: string };
+        try {
+          event = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (typeof event.usage?.seconds === "number") watch.seconds = event.usage.seconds;
+        call?.event(event as LiveServerEvent);
+        if (event.type === "session.closed")
+          void settle(deps, id, event.reason ?? "closed", watch.seconds).catch(() => {});
       },
-    );
+      close() {
+        // The session may still run in the browser: what OpenAI counted so far, and the clock after it.
+        watch.socket = null;
+      },
+    });
   } catch {
     watch.socket = null;
   }
@@ -609,6 +913,7 @@ function watchSession(
 /** A Bun WebSocket with the key in its headers (Bun's own option): the sideband. */
 export const bunSideband: OpenSideband = (url, apiKey, on) => {
   const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } } as unknown as string[]);
+  ws.onopen = () => on.open?.();
   ws.onmessage = (e) =>
     on.message(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
   ws.onclose = () => on.close();
@@ -627,30 +932,46 @@ async function safetyId(userId: string) {
   return Buffer.from(digest).toString("hex").slice(0, 32);
 }
 
+/**
+ * Opens a GPT-Live session for the app's offer: at OpenAI with the key that pays (the workspace's, or the house's on a
+ * server that reaches the wallet itself), or at DougBot's wallet relay, which creates it with the house key and may
+ * lower its limit to what the wallet pays for (`maxSeconds`).
+ */
 async function createAtOpenAI(
   deps: LiveVoiceDeps,
-  apiKey: string,
+  payer: GptLivePayer,
   userId: string,
-  input: { instructions: string; voice: string; sdp: string },
-): Promise<{ sessionId: string; sdp: string; voice: string }> {
+  input: { orgId: string; sessionId: string; maxSeconds: number; instructions: string; voice: string; sdp: string },
+): Promise<{ sessionId: string; sdp: string; voice: string; maxSeconds: number }> {
   const sid = await safetyId(userId);
+  const relay = payer.paidBy === "wallet" ? payer.wallet.relay : null;
+  let maxSeconds = input.maxSeconds;
   const send = async (voice: string) => {
+    const body = {
+      session: {
+        model: LIVE_VOICE_MODEL,
+        instructions: input.instructions,
+        audio: { output: { voice } },
+        delegation: { type: "client" },
+      },
+      transport: { type: "webrtc", sdp: input.sdp },
+    };
+    if (relay) {
+      const res = await relay
+        .createGptLive(input.orgId, { key: input.sessionId, maxSeconds, safetyIdentifier: sid, ...body })
+        .catch(() => null);
+      const lowered = Number(res?.headers.get("x-dougbot-max-seconds"));
+      if (res?.ok && Number.isInteger(lowered) && lowered > 0) maxSeconds = Math.min(maxSeconds, lowered);
+      return res;
+    }
     const res = await (deps.fetch ?? fetch)(`${LIVE_VOICE_API}/live/sessions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${payer.key}`,
         "Content-Type": "application/json",
         "OpenAI-Safety-Identifier": sid,
       },
-      body: JSON.stringify({
-        session: {
-          model: LIVE_VOICE_MODEL,
-          instructions: input.instructions,
-          audio: { output: { voice } },
-          delegation: { type: "client" },
-        },
-        transport: { type: "webrtc", sdp: input.sdp },
-      }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     }).catch(() => null);
     return res;
@@ -669,6 +990,16 @@ async function createAtOpenAI(
     }
   }
   if (!res) throw new TooManyError("OpenAI didn't answer. Try again.", "live_voice.unavailable");
+  if (payer.paidBy === "wallet") {
+    // The house key's refusals are never the workspace's fault; the wallet relay's own say what it was.
+    if (res.status === 402)
+      throw new ValidationError(
+        "Not enough credits in the Doug Wallet for a minute of GPT-Live",
+        "live_voice.no_credits",
+      );
+    if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409 || res.status >= 500)
+      throw new TooManyError("GPT-Live didn't answer. Try again.", "live_voice.unavailable");
+  }
   if (res.status === 401 || res.status === 403)
     throw new ValidationError("OpenAI refused the workspace's GPT-Live key", "live_voice.key_invalid");
   if (res.status === 429) throw new TooManyError("OpenAI is busy or the key's quota ran out", "live_voice.busy");
@@ -679,14 +1010,19 @@ async function createAtOpenAI(
   const body = (await res.json()) as { session?: { id?: string }; transport?: { sdp?: string } };
   if (!body.session?.id || !body.transport?.sdp)
     throw new ValidationError("OpenAI's answer had no session", "live_voice.refused");
-  return { sessionId: body.session.id, sdp: body.transport.sdp, voice };
+  return { sessionId: body.session.id, sdp: body.transport.sdp, voice, maxSeconds };
 }
+
+/** Whether an agent is made from a house template whose instructions this server doesn't have now. */
+const houseTextAway = (template: string | null) => Boolean(template) && !houseInstructions(template);
 
 const voiceAgent = (a: Agent): VoiceAgent => ({
   id: a.id,
   name: a.name,
   role: a.role,
-  instructions: agentInstructions(a),
+  instructions: [agentInstructions(a), houseAwayText({ instructions: houseTextAway(a.houseTemplate), skills: [] })]
+    .filter(Boolean)
+    .join("\n\n"),
   house: Boolean(a.houseTemplate),
 });
 
@@ -815,23 +1151,48 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
   const relay = Boolean(input.transports?.includes("relay"));
   const house = engine === "house" && relay;
   if (engine === "house" && !relay) {
-    // An app that only carries WebRTC (a phone build from before the house voice): GPT-Live if the workspace has a key.
-    const [key] = await deps.db
-      .select({ orgId: liveVoiceKeys.orgId })
-      .from(liveVoiceKeys)
-      .where(eq(liveVoiceKeys.orgId, orgId));
-    if (!key && !(await sharedKeyOf(deps)))
+    // An app that only carries WebRTC (a phone build from before the house voice): GPT-Live if the workspace has a key
+    // or the wallet pays for it.
+    const ready = deps.gptLiveWallet
+      ? await deps.gptLiveWallet.wallet.ready(orgId, "gpt-live").catch(() => null)
+      : null;
+    if (!(await gptLiveOwnKey(deps, orgId)) && ready !== "ready" && ready !== "empty")
       throw new ValidationError("Update the app to call with the house voice", "live_voice.update_app");
   }
+  // The model's socket opens while the rest is read: it takes a second to be ready. Only with the house key here: through
+  // DougBot's wallet relay the relay bills from its socket's opening and needs the session's ids, known only later
+  // (docs/adr/doug-0135-doug-wallet.md §8.2), so there it opens when the app comes, as before.
+  const warm = house && deps.house?.apiKey ? warmModel(deps.house) : null;
+  try {
+    return await openLiveSession(deps, userId, orgId, input, house, warm);
+  } catch (error) {
+    warm?.close();
+    throw error;
+  }
+}
+
+async function openLiveSession(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  input: StartLiveSession,
+  house: boolean,
+  warm: WarmModel | null,
+) {
   if (!house && !input.sdp) return { transport: "offer" as const };
-  const apiKey = house ? "" : await openKey(deps, orgId);
-  const [{ open } = { open: 0 }] = await deps.db
-    .select({ open: sql<number>`count(*)::int` })
-    .from(liveVoiceSessions)
-    .where(and(eq(liveVoiceSessions.userId, userId), isNull(liveVoiceSessions.endedAt)));
+  // What every kind of session needs, read at once: the person waits for all of it before the call can open.
+  const [payer, [{ open } = { open: 0 }], org, person, zone] = await Promise.all([
+    house ? null : openKey(deps, orgId),
+    deps.db
+      .select({ open: sql<number>`count(*)::int` })
+      .from(liveVoiceSessions)
+      .where(and(eq(liveVoiceSessions.userId, userId), isNull(liveVoiceSessions.endedAt))),
+    orgOf(deps, orgId),
+    personName(deps, userId),
+    zoneOf(deps.db, orgId, userId),
+  ]);
   if (Number(open) >= MAX_OPEN_SESSIONS) throw new TooManyError("Too many voice sessions open", "live_voice.too_many");
-  const org = await orgOf(deps, orgId);
-  const person = await personName(deps, userId);
+  const clock = clockText(now(deps), zone);
   let agent: Agent | null = null;
   let instructions: string;
   let channelId: string | null = null;
@@ -844,20 +1205,26 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
     const aid = input.agentId as string;
     [agent = null] = await talkableAgents(deps, userId, orgId, cid, [aid]);
     if (!agent) throw new NotFoundError("Agent not found");
-    await keepLiveVoices(deps, orgId, [agent.id]);
-    agent = (await getAgent(deps.db, orgId, agent.id)) ?? agent;
+    const [recent, shared] = await Promise.all([
+      recentLines(deps, orgId, cid, { limit: 15 }),
+      voiceSharedContext(deps.db, orgId, agent),
+      // Only an agent with no voice yet is given one, and read again.
+      isLiveVoice(agent.voice) ? null : keepLiveVoices(deps, orgId, [agent.id]),
+    ]);
+    if (!isLiveVoice(agent.voice)) agent = (await getAgent(deps.db, orgId, agent.id)) ?? agent;
     channelId = cid;
     instructions = agentCallInstructions({
       agent: voiceAgent(agent),
       person,
       orgName: org.name,
       orgContext: org.context,
-      recent: await recentLines(deps, orgId, cid, { limit: 15 }),
+      recent,
       language: input.language ?? null,
-      ...(await voiceSharedContext(deps.db, orgId, agent)),
+      clock,
+      ...shared,
     });
     voice = liveVoiceFor(agent.id, agent.voice);
-    brain = { orgId, userId, channelId: cid, agentId: agent.id };
+    brain = { orgId, userId, channelId: cid, agentId: agent.id, zone };
   } else if (input.kind === "call") {
     const room = await liveRoom(deps, orgId, input.roomId ?? "");
     if (room.hostUserId !== userId)
@@ -866,17 +1233,22 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
     channelId = room.channelId;
     [agent = null] = await talkableAgents(deps, userId, orgId, room.channelId, [input.agentId]);
     if (!agent) throw new NotFoundError("Agent not found");
-    const all = await deps.db.select().from(agents).where(inArray(agents.id, room.agentIds));
-    const people = await namesOf(
-      deps,
-      presentPeople(room, now(deps)).map((p) => p.userId),
-    );
-    const channel = await channelName(deps, room.channelId);
+    const [all, people, channel, [settings], recent, callSoFar, shared] = await Promise.all([
+      deps.db.select().from(agents).where(inArray(agents.id, room.agentIds)),
+      namesOf(
+        deps,
+        presentPeople(room, now(deps)).map((p) => p.userId),
+      ),
+      channelName(deps, room.channelId),
+      deps.db
+        .select({ notes: schema.organizationSettings.liveCallNotes })
+        .from(schema.organizationSettings)
+        .where(eq(schema.organizationSettings.orgId, orgId)),
+      recentLines(deps, orgId, room.channelId, { limit: 15 }),
+      linesAsChat(deps, room.lines.slice(-40)),
+      voiceSharedContext(deps.db, orgId, agent),
+    ]);
     const leader = all.find((a) => a.id === room.agentIds[0]);
-    const [settings] = await deps.db
-      .select({ notes: schema.organizationSettings.liveCallNotes })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId));
     instructions = callInstructions({
       agent: voiceAgent(agent),
       others: all.filter((a) => a.id !== agent?.id).map((a) => ({ name: a.name, role: a.role })),
@@ -887,13 +1259,14 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       orgName: org.name,
       orgContext: org.context,
       channel,
-      recent: await recentLines(deps, orgId, room.channelId, { limit: 15 }),
-      callSoFar: await linesAsChat(deps, room.lines.slice(-40)),
+      recent,
+      callSoFar,
       language: input.language ?? null,
+      clock,
       topic: room.topic,
       workspaceNotes: settings?.notes ?? null,
       agentNotes: all.find((a) => a.id === agent?.id)?.liveCallNotes ?? null,
-      ...(await voiceSharedContext(deps.db, orgId, agent)),
+      ...shared,
     });
     voice = liveVoiceFor(agent.id, agent.voice);
   } else if (input.kind === "listen") {
@@ -905,7 +1278,7 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
     await requireChannelAccess(deps.db, userId, orgId, message.channelId);
     channelId = message.channelId;
     messageId = message.id;
-    const body = readableBody(message.body, message.meta);
+    const body = readableWords(message.body, message.meta);
     if (!body.trim()) throw new ValidationError("This message has no words to tell", "live_voice.no_words");
     // An agent's own message is told by that agent; a person's, by the workspace's narrator voice.
     agent = message.authorAgentId ? await getAgent(deps.db, orgId, message.authorAgentId) : null;
@@ -963,11 +1336,20 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
         speakFirst: input.kind !== "call",
       },
       brain,
+      warm,
     });
   }
+  if (!payer) throw new Error("GPT-Live without a payer");
+  // A wallet-paid session lasts what the wallet (and the month's limit) pays for, up to the kind's own limit.
+  const kindMax = LIVE_VOICE_MAX_SECONDS[input.kind];
+  const sessionId = Bun.randomUUIDv7();
+  const askedMax =
+    payer.paidBy === "wallet" ? await gptLiveWalletSeconds(deps, orgId, payer.wallet, kindMax, sessionId) : kindMax;
+  const holds = payer.paidBy === "wallet" && !payer.wallet.relay ? payer.wallet.wallet.charges : null;
   const [row] = await deps.db
     .insert(liveVoiceSessions)
     .values({
+      id: sessionId,
       orgId,
       userId,
       kind: input.kind,
@@ -976,13 +1358,25 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       messageId,
       callId: input.kind === "call" ? (input.roomId ?? null) : null,
       voice,
+      paidBy: payer.paidBy,
       startedAt: now(deps),
     })
-    .returning();
+    .returning()
+    .catch(async (error) => {
+      await releaseWalletHold(holds, sessionId);
+      throw error;
+    });
   if (!row) throw new Error("live voice session not stored");
   let made: Awaited<ReturnType<typeof createAtOpenAI>>;
   try {
-    made = await createAtOpenAI(deps, apiKey, userId, { instructions, voice, sdp: input.sdp ?? "" });
+    made = await createAtOpenAI(deps, payer, userId, {
+      orgId,
+      sessionId: row.id,
+      maxSeconds: askedMax,
+      instructions,
+      voice,
+      sdp: input.sdp ?? "",
+    });
   } catch (error) {
     await settle(deps, row.id, "refused");
     throw error;
@@ -991,8 +1385,8 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
     .update(liveVoiceSessions)
     .set({ providerSessionId: made.sessionId, voice: made.voice })
     .where(eq(liveVoiceSessions.id, row.id));
-  const maxSeconds = LIVE_VOICE_MAX_SECONDS[input.kind];
-  watchSession(deps, row.id, made.sessionId, apiKey, maxSeconds, brain);
+  const maxSeconds = made.maxSeconds;
+  watchSession(deps, row.id, sidebandFor(deps, orgId, made.sessionId, payer), maxSeconds, brain);
   return {
     transport: "webrtc" as const,
     id: row.id,
@@ -1223,7 +1617,7 @@ export async function keepLiveVoices(deps: LiveVoiceDeps, orgId: string, agentId
 async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
   const engine = await liveVoiceEngineOf(deps, orgId);
   if (engine === "house") {
-    const house = deps.house;
+    const house = await houseHere(deps);
     if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
     const [perMinute, wallet, spent, [settings]] = await Promise.all([
       housePerMinute(deps),
@@ -1245,7 +1639,8 @@ async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
       );
     return;
   }
-  await openKey(deps, orgId);
+  const payer = await openKey(deps, orgId);
+  if (payer.paidBy === "wallet") await gptLiveWalletSeconds(deps, orgId, payer.wallet, Number.POSITIVE_INFINITY);
 }
 
 /** Starts the conversation's room, or joins it when one is live (its agents stay as they are). */
@@ -1884,12 +2279,14 @@ interface AgentBrain {
   userId: string;
   channelId: string;
   agentId: string;
+  /** The person's zone, for the voice's clock. */
+  zone?: string;
 }
 
 type LiveServerEvent = {
   type?: string;
   delta?: string;
-  delegation?: { id?: string; target?: string };
+  delegation?: { id?: string; target?: string; request?: string };
 };
 
 /**
@@ -1899,7 +2296,9 @@ type LiveServerEvent = {
  * told. All of it on the server's sideband: the app only carries the audio.
  */
 function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, send: (event: object) => void) {
-  let heard = "";
+  // What the person said since the last ask, a piece per turn of theirs (`askOf` takes the latest).
+  let heard: string[] = [];
+  let saidSince = "";
   // The whole call, turn by turn, for its summary: nothing of it is dropped (a session lasts an hour at most).
   const said: CallLine[] = [];
   const add = (who: CallLine["who"], delta: string) => {
@@ -1908,13 +2307,25 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
     else said.push({ who, text: delta });
   };
   let lastActivity = Date.now();
+  let lastHeardAt = 0;
+  let clockAt = Date.now();
+  let spoke = false;
   const pending = new Set<string>();
+  // How long each step took, in numbers only (`timings`).
+  const replyMs: number[] = [];
+  const delegations: { ask: number; answer: number }[] = [];
+  let waitingReply = false;
 
-  const askAgent = async (delegationId: string) => {
-    // The last words of the ask arrive just after the delegation: wait for them.
-    await new Promise((done) => setTimeout(done, 700));
-    const ask = heard.trim();
-    heard = "";
+  const askAgent = async (delegationId: string, request: string) => {
+    const began = Date.now();
+    // GPT-Live's last words of the ask arrive just after the delegation: until they stop coming, 0.7 s at most. The
+    // house voice says itself what was asked: nothing to wait for.
+    if (!request)
+      while (Date.now() - began < ASK_WAIT_MS && Date.now() - Math.max(lastHeardAt, began) < ASK_QUIET_MS)
+        await new Promise((done) => setTimeout(done, 50));
+    const ask = askOf(heard) || request;
+    heard = [];
+    saidSince = "";
     if (!ask) {
       send({
         type: "session.instructions.append",
@@ -1929,9 +2340,11 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
       via: "call",
       liveSessionId: sessionId,
     });
+    const asked = Date.now();
     const answer = await agentAnswer(deps, brain, posted.id, since, () =>
       send({ type: "session.thinking.append", delegation_id: delegationId, content: "Still working on it." }),
     );
+    delegations.push({ ask: asked - began, answer: Date.now() - asked });
     send({
       type: "session.commentary.append",
       delegation_id: delegationId,
@@ -1944,21 +2357,48 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
   return {
     idleFor: () => Date.now() - lastActivity,
     lines: () => said.map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text),
+    /** Nobody spoke yet: GPT-Live may wait for a sound before its first words. */
+    untouched: () => !spoke && !lastHeardAt,
+    /** Tells the voice the time, quietly, every few minutes. */
+    tellTime() {
+      if (!brain.zone || Date.now() - clockAt < CLOCK_EVERY_MS) return;
+      clockAt = Date.now();
+      send({
+        type: "session.thinking.append",
+        delegation_id: null,
+        content: `The time now: ${clockText(now(deps), brain.zone)}.`,
+      });
+    },
+    /** The call's steps, in numbers: the person's last word to the voice's first, and each delegation's. */
+    timings: () => ({ replyMs: [...replyMs], delegations: [...delegations] }),
     event(e: LiveServerEvent) {
       if (e.type === "session.input_transcript.delta" && e.delta) {
-        heard += e.delta;
+        // A turn of its own after the voice really answered (a short "uhum" while they talk is not an answer).
+        const last = heard.at(-1);
+        if (last === undefined || (saidSince.trim() && (/[.?!…]\s*$/.test(last) || saidSince.trim().length >= 20)))
+          heard = [...heard, e.delta].slice(-MAX_HEARD_TURNS);
+        else heard[heard.length - 1] = last + e.delta;
+        saidSince = "";
         add("person", e.delta);
         lastActivity = Date.now();
+        lastHeardAt = Date.now();
+        waitingReply = true;
       }
       if (e.type === "session.output_transcript.delta") {
-        if (e.delta) add("agent", e.delta);
+        if (e.delta) {
+          add("agent", e.delta);
+          saidSince += e.delta;
+          spoke = true;
+          if (waitingReply) replyMs.push(Date.now() - lastHeardAt);
+          waitingReply = false;
+        }
         lastActivity = Date.now();
       }
       const id = e.delegation?.id;
       if (e.type !== "session.delegation.created" || !id || e.delegation?.target === "responses" || pending.has(id))
         return;
       pending.add(id);
-      void askAgent(id)
+      void askAgent(id, e.delegation?.request ?? "")
         .catch(() =>
           send({
             type: "session.commentary.append",
@@ -1969,6 +2409,35 @@ function agentCall(deps: LiveVoiceDeps, sessionId: string, brain: AgentBrain, se
         .finally(() => pending.delete(id));
     },
   };
+}
+
+/** How long a delegation waits for the ask's last words: until they stop coming, up to the limit. */
+const ASK_QUIET_MS = 300;
+const ASK_WAIT_MS = 700;
+/** The voice's clock: a quiet note this often. */
+const CLOCK_EVERY_MS = 5 * 60_000;
+/** A GPT-Live call that nobody opened by then: the agent is asked to greet (as on a room). */
+const GREET_NUDGE_MS = 2500;
+const MAX_HEARD_TURNS = 6;
+
+/**
+ * What to ask the agent: the person's latest turn, not the questions the voice already answered. A short one ("isso",
+ * "e a de ontem?") goes with the turn before it, which says what it is about.
+ */
+export function askOf(turns: string[]): string {
+  const said = turns.map((t) => t.trim()).filter(Boolean);
+  const last = said.at(-1) ?? "";
+  return last.length < 24 && said.length > 1 ? `${said.at(-2)} ${last}` : last;
+}
+
+/** A call's speed, in numbers only, for the server's log (never what was said). */
+function logTimings(
+  deps: LiveVoiceDeps,
+  sessionId: string,
+  engine: LiveVoiceEngine,
+  t: { replyMs: number[]; delegations: { ask: number; answer: number }[] },
+) {
+  if (t.replyMs.length || t.delegations.length) deps.log?.info("live voice: call timings", { sessionId, engine, ...t });
 }
 
 interface CallLine {
@@ -2019,8 +2488,8 @@ export async function postCallSummary(
 }
 
 /**
- * The agent's answer to a message: its messages in the conversation after it, once they stop coming for a moment. Null
- * when none came in time. `waiting` runs now and then while it works.
+ * The agent's answer to a message: its messages in the conversation after it, as soon as the run they come from ended
+ * (a message that joined a run already going: once they stop coming for a moment). Null when none came in time. `waiting` runs now and then while it works.
  */
 export async function agentAnswer(
   deps: LiveVoiceDeps,
@@ -2033,8 +2502,22 @@ export async function agentAnswer(
   let lastCount = 0;
   let quietSince = Date.now();
   let nudged = Date.now();
+  let endedAt = 0;
   while (Date.now() - started < AGENT_ANSWER_WAIT_MS) {
-    await new Promise((done) => setTimeout(done, 1500));
+    // Looked at often while the answer is likely near, less on long work.
+    await new Promise((done) => setTimeout(done, Date.now() - started < 60_000 ? 300 : 1000));
+    // The run first: what it posted before it ended is then in the messages read after.
+    const [run] = await deps.db
+      .select({ status: agentRuns.status })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, brain.orgId),
+          eq(agentRuns.triggerMessageId, messageId),
+          eq(agentRuns.agentId, brain.agentId),
+        ),
+      )
+      .limit(1);
     const rows = await deps.db
       .select({ body: messages.body, meta: messages.meta })
       .from(messages)
@@ -2052,6 +2535,12 @@ export async function agentAnswer(
       .orderBy(asc(messages.createdAt))
       .limit(30);
     const said = rows.filter(isAnswerMessage);
+    // The run ended: its answer is all there, with nothing more to wait for.
+    if (run && isTerminal(run.status)) {
+      endedAt ||= Date.now();
+      if (said.length) return said;
+      if (run.status !== "canceled" && Date.now() - endedAt > RUN_SILENT_MS) return null;
+    } else if (run) endedAt = 0;
     if (said.length && said.length === lastCount) {
       if (Date.now() - quietSince > 3000) return said;
     } else {
@@ -2065,6 +2554,9 @@ export async function agentAnswer(
   }
   return null;
 }
+
+/** A run that ended with nothing posted: a last look this long after, and no more waiting. */
+const RUN_SILENT_MS = 2000;
 
 // ─── The house voice's relay (docs/adr/doug-0036-house-voice.md) ─────────────
 
@@ -2082,11 +2574,75 @@ interface PendingRelay {
   brain: AgentBrain | null;
   maxSeconds: number;
   expires: number;
+  /** The model's socket, opened with the session: ready by the time the app's comes. */
+  warm: WarmModel | null;
 }
 /** Sessions started and waiting for the app's socket, by their ticket's hash (this process's: the socket comes here). */
 const pendingRelays = new Map<string, PendingRelay>();
 
 const ticketHash = (ticket: string) => new Bun.CryptoHasher("sha256").update(`live-relay|${ticket}`).digest("hex");
+
+interface WarmModel {
+  send(data: string): void;
+  close(): void;
+  /** Asks for the session, its first words included, as soon as the socket is open. */
+  begin(setup: HouseSessionSetup): void;
+  closed(): boolean;
+  /** The app came: what the model said meanwhile, then what it says from now on. */
+  attach(on: { open(): void; message(data: string): void; close(): void }): void;
+}
+
+/**
+ * Opens the model's socket before the app's comes: its session takes about 1.5 s to be ready and its first words as
+ * much again (measured on 2026-12-03), which now go by while the app connects. Nothing is heard or billed until the app
+ * attaches. Only with the house key on this server: through DougBot's wallet relay the socket is the relay's, which bills
+ * from its opening and is opened with the session's ids (docs/adr/doug-0135-doug-wallet.md §8.2), so it opens when the
+ * app comes. Null when it can't open: the relay tries again.
+ */
+function warmModel(house: NonNullable<LiveVoiceDeps["house"]>): WarmModel | null {
+  let on: Parameters<WarmModel["attach"]>[0] | null = null;
+  let opened = false;
+  let closed = false;
+  let setup: HouseSessionSetup | null = null;
+  const held: string[] = [];
+  let socket: SidebandSocket;
+  const ask = () => {
+    if (opened && setup) for (const event of houseOpening(setup)) socket.send(JSON.stringify(event));
+  };
+  try {
+    socket = house.open(HOUSE_VOICE_URL, house.apiKey, {
+      open() {
+        opened = true;
+        ask();
+      },
+      message(data) {
+        if (on) on.message(data);
+        else held.push(data);
+      },
+      close() {
+        closed = true;
+        on?.close();
+      },
+    });
+  } catch {
+    return null;
+  }
+  return {
+    send: (data) => socket.send(data),
+    close: () => socket.close(),
+    begin(s) {
+      setup = s;
+      ask();
+    },
+    closed: () => closed,
+    attach(handlers) {
+      on = handlers;
+      for (const data of held.splice(0)) handlers.message(data);
+      // It dropped before the app came: the relay hears it ended.
+      if (closed) handlers.close();
+    },
+  };
+}
 
 async function startHouseSession(
   deps: LiveVoiceDeps,
@@ -2101,32 +2657,30 @@ async function startHouseSession(
     voice: string;
     setup: HouseSessionSetup;
     brain: AgentBrain | null;
+    warm: WarmModel | null;
   },
 ) {
-  const house = deps.house;
+  const house = await houseHere(deps);
   if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
-  const [perMinute, wallet, spent, [settings]] = await Promise.all([
-    housePerMinute(deps),
-    house.media.balance(orgId).catch(() => null),
-    houseSpentThisMonth(deps, orgId),
-    deps.db
-      .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
-      .from(schema.organizationSettings)
-      .where(eq(schema.organizationSettings.orgId, orgId)),
-  ]);
-  if (!wallet) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
-  const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
-  if (monthLeft < perMinute)
-    throw new ValidationError("The house voice reached this month's limit here", "live_voice.month_limit");
-  if (wallet.balance < perMinute)
-    throw new ValidationError(
-      `Not enough credits: a minute costs ${perMinute} and the workspace has ${wallet.balance}`,
-      "live_voice.no_credits",
-    );
-  // It lasts what the wallet (and the month's limit) pays for, up to the kind's own limit.
-  const paid = Math.floor((Math.min(wallet.balance, monthLeft) / perMinute) * 60);
-  const maxSeconds = Math.min(LIVE_VOICE_MAX_SECONDS[input.kind], paid);
-  for (const [hash, p] of pendingRelays) if (p.expires < Date.now()) pendingRelays.delete(hash);
+  const perMinute = await housePerMinute(deps);
+  // It lasts what the wallet (and the month's limit) pays for, up to the kind's own limit; on a server that reaches the
+  // wallet itself it holds that limit until it is charged (`walletSeconds`), through the relay the relay holds it.
+  const sessionId = Bun.randomUUIDv7();
+  const kindMax = LIVE_VOICE_MAX_SECONDS[input.kind];
+  const maxSeconds = house.charges
+    ? await walletSeconds(deps, orgId, perMinute, null, kindMax, { charges: house.charges, id: sessionId })
+    : await walletSeconds(
+        deps,
+        orgId,
+        perMinute,
+        (await house.media.balance(orgId).catch(() => null))?.balance ?? null,
+        kindMax,
+      );
+  for (const [hash, p] of pendingRelays)
+    if (p.expires < Date.now()) {
+      pendingRelays.delete(hash);
+      p.warm?.close();
+    }
   const [row] = await deps.db
     .insert(liveVoiceSessions)
     .values({
@@ -2137,11 +2691,17 @@ async function startHouseSession(
       channelId: input.channelId,
       messageId: input.messageId,
       callId: input.callId,
+      id: sessionId,
       voice: input.voice,
       engine: "house",
+      paidBy: "wallet",
       startedAt: now(deps),
     })
-    .returning();
+    .returning()
+    .catch(async (error) => {
+      await releaseWalletHold(house.charges, sessionId);
+      throw error;
+    });
   if (!row) throw new Error("live voice session not stored");
   const ticket = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
   pendingRelays.set(ticketHash(ticket), {
@@ -2153,12 +2713,15 @@ async function startHouseSession(
     brain: input.brain,
     maxSeconds,
     expires: Date.now() + RELAY_TICKET_MS,
+    warm: input.warm,
   });
+  input.warm?.begin(input.setup);
   // Never opened: settled with nothing to pay.
   unref(
     setTimeout(() => {
       const hash = ticketHash(ticket);
       if (pendingRelays.get(hash)?.sessionId !== row.id) return;
+      pendingRelays.get(hash)?.warm?.close();
       pendingRelays.delete(hash);
       void settle(deps, row.id, "never_opened").catch(() => {});
     }, RELAY_TICKET_MS + 5000),
@@ -2196,13 +2759,22 @@ export interface RelayClient {
  * PCM16 frames. A call with one agent also runs its brain here (`agentCall`), as GPT-Live's does on its sideband.
  * Null: no such ticket (unknown, used or expired).
  */
-export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: RelayClient) {
+export function openHouseRelay(
+  deps: LiveVoiceDeps,
+  ticket: string,
+  client: RelayClient,
+  /** An app that only listens some time after its socket opens (a page from before 2026-12-03) is answered later. */
+  options: { holdMs?: number } = {},
+) {
   const hash = ticketHash(ticket);
   const pending = pendingRelays.get(hash);
   pendingRelays.delete(hash);
   const house = deps.house;
-  if (!pending || pending.expires < Date.now() || !house) return null;
-  const { sessionId: id, setup, brain, maxSeconds, kind } = pending;
+  if (!pending || pending.expires < Date.now() || !house) {
+    pending?.warm?.close();
+    return null;
+  }
+  const { sessionId: id, setup, brain, maxSeconds, kind, orgId } = pending;
 
   let upstream: SidebandSocket | null = null;
   let ended = false;
@@ -2212,23 +2784,38 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
   const watch: Watch = { socket: null, seconds: 0, timers: [] };
   watching.set(id, watch);
 
+  // The model's socket opened with the session (`warmModel`); one that dropped meanwhile opens again.
+  const warm = pending.warm && !pending.warm.closed() ? pending.warm : null;
   const call = brain ? agentCall(deps, id, brain, (event) => session.command(event as never)) : null;
-  const session = houseSession(setup, {
-    upstream: (event) => upstream?.send(JSON.stringify(event)),
-    event: (event: LiveDialectEvent) => {
-      if (!ended) client.text(JSON.stringify(event));
-      call?.event(event);
-      if (event.type === "session.closed") finish(event.reason ?? "closed");
+  const session = houseSession(
+    setup,
+    {
+      upstream: (event) => upstream?.send(JSON.stringify(event)),
+      event: (event: LiveDialectEvent) => {
+        if (!ended) client.text(JSON.stringify(event));
+        call?.event(event);
+        if (event.type === "session.closed") finish(event.reason ?? "closed");
+      },
+      audio: (pcm) => {
+        if (!ended) client.binary(pcm);
+      },
     },
-    audio: (pcm) => {
-      if (!ended) client.binary(pcm);
-    },
-  });
+    { begun: Boolean(warm) },
+  );
+  // Through DougBot's wallet relay (no key here), the relay bills a call's muted spans as this site does only when it
+  // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
+  // §8.2).
+  const relayed = !house.apiKey;
+  const command = (c: { type?: unknown }) => {
+    session.command(c as never);
+    const told = relayMuteFrame(relayed, kind, c);
+    if (told) upstream?.send(told);
+  };
   // Ending (the app, a limit, the model's socket): the app hears it once, then everything is settled.
   watch.socket = {
     send: (data) => {
       try {
-        session.command(JSON.parse(data));
+        command(JSON.parse(data));
       } catch {}
     },
     close: () => upstream?.close(),
@@ -2245,8 +2832,12 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
   watch.timers.push(unref(setTimeout(() => session.command({ type: "session.close" }), maxSeconds * 1000)));
   if (call && brain) {
     const startedAt = Date.now();
-    watch.onEnd = () => postCallSummary(deps, brain, id, call.lines(), startedAt);
+    watch.onEnd = () => {
+      logTimings(deps, id, "house", call.timings());
+      return postCallSummary(deps, brain, id, call.lines(), startedAt);
+    };
     const idle = setInterval(() => {
+      call.tellTime();
       if (call.idleFor() > AGENT_CALL_IDLE_MS) session.command({ type: "session.close" });
     }, 30_000);
     watch.timers.push(unref(idle as unknown as ReturnType<typeof setTimeout>));
@@ -2267,7 +2858,7 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
   }
 
   try {
-    upstream = house.open(HOUSE_VOICE_URL, house.apiKey, {
+    const on: Parameters<OpenHouseSocket>[2] = {
       open: () => session.open(),
       message: (data) => {
         // The model's id for the session, once: a session that opened is billed.
@@ -2291,7 +2882,12 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
           finish("connection_lost");
         }
       },
-    });
+    };
+    if (warm) {
+      upstream = warm;
+      if (options.holdMs) watch.timers.push(setTimeout(() => warm.attach(on), options.holdMs));
+      else warm.attach(on);
+    } else upstream = house.open(HOUSE_VOICE_URL, house.apiKey, on, { orgId, sessionId: id, maxSeconds });
   } catch {
     finish("unavailable");
     return null;
@@ -2303,7 +2899,7 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
       if (ended) return;
       if (typeof data === "string") {
         try {
-          session.command(JSON.parse(data));
+          command(JSON.parse(data));
         } catch {}
       } else session.audioIn(data);
     },
@@ -2312,6 +2908,18 @@ export function openHouseRelay(deps: LiveVoiceDeps, ticket: string, client: Rela
       finish("ended");
     },
   };
+}
+
+/**
+ * What a house voice session through DougBot's wallet relay tells the relay when the app mutes or unmutes a call's
+ * microphone (docs/adr/doug-0135-doug-wallet.md §8.2): the relay bills a call's muted spans as this site does only when
+ * it knows them. Null for anything else, a session with the house key here, or a kind whose muted time is billed.
+ */
+export function relayMuteFrame(relayed: boolean, kind: string, command: { type?: unknown }): string | null {
+  if (!relayed || kind !== "call") return null;
+  if (command.type === "session.input_audio.mute") return JSON.stringify({ type: RELAY_MUTE });
+  if (command.type === "session.input_audio.unmute") return JSON.stringify({ type: RELAY_UNMUTE });
+  return null;
 }
 
 /** A Bun WebSocket to the house voice's model, with the key in its headers (Bun's own option). */

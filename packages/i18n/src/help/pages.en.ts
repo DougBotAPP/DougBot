@@ -704,17 +704,26 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
     summary: "Run agentes.chat on a server of your own, free, for your whole team. One command sets it up.",
     sections: [
       {
-        id: "choose",
-        heading: "Which setup to pick",
+        id: "install",
+        heading: "Install it",
         blocks: [
+          "On the server, run:",
           {
-            list: [
-              "**agentes.chat Cloud**: for any team, reachable from anywhere. We run it, update it and back it up. Each workspace gets its own computer, where each agent is a user of its own.",
-              "**Your computer, with the app**: for you or a small team, reachable while that computer is on. A Mac mini that stays on works well. You update it with one click and back it up by hand. Agents run as you on that computer.",
-              "**A server**: for a bigger team, up all the time. You update it with three commands, and it can back up every day by itself. On Debian 13, each agent is a user of its own.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "From your computer to a server: [Moving to a server](/help/run-on-your-computer#moving). Any of them can bring agents from another with [Bring your agents](/help/import).",
+          "It installs what's missing, then asks a few questions: how people reach it, email, whether this server is also your agents' computer, and whether to send anonymous usage statistics. Press Enter for the suggested answer. It installs into `/opt/dougbot` (`~/dougbot` for a user who can already use Docker), and the first time it downloads about 2 GB.",
+          "It ends with your server's address and a QR code for your phone. Running it again is safe: it keeps your settings and fills in only what's missing.",
+          "Without the installer, the same setup runs from the app's image, in the current folder, and ends with the commands that start the rest:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Implementation by the team",
+        blocks: [
+          "Want it done for you? The DougBot team implements it at your company. Write to [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -725,25 +734,22 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "A server or VPS with 64-bit Linux, on x64 or arm64. For a small team, 2 CPUs, 4 GB of memory and 20 GB of disk are a good start. On a Mac or a PC, [the app runs agentes.chat](/help/run-on-your-computer) without Docker.",
               "Docker with Compose. On Linux the installer adds them when they're missing, after asking.",
-              "A way in: a free Tailscale account (the default, private, with no domain and no open port), or a domain that points at the server, with ports 80 and 443 open.",
+              "A way in: a free Tailscale account (private, with no domain and no open port), or a domain that points at the server, with ports 80 and 443 open.",
             ],
           },
         ],
       },
       {
-        id: "install",
-        heading: "Install it",
+        id: "choose",
+        heading: "Which setup to pick",
         blocks: [
-          "On the server, run:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**A server**: for a bigger team, up all the time. You update it with three commands, and it can back up every day by itself. On Debian 13, each agent is a user of its own.",
+              "**Your computer, with the app**: for you or a small team, reachable while that computer is on. A Mac mini that stays on works well. You update it with one click and back it up by hand. Agents run as you on that computer.",
+            ],
           },
-          "It installs what's missing, then asks a few questions: how people reach it, email, whether this server is also your agents' computer, and whether to send anonymous usage statistics. Press Enter for the suggested answer. It installs into `/opt/dougbot` (`~/dougbot` for a user who can already use Docker), and the first time it downloads about 2 GB.",
-          "It ends with your server's address and a QR code for your phone. Running it again is safe: it keeps your settings and fills in only what's missing.",
-          "With Node.js 18 or newer, `npx @dougbot/setup` in an empty folder is the same setup. Without Node, it runs from the app's image, in the current folder, and ends with the commands that start the rest:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "From your computer to a server: [Moving to a server](/help/run-on-your-computer#moving). Any of them can bring agents from another with [Bring your agents](/help/import).",
         ],
       },
       {
@@ -752,9 +758,9 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Tailscale**, the default: private HTTPS at `https://dougbot.<your-tailnet>.ts.net`, only for devices on your Tailscale network. Before you install, turn on MagicDNS and HTTPS at https://console.tailscale.com/admin/dns. The setup then shows a link and a QR code to sign in to Tailscale and add the server.",
+              "**Tailscale**: private HTTPS at `https://dougbot.<your-tailnet>.ts.net`, only for devices on your Tailscale network. Before you install, turn on MagicDNS and HTTPS at https://console.tailscale.com/admin/dns. The setup then shows a link and a QR code to sign in to Tailscale and add the server.",
               "**A public domain**: anyone on the internet can open it, at `https://chat.example.com` for example. Point the domain at the server and open ports 80 and 443. The setup gets the certificate and renews it, and has you create your account before the domain goes live.",
-              "**This machine only**: `http://localhost:3000`, to try it on your own computer.",
+              "**This machine only**, the default: `http://localhost:3000`, to try it on your own computer, or on a server through an SSH tunnel.",
             ],
           },
           "On Tailscale, the server leaves your network when its key expires, after 180 days. To keep it, open the server's **⋯** menu at https://console.tailscale.com/admin/machines and choose **Disable Key Expiry**.",
@@ -829,6 +835,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },
+          "If a command answers “permission denied” (an install made as the administrator keeps `.env` to them), put `sudo` before `curl` and before each `docker compose`, here and elsewhere on this page.",
           "The database updates itself when the new version starts. Keep your settings in `.env` and never edit `docker-compose.yml`, since each upgrade replaces it. Back up before a big jump: a database a newer version updated doesn't open in an older one.",
         ],
       },

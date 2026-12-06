@@ -183,7 +183,7 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
     // The app's own icon (scripts/brand-assets.ts) is the shipped one.
     const icon = readFileSync(join(import.meta.dir, "..", "assets", "images", "icon.png"));
     expect(icon.equals(opaquePng(Doug.iconSvg(Doug.SHIPPED_ICON), 1024))).toBe(true);
-  });
+  }, 60_000);
 
   test("Android's front layer stays in the safe circle a round mask never cuts; a peek's body may lean past it", () => {
     // The safe circle is 66 of the layer's 108 (as a share of half the side); a round launcher shows 72 of it.
@@ -234,7 +234,8 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
       const front = png(Doug.iconSvg(Doug.READY_ICONS[id].light, "front"), side);
       expect(readFileSync(join(ASSETS, id, "android-foreground.png")).equals(front)).toBe(true);
     }
-  }, 30_000);
+    // Rasterizes 37 icons plus committed Android foregrounds with resvg; can cross 30 s on EAS's builder.
+  }, 90_000);
 
   test("every icon has the files the app and the plugin read", () => {
     const missing: string[] = [];

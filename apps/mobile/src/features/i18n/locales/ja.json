@@ -332,6 +332,11 @@
       "channels": "グループ",
       "people": "人"
     },
+    "today": {
+      "decisions_other": "{{count}}件の判断",
+      "changes_other": "{{count}}件の修正",
+      "working_other": "{{count}}人が作業中"
+    },
     "ok": "正常",
     "paused": {
       "limit": "一時停止 · AIの上限",
@@ -1175,6 +1180,8 @@
     "notifications": "通知",
     "pushOff": "通知はオフです",
     "pushOffSub": "アラートを受け取るには、スマートフォンの設定でオンにしてください。",
+    "pushNone": "この端末では通知を受け取れません",
+    "pushNoneHow": "このアプリはこの端末で通知を受け取れません。ブラウザかパソコン用アプリで DougBot を使ってください。",
     "language": "言語",
     "start": "アプリを開いたとき",
     "startHome": "会話",
@@ -1676,16 +1683,16 @@
       "question": "があなたの回答を待っています",
       "mission": "があなたのレビューを待っています"
     },
+    "rowWaitLine": {
+      "approval": "あなたの対応待ち",
+      "question": "あなたの回答待ち",
+      "mission": "あなたのレビュー待ち"
+    },
     "doingLabel": "作業中: {{what}}",
     "first": {
       "subtitle": "ここにチャットとして表示されます。",
       "create": "最初のエージェントを作成",
       "examples": "または、これらから始めましょう"
-    },
-    "rowWaitLine": {
-      "approval": "あなたの対応待ち",
-      "question": "あなたの回答待ち",
-      "mission": "あなたのレビュー待ち"
     }
   },
   "activityNow": {
@@ -3251,8 +3258,8 @@
       "viewerText": "誰かが書き込むと、ここで読めます。"
     },
     "ai": {
-      "title": "エージェントに考えるためのAIを",
-      "text": "すでに支払っているプランを接続すると、それを使って働き始めます。"
+      "title": "すでに契約しているAIプランを使えます",
+      "text": "プランを接続すると、各エージェントの利用量をここで確認できます。"
     },
     "vaultPersonal": {
       "title": "ログイン情報を安全に保管",
@@ -3761,6 +3768,13 @@
     "choose": "アシスタントを選ぶ",
     "locked": "ロック中は先にロックを解除します。ロック画面に会話は表示されません。"
   },
+  "usageSheet": {
+    "covering": "{{name}}が代わりに動いています。",
+    "usingNow": "いま使っているエージェント",
+    "others": "ほかのアカウント",
+    "seeAll": "すべて見る",
+    "monthWorth": "今月はAPI経由なら{{amount}}になります"
+  },
   "vidro": {
     "place": {
       "chats": "チャット",
@@ -3839,7 +3853,8 @@
         "deadline": "期限"
       },
       "events_other": "件",
-      "nothingToday": "今日の予定はありません"
+      "nothingToday": "今日の予定はありません",
+      "by": "{{name}} が設定"
     },
     "home": {
       "w": {
@@ -4102,6 +4117,9 @@
         "calling": "発信中",
         "ringing": "呼び出し中",
         "in_call": "通話中",
+        "live": "ライブ",
+        "taken_over": "引き継ぎ中",
+        "wrapping_up": "終了処理中",
         "ended": "通話終了",
         "failed": "つながりませんでした"
       },
@@ -4110,7 +4128,15 @@
       "showTranscript": "通話内容を見る",
       "hideTranscript": "隠す",
       "agent": "Doug",
-      "person": "相手"
+      "person": "相手",
+      "youLabel": "あなた",
+      "fromLine": "発信元 {{number}}",
+      "takeOver": "引き継ぐ",
+      "endCall": "通話を切る",
+      "takeoverUnsupported": "この回線ではまだ通話の引き継ぎに対応していません。",
+      "callEnded": "この通話はすでに終了しています。",
+      "callerIdMine": "この通話ではあなたの番号 ({{number}}) が表示されます。",
+      "callerIdBrazil": "ブラジル (+55) 宛ての通話は携帯会社が外部番号を遮断するため {{line}} から発信されます。"
     }
   }
 }

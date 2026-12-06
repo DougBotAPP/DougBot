@@ -224,6 +224,39 @@ describe("an invitation link asks to join", () => {
     expect(state.calls.some((c) => c.method === "invites.ask")).toBe(false);
   });
 
+  test("a reload on the last step keeps the answers: only the password, never stored, is asked again", async () => {
+    await openLink(LINK);
+    await type(screen().getByLabelText("Seu e-mail"), "ana@acme.com");
+    await click(next());
+    await settle(4);
+    await type(codeField() as HTMLInputElement, "123456");
+    await settle(4);
+    await type(screen().getByLabelText("Seu nome"), "Ana Souza");
+    await click(next());
+    await type(screen().getByLabelText("Crie uma senha"), "senha-longa");
+    await click(next());
+    await type(screen().getByLabelText("Recado"), "Designer nova");
+    expect(steps()).toBe("Passo 5 de 5");
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("senha-longa");
+    cleanup();
+
+    const { state } = await openLink(LINK, { reload: true, claims: [{ status: "pending" }] });
+    expect(steps()).toBe("Passo 4 de 5");
+    expect(heading()).toBe("Boa, Ana. Agora uma senha.");
+    await type(screen().getByLabelText("Crie uma senha"), "senha-longa");
+    await click(next());
+    expect((screen().getByLabelText("Recado") as HTMLTextAreaElement).value).toBe("Designer nova");
+    await click(button("Pedir para entrar"));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "invites.ask")?.args).toEqual([
+      "lnk",
+      { name: "Ana Souza", email: "ana@acme.com", note: "Designer nova", code: "123456", password: "senha-longa" },
+    ]);
+    // Asked: the questions are forgotten, the wait kept in their place.
+    expect(sessionStorage.getItem("agentes.join.draft.lnk")).toBeNull();
+    expect(sessionStorage.getItem(ASKED)).not.toBeNull();
+  });
+
   test("the wait survives a reload; approved, the page signs in with its one-time sign-in and opens the workspace", async () => {
     await openLink(LINK, { claims: [{ status: "pending" }] });
     await askThrough();
@@ -780,6 +813,45 @@ describe("People › Convites › Esperando você", () => {
     const dialog = screen().getByRole("dialog", { name: "Mande este link para Bruno Lima" });
     expect(dialog.textContent).toContain("Este servidor não manda e-mail. O link vale por 7 dias.");
     expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe("http://localhost:3000/invite/tok-r2");
+  });
+
+  test("an approval whose email didn't go says so, never as sent, and hands over the link", async () => {
+    const url = "http://localhost:3000/invite/tok-r2";
+    await members("", { approval: { outcome: "invited", url, emailed: true, delivery: "failed" } });
+    await click(within(card("Bruno Lima")).getByRole("button", { name: "Aprovar" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Mande este link para Bruno Lima" });
+    expect(dialog.textContent).toContain("O e-mail do convite não saiu. O link vale por 7 dias.");
+    expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe(url);
+    expect(text()).not.toContain("Convite enviado para bruno@lima.dev.");
+  });
+
+  test("someone let in whose email didn't go: the dialog says they're in and gives the workspace's address", async () => {
+    const url = `http://localhost:3000/org/${ORG_ID}`;
+    await members("", { approval: { outcome: "joined", url, delivery: "failed" } });
+    await click(within(card("Ana Souza")).getByRole("button", { name: "Aprovar" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Mande este link para Ana Souza" });
+    expect(dialog.textContent).toContain("Ana Souza entrou, mas o e-mail avisando não saiu. Avise com este link.");
+    expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe(url);
+  });
+
+  test("someone let in on a server that sends no email: the dialog says to tell them with the link", async () => {
+    const url = `http://localhost:3000/org/${ORG_ID}`;
+    await members("", { approval: { outcome: "joined", url, emailed: false } });
+    await click(within(card("Ana Souza")).getByRole("button", { name: "Aprovar" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Mande este link para Ana Souza" });
+    expect(dialog.textContent).toContain("Ana Souza entrou. Este servidor não manda e-mail: avise com este link.");
+  });
+
+  test("an approval whose email has no answer yet reads as on its way, not as sent", async () => {
+    const url = "http://localhost:3000/invite/tok-r2";
+    await members("", { approval: { outcome: "invited", url, emailed: true, delivery: "sending" } });
+    await click(within(card("Bruno Lima")).getByRole("button", { name: "Aprovar" }));
+    await settle(4);
+    expect(text()).toContain("O e-mail para bruno@lima.dev ainda está saindo.");
+    expect(text()).not.toContain("Convite enviado para bruno@lima.dev.");
   });
 
   test("someone let in elsewhere (another admin, another tab) shows at once: in the people and the sidebar's count", async () => {

@@ -10,6 +10,7 @@ import { MODEL_CATALOG } from "./catalog";
 import {
   type ContentBlock,
   deniedError,
+  droppedReply,
   hasToolImages,
   laidOut,
   type ModelMessage,
@@ -86,10 +87,10 @@ export function createAnthropicProvider(
 ): ModelProvider {
   const id = options.id ?? "anthropic";
   const { compat } = options;
-  const client = (apiKey: string, workspaceId?: string) =>
+  const client = (apiKey: string, workspaceId?: string, baseURL?: string) =>
     new Anthropic({
       apiKey,
-      baseURL: options.baseURL,
+      baseURL: baseURL ?? options.baseURL,
       maxRetries: options.maxRetries ?? 2,
       fetch: options.fetch,
       // Keys not scoped to a workspace must name one on every request.
@@ -98,8 +99,11 @@ export function createAnthropicProvider(
 
   return {
     id,
-    async stream(input, { apiKey, workspaceId, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, workspaceId, endpoint, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
+      // A key that names its own address (a workspace endpoint, or DougBot's wallet relay serving a house key,
+      // docs/adr/doug-0135-doug-wallet.md §8.5) is sent there instead of the provider's.
+      const baseURL = endpoint?.style === "anthropic" ? endpoint.baseURL : undefined;
       const info = MODEL_CATALOG[request.model];
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
@@ -180,7 +184,7 @@ export function createAnthropicProvider(
       // Pre-warm (`maxTokens` 0): the API writes the prompt to the cache and answers nothing, billing no output.
       if (request.maxTokens === 0 && !compat) {
         try {
-          const message = await client(apiKey, workspaceId).beta.messages.create(
+          const message = await client(apiKey, workspaceId, baseURL).beta.messages.create(
             { ...params(true), max_tokens: 0, stream: false },
             { signal: request.signal },
           );
@@ -204,10 +208,11 @@ export function createAnthropicProvider(
         }
       }
       const call = async (withThinking: boolean): Promise<ModelResult> => {
-        const stream = client(apiKey, workspaceId).beta.messages.stream(params(withThinking), {
+        const stream = client(apiKey, workspaceId, baseURL).beta.messages.stream(params(withThinking), {
           signal: request.signal,
         });
         stream.on("streamEvent", (event) => {
+          if (event.type === "content_block_start" || event.type === "content_block_delta") onOutput?.();
           if (event.type === "message_start") {
             partial.inputTokens = event.message.usage.input_tokens;
             partial.cacheReadTokens = event.message.usage.cache_read_input_tokens ?? 0;
@@ -224,7 +229,14 @@ export function createAnthropicProvider(
           partial.outputChars += delta.length;
           onDelta(delta);
         });
-        const message = await stream.finalMessage();
+        // Anthropic took the call: what fails from here on broke the reply off.
+        let reading = false;
+        stream.on("connect", () => {
+          reading = true;
+        });
+        const message = await stream.finalMessage().catch((error: unknown) => {
+          throw reading && !request.signal?.aborted ? brokenOff(error) : error;
+        });
         const dropped: Record<string, number> = {};
         for (const t of message.input_transformations ?? [])
           if (t.type === "thinking_dropped") dropped[t.reason] = (dropped[t.reason] ?? 0) + 1;
@@ -271,13 +283,15 @@ export function createAnthropicProvider(
         return { ...(await call(false)), thinking: { refused } };
       } catch (error) {
         const last = failure(error);
-        throw new ProviderError(
+        const told = new ProviderError(
           `${refused} (sent again without its thinking: ${last.message})`,
           last.retryable,
           last.status,
           last.partial,
           last.said,
         );
+        told.dropped = last.dropped;
+        throw told;
       }
     },
 
@@ -458,6 +472,21 @@ function mapStopReason(reason: string | null): StopReason {
 function saidIn(error: InstanceType<typeof Anthropic.APIError>) {
   const body = error.error as { error?: { message?: unknown } } | undefined;
   return (typeof body?.error?.message === "string" && shortSaid(body.error.message)) || undefined;
+}
+
+/**
+ * A failure inside a reply under way: the connection, a stream that ends early or garbled, or Anthropic's own server
+ * (`api_error`, `overloaded_error`) with no status, becomes a reply that broke off (`ProviderError.dropped`). A refusal
+ * it names, and a tool input the model sampled wrong, stay as they are.
+ */
+function brokenOff(error: unknown): unknown {
+  if (error instanceof ProviderError || error instanceof Anthropic.APIUserAbortError) return error;
+  if (error instanceof Anthropic.APIError) {
+    const serverSide = !error.type || error.type === "api_error" || error.type === "overloaded_error";
+    if (error.status !== undefined || !serverSide) return error;
+  } else if (error instanceof Error && error.message.startsWith("Unable to parse tool parameter JSON")) return error;
+  const mapped = toProviderError(error);
+  return droppedReply(mapped.message, mapped.said);
 }
 
 function toProviderError(error: unknown): ProviderError {

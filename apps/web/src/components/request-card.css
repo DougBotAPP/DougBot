@@ -83,6 +83,36 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+@media (max-width: 640px) {
+  .rq__head:has(> .rq__name) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .rq__head:has(> .rq__name) > .rq__name {
+    order: 1;
+    flex: 1 1 0%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    overflow: visible;
+    white-space: normal;
+  }
+  .rq__head:has(> .rq__name) > .rq__state,
+  .rq__head:has(> .rq__name) > .rq__asked {
+    order: 2;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .rq__head:has(> .rq__name) > .rq__kind {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .rq__name > .msg-talker {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .ac-msg[data-look="bubbles"] .rq__name {
   color: color-mix(in oklab, var(--msg-name, var(--ink)) 70%, black);
 }
@@ -306,6 +336,25 @@
 .rq__logo {
   flex: none;
   display: inline-flex;
+}
+/* What an applied card's emails didn't do, under its object: the words, then Copy link after them or under them. */
+.rq-unsent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rq-unsent__words {
+  padding-block: calc((var(--control-h-sm) - 20px) / 2);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink2);
+}
+.rq-unsent__words[data-tone="bad"],
+.rq-unsent__words[data-tone="bad"] > .ac-icon {
+  color: var(--danger);
 }
 /* A connector's mark and our own icons, loose at the line's size. */
 .rq__logo .ap-conn-mark :is(.connector-icon, .ap-conn__own),
@@ -536,6 +585,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
 .rq__foot > .ac-btn {
   height: 32px;
 }
+.rq__foot > .ac-slide {
+  flex: 0 1 auto;
+}
 /* Under a heading (an approval, a secret) the decision stands right under what it decides: no hairline over it. */
 .rq--headed .rq__foot:not(.rq__answer) {
   min-height: 0;
@@ -591,6 +643,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
     :has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost))
   )::after {
     flex-grow: 0;
+  }
+  .rq__foot > .ac-slide {
+    flex: 1 1 100%;
   }
 }
 /*
@@ -681,11 +736,16 @@ html:not([data-pointer]) .rq__choice:focus-visible {
 }
 .rq__end {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   font-size: 12px;
   color: var(--faint);
-  white-space: nowrap;
+  white-space: normal;
+}
+.rq__end > .small {
+  min-width: 0;
 }
 
 /*
@@ -888,6 +948,9 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   .rq__item > :is(.rq__item-acts, .rq__item-outcome) {
     margin-inline-start: 0;
   }
+  .rq__item-acts > .ac-slide {
+    flex: 1 1 100%;
+  }
 }
 /* "Ver os outros N" under a long group's first rows: on the words' edge, as "Ver …" under an item's words. */
 .rq__item > .rq__more {
@@ -928,6 +991,9 @@ html:not([data-pointer]) .rq__choice:focus-visible {
 }
 .rq__item-acts > .ac-btn {
   height: 32px;
+}
+.rq__item-acts > .ac-slide {
+  flex: 0 1 auto;
 }
 .rq__item-outcome {
   margin: 4px 0 0 32px;
@@ -1242,7 +1308,7 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 }
 .connect-card__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
   min-width: 0;
 }
@@ -1251,7 +1317,10 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   background: #fff;
   box-shadow: inset 0 0 0 1px rgba(23, 23, 22, 0.12);
 }
-.connect-card .connector-icon__mark {
+/* The tile stays white in the dark theme too, so the mark keeps its own color there: the dark plate's lift toward the
+   ink (doug.css) would draw a near-black logo pale grey on white. */
+.connect-card .connector-icon__mark,
+[data-theme="dark"] .connect-card .connector-icon__mark {
   background: var(--connector-color, #151514);
 }
 .connect-card__words {
@@ -1260,9 +1329,15 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   min-width: 0;
 }
 .connect-card__name {
+  margin-block-start: calc(var(--cap-top) - 11px);
   font-weight: 650;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+@supports (top: 1lh) {
+  .connect-card__name {
+    margin-block-start: calc(var(--cap-top) - 0.5lh);
+  }
 }
 .connect-card__kind,
 .connect-card__note {
@@ -1275,6 +1350,20 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
 }
 .connect-card__btn {
   width: 100%;
+}
+@media (max-width: 360px) {
+  .connect-card__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-1) var(--space-3);
+  }
+  .connect-card__words {
+    display: contents;
+  }
+  .connect-card__kind {
+    grid-column: 1 / -1;
+  }
 }
 html[data-shape="lab"] .connect-card,
 html[data-shape="lab"] .q-card {

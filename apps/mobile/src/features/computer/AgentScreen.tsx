@@ -80,7 +80,7 @@ import { successHaptic, tapHaptic } from "../shared/parts";
 import { useActiveWork } from "../shared/queries";
 import { DesktopAgentPointer } from "./AgentPointer";
 import { Cover } from "./Cover";
-import { DOCK_HANG, DockDone, DockIcon, DockRule, DockText, EdgeDock } from "./EdgeDock";
+import { DOCK_ICON_SIZE, DockDone, DockIcon, DockRule, DockText, EdgeDock } from "./EdgeDock";
 import { LiveTrail } from "./LiveTrail";
 import { PixelCursor } from "./PixelCursor";
 import { reportStuck, ScreenPage, type ScreenPageHandle } from "./ScreenPage";
@@ -266,7 +266,7 @@ export function AgentScreen({
     if (typing !== framed.current.typing) framed.current = { ...framed.current, typing, keep: true };
   }, [typing, typingNow]);
 
-  // The whole screen to watch; in control the box filled, around the cursor.
+  // The whole screen to watch; in control upright it starts fit to width, sideways filled around the cursor.
   useEffect(() => {
     if (boxSize.width === 0 || boxSize.height === 0) return;
     box.value = boxSize;
@@ -396,7 +396,7 @@ export function AgentScreen({
       </>
     ) : inControl ? (
       <>
-        <View style={styles.dockInfo}>{notice.button}</View>
+        <View style={styles.edgeDockInfo}>{notice.button}</View>
         <DockIcon icon="keyboard" label={t("desktop.keyboard.label")} onPress={() => setTyping("screen")} />
         <DockIcon icon="expand" label={t("agentComputer.phone.turn")} onPress={sideways.lieDown} />
         {ask ? <DockIcon icon="x" label={t("mobile.browser.live.couldnt")} onPress={couldnt} /> : null}
@@ -782,8 +782,8 @@ export function AgentScreen({
       {wide ? null : top(sub, null)}
       {inControl && !wide ? <View style={styles.notice}>{notice.text}</View> : null}
       {wide ? null : banner}
-      {/* The screen and, across its bottom edge, the capsule (it hangs past the screen into this view's margin). */}
-      <View style={[inControl || wide ? styles.fill : styles.stage, docked && styles.docked]}>
+      {/* The screen and, cleanly underneath in normal flex flow, the portrait capsule (`EdgeDock`). */}
+      <View style={inControl || wide ? styles.fill : styles.stage}>
         <View
           onLayout={onLayout}
           style={[
@@ -1546,7 +1546,6 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   notice: { paddingHorizontal: 14 },
   stage: { flexShrink: 1 },
-  docked: { marginBottom: DOCK_HANG + 12 },
   box: { marginHorizontal: 12, borderRadius: 20, overflow: "hidden", backgroundColor: "#101010" },
   boxWide: { marginHorizontal: 0, borderRadius: 0 },
   frame: { position: "absolute", left: 0, top: 0, transformOrigin: "left top" },
@@ -1603,6 +1602,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
+  edgeDockInfo: { width: DOCK_ICON_SIZE, height: DOCK_ICON_SIZE, alignItems: "center", justifyContent: "center" },
   dockInfo: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   dockDone: { width: 40, height: 40, borderRadius: 20 },
   dockDoneIn: { alignItems: "center", justifyContent: "center" },

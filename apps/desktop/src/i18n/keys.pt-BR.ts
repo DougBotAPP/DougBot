@@ -203,27 +203,22 @@ export const desktopPtBR = {
     addTitle: "Adicionar um workspace",
     addLead: "Os que você já tem continuam aqui, cada um com o seu login.",
     addCloud: "Criar um workspace no DougBot",
-    addNew: "Quer um workspace novo?",
-    addNewLink: "Criar um",
   },
   place: {
     title: "Onde fica o seu DougBot?",
     lead: "Seus agentes trabalham onde ele estiver. Dá para mudar depois.",
-    recommended: "Recomendado",
-    cloud: "No servidor do Doug",
-    cloudText: "Sempre ligado. A gente cuida de tudo, você só usa.",
     /** One whose DougBot runs elsewhere already: its button is `haveOneLink`. */
-    own: "Tenho meu próprio servidor",
+    own: "Meu servidor",
     ownText: "O da sua empresa, ou um que você já instalou.",
-    here: "Neste {{device}}",
-    hereText: "Seus agentes trabalham enquanto o app estiver aberto.",
-    box: "Num computador sempre ligado",
-    boxText: "Um Mac mini ou um computador do escritório, instalado uma vez.",
-    goCloud: "Continuar",
+    install: "Instalar o meu, grátis",
+    installHereText: "Neste {{device}}, ou num computador sempre ligado.",
+    installText: "Num computador sempre ligado, com um comando.",
     goHere: "Preparar este {{device}}",
     goBox: "Ver como instalar",
+    boxAsk: "Num computador sempre ligado?",
     haveOne: "Já tem um?",
     haveOneLink: "Entrar pelo endereço",
+    haveAccount: "Já tenho conta no dougbot.app",
   },
   install: {
     title: "Instalar num computador sempre ligado",
@@ -528,6 +523,14 @@ export const desktopPtBR = {
       "Este {{device}} fica acordado enquanto o DougBot roda aqui. Inicie o DougBot para mantê-lo acordado.",
     keepOn: "Feito",
     keepOff: "Ainda não",
+  },
+  /** The system's own dialog when the Mac app runs outside Applications (move-to-applications.ts draws it). */
+  moveToApps: {
+    title: "Mover o DougBot para Aplicativos?",
+    body: "Fora de Aplicativos, o macOS não deixa o DougBot se atualizar. Mova para lá e ele abre de novo sozinho.",
+    allow: "Mover para Aplicativos",
+    notNow: "Agora não",
+    failed: "Não deu para mover. No Finder, arraste o DougBot para Aplicativos e abra por lá.",
   },
   /** The system's own dialog before a page pairs this computer (main-window.ts draws it). */
   pair: {

@@ -5,7 +5,7 @@ import { type ReplyAnswers, useAnswerRenderer } from "@/chat/Answers";
 import { ChannelRef } from "@/chat/ChannelRef";
 import { renderIdRef } from "@/chat/IdRef";
 import { ActorAvatar } from "@/components/AgentAvatar";
-import { ChartAccent, ChartMessage } from "@/components/ChartBlock";
+import { ChartAccent, ChartMessage } from "@/components/chart-context";
 import { type ChannelRenderer, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
 
 /**

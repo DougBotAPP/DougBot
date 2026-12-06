@@ -136,8 +136,8 @@
 .t3-group__head {
   display: flex;
   justify-content: space-between;
-  margin: 0;
-  padding: 0.375rem 0.625rem;
+  margin: 0 0 var(--space-2);
+  padding: 0;
   color: var(--t3-muted);
   font-size: 13px;
   font-weight: 500;
@@ -620,7 +620,14 @@ a.t3-row:hover {
   align-items: flex-start;
 }
 .t3-pull > svg {
-  margin-top: 0.125rem;
+  margin-top: 0;
+  line-height: 19.5px;
+  translate: 0 calc(9.75px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .t3-pull > svg {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
 }
 .t3-pull .t3-row__text {
   display: flex;
@@ -980,7 +987,7 @@ a.t3-row:hover {
   color: var(--db-verde-tinta);
 }
 .t3-tour__lead {
-  margin: 0 0 0.75rem;
+  margin: 0;
 }
 .t3-tour__points {
   display: flex;

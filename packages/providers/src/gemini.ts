@@ -3,6 +3,7 @@ import { sseData } from "./sse";
 import {
   type ContentBlock,
   deniedError,
+  droppedReply,
   estimateTokens,
   laidOut,
   type ModelMessage,
@@ -46,6 +47,14 @@ const RETRYABLE = new Set([
   "bad_gateway",
   "internal_server_error",
   "aborted",
+  "malformed_function_call",
+  "malformed_tool_call",
+  "unexpected_tool_call",
+  "too_many_tool_calls",
+]);
+
+/** Of `RETRYABLE`, the replies the model itself sampled wrong: Google is up, and another sample of it goes through. */
+const SAMPLED = new Set([
   "malformed_function_call",
   "malformed_tool_call",
   "unexpected_tool_call",
@@ -101,7 +110,7 @@ export function createGeminiProvider(
   const http = options.fetch ?? fetch;
   return {
     id: "gemini",
-    async stream(input, { apiKey, onDelta }): Promise<ModelResult> {
+    async stream(input, { apiKey, onDelta, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -116,8 +125,11 @@ export function createGeminiProvider(
       let usage: Usage | undefined;
       let blocked = false;
       let created = false;
+      /** Google took the call and its reply is being read: what fails now broke the reply off. */
+      let reading = false;
       const out = (text: string) => {
         partial.outputChars += text.length;
+        onOutput?.();
       };
       try {
         let res: Response;
@@ -136,6 +148,7 @@ export function createGeminiProvider(
           const quota = spentQuota(res.status, code, message, details, res.headers.get("retry-after"));
           throw quota ? quotaError(quota, message) : errorOf(res.status, code, message);
         }
+        reading = true;
         for await (const data of sseData(res.body)) {
           if (data === "[DONE]") break;
           const event = JSON.parse(data) as StreamEvent;
@@ -150,13 +163,15 @@ export function createGeminiProvider(
               const code = first?.code;
               if (status === "failed" || status === "cancelled") {
                 if (code && BLOCKED.has(code)) blocked = true;
-                else throw errorOf(undefined, code ?? "api_error", first?.message);
+                else throw streamError(code ?? "api_error", first?.message);
               }
             }
           } else if (event.event_type === "step.start" && event.step && event.index !== undefined) {
             // Google may start a reply with its first words already in the step.
             const text = stepText(event.step.content);
             steps[event.index] = { step: { ...event.step }, text, args: "" };
+            // A call's name is the model's output already; an empty step of another kind isn't yet.
+            if (event.step.type === "function_call") onOutput?.();
             if (text) {
               out(text);
               onDelta(text);
@@ -181,13 +196,13 @@ export function createGeminiProvider(
             usage = event.usage;
           } else if (event.event_type === "error") {
             const code = event.error?.code ?? "api_error";
-            if (!BLOCKED.has(code)) throw errorOf(undefined, code, event.error?.message);
+            if (!BLOCKED.has(code)) throw streamError(code, event.error?.message);
             blocked = true;
             break;
           }
         }
-        if (!blocked && !status)
-          throw new ProviderError("could not read the model's reply: the stream ended early", true);
+        if (!blocked && !status) throw droppedReply("could not read the model's reply: the stream ended early");
+        reading = false;
         const content = steps.flatMap((s) => (s ? [blockOf(s)] : [])).filter((b) => b.type !== "text" || b.text);
         const stopReason: StopReason = blocked
           ? "refusal"
@@ -217,9 +232,8 @@ export function createGeminiProvider(
           ? new ProviderError("request aborted", false)
           : error instanceof ProviderError
             ? error
-            : new ProviderError(
+            : (reading ? droppedReply : unread)(
                 `could not read the model's reply: ${error instanceof Error ? error.message : String(error)}`,
-                true,
               );
         // Google bills nothing for a call that fails with a 400 or 500, but a stopped one may have thought for a
         // while: the thinking comes before any words, and its signature only at the thought's end.
@@ -395,6 +409,15 @@ function quotaError(quota: SpentQuota, message?: string): ProviderError {
   const error = new ProviderError("daily limit of this model reached at the provider", true, 429, undefined, said);
   error.quota = quota;
   return error;
+}
+
+/** A reply read whole that makes no sense (a tool call's arguments): another sample may. */
+const unread = (message: string) => new ProviderError(message, true);
+
+/** A failure told inside a reply under way (an error event, a failed interaction): Google's own server's breaks it off. */
+function streamError(code: string, message?: string): ProviderError {
+  const error = errorOf(undefined, code, message);
+  return RETRYABLE.has(code) && !SAMPLED.has(code) ? droppedReply(error.message) : error;
 }
 
 /** A failure by Google's HTTP status or error code, in the words the other adapters use. */

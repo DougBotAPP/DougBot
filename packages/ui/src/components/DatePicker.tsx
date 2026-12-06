@@ -113,7 +113,7 @@ export function DatePicker({
             }
           : { weekday: "short", day: "numeric", month: "short", year: "numeric" },
       ).format(selected)
-    : (placeholder ?? "");
+    : (placeholder ?? labels.choose);
   const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(focus);
   // The week starts where the reader's language starts it (CLDR: Sunday in the US, Brazil, Japan…; else Monday).
   const weekStart = localeInfo(appLocale([locale], true) ?? "en").weekStart;

@@ -15,8 +15,8 @@ const FILES = Object.fromEntries(LOCALE_CODES.map((code) => [code, `/assets/${co
 
 afterEach(() => localStorage.clear());
 
-/** The language index.html preloads, its inline scripts run against this browser, the build's map filled in. */
-function preloaded(env: { stored?: string; cookie?: string; languages: string[] }) {
+/** The page as its inline scripts leave it, run against this browser, the build's map filled in. */
+function booted(env: { stored?: string; cookie?: string; languages: string[] }) {
   const doc = new DOMParser().parseFromString(INDEX.replace(LOCALE_FILES, JSON.stringify(FILES)), "text/html");
   Object.defineProperty(doc, "cookie", { value: env.cookie ?? "" });
   const globals = {
@@ -31,6 +31,12 @@ function preloaded(env: { stored?: string; cookie?: string; languages: string[] 
   };
   for (const script of doc.querySelectorAll("script:not([src])"))
     new Function(...Object.keys(globals), script.textContent ?? "")(...Object.values(globals));
+  return doc;
+}
+
+/** The language index.html preloads. */
+function preloaded(env: { stored?: string; cookie?: string; languages: string[] }) {
+  const doc = booted(env);
   const links = [...doc.querySelectorAll('link[rel="modulepreload"]')].map((l) => l.getAttribute("href"));
   expect(links).toHaveLength(1);
   return Object.entries(FILES).find(([, file]) => file === links[0])?.[0];
@@ -58,6 +64,11 @@ describe("the language file loads with the app (#1)", () => {
       { languages: [] },
     ];
     for (const env of browsers) expect({ env, file: preloaded(env) }).toEqual({ env, file: started(env) });
+  });
+
+  test("index.html says that language on the page before the app starts, so no translation is offered", () => {
+    for (const env of [{ stored: "de", languages: ["pt-BR"] }, { languages: ["pt-BR"] }, { languages: ["en-GB"] }])
+      expect({ env, lang: booted(env).documentElement.lang }).toEqual({ env, lang: started(env) });
   });
 
   test("in development there is no map: nothing is preloaded, and the page's boot fallback is untouched", () => {

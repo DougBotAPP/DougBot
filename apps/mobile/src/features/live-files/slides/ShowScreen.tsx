@@ -273,6 +273,7 @@ function Show({
             accessibilityState={{ selected: notes }}
             accessibilityLabel={t("live.slides.notes.short")}
             style={[styles.notesButton, notes && styles.notesOn]}
+            contentStyle={styles.notesIn}
           >
             <Text variant="subhead" style={[styles.bold, { color: WHITE }]}>
               {t("live.slides.notes.short")}
@@ -310,6 +311,7 @@ function Round({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       style={[styles.round, disabled && styles.off]}
+      contentStyle={styles.centered}
     >
       <Icon name={icon} size={20} color={WHITE} />
     </PressScale>
@@ -343,19 +345,17 @@ const styles = StyleSheet.create({
   },
   notesButton: {
     height: ROUND,
-    paddingHorizontal: 16,
     borderRadius: ROUND / 2,
-    justifyContent: "center",
     backgroundColor: SCRIM,
   },
+  notesIn: { justifyContent: "center", alignItems: "center", paddingHorizontal: 16 },
   notesOn: { backgroundColor: "rgba(255, 255, 255, 0.24)" },
   bold: { fontWeight: "600" },
+  centered: { alignItems: "center", justifyContent: "center" },
   round: {
     width: ROUND,
     height: ROUND,
     borderRadius: ROUND / 2,
-    alignItems: "center",
-    justifyContent: "center",
     backgroundColor: SCRIM,
   },
   off: { opacity: 0.35 },

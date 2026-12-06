@@ -56,7 +56,7 @@ import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
 import { RightHandApprovalsCard } from "@/components/ApprovalCover";
-import { PlanHold, usePlanHold } from "@/components/ai/ConnectAiSteps";
+import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import type { HaveItem } from "@/components/arrival/ConnectHave";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useAgentComputer } from "@/components/computer/facts";

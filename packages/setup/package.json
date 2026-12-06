@@ -1,7 +1,7 @@
 {
   "name": "@dougbot/setup",
   "version": "0.1.1",
-  "description": "Sets up a self-hosted DougBot with Docker: private HTTPS on your Tailscale network by default, a public domain, or this machine only.",
+  "description": "Sets up a self-hosted DougBot with Docker: on this machine only, on your Tailscale network with private HTTPS, or on a public domain.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -28,11 +28,12 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun build src/index.ts --target=node --external uqr --outfile dist/index.js --banner '#!/usr/bin/env node'",
+    "build": "bun build src/index.ts --target=node --external uqr --external nodemailer --outfile dist/index.js --banner '#!/usr/bin/env node'",
     "prepublishOnly": "bun run build",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "nodemailer": "^10.1.7",
     "uqr": "0.1.3"
   }
 }

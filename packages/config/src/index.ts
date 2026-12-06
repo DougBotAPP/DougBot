@@ -11,7 +11,14 @@ export {
   mcpCallerIdentity,
   parseGoogleBundles,
 } from "./connectors";
-export { type Config, DOUGBOT_EXTENSION_ID, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
+export {
+  type Config,
+  DOUGBOT_EXTENSION_ID,
+  DOUGBOT_STORE_EXTENSION_ID,
+  type EnvVarDefinition,
+  type EnvVarName,
+  envVars,
+} from "./schema";
 
 /**
  * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this
@@ -84,6 +91,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     );
   }
   const config: Config = { ...result.data, AGENTES_SECRET: result.data.DOUGBOT_SECRET };
+  // Only a real installation goes to DougBot's wallet relay without being told to (docs/adr/doug-0135-doug-wallet.md,
+  // addendum 2026-12-05): a test, a harness or a development server on this machine would register itself on
+  // production. Not told apart by address: an install for this machine only runs at localhost too.
+  if (raw.WALLET_RELAY_URL === undefined && config.NODE_ENV !== "production") config.WALLET_RELAY_URL = "off";
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -131,6 +142,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (Boolean(config.ZIM_MEDIA_URL) !== Boolean(config.ZIM_MEDIA_SECRET)) {
     throw new ConfigError(["ZIM_MEDIA_URL and ZIM_MEDIA_SECRET go together: set both or neither"]);
+  }
+  if (Boolean(config.PHONE_SERVICE_URL) !== Boolean(config.PHONE_SERVICE_SECRET)) {
+    throw new ConfigError(["PHONE_SERVICE_URL and PHONE_SERVICE_SECRET go together: set both or neither"]);
   }
   if (Boolean(config.BILLING_URL) !== Boolean(config.BILLING_LINK_SECRET)) {
     throw new ConfigError(["BILLING_URL and BILLING_LINK_SECRET go together: set both or neither"]);

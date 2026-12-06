@@ -1,4 +1,20 @@
-import { and, type Database, desc, type Executor, eq, inArray, lt, ne, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  like,
+  lt,
+  lte,
+  ne,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { recordAudit } from "./audit";
 import type { RunAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
@@ -223,6 +239,19 @@ export interface AuditFilter {
   waiting?: boolean;
   /** `tool`: agents' tool calls only; `change`: everything else. */
   kind?: "tool" | "change";
+  /**
+   * Words to look for (trimmed, at most `AUDIT_QUERY_MAX` characters, taken literally: `%` and `_` are no wildcards)
+   * in the action, the target's id and the details a reader is shown: the title, the reason, the gateway's refusal
+   * and the connector. A row matches only on what this reader sees of it (`matchesShown`), so a hidden title, someone
+   * else's own connection or a masked secret never answers a search.
+   */
+  q?: string;
+  /** Rows at or after this moment (an ISO date or timestamp); ignored when it isn't one. */
+  from?: string;
+  /** Rows at or before this moment; a bare date (`YYYY-MM-DD`) takes that whole day (UTC). Ignored when invalid. */
+  to?: string;
+  /** Only what guardrails stopped or changed: refusals, guardrail rules, denied approvals and the workspace's brakes. */
+  guardrailsOnly?: boolean;
   /** Rows older than this id (ids grow with time): the next page. */
   before?: string;
   limit?: number;
@@ -249,6 +278,69 @@ export interface AuditRow {
 
 export const AUDIT_PAGE = 50;
 export const AUDIT_PAGE_MAX = 200;
+/** The longest search `listAudit` takes (`AuditFilter.q`); longer is cut. */
+export const AUDIT_QUERY_MAX = 200;
+
+/** Actions that are guardrails' own business besides refusals (`AuditFilter.guardrailsOnly`). */
+const GUARDRAIL_ACTIONS = [
+  "approval.denied",
+  "agent.approval_rule_removed",
+  "organization.approvals_level",
+  "organization.usage_caps",
+  "organization.purchase_limit",
+  "organization.separate_operation",
+];
+/** The details a search reads (`AuditFilter.q`), as the reader is shown them. */
+const SEARCHED_DETAILS = ["title", "reason", "refusal", "connector"] as const;
+
+/** `text` taken literally inside a LIKE pattern: backslash, `%` and `_` escaped (Postgres' default escape is `\`). */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+const searchOf = (q: string | undefined) => {
+  const text = q?.trim().slice(0, AUDIT_QUERY_MAX).trim();
+  return text ? text : null;
+};
+
+/** A moment from a filter's string, or null when it isn't one; `endOfDay`: a bare date reaches the next midnight. */
+function momentOf(value: string | undefined, endOfDay: boolean): { at: Date; before: boolean } | null {
+  if (!value?.trim()) return null;
+  const text = value.trim();
+  const bareDate = /^\d{4}-\d{2}-\d{2}$/.test(text);
+  const at = new Date(bareDate ? `${text}T00:00:00.000Z` : text);
+  if (Number.isNaN(at.getTime())) return null;
+  if (bareDate && endOfDay) return { at: new Date(at.getTime() + 86_400_000), before: true };
+  return { at, before: false };
+}
+
+/** The search in SQL: the action and target always, the details only where no one else's own connection holds them. */
+function searchSql(q: string, actorId: string): SQL {
+  const pattern = `%${escapeLike(q)}%`;
+  const on = (column: SQL) => sql`${column} ilike ${pattern}`;
+  return or(
+    on(sql`${auditLog.action}`),
+    on(sql`coalesce(${auditLog.targetId}, '')`),
+    and(
+      sql`coalesce(${auditLog.details}->>'personalOf', ${actorId}) = ${actorId}`,
+      or(...SEARCHED_DETAILS.map((k) => on(sql`coalesce(${auditLog.details}->>${k}, '')`))),
+    ),
+  ) as SQL;
+}
+
+/** Whether what this reader is shown of a row holds the search (the SQL only narrows: this decides). */
+function matchesShown(row: AuditRow, q: string): boolean {
+  const wanted = q.toLowerCase();
+  const has = (v: unknown) => typeof v === "string" && v.toLowerCase().includes(wanted);
+  return has(row.action) || has(row.target.id) || SEARCHED_DETAILS.some((k) => has(row.details[k]));
+}
+
+const guardrailSql = () =>
+  or(
+    eq(auditLog.outcome, "refused"),
+    like(auditLog.action, "guardrail.%"),
+    like(auditLog.action, "guardrails.%"),
+    inArray(auditLog.action, GUARDRAIL_ACTIONS),
+    sql`(${auditLog.details}->>'refusal') is not null`,
+  );
 
 /** Tools whose input names a task or a wiki page. */
 const CONTENT_TOOLS = /^(create_issue|update_issue|comment_issue|create_wiki_page|update_wiki_page|link_to_wiki)$/;
@@ -333,6 +425,9 @@ export async function listAudit(
 ): Promise<{ rows: AuditRow[]; next: string | null }> {
   const membership = await requirePermission(db, actorId, orgId, "view_audit");
   const limit = Math.min(Math.max(filter.limit ?? AUDIT_PAGE, 1), AUDIT_PAGE_MAX);
+  const q = searchOf(filter.q);
+  const from = momentOf(filter.from, false);
+  const to = momentOf(filter.to, true);
   const found = await db
     .select()
     .from(auditLog)
@@ -363,6 +458,10 @@ export async function listAudit(
         filter.kind === "tool" ? eq(auditLog.action, TOOL_CALL) : undefined,
         filter.kind === "change" ? ne(auditLog.action, TOOL_CALL) : undefined,
         filter.before ? lt(auditLog.id, filter.before) : undefined,
+        from ? gte(auditLog.createdAt, from.at) : undefined,
+        to ? (to.before ? lt(auditLog.createdAt, to.at) : lte(auditLog.createdAt, to.at)) : undefined,
+        filter.guardrailsOnly ? guardrailSql() : undefined,
+        q ? searchSql(q, actorId) : undefined,
       ),
     )
     .orderBy(desc(auditLog.id))
@@ -435,57 +534,152 @@ export async function listAudit(
   const nameOf = (type: string, id: string | null) =>
     id ? ((type === "agent" ? agentName.get(id) : type === "person" ? userName.get(id) : undefined) ?? null) : null;
 
+  const rows: AuditRow[] = page.map((r) => ({
+    id: r.id,
+    at: r.createdAt.toISOString(),
+    actor: { type: r.actorType as AuditActorType, id: r.actorId, name: nameOf(r.actorType, r.actorId) },
+    action: r.action,
+    target: { type: r.targetType, id: r.targetId },
+    // A tool call's input was cleaned when it was written; the rest (a server's address, a database's
+    // host…) is cleaned here, as it leaves.
+    details: hidden.has(r.id)
+      ? r.action === TOOL_CALL
+        ? { kind: r.details.kind, behind: r.details.behind, input: {} }
+        : {}
+      : r.action === TOOL_CALL
+        ? r.details
+        : auditInput(
+            !CUSTOM_SERVER_ACTIONS.includes(r.action)
+              ? othersOwn(r.details, actorId)
+              : r.details.personal === true && r.actorId !== actorId
+                ? // Someone else's own server: its address and account stay theirs, as on the lists.
+                  {
+                    ...r.details,
+                    serverUrl: "",
+                    account: null,
+                    label: othersLabel(
+                      String(r.details.label ?? ""),
+                      typeof r.details.account === "string" ? r.details.account : null,
+                    ),
+                  }
+                : typeof r.details.serverUrl === "string"
+                  ? { ...r.details, serverUrl: serverUrlShown(r.details.serverUrl) }
+                  : r.details,
+          ),
+    runId: r.runId,
+    channelId: r.channelId,
+    channel: (r.channelId && (channelById.get(r.channelId) as AuditRow["channel"])) || null,
+    onBehalfOf: r.onBehalfOfUserId ? { id: r.onBehalfOfUserId, name: userName.get(r.onBehalfOfUserId) ?? null } : null,
+    outcome: r.outcome ?? null,
+    approval: (() => {
+      const a = approvalById.get(approvalOf(r) ?? "");
+      if (!a) return null;
+      return {
+        id: a.id,
+        status: a.status,
+        decidedBy: a.decidedBy ? { id: a.decidedBy, name: userName.get(a.decidedBy) ?? null } : null,
+      };
+    })(),
+    secret: secretById.get(secretOf(r) ?? "") ?? null,
+  }));
   return {
-    rows: page.map((r) => ({
-      id: r.id,
-      at: r.createdAt.toISOString(),
-      actor: { type: r.actorType as AuditActorType, id: r.actorId, name: nameOf(r.actorType, r.actorId) },
-      action: r.action,
-      target: { type: r.targetType, id: r.targetId },
-      // A tool call's input was cleaned when it was written; the rest (a server's address, a database's
-      // host…) is cleaned here, as it leaves.
-      details: hidden.has(r.id)
-        ? r.action === TOOL_CALL
-          ? { kind: r.details.kind, behind: r.details.behind, input: {} }
-          : {}
-        : r.action === TOOL_CALL
-          ? r.details
-          : auditInput(
-              !CUSTOM_SERVER_ACTIONS.includes(r.action)
-                ? othersOwn(r.details, actorId)
-                : r.details.personal === true && r.actorId !== actorId
-                  ? // Someone else's own server: its address and account stay theirs, as on the lists.
-                    {
-                      ...r.details,
-                      serverUrl: "",
-                      account: null,
-                      label: othersLabel(
-                        String(r.details.label ?? ""),
-                        typeof r.details.account === "string" ? r.details.account : null,
-                      ),
-                    }
-                  : typeof r.details.serverUrl === "string"
-                    ? { ...r.details, serverUrl: serverUrlShown(r.details.serverUrl) }
-                    : r.details,
-            ),
-      runId: r.runId,
-      channelId: r.channelId,
-      channel: (r.channelId && (channelById.get(r.channelId) as AuditRow["channel"])) || null,
-      onBehalfOf: r.onBehalfOfUserId
-        ? { id: r.onBehalfOfUserId, name: userName.get(r.onBehalfOfUserId) ?? null }
-        : null,
-      outcome: r.outcome ?? null,
-      approval: (() => {
-        const a = approvalById.get(approvalOf(r) ?? "");
-        if (!a) return null;
-        return {
-          id: a.id,
-          status: a.status,
-          decidedBy: a.decidedBy ? { id: a.decidedBy, name: userName.get(a.decidedBy) ?? null } : null,
-        };
-      })(),
-      secret: secretById.get(secretOf(r) ?? "") ?? null,
-    })),
+    // A page can come back shorter than `limit` when a search matched only what this reader isn't shown; `next`
+    // still follows the rows read, so paging goes on past them.
+    rows: q ? rows.filter((r) => matchesShown(r, q)) : rows,
     next: found.length > limit ? (page.at(-1)?.id ?? null) : null,
   };
+}
+
+// ── Exporting it ──────────────────────────────────────────────────────────
+
+/** The most rows one export carries. */
+export const AUDIT_EXPORT_MAX = 2000;
+export type AuditExportFormat = "csv" | "json";
+
+const CSV_HEADER = [
+  "id",
+  "at",
+  "actor_type",
+  "actor_id",
+  "actor_name",
+  "action",
+  "target_type",
+  "target_id",
+  "outcome",
+  "channel_name",
+  "on_behalf_of",
+  "refusal",
+  "reason",
+  "title",
+];
+
+/**
+ * One CSV cell: a text a spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab, carriage return first) gets a
+ * leading `'`, then RFC 4180 quoting where a comma, quote or line break needs it.
+ */
+function csvCell(value: unknown): string {
+  let text = value === null || value === undefined ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+const detailText = (row: AuditRow, key: string) => {
+  const v = row.details[key];
+  return typeof v === "string" ? v : "";
+};
+
+function auditCsv(rows: AuditRow[]): string {
+  const lines = rows.map((r) =>
+    [
+      r.id,
+      r.at,
+      r.actor.type,
+      r.actor.id,
+      r.actor.name,
+      r.action,
+      r.target.type,
+      r.target.id,
+      r.outcome,
+      r.channel?.name,
+      r.onBehalfOf ? (r.onBehalfOf.name ?? r.onBehalfOf.id) : "",
+      detailText(r, "refusal"),
+      detailText(r, "reason"),
+      detailText(r, "title"),
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  // The byte order mark lets spreadsheets read it as UTF-8.
+  return `\uFEFF${[CSV_HEADER.join(","), ...lines].join("\r\n")}\r\n`;
+}
+
+/**
+ * The audit log as a file, newest first, at most `AUDIT_EXPORT_MAX` rows. Read page by page through `listAudit`, so
+ * the file holds exactly what its reader is shown there: the same permission, hidden titles, others' own connections
+ * and masked secrets.
+ */
+export async function exportAudit(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  filter: Omit<AuditFilter, "before" | "limit"> = {},
+  format: AuditExportFormat = "csv",
+): Promise<{ filename: string; contentType: string; body: string }> {
+  const rows: AuditRow[] = [];
+  let before: string | undefined;
+  do {
+    const page = await listAudit(db, actorId, orgId, { ...filter, before, limit: AUDIT_PAGE_MAX });
+    rows.push(...page.rows);
+    before = page.next ?? undefined;
+  } while (before && rows.length < AUDIT_EXPORT_MAX);
+  const kept = rows.slice(0, AUDIT_EXPORT_MAX);
+  const name = `audit-${orgId.slice(0, 8)}`;
+  if (format === "json") {
+    return {
+      filename: `${name}.json`,
+      contentType: "application/json; charset=utf-8",
+      body: JSON.stringify({ exportedAt: new Date().toISOString(), count: kept.length, rows: kept }, null, 2),
+    };
+  }
+  return { filename: `${name}.csv`, contentType: "text/csv; charset=utf-8", body: auditCsv(kept) };
 }

@@ -1,7 +1,7 @@
 /* Ferramentas (docs/adr/doug-0055-redesign-vidro.md): glass tiles, two to four a row, each its icon on a clear pill, a
    count at its corner, its name and what it is for. Fake glass (vidro.css's `.vd-card`): no blur per tile. */
 .tools-page {
-  padding: 22px 28px 28px;
+  padding: var(--page-top) var(--page-x) 28px;
 }
 .tools-grid {
   display: grid;
@@ -60,7 +60,7 @@ html:not([data-pointer]) .tools-tile:focus-visible {
 }
 @media (max-width: 760px) {
   .tools-page {
-    padding: 16px;
+    padding: var(--page-top) var(--page-x) 16px;
   }
   .tools-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -126,7 +126,7 @@ html:not([data-pointer]) .tools-tile:focus-visible {
 }
 
 /* A phone's two columns: a tile alone in the last row takes the row, its icon beside its name and line. */
-@media (max-width: 760px) {
+@media (min-width: 361px) and (max-width: 760px) {
   .tools-grid > li:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
@@ -135,14 +135,46 @@ html:not([data-pointer]) .tools-tile:focus-visible {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
     column-gap: 12px;
-    align-items: center;
+    align-items: start;
   }
   .tools-grid > li:last-child:nth-child(odd) .tools-tile__icon {
     grid-row: 1 / 3;
+    align-self: start;
     margin: 0;
   }
   .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
+    margin: calc(var(--cap-top) - 9px) 0 0;
+  }
+  @supports (top: 1lh) {
+    .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
+      margin-block-start: calc(var(--cap-top) - 0.5lh);
+    }
+  }
+}
+
+/* Narrow phone: one column, the icon and the name share the first line and the hint spans the tile under them. */
+@media (max-width: 360px) {
+  .tools-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tools-grid > li > .tools-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .tools-grid > li > .tools-tile:has(> .tools-tile__count) > .tools-tile__name {
+    padding-right: 44px;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__icon {
     margin: 0;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__name {
+    margin: 0;
+  }
+  .tools-grid > li > .tools-tile .tools-tile__hint {
+    grid-column: 1 / -1;
   }
 }
 

@@ -1,10 +1,11 @@
 import type { Actor, Agent, Member, Message } from "@dougbot/client";
-import { useAllAgents, useFormerAgents, useMembers, useRoles } from "@dougbot/client";
+import { useAllAgents, useFormerAgents, useMembers, useRoles } from "@dougbot/client/core-queries";
 import { agentsByAnyHandle, formerById } from "@dougbot/client/lib/directory";
 import { memberRoleColor } from "@dougbot/client/lib/member-groups";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { appAuthor } from "@dougbot/client/lib/via";
-import { type AgentColor, agentGradient, botDoAgente, corDoBot, DougBot } from "@dougbot/ui";
+import { type AgentColor, agentGradient } from "@dougbot/ui/boot";
+import { botDoAgente, corDoBot, DougBot } from "@dougbot/ui/brand/dougbot-time";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { lookOf } from "@/lib/look";

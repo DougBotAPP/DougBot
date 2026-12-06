@@ -11,12 +11,10 @@ import {
   houseWayOut,
   keptCardState,
   mayConnectAi,
-  NO_AI,
   type NoAiCard as NoAiCardMeta,
   noAiCardOf,
   noAiLineKey,
   noAiStatusKey,
-  opensByItself,
   planLineFix,
   planLineKey,
   planLinePasses,
@@ -31,21 +29,24 @@ import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Button, Chip, Dialog, DialogFooter, EventPill, EventPillAction, Icon, InfoHint } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usePlanHold } from "@/components/ai/ConnectAiSteps";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenBilling } from "@/components/BillingLinkButton";
-import { type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
+import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestNote, RequestOpen } from "@/components/RequestCard";
-import { TeamTemplatesDialog } from "@/components/TeamPlan";
 import { useDirectory } from "@/hooks/useDirectory";
+
+const LazyTeamTemplatesDialog = lazy(() =>
+  import("@/components/TeamPlan").then((m) => ({ default: m.TeamTemplatesDialog })),
+);
+
 import { usePaidReturn } from "@/lib/paid-return";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
-import { useChannelEvents } from "@/realtime/context";
 import "./no-ai.css";
+import { CreditsLink } from "@/components/wallet/wallet-links";
 
 /*
  * No AI connected (ADR 0061), wherever it shows: above the composer, the agent's card in the
@@ -136,6 +137,7 @@ export function NoAiCard({ message }: { message: Message }) {
         agentId={card.agentId}
         line={card.planLine}
         model={card.model}
+        modelAuto={card.modelAuto}
         why={card.why}
         owner={card.owner}
         plan={card.plan}
@@ -254,10 +256,7 @@ function useHouseWay(agent: Parameters<typeof houseWayOut>[0], line?: RightHandP
     pill: null,
     line: (
       <span>
-        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")}{" "}
-        <Link to="/org/$orgId/media" params={{ orgId: org.id }}>
-          {t("noAi.house.buy")}
-        </Link>
+        {t(way === "empty" ? "noAi.house.empty" : "noAi.house.limit")} <CreditsLink>{t("noAi.house.buy")}</CreditsLink>
       </span>
     ),
   };
@@ -373,7 +372,11 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
       >
         {state === "held" && !canPay ? t("noAi.kept.askAdmin") : t(`noAi.kept.wait.${code}`)}
       </RequestNote>
-      {noTeam && <TeamTemplatesDialog open={templates} onClose={() => setTemplates(false)} />}
+      {noTeam && templates && (
+        <Suspense fallback={null}>
+          <LazyTeamTemplatesDialog open={templates} onClose={() => setTemplates(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -420,6 +423,7 @@ function PlanLineCard({
   agentId,
   line,
   model,
+  modelAuto,
   why,
   owner,
   plan,
@@ -428,6 +432,7 @@ function PlanLineCard({
   agentId: string;
   line: RightHandPlanLine;
   model?: string;
+  modelAuto?: true;
   why?: string;
   owner?: string;
   plan?: string;
@@ -457,7 +462,7 @@ function PlanLineCard({
         {t("noAi.card.connected", { name })}
       </RequestDone>
     );
-  const sentence = t(planLineKey(line, why), { name, model, why, owner, plan });
+  const sentence = t(planLineKey(line, why, modelAuto), { name, model, why, owner, plan });
   const mine = connect !== null && (fix === "connectMine" || fix === "useKey");
   // Nothing else could think for the Doug (ADR doug-0003, addendum 2026-11-20): the cheapest way out comes first.
   const cheap = mine ? cheapestWayOut(agent, me.user.id, org, line) : null;
@@ -637,41 +642,4 @@ export function KeyGuardDialog({
   );
 }
 
-/**
- * The Connect dialog opens by itself where Jev was sure the person asked to connect an AI: at that step,
- * for the message's author only, once per message in this tab, in a window they're looking at, and never
- * over another dialog. Live events only, so a reload or another tab never opens it again.
- */
-export function useNoAiAutoOpen(channelId: string, enabled: boolean) {
-  const { org, me } = useOrg();
-  const connect = useConnectAi();
-  const qc = useQueryClient();
-  const authorOf = (messageId: string) => {
-    for (const [, list] of qc.getQueriesData<Message[]>({ queryKey: ["org", org.id, "channel", channelId] })) {
-      const found = Array.isArray(list) ? list.find((m) => m?.id === messageId && m.author) : undefined;
-      if (found) return found.author.id;
-    }
-    return null;
-  };
-  useChannelEvents(channelId, enabled && connect !== null, (event) => {
-    let target: { id: string; request: ConnectAiRequest } | null = null;
-    if (event.type === "message.created" && event.message) {
-      const card = noAiCardOf(event.message.meta);
-      if (card && card.forUserId === me.user.id && opensByItself(card)) {
-        const { intent, provider, agentId } = card;
-        target = { id: event.message.id, request: { intent, provider, agentId, from: event.message.id } };
-      }
-    } else if (event.type === "message.routed" && event.reason === NO_AI && opensByItself(event)) {
-      if (authorOf(event.messageId) === me.user.id) {
-        const { intent, provider, messageId } = event;
-        target = { id: messageId, request: { intent, provider, from: messageId } };
-      }
-    }
-    if (!target || !connect || document.visibilityState !== "visible") return;
-    if (document.querySelector('[role="dialog"]')) return;
-    const key = `${STORAGE_KEYS.noAiOpened}.${target.id}`;
-    if (sessionStore.get(key)) return;
-    sessionStore.set(key, "1");
-    connect.open({ ...target.request, auto: true });
-  });
-}
+export { useNoAiAutoOpen } from "./useNoAiAutoOpen";

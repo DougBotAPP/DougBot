@@ -7,7 +7,8 @@ import type { AgentAppearance } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
 import { Button } from "./Button";
 import { Carousel } from "./Carousel";
-import { Skeleton, SkeletonGroup, Spinner } from "./Skeleton";
+import { Skeleton, SkeletonGroup } from "./Skeleton";
+import { Spinner } from "./Spinner";
 import { FilterToggle, SearchField } from "./Toolbar";
 
 export { masonryColumns, stickerMoodsFor };
