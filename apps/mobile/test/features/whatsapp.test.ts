@@ -18,6 +18,7 @@ import {
   previewOf,
   showPhone,
   startsDay,
+  suggestedChats,
   toneOf,
   unreadChats,
   whatsappShown,
@@ -150,14 +151,28 @@ describe("the list", () => {
     expect(filterChats(list, "groups", "", pt).map((c) => c.id)).toEqual(["2"]);
     expect(unreadChats(list)).toBe(2);
   });
-  test("Sua vez: who waits for a person, by what the server says, else by where the agent stands", () => {
+  test("Sua vez and Sugestões filters count matching conversations", () => {
     const waiting = [
       chat({ id: "1", needsPerson: true, agent: null }),
-      chat({ id: "2", agent: "person" }),
+      chat({
+        id: "2",
+        agent: "person",
+        suggestion: {
+          id: "s1",
+          agentId: "ag1",
+          messages: ["Oi!"],
+          forMessageId: null,
+          action: "reply",
+          note: "",
+          createdAt: "2026-12-06T12:00:00.000Z",
+        },
+      }),
       chat({ id: "3", needsPerson: false, agent: "on" }),
     ];
     expect(filterChats(waiting, "needs_person", "", pt).map((c) => c.id)).toEqual(["1", "2"]);
     expect(needsPersonChats(waiting)).toBe(2);
+    expect(filterChats(waiting, "suggestions", "", pt).map((c) => c.id)).toEqual(["2"]);
+    expect(suggestedChats(waiting)).toBe(1);
   });
   test("the search finds every word in the name, the number or the last line, any case or accent", () => {
     expect(filterChats(list, "all", "fernanda", pt).map((c) => c.id)).toEqual(["1"]);

@@ -986,6 +986,7 @@ html:not([data-pointer]) .wa-filter:focus-visible {
   color: var(--muted);
 }
 .wa-chat__turn,
+.wa-chat__suggestion,
 .wa-chat__awaiting {
   flex: none;
   font-size: 11px;
@@ -1131,6 +1132,62 @@ html:not([data-pointer]) .wa-filter:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Agent reply suggestion card above the composer (docs/adr/doug-0141-whatsapp-suggest-mode.md). */
+.wa-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--agent) 35%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--agent-soft) 45%, var(--plate-soft));
+}
+.wa-suggestion__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.wa-suggestion__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.wa-suggestion__title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink);
+}
+.wa-suggestion__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.wa-suggestion__msg {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wa-suggestion__note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wa-suggestion__actions {
+  flex-wrap: wrap;
 }
 
 /* Composer extras: quick replies popover, inline Pix drawer, Drive picker, and toolbar. */

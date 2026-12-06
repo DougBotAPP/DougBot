@@ -45,6 +45,7 @@ import type {
   WhatsAppChatDetails,
   WhatsAppChatDossier,
   WhatsAppChatPage,
+  WhatsAppChatSuggestion,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessage,
@@ -1503,9 +1504,20 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           done: boolean;
         }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/kanban-card`, { json: input }),
       suggestReply: (orgId, accountId, chatId, input) =>
-        request<{ text: string }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggest`, {
-          json: input,
-        }),
+        request<{ text: string; suggestion?: WhatsAppChatSuggestion }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggest`,
+          { json: input },
+        ),
+      sendSuggestion: (orgId, accountId, chatId, input) =>
+        request<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggestion/send`,
+          { json: input },
+        ),
+      dismissSuggestion: (orgId, accountId, chatId) =>
+        request<{ dismissed: boolean }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/suggestion`,
+          { method: "DELETE" },
+        ),
       generateDossier: (orgId, accountId, chatId) =>
         request<{ dossier: WhatsAppChatDossier }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/dossier`,

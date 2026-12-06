@@ -256,6 +256,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
       "whatsapp_read",
       "whatsapp_search",
       "whatsapp_open_file",
+      "whatsapp_suggest",
       "whatsapp_send",
     ]);
     const byName = new Map(tools.map((t) => [t.name, t]));
@@ -270,9 +271,9 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(byName.get("whatsapp_send")?.sensitive).toBe(true);
   });
 
-  test("another agent sees nothing without a person on the number behind its run, and a routine only reads", async () => {
+  test("another agent sees nothing without a person on the number behind its run, and a routine only reads or suggests", async () => {
     f = await setup({ reply });
-    const { deps } = await number();
+    const { deps, gateway, account, hears } = await number();
     const [other] = await f.db
       .insert(schema.agents)
       .values({ orgId: f.org.id, name: "Outro", handle: "outro", model: f.agent.model })
@@ -280,6 +281,33 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(await toolsFor(deps, ctxFor({ agentId: other?.id ?? "", runId: Bun.randomUUIDv7() }))).toEqual([]);
     const background = await toolsFor(deps, ctxFor({ runId: Bun.randomUUIDv7(), background: true }));
     expect(background.map((t) => t.name)).not.toContain("whatsapp_send");
+    expect(background.map((t) => t.name)).toContain("whatsapp_suggest");
+
+    // In a background routine or interactive run, `whatsapp_suggest` persists the suggestion without calling the gateway.
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentMode: "suggest" });
+    const { chatId, messageId } = await hears("vocês atendem hoje?");
+    const bgCtx = ctxFor({ runId: Bun.randomUUIDv7(), background: true });
+    const suggestTool = background.find((t) => t.name === "whatsapp_suggest");
+    expect(suggestTool?.sensitive).toBeFalsy();
+    const out = await suggestTool?.execute(
+      { conversation: chatId, text: "Sim, atendemos até 18h!", note: "responder se tiver horário" },
+      bgCtx,
+    );
+    expect(out?.isError).toBeFalsy();
+    expect(gateway.calls.filter((c) => c.op === "send" || c.op === "read" || c.op === "typing")).toHaveLength(0);
+    const [chat] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+    expect(chat?.suggestion).toMatchObject({
+      agentId: f.agent.id,
+      messages: ["Sim, atendemos até 18h!"],
+      forMessageId: messageId,
+      note: "responder se tiver horário",
+      action: "reply",
+    });
+
+    const listTool = background.find((t) => t.name === "whatsapp_conversations");
+    const listed = await listTool?.execute({}, bgCtx);
+    expect(listed?.content).toContain("you suggest replies for a person to send");
+    expect(listed?.content).toContain(", has pending suggestion");
   });
 
   test("a message sent from the workspace goes as the agent's, into that conversation", async () => {

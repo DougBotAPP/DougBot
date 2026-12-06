@@ -65,6 +65,7 @@ import { AutoReplyDialog } from "@/components/whatsapp/AutoReplyDialog";
 import { ComposerExtras } from "@/components/whatsapp/ComposerExtras";
 import { ContactDossierPanel } from "@/components/whatsapp/ContactDossierPanel";
 import { fillQuickReply, quickReplyFor } from "@/components/whatsapp/composer-rules";
+import { SuggestionCard } from "@/components/whatsapp/SuggestionCard";
 import { ConnectDialog, NewChatDialog, NumberDialog } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
@@ -176,12 +177,14 @@ function ChatRow({
   chat,
   photo,
   active,
+  suggestMode,
   onOpen,
   w,
 }: {
   chat: WhatsAppChat;
   photo: string | null;
   active: boolean;
+  suggestMode?: boolean;
   onOpen: () => void;
   w: WhatsAppWords;
 }) {
@@ -197,7 +200,12 @@ function ChatRow({
         <span className="wa-chat__top">
           <span className="wa-chat__name">{title}</span>
           {chat.agent === "on" && (
-            <span className="wa-chat__ai" data-state="on" title={w.handoff.active} aria-hidden="true">
+            <span
+              className="wa-chat__ai"
+              data-state="on"
+              title={suggestMode ? w.handoff.suggesting : w.handoff.active}
+              aria-hidden="true"
+            >
               <Icon name="agent" size={14} />
             </span>
           )}
@@ -238,7 +246,12 @@ function ChatRow({
               {w.agent.yourTurn}
             </Chip>
           )}
-          {chat.awaitingReply && chat.unread === 0 && !waitsForPerson(chat) && (
+          {chat.suggestion && (
+            <Chip className="wa-chat__suggestion" tone="info" icon="sparkle">
+              {w.suggestion.badge}
+            </Chip>
+          )}
+          {chat.awaitingReply && chat.unread === 0 && !waitsForPerson(chat) && !chat.suggestion && (
             <Chip className="wa-chat__awaiting" tone="info">
               {w.dossier.awaitingBadge}
             </Chip>
@@ -791,6 +804,13 @@ function Conversation({
     () => messages.filter((m) => (m.kind === "image" || m.kind === "video") && m.file),
     [messages],
   );
+  const latestInboundId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m && !m.fromMe && m.status !== "failed") return m.id;
+    }
+    return null;
+  }, [messages]);
   const last = messages.at(-1)?.id;
   // The latest message stays in sight when the conversation opens and when one arrives.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the newest message's id is what moves the list
@@ -929,10 +949,13 @@ function Conversation({
   const pauseUntil = chat?.agentQuietUntil || chat?.pausedUntil || null;
   /** A server that knows a timed pause says so on every conversation; one that doesn't would turn the agent off. */
   const canPause = chat?.pausedUntil !== undefined;
+  const suggestMode = account.agentMode === "suggest";
   const handoffLabel = !chat?.agent
     ? ""
     : chat.agent === "on"
-      ? w.handoff.active
+      ? suggestMode
+        ? w.handoff.suggesting
+        : w.handoff.active
       : chat.agent === "quiet"
         ? pauseUntil
           ? w.handoff.pausedUntil(formatTime(i18n.language, pauseUntil))
@@ -983,7 +1006,9 @@ function Conversation({
                 <span className="wa-conv__phone" data-agent={chat.agent}>
                   {chat.agent === "quiet" && pauseUntil
                     ? w.agent.quiet(formatTime(i18n.language, pauseUntil))
-                    : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
+                    : chat.agent === "on" && suggestMode
+                      ? w.agent.suggesting
+                      : w.agent[chat.agent === "quiet" ? "on" : chat.agent]}
                 </span>
               ) : (
                 chat?.name && chat.phone && <span className="wa-conv__phone">{showPhone(chat.phone)}</span>
@@ -1228,6 +1253,21 @@ function Conversation({
           </div>
         )}
         <footer className="wa-conv__foot">
+          {chat?.suggestion && (
+            <SuggestionCard
+              account={account}
+              chat={chat}
+              chatId={chatId}
+              latestInboundId={latestInboundId}
+              connected={connected}
+              canRetry={canRetry}
+              onEdit={(value) => {
+                onTextChange(value);
+                box.current?.focus();
+              }}
+              w={w}
+            />
+          )}
           <ComposerExtras
             account={account}
             chat={chat}
@@ -1351,6 +1391,7 @@ function Conversation({
 const DOSSIER_STORAGE_KEY = "dougbot.wa.dossier";
 const CHAT_FILTERS: readonly WhatsAppChatFilter[] = [
   "all",
+  "suggestions",
   "needs_person",
   "unread",
   "awaiting_reply",
@@ -1373,6 +1414,8 @@ function readDossierPref(): boolean {
 
 function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): boolean {
   switch (chatFilter) {
+    case "suggestions":
+      return Boolean(chat.suggestion);
     case "needs_person":
       return waitsForPerson(chat);
     case "unread":
@@ -1618,11 +1661,13 @@ export function WhatsAppPage({
           <div className="wa-filters" role="group" aria-label={w.filters.label}>
             {CHAT_FILTERS.map((key) => {
               const badge =
-                key === "needs_person"
-                  ? (account.needsPersonCount ?? 0)
-                  : key === "unread"
-                    ? (account.unreadCount ?? 0)
-                    : 0;
+                key === "suggestions"
+                  ? (account.suggestionsCount ?? 0)
+                  : key === "needs_person"
+                    ? (account.needsPersonCount ?? 0)
+                    : key === "unread"
+                      ? (account.unreadCount ?? 0)
+                      : 0;
               return (
                 <button
                   key={key}
@@ -1700,6 +1745,7 @@ export function WhatsAppPage({
                   chat={chat}
                   photo={whatsappPhotoUrl(org.id, account.id, chat)}
                   active={chat.id === chatId}
+                  suggestMode={account.agentMode === "suggest"}
                   onOpen={() => onPick({ account: account.id, chat: chat.id })}
                   w={w}
                 />

@@ -101,13 +101,14 @@ export function startsDay(messages: readonly Pick<WhatsAppMessage, "at">[], inde
 }
 
 /** The list's filters, as WhatsApp's own row of them, and the conversations waiting for a person ("Sua vez"). */
-export type ChatFilter = "all" | "needs_person" | "unread" | "groups";
+export type ChatFilter = "all" | "suggestions" | "needs_person" | "unread" | "groups";
 
 /** A conversation the agent left to a person. A server that doesn't say so apart tells it by where the agent stands. */
 const needsPerson = (chat: Pick<WhatsAppChat, "agent" | "needsPerson">) => chat.needsPerson ?? chat.agent === "person";
 
 const keeps: Record<ChatFilter, (chat: WhatsAppChat) => boolean> = {
   all: () => true,
+  suggestions: (chat) => Boolean(chat.suggestion),
   needs_person: needsPerson,
   unread: (chat) => chat.unread > 0,
   groups: (chat) => chat.group,
@@ -131,6 +132,10 @@ export function filterChats(
 ): WhatsAppChat[] {
   return chats.filter((chat) => keeps[filter](chat) && matches(chat, query, w));
 }
+
+/** How many conversations have a pending reply suggestion. */
+export const suggestedChats = (chats: readonly Pick<WhatsAppChat, "suggestion">[]) =>
+  chats.filter((chat) => Boolean(chat.suggestion)).length;
 
 /** How many conversations wait for a person (the "Sua vez" filter's count). */
 export const needsPersonChats = (chats: readonly Pick<WhatsAppChat, "agent" | "needsPerson">[]) =>

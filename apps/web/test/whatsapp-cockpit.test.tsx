@@ -44,6 +44,7 @@ const accountOf = (over: Partial<WhatsAppAccount> = {}): WhatsAppAccount => ({
   agentId: null,
   instructions: "Seja breve.",
   agentOn: false,
+  agentMode: "auto",
   agentStyle: { waitSeconds: 8, pace: "natural", messages: 3, quietMinutes: 60 },
   provider: "evolution",
   autoReply: null,
@@ -51,6 +52,7 @@ const accountOf = (over: Partial<WhatsAppAccount> = {}): WhatsAppAccount => ({
   kanbanBoardId: null,
   unreadCount: 0,
   needsPersonCount: 0,
+  suggestionsCount: 0,
   mine: true,
   manage: true,
   createdAt: "2026-11-20T10:00:00.000Z",
@@ -81,6 +83,7 @@ const chatOf = (over: Partial<WhatsAppChat> = {}): WhatsAppChat => ({
   pausedUntil: null,
   awaitingReply: false,
   needsPerson: false,
+  suggestion: null,
   ...over,
 });
 
@@ -235,9 +238,33 @@ async function go(setup: Setup = {}) {
       chat = { ...chat, dossier };
       return { dossier };
     },
-    suggestReply: async (_o: string, _a: string, _c: string, input: { kind: string }) => {
+    suggestReply: async (_o: string, _a: string, _c: string, input: { kind: string; save?: boolean }) => {
       note("suggest", input);
-      return { text: input.kind === "reply" ? "Mando a proposta hoje." : "Conseguiu ver a proposta?" };
+      const text = input.kind === "reply" ? "Mando a proposta hoje." : "Conseguiu ver a proposta?";
+      if (input.save) {
+        const suggestion = {
+          id: id(888),
+          agentId: ADA_ID,
+          messages: [text],
+          forMessageId: messages.at(-1)?.id ?? null,
+          action: "reply" as const,
+          note: "",
+          createdAt: "2026-12-06T12:00:00.000Z",
+        };
+        chat = { ...chat, suggestion };
+        return { text, suggestion };
+      }
+      return { text };
+    },
+    sendSuggestion: async (_o: string, _a: string, _c: string, input: unknown) => {
+      note("sendSuggestion", input);
+      chat = { ...chat, suggestion: null };
+      return { chatId: CHAT_ID, sentCount: 1, messageIds: [id(905)] };
+    },
+    dismissSuggestion: async () => {
+      note("dismissSuggestion");
+      chat = { ...chat, suggestion: null };
+      return { dismissed: true };
     },
     sendDriveFile: async (_o: string, _a: string, _c: string, input: { artifactId: string }) => {
       note("drive", input);
@@ -781,11 +808,13 @@ describe("the sidebar, and a server that knows less", () => {
   test("an older server and its number: the conversation reads and answers, with nothing it couldn't do", async () => {
     const old = accountOf();
     delete old.provider;
+    delete old.agentMode;
     delete old.autoReply;
     delete old.pixConfig;
     delete old.kanbanBoardId;
     delete old.unreadCount;
     delete old.needsPersonCount;
+    delete old.suggestionsCount;
     const failed = message({ fromMe: true, body: "olá", status: "failed" });
     const sent: unknown[] = [];
     await go({
@@ -850,5 +879,99 @@ describe("the sidebar, and a server that knows less", () => {
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: prevWidth });
     }
+  });
+});
+
+describe("suggest mode and inline SuggestionCard (#314)", () => {
+  const inboundOld = message({ id: id(201), fromMe: false, body: "qual o preço?" });
+  const inboundNew = message({ id: id(202), fromMe: false, body: "e tem desconto?" });
+  const baseSuggestion = {
+    id: id(777),
+    agentId: ADA_ID,
+    messages: ["O plano mensal custa R$ 100."],
+    forMessageId: inboundOld.id,
+    action: "reply" as const,
+    note: "Cliente pediu valores",
+    createdAt: "2026-12-06T12:00:00.000Z",
+  };
+
+  test("renders SuggestionCard with stale warning, regenerates, and sends in one click", async () => {
+    const app = await go({
+      account: { agentId: ADA_ID, agentOn: true, agentMode: "suggest", suggestionsCount: 1 },
+      chat: { agent: "on", suggestion: baseSuggestion },
+      messages: [inboundOld, inboundNew],
+    });
+    const card = within(screen().getByRole("region", { name: "Sugestão de resposta" }));
+    expect(card.getByText(/Sugestão de Ada/)).toBeTruthy();
+    expect(card.getByText("O plano mensal custa R$ 100.")).toBeTruthy();
+    expect(card.getByText(/Cliente pediu valores/)).toBeTruthy();
+    expect(card.getByText("Nova mensagem chegou")).toBeTruthy();
+
+    // Regenerate calls suggestReply with save: true and replaces the suggestion.
+    await click(card.getByRole("button", { name: "Regerar" }));
+    expect(app.of("suggest")).toEqual([[{ kind: "reply", save: true }]]);
+    expect(
+      within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByText("Mando a proposta hoje."),
+    ).toBeTruthy();
+
+    // One-click Send sends with suggestionId and removes the card.
+    await click(
+      within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByRole("button", { name: "Enviar" }),
+    );
+    expect(app.of("sendSuggestion")).toEqual([[{ suggestionId: id(888), keepFailed: true }]]);
+    expect(screen().queryByRole("region", { name: "Sugestão de resposta" })).toBeNull();
+  });
+
+  test("editing moves suggestion text into composer and dismissing discards it", async () => {
+    const appEdit = await go({
+      account: { agentId: ADA_ID, agentOn: true, agentMode: "suggest" },
+      chat: { agent: "on", suggestion: baseSuggestion },
+      messages: [inboundOld],
+    });
+    await click(
+      within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByRole("button", { name: "Editar" }),
+    );
+    expect(composer().value).toBe("O plano mensal custa R$ 100.");
+    expect(appEdit.of("dismissSuggestion")).toHaveLength(1);
+    expect(screen().queryByRole("region", { name: "Sugestão de resposta" })).toBeNull();
+
+    cleanup();
+    const appDismiss = await go({
+      account: { agentId: ADA_ID, agentOn: true, agentMode: "suggest" },
+      chat: { agent: "on", suggestion: baseSuggestion },
+      messages: [inboundOld],
+    });
+    await click(
+      within(screen().getByRole("region", { name: "Sugestão de resposta" })).getByRole("button", {
+        name: "Descartar sugestão",
+      }),
+    );
+    expect(appDismiss.of("dismissSuggestion")).toHaveLength(1);
+    expect(appDismiss.of("sendSuggestion")).toEqual([]);
+  });
+
+  test("Sugestões filter and Sugestão row chip work in list, and NumberDialog switches to Só sugerir", async () => {
+    const withSuggestion = chatOf({ id: id(21), name: "Clara", suggestion: baseSuggestion });
+    const plain = chatOf({ id: id(22), name: "Diego", suggestion: null });
+    const app = await go({
+      open: false,
+      chats: [withSuggestion, plain],
+      account: { agentId: ADA_ID, agentOn: true, agentMode: "auto", suggestionsCount: 1 },
+    });
+    expect(rowOf("Clara").textContent).toContain("Sugestão");
+    const filters = within(screen().getByRole("group", { name: "Filtrar conversas" }));
+    expect(filters.getByRole("button", { name: /^Sugestões/ }).textContent).toBe("Sugestões1");
+    await click(filters.getByRole("button", { name: /^Sugestões/ }));
+    expect(names()).toEqual(["Clara"]);
+
+    // Open NumberDialog and switch mode to Só sugerir.
+    await menu(button("Mais"), "Configurar número");
+    const settings = dialog("Configurar número");
+    expect(settings.getByRole("combobox", { name: "Velocidade de digitação" })).toBeTruthy();
+    await click(settings.getByRole("radio", { name: "Só sugerir" }));
+    expect(settings.queryByRole("combobox", { name: "Velocidade de digitação" })).toBeNull();
+    expect(settings.queryByRole("combobox", { name: "Pausa quando uma pessoa responde" })).toBeNull();
+    await click(settings.getByRole("button", { name: "Salvar" }));
+    expect(app.of("update")).toMatchObject([[{ agentOn: true, agentMode: "suggest" }]]);
   });
 });

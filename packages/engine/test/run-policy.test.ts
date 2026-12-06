@@ -98,6 +98,8 @@ describe("run policy table", () => {
     expect(toolKind(builtIn("vault_list", "vault:read")).kind).toBe("read");
     expect(toolKind(builtIn("vault_save", "vault:write"))).toEqual({ kind: "internal", area: "vault" });
     expect(toolKind(builtIn("vault_delete", "vault:write"))).toEqual({ kind: "internal", area: "vault" });
+    // WhatsApp suggestion (doug-0141): writes only an internal suggestion card inside the app.
+    expect(toolKind(builtIn("whatsapp_suggest", ""))).toEqual({ kind: "internal", area: "whatsapp" });
   });
 
   test("routine stored as read (ADR 0109): the same as act, the web and the browser included", () => {
@@ -107,6 +109,7 @@ describe("run policy table", () => {
       expect(decide(r, builtIn("browser_open", "browser:use"))).toBe("allow");
       expect(decide(r, builtIn("browser_fill", "browser:use"))).toBe("allow");
       expect(decide(r, builtIn("create_issue", "issues:write"))).toBe("allow");
+      expect(decide(r, builtIn("whatsapp_suggest", ""))).toBe("allow");
       expect(decide(r, app("github_create_issue", "github:issues.write"))).toBe("approve");
       expect(decide(r, builtIn("hand_off"))).toBe("allow");
       for (const name of ["post_message", "send_dm", "ask_agent", "tell_agent"])

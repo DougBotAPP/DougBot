@@ -1,13 +1,16 @@
 import {
+  ApiError,
   keys,
   useApi,
   useDeleteWhatsAppMessage,
+  useDismissWhatsAppSuggestion,
   useForwardWhatsApp,
   useMe,
   useReactWhatsApp,
   useReadWhatsAppChat,
   useRetryWhatsAppMessage,
   useSendWhatsApp,
+  useSendWhatsAppSuggestion,
   useWhatsApp,
   useWhatsAppChatAgent,
   useWhatsAppMessages,
@@ -22,6 +25,7 @@ import {
   whatsappPhotoUrl,
 } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
+import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
@@ -145,6 +149,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const rim = glassLook(scheme, "card");
   const orgId = useOrgId();
   const api = useApi();
+  const qc = useQueryClient();
   const toast = useToast();
   const say = useWhatsAppSay();
   const dir = useDirectory();
@@ -157,6 +162,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   useWhatsAppKeepFresh(keys.whatsappMessages(orgId, accountId, chatId), CHAT_FRESH_MS);
   const send = useSendWhatsApp(orgId, accountId);
+  const sendSuggestion = useSendWhatsAppSuggestion(orgId, accountId);
+  const dismissSuggestion = useDismissWhatsAppSuggestion(orgId, accountId);
   const retry = useRetryWhatsAppMessage(orgId, accountId);
   const upload = useWhatsAppUpload(orgId, accountId);
   const read = useReadWhatsAppChat(orgId, accountId);
@@ -436,9 +443,19 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const complete = !query.hasNextPage;
   const phone = chat && !chat.group ? chat.phone : null;
   const quietMinutes = account?.agentStyle.quietMinutes ?? 60;
-  // While the agent answers here, the field held by the person says what writing does.
-  const warn = focused && agentStoppable(chat);
+  // While the agent answers automatically here, the field held by the person says what writing does.
+  const warn = focused && account?.agentMode !== "suggest" && agentStoppable(chat);
   const below = newBelow(messages, seenId);
+  const latestInboundId = useMemo(
+    () => messages.find((m) => !m.fromMe && m.status !== "failed")?.id ?? null,
+    [messages],
+  );
+  const suggestion = chat?.suggestion ?? null;
+  const suggestionBusy = sendSuggestion.isPending || dismissSuggestion.isPending;
+  const suggestionAuthor = suggestion?.agentId ? dir.nameOf({ type: "agent", id: suggestion.agentId }) : "";
+  const suggestionStale = Boolean(
+    suggestion?.forMessageId && latestInboundId && latestInboundId !== suggestion.forMessageId,
+  );
 
   // Reading further up: where the person stopped is remembered, so what arrives below is counted.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -667,7 +684,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                 warn
                   ? w.chat.takeOver(agentName, quietMinutes)
                   : chat.agent === "on"
-                    ? w.chat.strip(agentName)
+                    ? account?.agentMode === "suggest"
+                      ? w.chat.stripSuggest(agentName)
+                      : w.chat.strip(agentName)
                     : chat.agent === "quiet" && (chat.agentQuietUntil || chat.pausedUntil)
                       ? w.chat.stripQuiet(
                           agentName,
@@ -717,6 +736,93 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
               }}
               wa={wa}
             />
+          ) : null}
+          {suggestion ? (
+            <View style={[styles.suggestionCard, { backgroundColor: wa.bar, borderColor: wa.stripEdge }]}>
+              <View style={styles.suggestionHead}>
+                <View style={styles.suggestionWho}>
+                  {suggestion.agentId ? (
+                    <Face who={{ type: "agent", id: suggestion.agentId }} size={18} live={false} />
+                  ) : (
+                    <Icon name="spark" size={16} color={wa.read} />
+                  )}
+                  <RNText numberOfLines={1} style={[styles.suggestionTitle, { color: wa.soft }]}>
+                    {suggestionAuthor ? w.suggestion.titleFrom(suggestionAuthor) : w.suggestion.title}
+                  </RNText>
+                  {suggestionStale ? (
+                    <RNText style={[styles.suggestionStale, { color: wa.danger }]}>{w.suggestion.stale}</RNText>
+                  ) : null}
+                </View>
+                <Pressable
+                  onPress={() => dismissSuggestion.mutate(chatId, { onError: failed })}
+                  disabled={suggestionBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={w.suggestion.dismiss}
+                  hitSlop={8}
+                  style={styles.suggestionClose}
+                >
+                  <Icon name="x" size={16} color={wa.sub} />
+                </Pressable>
+              </View>
+              <RNText numberOfLines={6} style={[styles.suggestionText, { color: wa.ink }]}>
+                {suggestion.messages.join("\n\n")}
+              </RNText>
+              {suggestion.note.trim() ? (
+                <RNText numberOfLines={2} style={[styles.suggestionNote, { color: wa.sub }]}>
+                  {suggestion.note}
+                </RNText>
+              ) : null}
+              <View style={styles.suggestionActions}>
+                <Pressable
+                  onPress={() => {
+                    if (!connected || suggestionBusy) return;
+                    sendSuggestion.mutate(
+                      { chatId, suggestionId: suggestion.id },
+                      {
+                        onSuccess: (res) => {
+                          if (res.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
+                        },
+                        onError: (e) => {
+                          failed(e);
+                          if (e instanceof ApiError && e.code === "whatsapp.suggestion_stale") {
+                            void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
+                          }
+                        },
+                      },
+                    );
+                  }}
+                  disabled={!connected || suggestionBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={w.suggestion.send}
+                  style={({ pressed }) => [
+                    styles.stripButton,
+                    { backgroundColor: wa.green, opacity: !connected || suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <RNText style={[styles.stripButtonText, { color: wa.onGreen }]}>
+                    {sendSuggestion.isPending ? w.suggestion.sending : w.suggestion.send}
+                  </RNText>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    if (suggestionBusy) return;
+                    const draft = suggestion.messages.join("\n\n");
+                    setText(draft);
+                    dismissSuggestion.mutate(chatId, { onError: failed });
+                    setTimeout(() => input.current?.focus(), 60);
+                  }}
+                  disabled={suggestionBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={w.suggestion.edit}
+                  style={({ pressed }) => [
+                    styles.stripButton,
+                    { backgroundColor: wa.stripButton, opacity: suggestionBusy ? 0.5 : pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <RNText style={[styles.stripButtonText, { color: wa.stripButtonInk }]}>{w.suggestion.edit}</RNText>
+                </Pressable>
+              </View>
+            </View>
           ) : null}
           {replyTo && connected ? <ReplyBar quote={replyTo} other={title} onCancel={() => setReplyTo(null)} /> : null}
           {connected ? (
@@ -1350,6 +1456,21 @@ const styles = StyleSheet.create({
   stripText: { flex: 1, fontFamily: WA_FONT.r, fontSize: 13.5, lineHeight: 18 },
   stripButton: { height: 32, paddingHorizontal: 12, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   stripButtonText: { fontFamily: WA_FONT.s, fontSize: 13 },
+  suggestionCard: {
+    marginHorizontal: 2,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 8,
+  },
+  suggestionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  suggestionWho: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  suggestionTitle: { fontFamily: WA_FONT.s, fontSize: 12.5 },
+  suggestionStale: { fontFamily: WA_FONT.m, fontSize: 11.5 },
+  suggestionClose: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  suggestionText: { fontFamily: WA_FONT.r, fontSize: 14.5, lineHeight: 20 },
+  suggestionNote: { fontFamily: WA_FONT.r, fontSize: 12, lineHeight: 16 },
+  suggestionActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   pill: {
     minHeight: 56,
     borderRadius: 28,
