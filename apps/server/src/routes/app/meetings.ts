@@ -365,6 +365,7 @@ const scheduleRoute = createRoute({
         calendar: z.enum(["internal", "google_calendar"]),
         createMeet: z.boolean().optional(),
         meetingUrl: z.string().max(2048).nullable().optional(),
+        timeZone: z.string().max(64).optional(),
       }),
     ),
   },
