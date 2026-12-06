@@ -216,13 +216,16 @@ half4 main(float2 p) {
 
   float cov = 1.0 - smoothstep(-0.75, 0.75, d);
 
-  // Outer elevation shadow + Vidro Lima caustic spill that fades smoothly well inside the canvas.
+  // Outer elevation shadow + Vidro Lima caustic spill that tapers smoothly to exact zero inside the canvas.
   float outDist = max(0.0, d);
-  float shadowA = exp(-outDist / max(safeR * 0.26, 4.0)) * (uDark > 0.5 ? 0.42 : 0.22);
+  float canvasEdge = min(min(uCenter.x, uSize.x - uCenter.x), min(uCenter.y, uSize.y - uCenter.y)) - 1.5;
+  float haloSpan = canvasEdge - safeR;
+  float haloTaper = haloSpan > 2.0 ? (1.0 - smoothstep(safeR + haloSpan * 0.28, canvasEdge, length(rel))) : 1.0;
+  float shadowA = exp(-outDist / max(safeR * 0.26, 4.0)) * (uDark > 0.5 ? 0.42 : 0.22) * haloTaper;
   float bottomArc = pow(max(dot(n, normalize(float2(0.08, 1.0))), 0.0001), 1.4);
   float topLeftArc = pow(max(dot(n, normalize(float2(-0.62, -0.78))), 0.0001), 1.8);
   float causticArc = max(bottomArc, topLeftArc * 0.72);
-  float haloA = exp(-outDist / max(safeR * 0.42, 4.0)) * (0.28 + 0.72 * causticArc) * (uDark > 0.5 ? 0.52 : 0.34);
+  float haloA = exp(-outDist / max(safeR * 0.42, 4.0)) * (0.28 + 0.72 * causticArc) * (uDark > 0.5 ? 0.52 : 0.34) * haloTaper;
 
   float3 haloLime = uDark > 0.5
     ? mix(float3(0.612, 0.980, 0.020), float3(0.84, 1.00, 0.44), 0.35 + 0.35 * bottomArc)

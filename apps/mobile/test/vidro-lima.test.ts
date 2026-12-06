@@ -125,4 +125,10 @@ describe("vidro-lima worklet curves & color shifts", () => {
       expect(src).not.toContain("vec2(");
     }
   });
+
+  test("VIDRO_ORB_SHADER tapers outer halo and shadow to zero before the square canvas edge", () => {
+    expect(VIDRO_ORB_SHADER).toContain("canvasEdge");
+    expect(VIDRO_ORB_SHADER).toContain("haloTaper");
+    expect(VIDRO_ORB_SHADER).toContain("smoothstep(safeR + haloSpan");
+  });
 });

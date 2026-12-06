@@ -47,7 +47,7 @@ const STATUS_GAP = 32;
 /** The logo's corner, the app icon's share (as `DougFace` draws it). */
 const LOGO_CORNER = Math.round(LOGO_BIG * 0.28);
 /** Aura canvas margin around `LOGO_BIG` for the caustic halo without hard clipping edges. */
-const AURA_PAD = 44;
+const AURA_PAD = 80;
 const AURA_SIDE = LOGO_BIG + AURA_PAD * 2;
 /** He is drawn at his largest side and scaled down, so a screen that asks for him big gets him sharp. */
 const DRAWN = LOGO_SIDE / LOGO_BIG;
