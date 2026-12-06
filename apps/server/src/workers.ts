@@ -471,7 +471,8 @@ export function startWorkers(deps: WorkerDeps) {
   if (deps.builtInDatabase)
     every("autovacuum", WORKER_INTERVALS_MS.autovacuum, async () => {
       const round = await autovacuum(db);
-      if (round.vacuumed.length + round.analyzed.length > 0) log.debug("autovacuum", { ...round });
+      if (round.retargeted.length + round.vacuumed.length + round.analyzed.length > 0)
+        log.debug("autovacuum", { ...round });
     });
 
   every("deletions", WORKER_INTERVALS_MS.deletions, async () => {

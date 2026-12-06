@@ -3,6 +3,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { autovacuum } from "../src/autovacuum";
 import type { Database } from "../src/client";
+import { schema, sql } from "../src/index";
+import { createTestDatabase } from "./pglite";
 
 // The built-in database's autovacuum (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
 // docs/adr/doug-0145-built-in-database-vacuums-its-tables.md): what autovacuum would vacuum and analyze, as it decides
@@ -203,3 +205,125 @@ test("a TOAST table is vacuumed by its own rule and name, never with its table",
   expect((await round()).vacuumed).toEqual(["public.docs"]);
   expect((await vacuumOf(toast)).dead).toBeGreaterThan(0);
 });
+
+/** Each column's statistics target, by relation (`null`: the server's default). */
+async function targetsOf(...relations: string[]) {
+  const { rows } = await pg.query<{ relation: string; column: string; target: number | null }>(
+    `select c.relname as relation, a.attname as column, a.attstattarget as target
+     from pg_attribute a join pg_class c on c.oid = a.attrelid
+     where c.relname = any($1) and a.attnum > 0 and not a.attisdropped order by c.relname, a.attnum`,
+    [relations],
+  );
+  const targets: Record<string, Record<string, number | null>> = {};
+  for (const { relation, column, target } of rows) targets[relation] = { ...targets[relation], [column]: target };
+  return targets;
+}
+
+test("a table's statistics target reaches its partitions, made before or after, and its indexes' expressions", async () => {
+  await changed(`
+    create table parts (id int, k int, body text) partition by range (k);
+    create table parts_a partition of parts for values from (0) to (100);
+    create table nested (id int, k int, body text) partition by range (k);
+    alter table parts attach partition nested for values from (100) to (200);
+    create table nested_a partition of nested for values from (100) to (150);
+    create index parts_lower on parts (lower(body), id);
+    create table other (id int, body text);
+    create index other_lower on other (lower(body));
+  `);
+  const targets = { "public.parts": 10 };
+  expect((await autovacuum(db, targets)).retargeted).toEqual([
+    "public.parts",
+    "public.parts_a",
+    "public.nested",
+    "public.nested_a",
+    "public.parts_lower",
+    "public.parts_a_lower_id_idx",
+    "public.nested_lower_id_idx",
+    "public.nested_a_lower_id_idx",
+  ]);
+  const ten = { id: 10, k: 10, body: 10 };
+  expect(await targetsOf("parts", "parts_a", "nested", "nested_a", "other")).toEqual({
+    parts: ten,
+    parts_a: ten,
+    nested: ten,
+    nested_a: ten,
+    other: { id: null, body: null },
+  });
+  // ANALYZE samples an index's expressions as columns; its plain columns are its table's.
+  expect(await targetsOf("parts_lower", "nested_a_lower_id_idx", "other_lower")).toEqual({
+    parts_lower: { lower: 10, id: null },
+    nested_a_lower_id_idx: { lower: 10, id: null },
+    other_lower: { lower: null },
+  });
+
+  // Nothing left to change: no statement runs (one would close the built-in database's kept statements).
+  expect((await autovacuum(db, targets)).retargeted).toEqual([]);
+
+  // A partition made later gets it at the next round.
+  await changed("create table parts_b partition of parts for values from (200) to (300)");
+  expect((await autovacuum(db, targets)).retargeted).toEqual(["public.parts_b", "public.parts_b_lower_id_idx"]);
+  expect(await targetsOf("parts_b", "parts_b_lower_id_idx")).toEqual({
+    parts_b: ten,
+    parts_b_lower_id_idx: { lower: 10, id: null },
+  });
+  expect((await autovacuum(db, { "public.missing": 10 })).retargeted).toEqual([]);
+});
+
+test("a table analyzed in the round that gives it its target is analyzed with it", async () => {
+  await changed(`
+    create table wide (id int, v text);
+    insert into wide select g, md5(g::text) from generate_series(1, 4000) g;
+  `);
+  const { retargeted, analyzed } = await autovacuum(db, { "public.wide": 10 });
+  expect(retargeted).toEqual(["public.wide"]);
+  expect(analyzed).toContain("public.wide");
+  // 11 histogram bounds per column, from a target of 10 (Postgres's default keeps 101).
+  const { rows } = await pg.query<{ column: string; bounds: number }>(
+    "select attname as column, array_length(histogram_bounds, 1) as bounds from pg_stats where tablename = 'wide' order by 1",
+  );
+  expect(rows).toEqual([
+    { column: "id", bounds: 11 },
+    { column: "v", bounds: 11 },
+  ]);
+});
+
+// The built-in database (PGlite) only: a Postgres server's own autovacuum analyzes it, at the server's targets.
+test.skipIf(Boolean(process.env.TEST_DATABASE_URL))(
+  "a conversation's messages are analyzed on 3,000 of their rows, never all of them (the loop it held)",
+  async () => {
+    const real = await createTestDatabase();
+    try {
+      const { pglite } = real;
+      if (!pglite) throw new Error("the built-in database's engine");
+      const [org] = await real.db.insert(schema.organizations).values({ name: "Acme" }).returning();
+      if (!org) throw new Error("no org");
+      const [channel] = await real.db.insert(schema.channels).values({ orgId: org.id, name: "general" }).returning();
+      if (!channel) throw new Error("no channel");
+      await real.db.execute(sql`insert into messages (id, org_id, channel_id, author_type, body)
+        select gen_random_uuid(), ${org.id}, ${channel.id}, 'person', 'hello ' || g from generate_series(1, 4000) g`);
+      await pglite.query("select pg_stat_force_next_flush()");
+      await pglite.query("select 1");
+      const { rows } = await pglite.query<{ partition: string }>(
+        "select tableoid::regclass::text as partition from messages limit 1",
+      );
+      const partition = rows[0]?.partition ?? "";
+
+      expect((await autovacuum(real.db)).analyzed).toContain(`public.${partition}`);
+      // What Postgres reads to analyze it: 3,000 rows of its 4,000; at its default target, every row up to 30,000.
+      const said: string[] = [];
+      await pglite.query(`analyze (verbose) ${partition}`, [], {
+        onNotice: (notice) => said.push(notice.message ?? ""),
+      });
+      expect(said.join("\n")).toMatch(/containing 4000 live rows and 0 dead rows; 3000 rows in sample/);
+      // Every column of the table and of each of its partitions.
+      const { rows: others } = await pglite.query<{ relation: string; column: string }>(
+        `select a.attrelid::regclass::text as relation, a.attname as column from pg_partition_tree('messages') t
+         join pg_attribute a on a.attrelid = t.relid where a.attnum > 0 and not a.attisdropped
+         and a.attstattarget is distinct from 10`,
+      );
+      expect(others).toEqual([]);
+    } finally {
+      await real.close();
+    }
+  },
+);

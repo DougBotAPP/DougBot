@@ -71,8 +71,68 @@ const DUE = sql`select format('%I.%I', n.nspname, c.relname) as name, d.vacuum, 
   where c.relkind in ('r', 'm', 't') and c.relpersistence <> 't' and (d.vacuum or d.analyze)
   order by c.relkind = 't', c.oid`;
 
+/**
+ * The statistics target of the built-in database's tables whose analyze would hold the event loop longest
+ * (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md, §4): `ANALYZE` reads a sample of 300 times the
+ * largest target among a table's columns and its indexes' expressions, and computes every column's statistics from
+ * it. At Postgres's default of 100, a busy conversation's partition of 20,000 messages was read whole and held the
+ * loop 55 to 67 ms; at 10 (Postgres's own default before 8.4), a sample of 3,000 rows, 8 to 10 ms, and the plans of
+ * the server's statements stayed. Every column keeps its statistics, from the smaller sample. Each table's partitions
+ * are included, whatever their depth.
+ */
+export const STATISTICS_TARGETS: Readonly<Record<string, number>> = { "public.messages": 10 };
+
+/**
+ * The statements that give each table of `targets` its target where a column has another: the table's columns and
+ * each partition's, and their indexes' expression columns (an index's other columns have none of their own). A
+ * partition made since the last round gets it at the next one, before rows reach it (they are made months ahead,
+ * docs/adr/0009). Nothing when every column already has it, so the round leaves the built-in database's kept
+ * statements as they are (a change to a table closes them, `StatementCachePGlite`). A table that doesn't exist is
+ * skipped. Each table's relations are looked up by their ids (`= any`), so only their own catalog rows are read
+ * (under half a millisecond a round), never every column of the catalog.
+ */
+function retargets(targets: Readonly<Record<string, number>>) {
+  const wanted = sql.join(
+    Object.entries(targets).map(([name, target]) => sql`(${name}::text, ${target}::int)`),
+    sql`, `,
+  );
+  return sql`with wanted (name, target) as (values ${wanted}),
+  tree as (
+    select w.target, array(
+      select relid from pg_partition_tree(to_regclass(w.name))
+      union select to_regclass(w.name) where to_regclass(w.name) is not null
+    ) as oids
+    from wanted w
+  ),
+  columns as (
+    select a.attrelid as oid, false as of_index, a.attnum, a.attname, t.target
+    from tree t join pg_attribute a on a.attrelid = any(t.oids)
+    where a.attnum > 0 and not a.attisdropped and a.attstattarget is distinct from t.target
+    union all
+    select a.attrelid, true, a.attnum, a.attname, t.target
+    from tree t
+    join pg_index i on i.indrelid = any(t.oids)
+    join pg_attribute a on a.attrelid = i.indexrelid
+    where a.attnum > 0 and i.indkey[a.attnum - 1] = 0 and a.attstattarget is distinct from t.target
+  )
+  select format('%I.%I', n.nspname, c.relname) as name,
+    case when k.of_index
+      then format('alter index %I.%I %s', n.nspname, c.relname,
+        string_agg(format('alter column %s set statistics %s', k.attnum, k.target), ', ' order by k.attnum))
+      else format('alter table only %I.%I %s', n.nspname, c.relname,
+        string_agg(format('alter column %I set statistics %s', k.attname, k.target), ', ' order by k.attnum))
+    end as statement
+  from columns k
+  join pg_class c on c.oid = k.oid
+  join pg_namespace n on n.oid = c.relnamespace
+  group by k.oid, k.of_index, n.nspname, c.relname
+  order by k.of_index, k.oid`;
+}
+
 /** What one round did, by table name (`schema.table`, quoted where it needs it). */
 export interface AutovacuumRound {
+  /** Tables and indexes whose columns got their statistics target (`STATISTICS_TARGETS`). */
+  retargeted: string[];
   vacuumed: string[];
   analyzed: string[];
 }
@@ -86,9 +146,27 @@ export interface AutovacuumRound {
  * each, so the server's other queries take their turns between them, as autovacuum runs them: a table's vacuum leaves
  * its TOAST table to that table's own turn and the database's oldest transaction is updated once, after the round.
  * Postgres counts a table's changes about a second after they are made. A table dropped since it was listed is skipped.
+ * First, the tables of `targets` get their statistics target where they lack it, so their analyze reads its smaller
+ * sample from the first round on.
  */
-export async function autovacuum(db: Database): Promise<AutovacuumRound> {
-  const round: AutovacuumRound = { vacuumed: [], analyzed: [] };
+export async function autovacuum(
+  db: Database,
+  targets: Readonly<Record<string, number>> = STATISTICS_TARGETS,
+): Promise<AutovacuumRound> {
+  const round: AutovacuumRound = { retargeted: [], vacuumed: [], analyzed: [] };
+  const retarget =
+    Object.keys(targets).length > 0
+      ? rowsOf<{ name: string; statement: string }>(await db.execute(retargets(targets)))
+      : [];
+  for (const { name, statement } of retarget) {
+    try {
+      // From the catalog, quoted by `format`.
+      await db.execute(sql.raw(statement));
+      round.retargeted.push(name);
+    } catch (error) {
+      if (!undefinedTable(error)) throw error;
+    }
+  }
   const due = rowsOf<{ name: string; vacuum: boolean; analyze: boolean }>(await db.execute(DUE));
   for (const { name, vacuum, analyze } of due) {
     try {
