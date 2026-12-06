@@ -72,15 +72,22 @@ export async function loadDougTeamTexts(
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`The Doug team's texts answered ${res.status}`);
-    return textsOfBytes(new Uint8Array(await res.arrayBuffer()), options);
+    return dougTeamTextsOfBytes(new Uint8Array(await res.arrayBuffer()), options);
   }
   if (!existsSync(source)) throw new Error("The Doug team's texts are not where DOUG_TEAM_TEXTS says");
-  if (statSync(source).isFile()) return textsOfBytes(readFileSync(source), options);
+  if (statSync(source).isFile()) return dougTeamTextsOfBytes(readFileSync(source), options);
   return textsOfFolder(source);
 }
 
-/** A file's or an answer's bytes: a sealed bundle opened with its key, else the bundle as JSON. */
-async function textsOfBytes(bytes: Uint8Array, options: LoadDougTeamTextsOptions): Promise<DougTeamTexts> {
+/**
+ * A file's or an answer's bytes: a sealed bundle opened with its key, else the bundle as JSON. Also what a server with
+ * no texts of its own opens once DougBot's wallet relay sent it the sealed bundle (`craft/bundle`, doug-0136 addendum
+ * 2026-12-06).
+ */
+export async function dougTeamTextsOfBytes(
+  bytes: Uint8Array,
+  options: LoadDougTeamTextsOptions,
+): Promise<DougTeamTexts> {
   if (isSealedBundle(bytes)) {
     const key = options.key?.trim() || (await options.relayUnlock?.())?.trim();
     if (!key) throw new SealedTextsNeedKeyError();
