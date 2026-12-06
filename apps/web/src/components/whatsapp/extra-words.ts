@@ -139,6 +139,7 @@ const en = {
     voice_unavailable: "Voice isn't available right now. Try again in a moment.",
     shortcut_taken: "Another quick reply already uses this shortcut",
     meta_unsupported: "A number on Meta's Cloud API can't do this",
+    suggestion_stale: "This suggestion was already sent or changed.",
   },
 };
 
@@ -279,6 +280,7 @@ const ptBR: ExtraWords = {
     voice_unavailable: "A voz não está disponível agora. Tente de novo daqui a pouco.",
     shortcut_taken: "Outra resposta rápida já usa este atalho",
     meta_unsupported: "Um número na API oficial da Meta não faz isso",
+    suggestion_stale: "Esta sugestão já foi enviada ou atualizada.",
   },
 };
 

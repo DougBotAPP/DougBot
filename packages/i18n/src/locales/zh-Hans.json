@@ -10568,7 +10568,8 @@
     },
     "ficha": {
       "with": "与谁合作",
-      "computer": "电脑"
+      "computer": "电脑",
+      "mail": "邮件"
     },
     "changed": "已更改",
     "undo": "撤销",
@@ -18185,6 +18186,46 @@
       "newFromHelp": "回复始终从收到邮件的那个地址发出。",
       "later": "之后你可以在“地址”中更改。",
       "saved": "{{address}} 的地址已保存。"
+    },
+    "inbox": {
+      "title": "邮箱",
+      "hint": "专属于智能体的地址。每封邮件到达时，邮箱的例行任务都会唤醒智能体。",
+      "create": "创建地址",
+      "creating": "正在创建…",
+      "address": "地址",
+      "copy": "复制地址",
+      "copied": "地址已复制。",
+      "taken": "该地址已属于另一个智能体。",
+      "invalid": "请使用字母、数字、点、连字符或下划线。",
+      "createFailed": "无法创建地址。请重试。",
+      "routineOn": "每封邮件都会通知智能体",
+      "routinePaused": "例行任务已暂停：不会通知智能体",
+      "routineNone": "没有例行任务：不会通知智能体",
+      "routineMake": "每封邮件都通知",
+      "seeRoutine": "查看例行任务",
+      "noSend": "这里还不能发出邮件：智能体可以阅读，但无法回复。",
+      "empty": "还没有邮件。",
+      "noAddress": "还没有地址",
+      "search": "搜索邮件",
+      "unread_other": "{{count}} 封未读",
+      "from": "发件人",
+      "to": "收件人",
+      "attachments": "附件",
+      "noSubject": "（无主题）",
+      "remove": "删除地址",
+      "removeTitle": "删除这个地址？",
+      "removeText": "收到的邮件和邮箱的例行任务都会被删除。该地址将重新可用。",
+      "removed": "地址已删除。",
+      "routine": {
+        "name": "新邮件",
+        "prompt": "你的邮箱收到了一封邮件。请阅读它，处理属于你的部分，并告知需要知道的人。回复团队以外的人之前，请先请求批准。"
+      },
+      "folder": {
+        "inbox": "收件箱",
+        "sent": "已发送",
+        "archive": "已归档",
+        "trash": "废纸篓"
+      }
     },
     "agent": {
       "title": "邮箱",

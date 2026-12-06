@@ -7,6 +7,7 @@ import {
   createWhatsAppQuickReply,
   deleteWhatsAppMessage,
   deleteWhatsAppQuickReply,
+  dismissWhatsAppSuggestion,
   draftWhatsAppInstructions,
   forwardWhatsAppMessage,
   generateWhatsAppDossier,
@@ -31,6 +32,7 @@ import {
   sendWhatsAppFile,
   sendWhatsAppPix,
   sendWhatsAppSticker,
+  sendWhatsAppSuggestion,
   sendWhatsAppText,
   sendWhatsAppVoiceText,
   setWhatsAppBrain,
@@ -42,6 +44,7 @@ import {
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
   updateWhatsAppQuickReply,
+  WHATSAPP_AGENT_MODES,
   WHATSAPP_AGENT_STYLE_BOUNDS,
   WHATSAPP_BRAIN_KINDS,
   WHATSAPP_CHAT_FILTERS,
@@ -210,6 +213,21 @@ const Dossier = z
   })
   .openapi("WhatsAppDossier", { description: "What is known of the contact as a deal (outside text, shown as text)." });
 
+const AgentMode = z.enum(WHATSAPP_AGENT_MODES);
+
+const Suggestion = z
+  .object({
+    id: z.string(),
+    agentId: z.string().nullable(),
+    messages: z.array(z.string()),
+    forMessageId: z.string().nullable(),
+    action: z.enum(["reply", "handoff"]),
+    note: z.string(),
+    voice: z.boolean().optional(),
+    createdAt: z.string(),
+  })
+  .openapi("WhatsAppChatSuggestion");
+
 const Pix = z
   .object({
     brCode: z.string(),
@@ -244,6 +262,10 @@ const Account = z
       description:
         "The agent answers this number's conversations now: only someone who wrote, never a group, and never a conversation where a person wrote in the last hour.",
     }),
+    agentMode: AgentMode.openapi({
+      description:
+        "`auto`: agent sends replies itself. `suggest`: agent leaves a suggestion in the chat for a person to send.",
+    }),
     agentStyle: AgentStyle,
     ownAi: z.boolean().openapi({
       description:
@@ -261,6 +283,7 @@ const Account = z
     kanbanBoardId: z.string().nullable().openapi({ description: "The board its conversations become cards on." }),
     unreadCount: z.number().int().openapi({ description: "Unread messages; 0 for someone not on its list." }),
     needsPersonCount: z.number().int().openapi({ description: "Conversations waiting for a person." }),
+    suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),
     mine: z.boolean().openapi({ description: "The asker is on its list." }),
     manage: z.boolean().openapi({ description: "The asker may change or remove it." }),
     createdAt: z.string(),
@@ -314,6 +337,7 @@ const Chat = z
     needsPerson: z.boolean().openapi({
       description: "It waits for a person (`filter=needs_person`), even where the agent has since been turned off.",
     }),
+    suggestion: Suggestion.nullable(),
   })
   .openapi("WhatsAppChat");
 
@@ -472,6 +496,9 @@ export function whatsappRoutes(deps: AppDeps) {
             agentId: z.uuid().nullable().optional(),
             instructions: z.string().max(WHATSAPP_INSTRUCTIONS_MAX).optional(),
             agentOn: z.boolean().optional().openapi({ description: "400 to turn it on with no agent chosen." }),
+            agentMode: AgentMode.optional().openapi({
+              description: "`auto` to reply automatically, `suggest` to prepare replies for a person to send.",
+            }),
             agentStyle: AgentStyle.partial().optional(),
             autoReply: AutoReply.partial().nullable().optional().openapi({
               description: "Replaces the whole configuration: what is left out is the default's. null: none.",
@@ -1496,12 +1523,22 @@ export function whatsappRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Suggest a message for the person to send (the number's people)",
-      description: `An answer (\`reply\`) or a follow-up to someone gone quiet (\`followup\`). Nothing is sent. ${aiSummary}`,
+      description: `An answer (\`reply\`) or a follow-up to someone gone quiet (\`followup\`). With \`save: true\`, saves the suggestion on the conversation. Nothing is sent. ${aiSummary}`,
       request: {
         params: ChatParams,
-        body: body(z.object({ kind: z.enum(["reply", "followup"]), direction: z.string().max(1000).optional() })),
+        body: body(
+          z.object({
+            kind: z.enum(["reply", "followup"]),
+            direction: z.string().max(1000).optional(),
+            save: z.boolean().optional(),
+          }),
+        ),
       },
-      responses: { 200: json(z.object({ text: z.string() })), ...tooMany, ...errors },
+      responses: {
+        200: json(z.object({ text: z.string(), suggestion: Suggestion.optional() })),
+        ...tooMany,
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId, accountId, chatId } = c.req.valid("param");
@@ -1510,6 +1547,71 @@ export function whatsappRoutes(deps: AppDeps) {
         suggestWhatsAppReply(agent, user.id, orgId, accountId, chatId, c.req.valid("json")),
       );
       return got.refused ?? c.json(got.value, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion/send",
+      tags,
+      security,
+      summary: "Send the conversation's pending reply suggestion as the person (the number's people)",
+      description:
+        "Sends the saved suggestion (or edited texts) through WhatsApp as the logged-in user and clears it atomically. 409 `whatsapp.suggestion_stale` if already sent or changed.",
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            suggestionId: z.string().max(64).optional(),
+            messages: z.array(z.string().min(1).max(WHATSAPP_TEXT_MAX)).min(1).max(3).optional(),
+            asVoice: z.boolean().optional(),
+            voice: z.string().max(40).nullable().optional(),
+            keepFailed: z.boolean().optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            chatId: z.string(),
+            sentCount: z.number().int(),
+            messageIds: z.array(z.string()),
+            failed: z.boolean().optional(),
+            error: z.string().optional(),
+          }),
+        ),
+        ...tooMany,
+        ...gatewayDown,
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      const user = c.get("user");
+      if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      const sent = await reaching(c, () =>
+        sendWhatsAppSuggestion(wa, user.id, orgId, accountId, chatId, c.req.valid("json")),
+      );
+      return sent.refused ?? c.json(sent.value, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/suggestion",
+      tags,
+      security,
+      summary: "Discard the conversation's pending reply suggestion (the number's people)",
+      request: { params: ChatParams },
+      responses: { 200: json(z.object({ dismissed: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      return c.json(await dismissWhatsAppSuggestion(wa, c.get("user").id, orgId, accountId, chatId), 200);
     },
   );
 

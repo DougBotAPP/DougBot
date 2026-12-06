@@ -477,10 +477,53 @@ export function useCreateKanbanCardFromWhatsApp(orgId: string, accountId: string
 /** Suggests a reply or follow-up message for a person to send (nothing is sent). */
 export function useSuggestWhatsAppReply(orgId: string, accountId: string) {
   const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: ({ chatId, ...input }: { chatId: string; kind: "reply" | "followup"; direction?: string }) =>
-      whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      kind: "reply" | "followup";
+      direction?: string;
+      save?: boolean;
+    }) => whatsappMethod(api, "suggestReply")(orgId, accountId, chatId, input),
     meta: { silent: true },
+    onSuccess: (res) => {
+      if (res.suggestion) void refresh();
+    },
+  });
+}
+
+/** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
+export function useSendWhatsAppSuggestion(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: ({
+      chatId,
+      ...input
+    }: {
+      chatId: string;
+      suggestionId?: string;
+      messages?: string[];
+      asVoice?: boolean;
+      voice?: string | null;
+      keepFailed?: boolean;
+    }) => whatsappMethod(api, "sendSuggestion")(orgId, accountId, chatId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Discards the conversation's pending reply suggestion without sending anything. */
+export function useDismissWhatsAppSuggestion(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (chatId: string) => whatsappMethod(api, "dismissSuggestion")(orgId, accountId, chatId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
   });
 }
 

@@ -292,6 +292,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "kanban_card_id" uuid`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "paused_until" timestamp with time zone`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "error_text" text`,
+  // Agent suggest mode & per-chat reply suggestion (docs/adr/doug-0141-whatsapp-suggest-mode.md).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_mode" text NOT NULL DEFAULT 'auto'`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "suggestion" jsonb`,
   `CREATE TABLE IF NOT EXISTS "whatsapp_quick_replies" (
     "id" uuid PRIMARY KEY NOT NULL,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -1658,6 +1661,40 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "connector_connection_id" uuid REFERENCES "connector_connections"("id") ON DELETE set null`,
   `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "cursor" text`,
   `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "push_expires_at" timestamp with time zone`,
+  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md): whose mailbox it is, one address per server, and the
+  // messages the Email Worker handed over.
+  `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "agent_id" uuid`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "mail_accounts_agent_mail_address" ON "mail_accounts" ("address")
+     WHERE "via" = 'agentmail' AND "revoked_at" IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "mail_accounts_agent_mailbox" ON "mail_accounts" ("agent_id")
+     WHERE "via" = 'agentmail' AND "revoked_at" IS NULL`,
+  `CREATE TABLE IF NOT EXISTS "agent_mail_messages" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "account_id" uuid NOT NULL REFERENCES "mail_accounts"("id") ON DELETE cascade,
+    "delivery_id" text NOT NULL,
+    "folder" text DEFAULT 'inbox' NOT NULL,
+    "from_address" text,
+    "from_name" text,
+    "to" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "cc" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "reply_to" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "subject" text DEFAULT '' NOT NULL,
+    "sent_at" timestamp with time zone NOT NULL,
+    "text" text DEFAULT '' NOT NULL,
+    "snippet" text DEFAULT '' NOT NULL,
+    "message_id_header" text,
+    "references" text[] DEFAULT '{}'::text[] NOT NULL,
+    "attachments" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "raw_key" text,
+    "size" integer DEFAULT 0 NOT NULL,
+    "unread" boolean DEFAULT true NOT NULL,
+    "flagged" boolean DEFAULT false NOT NULL,
+    "received_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_mail_messages_delivery" ON "agent_mail_messages" ("account_id", "delivery_id")`,
+  `CREATE INDEX IF NOT EXISTS "agent_mail_messages_box" ON "agent_mail_messages" ("account_id", "folder", "received_at")`,
+  `CREATE INDEX IF NOT EXISTS "agent_mail_messages_org_id_index" ON "agent_mail_messages" ("org_id")`,
   // Conversation-bound history recall and session handoff (docs/adr/doug-0092-history-recall-and-session-handoff.md):
   // per-partition anchor lookup and reverse keyset scan on `messages` (no CONCURRENTLY: `messages` is partitioned),
   // plus `replaced_from` on `agent_cli_sessions` to track the previous session id across replacements.

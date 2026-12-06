@@ -39,6 +39,21 @@ export interface WhatsAppChatChecklistItem {
   done: boolean;
 }
 
+/** What the number's agent does when a contact writes: reply on its own or draft a suggestion for a person to send. */
+export type WhatsAppAgentMode = "auto" | "suggest";
+
+/** A reply prepared by an agent inside a conversation for a person to review, edit, and click to send. */
+export interface WhatsAppChatSuggestion {
+  id: string;
+  agentId: string | null;
+  messages: string[];
+  forMessageId: string | null;
+  action: "reply" | "handoff";
+  note: string;
+  voice?: boolean;
+  createdAt: string;
+}
+
 /** What is known of a conversation's contact as a deal. Its words come from outside or from a model. */
 export interface WhatsAppChatDossier {
   summary?: string;
@@ -103,6 +118,8 @@ export const whatsappAccounts = pgTable(
     instructions: text().notNull().default(""),
     /** The agent answers this number's conversations now. Off: it is chosen, and says nothing. */
     agentOn: boolean().notNull().default(false),
+    /** How the agent acts when `agentOn`: replies on its own (`auto`) or leaves suggestions for a person (`suggest`). */
+    agentMode: text().$type<WhatsAppAgentMode>().notNull().default("auto"),
     /**
      * How the agent talks on this number: how long it waits after a message before reading the conversation
      * (seconds), how fast it "types" (`fast`, `natural`, `slow`), the most messages one answer is split in, and how
@@ -207,6 +224,8 @@ export const whatsappChats = pgTable(
     kanbanCardId: uuid(),
     /** Nothing answers on its own here until then. Null: not paused. */
     pausedUntil: timestamp({ withTimezone: true }),
+    /** Reply suggested by an agent for a person to review and click to send (docs/adr/doug-0141-whatsapp-suggest-mode.md). */
+    suggestion: jsonb().$type<WhatsAppChatSuggestion | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

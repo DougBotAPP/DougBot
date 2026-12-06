@@ -68,6 +68,7 @@ import {
   cappedPlatformCredentials,
   composioRelayCredentials,
   composioUsageHook,
+  createAgentMailAdapter,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
   createGifKey,
@@ -672,6 +673,19 @@ async function boot(
   );
   if (overridden.length > 0) log.info("adapters overridden by modules", { overridden });
   resolved = adapters;
+  // Agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md), with the email sender and file store modules left.
+  if (adapters.mail && config.AGENT_MAIL_DOMAIN && config.AGENT_MAIL_SECRET) {
+    adapters.mail.agentMail = createAgentMailAdapter({
+      db: database.db,
+      blobs: adapters.platformBlobs,
+      email: adapters.email,
+      domain: config.AGENT_MAIL_DOMAIN,
+      secret: config.AGENT_MAIL_SECRET,
+    });
+    log.info("agents' mailboxes", { domain: config.AGENT_MAIL_DOMAIN, sends: adapters.email.delivers });
+  } else if (config.AGENT_MAIL_DOMAIN || config.AGENT_MAIL_SECRET) {
+    log.warn("agents' mailboxes are off: AGENT_MAIL_DOMAIN and AGENT_MAIL_SECRET go together", {});
+  }
   if (!isAgentesCloud(config.PUBLIC_URL)) {
     // Sealed with the installation's key wrappers, like the Jev key (ADR 0073), and read before anything serves.
     gifKey = createGifKey({

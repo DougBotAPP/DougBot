@@ -1,3 +1,5 @@
+import type { BlobStore } from "./blob";
+
 /**
  * People's mailboxes for agents (ADR 0038). The engine owns accounts, scopes,
  * per-call checks and approvals; these interfaces only reach a mailbox.
@@ -146,8 +148,8 @@ export interface MailProvider {
 export interface MailAccountRef {
   id: string;
   orgId: string;
-  provider: "gmail" | "outlook" | "imap";
-  via: "composio" | "imap" | "google";
+  provider: "gmail" | "outlook" | "imap" | "agentmail";
+  via: "composio" | "imap" | "google" | "agentmail";
   address: string;
   /** Native Google Workspace (`via = google`): fresh OAuth access token opened by the engine. */
   accessToken?: string | null;
@@ -383,4 +385,9 @@ export interface MailAdapters {
   imap: { connector: MailConnector; poller: MailPoller; tester: MailConnectionTester; presets: MailPreset[] } | null;
   /** Gmail through native Google Workspace OAuth (`via = google`). */
   google?: { connector: MailConnector; poller: MailPoller; watch: GoogleMailWatch } | null;
+  /**
+   * Agents' own mailboxes at `domain` (`via = agentmail`, docs/adr/doug-0134-agent-mailbox.md): mail arrives through
+   * the Email Worker's signed requests, signed with `secret`, and is kept in this server's database; null = off.
+   */
+  agentMail?: { domain: string; secret: string; connector: MailConnector; sends: boolean; blobs: BlobStore } | null;
 }

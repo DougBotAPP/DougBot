@@ -5,6 +5,7 @@ import {
   useWhatsApp,
   useWhatsAppBrain,
   type WhatsAppAccount,
+  type WhatsAppAgentMode,
 } from "@dougbot/client";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { useEffect, useState } from "react";
@@ -178,12 +179,36 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
               onPress={() => void pickAgent()}
             />
             {draft.agentId ? (
-              <GroupedRow
-                label={s.agentOn}
-                hint={{ name: t("common.about", { label: s.agentOn }), text: s.agentOnHint }}
-                toggle={draft.agentOn}
-                onPress={() => set({ agentOn: !draft.agentOn })}
-              />
+              draft.agentMode !== null ? (
+                <GroupedRow
+                  label={s.agentBehavior}
+                  hint={{ name: t("common.about", { label: s.agentBehavior }), text: s.agentBehaviorHint }}
+                  value={!draft.agentOn ? s.modeOff : draft.agentMode === "suggest" ? s.modeSuggest : s.modeAuto}
+                  menu
+                  onPress={async () => {
+                    const picked = await pick(
+                      s.agentBehavior,
+                      [
+                        { key: "off", label: s.modeOff },
+                        { key: "suggest", label: s.modeSuggest },
+                        { key: "auto", label: s.modeAuto },
+                      ] as const,
+                      !draft.agentOn ? "off" : (draft.agentMode ?? "auto"),
+                    );
+                    if (picked === "off") set({ agentOn: false });
+                    else if (picked === "suggest" || picked === "auto") {
+                      set({ agentOn: true, agentMode: picked as WhatsAppAgentMode });
+                    }
+                  }}
+                />
+              ) : (
+                <GroupedRow
+                  label={s.agentOn}
+                  hint={{ name: t("common.about", { label: s.agentOn }), text: s.agentOnHint }}
+                  toggle={draft.agentOn}
+                  onPress={() => set({ agentOn: !draft.agentOn })}
+                />
+              )
             ) : null}
             {draft.agentId ? (
               <GroupedRow
@@ -217,20 +242,22 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
                   if (n !== null) setStyle({ waitSeconds: n });
                 }}
               />
-              <GroupedRow
-                label={w.style.pace}
-                hint={{ name: t("common.about", { label: w.style.pace }), text: w.style.paceHint }}
-                value={w.style.paces[draft.style.pace]}
-                menu
-                onPress={async () => {
-                  const p = await pick(
-                    w.style.pace,
-                    PACES.map((k) => ({ key: k, label: w.style.paces[k] })),
-                    draft.style.pace,
-                  );
-                  if (p !== null) setStyle({ pace: p });
-                }}
-              />
+              {!(draft.agentOn && draft.agentMode === "suggest") ? (
+                <GroupedRow
+                  label={w.style.pace}
+                  hint={{ name: t("common.about", { label: w.style.pace }), text: w.style.paceHint }}
+                  value={w.style.paces[draft.style.pace]}
+                  menu
+                  onPress={async () => {
+                    const p = await pick(
+                      w.style.pace,
+                      PACES.map((k) => ({ key: k, label: w.style.paces[k] })),
+                      draft.style.pace,
+                    );
+                    if (p !== null) setStyle({ pace: p });
+                  }}
+                />
+              ) : null}
               <GroupedRow
                 label={w.style.messages}
                 hint={{ name: t("common.about", { label: w.style.messages }), text: w.style.messagesHint }}
@@ -245,20 +272,22 @@ function NumberForm({ account }: { account: WhatsAppAccount }) {
                   if (n !== null) setStyle({ messages: n });
                 }}
               />
-              <GroupedRow
-                label={w.style.quiet}
-                hint={{ name: t("common.about", { label: w.style.quiet }), text: w.style.quietHint }}
-                value={w.style.minutes(draft.style.quietMinutes)}
-                menu
-                onPress={async () => {
-                  const n = await pick(
-                    w.style.quiet,
-                    withOwn(QUIETS, draft.style.quietMinutes).map((k) => ({ key: k, label: w.style.minutes(k) })),
-                    draft.style.quietMinutes,
-                  );
-                  if (n !== null) setStyle({ quietMinutes: n });
-                }}
-              />
+              {!(draft.agentOn && draft.agentMode === "suggest") ? (
+                <GroupedRow
+                  label={w.style.quiet}
+                  hint={{ name: t("common.about", { label: w.style.quiet }), text: w.style.quietHint }}
+                  value={w.style.minutes(draft.style.quietMinutes)}
+                  menu
+                  onPress={async () => {
+                    const n = await pick(
+                      w.style.quiet,
+                      withOwn(QUIETS, draft.style.quietMinutes).map((k) => ({ key: k, label: w.style.minutes(k) })),
+                      draft.style.quietMinutes,
+                    );
+                    if (n !== null) setStyle({ quietMinutes: n });
+                  }}
+                />
+              ) : null}
               <GroupedRow
                 label={w.style.voiceNotes}
                 hint={{ name: t("common.about", { label: w.style.voiceNotes }), text: w.style.voiceNotesHint }}

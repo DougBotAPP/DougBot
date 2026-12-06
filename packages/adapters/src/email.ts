@@ -9,6 +9,8 @@ import type Mail from "nodemailer/lib/mailer";
  */
 export interface EmailMessage {
   to: string[];
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   html: string;
   text: string;
@@ -18,6 +20,15 @@ export interface EmailMessage {
   tags?: { name: string; value: string }[];
   /** Pictures attached to the message. */
   inline?: InlinePart[];
+  /**
+   * Sent as this address instead of the sender's own (`"Name <a@b>"`): an agent's mailbox
+   * (docs/adr/doug-0134-agent-mailbox.md), whose domain the provider must have verified.
+   */
+  from?: string;
+  /** Extra headers (`In-Reply-To`, `References` of a reply). */
+  headers?: Record<string, string>;
+  /** Files attached (a forward's). */
+  attachments?: { filename: string; contentType: string; content: Uint8Array }[];
 }
 
 /** A picture attached to a message, shown where its HTML says `cid:{cid}`. */
@@ -87,21 +98,31 @@ export function createMillionSendSender(options: {
             "idempotency-key": message.idempotencyKey.slice(0, 256),
           },
           body: JSON.stringify({
-            from: options.from,
+            from: message.from ?? options.from,
             to: message.to,
+            ...(message.cc?.length ? { cc: message.cc } : {}),
+            ...(message.bcc?.length ? { bcc: message.bcc } : {}),
             subject: message.subject,
             html: message.html,
             text: message.text,
             ...(message.replyTo || options.replyTo ? { reply_to: message.replyTo ?? options.replyTo } : {}),
             ...(message.tags?.length ? { tags: message.tags } : {}),
-            ...(message.inline?.length
+            ...(message.headers && Object.keys(message.headers).length ? { headers: message.headers } : {}),
+            ...(message.inline?.length || message.attachments?.length
               ? {
-                  attachments: message.inline.map((a) => ({
-                    filename: a.filename,
-                    content: Buffer.from(a.content).toString("base64"),
-                    content_type: a.contentType,
-                    content_id: a.cid,
-                  })),
+                  attachments: [
+                    ...(message.inline ?? []).map((a) => ({
+                      filename: a.filename,
+                      content: Buffer.from(a.content).toString("base64"),
+                      content_type: a.contentType,
+                      content_id: a.cid,
+                    })),
+                    ...(message.attachments ?? []).map((a) => ({
+                      filename: a.filename,
+                      content: Buffer.from(a.content).toString("base64"),
+                      content_type: a.contentType,
+                    })),
+                  ],
                 }
               : {}),
           }),
@@ -186,20 +207,30 @@ export function createSmtpEmailSender(options: {
     async send(message) {
       try {
         const info = await transport.sendMail({
-          from: options.from,
+          from: message.from ?? options.from,
           to: message.to,
+          ...(message.cc?.length ? { cc: message.cc } : {}),
+          ...(message.bcc?.length ? { bcc: message.bcc } : {}),
           subject: message.subject,
           html: message.html,
           text: message.text,
           replyTo: message.replyTo ?? options.replyTo,
-          ...(message.inline?.length
+          ...(message.headers ? { headers: message.headers } : {}),
+          ...(message.inline?.length || message.attachments?.length
             ? {
-                attachments: message.inline.map((a) => ({
-                  filename: a.filename,
-                  content: Buffer.from(a.content),
-                  contentType: a.contentType,
-                  cid: a.cid,
-                })),
+                attachments: [
+                  ...(message.inline ?? []).map((a) => ({
+                    filename: a.filename,
+                    content: Buffer.from(a.content),
+                    contentType: a.contentType,
+                    cid: a.cid,
+                  })),
+                  ...(message.attachments ?? []).map((a) => ({
+                    filename: a.filename,
+                    content: Buffer.from(a.content),
+                    contentType: a.contentType,
+                  })),
+                ],
               }
             : {}),
         });

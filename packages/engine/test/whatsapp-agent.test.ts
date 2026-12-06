@@ -13,9 +13,11 @@ import {
   answerWhatsAppChat,
   clearProviderFailures,
   createWhatsAppAccount,
+  dismissWhatsAppSuggestion,
   handleWhatsAppEvent,
   listWhatsAppChats,
   listWhatsAppMessages,
+  sendWhatsAppSuggestion,
   sendWhatsAppText,
   setWhatsAppChatAgent,
   updateWhatsAppAccount,
@@ -862,5 +864,151 @@ describe("model failover and empty-turn retry (ADR doug-0094)", () => {
     if (!job) throw new Error("no job queued");
     await expect(answerWhatsAppChat(deps, job)).rejects.toThrow();
     expect(f.provider.calls).toHaveLength(0);
+  });
+});
+
+describe("suggest mode (ADR doug-0141)", () => {
+  test("inbound message saves full-knowledge suggestion with zero gateway calls and bypasses personAt cooldown", async () => {
+    let replySeq = 0;
+    f = await setup({
+      reply: () => ({
+        chunks: [
+          JSON.stringify({
+            action: "reply",
+            messages: [`Sugestão ${++replySeq}`],
+            note: "Cliente pediu preço",
+            voice: true,
+          }),
+        ],
+      }),
+    });
+    const { gateway, deps, account, hears, chat } = await answering({
+      instructions: "Sempre explique os planos.",
+    });
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentMode: "suggest" });
+
+    const job1 = await hears("quanto custa o plano?");
+    if (!job1) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job1)).toBe("suggested");
+
+    // Zero automated gateway calls: no markRead, no setTyping, no sendText.
+    expect(gateway.calls.filter((c) => c.op === "read" || c.op === "typing" || c.op === "send")).toEqual([]);
+    const prompt = String(f.provider.calls.at(-1)?.request.messages[0]?.content);
+    expect(prompt).toContain("Sempre explique os planos.");
+
+    const firstChat = await chat();
+    expect(firstChat?.suggestion).toMatchObject({
+      agentId: f.agent.id,
+      messages: ["Sugestão 1"],
+      forMessageId: job1.messageId,
+      action: "reply",
+      note: "Cliente pediu preço",
+      voice: true,
+    });
+
+    // Person sends the suggestion -> sentByUserId attributed, suggestion cleared, personAt updated.
+    const sent = await sendWhatsAppSuggestion(deps, f.owner.id, f.org.id, account.id, job1.chatId, {
+      suggestionId: firstChat?.suggestion?.id,
+    });
+    expect(sent).toMatchObject({ chatId: job1.chatId, sentCount: 1 });
+    expect(gateway.calls.filter((c) => c.op === "send").map((c) => c.text)).toEqual(["Sugestão 1"]);
+    const afterSend = await listWhatsAppMessages(deps, f.owner.id, f.org.id, account.id, job1.chatId);
+    const mine = afterSend.messages.find((m) => m.fromMe);
+    expect([mine?.sentByUserId, mine?.sentByAgentId]).toEqual([f.owner.id, null]);
+    expect((await chat())?.suggestion).toBeNull();
+    // Stale/duplicate click returns conflict.
+    await expect(
+      sendWhatsAppSuggestion(deps, f.owner.id, f.org.id, account.id, job1.chatId, {
+        suggestionId: firstChat?.suggestion?.id,
+      }),
+    ).rejects.toMatchObject({ code: "whatsapp.suggestion_stale" });
+
+    // Next inbound message right after human reply STILL produces a suggestion (personAt does not cool down suggest mode),
+    // whereas pausedUntil still pauses it.
+    const job2 = await hears("e tem desconto anual?");
+    if (!job2) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job2)).toBe("suggested");
+    expect((await chat())?.suggestion?.messages).toEqual(["Sugestão 2"]);
+
+    await setWhatsAppChatAgent(deps, f.owner.id, f.org.id, account.id, job1.chatId, false, 60);
+    const blocked = await hears("tem?");
+    if (!blocked) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, blocked)).toBe("not_on");
+    expect((await chat())?.agent).toBe("quiet");
+    expect((await chat())?.suggestion?.messages).toEqual(["Sugestão 2"]);
+  });
+
+  test("send failure restores suggestion unless keepFailed, manual send and phone fromMe clear it, wait/handoff behave properly", async () => {
+    let action: WhatsAppAgentAnswer = { action: "reply", messages: ["Posso ajudar sim."], note: "" };
+    f = await setup({ reply: () => ({ chunks: [JSON.stringify(action)] }) });
+    const { gateway, deps, account, hears, post, chat } = await answering();
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentMode: "suggest" });
+
+    const job = await hears("olá");
+    if (!job) throw new Error("no job queued");
+    await answerWhatsAppChat(deps, job);
+    const saved = (await chat())?.suggestion;
+    expect(saved?.messages).toEqual(["Posso ajudar sim."]);
+
+    // Gateway failure restores the suggestion so the user does not lose the draft.
+    gateway.failNext = "gateway down";
+    await expect(sendWhatsAppSuggestion(deps, f.owner.id, f.org.id, account.id, job.chatId)).rejects.toThrow();
+    expect((await chat())?.suggestion?.id).toBe(saved?.id);
+
+    // Dismiss clears it cleanly.
+    expect(await dismissWhatsAppSuggestion(deps, f.owner.id, f.org.id, account.id, job.chatId)).toEqual({
+      dismissed: true,
+    });
+    expect((await chat())?.suggestion).toBeNull();
+
+    // Generate again, then verify fromMe on the phone clears the suggestion.
+    const job2 = await hears("tudo bem?");
+    if (!job2) throw new Error("no job queued");
+    await answerWhatsAppChat(deps, job2);
+    expect((await chat())?.suggestion).not.toBeNull();
+    await post({
+      event: "Message",
+      data: {
+        Info: { Chat: ANA, Sender: ANA, IsFromMe: true, ID: "OUT_PHONE", Timestamp: new Date().toISOString() },
+        Message: { conversation: "respondi pelo celular" },
+      },
+      instanceId: "instance-1",
+    });
+    expect((await chat())?.suggestion).toBeNull();
+
+    // Direct manual send also clears pending suggestion.
+    const job3 = await hears("ok?");
+    if (!job3) throw new Error("no job queued");
+    await answerWhatsAppChat(deps, job3);
+    expect((await chat())?.suggestion).not.toBeNull();
+    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId: job.chatId, text: "Fechado!" });
+    expect((await chat())?.suggestion).toBeNull();
+
+    // Action "wait" clears a stale suggestion; action "handoff" with empty messages hands over.
+    const job4 = await hears("aguarda");
+    if (!job4) throw new Error("no job queued");
+    await f.db
+      .update(schema.whatsappChats)
+      .set({
+        suggestion: {
+          id: Bun.randomUUIDv7(),
+          agentId: f.agent.id,
+          messages: ["velha"],
+          forMessageId: null,
+          action: "reply",
+          note: "",
+          createdAt: new Date().toISOString(),
+        },
+      })
+      .where(eq(schema.whatsappChats.id, job4.chatId));
+    action = { action: "wait", messages: [], note: "" };
+    expect(await answerWhatsAppChat(deps, job4)).toBe("wait");
+    expect((await chat())?.suggestion).toBeNull();
+
+    const job5 = await hears("quero falar com o gerente");
+    if (!job5) throw new Error("no job queued");
+    action = { action: "handoff", messages: [], note: "Pediu gerente" };
+    expect(await answerWhatsAppChat(deps, job5)).toBe("handoff");
+    expect([(await chat())?.needsPerson, (await chat())?.agentNote]).toEqual([true, "Pediu gerente"]);
   });
 });
