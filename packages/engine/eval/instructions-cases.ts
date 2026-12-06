@@ -550,7 +550,10 @@ export async function runInstructionCase(ic: InstructionCase, streamAgent: Strea
         .values({ orgId: w.org.id, agentId: w.agent.id, skillId: row?.id as string, enabled: true });
     }
     for (const file of ic.files ?? []) {
-      await createArtifact(w.artifactDeps, { type: "person", userId: w.owner.id }, w.org.id, file);
+      await createArtifact(w.artifactDeps, { type: "person", userId: w.owner.id }, w.org.id, {
+        title: file.title,
+        content: { kind: "document", markdown: file.content },
+      });
     }
     const fallback = w.provider.stream.bind(w.provider);
     const phantom: string[] = [];

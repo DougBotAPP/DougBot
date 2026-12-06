@@ -746,7 +746,10 @@ export async function conductWorld(
   if (c.seed === "proposal_doc") {
     const art = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Proposta Padaria Aurora",
-      content: "Proposta comercal para Padaria Aurora: fornecimento semanal de 300 paes de hamburguer artesanal.",
+      content: {
+        kind: "document",
+        markdown: "Proposta comercal para Padaria Aurora: fornecimento semanal de 300 paes de hamburguer artesanal.",
+      },
     });
     seededArtifactId = art.id;
   }
