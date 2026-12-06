@@ -1,5 +1,5 @@
 import { bareJid, type WhatsAppMessage } from "@dougbot/adapters";
-import { and, desc, eq, inArray, isNotNull, lt, or, schema, sql } from "@dougbot/db";
+import { and, desc, eq, inArray, isNotNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel } from "../artifacts";
 import { runPerson } from "../authority";
 import { stepOutcomeOf } from "../step-outcome";
@@ -174,7 +174,7 @@ function chatLine(account: WhatsAppAccountRow, chat: typeof schema.whatsappChats
       phoneOf(chat.jid) ? ` ${phoneOf(chat.jid)}` : ""
     }`,
     `  last ${when(chat.lastAt)} ${chat.lastFromMe ? "(ours)" : "(theirs)"}: ${last.slice(0, 200)}`,
-    `  ${agent}${chat.unread ? `, ${chat.unread} unread` : ""}`,
+    `  ${agent}${chat.unread ? `, ${chat.unread} unread` : ""}${chat.suggestion ? ", has pending suggestion" : ""}`,
   ].join("\n");
 }
 
@@ -229,7 +229,9 @@ function listTool(): ToolDefinition {
               `Number "${n.label}" (${n.status}${n.phone ? `, +${n.phone}` : ""}): ${
                 n.agentId === ctx.agentId
                   ? n.agentOn
-                    ? "you answer it"
+                    ? n.agentMode === "suggest"
+                      ? "you suggest replies for a person to send"
+                      : "you answer it"
                     : "you are its agent, switched off"
                   : "you don't answer it"
               }`,
@@ -633,8 +635,75 @@ function openFileTool(deps: WhatsAppToolDeps): ToolDefinition {
 }
 
 /**
- * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads;
- * sending needs a person behind the run as well as their approval.
+ * Saves a suggested reply inside an existing WhatsApp conversation so a person on the team can review, edit,
+ * and click Send. Sends nothing to WhatsApp and works in both interactive runs and background routines.
+ */
+function suggestTool(deps: WhatsAppToolDeps): ToolDefinition {
+  return {
+    name: "whatsapp_suggest",
+    description:
+      "Save a suggested reply inside an existing WhatsApp conversation (from whatsapp_conversations or whatsapp_search) so a person on the team can review, edit, and click Send. Sends nothing to WhatsApp (safe for third-party APIs and usable from routines). Write like a person on a phone: short, plain, in the contact's language, no Markdown.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      required: ["conversation", "text"],
+      properties: {
+        conversation: { type: "string", description: "The conversation's id." },
+        text: { type: "string", description: "The suggested reply text for the person to review and send." },
+        note: { type: "string", description: "Optional short internal note for the team (never sent to the contact)." },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      try {
+        const numbers = await whatsappNumbersFor(ctx);
+        const found = await chatIn(ctx, numbers, str(input.conversation));
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        const text = str(input.text);
+        if (!text) return { content: "Write the suggested message.", isError: true };
+        if (text.length > WHATSAPP_TEXT_MAX) {
+          return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
+        }
+        const note = str(input.note).slice(0, 300);
+        const { chat, account } = found;
+        const [latestIn] = await ctx.db
+          .select({ id: schema.whatsappMessages.id })
+          .from(schema.whatsappMessages)
+          .where(
+            and(
+              eq(schema.whatsappMessages.chatId, chat.id),
+              eq(schema.whatsappMessages.fromMe, false),
+              ne(schema.whatsappMessages.status, "failed"),
+            ),
+          )
+          .orderBy(desc(schema.whatsappMessages.at), desc(schema.whatsappMessages.createdAt))
+          .limit(1);
+        const suggestion: schema.WhatsAppChatSuggestion = {
+          id: Bun.randomUUIDv7(),
+          agentId: ctx.agentId,
+          messages: [text],
+          forMessageId: latestIn?.id ?? null,
+          action: "reply",
+          note,
+          createdAt: new Date().toISOString(),
+        };
+        await ctx.db.update(schema.whatsappChats).set({ suggestion }).where(eq(schema.whatsappChats.id, chat.id));
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+        return {
+          content: `Saved suggested reply for ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}" (nothing sent to WhatsApp).`,
+          data: { whatsappChatId: chat.id, suggestionId: suggestion.id },
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  };
+}
+
+/**
+ * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
+ * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
+ * well as their approval.
  */
 export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSource {
   return {
@@ -643,9 +712,9 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
       if (!deps || !ctx.runId) return [];
       const numbers = await whatsappNumbersFor(ctx).catch(() => []);
       if (numbers.length === 0) return [];
-      const reads = [listTool(), readTool(), searchTool(), openFileTool(deps)];
-      if (ctx.background) return reads;
-      return [...reads, sendTool(deps)];
+      const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps)];
+      if (ctx.background) return base;
+      return [...base, sendTool(deps)];
     },
   };
 }

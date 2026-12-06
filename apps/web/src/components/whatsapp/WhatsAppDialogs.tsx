@@ -17,6 +17,7 @@ import {
   useWhatsAppBrain,
   useWhatsAppVoices,
   type WhatsAppAccount,
+  type WhatsAppAgentMode,
   type WhatsAppPace,
   whatsappVoicePreviewUrl,
 } from "@dougbot/client";
@@ -383,6 +384,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   const [people, setPeople] = useState(account.people);
   const [agentId, setAgentId] = useState(account.agentId ?? "none");
   const [agentOn, setAgentOn] = useState(account.agentOn);
+  const [agentMode, setAgentMode] = useState<WhatsAppAgentMode>(account.agentMode ?? "auto");
   const [style, setStyle] = useState(account.agentStyle);
   const createAgent = useCreateAgent(org.id);
   const [newName, setNewName] = useState("");
@@ -454,6 +456,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
         people,
         agentId: agentId === "none" ? null : agentId,
         agentOn: agentId !== "none" && agentOn,
+        ...(agentId !== "none" && account.agentMode !== undefined ? { agentMode } : {}),
         agentStyle: style,
         instructions,
         ...(pixChanged
@@ -640,15 +643,40 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
               )}
             </Field>
           )}
-          {agentId !== "none" && (
-            <SettingRow
-              title={w.settings.agentOn}
-              hint={{ name: w.settings.agentOn, text: w.settings.agentOnHint }}
-              htmlFor="wa-agent-on"
-            >
-              <Switch id="wa-agent-on" checked={agentOn} onCheckedChange={setAgentOn} />
-            </SettingRow>
-          )}
+          {agentId !== "none" &&
+            (account.agentMode !== undefined ? (
+              <Field
+                label={w.settings.agentBehavior}
+                hint={{ name: w.settings.agentBehavior, text: w.settings.agentBehaviorHint }}
+              >
+                <Segmented
+                  block
+                  label={w.settings.agentBehavior}
+                  value={!agentOn ? "off" : agentMode}
+                  onValueChange={(next) => {
+                    if (next === "off") {
+                      setAgentOn(false);
+                    } else {
+                      setAgentOn(true);
+                      setAgentMode(next as WhatsAppAgentMode);
+                    }
+                  }}
+                  options={[
+                    { value: "off", label: w.settings.modeOff },
+                    { value: "suggest", label: w.settings.modeSuggest },
+                    { value: "auto", label: w.settings.modeAuto },
+                  ]}
+                />
+              </Field>
+            ) : (
+              <SettingRow
+                title={w.settings.agentOn}
+                hint={{ name: w.settings.agentOn, text: w.settings.agentOnHint }}
+                htmlFor="wa-agent-on"
+              >
+                <Switch id="wa-agent-on" checked={agentOn} onCheckedChange={setAgentOn} />
+              </SettingRow>
+            ))}
           {agentId !== "none" && (
             <div className="wa-style">
               <Field label={w.style.wait} hint={{ name: w.style.wait, text: w.style.waitHint }}>
@@ -661,13 +689,15 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                   }))}
                 />
               </Field>
-              <Field label={w.style.pace} hint={{ name: w.style.pace, text: w.style.paceHint }}>
-                <Select
-                  value={style.pace}
-                  onValueChange={(v) => setStyle((s) => ({ ...s, pace: v as WhatsAppPace }))}
-                  options={PACES.map((pace) => ({ value: pace, label: w.style.paces[pace] }))}
-                />
-              </Field>
+              {!(agentOn && agentMode === "suggest") && (
+                <Field label={w.style.pace} hint={{ name: w.style.pace, text: w.style.paceHint }}>
+                  <Select
+                    value={style.pace}
+                    onValueChange={(v) => setStyle((s) => ({ ...s, pace: v as WhatsAppPace }))}
+                    options={PACES.map((pace) => ({ value: pace, label: w.style.paces[pace] }))}
+                  />
+                </Field>
+              )}
               <Field label={w.style.messages} hint={{ name: w.style.messages, text: w.style.messagesHint }}>
                 <Select
                   value={String(style.messages)}
@@ -675,16 +705,18 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                   options={[1, 2, 3].map((n) => ({ value: String(n), label: w.style.upTo(n) }))}
                 />
               </Field>
-              <Field label={w.style.quiet} hint={{ name: w.style.quiet, text: w.style.quietHint }}>
-                <Select
-                  value={String(style.quietMinutes)}
-                  onValueChange={(v) => setStyle((s) => ({ ...s, quietMinutes: Number(v) }))}
-                  options={withOwn(QUIETS, style.quietMinutes).map((n) => ({
-                    value: String(n),
-                    label: w.style.minutes(n),
-                  }))}
-                />
-              </Field>
+              {!(agentOn && agentMode === "suggest") && (
+                <Field label={w.style.quiet} hint={{ name: w.style.quiet, text: w.style.quietHint }}>
+                  <Select
+                    value={String(style.quietMinutes)}
+                    onValueChange={(v) => setStyle((s) => ({ ...s, quietMinutes: Number(v) }))}
+                    options={withOwn(QUIETS, style.quietMinutes).map((n) => ({
+                      value: String(n),
+                      label: w.style.minutes(n),
+                    }))}
+                  />
+                </Field>
+              )}
             </div>
           )}
           {agentId !== "none" && (

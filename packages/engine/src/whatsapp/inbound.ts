@@ -194,6 +194,7 @@ function keptByPeople(rows: (typeof schema.whatsappChats.$inferSelect)[]) {
     dossier: first((row) => row.dossier) ?? null,
     kanbanCardId: first((row) => row.kanbanCardId) ?? null,
     pausedUntil: pauses.length > 0 ? new Date(Math.max(...pauses)) : null,
+    suggestion: first((row) => row.suggestion) ?? null,
   };
 }
 
@@ -670,7 +671,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         // put right after): a person took the conversation, so the agent stays quiet there for a while.
         await db
           .update(schema.whatsappChats)
-          .set({ personAt: event.message.at, needsPerson: false, agentNote: "" })
+          .set({ personAt: event.message.at, needsPerson: false, agentNote: "", suggestion: null })
           .where(eq(schema.whatsappChats.id, stored.chatId));
         return { chatId: stored.chatId };
       }

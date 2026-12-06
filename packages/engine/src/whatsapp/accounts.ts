@@ -69,6 +69,8 @@ export function whatsappFiles(deps: Pick<WhatsAppDeps, "files">): WhatsAppFileCa
 export type WhatsAppAccountRow = typeof schema.whatsappAccounts.$inferSelect;
 
 export const WHATSAPP_LABEL_MAX = 40;
+export const WHATSAPP_AGENT_MODES = ["auto", "suggest"] as const;
+export type WhatsAppAgentMode = (typeof WHATSAPP_AGENT_MODES)[number];
 /**
  * How the agent may talk on a number: the wait before it reads a conversation (seconds), how fast it types, how
  * many messages an answer may be, and how long it stays quiet after a person wrote (minutes). The wait has a floor:
@@ -115,6 +117,8 @@ export interface WhatsAppAccountView {
   instructions: string | null;
   /** The agent answers this number's conversations now. */
   agentOn: boolean;
+  /** How the agent acts when `agentOn`: replies on its own (`auto`) or prepares suggestions for a person (`suggest`). */
+  agentMode: WhatsAppAgentMode;
   /** How the agent talks here (`WHATSAPP_AGENT_STYLE`). */
   agentStyle: WhatsAppAgentStyle;
   /** The number answers with an AI of its own (`whatsapp/brain.ts`); false: with its agent's. */
@@ -129,9 +133,10 @@ export interface WhatsAppAccountView {
   pixConfig: schema.WhatsAppPixConfig | null;
   /** The board its conversations become cards on. */
   kanbanBoardId: string | null;
-  /** Messages nobody opened and conversations waiting for a person; 0 for someone not on its list. */
+  /** Messages nobody opened, conversations waiting for a person, and chats with a pending suggestion; 0 for someone not on its list. */
   unreadCount: number;
   needsPersonCount: number;
+  suggestionsCount: number;
   /** Whether the asker may read and answer its conversations. */
   mine: boolean;
   /** Whether the asker may change or remove it. */
@@ -218,7 +223,7 @@ export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: Whats
   );
 }
 
-type Waiting = { unread: number; needsPerson: number };
+type Waiting = { unread: number; needsPerson: number; suggestions: number };
 
 /** What waits in each number's conversations. */
 async function waitingOf(db: Database, accountIds: string[]) {
@@ -229,6 +234,7 @@ async function waitingOf(db: Database, accountIds: string[]) {
           accountId: chats.accountId,
           unread: sql<number>`coalesce(sum(${chats.unread}), 0)::int`,
           needsPerson: sql<number>`(count(*) filter (where ${chats.needsPerson}))::int`,
+          suggestions: sql<number>`(count(*) filter (where ${chats.suggestion} is not null))::int`,
         })
         .from(chats)
         .where(inArray(chats.accountId, accountIds))
@@ -258,6 +264,7 @@ function view(
     agentId: row.agentId,
     instructions: manage ? row.instructions : null,
     agentOn: row.agentId !== null && row.agentOn,
+    agentMode: row.agentMode === "suggest" ? "suggest" : "auto",
     agentStyle: {
       waitSeconds: row.agentWaitSeconds,
       pace: row.agentPace,
@@ -274,6 +281,7 @@ function view(
     kanbanBoardId: row.kanbanBoardId ?? null,
     unreadCount: mine ? (waiting?.unread ?? 0) : 0,
     needsPersonCount: mine ? (waiting?.needsPerson ?? 0) : 0,
+    suggestionsCount: mine ? (waiting?.suggestions ?? 0) : 0,
     mine,
     manage,
     createdAt: row.createdAt.toISOString(),
@@ -486,6 +494,7 @@ export async function updateWhatsAppAccount(
     agentId?: string | null;
     instructions?: string;
     agentOn?: boolean;
+    agentMode?: WhatsAppAgentMode;
     agentStyle?: Partial<WhatsAppAgentStyle>;
     teamDoug?: boolean;
     autoReply?: Partial<schema.WhatsAppAutoReplyConfig> | null;
@@ -526,6 +535,10 @@ export async function updateWhatsAppAccount(
     const agentId = input.agentId !== undefined ? input.agentId : current.agentId;
     if (input.agentOn && !agentId) throw new ValidationError("Choose the agent that answers first");
     set.agentOn = input.agentOn && agentId !== null;
+  }
+  if (input.agentMode !== undefined) {
+    if (!WHATSAPP_AGENT_MODES.includes(input.agentMode)) throw new ValidationError("Unknown agent mode");
+    set.agentMode = input.agentMode;
   }
   if (input.teamDoug !== undefined) {
     if (typeof input.teamDoug !== "boolean") throw new ValidationError("The Doug is on or off");

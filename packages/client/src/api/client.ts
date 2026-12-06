@@ -71,6 +71,7 @@ import type {
   WhatsAppChatDossier,
   WhatsAppChatFilter,
   WhatsAppChatPage,
+  WhatsAppChatSuggestion,
   WhatsAppFileInput,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
@@ -3470,8 +3471,23 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { kind: "reply" | "followup"; direction?: string },
-    ): Promise<{ text: string }>;
+      input: { kind: "reply" | "followup"; direction?: string; save?: boolean },
+    ): Promise<{ text: string; suggestion?: WhatsAppChatSuggestion }>;
+    /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
+    sendSuggestion?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: {
+        suggestionId?: string;
+        messages?: string[];
+        asVoice?: boolean;
+        voice?: string | null;
+        keepFailed?: boolean;
+      },
+    ): Promise<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }>;
+    /** Discards the conversation's pending reply suggestion without sending anything. */
+    dismissSuggestion?(orgId: string, accountId: string, chatId: string): Promise<{ dismissed: boolean }>;
     /** Generates and saves the contact's dossier from the conversation. */
     generateDossier?(orgId: string, accountId: string, chatId: string): Promise<{ dossier: WhatsAppChatDossier }>;
     /** Sends a Pix charge ("copia e cola") into the conversation. */
