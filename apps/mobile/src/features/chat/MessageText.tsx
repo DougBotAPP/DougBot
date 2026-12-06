@@ -47,6 +47,7 @@ export const MessageText = memo(function MessageText({
   ink,
   small = false,
   mine = false,
+  editorial = false,
   answers,
   room,
 }: {
@@ -72,6 +73,8 @@ export const MessageText = memo(function MessageText({
    * agent's 15.5), lines at about 1.45.
    */
   mine?: boolean;
+  /** An agent reply laid directly on the chat canvas without a bubble: stronger heading presence and flush rich blocks. */
+  editorial?: boolean;
   /**
    * An agent's reply: the cards its `::card`, `::map` and `::images` lines draw (docs/adr/doug-0054-rich-answers.md).
    * Without them such a line reads as written.
@@ -114,11 +117,14 @@ export const MessageText = memo(function MessageText({
         // from what it ends and close to what it opens.
         const gap = blockGap(blocks[i - 1]?.kind, b.kind);
         const above = gap > 0 ? { marginTop: gap } : undefined;
+        const cut = ink ? [styles.cut, { backgroundColor: c.bg }] : null;
+        const ed = editorial ? styles.editorialBlock : null;
+        const edHead = editorial ? styles.headingEditorial : null;
         switch (b.kind) {
           case "answer":
             return answers ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut, ed]}>
                 <AnswerBlock directive={b.directive} answers={answers} />
               </View>
             ) : (
@@ -130,21 +136,21 @@ export const MessageText = memo(function MessageText({
           case "code":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={above}>
+              <View key={i} style={[above, ed]}>
                 <Fenced lang={b.lang} text={b.text} accent={accent} />
               </View>
             );
           case "table":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut, ed]}>
                 <TableCard header={b.header} rows={b.rows} align={b.align} />
               </View>
             );
           case "heading":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...said}>
+              <Text key={i} variant={variant} tone="ink" style={[line, headed, edHead, inked, above]} {...said}>
                 {spans(b.inline)}
                 {tail(i)}
               </Text>
@@ -172,7 +178,7 @@ export const MessageText = memo(function MessageText({
           case "details":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[above, ink ? [styles.cut, { backgroundColor: c.bg }] : null]}>
+              <View key={i} style={[above, cut, ed]}>
                 <Details
                   summary={b.summary}
                   body={b.body}
@@ -183,18 +189,20 @@ export const MessageText = memo(function MessageText({
                 />
               </View>
             );
-          case "quote":
+          case "quote": {
             // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
             // bar at its left edge.
+            const quoteBg = { backgroundColor: ink ? `${ink}26` : c.plate };
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}>
+              <View key={i} style={[styles.quote, quoteBg, above, ed]}>
                 <Text variant={variant} tone="muted" style={[line, inked]} {...said}>
                   {spans(b.inline)}
                   {tail(i)}
                 </Text>
               </View>
             );
+          }
           default:
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
@@ -295,6 +303,8 @@ const styles = StyleSheet.create({
   /** A list item's words beside its mark: as wide as they are, never zero in a bubble that sizes itself to them. */
   bulletText: { flexShrink: 1 },
   heading: { fontWeight: "600" },
+  headingEditorial: { fontWeight: "700", letterSpacing: -0.2 },
+  editorialBlock: { alignSelf: "stretch" },
   // A heading a step over the words: 19 on 25 beside the body's 17, 15 on 20 beside a page's footnote.
   headingBody: { fontSize: 19, lineHeight: 25 },
   headingSmall: { fontSize: 15, lineHeight: 20 },
