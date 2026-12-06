@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ErrorReporter, KeyWrapper, PlatformCredentials, PubSub, SearchKind } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gte, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import {
@@ -1139,46 +1140,58 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       // Null, not a refusal: people on a hold still read and search, with full text alone.
       if (await standingRefusal(db, call.orgId)) return null;
       const { provider, apiKey } = embeddings;
-      const timeoutMs =
-        call.inputType === "query" ? (embeddings.queryTimeoutMs ?? EMBED_QUERY_TIMEOUT_MS) : EMBED_DOCUMENT_TIMEOUT_MS;
-      let result: EmbeddingResult;
-      try {
-        result = await provider.embed(call.texts, {
-          apiKey,
-          inputType: call.inputType,
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (error) {
-        if (++embedFailures === EMBED_FAILURES_REPORTED) {
-          try {
-            deps.errors?.capture(error, {
-              cause: "embeddings",
-              provider: provider.id,
-              model: provider.model,
-              input_type: call.inputType,
-            });
-          } catch {
-            // A report that can't be made never fails a search.
+      const embedNow = async (): Promise<EmbeddingResult> => {
+        const timeoutMs =
+          call.inputType === "query"
+            ? (embeddings.queryTimeoutMs ?? EMBED_QUERY_TIMEOUT_MS)
+            : EMBED_DOCUMENT_TIMEOUT_MS;
+        let result: EmbeddingResult;
+        try {
+          result = await provider.embed(call.texts, {
+            apiKey,
+            inputType: call.inputType,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+        } catch (error) {
+          if (++embedFailures === EMBED_FAILURES_REPORTED) {
+            try {
+              deps.errors?.capture(error, {
+                cause: "embeddings",
+                provider: provider.id,
+                model: provider.model,
+                input_type: call.inputType,
+              });
+            } catch {
+              // A report that can't be made never fails a search.
+            }
           }
+          throw error;
         }
-        throw error;
+        embedFailures = 0;
+        const cost = embeddingCostNanoUsd(result.model, result.tokens);
+        await db.insert(usageRecords).values({
+          orgId: call.orgId,
+          agentId: null,
+          kind: "embedding",
+          credentialId: null,
+          provider: provider.id,
+          model: result.model,
+          requestedModel: provider.model,
+          inputTokens: result.tokens,
+          outputTokens: 0,
+          costNanoUsd: cost,
+          createdAt: now(),
+        });
+        return result;
+      };
+      // A query's vector is the same every time its text is: a routine's brief, sent on every run, is embedded once and
+      // then read from `caches.queryVectors` (a day, per workspace). A hit calls no provider, so it records no usage.
+      const [text] = call.texts;
+      if (call.inputType === "query" && call.texts.length === 1 && text !== undefined) {
+        const hash = createHash("sha256").update(`${provider.id}\0${provider.model}\0${text}`).digest("hex");
+        return (await caches.queryVectors.getOrLoad(`${call.orgId}:${hash}`, embedNow)) as EmbeddingResult;
       }
-      embedFailures = 0;
-      const cost = embeddingCostNanoUsd(result.model, result.tokens);
-      await db.insert(usageRecords).values({
-        orgId: call.orgId,
-        agentId: null,
-        kind: "embedding",
-        credentialId: null,
-        provider: provider.id,
-        model: result.model,
-        requestedModel: provider.model,
-        inputTokens: result.tokens,
-        outputTokens: 0,
-        costNanoUsd: cost,
-        createdAt: now(),
-      });
-      return result;
+      return embedNow();
     },
 
     /**

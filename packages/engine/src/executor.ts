@@ -240,7 +240,7 @@ import {
   resolveSummaryModel,
   SUMMARIZE_AHEAD_SHARE,
 } from "./context/summaries";
-import { EXPAND_TOOL, itemLabel, retrieveForRun } from "./context/tools";
+import { EXPAND_TOOL, itemLabel, retrieveForRun, warmMemoryQuery } from "./context/tools";
 import { compactToolResults, cutOldToolSteps, cutResultIds, dropOldImages, fitContextWindow } from "./context-budget";
 import {
   advance as advanceContinuation,
@@ -2383,16 +2383,30 @@ async function executeRunInner(
     ctx.loadedGroups = [EVERY_TOOL];
   }
   const every = listsEveryTool(ctx);
-  // Independent reads together: the trigger, and the tools it may use.
+  let behind: ReturnType<typeof runAuthority> | undefined;
+  const authority = () => (behind ??= runAuthority(db, run));
+  // Independent reads together: the trigger, and the tools it may use. Memory's query is embedded meanwhile
+  // (`warmMemoryQuery`): it reads only the trigger's words, never a tool, and the listing waits on the network too.
   const [triggerRows, granted] = await Promise.all([
-    !needsContext
+    (!needsContext
       ? Promise.resolve([])
       : topTrigger
         ? Promise.resolve([topTrigger])
         : db
             .select()
             .from(schema.messages)
-            .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId))),
+            .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
+    ).then((rows) => {
+      const said = rows[0];
+      // Only a new run reads memory, and never one an app's message started (`appRun` below).
+      if (said && !transcript && deps.context) {
+        const memory = deps.context;
+        void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
+          (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
+        );
+      }
+      return rows;
+    }),
     deps.tools
       ? prof.time("tools", () => deps.tools?.granted(ctx, heldBack) ?? Promise.resolve([]))
       : Promise.resolve([]),
@@ -3022,8 +3036,6 @@ async function executeRunInner(
     const skillList = tools.some((t) => t.name === "load_skill")
       ? await prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id))
       : [];
-    let behind: ReturnType<typeof runAuthority> | undefined;
-    const authority = () => (behind ??= runAuthority(db, run));
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
     const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));

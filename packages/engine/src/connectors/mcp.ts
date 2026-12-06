@@ -72,6 +72,7 @@ import {
   onFreshSession,
   recalls,
   relists,
+  toolsChanged,
 } from "./mcp-recovery";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
@@ -513,8 +514,15 @@ const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses -
 export const LIST_TIMEOUT_MS = 8000;
 /** How long a Cloudflare account probe that failed or ran out of time waits before a listing asks again. */
 export const CLOUDFLARE_PROBE_RETRY_MS = 10 * 60_000;
-/** How old a listed set may get and still be served while a refresh runs: a server's tool changes reach the pins check by then. */
+/** How old the last good list may be and still stand in for a listing that failed or came back empty. */
 const STALE_MAX_MS = 10 * LIST_TTL_MS;
+/**
+ * How old a listed set may get and still be served at once while a refresh runs behind it (the refresh reaches the
+ * pins check): an hour, so a routine every 15 or 30 minutes never waits on its servers' listings. A change to the
+ * connection is another key (`listingKey`); a call the server refused for a tool it no longer has, or for input its
+ * schema no longer takes, drops the list (`toolsChanged`), and the next turn waits for a new one.
+ */
+export const SERVE_STALE_MS = 60 * LIST_TTL_MS;
 
 /** Where a tool call's signed caller statement goes in the request's `params._meta` (ADR 0181). */
 export const CALLER_META_KEY = "chat.agentes/caller";
@@ -620,9 +628,26 @@ export function createConnectorToolSource(
   /** A change to the connection lists again at once; a token refresh isn't one (it leaves `updatedAt` as it was). */
   const listingKey = (connection: ConnectorConnection) => `${connection.id}:${connection.updatedAt.getTime()}`;
 
+  /** A call that says the server's tools changed (`toolsChanged`) drops its connection's list: the next turn lists it. */
+  function heard<T extends McpCallResult>(connection: ConnectorConnection, call: Promise<T>): Promise<T> {
+    const forget = () => {
+      cache.delete(listingKey(connection));
+    };
+    return call.then(
+      (result) => {
+        if (result.isError && toolsChanged(result.content)) forget();
+        return result;
+      },
+      (error: unknown) => {
+        if (toolsChanged(error)) forget();
+        throw error;
+      },
+    );
+  }
+
   /**
    * The server's tools, stale-while-revalidate: a list past its TTL is returned at once while one refresh per
-   * connection runs behind it. A connection with no list yet, or one older than `STALE_MAX_MS`, waits on the network
+   * connection runs behind it. A connection with no list yet, or one older than `SERVE_STALE_MS`, waits on the network
    * (at most `listTimeoutMs`). A refresh that fails or comes back empty keeps the last list that long; with no tools
    * to serve, that answer is believed for a short while only (`believedFor`).
    */
@@ -630,7 +655,7 @@ export function createConnectorToolSource(
     const key = listingKey(connection);
     const hit = cache.get(key);
     const now = Date.now();
-    if (hit && "tools" in hit && hit.tools.length > 0 && now - hit.listed < STALE_MAX_MS) {
+    if (hit && "tools" in hit && hit.tools.length > 0 && now - hit.listed < SERVE_STALE_MS) {
       if (now - hit.at >= LIST_TTL_MS) refreshTools(connection, key).catch(() => {});
       return hit.tools;
     }
@@ -1045,15 +1070,18 @@ export function createConnectorToolSource(
               if ("refused" in linked) return { content: linked.refused, isError: true };
               args = linked.input;
             }
-            result = await withSession(
+            result = await heard(
               connection,
-              // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
-              // for each try: a server may take each one once.
-              async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(connection, ctx)),
-              // Composio's executions aren't ours to send again: its session isn't a connection that drops.
-              composio
-                ? { again: () => false }
-                : { again: (f) => recalls(f, readOnly), call: { label: named, readOnly } },
+              withSession(
+                connection,
+                // Never through Composio: no server at its address ever reads a request of ours. A statement is signed
+                // for each try: a server may take each one once.
+                async (s) => callWithView(s, tool, args, composio ? undefined : await callerStatement(connection, ctx)),
+                // Composio's executions aren't ours to send again: its session isn't a connection that drops.
+                composio
+                  ? { again: () => false }
+                  : { again: (f) => recalls(f, readOnly), call: { label: named, readOnly } },
+              ),
             );
           } catch (error) {
             if (!composio) throw error;
@@ -1268,11 +1296,14 @@ export function createConnectorToolSource(
             auth = how.headers;
             args = await signed(input, mapped.sign, { ...ctx, token: how.token });
           }
-          const result = await withSession(connection, (s) => callWithView(s, tool, args), {
-            auth,
-            again: (f) => recalls(f, readOnly),
-            call: { label: named, readOnly },
-          });
+          const result = await heard(
+            connection,
+            withSession(connection, (s) => callWithView(s, tool, args), {
+              auth,
+              again: (f) => recalls(f, readOnly),
+              call: { label: named, readOnly },
+            }),
+          );
           // Where the agent's words went on GitHub: what people answer there comes back to it here.
           const item =
             def.id === "github" && mapped.sign?.field === "body" && !result.isError
