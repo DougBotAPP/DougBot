@@ -189,11 +189,12 @@ function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publi
   return /post|tweet|publish/i.test(approval.tool) ? "publish" : "send";
 }
 
-/** The yes of an edited message, in the button's words and, held for high risk, in the hold's. */
+/** The yes of an edited message, in the button's words and, for high risk, in the hold/slide prompt's. */
 export function editedWords(t: TFunction, approval: Pick<Approval, "tool" | "email">) {
   const kind = editedKind(approval);
   return {
     label: t(`approval.draft.${kind}`),
     hold: kind === "publish" ? t("approval.draft.holdPublish") : t("approval.draft.holdSend"),
+    slide: kind === "publish" ? t("approval.draft.slidePublish") : t("approval.draft.slideSend"),
   };
 }

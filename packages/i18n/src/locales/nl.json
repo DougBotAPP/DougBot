@@ -2558,7 +2558,7 @@
       "notHost": "Alleen wie de oproep leidt, opent de stemmen van de agents.",
       "ended": "Deze oproep is beëindigd.",
       "notIn": "Je zit niet meer in deze oproep.",
-      "noCredits": "Niet genoeg credits voor een minuut bellen. Koop credits op de pagina Media.",
+      "noCredits": "Niet genoeg credits voor een minuut bellen. Voeg credits toe in Doug Wallet.",
       "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › AI en abonnement › Spraak.",
       "updateApp": "Gesprekken hier gebruiken de huisstem. Werk de app bij om te bellen.",
       "noHouse": "De huisstem is hier niet beschikbaar.",
@@ -5319,12 +5319,14 @@
       "waiting": "Opwaardering van {{amount}} wacht op de betaling",
       "kinds": {
         "topup": "Opwaardering",
+        "welcome": "Welkomstkrediet",
         "reserve": "Afbeelding of video",
         "release": "Afbeelding of video teruggestort",
         "adjust": "Correctie",
         "call": "Telefoongesprek",
         "ai": "Reserve-AI",
-        "usage": "Dienst"
+        "usage": "Dienst",
+        "other": "Boeking"
       }
     },
     "brains": "De breinen van de agenten (Claude, ChatGPT, Gemini…) worden apart gekoppeld.",
@@ -5335,6 +5337,13 @@
       "open": "Doug Wallet openen"
     },
     "rail": "Doug Wallet · {{credits}} credits",
+    "alert": {
+      "low": "De credits raken op",
+      "empty": "De credits zijn op",
+      "topUp": "Opwaarderen",
+      "lowNotice": "Je Doug Wallet-credits raken op (nog {{credits}})",
+      "emptyNotice": "Je Doug Wallet-credits zijn op"
+    },
     "card": {
       "pays": "Doug Wallet betaalt dit hier.",
       "paysPrice": "Doug Wallet betaalt dit hier: {{price}}.",
@@ -10117,6 +10126,9 @@
       "holdSend": "Vasthouden om te versturen",
       "holdPublish": "Vasthouden om te plaatsen",
       "holdAll": "Vasthouden om alles goed te keuren",
+      "slideSend": "Veeg om te versturen",
+      "slidePublish": "Veeg om te plaatsen",
+      "slideAll": "Veeg om alles goed te keuren",
       "edited": "Door jou bewerkt, nog niet goedgekeurd",
       "position": "{{n}} van {{total}}",
       "previous": "Vorige",
@@ -10395,6 +10407,12 @@
     "holdLabel": "{{action}}: vasthouden om te bevestigen",
     "holdHint": "Houd de knop vast om goed te keuren. Actie met hoog risico: één klik is niet genoeg.",
     "holdNote": "Hoog risico: houd de knop vast om te bevestigen.",
+    "slide": "Veeg om goed te keuren",
+    "slideDelete": "Veeg om te verwijderen",
+    "slideLabel": "{{action}}: veeg naar het einde of druk op Enter om te bevestigen",
+    "slideHint": "Veeg naar het einde om goed te keuren. Actie met hoog risico: één klik is niet genoeg.",
+    "slideNote": "Hoog risico: veeg naar het einde om te bevestigen.",
+    "sliding": "Goedkeuren…",
     "clickNote": "Goedkeuren voert de actie meteen uit.",
     "clickNoteAhead": "Nu goedkeuren geldt voor {{when}}.",
     "details": "Details",
@@ -27408,7 +27426,7 @@
     "title": "Reserve-AI",
     "lead": "Als hier elke AI uitvalt, blijven de Doug en WhatsApp antwoorden met DeepSeek, betaald met credits.",
     "on": "Reserve-AI gebruiken",
-    "price": "Per gebruik betaald met de Media-credits.",
+    "price": "Per gebruik betaald met de credits van Doug Wallet.",
     "buy": "Credits kopen",
     "monthly": "Maandlimiet in credits",
     "monthlyNone": "Geen limiet",

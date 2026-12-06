@@ -124,3 +124,8 @@
     align-self: flex-start;
   }
 }
+/* Geometry (320 px): a long address in a guide ("https://console.tailscale.com/admin/dns") breaks instead of
+   widening the page past the screen. */
+.docs .legal__doc a {
+  overflow-wrap: anywhere;
+}

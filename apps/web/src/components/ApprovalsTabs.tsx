@@ -29,6 +29,8 @@ export function ApprovalsTabs({ value, actions }: { value: keyof typeof TAB_TO; 
         value={value}
         onValueChange={(tab) => void navigate({ to: TAB_TO[tab], params: { orgId: org.id } })}
         label={t("places.decisions")}
+        lens
+        lensKey="approvals-tabs"
         items={[
           { value: "waiting", label: t("places.decisions"), count: waiting || undefined },
           {

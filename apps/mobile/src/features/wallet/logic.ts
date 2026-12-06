@@ -2,6 +2,7 @@ import {
   type CreditsPlace,
   highlightedPack,
   isWalletServiceId,
+  ledgerKindWord,
   marginPercent,
   packBonus,
   sayablePrice,
@@ -13,6 +14,7 @@ import {
   type WalletServiceId,
   type WalletServiceView,
   type WalletView,
+  walletAlert,
   walletPace,
   walletWorthBrl,
 } from "@dougbot/client";
@@ -202,7 +204,7 @@ export function historyLines(t: TFunction, history: WalletHistory, lang: string)
   const signed = (n: number) =>
     n > 0 ? `+${n.toLocaleString(lang)}` : n < 0 ? `−${Math.abs(n).toLocaleString(lang)}` : "0";
   const what = (row: WalletHistory["ledger"][number]) => {
-    if (row.kind !== "usage" || !row.service) return t(`wallet.history.kinds.${row.kind}`);
+    if (row.kind !== "usage" || !row.service) return t(`wallet.history.kinds.${ledgerKindWord(row.kind)}`);
     const id = isWalletServiceId(row.service) ? row.service : (WALLET_SPEND_HOME[row.service] ?? "other");
     return t(`wallet.services.${id}.name`);
   };
@@ -232,11 +234,19 @@ export function historyLines(t: TFunction, history: WalletHistory, lang: string)
 export function entryWords(t: TFunction, view: WalletView | undefined, lang: string) {
   if (!view) return { value: null, sub: null };
   if (!view.available || view.balance === null) return { value: null, sub: t("wallet.unavailable") };
-  return {
-    value: t("wallet.creditsCount", { count: view.balance, formatted: view.balance.toLocaleString(lang) }),
-    sub: `${t("wallet.facts.month")} ${view.month.credits.toLocaleString(lang)}`,
-  };
+  const value = t("wallet.creditsCount", { count: view.balance, formatted: view.balance.toLocaleString(lang) });
+  // Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): said in the attention colour.
+  const alert = walletAlert(view);
+  if (alert) return { value, sub: t(`wallet.alert.${alert}`), alert };
+  return { value, sub: `${t("wallet.facts.month")} ${view.month.credits.toLocaleString(lang)}` };
 }
+
+/**
+ * The entry's "Recarregar" row: only while the wallet runs low or out, for who may add credits, on a phone that adds
+ * them (never the iPhone app, `addsCredits` in `lib/store-rules.ts`).
+ */
+export const entryTopUp = (view: WalletView | undefined, addable: boolean) =>
+  Boolean(view && addable && view.canTopUp && walletAlert(view));
 
 /**
  * Where GPT-Live is the voice's engine (Configurações › Voz): the wallet pays it (its price and the way there, the key

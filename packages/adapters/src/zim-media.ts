@@ -137,7 +137,7 @@ export interface MediaGeneration {
 
 export interface MediaLedgerRow {
   id: number;
-  kind: "topup" | "reserve" | "release" | "adjust" | "call" | "ai" | "usage";
+  kind: "topup" | "welcome" | "reserve" | "release" | "adjust" | "call" | "ai" | "usage";
   /** A `usage` row's service (docs/adr/doug-0135-doug-wallet.md §4). */
   service?: string | null;
   credits: number;

@@ -1,5 +1,6 @@
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
+import { prefersReducedMotion } from "../sky/engine";
 
 /**
  * Glyphs for the mobile bottom tab bar, matching the iPhone app's places
@@ -177,6 +178,30 @@ export function MobilePlaceIcon({
  */
 export function MobileTabBar({ items, label, hidden = false, className, renderLink }: MobileTabBarProps) {
   const activeIndex = items.findIndex((item) => item.active);
+  const prevActiveRef = useRef(activeIndex);
+  const glideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [gliding, setGliding] = useState(false);
+
+  useEffect(() => {
+    const prev = prevActiveRef.current;
+    prevActiveRef.current = activeIndex;
+    if (prev >= 0 && activeIndex >= 0 && prev !== activeIndex && !prefersReducedMotion()) {
+      setGliding(true);
+      if (glideTimerRef.current) clearTimeout(glideTimerRef.current);
+      glideTimerRef.current = setTimeout(() => {
+        glideTimerRef.current = null;
+        setGliding(false);
+      }, 380);
+    }
+  }, [activeIndex]);
+
+  useEffect(
+    () => () => {
+      if (glideTimerRef.current) clearTimeout(glideTimerRef.current);
+    },
+    [],
+  );
+
   const capsuleStyle = {
     "--tab-count": items.length,
     "--tab-index": activeIndex >= 0 ? activeIndex : 0,
@@ -190,7 +215,15 @@ export function MobileTabBar({ items, label, hidden = false, className, renderLi
       aria-hidden={hidden || undefined}
     >
       <div className="ac-tabbar__capsule" style={capsuleStyle}>
-        <span className="ac-tabbar__indicator" aria-hidden="true" data-active={activeIndex >= 0 ? "true" : "false"} />
+        <span
+          className="ac-tabbar__indicator"
+          aria-hidden="true"
+          data-active={activeIndex >= 0 ? "true" : "false"}
+          data-gliding={gliding ? "true" : undefined}
+          onTransitionEnd={(e) => {
+            if (e.propertyName === "transform") setGliding(false);
+          }}
+        />
         {items.map((item) => {
           const linkProps: MobileTabLinkRenderProps = {
             className: "ac-tabbar__item places__item",

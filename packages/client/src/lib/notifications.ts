@@ -227,6 +227,9 @@ export const askersOf = (n: Pick<AppNotification, "count" | "latest">) => ({
 export function workspaceHeadline(n: Pick<AppNotification, "kind" | "latest">) {
   if (n.kind === "computer_ready") return "computerSetup.notification.ready" as const;
   if (n.kind === "composio_limit") return "connectors.composio.limitNotice" as const;
+  // The Doug Wallet runs low or ran out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): `{{credits}}` left.
+  if (n.kind === "wallet_credits")
+    return n.latest.statusTo === "empty" ? ("wallet.alert.emptyNotice" as const) : ("wallet.alert.lowNotice" as const);
   // A company asked for DougBot on the installation's page (its owner alone hears it): the company and who asked.
   if (n.kind === "company_request") return "companies.notice.title" as const;
   if (n.kind === "computer_disk_full") return "machines.shared.diskFullNotice" as const;
@@ -425,6 +428,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/proposals" }
   | { to: "/org/$orgId/ai" }
+  | { to: "/org/$orgId/wallet"; search?: { add: 1 } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
   | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
@@ -551,6 +555,8 @@ export function openTarget(
       : s.routineId
         ? { to: "/org/$orgId/routines", search: { open: s.routineId } }
         : null;
+  // The Doug Wallet runs low or ran out: its page, on the packs for who may add credits.
+  if (n.kind === "wallet_credits") return { to: "/org/$orgId/wallet", search: { add: 1 } };
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
   if (n.kind === "usage_cap") {
