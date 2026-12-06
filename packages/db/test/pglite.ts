@@ -9,6 +9,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { type Database, EXTRA_COLUMNS, migrateInSteps, migrationsFolder } from "../src/client";
+import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
 
@@ -25,7 +26,8 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
-  const client = new PGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
+  // The built-in database's engine (`openPglite`): PGlite keeping its statements.
+  const client = new StatementCachePGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
   const db = drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger });
   const opened = trackOpen();
   let closing: Promise<void> | undefined;
