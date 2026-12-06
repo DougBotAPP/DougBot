@@ -5,10 +5,13 @@ import {
   addReviewNote,
   addVoiceReviewNote,
   createFileArtifact,
+  createVideoReviewToolSource,
   decideVideoReview,
   decisionMessage,
   decisionShown,
   deleteReviewNote,
+  FIND_REVIEWS_TOOL,
+  findReviews,
   getArtifact,
   getVideoReview,
   listVideoReviews,
@@ -169,6 +172,40 @@ describe("video review", () => {
     expect(full.notes).toHaveLength(3);
     expect(full.notes[0]?.atMs).toBeNull();
     expect(full.decidedBy?.id).toBe(f.owner.id);
+  });
+
+  test("an agent asked for a video finds it in Review and answers with its link, which the apps draw as its card", async () => {
+    f = await setup();
+    const fontes = await sendForReview(deps(), ctx(), {
+      artifactId: (await video("fontes-v2.mp4")).id,
+      title: "Painéis Fontes v2",
+      client: "Aurora",
+    });
+    const reel = await sendForReview(deps(), ctx(), { artifactId: (await video("reel.mp4")).id, title: "Reel 03" });
+    await decideVideoReview(deps(), f.owner.id, f.org.id, reel.review.id, { decision: "approve" });
+
+    // Words without accents or case, every one of them somewhere in the title, client or task.
+    const found = await findReviews(deps(), f.org.id, { query: "paineis aurora" });
+    expect(found.reviews.map((r) => r.link)).toEqual([fontes.link]);
+    expect((await findReviews(deps(), f.org.id, { query: "fontes zebra" })).total).toBe(0);
+    expect((await findReviews(deps(), f.org.id, {})).reviews.map((r) => r.id)).toEqual([
+      reel.review.id,
+      fontes.review.id,
+    ]);
+    expect((await findReviews(deps(), f.org.id, { status: "approved" })).reviews.map((r) => r.id)).toEqual([
+      reel.review.id,
+    ]);
+
+    // The tool, in a routine's background run too: reading sends nothing.
+    const source = createVideoReviewToolSource(deps());
+    const background = await source.tools({ ...ctx(), background: true } as never);
+    expect(background.map((t) => t.name)).toEqual([FIND_REVIEWS_TOOL]);
+    const tool = (await source.tools(ctx() as never)).find((t) => t.name === FIND_REVIEWS_TOOL);
+    const out = await tool?.execute({ query: "Fontes" }, ctx() as never);
+    expect(out?.content).toContain(`video "Painéis Fontes v2" for Aurora, V1, waiting for the team's decision`);
+    expect(out?.content).toContain(fontes.link);
+    const none = await tool?.execute({ query: "inexistente" }, ctx() as never);
+    expect(none?.content).toContain('Nothing in Review matches "inexistente"');
   });
 
   test("refuses what isn't a video, changes with nothing said, and another person's note", async () => {
