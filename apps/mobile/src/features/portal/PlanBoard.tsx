@@ -33,6 +33,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
@@ -1140,22 +1141,15 @@ export const BoardCard = memo(function BoardCard({
       onPress={() => {
         if (!dragged?.current) openCard(card.client, card.id);
       }}
-      {...(onAction
-        ? {
-            accessibilityActions: [{ name: "move", label: onAction.label }],
-            onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
-              if (e.nativeEvent.actionName === "move") onAction.run();
-            },
-          }
-        : {})}
-      {...(onMove
-        ? {
-            accessibilityActions: [{ name: "move", label: w.moveCard }],
-            onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
-              if (e.nativeEvent.actionName === "move") onMove(card);
-            },
-          }
-        : {})}
+      // Moving it and, done with its files, sending it for approval: the card's actions, its Enviar never swallowed.
+      {...spokenActions([
+        onMove
+          ? { name: "move", label: w.moveCard, run: () => onMove(card) }
+          : onAction
+            ? { name: "move", label: onAction.label, run: onAction.run }
+            : null,
+        ready ? { name: "send", label: w.send, run: () => send.confirm() } : null,
+      ])}
       accessibilityRole="button"
       accessibilityLabel={spoken}
       accessibilityHint={onAction ? onAction.hint : onMove ? w.moveCard : undefined}
@@ -1247,7 +1241,7 @@ export const BoardCard = memo(function BoardCard({
       </View>
       {/* Done and with its files, the card goes up for approval from here, as from its own screen. */}
       {ready ? (
-        <View style={styles.sendRow}>
+        <View style={styles.sendRow} {...SPOKEN_ELSEWHERE}>
           <Button
             variant="primary"
             size="sm"

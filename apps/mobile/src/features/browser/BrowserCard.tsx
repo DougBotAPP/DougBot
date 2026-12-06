@@ -36,6 +36,7 @@ import {
 import { useAppActive } from "@/lib/useAppActive";
 import { Sky } from "@/sky/Sky";
 import { Button, Icon, PixelOrbit, Text, useToast } from "@/ui";
+import { spokenActions } from "@/ui/a11y";
 import { ScreenWatch, type ScreenWatchHandle } from "../computer/ScreenWatch";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { useColors, useDirectory, useEdition, useMeId, useOrgId } from "../shared/hooks";
@@ -115,6 +116,10 @@ export function BrowserCard({
   const setOpen = (next: boolean) => {
     if (onToggle) onToggle(next);
     else setOwnOpen(next);
+  };
+  const toggle = () => {
+    tapHaptic();
+    setOpen(!open);
   };
 
   const agent = dir.agentById.get(agentId);
@@ -322,17 +327,10 @@ export function BrowserCard({
       <Sky color={color} surface="raised" depth={0.95} fade={0} style={styles.sky} />
       {surface && !title && !hasAction ? null : (
         <Pressable
-          onPress={
-            surface
-              ? undefined
-              : () => {
-                  tapHaptic();
-                  setOpen(!open);
-                }
-          }
-          accessibilityRole={surface ? undefined : "button"}
-          accessibilityState={surface ? undefined : { expanded: open }}
-          accessibilityLabel={surface ? title : `${title}. ${subtitle}`}
+          onPress={surface ? undefined : toggle}
+          // Its Assumir, Parar and the rest are their own elements: the head steps aside for a screen reader, its words
+          // carrying the open and close.
+          accessible={false}
           style={({ pressed }) => [styles.head, pressed && !surface && styles.pressed]}
         >
           {!open ? (
@@ -361,7 +359,18 @@ export function BrowserCard({
               )}
             </View>
           ) : null}
-          <View style={styles.grow}>
+          <View
+            style={styles.grow}
+            accessible
+            accessibilityLabel={surface ? title : `${title}. ${subtitle}`}
+            {...(surface
+              ? {}
+              : {
+                  accessibilityRole: "button" as const,
+                  accessibilityState: { expanded: open },
+                  ...spokenActions([{ name: "activate", label: title, run: toggle }]),
+                })}
+          >
             {title ? (
               <Text variant="footnote" tone="ink" numberOfLines={asked ? 2 : 1} style={styles.semibold}>
                 {title}

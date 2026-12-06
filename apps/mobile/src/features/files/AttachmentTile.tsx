@@ -7,13 +7,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
+import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
 import { glassSurface, MONO } from "../shared/parts";
+import { useFileActions } from "./actions";
 import { encodeFileList, extensionOf, fileInfo } from "./logic";
 import { useLightPicture } from "./source";
 
@@ -117,6 +119,15 @@ export function AttachmentTile({
         params: { id: file.id, ...(detail && older ? { v: String(detail.shownVersion) } : {}) },
       });
   };
+  // Its own element to a screen reader, apart from the message around it: its name, kind and size, a tap opens it and
+  // the hold offers what the file screen's "…" does (send, download, the Drive). With a finger the hold is the file's
+  // on Android; on iOS it stays the message's system menu, which wraps the row.
+  const actions = useFileActions(detail);
+  const more = detail ? () => actions.more(picture) : undefined;
+  const hold = {
+    ...(more && Platform.OS !== "ios" ? { onLongPress: more, delayLongPress: 380 } : {}),
+    ...spokenActions([more ? { name: "longpress", label: t("mobile.files.more"), run: more } : null]),
+  };
   // Nothing to draw small (an HTML page, an archive, a file the server keeps no text of): one compact glass row, its
   // mark, its name and "type · size", never an empty box over it (the redesign's file row).
   const covered = picture || !content || content.kind !== "file" || Boolean(content.text);
@@ -124,6 +135,7 @@ export function AttachmentTile({
     return (
       <Pressable
         onPress={open}
+        {...hold}
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${meta}`}
         style={({ pressed }) => [
@@ -149,6 +161,7 @@ export function AttachmentTile({
   return (
     <Pressable
       onPress={open}
+      {...hold}
       accessibilityRole={picture ? "imagebutton" : "button"}
       accessibilityLabel={`${name}, ${meta}`}
       style={({ pressed }) => [

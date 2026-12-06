@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
 import { Icon, Text, useToast } from "@/ui";
+import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { tapHaptic, useSurface } from "../shared/parts";
@@ -81,19 +82,31 @@ function NoteRow({
     .filter(Boolean)
     .join(" · ");
   const mine = n.author?.id === meId && !n.sent;
+  const go = () => {
+    if (!goes) return;
+    tapHaptic();
+    if (design && n.page !== null) onSlide?.(n.page);
+    else if (n.atMs !== null) onSeek(n.atMs);
+  };
   return (
     <Pressable
-      onPress={() => {
-        if (!goes) return;
-        tapHaptic();
-        if (design && n.page !== null) onSlide?.(n.page);
-        else if (n.atMs !== null) onSeek(n.atMs);
-      }}
-      accessibilityRole={goes ? "button" : undefined}
+      onPress={go}
+      // Its trash and its attachments are their own elements: the note steps aside for a screen reader, its time
+      // (where it goes) carrying the tap.
+      accessible={false}
       style={({ pressed }) => [styles.note, surface, pressed && goes && styles.pressed]}
     >
       <View style={styles.head}>
-        <View style={[styles.time, { backgroundColor: c.chip }]}>
+        <View
+          style={[styles.time, { backgroundColor: c.chip }]}
+          {...(goes
+            ? {
+                accessible: true,
+                accessibilityRole: "button" as const,
+                ...spokenActions([{ name: "activate", label: where, run: go }]),
+              }
+            : {})}
+        >
           <Text variant="caption" style={styles.mono}>
             {where}
           </Text>

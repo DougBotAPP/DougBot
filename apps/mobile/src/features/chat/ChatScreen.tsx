@@ -2443,6 +2443,7 @@ function Chat({
         inThread={isThread}
         relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
+        onActions={sheetMenu}
         onRetry={onRetry}
         onQuote={onQuote}
         receipt={item.message.id === markAt ? receipt : undefined}

@@ -84,8 +84,8 @@ export function DougPinnedCard({
       <DougTexture dark={scheme === "dark"} />
       <Pressable
         onPress={onTalk}
-        accessibilityRole="button"
-        accessibilityLabel={`${name}, ${doing}`}
+        // Its status and Ligar are their own elements; talking is the Conversar button under it.
+        accessible={false}
         style={styles.head}
       >
         {face}
