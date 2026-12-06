@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { isCriticalSelector, parseCssBlocks, splitCriticalCss, splitCss } from "../vite-split-css";
+import { paintsFromCriticalCss } from "../src/lib/critical-paths";
+import { deferredCssScript, isCriticalSelector, parseCssBlocks, splitCriticalCss, splitCss } from "../vite-split-css";
 
 test("identifies critical selectors across login, home, channel, and global roots", () => {
   expect(isCriticalSelector(":root,[data-theme=dark]")).toBe(true);
@@ -185,4 +186,30 @@ test("splitCss keeps @font-face in app-critical without emitting competing font 
   const critTag = `<link rel="stylesheet" crossorigin href="/${crit!.fileName}" fetchpriority="high">`;
   expect(outHtml).toContain(critTag);
   expect(outHtml).not.toContain('as="font"');
+});
+
+test("links the deferred stylesheet at once on a first screen the critical one wasn't cut for", () => {
+  for (const path of ["/", "/login", "/org/abc", "/org/abc/home", "/org/abc/c/xyz", "/org/abc/dm/agent/a1"]) {
+    expect(paintsFromCriticalCss(path)).toBe(true);
+  }
+  for (const path of ["/download", "/baixar", "/p/token", "/invite/tok", "/reportabug", "/org/abc/settings"]) {
+    expect(paintsFromCriticalCss(path)).toBe(false);
+  }
+
+  const script = deferredCssScript("/assets/app-deferred-x.css");
+  const run = (pathname: string) => {
+    const appended: Array<{ rel: string; href: string }> = [];
+    const win: { __agentesDeferredCss?: string[] } = {};
+    const doc = {
+      createElement: () => ({ rel: "", href: "", crossOrigin: null as string | null }),
+      head: { appendChild: (el: { rel: string; href: string }) => appended.push(el) },
+    };
+    new Function("window", "document", "location", script)(win, doc, { pathname });
+    return { queued: win.__agentesDeferredCss, appended };
+  };
+  expect(run("/download")).toEqual({
+    queued: ["/assets/app-deferred-x.css"],
+    appended: [expect.objectContaining({ rel: "stylesheet", href: "/assets/app-deferred-x.css" })],
+  });
+  expect(run("/org/abc/home")).toEqual({ queued: ["/assets/app-deferred-x.css"], appended: [] });
 });
