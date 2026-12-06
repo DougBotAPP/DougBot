@@ -128,18 +128,23 @@ function useLiveVoiceController() {
 
   const listen = useCallback((message: Message) => runWithControls((c) => c.listen(message)), [runWithControls]);
 
+  // A read that failed lets the call try: the server refuses it with its own words when there is truly no key.
+  const known = status.data !== undefined || status.isError;
+  const available = status.data ? status.data.state === "ok" : status.isError;
   const value = useMemo<LiveVoiceApi>(
     () => ({
-      available: status.data?.state === "ok",
+      available,
+      known,
       room: snapshot.room,
       roomChannel: snapshot.roomChannel,
       startRoom,
       callAgent,
+      callAgentOr: (agentId, channelId, needsKey) => (available || !known ? callAgent(agentId, channelId) : needsKey()),
       agentCall: snapshot.agentCall,
       listen,
       preview,
     }),
-    [status.data?.state, snapshot, startRoom, callAgent, listen, preview],
+    [available, known, snapshot, startRoom, callAgent, listen, preview],
   );
 
   const host = runtimeNeeded ? (
@@ -221,8 +226,7 @@ export function CallButton({
     );
   }
   const start = () => {
-    if (dmAgent && !live.available) setNeedsKey(true);
-    else if (dmAgent) live.callAgent(dmAgent.id, channelId);
+    if (dmAgent) live.callAgentOr(dmAgent.id, channelId, () => setNeedsKey(true));
     else if (agents.length) setPicking(true);
     else live.startRoom(channelId, [], title);
   };

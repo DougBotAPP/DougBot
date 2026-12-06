@@ -15,6 +15,8 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
   const [liveApi, setLiveApi] = useState<LiveVoiceApi | null>(null);
   const liveRef = useRef<LiveVoiceApi | null>(null);
   const pendingRef = useRef<Array<(api: LiveVoiceApi) => void>>([]);
+  /** Tasks that need the server's answer on live voice (`known`), not just the loaded code. */
+  const knownRef = useRef<Array<(api: LiveVoiceApi) => void>>([]);
   const previewListenersRef = useRef<Set<() => void>>(new Set());
 
   const handleSync = useCallback((next: LiveVoiceApi) => {
@@ -22,6 +24,10 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
     setLiveApi(next);
     if (pendingRef.current.length > 0) {
       const tasks = pendingRef.current.splice(0, pendingRef.current.length);
+      for (const task of tasks) task(next);
+    }
+    if (next.known && knownRef.current.length > 0) {
+      const tasks = knownRef.current.splice(0, knownRef.current.length);
       for (const task of tasks) task(next);
     }
   }, []);
@@ -67,6 +73,16 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
     setNeeded(true);
   }, []);
 
+  const whenKnown = useCallback((task: (api: LiveVoiceApi) => void) => {
+    const cur = liveRef.current;
+    if (cur?.known) {
+      task(cur);
+      return;
+    }
+    knownRef.current.push(task);
+    setNeeded(true);
+  }, []);
+
   const preview = useMemo<VoicePreviewLike>(
     () => ({
       subscribe: (fn) => {
@@ -87,16 +103,20 @@ export function DeferredLiveVoiceProvider({ children }: { children: ReactNode })
   const value = useMemo<LiveVoiceApi>(
     () => ({
       available: liveApi?.available ?? false,
+      known: liveApi?.known ?? false,
       room: liveApi?.room ?? null,
       roomChannel: liveApi?.roomChannel ?? null,
       agentCall: liveApi?.agentCall ?? null,
       startRoom: (channelId, agentIds, title, options) =>
         enqueue((api) => api.startRoom(channelId, agentIds, title, options)),
       callAgent: (agentId, channelId) => enqueue((api) => api.callAgent(agentId, channelId)),
+      // Until the voice code loads and the server answers, "no key" is unknown, never assumed.
+      callAgentOr: (agentId, channelId, needsKey) =>
+        whenKnown((api) => (api.available ? api.callAgent(agentId, channelId) : needsKey())),
       listen: (message) => enqueue((api) => api.listen(message)),
       preview,
     }),
-    [liveApi, enqueue, preview],
+    [liveApi, enqueue, whenKnown, preview],
   );
 
   return (

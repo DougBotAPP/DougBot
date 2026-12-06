@@ -203,7 +203,7 @@ function Profile({ id }: { id: string }) {
   // Ligar: the call in its conversation (the conversation's own phone, `CallButton`), once live voice is on.
   const call = () => {
     if (!calls) return;
-    if (voice.data?.state !== "ok") {
+    if (voice.data && voice.data.state !== "ok") {
       Alert.alert(t("liveVoice.call.needsKeyTitle", { name }), t("liveVoice.call.keyWhere"));
       return;
     }

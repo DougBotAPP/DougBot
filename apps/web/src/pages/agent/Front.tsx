@@ -329,8 +329,7 @@ function CallTile({ agent }: { agent: Agent }) {
         disabled={!channelId || busy}
         onClick={() => {
           if (!channelId) return;
-          if (!live.available) setNeedsKey(true);
-          else live.callAgent(agent.id, channelId);
+          live.callAgentOr(agent.id, channelId, () => setNeedsKey(true));
         }}
       />
       {needsKey && <NeedsKeyDialog name={agent.name} onClose={() => setNeedsKey(false)} />}
