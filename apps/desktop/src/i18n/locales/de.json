@@ -131,6 +131,8 @@
     "pauseHint": "Was schon läuft, wird normal fertig.",
     "pauseHintServer": "Was schon läuft, endet normal. Der Server bleibt online.",
     "resume": "Agenten fortsetzen",
+    "stopUse": "Nutzung dieses Computers durch {{agent}} beenden",
+    "anAgent": "ein Agent",
     "apps": {
       "title": "{{agent}} benutzt {{app}}",
       "detail": "Maus und Tastatur bleiben bei dir",

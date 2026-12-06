@@ -89,3 +89,12 @@ describe("machine-protocol session compaction (doug-0093)", () => {
     });
   });
 });
+
+test("the tray's per-agent Stop on Computer Use is its own, additive protocol step", async () => {
+  const p = await import("../src/machine-protocol");
+  expect(p.COMPUTER_USE_STOP_PROTOCOL).toBeGreaterThan(p.BRAIN_PREWARM_PROTOCOL);
+  expect(p.MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(p.COMPUTER_USE_STOP_PROTOCOL);
+  // Older runners are still served: the step adds ops, it never raises the floor.
+  expect(p.MIN_RUNNER_PROTOCOL).toBeLessThan(p.COMPUTER_USE_STOP_PROTOCOL);
+  expect(p.COMPUTER_USE_STOPPED).toContain("Don't try again");
+});

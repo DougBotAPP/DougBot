@@ -135,6 +135,9 @@ export const desktopEn = {
     /** With the DougBot this computer runs: pausing the agents leaves it up (ADR 0158). */
     pauseHintServer: "What is already running finishes normally. The server stays up.",
     resume: "Resume the agents",
+    /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
+    stopUse: "Stop {{agent}} from using this computer",
+    anAgent: "an agent",
     apps: {
       title: "{{agent}} is using {{app}}",
       detail: "Your mouse and keyboard stay yours",

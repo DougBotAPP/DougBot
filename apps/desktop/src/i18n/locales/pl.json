@@ -135,6 +135,8 @@
     "pauseHint": "To, co już działa, skończy się normalnie.",
     "pauseHintServer": "To, co już działa, kończy się normalnie. Serwer działa dalej.",
     "resume": "Wznów agentów",
+    "stopUse": "Zatrzymaj korzystanie z tego komputera przez {{agent}}",
+    "anAgent": "agent",
     "apps": {
       "title": "{{agent}} używa aplikacji {{app}}",
       "detail": "Mysz i klawiatura zostają Twoje",

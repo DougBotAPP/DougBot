@@ -131,6 +131,8 @@
     "pauseHint": "Zaten çalışanlar normal şekilde biter.",
     "pauseHintServer": "Zaten çalışan işler normal şekilde biter. Sunucu açık kalır.",
     "resume": "Ajanları sürdür",
+    "stopUse": "{{agent}} için bu bilgisayarın kullanımını durdur",
+    "anAgent": "bir ajan",
     "apps": {
       "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
       "detail": "Fare ve klavye sizde kalır",

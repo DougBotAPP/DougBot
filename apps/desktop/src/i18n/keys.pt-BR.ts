@@ -144,6 +144,9 @@ export const desktopPtBR = {
       stopped: "{{agent}} parou de usar seus apps",
     },
     resume: "Retomar os agentes",
+    /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
+    stopUse: "Parar {{agent}} de usar este computador",
+    anAgent: "um agente",
     open: "Abrir o DougBot",
     prefs: "Preferências…",
     quit: "Sair do DougBot",

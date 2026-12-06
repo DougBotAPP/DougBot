@@ -129,6 +129,8 @@
     "pauseHint": "이미 실행 중인 작업은 그대로 끝나요.",
     "pauseHintServer": "이미 실행 중인 작업은 평소처럼 끝나요. 서버는 계속 켜져 있어요.",
     "resume": "에이전트 재개",
+    "stopUse": "{{agent}}의 이 컴퓨터 사용 중지",
+    "anAgent": "에이전트",
     "apps": {
       "title": "{{agent}}이(가) {{app}} 사용 중",
       "detail": "마우스와 키보드는 그대로 쓸 수 있어요",

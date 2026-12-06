@@ -129,6 +129,8 @@
     "pauseHint": "Yang sudah berjalan tetap selesai seperti biasa.",
     "pauseHintServer": "Yang sudah berjalan selesai seperti biasa. Server tetap menyala.",
     "resume": "Lanjutkan agen",
+    "stopUse": "Hentikan {{agent}} menggunakan komputer ini",
+    "anAgent": "seorang agen",
     "apps": {
       "title": "{{agent}} sedang menggunakan {{app}}",
       "detail": "Mouse dan keyboard tetap milik Anda",

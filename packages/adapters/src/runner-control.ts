@@ -14,6 +14,7 @@ import type {
   AccountLoginState,
   CliInstall,
   CliName,
+  ComputerUseAgent,
   InstallableCli,
   OsPermission,
   PermissionNeed,
@@ -298,6 +299,12 @@ export type ControlRequest =
   /** Stops an active macOS Computer Use session immediately (Notch "Parar", ADR doug-0100). */
   | { type: "desktop.stop" }
   /**
+   * `COMPUTER_USE_STOP_PROTOCOL`: the agents using the screen or a browser here lately, and the tray's per-agent Stop
+   * (that agent lets go and is refused there a while; nothing else stops). An older runner answers `bad_request`.
+   */
+  | { type: "computerUse.list" }
+  | { type: "computerUse.stop"; agentId: string }
+  /**
    * ADR 0041: the computer brains' accounts on this computer. `accounts.list`
    * asks each CLI (cached). `account.begin` starts the CLI's sign-in here: it
    * opens this computer's browser and finishes by itself; poll `account.status`.
@@ -357,6 +364,8 @@ export interface ControlReplies {
   "apps.stop": { stopped: boolean };
   "permission.clear": { cleared: boolean };
   "desktop.stop": { stopped: boolean };
+  "computerUse.list": { agents: ComputerUseAgent[] };
+  "computerUse.stop": { stopped: boolean };
   "accounts.list": { accounts: RunnerAccountInfo[] };
   /** The URL the CLI opened (shown in case the browser didn't open) and, for Codex, the code to type there. */
   "account.begin": { loginId: string; url: string; userCode?: string };

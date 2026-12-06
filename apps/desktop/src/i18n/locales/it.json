@@ -133,6 +133,8 @@
     "pauseHint": "Quello che è già in corso finisce normalmente.",
     "pauseHintServer": "Quello che è già in corso finisce normalmente. Il server resta attivo.",
     "resume": "Riprendi gli agenti",
+    "stopUse": "Impedisci a {{agent}} di usare questo computer",
+    "anAgent": "un agente",
     "apps": {
       "title": "{{agent}} sta usando {{app}}",
       "detail": "Mouse e tastiera restano tuoi",

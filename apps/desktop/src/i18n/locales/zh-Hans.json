@@ -129,6 +129,8 @@
     "pauseHint": "已在运行的工作会正常完成。",
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
+    "stopUse": "停止 {{agent}} 使用这台电脑",
+    "anAgent": "一个智能体",
     "apps": {
       "title": "{{agent}} 正在使用 {{app}}",
       "detail": "鼠标和键盘仍归你使用",

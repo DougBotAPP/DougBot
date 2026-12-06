@@ -332,6 +332,12 @@
   "tray.resume": {
     "value": "Resume the agents"
   },
+  "tray.stopUse": {
+    "value": "Stop {{agent}} from using this computer"
+  },
+  "tray.anAgent": {
+    "value": "an agent"
+  },
   "tray.apps.title": {
     "value": "{{agent}} is using {{app}}"
   },

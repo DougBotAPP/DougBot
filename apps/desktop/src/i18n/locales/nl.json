@@ -131,6 +131,8 @@
     "pauseHint": "Wat al draait, wordt gewoon afgemaakt.",
     "pauseHintServer": "Wat al loopt, eindigt gewoon. De server blijft online.",
     "resume": "De agents hervatten",
+    "stopUse": "Gebruik van deze computer door {{agent}} stoppen",
+    "anAgent": "een agent",
     "apps": {
       "title": "{{agent}} gebruikt {{app}}",
       "detail": "Je muis en toetsenbord blijven van jou",

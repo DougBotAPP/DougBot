@@ -133,6 +133,8 @@
     "pauseHint": "Lo que ya está en marcha termina con normalidad.",
     "pauseHintServer": "Lo que ya está en marcha termina con normalidad. El servidor sigue funcionando.",
     "resume": "Reanudar los agentes",
+    "stopUse": "Impedir que {{agent}} use esta computadora",
+    "anAgent": "un agente",
     "apps": {
       "title": "{{agent}} está usando {{app}}",
       "detail": "Tu ratón y tu teclado siguen siendo tuyos",

@@ -133,6 +133,8 @@
     "pauseHint": "Ce qui tourne déjà se termine normalement.",
     "pauseHintServer": "Ce qui tourne déjà se termine normalement. Le serveur reste en ligne.",
     "resume": "Relancer les agents",
+    "stopUse": "Empêcher {{agent}} d'utiliser cet ordinateur",
+    "anAgent": "un agent",
     "apps": {
       "title": "{{agent}} utilise {{app}}",
       "detail": "Votre souris et votre clavier restent à vous",

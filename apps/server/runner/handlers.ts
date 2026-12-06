@@ -356,6 +356,11 @@ export interface HandlerContext {
    * `restarting` (the server asks again in a few seconds) while the ones running finish.
    */
   restarting?: () => boolean;
+  /**
+   * `COMPUTER_USE_STOP_PROTOCOL`: the agents the person stopped from the tray. Throws the clean refusal for a stopped
+   * agent's screen, browser and person's-apps ops; before any routing, so an agent's worker never sees them.
+   */
+  computerUse?: { check(op: string, agentId: string | undefined): void };
   /** `REMOTE_PAUSE_PROTOCOL`: pause (`until` null: until resumed) or resume as asked from the apps; absent: refused. */
   setPause?: (paused: boolean, until: string | null, by: string) => RunnerPause;
   /** System mode: this process is root and answers only the `machine` ops of `OP_ROUTES` itself. */
@@ -741,6 +746,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   // agents' commands and file work go on: they are the steps of turns that run elsewhere, and are waited for too.
   if ((req.op === "brain.turn" || req.op === "brain.prewarm") && ctx.restarting?.())
     throw new RunnerError("restarting", RESTARTING);
+  ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
   if (req.op === "pause.set") {
     if (!ctx.setPause) throw new RunnerError("unsupported", "This runner can't be paused from the apps.");
     const by = requireString(req.by, "by");
