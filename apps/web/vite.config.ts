@@ -71,19 +71,9 @@ export default defineConfig({
             },
             { name: "vendor-tanstack", tags: ["$initial"], test: /node_modules[\\/]@tanstack[\\/]/, priority: 25 },
             {
-              name: "locale-pt-BR-boot",
-              test: /packages[\\/]i18n[\\/]src[\\/]pt-BR-boot\.ts$/,
-              priority: 25,
-            },
-            {
-              name: "locale-en-boot",
-              test: /packages[\\/]i18n[\\/]src[\\/]en-boot\.ts$/,
-              priority: 25,
-            },
-            {
               name: "vendor-i18n",
-              tags: ["$initial"],
-              test: /node_modules[\\/](?:i18next|react-i18next)[\\/]/,
+              includeDependenciesRecursively: false,
+              test: /node_modules[\\/](?:i18next|react-i18next|html-parse-stringify|void-elements)[\\/]/,
               priority: 20,
             },
             {
@@ -94,6 +84,13 @@ export default defineConfig({
                 !/\.css(?:\?|$)|apps[\\/]web[\\/]src[\\/]screen[\\/]|components[\\/]desktop[\\/](?:link|paste)|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url)/.test(
                   id,
                 ),
+              priority: 15,
+            },
+            {
+              // Coalesce tiny universal boot leaves (Logo + SVG data, navigate) shared by login and app shell into one chunk.
+              name: "boot-shared",
+              includeDependenciesRecursively: false,
+              test: /(?:apps[\\/]web[\\/]src[\\/]lib[\\/]navigate|packages[\\/]ui[\\/]src[\\/](?:components[\\/]Logo|brand[\\/]doug-logo\.gen))\.(?:ts|tsx)(?:\?|$)/,
               priority: 15,
             },
             {
@@ -112,7 +109,7 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               test: (id) =>
                 !/\.css(?:\?|$)/.test(id) &&
-                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/](?:NavDrawer|nav-id|PlacesTabBar|mobile-tab-items|PhoneNotices|phone-places|WorkspaceSwitcher|ProfilePhotoView|ConnectAiProvider|RemoveMember|LoadingPrimitives|DetailsHost|details-link|SidebarResizer|ShellGhost|shell-events|org-context|web-push-hooks|new-agent[\\/](?:NewAgentDialog|new-agent-resume)|artifacts[\\/]artifact-viewer-context|invite[\\/]InviteDialog|computer[\\/](?:ComputerDialogProvider|open))|realtime[\\/](?:DeferredRealtimeProvider|live-context)|live-voice[\\/](?:DeferredLiveVoiceProvider|live-voice-context)|hooks[\\/](?:DeferredHeaderSearchProvider|header-search-context)|chat[\\/]page-text-size|lib[\\/](?:extension-env|return-to|open-param))|packages[\\/]client[\\/]src[\\/](?:api[\\/]types|lib[\\/](?:workspace-mode|permissions|seat-context|seat|places|channel-name))|packages[\\/]ui[\\/]src[\\/](?:names|components[\\/]MobileTabBar))\.(?:ts|tsx)(?:\?|$)/.test(
+                /(?:apps[\\/]web[\\/]src[\\/](?:components[\\/](?:NavDrawer|nav-id|PlacesTabBar|mobile-tab-items|PhoneNotices|phone-places|WorkspaceSwitcher|ProfilePhotoView|ConnectAiProvider|RemoveMember|LoadingPrimitives|DetailsHost|details-link|SidebarResizer|ShellGhost|shell-events|org-context|web-push-hooks|new-agent[\\/](?:NewAgentDialog|new-agent-resume)|artifacts[\\/]artifact-viewer-context|invite[\\/]InviteDialog|computer[\\/](?:ComputerDialogProvider|open))|realtime[\\/](?:DeferredRealtimeProvider|live-context)|live-voice[\\/](?:DeferredLiveVoiceProvider|live-voice-context)|hooks[\\/](?:DeferredHeaderSearchProvider|header-search-context)|chat[\\/]page-text-size|lib[\\/](?:extension-env|return-to|open-param))|packages[\\/]client[\\/]src[\\/](?:api[\\/]types|lib[\\/](?:workspace-mode|permissions|seat-context|seat|places|channel-name))|packages[\\/]ui[\\/]src[\\/](?:names|components[\\/]MobileTabBar)|packages[\\/]tokens[\\/]src[\\/]names)\.(?:ts|tsx)(?:\?|$)/.test(
                   id,
                 ),
               priority: 10,
