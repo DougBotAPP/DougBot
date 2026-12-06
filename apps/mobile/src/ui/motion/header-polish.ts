@@ -84,6 +84,10 @@ half4 main(float2 p) {
   col = mix(col, uStage, fadeSoft * 0.5);
   float alpha = 1.0 - fadeSoft;
 
+  // 1-LSB interleaved gradient noise dithering prevents 8-bit OLED banding on dark cards.
+  float dither = (fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  col = clamp(col + dither * step(0.01, alpha), 0.0, 1.0);
+
   return half4(half3(col) * alpha, alpha);
 }
 `;

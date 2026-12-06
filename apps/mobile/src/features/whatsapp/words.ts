@@ -136,6 +136,8 @@ const en = {
     sentAsFile: "It went as a document: this file couldn't be made into one WhatsApp plays.",
   },
   menu: {
+    /** The message's menu, offered to a screen reader on its words (the row steps aside for one). */
+    open: "Message options",
     reply: "Reply",
     copy: "Copy",
     copied: "Copied",
@@ -416,6 +418,7 @@ const ptBR: WhatsAppWords = {
     sentAsFile: "Foi como documento: não deu para deixar este arquivo num formato que o WhatsApp toca.",
   },
   menu: {
+    open: "Opções da mensagem",
     reply: "Responder",
     copy: "Copiar",
     copied: "Copiado",

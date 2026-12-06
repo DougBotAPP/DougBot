@@ -15,7 +15,7 @@ import { insertMessage, type MessageView, messageView } from "../messages";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
-import { isRightHand, rightHandReader } from "../right-hand";
+import { isRightHand, isRightHandId, rightHandReader } from "../right-hand";
 import type { ToolDefinition, ToolSource } from "../tools/types";
 import { setWhatsAppChatAgent } from "../whatsapp/agent";
 import { type CalendarReader, calendarConnection, calendarReader } from "./google-calendar";
@@ -501,8 +501,7 @@ export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
   return {
     name: "sector-cards",
     tools: async (ctx) => {
-      const [row] = await ctx.db.select({ builtin: agents.builtin }).from(agents).where(eq(agents.id, ctx.agentId));
-      return isRightHand(row) ? [tool] : [];
+      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? [tool] : [];
     },
   };
 }

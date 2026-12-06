@@ -1326,6 +1326,7 @@ export const ptBRBoot = {
         usage: "IA e plano",
         account: "Sua conta",
         developer: "Desenvolvedor",
+        governance: "Governança",
       },
       devOnLead: "Modo Dev ligado: os ajustes técnicos aparecem em “Desenvolvedor”, no mesmo visual.",
       company: "Empresa",

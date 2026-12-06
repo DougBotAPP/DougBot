@@ -22,7 +22,7 @@ import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
-import { caches } from "../cache";
+import { caches, cachesEnabled } from "../cache";
 import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
@@ -677,7 +677,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save on your own: general preferences and a lasting fact about the company or its people. How its systems work (where code lives, how a tool behaves) is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task (format, section order, fields) go in its skill via create_skill/update_skill, not here. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
+        'Save on your own: general preferences and a lasting fact about the company or its people; how its systems work is a note for yourself. Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. Lasting rules for how to do a task go in its skill (create_skill/update_skill). "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets; system host/port/user/key path is a note.',
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -693,7 +693,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             type: "string",
             enum: ["this_workspace", "all_workspaces"],
             description:
-              "Cross-workspace agents: this_workspace for company business (clients, people, numbers, files, decisions), all_workspaces for craft; default keeps facts/notes here.",
+              "Agents in several workspaces: this_workspace for company business (clients, people, numbers, files), all_workspaces for craft; default keeps facts here.",
           },
         },
         required: ["content"],
@@ -1917,7 +1917,7 @@ export async function retrieveForRun(
   if (input.text.trim()) {
     const hits = await searchVisible(deps, {
       orgId: input.orgId,
-      text: input.text.slice(0, 500),
+      text: memoryQueryOf(input.text),
       visibleChannelIds: allowed,
       kinds: ["context_item"],
       limit: 15,
@@ -1981,6 +1981,25 @@ export async function retrieveForRun(
     : "";
   if (also && used + also.length <= budget) lines.push(also);
   return { text: lines.join("\n"), itemIds: [...seen], matchedIds: [...seen].filter((id) => matched.has(id)) };
+}
+
+/** What `retrieveForRun` searches its memory with: the run's text, cut where the search reads it. */
+const memoryQueryOf = (text: string) => text.slice(0, 500);
+
+/**
+ * Starts embedding what `retrieveForRun` will search for, beside a run's other reads (its tools are listed meanwhile):
+ * the vector waits in `caches.queryVectors` when the retrieval asks for it. It asks exactly what the retrieval asks
+ * (`searchVisible`'s query, kind `context_item`) and only where the retrieval would, so it never pays for a vector
+ * nothing reads. Without the caches there is nothing to keep it in: it does nothing.
+ */
+export function warmMemoryQuery(deps: Pick<ContextDeps, "db" | "gateway">, orgId: string, text: string) {
+  const query = memoryQueryOf(text);
+  if (!cachesEnabled() || !query.trim()) return;
+  void orgHasMemory(deps.db, orgId)
+    .then((has) =>
+      has ? deps.gateway.embed({ orgId, texts: [query], inputType: "query", kinds: ["context_item"] }) : null,
+    )
+    .catch(() => {});
 }
 
 /** An org with no memory yet (most early ones) costs every run one cached lookup, not memory's queries. */

@@ -1,4 +1,5 @@
 import {
+  hashKey,
   notifyManager,
   type Query,
   type QueryCache,
@@ -11,6 +12,7 @@ import {
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { type ClientLook, clientLookOf, productName } from "../lib/client-custom";
 import { noAnswer } from "../lib/error-checks";
+import { LiveQueryClient } from "../lib/live-query-client";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys, ME_HASH } from "./keys";
@@ -102,7 +104,16 @@ export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(St
 /** Remembers the active workspace and API client so `catchUpWorkspace` can refresh it selectively on reconnect. */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {
   const current = workspaces.get(qc);
-  if (current?.api !== api || current.orgId !== orgId) workspaces.set(qc, { api, orgId });
+  if (current?.api === api && current.orgId === orgId) return;
+  workspaces.set(qc, { api, orgId });
+  // Back in front, the first-screen lists due a read come in one `GET …/boot`, not one request each.
+  if (qc instanceof LiveQueryClient) {
+    const covered = new Set(BOOT_PART_NAMES.map((n) => hashKey(BOOT_SEEDS[n].key(orgId))));
+    qc.groupFocusReads({
+      has: (query) => covered.has(query.queryHash),
+      read: () => readBoot(qc, api, orgId, { force: true }),
+    });
+  }
 }
 
 /** Seeds all 13 first-screen queries from a `GET …/boot` payload, invalidating any part that failed or was absent. */

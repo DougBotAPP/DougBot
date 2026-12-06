@@ -10079,6 +10079,69 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   flex: 1;
   width: auto;
 }
+/*
+ * A page's search starts closed, a round button with the magnifier, and opens to its slot on hover, on focus (a click,
+ * Tab, "/") and while it holds words (the owner's pass of 5 December 2026). Only the field moves: its slot keeps its
+ * width, so the filters and actions beside it never shift under the pointer. Only where the toolbar is one row and a
+ * pointer hovers: on a phone or a stacked toolbar the search stays open, never a lone circle on a row (rule 1).
+ */
+@media (hover: hover) and (min-width: 761px) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search {
+    align-items: center;
+  }
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield {
+    --closed: var(--tool-h, var(--control-h-md));
+    flex: none;
+    width: 100%;
+    transition:
+      width 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
+      border-radius 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1)),
+      background-color 0.15s var(--out),
+      box-shadow 0.15s var(--out);
+  }
+  .ac-toolbar:not([data-stack])
+    > .ac-toolbar__search
+    > .ac-searchfield:not(
+      :hover,
+      :focus-within,
+      [data-filled],
+      :has(> .ac-searchfield__input:not(:placeholder-shown))
+    ) {
+    width: var(--closed);
+    border-radius: calc(var(--closed) / 2);
+    cursor: pointer;
+  }
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
+    transition: left 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1));
+  }
+  .ac-toolbar:not([data-stack])
+    > .ac-toolbar__search
+    > .ac-searchfield:not(
+      :hover,
+      :focus-within,
+      [data-filled],
+      :has(> .ac-searchfield__input:not(:placeholder-shown))
+    ) {
+    & .ac-searchfield__icon {
+      left: calc((var(--closed) - 16px) / 2);
+    }
+    & .ac-searchfield__input {
+      cursor: pointer;
+    }
+    & .ac-searchfield__input::placeholder {
+      color: transparent;
+    }
+    & .ac-searchfield__hint {
+      display: none;
+    }
+  }
+}
+@media (hover: hover) and (min-width: 761px) and (prefers-reduced-motion: reduce) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield,
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
+    transition: none;
+  }
+}
 .ac-toolbar__filters {
   display: flex;
   flex-wrap: wrap;

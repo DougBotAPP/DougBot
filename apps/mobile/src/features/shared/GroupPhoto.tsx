@@ -1,3 +1,4 @@
+import { GROUP_FACES } from "@dougbot/client/lib/group-faces";
 import { useMemo, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { appHeaders, lastCookie } from "@/lib/auth";
@@ -13,7 +14,7 @@ export type GroupFace = { type: string; id: string };
 /**
  * A group's face (this fork's channel photo, `channels.icon`: `/api/app/channel-icons/…`): a circle, as on the web, on
  * the stage's color with a thin ring. Without a photo, or when it fails, two of its faces (the redesign's `.pair`,
- * docs/adr/doug-0057-redesign-vidro-celular.md), else the "#" tile.
+ * docs/adr/doug-0057-redesign-vidro-celular.md; `groupFaces` picks them: two agents), else the "#" tile.
  */
 export function GroupPhoto({
   icon,
@@ -22,13 +23,14 @@ export function GroupPhoto({
 }: {
   icon?: string | null | undefined;
   size: number;
-  /** The group's members, agents first: two of them stand in for a missing photo. */
+  /** Two of the group's agents (`groupFaces`) stand in for a missing photo; fewer draw the "#". */
   faces?: readonly GroupFace[] | undefined;
 }) {
   const { colors } = useTheme();
   const source = useMemo(() => photoSource(icon ?? null, serverUrl(), appHeaders(lastCookie())), [icon]);
   const [failed, setFailed] = useState(false);
-  if ((!source || failed) && faces && faces.length > 0) return <FacePair faces={faces} size={size} />;
+  // Two faces or none: one alone reads as a conversation with that one (`groupFaces`).
+  if ((!source || failed) && faces && faces.length >= GROUP_FACES) return <FacePair faces={faces} size={size} />;
   if (!source || failed) return <Tile icon="hash" size={size} />;
   return (
     <View
@@ -56,13 +58,12 @@ export function GroupPhoto({
 
 /**
  * Two faces in one square (the mockups' `.pair`): the first at the top left, the second at the bottom right over it,
- * each two thirds of the square, ringed in the stage's color so they read apart. One face alone fills the square.
+ * each two thirds of the square, ringed in the stage's color so they read apart.
  */
 export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: number }) {
   const { scheme } = useTheme();
   const [first, second] = faces;
-  if (!first) return null;
-  if (!second) return <Face who={first} size={size} />;
+  if (!first || !second) return null;
   const each = Math.round(size * (2 / 3));
   const ring = scheme === "dark" ? "#0B0C0A" : "#EEF0EC";
   return (

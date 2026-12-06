@@ -151,7 +151,7 @@ describe("a desktop's plan and report", () => {
       'Stopped at step 1 of 2 (click "the Trash icon"): couldn\'t find "the Trash icon" on the screen',
     );
     const read = await runPlan({ judge, ...ids, surface, scope: "a" }, [{ do: "read" }]);
-    expect(formatPlanReport(read).screen).toContain("New screen: what you can act on");
+    expect(formatPlanReport(read).screen).toContain("New screen, all of it:");
     // An app without a name or a file: the desktop asks for one, the browser for a web address.
     const open = await runPlan({ judge, ...ids, surface, scope: "a" }, [{ do: "open" }]);
     expect(open.stopped?.reason).toBe("say which app (`app`) or file (`path`)");

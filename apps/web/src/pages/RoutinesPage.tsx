@@ -2454,7 +2454,9 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
       <span>
         <b>
           {[
-            t(`routines.webhook.outcome.${c.outcome}`),
+            c.outcome === "guardrail_paused"
+              ? t("audit.refusal.guardrail_paused")
+              : t(`routines.webhook.outcome.${c.outcome}`),
             ...(c.bytes > 0 ? [formatBytes(i18n.language, c.bytes)] : []),
             ...(c.test ? [t("routines.webhook.callTest")] : []),
           ].join(" · ")}

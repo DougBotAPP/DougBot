@@ -1,5 +1,6 @@
 import type { AuthConfig, OrgSummary } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
+import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { can } from "@dougbot/client/lib/permissions";
 import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
 import { SETTINGS_PARTS, type SettingsParts, settingsEntry } from "@dougbot/client/lib/settings-nav";
@@ -74,6 +75,9 @@ export const SETTINGS_SECTIONS: {
   { id: "invites", icon: "mail", allowed: (o) => can(o, "invite_people") },
   // Cargos (ADR 0085): an entry of its own, for who manages them.
   { id: "roles", icon: "shield", allowed: (o) => can(o, "manage_roles") },
+  // Governança (docs/adr/doug-0136-guardrails-and-governance.md): an entry of its own for who configures, manages
+  // agents, reads the history or approves actions; tabs of its own inside (`?tab=`).
+  { id: "governance", icon: "shield", allowed: (o) => canOpenGovernance(o) },
   // "IA e uso", for everyone (ADR 0063): the workspace's AI accounts with their meters, what each person does with
   // their own, and the agents whose details they see, in tokens and percentages. The workspace's API keys only for who
   // manages them, money and the workspace's report only for who has `view_usage`.

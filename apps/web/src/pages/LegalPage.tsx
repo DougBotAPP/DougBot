@@ -2,9 +2,10 @@ import { useLegalFacts } from "@dougbot/client";
 import { headingId, parseMarkdown } from "@dougbot/client/lib/markdown";
 import { Alert, Logo, Select, Skeleton, SkeletonGroup } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BRAND } from "@/docs/doug-docs";
+import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, usePageT } from "@/i18n";
 import { fillLegal, type LegalDoc, type LegalLang, legalText, stripDraftBanner } from "@/legal/text";
 import { useDocumentTitle } from "@/lib/desktop";
@@ -62,15 +63,7 @@ export function LegalPage({ kind, lang }: { kind: LegalDoc; lang: LegalLang }) {
   // The static heading of the document (before the facts arrive) keeps the tab and the page from showing nothing.
   const heading = title || docTitle(legalText(kind, lang));
   useDocumentTitle(heading ? `${heading} · ${BRAND}` : BRAND);
-  // The page's language is the document's, for screen readers and the browser's hyphenation, and the app's own comes back.
-  useEffect(() => {
-    const root = document.documentElement;
-    const before = root.lang;
-    root.lang = lang;
-    return () => {
-      root.lang = before;
-    };
-  }, [lang]);
+  useDocumentLang(lang);
 
   return (
     <div className="legal" lang={lang}>

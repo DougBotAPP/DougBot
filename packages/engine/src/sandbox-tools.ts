@@ -293,7 +293,7 @@ const whyAsks = (requireApproval: boolean) =>
           type: "string",
           maxLength: WHY_MAX_CHARS,
           description:
-            "Only when the computer answered that a person approves this first: your reason, for them (what you found and why it's needed). The call then waits for their decision in the chat.",
+            "Only when the computer said a person approves this first: your reason, for them (what you found, why it's needed). The call then waits for their decision.",
         },
       };
 
@@ -394,10 +394,10 @@ export function claudeCodeSentence(sessionId: string, tasks = false, managed = f
   if (managed) {
     return `\`claude\` in run_code has no sign-in on this computer, on purpose: "not logged in" there says nothing about any plan, so never ask anyone to sign in because of it.${tasks ? ' For a job for Claude Code, use start_task with executor "claude".' : ""}`;
   }
-  const run = `If Claude Code (\`claude\`) is installed there and the work suits it, run it non-interactively from your workspace with one session per conversation, so it remembers earlier turns: the first time \`claude -p --session-id ${sessionId} "<task>"\`, afterwards \`claude -p --resume ${sessionId} "<follow-up>"\` (if it says there's no such conversation, start it with --session-id). Add \`--permission-mode acceptEdits\` so it can edit files; never add --dangerously-skip-permissions unless the person asks.`;
+  const run = `Claude Code (\`claude\`), when installed and the work suits it: one session per conversation, \`claude -p --session-id ${sessionId} "<task>"\` the first time, then \`claude -p --resume ${sessionId} "<follow-up>"\` (no such conversation: --session-id again); add \`--permission-mode acceptEdits\`, never --dangerously-skip-permissions unless the person asks.`;
   return tasks
-    ? `${run} For anything that takes more than a couple of minutes (building a feature, a refactor, a long test run), use start_task with executor "claude" instead: it runs in the background in the same session, survives the connection dropping, and you are woken here when it finishes. Keep run_code for short commands and quick questions.`
-    : `${run} Give it a long timeout_seconds (real tasks take minutes) and pass on what it reports.`;
+    ? `${run} Work of more than a couple of minutes: use start_task with executor "claude" instead (background, same session; you are woken when it ends). run_code is for short commands.`
+    : `${run} Give it a long timeout_seconds and pass on what it reports.`;
 }
 
 /**
@@ -452,8 +452,8 @@ export function computerSentence(info: ComputerInfo) {
   const os = info.os === "darwin" ? "macOS" : info.os === "windows" ? "Windows" : info.os === "linux" ? "Linux" : "";
   return [
     info.managed
-      ? `Runs on "${info.name}"${os ? ` (${os})` : ""}, this workspace's own computer, always on: a real machine, not an isolated sandbox. It has its own internet and installed tools; commands run in your folder there as your own user.`
-      : `Runs on the connected computer "${info.name}"${os ? ` (${os})` : ""}: a real machine people connected, not an isolated sandbox. It has its own internet and installed tools; commands run in its workspace folder as the user that runs the runner.`,
+      ? `Runs on "${info.name}"${os ? ` (${os})` : ""}, this workspace's own computer, always on: a real machine (not an isolated sandbox) with its own internet and tools; commands run in your folder there as your own user.`
+      : `Runs on the connected computer "${info.name}"${os ? ` (${os})` : ""}: a real machine (not an isolated sandbox) with its own internet and tools; commands run in its workspace folder as the runner's user.`,
     info.online
       ? "It is online now."
       : info.managed
@@ -473,7 +473,7 @@ export function computerSentence(info: ComputerInfo) {
         ? `Paths outside your folder${info.execAllowed ? ", your home (to read)" : ""}${info.folders.length > 0 ? " and those" : ""} are refused.`
         : "Paths outside your folder (and those) are refused; ask for another folder with request_folder_access.",
     info.execAllowed
-      ? "When asked about something on it, find out yourself before answering: run the tool's CLI in a non-interactive form (--help, --json, -p) or a tool made for that question (e.g. `npx ccusage` sums Claude Code's token use and cost from its local session logs). A command that only works interactively is not a dead end: look for another way to the same data. Never read or show credential files, tokens, keys or .env files, even when you can reach them. Hand work back to the person only when it truly needs them (a sign-in, a password, a screen only they can see), and then say exactly what to do."
+      ? "Asked about something on it, find out yourself first: the tool's CLI non-interactively (--help, --json, -p) or a tool for that question (`npx ccusage`: Claude Code's token use and cost); an interactive-only command is no dead end. Never read or show credential files, tokens, keys or .env files. Hand work back only when it truly needs the person (a sign-in, a password, their screen), saying exactly what to do."
       : "",
   ]
     .filter(Boolean)
@@ -946,7 +946,7 @@ export function createSandboxToolSource(
   ): ToolDefinition[] => [
     {
       name: "run_code",
-      description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Its runner is too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} Returns exit code, stdout and stderr. Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " With `keys`, saved Vault keys (their variable names, from vault_list) are set as environment variables of this one command only: use them as `$NAME` (bash) or `os.environ` / `process.env`, never print them (output shows them as [secret:NAME]). A routine's own run uses the keys its creator allowed and asks a person for any other; a run started by what a routine read gets none." : ""}`,
+      description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Its runner is too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} Returns exit code, stdout and stderr. Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " `keys`: Vault keys (vault_list's variable names) set in this command's environment only (`$NAME`, `os.environ`, `process.env`); never print them (output shows [secret:NAME]). A routine's own run uses the keys its creator allowed and asks a person for any other; a run started by what a routine read gets none." : ""}`,
       scope: SANDBOX_SCOPE,
       readsOutside: true,
       sensitive: requireApproval,
@@ -1254,7 +1254,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). To turn a text file into a native document, table, page or diagram, use export_file instead. A video you edited (a cut, a finished edit, a new version of one) is reviewed, not attached: upload it with attach false, then send_for_review with its artifact_id (its next version with review_id), and the conversation gets the review's card, which opens the player where people approve it or pin notes to a second. What a model generated (generate_video, generate_image) stays a file. Other copies (a high-quality master, a comparison sheet, the stills) go with attach false too, named in your reply in words, never as more files beside it: several files on one reply read as options to pick from.`,
+      description: `Share a file from your computer in this conversation: it goes to the Drive as is, attached to your reply. Any file up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip, never through you. artifact_id: a new version of that upload (not of an image, a video or a recording). The path is in your workspace (copy files in first with run_code). A text file as a native document, table, page or diagram: export_file. A video you edited is reviewed, not attached: upload it with attach false, then send_for_review with its artifact_id (next version: review_id). What a model generated (generate_video, generate_image) stays a file. Other copies (a master, the stills) also go with attach false, named in words: several files on one reply read as options.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
@@ -1263,7 +1263,7 @@ export function createSandboxToolSource(
           attach: {
             type: "boolean",
             description:
-              "false: saved in the Drive only, not attached to your reply (a high-quality copy, a comparison sheet beside the one file people review). Default true.",
+              "false: in the Drive only, not attached to your reply (a master, a comparison sheet). Default true.",
           },
           title: { type: "string", maxLength: 200 },
           artifact_id: { type: "string", minLength: 36, maxLength: 36 },

@@ -1,18 +1,21 @@
 import type { ArtifactContent, ArtifactDetail } from "@dougbot/client";
 import { documentStart, parseDelimited, patchCounts } from "@dougbot/client/lib/artifacts";
 import { formatBytes } from "@dougbot/client/lib/files";
+import { PREVIEW_WAIT_MS, usePreviewGivesWay } from "@dougbot/client/lib/preview-wait";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
+import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
 import { glassSurface, MONO } from "../shared/parts";
+import { useFileActions } from "./actions";
 import { encodeFileList, extensionOf, fileInfo } from "./logic";
 import { useLightPicture } from "./source";
 
@@ -20,7 +23,8 @@ import { useLightPicture } from "./source";
  * An attachment as a tile (as on the web): what it holds drawn small on top (its cover: a document's start, a table's
  * first rows, a change's files, a text file's first lines, else its type) and its name, whole, with its kind and size
  * under it. A picture is only the picture: its name and size are what a screen reader hears and what the picture
- * viewer's header says. A tap opens it: a picture in the picture viewer, the rest in the file screen.
+ * viewer's header says. A tap opens it: a picture in the picture viewer, the rest in the file screen. Its details still
+ * on their way after `PREVIEW_WAIT_MS`, or failed, it is the file's row (its name and extension), tappable all the same.
  */
 
 /** What a cover shows of a table, a code change or a text file: the rest is in the file screen. */
@@ -67,6 +71,7 @@ export function AttachmentTile({
   failed = false,
   picture: seen = false,
   width,
+  rowWidth,
   single = false,
 }: {
   file: TileFile;
@@ -75,6 +80,8 @@ export function AttachmentTile({
   /** Known to be a picture before it loads (by its name), so its tile never sheds a foot once it does. */
   picture?: boolean;
   width: number;
+  /** The whole row a picture's half tile sits in: the width it takes once it is the file's row, its name whole. */
+  rowWidth?: number;
   /** Alone on its message: a taller cover. */
   single?: boolean;
 }) {
@@ -85,37 +92,58 @@ export function AttachmentTile({
   const content = detail?.content;
   const name = detail?.kind === "file" ? info?.name || file.title : detail?.title || file.title;
   const picture = info ? info.view === "image" : seen;
+  // A preview that fails or keeps loading past its time gives way to the file's row, which opens the file: never a
+  // card that reads "Carregando" for minutes and does nothing under the finger (`usePreviewGivesWay`).
+  const gaveWay = usePreviewGivesWay(!detail, failed, PREVIEW_WAIT_MS, `tile:${file.id}@${file.version ?? "latest"}`);
+  const ext = extensionOf(file.title).toUpperCase();
   const meta = !detail
     ? failed
       ? t("mobile.files.loadFailed")
-      : t("mobile.common.loading")
+      : gaveWay
+        ? ext
+        : t("mobile.common.loading")
     : metaOf(t, detail, i18n.language || "en");
   const icon: IconName =
     !content || content.kind === "file" ? (picture ? "image" : fileIconOf(info?.type)) : KIND_ICON[content.kind];
+  // Without its details (they never came), the file screen and the picture viewer load the file by its id themselves.
   const open = () => {
-    if (!detail) return;
-    const older = detail.shownVersion < detail.version;
+    const older = detail ? detail.shownVersion < detail.version : false;
     if (picture)
       router.push({
         pathname: "/images",
-        params: { files: encodeFileList([{ id: file.id, version: detail.shownVersion }]), at: "0" },
+        params: { files: encodeFileList([{ id: file.id, version: detail?.shownVersion ?? file.version }]), at: "0" },
       });
     else
       router.push({
         pathname: "/file/[id]",
-        params: { id: file.id, ...(older ? { v: String(detail.shownVersion) } : {}) },
+        params: { id: file.id, ...(detail && older ? { v: String(detail.shownVersion) } : {}) },
       });
+  };
+  // Its own element to a screen reader, apart from the message around it: its name, kind and size, a tap opens it and
+  // the hold offers what the file screen's "…" does (send, download, the Drive). With a finger the hold is the file's
+  // on Android; on iOS it stays the message's system menu, which wraps the row.
+  const actions = useFileActions(detail);
+  const more = detail ? () => actions.more(picture) : undefined;
+  const hold = {
+    ...(more && Platform.OS !== "ios" ? { onLongPress: more, delayLongPress: 380 } : {}),
+    ...spokenActions([more ? { name: "longpress", label: t("mobile.files.more"), run: more } : null]),
   };
   // Nothing to draw small (an HTML page, an archive, a file the server keeps no text of): one compact glass row, its
   // mark, its name and "type · size", never an empty box over it (the redesign's file row).
   const covered = picture || !content || content.kind !== "file" || Boolean(content.text);
-  if (detail && !covered)
+  if ((detail && !covered) || (!detail && gaveWay))
     return (
       <Pressable
         onPress={open}
+        {...hold}
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${meta}`}
-        style={({ pressed }) => [styles.compactFile, glassSurface(scheme), { width }, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.compactFile,
+          glassSurface(scheme),
+          { width: !detail && rowWidth ? Math.max(width, rowWidth) : width },
+          pressed && styles.pressed,
+        ]}
       >
         <View style={[styles.fileMark, { backgroundColor: c.plate }]}>
           <Icon name={icon} size={17} color={c.ink2} />
@@ -133,7 +161,7 @@ export function AttachmentTile({
   return (
     <Pressable
       onPress={open}
-      disabled={!detail}
+      {...hold}
       accessibilityRole={picture ? "imagebutton" : "button"}
       accessibilityLabel={`${name}, ${meta}`}
       style={({ pressed }) => [

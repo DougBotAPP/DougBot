@@ -394,3 +394,90 @@ attach tool listed directly. Measured on production and the lab the same day wit
 five long tasks in two rounds, each in a new session, and two blind judges: the scores matched on four tasks, but on the
 script task production's agent wrote and tested the script in its own terminal, then pasted the code and named a path
 in its folder (6.5 against the lab's 8.8), with `upload_file` behind `tool_call` and no rule asking for it.
+
+## Addendum 2026-12-05: a routine's firing starts its own session
+
+Asked by the owner: a faster DougBot, with nothing broken. The addendum of 2026-11-26 gave a routine one session for all
+its firings. Measured on production (sizes and times only): one agent's routine every 15 minutes resumed the same
+session, read about 600k tokens a turn (213k a call on average, 466k at its peak, growing ~1.6k a firing), ~68 million
+tokens a day, 30% of all the input, and each call took ~5 s against ~3.4 s under 60k.
+
+**Decision.** A routine's firing (its brief, `meta.routineBrief`, or a routine calling the agent in a conversation,
+`meta.routine`) binds a **new** session every time (`routineFiringSession` in `brains/select.ts`). It stays bound to the
+routine, so its turns keep the lean system text, the skills and the event log (`cliSessionTurn` needs a binding), and
+the binding follows the latest firing. The brief already carries what a firing needs (the routine's prompt, its state
+and its delivery, `routine-brief.ts`, `routine-room.ts`, ADR 0053), and the new session's first turn gets the routine's
+short handoff (`renderRoutineHandoff`). A pause of the same run (an approval, an answer) still resumes its own session:
+`run.brainSessionId` is read first. Tasks, files and conversations keep their sessions as before.
+
+**Measured** (`cli-session-pieces.test.ts`, "ten routine firings"): ten firings through a fake CLI that keeps what each
+session read, four calls a turn and the production's growth of 1.6k tokens a firing. Before: 692,140 input tokens, the
+tenth firing reading 129,136. After: 93,136, every firing ~9,300 (−87%). In production the first turn of a session is
+the system text and the brief (tens of thousands of tokens, not the 213k a resumed call read).
+
+**What isn't done, and why.**
+
+- No routine declares that it continues the previous firing's work, so none keeps its session and the ~60k cap for one
+  that would is not needed. A routine that needs it later gets a field of its own and that cap, never the old default.
+- Conversations keep their session as they were. A restart above ~150k tokens has no safe mechanism for Claude Code
+  today: its compaction is the CLI's own (`compactionModeOf` is `native`, which the pre-turn plan leaves alone, ADR
+  doug-0093) and the 150k cut was removed by doug-0093 on purpose. Codex (`events`) and Antigravity (`handoff`) already
+  compact or rotate at 80% of the window, or of `agents.context_tokens` when it is set. Recorded here for a later
+  decision.
+- Review of a routine's work (§6) counts turns per session; one firing rarely reaches the review's threshold, as before
+  2026-11-26 when a routine's runs were never bound.
+
+## Addendum 2026-12-05: less weight on every call
+
+Every CLI turn makes 3 to 8 model calls, and each one carries the session's system text and the bridge's `tools/list`. Production sent 34–54 KB of tools and, in the system text, the same catalog's names twice. This addendum cuts what repeats, and measures what is left.
+
+- **Measured.** A session's first turn keeps `cliSystem` on a `context` step: the characters of the text sent, of each `# ` section, the sections the lean cut left out, the update block and "# This turn". Each `tools/list` the bridge answers keeps `toolsList`: how many tools, their characters, their descriptions' and the heaviest eight (once per run and size; `cli-session/weight.ts`). Sizes only, never text.
+- **The catalog by group.** `tool_search`'s description no longer names every tool behind it (up to 800 names, 4.6–14 KB): it counts them by group, the connector's name or the scope's group (`toolGroupLabel`), "Catalog: 412 tools (Asana 40, Files (Drive) 9, …)". A group's name finds its tools in the search.
+- **"# What you can do" in fewer words.** For an agent with `cli_session`, `describeCapabilities(…, { compact: true })`: the tools its CLI lists directly (`listedByName`) aren't named again, a connected app past 12 tools is a count and how to search it, every guidance line says the same rule in fewer words, and "## Your means" goes (its tool list and "# Conduct" say it).
+- **Left to the tool.** "# Reacting" is left out of the lean text: `react` is listed directly with the same rule. The Drive inputs every saving tool shares (`shared_drive`, `folder`, `draft`) and the descriptions of `upload_file`, `request_secret` and `ask_user` say the same in fewer words.
+- **What changes last.** The lean text puts the sections that follow the state of things ("Where you are", "Keeping your word", "Not set up yet", …) after the rest, so a new session's text starts with what every session of the agent shares and the provider's cached prefix reaches further.
+
+Nothing is hidden from the direct list in this round; which tools stay direct is decided after an A/B. `packages/engine/test/cli-session-weight.test.ts` measures a typical agent and the Doug with the fixtures and holds the ceilings.
+
+## Addendum 2026-12-06: a routine resumes its session up to a cap
+
+**Context.** With a session per firing (addendum 2026-12-05), production's routine every 15 minutes read far less a
+call (`maxContext` p50 141k → 47k) and 32% fewer tokens a run, but each run took 61% longer (p50 14.3 s → 23 s): the
+turn went from 4 model calls to 6. The steps show why (tool names and order only, commands compared by hash): resumed,
+every firing ran the same 3 commands, the same length each time, a recipe the session had learned; a new session ran
+4 to 5 different commands every firing, finding its way again, and lost the provider's cached prefix.
+
+**Decision.**
+
+- **The cap.** A firing resumes the routine's bound session while it holds less than `ROUTINE_SESSION_CAP` (60k
+  tokens), and binds a new one past it (`routineBinding`, `routineSessionSize`, `routineResumes` in
+  `brains/select.ts`). The size is the session's own budget (`brain_sessions.last_used_tokens`, the last call's
+  occupancy) or, without it, the largest `maxContext` of a call of its latest run; unknown starts afresh, as on
+  2026-12-05. The binding must still be resumable (`boundSession`: same computer and account, not busy, no "Nova
+  sessão"). With production's ~47k a new session and ~1.6k of growth a firing, about one firing in eight starts a session.
+- **The last firing's steps in the new session.** A new session of a routine gets, in its handoff, the steps of the
+  latest finished run of the same agent and routine (`lastFiringSteps` in `history/handoff.ts`): its commands whole up
+  to 600 characters, the code `run_code` ran, credentials redacted as every captured step (`work-steps.ts`), at most
+  3,000 of the handoff's 8,000 characters (`ROUTINE_STEPS_CHARACTERS`), headed to reuse them instead of looking for
+  the way again. The state the CLI fetched isn't copied there: what it read changes every firing; the way to read it
+  doesn't.
+- **A fix on the way.** The history scope checked a routine room's key against `a:<agent>|r:` while the key is
+  `routine|a:<agent>|r:<routine>` (`routineRoomKey`), so no routine room's history or handoff was ever read: a routine's
+  new session never got its handoff. It reads `routineRoomKey(agent, "")` now (`history/queries.ts`).
+- Conversations, tasks and files don't change; neither does a pause of the same run.
+
+**Measured** (`cli-session-pieces.test.ts`, "ten routine firings"): the same ten firings run twice through a fake CLI
+in production's shape (~45k of system text and tools on every call, 1.6k of growth a firing, 6 calls a turn on a new
+session and 4 on a resumed one). Front A, a session per firing: 60 calls, 2,843,704 input tokens, 483,284 of them past
+the cached prefix, largest call 47k. This addendum: 8 of 10 firings resumed, 44 calls (−27%), 2,349,464 tokens (−17%),
+123,284 past the cache (−74%), largest call 61k (under the cap plus one firing).
+
+## Addendum 2026-12-06: the heaviest tools, and bounds left to the gateway
+
+After the cut of 2026-12-05 production's routine still listed 43 tools in 50.7 KB, `browser_do` (5.1 KB), `hand_off` (4.4 KB) and `run_code` (3.4 KB) first.
+
+- **The heaviest descriptions say each rule once, in fewer words.** `browser_do`, `hand_off`, `run_code`, `create_artifact`, `upload_file`, `create_issue`, `update_issue`, `request_approval`, `request_secret`, `ask_user`, `ask_choices`, `ask_agent`, `tell_agent`, `remember`, `browser_open`, and the `why` every request for a person carries. A step's or a field's long example goes when the refusal of a call that misses it already says it: `hand_off`'s `proposals` name each kind's fields once (a proposal missing one is told which), and `fill_contact`'s `fields` are one map whose names the description lists, instead of fifteen properties (`screenStepOf` keeps only those names).
+- **Bounds that tell the model nothing are left out of the listing.** `mcpListing` drops `minLength` 1 and any `maxLength` from 4,000 up (`listedSchema`, `LISTED_MAX_LENGTH_FROM`). The Tool Gateway still checks each call against the tool's own schema, and its refusal names the bound ("too long (at most 8000 characters)"). Bounds that guide (a 200-character summary, a 40-character `why`, an id's 36) stay.
+- **The browser, the desktop and the computer go only where the agent has them.** As before, a tool the agent's scopes or the run's policy don't allow is neither listed nor found by the search; the weight test now holds that for an agent with no computer.
+
+Measured with the weight test's fixtures (now with tasks and `request_approval`, as most agents have): a typical agent's list 33,390 → 29,946 characters with its computer, 25,883 → 23,676 without one, 37,837 → 32,499 with the browser in a routine's run; the Doug's 33,403 → 29,959. An A/B on Haiku (Claude Code, the bridge's real list, 9 requests that use the browser, `run_code` and `hand_off`, 5 runs each) went from 41 to 44 right calls of 45, and from 15 to 10 calls refused by a schema.

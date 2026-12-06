@@ -1,4 +1,4 @@
-import { Canvas, Circle, Group, Path, Skia } from "@shopify/react-native-skia";
+import { Canvas, Circle, Group, Path, Skia, usePathValue } from "@shopify/react-native-skia";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,12 +11,22 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, Icon } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
+import { shockwaveEnvelope } from "@/ui/motion/vidro-lima";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { Face } from "../shared/Face";
@@ -39,8 +49,57 @@ const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 1.8;
 const FOCUS = { duration: 420, easing: Easing.out(Easing.cubic) };
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const LENS_SPRING = { damping: 20, stiffness: 210, mass: 0.9 } as const;
 /** A sky that assembled once doesn't again in this run of the app: the moment is the first look, not every visit. */
 const assembled = new Set<string>();
+
+/** Evaluates a quad-eased comet progress [0..1] along flat `[ax, ay, bx, by, ...]` link segments on UI thread. */
+function appendCometSegments(
+  b: {
+    moveTo: (x: number, y: number) => void;
+    lineTo: (x: number, y: number) => void;
+    addCircle: (x: number, y: number, r: number) => void;
+  },
+  coords: readonly number[],
+  clockSec: number,
+  heads: boolean,
+  isBurst: boolean,
+  burstProg: number,
+) {
+  "worklet";
+  const count = Math.floor(coords.length / 4);
+  if (count <= 0) return;
+  for (let i = 0; i < count; i++) {
+    const ax = coords[i * 4] ?? 0;
+    const ay = coords[i * 4 + 1] ?? 0;
+    const bx = coords[i * 4 + 2] ?? 0;
+    const by = coords[i * 4 + 3] ?? 0;
+    let rawT = 0;
+    if (isBurst) {
+      rawT = burstProg;
+    } else {
+      const cycle = 2.2;
+      const offset = (i % 3) * (cycle / 3);
+      const local = (((clockSec + offset) % cycle) + cycle) % cycle;
+      if (local > 1.5) continue;
+      rawT = local / 1.5;
+    }
+    if (rawT <= 0.005 || rawT >= 0.995) continue;
+    const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - 2 * (1 - rawT) * (1 - rawT);
+    const tailT = Math.max(0, t - 0.24);
+    const hx = ax + (bx - ax) * t;
+    const hy = ay + (by - ay) * t;
+    if (heads) {
+      const r = isBurst ? 3.2 * (1 - 0.35 * t) : 2.8;
+      b.addCircle(hx, hy, r);
+    } else {
+      const tx = ax + (bx - ax) * tailT;
+      const ty = ay + (by - ay) * tailT;
+      b.moveTo(tx, ty);
+      b.lineTo(hx, hy);
+    }
+  }
+}
 
 /** One path of straight lines between stars (drawn as a stroke, smooth at any size). */
 function linesPath(links: StarLink[], at: Map<string, Point>) {
@@ -66,42 +125,17 @@ function dotsPath(stars: Star[], at: Map<string, Point>) {
   return path.build();
 }
 
-/** A light that passes along the links used lately, one at a time: a small lime dot (UI thread). */
-function Pulse({ links, at, color }: { links: StarLink[]; at: Map<string, Point>; color: string }) {
-  const reduced = useReducedMotion();
-  const paused = useLivePaused();
-  const progress = useSharedValue(0);
-  const [link, setLink] = useState<StarLink | null>(null);
-  const turn = useRef(0);
-  const moving = !reduced && !paused && links.length > 0;
-  useEffect(() => {
-    if (!moving) {
-      setLink(null);
-      return;
-    }
-    const next = () => {
-      turn.current += 1;
-      setLink(links[turn.current % links.length] ?? null);
-      progress.value = 0;
-      progress.value = withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.quad) });
-    };
-    next();
-    const timer = setInterval(next, 1900);
-    return () => clearInterval(timer);
-  }, [moving, links, progress]);
-  const a = link ? at.get(link.from) : undefined;
-  const b = link ? at.get(link.to) : undefined;
-  const style = useAnimatedStyle(() => {
-    if (!a || !b) return { opacity: 0 };
-    return {
-      opacity: 1 - progress.value ** 4,
-      transform: [
-        { translateX: a.x + (b.x - a.x) * progress.value - 2.5 },
-        { translateY: a.y + (b.y - a.y) * progress.value - 2.5 },
-      ],
-    };
-  });
-  return <Animated.View pointerEvents="none" style={[styles.pulse, { backgroundColor: color }, style]} />;
+/** Packs undirected or directed links `[ax, ay, bx, by, ...]` as plain numbers for UI-thread comet rendering. */
+function packLinks(links: StarLink[], at: Map<string, Point>, originId?: string): number[] {
+  const out: number[] = [];
+  for (const l of links) {
+    const reverse = originId !== undefined && l.to === originId && l.from !== originId;
+    const a = at.get(reverse ? l.to : l.from);
+    const b = at.get(reverse ? l.from : l.to);
+    if (!a || !b) continue;
+    out.push(a.x, a.y, b.x, b.y);
+  }
+  return out;
 }
 
 /** One star's tap, an agent's face, and its name when it has one (kept whole inside a still window). */
@@ -185,6 +219,7 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
   const { scheme } = useTheme();
   const ink = skyInk(scheme);
   const reduced = useReducedMotion();
+  const paused = useLivePaused();
   const still = !(onSelect && explore);
   const [width, setWidth] = useState(0);
   const placedStars = useMemo(() => placeStars(map), [map]);
@@ -206,6 +241,14 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
   const drawn = useSharedValue(play ? 0 : 1);
   const hotDrawn = useSharedValue(1);
   const chosenOnce = useRef(false);
+  const lensX = useSharedValue(0);
+  const lensY = useSharedValue(0);
+  const lensR = useSharedValue(0);
+  const lensOn = useSharedValue(0);
+  const tapRipple = useSharedValue(0);
+  const burstProg = useSharedValue(0);
+  const cometClock = useSharedValue(0);
+  const lensPlaced = useRef(false);
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
@@ -271,8 +314,64 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
         at,
       ),
       ring: spot && chosen ? { ...spot, r: chosen.kind === "agent" ? 23 : nodeRadius(chosen) + 6 } : null,
+      recentCoords: packLinks(recent.slice(0, 6), at),
+      burstCoords: packLinks(map.links.filter(touches).slice(0, 8), at, selected ?? undefined),
     };
-  }, [map, at, selected]);
+  }, [map, at, selected, recent]);
+
+  useEffect(() => {
+    const ring = art.ring;
+    if (!ring) {
+      lensOn.value = 0;
+      return;
+    }
+    lensOn.value = 1;
+    if (!lensPlaced.current || reduced) {
+      lensX.value = ring.x;
+      lensY.value = ring.y;
+      lensR.value = ring.r;
+      lensPlaced.current = true;
+      return;
+    }
+    lensX.value = withSpring(ring.x, LENS_SPRING);
+    lensY.value = withSpring(ring.y, LENS_SPRING);
+    lensR.value = withSpring(ring.r, LENS_SPRING);
+    tapRipple.value = 0.001;
+    tapRipple.value = withTiming(1, { duration: 480, easing: EASE_OUT });
+    burstProg.value = 0.001;
+    burstProg.value = withTiming(1, { duration: 680, easing: Easing.out(Easing.quad) });
+  }, [art.ring, reduced, lensX, lensY, lensR, lensOn, tapRipple, burstProg]);
+
+  const animateComets = !reduced && !paused && art.recentCoords.length > 0 && !(still && !width);
+  useFrameCallback((frame) => {
+    cometClock.value += (frame.timeSincePreviousFrame ?? 16) / 1000;
+  }, animateComets);
+
+  const recentCoords = art.recentCoords;
+  const burstCoords = art.burstCoords;
+  const cometTailsPath = usePathValue((b) => {
+    "worklet";
+    if (reduced) return;
+    if (recentCoords.length > 0) appendCometSegments(b, recentCoords, cometClock.value, false, false, 0);
+    if (burstCoords.length > 0 && burstProg.value > 0.005 && burstProg.value < 0.995) {
+      appendCometSegments(b, burstCoords, cometClock.value, false, true, burstProg.value);
+    }
+  });
+  const cometHeadsPath = usePathValue((b) => {
+    "worklet";
+    if (reduced) return;
+    if (recentCoords.length > 0) appendCometSegments(b, recentCoords, cometClock.value, true, false, 0);
+    if (burstCoords.length > 0 && burstProg.value > 0.005 && burstProg.value < 0.995) {
+      appendCometSegments(b, burstCoords, cometClock.value, true, true, burstProg.value);
+    }
+  });
+  const lensGlowR = useDerivedValue(() => lensR.value + 7);
+  const rippleR = useDerivedValue(() => {
+    const env = shockwaveEnvelope(tapRipple.value);
+    return Math.max(1, lensR.value) * (0.9 + 0.65 * (env.scale - 1));
+  });
+  const rippleOp = useDerivedValue(() => shockwaveEnvelope(tapRipple.value).opacity * 0.72 * lensOn.value);
+  const rippleW = useDerivedValue(() => shockwaveEnvelope(tapRipple.value).width);
 
   const gesture = useMemo(() => {
     const pan = Gesture.Pan()
@@ -322,22 +421,30 @@ export function Constellation({ map, selected, height, onSelect, explore = true,
             <Group opacity={lit}>
               <Path path={art.quiet} color={ink.dot} opacity={ink.dotDim} />
               <Path path={art.bright} color={ink.hot} />
-              {art.ring ? (
-                <>
-                  <Circle cx={art.ring.x} cy={art.ring.y} r={art.ring.r + 6} color={ink.glow} />
-                  <Circle
-                    cx={art.ring.x}
-                    cy={art.ring.y}
-                    r={art.ring.r}
-                    style="stroke"
-                    strokeWidth={1.5}
-                    color={ink.ring}
-                  />
-                </>
-              ) : null}
+              <Group opacity={lensOn}>
+                <Circle cx={lensX} cy={lensY} r={lensGlowR} color={ink.glow} />
+                <Circle cx={lensX} cy={lensY} r={lensR} style="stroke" strokeWidth={1.6} color={ink.ring} />
+                <Circle
+                  cx={lensX}
+                  cy={lensY}
+                  r={rippleR}
+                  style="stroke"
+                  strokeWidth={rippleW}
+                  color={ink.hot}
+                  opacity={rippleOp}
+                />
+              </Group>
+              <Path
+                path={cometTailsPath}
+                style="stroke"
+                strokeWidth={2.2}
+                strokeCap="round"
+                color={ink.hot}
+                opacity={0.5}
+              />
+              <Path path={cometHeadsPath} color={scheme === "dark" ? "#E2FF98" : "#9CFA05"} />
             </Group>
           </Canvas>
-          <Pulse links={recent} at={at} color={ink.hot} />
           <Animated.View style={[StyleSheet.absoluteFill, spots]} pointerEvents="box-none">
             {map.stars.map((s) => {
               const p = at.get(s.id);
@@ -474,7 +581,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   nameStrong: { fontFamily: DB_FONTES.texto600 },
-  pulse: { position: "absolute", left: 0, top: 0, width: 5, height: 5, borderRadius: 3 },
   card: { marginHorizontal: 16, marginTop: 12 },
   cardHead: {
     flexDirection: "row",

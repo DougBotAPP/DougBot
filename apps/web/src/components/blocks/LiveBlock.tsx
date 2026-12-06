@@ -360,8 +360,19 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   if (a?.content.kind !== "block") {
     return (
       <div className="live-block live-block--loading" aria-busy="true">
-        <Spinner />
-        <span>{t("blocks.building")}</span>
+        <div className="live-block__skel-head">
+          <Spinner />
+          <span>{t("blocks.building")}</span>
+        </div>
+        <div className="live-block__skel-chips" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="live-block__skel-cards" aria-hidden="true">
+          <div />
+          <div />
+        </div>
       </div>
     );
   }

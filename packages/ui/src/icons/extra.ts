@@ -317,6 +317,8 @@ export const extraIcons = {
   ],
   /** Routines: event trigger. */
   bolt: [["path", { d: "M11 3 5 11h5l-1 6 6-8h-5z" }]],
+  /** Drive: a folder's card opens it (↗). */
+  arrowUpRight: [["path", { d: "M6 14 14 6M7.5 6H14v6.5" }]],
   /** Conversation: back to the latest messages. */
   arrowDown: [["path", { d: "M10 5v10M5.5 10.5 10 15l4.5-4.5" }]],
   /** Calendar: next week. */

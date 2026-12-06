@@ -36,6 +36,7 @@ import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
 import { BudgetExceededError, ConflictError, NotFoundError, PersonLimitError, ValidationError } from "../errors";
 import type { ModelGateway } from "../gateway";
+import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
 import { can, getMembership, requireActiveMembership } from "../organizations";
@@ -959,6 +960,8 @@ export type WhatsAppAgentOutcome =
   | "no_agent"
   | "limit"
   | "usage_cap"
+  /** The workspace's kill switch stops it (docs/adr/doug-0136-guardrails-and-governance.md). */
+  | "guardrail_paused"
   | "failed"
   | "wait"
   | "interrupted"
@@ -1029,6 +1032,10 @@ export async function answerWhatsAppChat(
   }
   const cap = await checkUsageCap(deps.db, account.orgId, { agentId: agent.id, personWaiting: false, now: now() });
   if (cap.blocked) return "usage_cap";
+  // Nobody waits on the number's answer in the app: the workspace's kill switch for autonomous work holds it too.
+  if (await checkGuardrailPause(deps.db, account.orgId, { agentId: agent.id, personWaiting: false })) {
+    return "guardrail_paused";
+  }
   const day = new Date(now().getTime() - 24 * 3600_000);
   const [inChat, onNumber] = await Promise.all([
     sentSince(deps, eq(messages.chatId, chat.id), day),

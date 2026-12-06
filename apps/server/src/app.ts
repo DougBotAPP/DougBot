@@ -17,6 +17,8 @@ import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
 import { errorPages } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
+import { createLocalizedPage } from "./http/page-lang";
+import type { RouteTimings } from "./http/route-timings";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { accessRoutes } from "./routes/app/access";
@@ -54,6 +56,7 @@ import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
+import { governanceRoutes } from "./routes/app/governance";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
@@ -156,6 +159,8 @@ export interface AppOptions {
   /** Directory with the built web app (Vite SPA). Skipped when absent. */
   webDir?: string;
   log?: Logger;
+  /** Each `/api/*` route's time to answer, kept in memory and logged by the server (`http/route-timings.ts`). */
+  routeTimings?: RouteTimings;
 }
 
 /**
@@ -321,6 +326,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", planUsageRoutes(deps));
     api.route("/app", personUsageRoutes(deps));
     api.route("/app", usageCapsRoutes(deps));
+    api.route("/app", governanceRoutes(deps));
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
@@ -519,6 +525,8 @@ export function createApp(options: AppOptions) {
     if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
     return apiError(c, 500, "internal_error", "Something went wrong on our side");
   });
+  // First, so it times everything the request goes through.
+  if (options.routeTimings) app.use("/api/*", options.routeTimings.middleware);
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   app.use("/api/*", apiBodyLimit);
@@ -681,6 +689,10 @@ export function createApp(options: AppOptions) {
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
     });
+    // The app's page says the reader's language (`http/page-lang.ts`): its own address is asked before `assets`, which
+    // would send the file as built.
+    const page = createLocalizedPage(join(options.webDir, "index.html"));
+    app.on("GET", ["/", "/index.html"], async (c, next) => (await page(c)) ?? next());
     app.use("/*", (c, next) => (isApi(c.req.path) || isSourceMap(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
     // and `vite:preloadError` then load the new version. No CDN keeps the 404.
@@ -707,7 +719,7 @@ export function createApp(options: AppOptions) {
       "/sitemap-index.xml",
     ];
     app.on("GET", crawlerFiles, (c) => c.text("Not found", 404));
-    app.get("/*", (c, next) => (isApi(c.req.path) ? next() : spa(c, next)));
+    app.get("/*", async (c, next) => (isApi(c.req.path) ? next() : ((await page(c)) ?? spa(c, next))));
   }
 
   return app;

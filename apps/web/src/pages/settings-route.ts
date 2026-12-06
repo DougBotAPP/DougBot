@@ -14,6 +14,7 @@ export type SettingsSection =
   | "members"
   | "invites"
   | "roles"
+  | "governance"
   | "vault"
   | "audit"
   | "access"
@@ -47,6 +48,7 @@ export const SETTINGS_SECTION_IDS: readonly SettingsSection[] = [
   "members",
   "invites",
   "roles",
+  "governance",
   "usage",
   "billing",
   "connectors",
@@ -86,7 +88,7 @@ export const RIGHT_HAND_SECTION = "right_hand";
  * `?request={id}&do=approve|deny` (a request to join, from the admins' email),
  * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
  * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
- * (Auditoria filtered to that agent).
+ * (Auditoria filtered to that agent), `?tab=` (Governança's tab).
  */
 export const settingsSearch = (
   search: Record<string, unknown>,
@@ -106,6 +108,8 @@ export const settingsSearch = (
   person?: string;
   /** Cargos, with Criar cargo open (⌘K). */
   create?: 1;
+  /** Governança: the tab it opens on (`overview`, `policies`, `approvals`, `access`, `activity`). */
+  tab?: string;
 } => ({
   connected: typeof search.connected === "string" ? search.connected : undefined,
   outcome: typeof search.outcome === "string" ? search.outcome : undefined,
@@ -120,4 +124,5 @@ export const settingsSearch = (
   agent: typeof search.agent === "string" ? search.agent : undefined,
   person: typeof search.person === "string" ? search.person : undefined,
   create: search.create === undefined ? undefined : 1,
+  tab: typeof search.tab === "string" ? search.tab : undefined,
 });

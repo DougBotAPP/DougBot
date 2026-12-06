@@ -703,6 +703,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * Created by `EXTRA_COLUMNS`.
    */
   usageCaps: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * Workspace guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md): the kill switch (`pause`),
+   * the domain and outbound recipient policies, mandatory approvals and DLP. Read through `normalizeGuardrails`
+   * (`packages/engine/src/guardrails.ts`); `{}` = the defaults. Created by `EXTRA_COLUMNS`.
+   */
+  guardrails: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

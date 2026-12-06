@@ -124,6 +124,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "task.start",
   "brain.turn",
   "brain.route",
+  "brain.prewarm",
   "git.sync",
   "browser.act",
   "browser.batch",
@@ -179,6 +180,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "brain.steer": "agent",
   // As the agent's own user: the account folder is lent to it, as for a turn.
   "brain.route": "agent",
+  // Its worker's processes, as for a turn.
+  "brain.prewarm": "agent",
   "git.sync": "agent",
   "mission.worktree": "agent",
   "access.request": "machine",
@@ -736,7 +739,8 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if ((NEW_WORK_OPS.has(req.op) || workStream(req)) && ctx.paused?.()) throw new RunnerError("paused", PAUSED);
   // About to restart into its new version (ADR doug-0005): a new turn starts on the new runner, seconds from now. The
   // agents' commands and file work go on: they are the steps of turns that run elsewhere, and are waited for too.
-  if (req.op === "brain.turn" && ctx.restarting?.()) throw new RunnerError("restarting", RESTARTING);
+  if ((req.op === "brain.turn" || req.op === "brain.prewarm") && ctx.restarting?.())
+    throw new RunnerError("restarting", RESTARTING);
   if (req.op === "pause.set") {
     if (!ctx.setPause) throw new RunnerError("unsupported", "This runner can't be paused from the apps.");
     const by = requireString(req.by, "by");
@@ -795,6 +799,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "account") return handleAccount(ctx, req);
   // Protocol 15: messages for a turn already running (never new work: a paused computer still takes them).
   if (req.op === "brain.steer") return doBrainSteer(ctx, req);
+  // Protocol 79: someone types in a conversation of this agent; its process starts ahead of the turn.
+  if (req.op === "brain.prewarm") {
+    if (!req.agent) throw new RunnerError("bad_request", "A process belongs to an agent");
+    const session = requireString(req.session, "session");
+    return ctx.brains ? ctx.brains.prewarm(req.agent.id, session) : ({ status: "unknown" } as const);
+  }
   if (req.op === "desktop.session.start" || req.op === "desktop.session.stop" || req.op === "desktop.session.status") {
     return handleDesktop(ctx, req);
   }
@@ -1832,6 +1842,8 @@ function describeOp(req: MachineRequest): string {
     case "brain.route":
       // Never the prompt: other people's messages.
       return `brain.route (${String(req.kind ?? "")}${req.account ? ", an account" : ""})`;
+    case "brain.prewarm":
+      return `brain.prewarm ${String(req.session ?? "").slice(0, 8)}`;
     case "git.sync": {
       const repos = Array.isArray(req.repos) ? req.repos.map((r) => String(r?.repo ?? "")).join(", ") : "";
       return `git.sync ${repos || "(existing checkouts)"}`;

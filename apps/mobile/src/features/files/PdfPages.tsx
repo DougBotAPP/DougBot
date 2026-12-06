@@ -1,4 +1,5 @@
 import { type ArtifactDetail, useApi } from "@dougbot/client";
+import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
@@ -48,7 +49,8 @@ export function PdfPages({ detail, onFailed }: { detail: ArtifactDetail; onFaile
     gcTime: 0,
     retry: 1,
   });
-  const failed = pdf.isError || pdf.data?.pages.length === 0;
+  // A PDF the phone can't read, or one whose pages keep not coming: the file's card (`usePreviewGivesWay`).
+  const failed = usePreviewGivesWay(!pdf.data, pdf.isError || pdf.data?.pages.length === 0, VIEW_WAIT_MS);
   useEffect(() => {
     if (failed) onFailed();
   }, [failed, onFailed]);

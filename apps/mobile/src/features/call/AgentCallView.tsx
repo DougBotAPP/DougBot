@@ -184,7 +184,7 @@ export function AgentCallView({
             <Text
               variant="caption"
               numberOfLines={1}
-              style={[styles.status, { color: failed ? undefined : live ? ink.green : ink.ink3 }]}
+              style={[styles.status, failed ? undefined : { color: live ? ink.green : ink.ink3 }]}
               tone={failed ? "danger" : undefined}
             >
               {status}

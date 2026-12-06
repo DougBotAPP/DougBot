@@ -1338,6 +1338,7 @@ export const enBoot = {
         usage: "AI and plan",
         account: "Your account",
         developer: "Developer",
+        governance: "Governance",
       },
       devOnLead: "Dev mode is on: the technical settings are in Developer, with the same look.",
       company: "Company",

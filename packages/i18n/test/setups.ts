@@ -256,7 +256,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // included: only a self-hosted server that is behind is shown them (doug-0071), and its guide's "Upgrades".
     "serverOutdated.run",
     "serverOutdated.runPinned",
-    "help.selfhost.install-on-a-server.sections.9.blocks.2",
+    "help.selfhost.install-on-a-server.sections.10.blocks.2",
     // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",

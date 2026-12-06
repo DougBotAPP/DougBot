@@ -30,8 +30,8 @@ never sent to browsers.
   after asking): on Linux with Docker's own script, on a Mac Colima with Homebrew.
   Without Docker, it also runs as one program with its database built in (On this computer, without
   Docker).
-- Nothing else: the installer fetches the Bun it runs the setup on. With Node.js 18 or newer,
-  `curl -fsSL https://dougbot.app/install | sh` is the same setup, and it also runs from the app's image.
+- Nothing else: the installer fetches the Bun it runs the setup on. The same setup also runs from the
+  app's image.
 - Sizing has not been measured yet. As a starting point for a small team: 2 vCPUs, 4 GB of RAM and
   20 GB of disk. The image is large (about 2 GB of dependencies), and the database and the files
   volume grow with use.
@@ -160,8 +160,7 @@ Without a terminal (cloud-init, a CI job) nothing is asked: the setup takes its 
 options given, and Docker is installed only with `--yes`. Without `--network` (or `--tailscale-key`,
 which means Tailscale), a new install is on this machine only.
 
-Without the installer, the same setup runs with `curl -fsSL https://dougbot.app/install | sh` in an empty directory
-(Node.js 18 or newer), or from the app's image, on the current directory:
+Without the installer, the same setup runs from the app's image, on the current directory:
 
 ```sh
 docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup
@@ -415,22 +414,18 @@ commands.
 A server added with it joins as `tag:dougbot`, approved, with a key that never expires. If your
 tailnet policy file limits who reaches what, let your people reach `tag:dougbot` on port 443.
 
-**The command**, in an empty directory on the server:
-
-```sh
-DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
-```
-
-No Node.js or Docker on the server? As root, the installer gets what's missing and then runs the
-same setup: give it `--yes` and the same options. Its own lines go to stderr, so stdout is still
-the setup's JSON; a failure before the setup starts is a line on stderr and exit code 1. Its
-`--plan` (`--dry-run` too) prints the installer's plan and runs nothing, not even the setup. The
-setup's plan as JSON comes from the setup itself, with `--dry-run --json`: through `npx`, or on a
-server the installer set up, the setup command it printed, with `--dry-run --json`.
+**The command**, on the server:
 
 ```sh
 curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
 ```
+
+The installer gets what's missing, Docker included (which needs root, and without a terminal is
+installed only with `--yes`), then runs the setup with the same options. Its own lines go to stderr,
+so stdout is the setup's JSON; a failure before the setup starts is a line on stderr and exit code 1.
+Its `--plan` (`--dry-run` too) prints the installer's plan and runs nothing, not even the setup. The
+setup's plan as JSON comes from the setup itself: on a server the installer set up, run the setup
+command it printed with `--dry-run --json`.
 
 - Every answer is a flag or an `DOUGBOT_SETUP_<OPTION>` variable; `--help` lists them, and a flag
   wins over a variable. With `--json` nothing is asked: a missing answer is a failed check, and the
@@ -443,7 +438,8 @@ curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-clie
   2: a wrong option.
 - The sentences in `error`, `fix` and `nextSteps` come in the setup's language (above): `check`
   and the keys don't change. Pass `--lang en` to read them in English.
-- `--dry-run --json` returns the plan and changes nothing.
+- The setup's `--dry-run --json` returns its plan and changes nothing (given to the installer,
+  `--dry-run` is the installer's own plan).
 - After a failure, do what `fix` says and run the same command again: it keeps what's done.
 - Tailscale that doesn't come up on a server that wasn't on it yet isn't a dead end: the exit code
   is 1 and `check` is the `tailscale.*` one, but DougBot is up without it, on this machine only or by
@@ -2153,7 +2149,7 @@ to one process and takes no worker.
 <details>
 <summary><b>From source</b></summary>
 
-To run your own changes, or before anything is published to GHCR and npm, build the image and the
+To run your own changes, or before anything is published to GHCR, build the image and the
 setup from a checkout. You need Git, Docker and [Bun](https://bun.sh) (`packageManager` in
 package.json names the version):
 

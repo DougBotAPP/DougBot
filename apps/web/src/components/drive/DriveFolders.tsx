@@ -2,6 +2,7 @@ import type { DriveFolder } from "@dougbot/client";
 import { useDriveOrganize } from "@dougbot/client";
 import { folderAndBelow, folderChain, folderRows } from "@dougbot/client/lib/drive-folders";
 import { errorText } from "@dougbot/client/lib/errors";
+import { relativeTime } from "@dougbot/client/lib/format";
 import {
   Button,
   cx,
@@ -16,8 +17,10 @@ import {
   Menu,
   OptionList,
 } from "@dougbot/ui";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ActorAvatar } from "@/components/AgentAvatar";
+import { useAuthorName } from "@/components/artifacts/ArtifactViewer";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -177,7 +180,7 @@ function PathStep({
   );
 }
 
-/** The folders in the one open, Google Drive's way: a tile each, its files' count, a drop target. */
+/** The folders in the one open: a card each (`FolderTile`), its files' count, a drop target. */
 export function FolderTiles({
   folders,
   folderId = null,
@@ -212,6 +215,71 @@ export function FolderTiles({
   );
 }
 
+/** How far the aurora follows the pointer from the card's middle, in px. */
+const FOLLOW = 22;
+
+const reducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Cards off screen sleep: one observer for every folder card marks the ones out of sight with `data-asleep`, and the
+ * stylesheet pauses their aurora. A Drive can show many folders, and each one's loops cost a little.
+ */
+let sleeper: IntersectionObserver | null = null;
+function watchSleep(el: HTMLElement) {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  sleeper ??= new IntersectionObserver(
+    (seen) => {
+      for (const e of seen) e.target.toggleAttribute("data-asleep", !e.isIntersecting);
+    },
+    { rootMargin: "120px" },
+  );
+  sleeper.observe(el);
+  return () => sleeper?.unobserve(el);
+}
+
+/**
+ * The aurora follows the pointer: a move sets `--fold-x`/`--fold-y` (up to ±22 px from the card's middle) and the
+ * stylesheet springs there; leaving sends it home. Touch and reduced motion leave it still.
+ */
+export function followPointer(el: HTMLElement, e: { clientX: number; clientY: number; pointerType?: string }) {
+  if (e.pointerType && e.pointerType !== "mouse") return;
+  if (reducedMotion()) return;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return;
+  const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+  const x = clamp((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * FOLLOW;
+  const y = clamp((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * FOLLOW;
+  el.style.setProperty("--fold-x", `${x.toFixed(1)}px`);
+  el.style.setProperty("--fold-y", `${y.toFixed(1)}px`);
+}
+
+export function restPointer(el: HTMLElement) {
+  el.style.removeProperty("--fold-x");
+  el.style.removeProperty("--fold-y");
+}
+
+/** "12 arquivos" with its number apart, drawn large; the words whole when the number isn't found in them. */
+function CountLine({ text, count }: { text: string; count: number }) {
+  const shown = String(count);
+  const at = text.indexOf(shown);
+  if (at < 0) return <span className="drive-folder__count">{text}</span>;
+  return (
+    <span className="drive-folder__count">
+      {text.slice(0, at)}
+      <strong className="drive-folder__num tabular">{shown}</strong>
+      {text.slice(at + shown.length)}
+    </span>
+  );
+}
+
+/**
+ * A folder as a card with a folder's tab: a slow lime and silver aurora on top (it turns, its blobs drift, it leans
+ * toward the pointer), a glass ↗, and the sheet with the tab holding the name and who made it, the files' count large
+ * at its foot and when it last changed. The whole card is one button that opens the folder; the menu sits over it.
+ */
 function FolderTile({
   folder,
   from,
@@ -225,19 +293,57 @@ function FolderTile({
   actions: FolderActions;
   canChange: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const authorName = useAuthorName();
   const drop = useDropTarget((ids) => actions.fileInto(ids, folder.id, from));
   const menu = entityMenu(() => [{ kind: "header", label: folder.name }, ...actions.entries(folder)]);
   const label = t("drive.folders.menu", { name: folder.name });
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => (ref.current ? watchSleep(ref.current) : undefined), []);
+  const count = folder.files ?? 0;
+  const by = authorName(folder.createdBy);
   return (
     <li
+      ref={ref}
       className={cx("drive-folder", drop.over && "drive-folder--over")}
+      onPointerMove={(e) => followPointer(e.currentTarget, e)}
+      onPointerLeave={(e) => restPointer(e.currentTarget)}
       {...(canChange ? { ...drop.props, ...menu } : {})}
     >
       <button type="button" className="drive-folder__open drive-hit" onClick={onOpen}>
-        <Icon name="folder" size={20} />
-        <span className="drive-folder__name">{folder.name}</span>
-        <span className="drive-folder__count tabular">{t("drive.folders.files", { count: folder.files ?? 0 })}</span>
+        <span className="drive-folder__canvas" aria-hidden="true">
+          <span className="drive-folder__drift">
+            <span className="drive-folder__aurora">
+              <span className="drive-folder__blob drive-folder__blob--a" />
+              <span className="drive-folder__blob drive-folder__blob--b" />
+              <span className="drive-folder__blob drive-folder__blob--c" />
+              <span className="drive-folder__blob drive-folder__blob--d" />
+            </span>
+          </span>
+        </span>
+        <span className="drive-folder__go" aria-hidden="true">
+          <Icon name="arrowUpRight" size={16} />
+        </span>
+        <span className="drive-folder__sheet">
+          <span className="drive-folder__tab">
+            <span className="drive-folder__name">{folder.name}</span>
+            {by && (
+              <span className="drive-folder__sub">
+                <ActorAvatar size="xs" actor={folder.createdBy} name={by} />
+                <span className="drive-folder__by">{by}</span>
+              </span>
+            )}
+            <svg className="drive-folder__fillet" viewBox="0 0 12 13" aria-hidden="true" focusable="false">
+              <path d="M0 0A12 12 0 0 0 12 12V13H0Z" />
+            </svg>
+          </span>
+          <span className="drive-folder__foot">
+            <CountLine text={t("drive.folders.files", { count })} count={count} />
+            <time className="drive-folder__when tabular" dateTime={folder.updatedAt}>
+              {relativeTime(t, i18n.language, folder.updatedAt)}
+            </time>
+          </span>
+        </span>
       </button>
       {canChange && (
         <span className="drive-folder__more">

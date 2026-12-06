@@ -151,6 +151,7 @@ import type {
   DesktopStatus,
   DeviceRequest,
   DevicesList,
+  DlpTestResult,
   DougTeamTemplate,
   DougTeamUnavailable,
   DriveFolder,
@@ -170,6 +171,7 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GovernanceOverview,
   HostComputer,
   HouseAi,
   IdRef,
@@ -238,12 +240,14 @@ import type {
   NewAgentSetup,
   NoticePrefs,
   OpenedBugReport,
+  OrgApprovalRuleView,
   Organization,
   OrgOverview,
   OrgPlanUsage,
   OrgRoles,
   OrgSettings,
   PageTarget,
+  PauseResult,
   PendingReturn,
   PeopleUsage,
   PersonLimits,
@@ -339,6 +343,7 @@ import type {
   WorkingRun,
   WorkspaceActionCard,
   WorkspaceActionCardView,
+  WorkspaceGuardrailsConfig,
   XcodeFixView,
 } from "./types";
 
@@ -607,10 +612,27 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             outcome: query.outcome?.length ? query.outcome.join(",") : undefined,
             waiting: query.waiting ? "true" : undefined,
             kind: query.kind,
+            q: query.q?.trim() || undefined,
+            from: query.from,
+            to: query.to,
+            guardrailsOnly: query.guardrailsOnly ? "true" : undefined,
             before: query.before,
             limit: query.limit,
           },
         }),
+      governance: (orgId) => request<GovernanceOverview>(`${org(orgId)}/governance`),
+      updateGuardrailPolicies: (orgId, patch) =>
+        request<WorkspaceGuardrailsConfig>(`${org(orgId)}/governance/policies`, { method: "PUT", json: patch }),
+      setWorkspacePause: (orgId, input) =>
+        request<PauseResult>(`${org(orgId)}/governance/pause`, { method: "PUT", json: input }),
+      setAgentPause: (orgId, agentId, input) =>
+        request<PauseResult>(`${org(orgId)}/governance/agents/${enc(agentId)}/pause`, { method: "PUT", json: input }),
+      orgApprovalRules: (orgId) => request<{ rules: OrgApprovalRuleView[] }>(`${org(orgId)}/governance/approval-rules`),
+      removeOrgApprovalRule: (orgId, ruleId) =>
+        request<{ agentId: string; ruleId: string }>(`${org(orgId)}/governance/approval-rules/${enc(ruleId)}`, {
+          method: "DELETE",
+        }),
+      testDlp: (orgId, input) => request<DlpTestResult>(`${org(orgId)}/governance/dlp/test`, { json: input }),
     } satisfies Partial<HttpApi["orgs"]>,
     agents: {
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),

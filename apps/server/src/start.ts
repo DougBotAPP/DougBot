@@ -143,6 +143,7 @@ import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
+import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
@@ -160,6 +161,8 @@ import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
 
+/** How often the API routes' timings go to the log. */
+const ROUTE_TIMINGS_EVERY_MS = 10 * 60_000;
 /** On SIGTERM, how long runs in progress get to finish before they are handed to the next instance. */
 const RUN_DRAIN_MS = 20_000;
 /** How long the other jobs running here get at least (as long as the runs take, if longer) before they go back. */
@@ -923,6 +926,13 @@ async function boot(
         if (vitals) log.info("client vitals", { vitals });
       }, 60_000);
   clientVitalsTimer?.unref?.();
+  // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
+  const routeTimings = createRouteTimings();
+  const routeTimingsTimer = setInterval(() => {
+    const routes = routeTimings.take();
+    if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
+  }, ROUTE_TIMINGS_EVERY_MS);
+  routeTimingsTimer.unref?.();
   // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
   const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
@@ -937,6 +947,7 @@ async function boot(
   });
   let stopping = false;
   const app = createApp({
+    routeTimings,
     edition,
     version,
     modules,
@@ -1025,6 +1036,7 @@ async function boot(
     streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
     live: liveSockets,
     ...(walletRelayVoice ? { walletRelayVoice } : {}),
+    typing: (where) => void engine.cliPrewarm.typing(where).catch(() => undefined),
   });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
@@ -1149,6 +1161,7 @@ async function boot(
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
     if (clientVitalsTimer) clearInterval(clientVitalsTimer);
+    clearInterval(routeTimingsTimer);
     serverCheck?.stop();
     dougUnlock?.stop();
     void server?.stop();

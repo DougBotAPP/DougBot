@@ -221,6 +221,24 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const qs = new URLSearchParams(Object.entries(period).filter((e): e is [string, string] => !!e[1]));
         return `${base}${org(orgId)}/usage/people.csv${qs.size ? `?${qs}` : ""}`;
       },
+      auditExportUrl: (orgId, query = {}) => {
+        const qs = new URLSearchParams();
+        const put = (k: string, v: string | undefined) => {
+          if (v) qs.set(k, v);
+        };
+        put("format", query.format);
+        put("actorType", query.actorType);
+        put("actorId", query.actorId);
+        put("via", query.via);
+        put("outcome", query.outcome?.length ? query.outcome.join(",") : undefined);
+        put("waiting", query.waiting ? "true" : undefined);
+        put("kind", query.kind);
+        put("q", query.q?.trim() || undefined);
+        put("from", query.from);
+        put("to", query.to);
+        put("guardrailsOnly", query.guardrailsOnly ? "true" : undefined);
+        return `${base}${org(orgId)}/audit/export${qs.size ? `?${qs}` : ""}`;
+      },
     }),
     agents: lazyNamespace(loadFeatures, "agents", {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents`)).agents,

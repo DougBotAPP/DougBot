@@ -27,7 +27,7 @@ import { inSessionSql, type SessionWindow, sessionWindowAt } from "../conversati
 import { isAgentOnlyDm } from "../dms";
 import { quietNoticeSql } from "../notices";
 import { getMembership } from "../organizations";
-import { isRoutineRoomKey } from "../routine-brief";
+import { isRoutineRoomKey, routineRoomKey } from "../routine-brief";
 import { replyThreadOf } from "../runs";
 import { readRefusal } from "../standing";
 import { channelReaderSql } from "../task-access";
@@ -186,9 +186,10 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     );
   if (!channel) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
-  // Routine room key must belong to this agent.
+  // Routine room key must belong to this agent (`routineRoomKey`: `routine|a:<agent>|r:<routine>`; the check read
+  // `a:<agent>` before 2026-12-06, so no routine room's history or handoff was ever read).
   const routineRoom = isRoutineRoomKey(channel.dmKey);
-  if (routineRoom && !channel.dmKey?.startsWith(`a:${ctx.agentId}|r:`)) {
+  if (routineRoom && !channel.dmKey?.startsWith(routineRoomKey(ctx.agentId, ""))) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
 

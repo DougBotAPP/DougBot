@@ -138,7 +138,7 @@ export function createApprovalRequestToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: REQUEST_APPROVAL_TOOL,
     description:
-      "Ask the people who decide to approve something before you do it, whenever your instructions, the workspace's rules or the person say it needs someone's approval (a query, a discount, a refund, a publication). Never ask the person who made the request with ask_user instead: they can't approve their own request. A card goes to the approvers (their Approvals and phone); your turn pauses until one decides, then you are told who decided and their note. Leave role and people out to ask the agent's owner and admins; name a role of the workspace (the board, a department) or people when your instructions say who approves. A tool that asks a person by itself doesn't need this.",
+      "Ask the people who decide to approve something before you do it, when your instructions, the workspace's rules or the person say it needs approval (a query, a discount, a refund, a publication). Never ask the requester with ask_user instead: they can't approve their own request. A card goes to the approvers; your turn pauses until one decides, then you hear who and their note. Without role or people it asks the agent's owner and admins; name a role (the board, a department) or people when your instructions say who approves. A tool that asks a person by itself doesn't need this.",
     scope: "",
     sensitive: true,
     inputSchema: {
@@ -148,25 +148,25 @@ export function createApprovalRequestToolSource(): ToolSource {
           type: "string",
           minLength: 1,
           maxLength: 200,
-          description: "What to approve, in one short line the approvers read first, in their language.",
+          description: "What to approve, one short line in the approvers' language.",
         },
         details: {
           type: "string",
           minLength: 1,
           maxLength: 2000,
           description:
-            "Exactly what you will do once approved (the query, the amount, the recipient): the approval covers that and nothing else.",
+            "Exactly what you will do once approved (the query, the amount, the recipient): it covers only that.",
         },
         role: {
           type: "string",
           maxLength: 60,
-          description: "A role of the workspace whose people approve it (as your instructions name it).",
+          description: "A workspace role whose people approve it.",
         },
         people: {
           type: "array",
           maxItems: PEOPLE_MAX,
           items: { type: "string", minLength: 1, maxLength: 100 },
-          description: "People who approve it, by @handle or name.",
+          description: "Approvers, by @handle or name.",
         },
       },
       required: ["summary", "details"],

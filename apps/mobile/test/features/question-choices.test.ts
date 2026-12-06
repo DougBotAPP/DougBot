@@ -26,9 +26,10 @@ describe("an agent's answer choices grow with their text and wrap", () => {
     const src = await read("island/NoticeIsland.tsx");
     const pill = src.slice(src.indexOf("function Pill("), src.indexOf("function useOpenNotice("));
     expect(pill).toContain("const opener = useOpenNotice(item.n, onOpened);");
-    expect(pill).toContain('{opener.canOpen ? <Chip label={t("island.see")} onPress={opener.open} /> : null}');
+    expect(pill).toContain('<Chip label={t("island.see")} onPress={opener.open} />');
+    expect(pill).toContain('name: "see", label: t("island.see"), run: opener.open');
     // The "+N" count, then "Ver" last.
-    expect(pill.indexOf("+{others}")).toBeLessThan(pill.indexOf('t("island.see")'));
+    expect(pill.indexOf("+{others}")).toBeLessThan(pill.indexOf('<Chip label={t("island.see")}'));
     const row = src.slice(src.indexOf("function IslandRow("));
     expect(row).toContain("const { canOpen, open } = useOpenNotice(n, onOpened);");
   });

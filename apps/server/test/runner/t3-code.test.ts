@@ -275,7 +275,7 @@ async function startFakeT3HttpServer(opts: FakeT3Options = {}) {
 
 describe("T3 Code protocol & runner account mirroring (ADR doug-0137)", () => {
   test("protocol 78 registers t3.* ops, allowlist, and frame validation", () => {
-    expect(MACHINE_PROTOCOL_VERSION).toBe(78);
+    expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(T3_CODE_PROTOCOL);
     expect(T3_CODE_PROTOCOL).toBe(78);
     expect(MACHINE_OPS).toContain("t3.status");
     expect(MACHINE_OPS).toContain("t3.call");

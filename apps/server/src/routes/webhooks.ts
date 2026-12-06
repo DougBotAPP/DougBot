@@ -93,6 +93,7 @@ const HOOK_REFUSALS = {
   too_large: "The body is larger than 256 KB",
   rate_limited: "Too many calls. Try again in a minute.",
   usage_cap: "Usage cap reached. Retry after the cap resets.",
+  guardrail_paused: "Paused by the workspace's administrators.",
 } as const;
 
 const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";

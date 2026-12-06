@@ -1,20 +1,48 @@
+import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { BlurView } from "expo-blur";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
+import Animated, { type SharedValue, useAnimatedStyle, useDerivedValue } from "react-native-reanimated";
 import { useTheme } from "@/ui";
+import { ISLAND_BEVEL_SHADER } from "@/ui/motion/vidro-lima";
+import { getVidroEffect } from "@/ui/motion/vidro-skia";
+
+export interface IslandGlassProps {
+  dim: SharedValue<number>;
+  w?: SharedValue<number>;
+  h?: SharedValue<number>;
+  r?: SharedValue<number>;
+  sweep?: SharedValue<number>;
+  ripple?: SharedValue<number>;
+  reduced?: boolean;
+  active?: boolean;
+}
 
 /**
  * The island's frosted glass: dark in both themes, as the camera it grows out of, so the two read as one piece and
  * its white words stay readable over anything. At rest (the signature) it is thin, the screen showing through; with
- * a notice (`dim` 1) it darkens for the words. On iOS a real blur; on Android, which has no fast blur, a near-solid
- * dark; on the board (web) the browser's blur. With Reduce Transparency on, solid. Its lit edge is the island's own
- * border (`ISLAND_RIM`), so it follows the island's corners as they move.
+ * a notice (`dim` 1) it darkens cleanly into velvety obsidian smoked glass with outer-bevel refraction sheen and
+ * bioluminescent Vidro Lima edge sweeps. With Reduce Transparency on, solid black.
  */
-export function IslandGlass({ dim }: { dim: SharedValue<number> }) {
+export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, active = false }: IslandGlassProps) {
   const solid = useReducedTransparency();
   const { scheme } = useTheme();
+  const bevelEffect = getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER);
+  const useBevelShader =
+    active && !solid && !reduced && Boolean(bevelEffect) && Boolean(w && h && r && sweep && ripple);
+  const darkFlag = scheme === "dark" ? 1 : 0;
+
   const deeper = useAnimatedStyle(() => ({ opacity: dim.value }));
+  const uniforms = useDerivedValue(() => ({
+    uSize: [Math.max(1, w ? w.value : 140), Math.max(1, h ? h.value : 40)] as [number, number],
+    uCornerR: Math.max(1, r ? r.value : 20),
+    uSweep: sweep ? sweep.value : 1,
+    uRipple: ripple ? ripple.value : 1,
+    uActive: dim.value,
+    uDark: darkFlag,
+    uGlow: active ? 1 : 0.4,
+  }));
+
   if (solid) return <View style={[StyleSheet.absoluteFill, styles.solid]} />;
   return (
     <>
@@ -30,6 +58,13 @@ export function IslandGlass({ dim }: { dim: SharedValue<number> }) {
         ]}
       />
       <Animated.View style={[StyleSheet.absoluteFill, styles.notice, deeper]} />
+      {useBevelShader && bevelEffect ? (
+        <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Fill>
+            <Shader source={bevelEffect} uniforms={uniforms} />
+          </Fill>
+        </Canvas>
+      ) : null}
     </>
   );
 }

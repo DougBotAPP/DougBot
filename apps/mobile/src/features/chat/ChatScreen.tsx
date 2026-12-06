@@ -66,6 +66,7 @@ import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { capitalize } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { groupFaces as groupFacesOf } from "@dougbot/client/lib/group-faces";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import { workIsOver, workKeepsBusy } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
@@ -1887,14 +1888,22 @@ function Chat({
         ? groupTitle(channel)
         : "";
   const agentsHere = (roster.data ?? []).filter((r) => r.type === "agent").length;
-  // A group's faces in its header, agents first (the mockups' pair), and who is in it in words: "Rosa, Sony, Doug e
-  // você" while it is small, how many otherwise.
-  const groupFaces = useMemo(
+  // Who is in a group, agents first, said in words: "Rosa, Sony, Doug e você" while it is small, how many otherwise.
+  const groupMembers = useMemo(
     () =>
       [...(roster.data ?? [])]
         .filter((r) => !(r.type === "person" && r.id === meId))
         .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
     [roster.data, meId],
+  );
+  // Its face in the header: its photo, else two of its agents (the mockups' pair), else the "#" (`groupFaces`).
+  const groupFaces = useMemo(
+    () =>
+      groupFacesOf(roster.data ?? [], {
+        photo: Boolean(channel?.icon),
+        isDoug: (m) => isRightHand(dir.agentById.get(m.id)),
+      }),
+    [roster.data, channel?.icon, dir.agentById],
   );
   const unreadTopicsCount = useMemo(
     () =>
@@ -1907,7 +1916,7 @@ function Chat({
   const rosterGroupLine = useMemo(() => {
     if (!roster.data) return undefined;
     if (roster.data.length > 4) return t("mobile.chat.here", { count: roster.data.length });
-    const names = groupFaces.map((r) => dir.nameOf(r)).filter(Boolean);
+    const names = groupMembers.map((r) => dir.nameOf(r)).filter(Boolean);
     const withMe = roster.data.some((r) => r.type === "person" && r.id === meId);
     const all = withMe ? [...names, t("mobile.vidro.chat.youLower")] : names;
     try {
@@ -1915,7 +1924,7 @@ function Chat({
     } catch {
       return all.join(", ");
     }
-  }, [roster.data, groupFaces, dir, meId, t, i18n.language]);
+  }, [roster.data, groupMembers, dir, meId, t, i18n.language]);
   const groupLine = unreadTopics ?? rosterGroupLine;
   const subtitle = isThread
     ? rootTask
@@ -2434,6 +2443,7 @@ function Chat({
         inThread={isThread}
         relay={item.relay}
         {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
+        onActions={sheetMenu}
         onRetry={onRetry}
         onQuote={onQuote}
         receipt={item.message.id === markAt ? receipt : undefined}

@@ -30,6 +30,7 @@ import { INBOX_JOB, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
+import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
 import type { Judge } from "./judge";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
@@ -220,7 +221,7 @@ export function createAskAgentToolSource(
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
     description:
-      "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed. It answers privately, with its own tools and knowledge, acting for the same person you are helping. You never wait for it: the call returns at once and its answer reaches you later as a message in this conversation (you are woken with it even after your turn ended); don't ask again meanwhile. Meanwhile do what you can yourself (read the code, the logs) and tell the person what you asked and what you found so far. Use it when another agent knows or can do something you need for this task (its role says so); don't use it for what you can do yourself, and never to ask a person (use ask_user). Never relay to an agent what the person already asked that agent directly (it got the message too and is answering it): if it is already working on it here, you are told so; wait for its answer in the conversation. Write the question so it stands alone: the other agent doesn't see this conversation. To hand an agent work, use tell_agent.",
+      "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed. It answers privately, with its own tools and knowledge, for the same person you are helping. The call returns at once; its answer reaches you later as a message here (you are woken with it even after your turn ended): don't ask again meanwhile; do what you can yourself and tell the person what you asked and found so far. For what another agent knows or can do for this task (its role says so); not for what you can do yourself, never to ask a person (ask_user). Never relay to an agent what the person already asked it directly (it got the message too); if it is already on it here, you are told so: wait for its answer. Write the question so it stands alone: the other agent doesn't see this conversation. To hand an agent work, use tell_agent.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -265,6 +266,13 @@ export function createAskAgentToolSource(
       if (cap.blocked) {
         return refuse(
           `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
+      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
+      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (paused) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
         );
       }
 
@@ -488,7 +496,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
   return {
     name: TELL_AGENT_TOOL,
     description:
-      "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics. It works on it privately, with its own tools and permissions, for the same person you are helping, and the people here see it's on it. It returns at once; carry on. What comes of it reaches you here by itself, even after your turn ends, with everything else you handed off this turn: don't check on it, send it again or set a follow_up for it. Give the whole job to the agent that owns it, with everything it needs, and let it bring in the others; don't send heads-ups to agents that only have to wait. Write the note so it stands alone: the agent doesn't see this conversation. For an answer you need for the task, use ask_agent.",
+      "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics. It works on it privately, with its own tools and permissions, for the same person you are helping; the people here see it's on it. It returns at once; carry on. What comes of it reaches you here by itself, even after your turn ends: don't check on it, send it again or set a follow_up for it. Give the whole job to the agent that owns it, with everything it needs, and let it bring in the others; no heads-ups to agents that only have to wait. Write the note so it stands alone: the agent doesn't see this conversation. For an answer you need for the task, use ask_agent.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -539,6 +547,13 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       if (cap.blocked) {
         return refuse(
           `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+        );
+      }
+      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
+      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
+      if (paused) {
+        return refuse(
+          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
         );
       }
       let waitsForRoom = false;

@@ -55,10 +55,17 @@ export function WhereChoice({
   onHaveAccount: () => void;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const dark = scheme === "dark";
+  const bevelRim = {
+    borderTopColor: dark ? "rgba(182, 255, 74, 0.34)" : "rgba(63, 133, 0, 0.24)",
+    borderLeftColor: dark ? "rgba(156, 250, 5, 0.20)" : "rgba(63, 133, 0, 0.16)",
+    borderRightColor: colors.line2,
+    borderBottomColor: colors.line2,
+  };
   return (
     <View style={styles.list}>
-      <View style={[styles.own, { borderColor: colors.line2, backgroundColor: colors.plateSoft }]}>
+      <View style={[styles.own, bevelRim, { backgroundColor: colors.plateSoft }]}>
         <View style={styles.row}>
           <View style={[styles.ownFace, { backgroundColor: colors.raised, borderColor: colors.line }]}>
             <Icon name="server" size={20} color={colors.ink} />

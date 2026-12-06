@@ -715,17 +715,26 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "Usa agentes.chat en un servidor tuyo, gratis, para todo tu equipo. Un comando lo deja listo.",
     sections: [
       {
-        id: "choose",
-        heading: "Qué opción elegir",
+        id: "install",
+        heading: "Instálalo",
         blocks: [
+          "En el servidor, ejecuta:",
           {
-            list: [
-              "**agentes.chat Cloud**: para cualquier equipo, accesible desde cualquier lugar. Nosotros lo ejecutamos, lo actualizamos y hacemos las copias de seguridad. Cada espacio de trabajo tiene su propia computadora, donde cada agente es un usuario propio.",
-              "**Tu computadora, con la app**: para ti o un equipo pequeño, accesible mientras esa computadora esté encendida. Una Mac mini que se queda encendida funciona bien. La actualizas con un clic y haces las copias a mano. Los agentes se ejecutan como tú en esa computadora.",
-              "**Un servidor**: para un equipo más grande, en marcha todo el tiempo. Lo actualizas con tres comandos, y puede hacer una copia cada día por sí solo. En Debian 13, cada agente es un usuario propio.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "De tu computadora a un servidor: [Mudarse a un servidor](/help/run-on-your-computer#moving). Cualquiera de ellos puede traer agentes de otro con [Trae a tus agentes](/help/import).",
+          "Instala lo que falta y luego hace unas preguntas: cómo llega la gente, el correo, si este servidor también es la computadora de tus agentes y si envía estadísticas de uso anónimas. Enter acepta la respuesta sugerida. Se instala en `/opt/dougbot` (`~/dougbot` si tu usuario ya puede usar Docker) y la primera vez descarga unos 2 GB.",
+          "Al final muestra la dirección de tu servidor y un código QR para tu teléfono. Ejecutarlo otra vez no rompe nada: conserva tus ajustes y solo completa lo que falta.",
+          "Sin el instalador, la misma configuración se ejecuta desde la imagen de la app, en la carpeta actual, y termina con los comandos que arrancan el resto:",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "Implementación por el equipo",
+        blocks: [
+          "¿Prefieres que lo hagamos nosotros? El equipo de DougBot lo implementa en tu empresa. Escribe a [dev@dougbot.app](mailto:dev@dougbot.app).",
         ],
       },
       {
@@ -742,19 +751,16 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
-        id: "install",
-        heading: "Instálalo",
+        id: "choose",
+        heading: "Qué opción elegir",
         blocks: [
-          "En el servidor, ejecuta:",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**Un servidor**: para un equipo más grande, en marcha todo el tiempo. Lo actualizas con tres comandos, y puede hacer una copia cada día por sí solo. En Debian 13, cada agente es un usuario propio.",
+              "**Tu computadora, con la app**: para ti o un equipo pequeño, accesible mientras esa computadora esté encendida. Una Mac mini que se queda encendida funciona bien. La actualizas con un clic y haces las copias a mano. Los agentes se ejecutan como tú en esa computadora.",
+            ],
           },
-          "Instala lo que falta y luego hace unas preguntas: cómo llega la gente, el correo, si este servidor también es la computadora de tus agentes y si envía estadísticas de uso anónimas. Enter acepta la respuesta sugerida. Se instala en `/opt/dougbot` (`~/dougbot` si tu usuario ya puede usar Docker) y la primera vez descarga unos 2 GB.",
-          "Al final muestra la dirección de tu servidor y un código QR para tu teléfono. Ejecutarlo otra vez no rompe nada: conserva tus ajustes y solo completa lo que falta.",
-          "Con Node.js 18 o más reciente, `npx @dougbot/setup` en una carpeta vacía es la misma configuración. Sin Node, se ejecuta desde la imagen de la app, en la carpeta actual, y termina con los comandos que arrancan el resto:",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "De tu computadora a un servidor: [Mudarse a un servidor](/help/run-on-your-computer#moving). Cualquiera de ellos puede traer agentes de otro con [Trae a tus agentes](/help/import).",
         ],
       },
       {

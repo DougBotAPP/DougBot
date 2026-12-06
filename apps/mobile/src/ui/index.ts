@@ -127,6 +127,7 @@ export { Sheet, type SheetProps } from "./Sheet";
 export { SheetScreen, type SheetScreenProps } from "./SheetScreen";
 export { SheetSurface } from "./SheetSurface";
 export { SkeletonList, SkeletonRow, usePulse } from "./Skeleton";
+export { StatusBarBackdrop, type StatusBarBackdropProps } from "./StatusBarBackdrop";
 export { type SwipeAction, SwipeRow } from "./SwipeRow";
 export { searchCancelVisible, searchShowsResults } from "./searchMode";
 export {

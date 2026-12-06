@@ -708,17 +708,26 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
     summary: "내 서버에서 agentes.chat을 무료로 실행하고 팀 전체가 함께 쓰세요. 명령 하나로 준비됩니다.",
     sections: [
       {
-        id: "choose",
-        heading: "어떤 방식을 고를까요",
+        id: "install",
+        heading: "설치하기",
         blocks: [
+          "서버에서 다음을 실행하세요.",
           {
-            list: [
-              "**agentes.chat Cloud**: 어떤 팀에도 맞고 어디서나 접속할 수 있습니다. 운영, 업데이트, 백업은 저희가 합니다. 워크스페이스마다 전용 컴퓨터가 있고, 거기서 에이전트마다 자기 사용자가 있습니다.",
-              "**내 컴퓨터와 앱**: 혼자 또는 작은 팀에 맞고, 그 컴퓨터가 켜져 있는 동안 접속할 수 있습니다. 계속 켜 두는 Mac mini가 잘 맞습니다. 업데이트는 클릭 한 번으로 하고, 백업은 직접 합니다. 에이전트는 그 컴퓨터에서 내 권한으로 실행됩니다.",
-              "**서버**: 더 큰 팀에 맞고, 항상 켜져 있습니다. 업데이트는 명령 3개로 하고, 매일 자동으로 백업할 수도 있습니다. Debian 13에서는 에이전트마다 자기 사용자가 있습니다.",
-            ],
+            code: "curl -fsSL https://dougbot.app/install | sh",
           },
-          "내 컴퓨터에서 서버로: [서버로 옮기기](/help/run-on-your-computer#moving). 어느 방식이든 [에이전트 가져오기](/help/import)로 다른 방식의 에이전트를 가져올 수 있습니다.",
+          "없는 것을 설치한 뒤 몇 가지를 묻습니다. 사람들이 접속하는 방법, 이메일, 이 서버를 에이전트의 컴퓨터로도 쓸지, 익명 사용 통계를 보낼지입니다. Enter를 누르면 제안된 답을 고릅니다. 설치 위치는 `/opt/dougbot`(이미 Docker를 쓸 수 있는 사용자라면 `~/dougbot`)이고, 처음에는 약 2 GB를 내려받습니다.",
+          "마지막에 서버 주소와 휴대폰용 QR 코드를 보여 줍니다. 다시 실행해도 괜찮습니다. 설정은 그대로 두고 빠진 것만 채웁니다.",
+          "설치 프로그램 없이도 앱 이미지에서 현재 폴더를 대상으로 같은 설정을 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
+          {
+            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
+          },
+        ],
+      },
+      {
+        id: "team",
+        heading: "팀의 도입 지원",
+        blocks: [
+          "설치를 맡기고 싶다면 DougBot 팀이 회사에 도입해 드립니다. [dev@dougbot.app](mailto:dev@dougbot.app) 주소로 연락해 주세요.",
         ],
       },
       {
@@ -735,19 +744,16 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
-        id: "install",
-        heading: "설치하기",
+        id: "choose",
+        heading: "어떤 방식을 고를까요",
         blocks: [
-          "서버에서 다음을 실행하세요.",
           {
-            code: "curl -fsSL https://dougbot.app/install | sh",
+            list: [
+              "**서버**: 더 큰 팀에 맞고, 항상 켜져 있습니다. 업데이트는 명령 3개로 하고, 매일 자동으로 백업할 수도 있습니다. Debian 13에서는 에이전트마다 자기 사용자가 있습니다.",
+              "**내 컴퓨터와 앱**: 혼자 또는 작은 팀에 맞고, 그 컴퓨터가 켜져 있는 동안 접속할 수 있습니다. 계속 켜 두는 Mac mini가 잘 맞습니다. 업데이트는 클릭 한 번으로 하고, 백업은 직접 합니다. 에이전트는 그 컴퓨터에서 내 권한으로 실행됩니다.",
+            ],
           },
-          "없는 것을 설치한 뒤 몇 가지를 묻습니다. 사람들이 접속하는 방법, 이메일, 이 서버를 에이전트의 컴퓨터로도 쓸지, 익명 사용 통계를 보낼지입니다. Enter를 누르면 제안된 답을 고릅니다. 설치 위치는 `/opt/dougbot`(이미 Docker를 쓸 수 있는 사용자라면 `~/dougbot`)이고, 처음에는 약 2 GB를 내려받습니다.",
-          "마지막에 서버 주소와 휴대폰용 QR 코드를 보여 줍니다. 다시 실행해도 괜찮습니다. 설정은 그대로 두고 빠진 것만 채웁니다.",
-          "Node.js 18 이상이 있다면 빈 폴더에서 `npx @dougbot/setup`을 실행해도 같은 설정입니다. Node가 없으면 앱 이미지에서 현재 폴더를 대상으로 실행할 수 있고, 마지막에 나머지를 시작하는 명령을 보여 줍니다.",
-          {
-            code: 'docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ghcr.io/dougbotapp/dougbot:latest setup',
-          },
+          "내 컴퓨터에서 서버로: [서버로 옮기기](/help/run-on-your-computer#moving). 어느 방식이든 [에이전트 가져오기](/help/import)로 다른 방식의 에이전트를 가져올 수 있습니다.",
         ],
       },
       {

@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { taskRequester } from "./machine-tasks";
 import { getMessage } from "./messages";
+import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext } from "./tools/types";
 
 const { missions, missionParticipants } = schema;
@@ -15,6 +16,11 @@ export async function missionOfRun(
   ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "threadRootId">,
 ): Promise<RunMission | null> {
   if (!/^[0-9a-f-]{36}$/i.test(ctx.threadRootId)) return null;
+  const row = await onceInListing(`mission:${ctx.orgId}:${ctx.threadRootId}`, () => openMissionOf(ctx));
+  return row && row.agentId === ctx.agentId ? row : null;
+}
+
+async function openMissionOf(ctx: Pick<ToolContext, "db" | "orgId" | "threadRootId">): Promise<RunMission | null> {
   const [row] = await ctx.db
     .select({
       id: missions.id,
@@ -36,7 +42,7 @@ export async function missionOfRun(
         inArray(missions.status, ["proposed", "active", "paused", "awaiting_close"]),
       ),
     );
-  return row && row.agentId === ctx.agentId ? row : null;
+  return row ?? null;
 }
 
 /** Owner or `decide` in the mission. */

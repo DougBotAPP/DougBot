@@ -19,7 +19,7 @@ import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics } from "@/ui";
 import { router } from "@/ui/navigation";
 import { OrgAvatar } from "../shared/OrgAvatar";
-import { devSectionShown, sheetSections } from "../shell/settings-sheet";
+import { devSectionShown, screenSectionLabelKey, screenSections } from "../shell/settings-sheet";
 import { usePersonalView } from "./hooks";
 import {
   areaValues,
@@ -62,9 +62,9 @@ export function WorkspaceScreen() {
 
 /**
  * A team's settings (rule 4 of the redesign, docs/adr/doug-0057-redesign-vidro-celular.md): the settings sheet's five
- * sections in its words (Sua conta, Empresa, Pessoas e agentes, Apps conectados, IA e plano), then "Desenvolvedor"
- * while Modo Dev is on (doug-0045's `advanced`), a screen of its own with every technical section and deleting the
- * workspace. Each row opens the same screen as anywhere else; nothing here changes what anyone may open.
+ * sections in its words (Sua conta, Empresa, Pessoas e agentes, Governança for who may open it, Apps conectados, IA e
+ * plano), then "Desenvolvedor" while Modo Dev is on (doug-0045's `advanced`), a screen of its own with every technical
+ * section and deleting the workspace. Each row opens the same screen as anywhere else; nothing here changes what anyone may open.
  */
 function TeamSettingsList() {
   const { t } = useTranslation();
@@ -92,11 +92,11 @@ function TeamSettingsList() {
             onPress={() => router.push("/settings/general")}
           />
         ) : null}
-        {sheetSections(main).map((s) => (
+        {screenSections(main).map((s) => (
           <GroupedRow
             key={s.id}
             icon={s.icon}
-            label={t(`mobile.vidro.sheet.${s.id}`)}
+            label={t(screenSectionLabelKey(s.id))}
             {...(values[s.id] ? { value: values[s.id] } : {})}
             chevron
             onPress={() => router.push(s.href as never)}

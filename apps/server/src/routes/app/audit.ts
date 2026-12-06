@@ -1,5 +1,5 @@
 import type { schema } from "@dougbot/db";
-import { AUDIT_PAGE_MAX, listAudit } from "@dougbot/engine";
+import { AUDIT_PAGE_MAX, AUDIT_QUERY_MAX, exportAudit, listAudit } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
@@ -50,6 +50,43 @@ const AuditRow = z
   })
   .openapi("AuditRow");
 
+/** The filters of the log and of its export (docs/adr/doug-0136-guardrails-and-governance.md adds the last four). */
+const AuditFilterQuery = z.object({
+  actorType: ActorType.optional(),
+  actorId: z.string().min(1).max(200).optional(),
+  via: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .openapi({ description: "An agent's id: what it did, and what people applied from its cards." }),
+  outcome: z
+    .string()
+    .regex(/^(done|failed|refused|pending)(,(done|failed|refused|pending))*$/)
+    .optional()
+    .openapi({ description: "One ending or several, comma-separated (`refused,failed`)." }),
+  waiting: z
+    .enum(["true", "false"])
+    .optional()
+    .openapi({ description: "`true`: only calls whose approval or secret nobody has answered yet." }),
+  kind: z.enum(["tool", "change"]).optional(),
+  q: z
+    .string()
+    .max(AUDIT_QUERY_MAX)
+    .optional()
+    .openapi({ description: "Words in the action, the target, or the title, reason, refusal or connector shown." }),
+  from: z.string().max(40).optional().openapi({ description: "Rows at or after this ISO date or moment." }),
+  to: z
+    .string()
+    .max(40)
+    .optional()
+    .openapi({ description: "Rows at or before this moment; a bare date takes the whole day (UTC)." }),
+  guardrailsOnly: z
+    .enum(["true", "false"])
+    .optional()
+    .openapi({ description: "`true`: only what guardrails stopped or changed." }),
+});
+
 /** The org's audit log: what people changed and what agents did. Admins only (`configure`). */
 export function auditRoutes(deps: AppDeps) {
   const { db } = deps;
@@ -65,25 +102,7 @@ export function auditRoutes(deps: AppDeps) {
       summary: "The audit log, newest first: agents' tool calls and people's changes (admins)",
       request: {
         params: OrgParams,
-        query: z.object({
-          actorType: ActorType.optional(),
-          actorId: z.string().min(1).max(200).optional(),
-          via: z
-            .string()
-            .min(1)
-            .max(200)
-            .optional()
-            .openapi({ description: "An agent's id: what it did, and what people applied from its cards." }),
-          outcome: z
-            .string()
-            .regex(/^(done|failed|refused|pending)(,(done|failed|refused|pending))*$/)
-            .optional()
-            .openapi({ description: "One ending or several, comma-separated (`refused,failed`)." }),
-          waiting: z
-            .enum(["true", "false"])
-            .optional()
-            .openapi({ description: "`true`: only calls whose approval or secret nobody has answered yet." }),
-          kind: z.enum(["tool", "change"]).optional(),
+        query: AuditFilterQuery.extend({
           before: z.uuid().optional().openapi({ description: "`next` from the previous page." }),
           limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
         }),
@@ -95,15 +114,57 @@ export function auditRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { outcome, waiting, ...query } = c.req.valid("query");
-      const filter = {
-        ...query,
-        outcome: outcome?.split(",") as AuditOutcome[] | undefined,
-        waiting: waiting === "true",
-      };
-      return c.json(await listAudit(db, c.get("user").id, orgId, filter), 200);
+      return c.json(await listAudit(db, c.get("user").id, orgId, filterOf(c.req.valid("query"))), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/audit/export",
+      tags,
+      security,
+      summary: "The audit log as a CSV or JSON file, newest first, with the same filters and what the reader is shown",
+      request: {
+        params: OrgParams,
+        query: AuditFilterQuery.extend({ format: z.enum(["csv", "json"]).default("csv") }),
+      },
+      responses: {
+        200: {
+          description:
+            "The file (`Content-Disposition: attachment`); a CSV cell that would read as a formula starts with `'`.",
+          content: {
+            "text/csv": { schema: z.string() },
+            "application/json": {
+              schema: z.object({ exportedAt: z.string(), count: z.number().int(), rows: z.array(AuditRow) }),
+            },
+          },
+        },
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { format, ...query } = c.req.valid("query");
+      const file = await exportAudit(db, c.get("user").id, orgId, filterOf(query), format);
+      return c.body(file.body, 200, {
+        "Content-Type": file.contentType,
+        "Content-Disposition": `attachment; filename="${file.filename}"`,
+        "Cache-Control": "no-store",
+      });
     },
   );
 
   return app;
+}
+
+/** The query's words as `listAudit`'s filter. */
+function filterOf<Q extends z.infer<typeof AuditFilterQuery>>(query: Q) {
+  const { outcome, waiting, guardrailsOnly, ...rest } = query;
+  return {
+    ...rest,
+    outcome: outcome?.split(",") as AuditOutcome[] | undefined,
+    waiting: waiting === "true",
+    guardrailsOnly: guardrailsOnly === "true",
+  };
 }
