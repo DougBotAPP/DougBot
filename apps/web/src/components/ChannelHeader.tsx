@@ -1,6 +1,7 @@
 import type { Agent, Channel, Member, PortalClientSummary } from "@dougbot/client";
 import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { groupFaces } from "@dougbot/client/lib/group-faces";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, MenuCheckboxItem, MenuItem } from "@dougbot/ui";
@@ -67,7 +68,8 @@ export function ChannelHeader({
   // name ("Rosa, Sony, Doug, você e Bruno"), the agents first; the topic is the name's tooltip and the details'.
   // The team's agents first, the Doug after them (the mock's "Rosa, Sony, Doug…" and its two faces, Rosa's and Sony's).
   const team = [...agents.filter((a) => !isRightHand(a)), ...agents.filter((a) => isRightHand(a))];
-  const faces = channel.icon ? [] : team.slice(0, 2);
+  // Two of them, else the "#": one face alone reads as a conversation with that one (`groupFaces`).
+  const faces = groupFaces(agents, { photo: Boolean(channel.icon), isDoug: isRightHand });
   const names = [
     ...team.map((a) => shownName(a.name)),
     ...people.map((p) => (p.userId === me.user.id ? t("common.you") : p.name)),

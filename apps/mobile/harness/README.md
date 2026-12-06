@@ -44,6 +44,8 @@ side-by-side photos.
 - **Error states**: `HARNESS_FAIL=<pattern> apps/mobile/harness/up.sh server` makes every API request whose path
   matches answer 500, e.g. `HARNESS_FAIL='/channels/[^/]+/messages$'` (a conversation's messages) or
   `HARNESS_FAIL='^/api/app/'` (every workspace route).
+- **Slow states**: `HARNESS_HANG=<pattern> apps/mobile/harness/up.sh server` makes every API request whose path
+  matches never answer, e.g. `HARNESS_HANG='/artifacts/[^/]+$'` (a file card waiting on its details).
 - **No portal here**: `HARNESS_PORTAL=elsewhere apps/mobile/harness/up.sh server` makes the server's approval portal
   another workspace's (`portal: false` in `GET /me`, the portal's routes 404 `portal.off`): Portal says "Em breve".
 - **Signed out**: `HARNESS_SIGNED_OUT=1 apps/mobile/harness/up.sh server` answers no session, so the app opens on

@@ -1,9 +1,11 @@
 import { useRoster } from "@dougbot/client";
+import { groupFaces } from "@dougbot/client/lib/group-faces";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useMemo } from "react";
 import { COMPACT_AVATAR } from "@/ui";
 import { AgentFace, Face } from "../shared/Face";
 import { GroupPhoto } from "../shared/GroupPhoto";
-import { useMeId, useOrgId } from "../shared/hooks";
+import { useDirectory, useOrgId } from "../shared/hooks";
 import type { ConversationRow } from "./logic";
 
 /**
@@ -49,8 +51,8 @@ export function RowFace({
 }
 
 /**
- * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents (then people), read from the
- * group's roster; the "#" tile while that loads or for a group nobody in it has a face for. Also the search's results.
+ * A group's face on its row (the redesign's `.pair`): its photo, else two of its agents, read from the group's roster;
+ * the "#" tile while that loads and for a group with fewer than two agents. Also the search's results.
  */
 export function ChannelFace({
   channelId,
@@ -62,14 +64,16 @@ export function ChannelFace({
   size: number;
 }) {
   const orgId = useOrgId();
-  const meId = useMeId();
+  const dir = useDirectory();
   const roster = useRoster(orgId, channelId ?? "", Boolean(channelId) && !icon);
+  // Two of its agents, else the "#": never one face alone nor a person's (`groupFaces`).
   const faces = useMemo(
     () =>
-      [...(roster.data ?? [])]
-        .filter((m) => !(m.type === "person" && m.id === meId))
-        .sort((a, b) => (a.type === b.type ? 0 : a.type === "agent" ? -1 : 1)),
-    [roster.data, meId],
+      groupFaces(roster.data ?? [], {
+        photo: Boolean(icon),
+        isDoug: (m) => isRightHand(dir.agentById.get(m.id)),
+      }),
+    [roster.data, icon, dir.agentById],
   );
   return <GroupPhoto icon={icon} size={size} faces={faces} />;
 }

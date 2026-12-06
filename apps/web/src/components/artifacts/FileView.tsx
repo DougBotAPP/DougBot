@@ -10,6 +10,7 @@ import {
   previewKind,
   previewType,
 } from "@dougbot/client/lib/files";
+import { usePreviewGivesWay, VIEW_WAIT_MS } from "@dougbot/client/lib/preview-wait";
 import { Icon, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@dougbot/ui";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -166,7 +167,10 @@ export function FileView({
   // A video streams from the download: any size plays. The rest load whole, up to the preview limit.
   // A picture shows the server's light copy (2048 px at most, Baixar has the original): any upload, and it opens at once.
   const canPreview = kind !== null && (kind === "video" || kind === "image" || content.size <= MAX_PREVIEW_BYTES);
-  const { url, failed } = usePreviewUrl(artifactId, version, content.contentType, kind === "pdf" && canPreview);
+  const preview = usePreviewUrl(artifactId, version, content.contentType, kind === "pdf" && canPreview);
+  const url = preview.url;
+  // A PDF whose bytes keep not coming says so, as one that failed does: the viewer's Download stays above it.
+  const failed = usePreviewGivesWay(kind === "pdf" && canPreview && !url, preview.failed, VIEW_WAIT_MS);
   const [videoFailed, setVideoFailed] = useState(false);
   const videoLabels = useVideoLabels();
 
