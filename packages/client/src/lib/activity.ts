@@ -197,6 +197,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   whatsapp_read: "readingWhatsApp",
   whatsapp_search: "readingWhatsApp",
   whatsapp_open_file: "readingWhatsApp",
+  whatsapp_suggest: "readingWhatsApp",
   whatsapp_send: "sendingWhatsApp",
   // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md).
   list_boards: "readingBoards",

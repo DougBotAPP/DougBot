@@ -95,7 +95,13 @@
       "lead": "Sonra değiştirebilirsin.",
       "own": "Sunucum",
       "ownText": "Şirketinin sunucusu ya da senin kurduğun bir sunucu.",
-      "tagline": "İnsanlar ve yapay zekâ ajanları birlikte çalışır."
+      "tagline": "İnsanlar ve yapay zekâ ajanları birlikte çalışır.",
+      "ownContinue": "{{host}} ile devam et",
+      "ownOther": "Başka bir sunucu",
+      "cloud": "DougBot Cloud",
+      "cloudText": "Yalnızca davetle.",
+      "cloudSignIn": "DougBot Cloud'a giriş yap",
+      "neither": "İkisi de yok mu?"
     }
   },
   "org": {

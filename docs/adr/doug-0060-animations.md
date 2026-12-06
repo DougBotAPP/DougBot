@@ -236,3 +236,23 @@ person with no invitation could do neither. This replaces the 2026-11-30 bullet 
   one-command install as the line under its button; that install alone where it doesn't). DougBot's server is no
   longer a choice nor recommended: a quiet "I already have an account on dougbot.app" at the foot signs in there, and
   when adding a workspace with DougBot already signed in here, that line makes a new workspace there instead.
+
+## Addendum 2026-12-06: two doors of one size, every time
+
+A person with an account on their own server opened the app, which went straight to the e-mail on DougBot Cloud (the
+app's default server), and signed in with Google there. The Cloud makes no accounts, Better Auth refused, and the app
+said only "the sign-in didn't finish": the refusal's reason never reached it, since the Expo plugin keeps nothing of
+the link back but its cookie. People who find the app in a store have neither a server nor an invitation. This
+replaces the 2026-12-05 bullet on the first question.
+
+- **Every sign-in starts on the question**, not only a new phone's: two doors as large as each other, one's own server
+  first (its QR code or its address, or "Continue on <host>" when the phone already points at one) and DougBot Cloud,
+  which says it is by invitation only. Under both, for who has neither, how to install one's own, free. The e-mail
+  comes first only when something already says where to go: an invitation, an e-mail that came along, a code just
+  read, or a door just chosen (the server's change remounts the screens, `leavingServer`/`movedServer`).
+- **The e-mail says where it goes** over its question (`ServerTag`: DougBot Cloud or the host), and its foot's "Change
+  server" goes back to the two doors.
+- **A sign-in refused at the provider's return says why.** The phone's one-time code (ADR 0035, addendum 2026-11-11)
+  also stands for a refusal: the callback stores Better Auth's code with the app's challenge, `/phone/redeem` gives it
+  back to the verifier that matches, and the app shows the refusal as the e-mail's own lookup does (on the Cloud, the
+  screen that says sign-up is by invitation and points to one's own server).

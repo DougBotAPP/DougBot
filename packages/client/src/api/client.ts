@@ -71,6 +71,7 @@ import type {
   WhatsAppChatDossier,
   WhatsAppChatFilter,
   WhatsAppChatPage,
+  WhatsAppChatSuggestion,
   WhatsAppFileInput,
   WhatsAppFileSent,
   WhatsAppInstructionsDraft,
@@ -109,6 +110,11 @@ import type {
   AgentGroup,
   AgentGroupPatch,
   AgentHolds,
+  AgentInbox,
+  AgentInboxFolder,
+  AgentInboxItem,
+  AgentInboxMessage,
+  AgentInboxRoutineText,
   AgentInput,
   AgentLineChange,
   AgentMailbox,
@@ -811,6 +817,8 @@ export interface ScheduleMeetingInput {
   calendar: "internal" | "google_calendar";
   createMeet?: boolean;
   meetingUrl?: string | null;
+  /** The IANA zone the time was picked in (the browser's); the calendar keeps the event in it. */
+  timeZone?: string;
 }
 
 export interface ScheduledMeetingPatch {
@@ -3077,6 +3085,27 @@ export interface ApiClient {
     /** An agent's access and rules per mailbox. */
     agent(orgId: string, agentId: string): Promise<AgentMailbox[]>;
     setAgent(orgId: string, agentId: string, accountId: string, input: AgentMailboxInput): Promise<AgentMailbox>;
+    /** The agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): who manages the agent. */
+    inbox(orgId: string, agentId: string): Promise<AgentInbox>;
+    /** Gives the agent its own address (`local`: before the @; absent: the suggested one) and its routine. */
+    createInbox(
+      orgId: string,
+      agentId: string,
+      input: { local?: string | null; routine?: AgentInboxRoutineText },
+    ): Promise<AgentInbox>;
+    /** Makes again the routine that wakes the agent on each message. */
+    restoreInboxRoutine(orgId: string, agentId: string, routine?: AgentInboxRoutineText): Promise<AgentInbox>;
+    /** Takes the mailbox away: messages, routine and access go. */
+    removeInbox(orgId: string, agentId: string): Promise<void>;
+    inboxMessages(
+      orgId: string,
+      agentId: string,
+      query?: { folder?: AgentInboxFolder; q?: string },
+    ): Promise<AgentInboxItem[]>;
+    /** One message; opening it marks it read. */
+    inboxMessage(orgId: string, agentId: string, messageId: string): Promise<AgentInboxMessage>;
+    /** Where an attachment downloads. */
+    inboxAttachmentUrl(orgId: string, agentId: string, messageId: string, index: number): string;
   };
   /** People's Postgres databases for agents (ADR 0039): read-only queries. */
   databases: {
@@ -3470,8 +3499,23 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { kind: "reply" | "followup"; direction?: string },
-    ): Promise<{ text: string }>;
+      input: { kind: "reply" | "followup"; direction?: string; save?: boolean },
+    ): Promise<{ text: string; suggestion?: WhatsAppChatSuggestion }>;
+    /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
+    sendSuggestion?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: {
+        suggestionId?: string;
+        messages?: string[];
+        asVoice?: boolean;
+        voice?: string | null;
+        keepFailed?: boolean;
+      },
+    ): Promise<{ chatId: string; sentCount: number; messageIds: string[]; failed?: boolean; error?: string }>;
+    /** Discards the conversation's pending reply suggestion without sending anything. */
+    dismissSuggestion?(orgId: string, accountId: string, chatId: string): Promise<{ dismissed: boolean }>;
     /** Generates and saves the contact's dossier from the conversation. */
     generateDossier?(orgId: string, accountId: string, chatId: string): Promise<{ dossier: WhatsAppChatDossier }>;
     /** Sends a Pix charge ("copia e cola") into the conversation. */

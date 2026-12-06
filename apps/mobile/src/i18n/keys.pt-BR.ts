@@ -122,6 +122,13 @@ export const mobilePtBR = {
       own: "Meu servidor",
       ownText: "O da sua empresa, ou um que você instalou.",
       tagline: "Onde pessoas e agentes de IA trabalham juntos.",
+      /** Uma das duas portas, tão grande quanto a outra: o DougBot Cloud só aceita quem foi convidado. */
+      ownContinue: "Continuar em {{host}}",
+      ownOther: "Outro servidor",
+      cloud: "DougBot Cloud",
+      cloudText: "Só para quem foi convidado.",
+      cloudSignIn: "Entrar no DougBot Cloud",
+      neither: "Não tem nenhum?",
     },
   },
   org: {

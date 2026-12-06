@@ -298,6 +298,8 @@ export const keys = {
   mailFolders: (orgId: string, accountId: string) => ["org", orgId, "mail", "folders", accountId] as const,
   mailSuggested: (orgId: string, accountId: string) => ["org", orgId, "mail", "suggested", accountId] as const,
   agentMail: (orgId: string, agentId: string) => ["org", orgId, "mail", "agent", agentId] as const,
+  /** An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md); its messages under it. */
+  agentInbox: (orgId: string, agentId: string) => ["org", orgId, "mail", "inbox", agentId] as const,
   /** Every database read (prefix). */
   databases: (orgId: string) => ["org", orgId, "databases"] as const,
   databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,

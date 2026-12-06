@@ -70,6 +70,15 @@ describe("what Save sends", () => {
     const off = saved({ agentOn: false });
     expect(patchOf(off, chooseAgent(draftOf(off), "ag2"))).toEqual({ agentId: "ag2" });
   });
+
+  test("agentMode is sent only when changed and supported by the server", () => {
+    const a = saved({ agentMode: "auto" });
+    expect(changed(a, draftOf(a))).toBe(false);
+    expect(patchOf(a, { ...draftOf(a), agentMode: "suggest" })).toEqual({ agentMode: "suggest" });
+    const old = saved();
+    expect(draftOf(old).agentMode).toBeNull();
+    expect(patchOf(old, draftOf(old))).toEqual({});
+  });
 });
 
 describe("the number's AI", () => {

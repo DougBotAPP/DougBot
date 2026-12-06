@@ -230,6 +230,8 @@ export const RESET_ERASES = [
   "machine_mcp_calls",
   "machine_tasks",
   "mail_agent_policies",
+  // What arrived in agents' own mailboxes (docs/adr/doug-0134-agent-mailbox.md).
+  "agent_mail_messages",
   "mail_seen",
   "mail_sends",
   "mail_watches",

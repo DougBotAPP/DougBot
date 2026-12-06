@@ -101,7 +101,8 @@ export type InternalArea =
   | "crm"
   | "vault"
   | "skills"
-  | "media";
+  | "media"
+  | "whatsapp";
 
 /** How much an agent asks before acting (`agents.approvals_level`, ADR 0173). */
 export const APPROVALS_LEVELS = ["always", "risky", "never"] as const;
@@ -338,6 +339,8 @@ const READS = new Set([
   "phone_logs",
   "portal_board",
   "portal_work",
+  // A piece in Review and its link, which the apps draw as its card (docs/adr/doug-0007-video-review.md).
+  "find_reviews",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",
@@ -444,6 +447,8 @@ const INTERNAL_BY_NAME: Readonly<Record<string, InternalArea>> = {
   // threshold are the brakes, so a routine may make them like any Drive file.
   generate_image: "media",
   generate_video: "media",
+  // Leaving a reply suggestion inside a WhatsApp chat sends nothing to WhatsApp (docs/adr/doug-0141-whatsapp-suggest-mode.md).
+  whatsapp_suggest: "whatsapp",
 };
 
 /** Built-in scopes of internal changes (`issues:write` → issues…). */

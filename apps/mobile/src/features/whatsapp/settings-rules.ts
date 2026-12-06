@@ -2,6 +2,7 @@ import type {
   BrainKind,
   WhatsAppAccount,
   WhatsAppAccountPatch,
+  WhatsAppAgentMode,
   WhatsAppAgentStyle,
   WhatsAppBrain,
   WhatsAppPace,
@@ -30,6 +31,8 @@ export interface NumberDraft {
   /** null: only people answer. */
   agentId: string | null;
   agentOn: boolean;
+  /** How the agent acts (`auto` | `suggest`); null when the server doesn't support it. */
+  agentMode: WhatsAppAgentMode | null;
   style: WhatsAppAgentStyle;
   instructions: string;
   /**
@@ -43,6 +46,7 @@ export const draftOf = (a: WhatsAppAccount): NumberDraft => ({
   label: a.label,
   agentId: a.agentId,
   agentOn: a.agentOn,
+  agentMode: a.agentMode ?? null,
   style: a.agentStyle,
   instructions: a.instructions ?? "",
   teamDoug: a.teamDoug ?? null,
@@ -63,6 +67,7 @@ export function patchOf(saved: WhatsAppAccount, draft: NumberDraft): WhatsAppAcc
   if (draft.agentId !== was.agentId) patch.agentId = draft.agentId;
   const on = draft.agentId !== null && draft.agentOn;
   if (on !== was.agentOn) patch.agentOn = on;
+  if (draft.agentMode !== null && draft.agentMode !== was.agentMode) patch.agentMode = draft.agentMode;
   const style: Partial<WhatsAppAgentStyle> = {};
   for (const key of Object.keys(draft.style) as (keyof WhatsAppAgentStyle)[]) {
     if (draft.style[key] !== was.style[key]) Object.assign(style, { [key]: draft.style[key] });

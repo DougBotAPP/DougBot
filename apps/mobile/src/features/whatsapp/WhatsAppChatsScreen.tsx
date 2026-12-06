@@ -36,6 +36,7 @@ import {
   ownFile,
   previewOf,
   showPhone,
+  suggestedChats,
   unreadChats,
   useWhatsAppKeepFresh,
 } from "./logic";
@@ -48,7 +49,7 @@ const LIST_FRESH_MS = 20_000;
 /** WhatsApp's row: 76 tall, the photo 52, 14 between it and the words. */
 const ROW_H = 76;
 const PHOTO = 52;
-const FILTERS: ChatFilter[] = ["all", "needs_person", "unread", "groups"];
+const FILTERS: ChatFilter[] = ["all", "suggestions", "needs_person", "unread", "groups"];
 
 /**
  * A number's conversations (docs/adr/doug-0001-whatsapp-numbers.md) drawn as the phone's WhatsApp: the number at
@@ -76,6 +77,7 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const all = useMemo(() => chats.data?.pages.flatMap((page) => page.chats) ?? [], [chats.data]);
   const list = useMemo(() => filterChats(all, filter, query, w), [all, filter, query, w]);
   const counts: Partial<Record<ChatFilter, number>> = {
+    suggestions: suggestedChats(all),
     needs_person: needsPersonChats(all),
     unread: unreadChats(all),
   };
@@ -260,7 +262,15 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
           </>
         }
         renderItem={({ item }) => (
-          <ChatRow chat={item} accountId={accountId} agentId={agentId} agentName={agentName} wa={wa} w={w} />
+          <ChatRow
+            chat={item}
+            accountId={accountId}
+            agentId={agentId}
+            agentName={agentName}
+            suggestMode={account?.agentMode === "suggest"}
+            wa={wa}
+            w={w}
+          />
         )}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -284,6 +294,7 @@ const ChatRow = memo(function ChatRow({
   accountId,
   agentId,
   agentName,
+  suggestMode,
   wa,
   w,
 }: {
@@ -291,6 +302,7 @@ const ChatRow = memo(function ChatRow({
   accountId: string;
   agentId: string | null;
   agentName: string;
+  suggestMode?: boolean;
   wa: WaColors;
   w: WhatsAppWords;
 }) {
@@ -302,16 +314,24 @@ const ChatRow = memo(function ChatRow({
   const title = chatTitle(chat, w);
   const photo = chat.photo ? ownFile((base) => whatsappPhotoUrl(orgId, accountId, chat, base) ?? "") : null;
   const unread = chat.unread > 0;
-  const answering = agentId && agentAnswering(chat);
+  const hasSuggestion = Boolean(chat.suggestion);
+  const answering = agentId && !hasSuggestion && !suggestMode && agentAnswering(chat);
   const badge = agentId && agentHere(chat);
   const kind = chat.lastKind;
   // A voice, a photo or a file in the last line shows its kind's glyph, as WhatsApp's list does.
-  const glyph = !chat.lastText && kind === "audio" ? "mic" : !chat.lastText && kind === "image" ? "camera" : null;
+  const glyph =
+    !hasSuggestion && !chat.lastText && kind === "audio"
+      ? "mic"
+      : !hasSuggestion && !chat.lastText && kind === "image"
+        ? "camera"
+        : null;
   const words = answering
     ? w.list.answering(agentName)
-    : chat.lastFromMe && chat.lastStatus
-      ? previewOf(kind, chat.lastText, w)
-      : lastLine(chat, w);
+    : hasSuggestion
+      ? `${w.list.suggestionBadge}: ${chat.suggestion?.messages[0] ?? ""}`
+      : chat.lastFromMe && chat.lastStatus
+        ? previewOf(kind, chat.lastText, w)
+        : lastLine(chat, w);
   return (
     <Pressable
       onPress={() => openWhatsAppChat(accountId, chat.id)}
@@ -348,11 +368,11 @@ const ChatRow = memo(function ChatRow({
           ) : null}
         </View>
         <View style={styles.line2}>
-          {!answering && chat.lastFromMe && chat.lastStatus ? (
+          {!answering && !hasSuggestion && chat.lastFromMe && chat.lastStatus ? (
             <WaTicks status={chat.lastStatus} color={wa.sub} read={wa.read} failed={wa.danger} />
           ) : null}
           {!answering && glyph ? <WaGlyph name={glyph} size={15} color={wa.sub} /> : null}
-          <RNText numberOfLines={1} style={[styles.last, { color: answering ? wa.read : wa.sub }]}>
+          <RNText numberOfLines={1} style={[styles.last, { color: answering || hasSuggestion ? wa.read : wa.sub }]}>
             {words}
           </RNText>
           {unread ? (

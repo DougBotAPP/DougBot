@@ -19,15 +19,17 @@ const LazyLiveCover = lazy(() => import("@/components/live/LiveCover").then((m) 
 import { useOrg } from "@/components/org-context";
 import { useStopRun } from "@/components/StopRun";
 import { useAgentPresence } from "@/hooks/usePresence";
+import { AgentMailPane, useMailTab } from "@/pages/agent/AgentInbox";
 import { useStreams } from "@/realtime/context";
 
-type Tab = "now" | "screen" | "files";
+type Tab = "now" | "screen" | "files" | "mail";
 
 /**
  * The conversation's right glass pane (docs/adr/doug-0055-redesign-vidro.md): Agora, the run at work here, its steps as
  * a timeline in lay words (doug-0046's `toolPhrase`, simple screens unless the person asked for technical), Parar and
  * Dar uma ideia; with nothing at work, the agent's own page (`idle`). Tela: the agent's computer, as the side column
- * already showed it (`screen`). Arquivos: what this conversation made.
+ * already showed it (`screen`). Arquivos: what this conversation made. E-mail: the agent's own mailbox
+ * (docs/adr/doug-0134-agent-mailbox.md), for who manages it on a server with agent mailboxes.
  */
 export function RunPane({
   agent,
@@ -48,7 +50,9 @@ export function RunPane({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const [tab, setTab] = useState<Tab>("now");
+  const [chosen, setTab] = useState<Tab>("now");
+  const mail = useMailTab(agent);
+  const tab = chosen === "mail" && !mail.shown ? "now" : chosen;
   const run = useStreams((s) => runsAtWork(s, channelId).find((r) => r.agentId === agent.id && !r.provisional));
   const { canStop, stop } = useStopRun();
   const simple = simpleScreens(org);
@@ -73,6 +77,7 @@ export function RunPane({
             { value: "now", label: t("places.run.now") },
             { value: "screen", label: t("places.run.screen") },
             { value: "files", label: t("places.run.files") },
+            ...(mail.shown ? [{ value: "mail" as const, label: t("agentPage.ficha.mail"), count: mail.unread }] : []),
           ]}
         />
         {onClose && (
@@ -164,6 +169,7 @@ export function RunPane({
         ))}
       {tab === "screen" && screen}
       {tab === "files" && <RunFiles channelId={channelId} />}
+      {tab === "mail" && <AgentMailPane agent={agent} />}
     </div>
   );
 }

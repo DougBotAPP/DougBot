@@ -31,6 +31,7 @@ import type { Field, Viewer } from "@/lib/agent-edit";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
 import { useRoutineControls } from "@/pages/routines-helpers";
+import { MailNow } from "./AgentInbox";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";
@@ -103,7 +104,12 @@ export function Ficha() {
       <WorkCard
         onOpen={openWork}
         open={shownOpen}
-        before={<ComputerNow />}
+        before={
+          <>
+            <ComputerNow />
+            <MailNow />
+          </>
+        }
         after={
           <>
             <Cell

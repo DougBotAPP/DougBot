@@ -233,7 +233,8 @@ export async function listMailAccounts(
   const membership = await requirePermission(db, actorId, orgId, "read");
   const others = options.others === true && can(membership, "manage_connectors");
   const rows = (await orgMailAccounts(db, orgId)).filter(
-    (r) => others || !r.createdByUserId || r.createdByUserId === actorId,
+    // An agent's own mailbox is shown on its page, not among people's (docs/adr/doug-0134-agent-mailbox.md).
+    (r) => r.via !== "agentmail" && (others || !r.createdByUserId || r.createdByUserId === actorId),
   );
   const grants = await mailGrants(
     db,
@@ -1055,6 +1056,7 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
     if (!secret?.accessToken) throw new MailAuthError("Google Workspace token is missing or expired");
     return { ...base, accessToken: secret.accessToken };
   }
+  if (row.via === "agentmail") return base;
   if (row.via !== "imap") {
     return { ...base, externalAccountId: row.externalAccountId, externalUserId: composioUserId(row.orgId) };
   }
@@ -1087,10 +1089,17 @@ export function connectorFor(deps: Pick<MailDeps, "mail">, via: string) {
   if (via === "composio") return deps.mail?.composio?.connector ?? null;
   if (via === "google") return deps.mail?.google?.connector ?? null;
   if (via === "imap") return deps.mail?.imap?.connector ?? null;
+  // An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md).
+  if (via === "agentmail") return deps.mail?.agentMail?.connector ?? null;
   return null;
 }
 
-const PATH_NAMES: Record<string, string> = { composio: "Gmail/Outlook", google: "Gmail", imap: "IMAP" };
+const PATH_NAMES: Record<string, string> = {
+  composio: "Gmail/Outlook",
+  google: "Gmail",
+  imap: "IMAP",
+  agentmail: "Agent",
+};
 
 /** Opens one mailbox of the org (backend only; the caller closes it). */
 export async function openMailProvider(deps: MailDeps, orgId: string, accountId: string): Promise<MailProvider> {

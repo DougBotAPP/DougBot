@@ -60,8 +60,9 @@ const en = {
   list: {
     title: "Chats",
     search: "Search",
-    filters: { all: "All", needs_person: "Your turn", unread: "Unread", groups: "Groups" },
+    filters: { all: "All", suggestions: "Suggestions", needs_person: "Your turn", unread: "Unread", groups: "Groups" },
     answering: (name: string) => `${name} is answering…`,
+    suggestionBadge: "Suggested reply",
     noMatch: "No conversation found",
     pickNumber: "Choose a number",
     newChat: "New conversation",
@@ -73,6 +74,7 @@ const en = {
   chat: {
     call: (name: string) => `Call ${name}`,
     strip: (name: string) => `${name} answers this conversation`,
+    stripSuggest: (name: string) => `${name} suggests replies here`,
     stripQuiet: (name: string, time: string) => `${name} answers again at ${time}`,
     stripOff: "The AI doesn't answer here",
     stop: "Stop the AI here",
@@ -222,6 +224,12 @@ const en = {
     agentOn: "Agent answering",
     agentOnHint:
       "On, it answers this number's conversations. When a person answers one, it stays quiet there for a while. You can turn it off in a single conversation.",
+    agentBehavior: "How the agent acts",
+    agentBehaviorHint:
+      "Off: only people reply. Suggest only: prepares a reply inside the chat without sending anything. Automatic: replies on its own.",
+    modeOff: "Off",
+    modeSuggest: "Suggest only",
+    modeAuto: "Automatic",
     how: "How it answers",
     instructions: "Instructions for this number",
     instructionsHint:
@@ -282,6 +290,16 @@ const en = {
     aiBusy: "The number's AI account is busy. Try again in a moment.",
     noAgent: "Choose the number's agent first",
     metaUnsupported: "A number on Meta's Cloud API can't do this",
+    suggestionStale: "This suggestion was already sent or changed.",
+  },
+  suggestion: {
+    title: "Suggested reply",
+    titleFrom: (name: string) => `Suggestion from ${name}`,
+    stale: "New message arrived",
+    send: "Send",
+    sending: "Sending…",
+    edit: "Edit",
+    dismiss: "Dismiss suggestion",
   },
 };
 
@@ -342,8 +360,9 @@ const ptBR: WhatsAppWords = {
   list: {
     title: "Conversas",
     search: "Pesquisar",
-    filters: { all: "Tudo", needs_person: "Sua vez", unread: "Não lidas", groups: "Grupos" },
+    filters: { all: "Tudo", suggestions: "Sugestões", needs_person: "Sua vez", unread: "Não lidas", groups: "Grupos" },
     answering: (name: string) => `${name} está respondendo…`,
+    suggestionBadge: "Sugestão pronta",
     noMatch: "Nenhuma conversa encontrada",
     pickNumber: "Escolher número",
     newChat: "Nova conversa",
@@ -355,6 +374,7 @@ const ptBR: WhatsAppWords = {
   chat: {
     call: (name: string) => `Ligar para ${name}`,
     strip: (name: string) => `${name} responde esta conversa`,
+    stripSuggest: (name: string) => `${name} sugere respostas aqui`,
     stripQuiet: (name: string, time: string) => `${name} volta a responder às ${time}`,
     stripOff: "A IA não responde aqui",
     stop: "Parar a IA aqui",
@@ -504,6 +524,12 @@ const ptBR: WhatsAppWords = {
     agentOn: "Agente respondendo",
     agentOnHint:
       "Ligado, ele responde as conversas deste número. Quando uma pessoa responde uma conversa, ele fica quieto nela por um tempo. Dá para desligar numa conversa só.",
+    agentBehavior: "Modo do agente",
+    agentBehaviorHint:
+      "Desligado: só pessoas respondem. Só sugerir: prepara a resposta na conversa sem enviar nada. Automático: responde por conta própria.",
+    modeOff: "Desligado",
+    modeSuggest: "Só sugerir",
+    modeAuto: "Automático",
     how: "Jeito de responder",
     instructions: "Instruções deste número",
     instructionsHint:
@@ -563,6 +589,16 @@ const ptBR: WhatsAppWords = {
     aiBusy: "A conta de IA do número está ocupada. Tente de novo daqui a pouco.",
     noAgent: "Escolha primeiro o agente do número",
     metaUnsupported: "Um número na API oficial da Meta não faz isso",
+    suggestionStale: "Esta sugestão já foi enviada ou atualizada.",
+  },
+  suggestion: {
+    title: "Sugestão de resposta",
+    titleFrom: (name: string) => `Sugestão de ${name}`,
+    stale: "Nova mensagem chegou",
+    send: "Enviar",
+    sending: "Enviando…",
+    edit: "Editar",
+    dismiss: "Descartar sugestão",
   },
 };
 

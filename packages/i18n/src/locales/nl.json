@@ -11000,7 +11000,8 @@
     },
     "ficha": {
       "with": "Met wie",
-      "computer": "Computer"
+      "computer": "Computer",
+      "mail": "E-mail"
     },
     "changed": "Gewijzigd",
     "undo": "Ongedaan maken",
@@ -18817,6 +18818,47 @@
       "newFromHelp": "Antwoorden gaan altijd uit vanaf het adres waar de mail naartoe is gestuurd.",
       "later": "Je kunt dit later wijzigen bij Adressen.",
       "saved": "Adressen van {{address}} opgeslagen."
+    },
+    "inbox": {
+      "title": "E-mailbox",
+      "hint": "Een adres alleen voor de agent. Elke e-mail die binnenkomt maakt de agent wakker via de routine van de mailbox.",
+      "create": "Adres maken",
+      "creating": "Bezig…",
+      "address": "Adres",
+      "copy": "Adres kopiëren",
+      "copied": "Adres gekopieerd.",
+      "taken": "Dat adres is al van een andere agent.",
+      "invalid": "Gebruik letters, cijfers, punten, streepjes of underscores.",
+      "createFailed": "Het adres kon niet worden gemaakt. Probeer het opnieuw.",
+      "routineOn": "Meldt elke e-mail aan de agent",
+      "routinePaused": "Routine gepauzeerd: de agent hoort het niet",
+      "routineNone": "Geen routine: de agent hoort het niet",
+      "routineMake": "Elke e-mail melden",
+      "seeRoutine": "Routine bekijken",
+      "noSend": "E-mail gaat hier nog niet de deur uit: de agent leest, maar antwoordt niet.",
+      "empty": "Nog geen e-mails.",
+      "noAddress": "Nog geen adres",
+      "search": "Zoeken in de e-mails",
+      "unread_one": "{{count}} ongelezen",
+      "unread_other": "{{count}} ongelezen",
+      "from": "Van",
+      "to": "Aan",
+      "attachments": "Bijlagen",
+      "noSubject": "(geen onderwerp)",
+      "remove": "Adres verwijderen",
+      "removeTitle": "Dit adres verwijderen?",
+      "removeText": "De ontvangen e-mails en de routine van de mailbox worden verwijderd. Het adres komt weer vrij.",
+      "removed": "Adres verwijderd.",
+      "routine": {
+        "name": "Nieuwe e-mail",
+        "prompt": "Er is een e-mail in je mailbox binnengekomen. Lees hem, handel af wat bij jou hoort en laat het weten aan wie het moet weten. Vraag toestemming voordat je iemand buiten het team antwoordt."
+      },
+      "folder": {
+        "inbox": "Postvak IN",
+        "sent": "Verzonden",
+        "archive": "Gearchiveerd",
+        "trash": "Prullenbak"
+      }
     },
     "agent": {
       "title": "Mail",

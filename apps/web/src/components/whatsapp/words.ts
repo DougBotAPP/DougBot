@@ -73,6 +73,7 @@ const en = {
   filters: {
     label: "Filter conversations",
     all: "All",
+    suggestions: "Suggestions",
     needs_person: "Your turn",
     unread: "Unread",
     awaiting_reply: "Awaiting",
@@ -82,6 +83,7 @@ const en = {
   handoff: {
     menuLabel: "AI handoff options",
     active: "AI active",
+    suggesting: "AI suggesting",
     off: "AI off",
     pausedUntil: (time: string) => `AI paused until ${time}`,
     pause1h: "Pause 1h",
@@ -222,6 +224,7 @@ const en = {
   agent: {
     label: "Agent answering this conversation",
     on: "Agent answering",
+    suggesting: "Agent suggesting",
     quiet: (time: string) => `Agent paused until ${time}`,
     off: "Agent off here",
     person: "Waiting for a person",
@@ -323,6 +326,12 @@ const en = {
     agentOn: "Agent answering",
     agentOnHint:
       "On, it answers this number's conversations. When a person answers one, it stays quiet there for an hour. You can turn it off in a single conversation.",
+    agentBehavior: "How the agent acts",
+    agentBehaviorHint:
+      "Off: only people reply. Suggest only: prepares a reply inside the chat and sends nothing on its own. Automatic: replies on its own.",
+    modeOff: "Off",
+    modeSuggest: "Suggest only",
+    modeAuto: "Automatic",
     agentNone: "Nobody, only people",
     instructions: "How the agent behaves on this number",
     instructionsHint:
@@ -364,6 +373,19 @@ const en = {
     newChatsLimit: "This number already started 20 conversations today. More than that risks a ban.",
     noDoug: "There is no active Doug here, so no one would answer on this number.",
     generic: "That didn't work. Try again.",
+  },
+  suggestion: {
+    title: "Suggested reply",
+    titleFrom: (name: string) => `Suggestion from ${name}`,
+    badge: "Suggestion",
+    stale: "New message arrived",
+    send: "Send",
+    sending: "Sending…",
+    edit: "Edit",
+    voice: "AI voice",
+    regenerate: "Regenerate",
+    dismiss: "Dismiss suggestion",
+    noteLabel: "Note",
   },
 };
 
@@ -435,6 +457,7 @@ const ptBR: typeof en = {
   filters: {
     label: "Filtrar conversas",
     all: "Todas",
+    suggestions: "Sugestões",
     needs_person: "Sua vez",
     unread: "Não lidas",
     awaiting_reply: "Aguardando",
@@ -444,6 +467,7 @@ const ptBR: typeof en = {
   handoff: {
     menuLabel: "Opções de pausa da IA",
     active: "IA ativa",
+    suggesting: "IA sugerindo",
     off: "IA desligada",
     pausedUntil: (time: string) => `IA em pausa até ${time}`,
     pause1h: "Pausar 1h",
@@ -589,6 +613,7 @@ const ptBR: typeof en = {
   agent: {
     label: "Agente respondendo esta conversa",
     on: "Agente respondendo",
+    suggesting: "Agente sugerindo",
     quiet: (time: string) => `Agente em pausa até ${time}`,
     off: "Agente desligado aqui",
     person: "Esperando uma pessoa",
@@ -691,6 +716,12 @@ const ptBR: typeof en = {
     agentOn: "Agente respondendo",
     agentOnHint:
       "Ligado, ele responde as conversas deste número. Quando uma pessoa responde uma conversa, ele fica quieto nela por uma hora. Dá para desligar em uma conversa só.",
+    agentBehavior: "Modo do agente",
+    agentBehaviorHint:
+      "Desligado: só pessoas respondem. Só sugerir: prepara a resposta na conversa e não envia nada sozinho. Automático: responde por conta própria.",
+    modeOff: "Desligado",
+    modeSuggest: "Só sugerir",
+    modeAuto: "Automático",
     agentNone: "Ninguém, só pessoas",
     instructions: "Como o agente se porta neste número",
     instructionsHint:
@@ -732,6 +763,19 @@ const ptBR: typeof en = {
     newChatsLimit: "Este número já começou 20 conversas hoje. Mais que isso arrisca banimento.",
     noDoug: "Não há um Doug ativo aqui, então ninguém responderia por este número.",
     generic: "Não deu certo. Tente de novo.",
+  },
+  suggestion: {
+    title: "Sugestão de resposta",
+    titleFrom: (name: string) => `Sugestão de ${name}`,
+    badge: "Sugestão",
+    stale: "Nova mensagem chegou",
+    send: "Enviar",
+    sending: "Enviando…",
+    edit: "Editar",
+    voice: "Áudio IA",
+    regenerate: "Regerar",
+    dismiss: "Descartar sugestão",
+    noteLabel: "Recado",
   },
 };
 
