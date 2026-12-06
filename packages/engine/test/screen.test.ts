@@ -6,6 +6,7 @@ import {
   createLlmJudge,
   createTargetCache,
   describeElement,
+  describeScreen,
   diffObservations,
   findDismiss,
   findInPage,
@@ -150,7 +151,96 @@ describe("targets in words", () => {
     });
     expect(await resolveTarget({ ...base, target: "Email", use: "fill" })).toMatchObject({ ref: "e3", via: "exact" });
     expect(await resolveTarget({ ...base, target: 'button "Sign in"', use: "click" })).toMatchObject({ ref: "e5" });
+    expect(await resolveTarget({ ...base, target: "the Sign in button", use: "click" })).toMatchObject({
+      ref: "e5",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "the Email field", use: "fill" })).toMatchObject({
+      ref: "e3",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "o botão Sign in", use: "click" })).toMatchObject({
+      ref: "e5",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "o campo Email", use: "fill" })).toMatchObject({
+      ref: "e3",
+      via: "exact",
+    });
     expect(judge.calls).toHaveLength(0);
+  });
+
+  test("role word + exact name and search box skip the judge only when unambiguous", async () => {
+    const shop = observeSnapshot({
+      text: [
+        '- heading "Shop" [level=1]',
+        '- textbox "Search kettles" [ref=e1]',
+        '- button "Search" [ref=e2]',
+        '- link "Blue kettle" [ref=e3]',
+        '- link "Red kettle" [ref=e4]',
+        '- button "Load prices" [ref=e5]',
+        '- button "Load stock" [ref=e6]',
+        '- button "Delete account" [ref=e7]',
+      ].join("\n"),
+    });
+    const judge = createFakeJudge((kind, id) =>
+      kind !== "screen_target" ? undefined : id === "present" ? 0.05 : { choice: "none", probabilities: { none: 0.9 } },
+    );
+    const base = { judge, ...ids, observation: shop, scope: "a" };
+
+    // Unambiguous role + exact name and single search field: no judge call.
+    expect(await resolveTarget({ ...base, target: "the search box", use: "fill" })).toMatchObject({
+      ref: "e1",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "the search box", use: "click" })).toMatchObject({
+      ref: "e1",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "the Blue kettle link", use: "click" })).toMatchObject({
+      ref: "e3",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: "the Load prices button", use: "click" })).toMatchObject({
+      ref: "e5",
+      via: "exact",
+    });
+    expect(await resolveTarget({ ...base, target: 'the "Load prices" button', use: "click" })).toMatchObject({
+      ref: "e5",
+      via: "exact",
+    });
+    // Unnamed searchbox role also matches unambiguously when it is the only search field.
+    const bareSearch = observeSnapshot({ text: '- searchbox "" [ref=e1]\n- textbox "Email" [ref=e2]' });
+    expect(
+      await resolveTarget({
+        judge,
+        ...ids,
+        observation: bareSearch,
+        scope: "a",
+        target: "the search box",
+        use: "fill",
+      }),
+    ).toMatchObject({ ref: "e1", via: "exact" });
+    expect(judge.calls).toHaveLength(0);
+
+    // Wrong role, partial name, duplicate matches, non-search fields and secrets still go to the judge.
+    await resolveTarget({ ...base, target: "the Load prices link", use: "click" });
+    await resolveTarget({ ...base, target: "the Delete button", use: "click" });
+    await resolveTarget({ ...base, target: "the search box", use: "type_secret" });
+    const twoSearches = observeSnapshot({ text: '- textbox "Search" [ref=e1]\n- textbox "Search kettles" [ref=e2]' });
+    await resolveTarget({ judge, ...ids, observation: twoSearches, scope: "a", target: "the search box", use: "fill" });
+    const noSearch = observeSnapshot({ text: '- textbox "Email" [ref=e1]' });
+    await resolveTarget({ judge, ...ids, observation: noSearch, scope: "a", target: "the search box", use: "fill" });
+    const twoDeletes = observeSnapshot({ text: '- button "Delete" [ref=e1]\n- button "Delete" [ref=e2]' });
+    await resolveTarget({
+      judge,
+      ...ids,
+      observation: twoDeletes,
+      scope: "a",
+      target: "the Delete button",
+      use: "click",
+    });
+    expect(judge.calls).toHaveLength(6);
   });
 
   test("the judge picks among fitting elements; a sure pick is remembered for the site", async () => {
@@ -520,6 +610,51 @@ describe("plans", () => {
     expect(text.summary).toContain("Done: all 4 steps.");
     expect(text.summary).toContain('Clicked button (e5) (✓ "the dashboard shows").');
     expect(text.screen).toContain("Now at https://app.acme.example/home");
+  });
+
+  test("with no judge to check an expectation, the plan goes on and says the step wasn't checked", async () => {
+    // As on a workspace with no small model: every judgment throws.
+    const judge: Judge = {
+      name: "none",
+      ask: async () => {
+        throw new Error("judge: no small model on this workspace's keys");
+      },
+    };
+    const surface = fakeSurface(PAGES, "blank");
+    const report = await runPlan({ judge, ...ids, surface, scope: "a" }, [
+      { do: "open", url: "https://app.acme.example/home" },
+      { do: "click", target: "e21", expect: "the export starts" },
+      { do: "click", target: "e20" },
+    ]);
+    expect(report.stopped).toBeUndefined();
+    expect(surface.actions.map((a) => a.kind)).toEqual(["open", "click", "click"]);
+    expect(report.steps[1]?.expected).toMatchObject({
+      met: null,
+      unchecked: expect.stringContaining("no small model"),
+    });
+    expect(formatPlanReport(report).summary).toContain('"the export starts" not checked: no judge here, see the page');
+  });
+
+  test("a new page that is short comes whole, its text too; a long one by what can be acted on", async () => {
+    const judge = createFakeJudge(() => undefined);
+    const short = observeSnapshot({
+      text: '- heading "Prices" [level=1]\n- button "Load prices" [ref=e13]\n- paragraph: "Prices loaded: 39 EUR"',
+      url: "https://shop.example/prices",
+    });
+    expect(describeScreen(short, null)).toContain("New page, all of it:");
+    expect(describeScreen(short, null)).toContain("Prices loaded: 39 EUR");
+    const long = observeSnapshot({
+      text: [
+        '- button "Buy" [ref=e1]',
+        ...Array.from({ length: 200 }, (_, i) => `- paragraph: "Line ${i} of the terms of the sale, long enough"`),
+      ].join("\n"),
+      url: "https://shop.example/terms",
+    });
+    const described = describeScreen(long, null) ?? "";
+    expect(described).toContain("New page: what you can act on");
+    expect(described).toContain('button "Buy"');
+    expect(described).not.toContain("Line 199");
+    expect(judge.name).toBeDefined();
   });
 
   test("a deep link the site sends elsewhere says so, and to use the site's own way there", async () => {
