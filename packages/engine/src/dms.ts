@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
 import { blockedBetween } from "./block-checks";
@@ -17,7 +17,7 @@ import {
   readableBody,
 } from "./message-preview";
 import { quietNoticeSql } from "./notices";
-import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
+import { readWholeConversation } from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
 import { accountInUse, closedRefusal } from "./standing";
 
@@ -444,7 +444,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
  * Marks a channel (or DM) read up to now for me. In a DM between people the other one hears it
  * (`channel.read`): their app says "Visto" under the last message I read. An agent's answers there
  * (`agent_reply`) and what the right hand wrote there by itself are seen, so they leave the inbox and never push
- * (ADR 0071); what else was said to me there is read (`readConversationNotifications`).
+ * (ADR 0071); what else was said to me there is read (`readWholeConversation`).
  */
 export async function markChannelRead(
   db: Database,
@@ -454,22 +454,23 @@ export async function markChannelRead(
   at = new Date(),
   pubsub?: PubSub,
 ) {
-  const [member] = await db
-    .select({ id: channelMembers.id, kind: channels.kind })
-    .from(channelMembers)
-    .innerJoin(channels, eq(channels.id, channelMembers.channelId))
-    .where(
-      and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, actorId)),
-    );
+  // Whether I'm in it and, when I am, my read moved to `at`: one statement (a data-modifying `with` always runs, and
+  // inserts nothing when `member` is empty).
+  const [member] = rowsOf<{ kind: string }>(
+    await db.execute(sql`with member as (
+        select ${channels.kind} as kind from ${channelMembers}
+        join ${channels} on ${channels.id} = ${channelMembers.channelId}
+        where ${channelMembers.orgId} = ${orgId} and ${channelMembers.channelId} = ${channelId}
+          and ${channelMembers.userId} = ${actorId}
+      ), mark as (
+        insert into ${channelReads} (org_id, channel_id, user_id, last_read_at)
+        select ${orgId}::uuid, ${channelId}::uuid, ${actorId}, ${at.toISOString()}::timestamptz from member
+        on conflict (channel_id, user_id) do update set last_read_at = excluded.last_read_at
+      )
+      select kind from member`),
+  );
   if (!member) throw new NotFoundError("Channel not found");
-  await db
-    .insert(channelReads)
-    .values({ orgId, channelId, userId: actorId, lastReadAt: at })
-    .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { lastReadAt: at } });
-  // By place, not group key: a long work's end files its reply under `work_end:<id>`.
-  await resolveNotifications({ db, pubsub }, orgId, { place: { channelId }, userIds: [actorId], kind: "agent_reply" });
-  await resolveNotifications({ db, pubsub }, orgId, { groupKeyPrefix: unaskedGroup(channelId), userIds: [actorId] });
-  await readConversationNotifications({ db, pubsub }, orgId, actorId, { channelId }, at);
+  await readWholeConversation({ db, pubsub }, orgId, actorId, channelId, at);
   const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt: at.toISOString() };
   if (member.kind === "dm") await publishChannelEvent(pubsub, read);
   // My other devices: the conversation stops looking unread there too.
