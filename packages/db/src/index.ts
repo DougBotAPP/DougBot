@@ -28,7 +28,7 @@ export {
   sql,
   sum,
 } from "drizzle-orm";
-export * from "./autoanalyze";
+export * from "./autovacuum";
 export * from "./client";
 export * from "./migration-guard";
 export * from "./pglite";

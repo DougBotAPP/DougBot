@@ -1,5 +1,5 @@
 import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
-import { analyzeChangedTables, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
+import { autovacuum, type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
   autoLinkTwins,
@@ -230,10 +230,11 @@ export const WORKER_INTERVALS_MS = {
   loopBeat: 100,
   partitions: 24 * 3600_000,
   /**
-   * The built-in database's tables changed past autovacuum's threshold are analyzed: autovacuum's own
-   * `autovacuum_naptime` (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md).
+   * The built-in database's tables past autovacuum's thresholds are vacuumed and analyzed: autovacuum's own
+   * `autovacuum_naptime` (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
+   * docs/adr/doug-0143-built-in-database-vacuums-its-tables.md).
    */
-  autoanalyze: 60_000,
+  autovacuum: 60_000,
   approvals: 60_000,
   approvalDigest: 15 * 60_000,
   reflections: 10 * 60_000,
@@ -464,12 +465,13 @@ export function startWorkers(deps: WorkerDeps) {
     if (requests > 0) log.info("pruned join requests", { pruned: requests });
   });
 
-  // No autovacuum runs in the built-in database (PGlite): its analyze runs here, as Postgres's autovacuum decides it
-  // (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md). A Postgres server's own autovacuum does it there.
+  // No autovacuum runs in the built-in database (PGlite): its vacuum and analyze run here, as Postgres's autovacuum
+  // decides them (docs/adr/doug-0142-built-in-database-analyzes-its-tables.md,
+  // docs/adr/doug-0143-built-in-database-vacuums-its-tables.md). A Postgres server's own autovacuum does it there.
   if (deps.builtInDatabase)
-    every("autoanalyze", WORKER_INTERVALS_MS.autoanalyze, async () => {
-      const analyzed = await analyzeChangedTables(db);
-      if (analyzed.length > 0) log.debug("analyzed tables", { tables: analyzed });
+    every("autovacuum", WORKER_INTERVALS_MS.autovacuum, async () => {
+      const round = await autovacuum(db);
+      if (round.vacuumed.length + round.analyzed.length > 0) log.debug("autovacuum", { ...round });
     });
 
   every("deletions", WORKER_INTERVALS_MS.deletions, async () => {
