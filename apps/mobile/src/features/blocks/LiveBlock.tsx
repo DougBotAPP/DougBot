@@ -7,10 +7,20 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { openLink } from "@/lib/open-link";
 import { Button, IconButton, Sky, Text, useTheme, useToast } from "@/ui";
+import { useStillMotion } from "@/ui/motion/still";
 import { router } from "@/ui/navigation";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -368,6 +378,48 @@ export function LiveBlock({
   );
 }
 
+function BlockSkeleton({ label }: { label: string }) {
+  const c = useColors();
+  const still = useStillMotion();
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(pulse);
+      pulse.value = 1;
+      return;
+    }
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(0.48, { duration: 680, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 680, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(pulse);
+  }, [still, pulse]);
+  const animStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return (
+    <View style={[styles.card, styles.loadingCol, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+      <View style={styles.loadingRow}>
+        <ActivityIndicator color={c.faint} />
+        <Text variant="footnote" tone="muted">
+          {label}
+        </Text>
+      </View>
+      <Animated.View style={[styles.skelChips, animStyle]}>
+        <View style={[styles.skelChip, { width: 68, backgroundColor: c.plate }]} />
+        <View style={[styles.skelChip, { width: 108, backgroundColor: c.plate }]} />
+        <View style={[styles.skelChip, { width: 58, backgroundColor: c.plate }]} />
+      </Animated.View>
+      <Animated.View style={[styles.skelCards, animStyle]}>
+        <View style={[styles.skelBox, { backgroundColor: c.sunken, borderColor: c.line }]} />
+        <View style={[styles.skelBox, { backgroundColor: c.sunken, borderColor: c.line }]} />
+      </Animated.View>
+    </View>
+  );
+}
+
 /** A block on its message: the agent's card, its title, and the block itself. */
 export function LiveBlockCard({ id, version }: { id: string; version?: number }) {
   const { t } = useTranslation();
@@ -377,14 +429,7 @@ export function LiveBlockCard({ id, version }: { id: string; version?: number })
   const query = useArtifact(orgId, id, version);
   const a = query.data;
   if (a?.content.kind !== "block") {
-    return (
-      <View style={[styles.card, styles.loading, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-        <ActivityIndicator color={c.faint} />
-        <Text variant="footnote" tone="muted">
-          {t("mobile.blocks.building")}
-        </Text>
-      </View>
-    );
+    return <BlockSkeleton label={t("mobile.blocks.building")} />;
   }
   const agentId = a.createdBy.id;
   const open = () => {
@@ -498,7 +543,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderBottomLeftRadius: 4,
   },
-  loading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
+  loadingCol: { gap: 10, padding: 14 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  skelChips: { flexDirection: "row", gap: 6 },
+  skelChip: { height: 22, borderRadius: 11 },
+  skelCards: { flexDirection: "row", gap: 8 },
+  skelBox: { flex: 1, height: 64, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 8, opacity: 0.7 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 4, paddingLeft: 14, paddingRight: 4, paddingTop: 12 },
   titles: { flex: 1, minWidth: 0 },
