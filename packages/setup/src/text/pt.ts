@@ -624,6 +624,8 @@ Guia: ${guide}`,
     outdatedFix: (url) =>
       `Baixe o atual (suas configurações ficam no .env): curl -fsSLO ${url} e rode a instalação de novo.`,
     outdatedAsk: "Baixar o atual por cima dele? As configurações continuam no .env.",
+    upstreamCompose: (file) =>
+      `O arquivo ${file} roda a imagem do projeto original, não a do DougBot: baixando a do DougBot por cima. Seus dados e o .env continuam.`,
     downloading: (file) => `Baixando ${file}`,
     notCompose: "o que chegou não é um arquivo do Docker Compose",
     composeError: (why) => `Não consegui baixar o docker-compose.yml: ${why}`,
