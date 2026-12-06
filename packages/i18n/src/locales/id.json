@@ -2459,7 +2459,7 @@
       "notHost": "Hanya orang yang memandu panggilan yang bisa membuka suara agen.",
       "ended": "Panggilan ini sudah berakhir.",
       "notIn": "Kamu sudah tidak ada di panggilan ini.",
-      "noCredits": "Kredit tidak cukup untuk satu menit panggilan. Beli kredit di halaman Media.",
+      "noCredits": "Kredit tidak cukup untuk satu menit panggilan. Tambahkan kredit di Doug Wallet.",
       "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
@@ -5078,12 +5078,14 @@
       "waiting": "Isi ulang {{amount}} menunggu pembayaran",
       "kinds": {
         "topup": "Isi ulang",
+        "welcome": "Kredit sambutan",
         "reserve": "Gambar atau video",
         "release": "Gambar atau video dikembalikan",
         "adjust": "Penyesuaian",
         "call": "Panggilan telepon",
         "ai": "AI cadangan",
-        "usage": "Layanan"
+        "usage": "Layanan",
+        "other": "Transaksi"
       }
     },
     "brains": "Otak para agen (Claude, ChatGPT, Gemini…) dihubungkan terpisah.",
@@ -5094,6 +5096,13 @@
       "open": "Buka Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredit",
+    "alert": {
+      "low": "Kredit hampir habis",
+      "empty": "Kredit sudah habis",
+      "topUp": "Isi ulang",
+      "lowNotice": "Kredit Doug Wallet kamu hampir habis (sisa {{credits}})",
+      "emptyNotice": "Kredit Doug Wallet kamu sudah habis"
+    },
     "card": {
       "pays": "Doug Wallet membayar ini di sini.",
       "paysPrice": "Doug Wallet membayar ini di sini: {{price}}.",
@@ -26565,7 +26574,7 @@
     "title": "AI cadangan",
     "lead": "Saat semua AI di sini gagal, Doug dan WhatsApp tetap menjawab dengan DeepSeek, dibayar dengan kredit.",
     "on": "Gunakan AI cadangan",
-    "price": "Dibayar per pemakaian dari kredit Media.",
+    "price": "Dibayar per pemakaian dari kredit Doug Wallet.",
     "buy": "Beli kredit",
     "monthly": "Batas bulanan dalam kredit",
     "monthlyNone": "Tanpa batas",

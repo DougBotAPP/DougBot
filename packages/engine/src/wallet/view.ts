@@ -4,6 +4,7 @@ import { recordAudit } from "../audit";
 import { ForbiddenError, ValidationError } from "../errors";
 import { can, getMembership, requirePermission } from "../organizations";
 import { monthStartUtc } from "../usage";
+import { walletLevel } from "./alerts";
 import type { DougWallet, WalletPricing } from "./doug-wallet";
 import { isWalletService, WALLET_SERVICES, type WalletServiceId } from "./services";
 
@@ -101,6 +102,9 @@ export async function walletView(deps: WalletViewDeps, userId: string, orgId: st
     quietly(wallet.media.usage(orgId, since), { since: since.toISOString(), credits: 0, services: [] }),
   ]);
   const available = balance !== null && (wallet.relay ? wallet.relay.available() : true);
+  // A top-up seen here re-arms the low and empty notices and closes them (addendum 2026-12-06); only a service's use
+  // tells them, so a workspace that never spends from the wallet never hears of it.
+  if (balance !== null && walletLevel(balance) === "ok") wallet.observe(orgId, balance);
   const services = await Promise.all(
     WALLET_SERVICES.map(async (id): Promise<WalletServiceView> => {
       const [served, on, own, platform] = await Promise.all([

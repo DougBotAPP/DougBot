@@ -35,6 +35,7 @@ const SPEND = new Set<string>([
   "usage_limit",
   "usage_cap",
   "composio_limit",
+  "wallet_credits",
   "plan_reset_unknown",
   "ai_limit",
   "routine_waiting_plan",

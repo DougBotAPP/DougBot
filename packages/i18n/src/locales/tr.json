@@ -2543,7 +2543,7 @@
       "notHost": "Ajanların seslerini yalnızca aramayı yöneten kişi açar.",
       "ended": "Bu arama sona erdi.",
       "notIn": "Artık bu aramada değilsiniz.",
-      "noCredits": "Bir dakikalık arama için yeterli kredi yok. Medya sayfasından kredi alın.",
+      "noCredits": "Bir dakikalık arama için yeterli kredi yok. Doug Wallet'a kredi ekle.",
       "monthLimit": "Aramalar bu ayın kredi sınırına ulaştı. Çalışma alanını yapılandıran kişi bunu Ayarlar › Yapay zekâ ve plan › Ses bölümünden artırabilir.",
       "updateApp": "Buradaki aramalar varsayılan sesi kullanıyor. Aramak için uygulamayı güncelleyin.",
       "noHouse": "Varsayılan ses burada kullanılamıyor.",
@@ -5235,12 +5235,14 @@
       "waiting": "{{amount}} tutarındaki yükleme ödemeyi bekliyor",
       "kinds": {
         "topup": "Yükleme",
+        "welcome": "Hoş geldin kredisi",
         "reserve": "Görsel veya video",
         "release": "Görsel veya video iadesi",
         "adjust": "Düzeltme",
         "call": "Telefon araması",
         "ai": "Yedek yapay zekâ",
-        "usage": "Hizmet"
+        "usage": "Hizmet",
+        "other": "Hareket"
       }
     },
     "brains": "Ajanların beyinleri (Claude, ChatGPT, Gemini…) ayrıca bağlanır.",
@@ -5251,6 +5253,13 @@
       "open": "Doug Wallet'ı aç"
     },
     "rail": "Doug Wallet · {{credits}} kredi",
+    "alert": {
+      "low": "Krediler azalıyor",
+      "empty": "Krediler bitti",
+      "topUp": "Yükle",
+      "lowNotice": "Doug Wallet kredilerin azalıyor ({{credits}} kaldı)",
+      "emptyNotice": "Doug Wallet kredilerin bitti"
+    },
     "card": {
       "pays": "Bunu burada Doug Wallet öder.",
       "paysPrice": "Bunu burada Doug Wallet öder: {{price}}.",
@@ -27152,7 +27161,7 @@
     "title": "Yedek yapay zekâ",
     "lead": "Buradaki tüm yapay zekâlar devre dışı kalınca Doug ve WhatsApp, kredilerle ödenen DeepSeek ile yanıt vermeye devam eder.",
     "on": "Yedek yapay zekâyı kullan",
-    "price": "Kullandıkça Medya kredilerinden ödenir.",
+    "price": "Kullandıkça Doug Wallet kredilerinden ödenir.",
     "buy": "Kredi satın al",
     "monthly": "Kredi cinsinden aylık sınır",
     "monthlyNone": "Sınır yok",

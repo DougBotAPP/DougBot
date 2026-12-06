@@ -117,6 +117,7 @@ const Notification = z
         .openapi({ description: "`join_request`: the first two people who asked, in the order they asked." }),
       diskUse: z.number().optional().openapi({ description: "`computer_disk_full`: the share of the disk in use." }),
       diskFreeGb: z.number().optional().openapi({ description: "`computer_disk_full`: the GB left on it." }),
+      credits: z.number().optional().openapi({ description: "`wallet_credits`: the credits the wallet had left." }),
       failures: z
         .array(
           z.object({

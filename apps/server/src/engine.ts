@@ -135,6 +135,7 @@ import {
   createVideoAudioBankToolSource,
   createVideoReviewToolSource,
   createVideoTemplateToolSource,
+  createWalletAlerts,
   createWalletCharges,
   createWalletSpeechEngine,
   createWebTaskToolSource,
@@ -351,6 +352,8 @@ export function buildEngine(o: EngineOptions) {
           // Places (§8.7).
           places: () => Boolean(config.GOOGLE_PLACES_API_KEY),
         },
+        // Who tops the wallet up hears it runs low and ran out, once per crossing (addendum 2026-12-06).
+        observe: createWalletAlerts({ db, pubsub: adapters.pubsub, ...(o.log ? { log: o.log } : {}) }).observe,
       })
     : null;
   // Who pays each service and its price, for the wallet's page (§9). Each service's feature fills its own entries where
@@ -558,7 +561,12 @@ export function buildEngine(o: EngineOptions) {
     blobs: artifacts.blobs,
     log: o.log,
   };
-  const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
+  const media: MediaDeps = {
+    db,
+    zimMedia: adapters.zimMedia ?? null,
+    artifacts,
+    observeWallet: dougWallet?.observe ?? null,
+  };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
     db,

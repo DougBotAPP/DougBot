@@ -30,6 +30,10 @@ export interface PushStrings {
   planResetUnknownBody: (agent: string) => string;
   aiLimitTitle: (account: string) => string;
   aiLimitBody: string;
+  walletLowTitle: (credits: number) => string;
+  walletLowBody: string;
+  walletEmptyTitle: string;
+  walletEmptyBody: string;
   machineConnectedTitle: string;
   computerReadyTitle: string;
   computerReadyBody: string;
@@ -157,6 +161,10 @@ export const en: PushStrings = {
   planResetUnknownBody: (a) => `${a}'s work is still waiting.`,
   aiLimitTitle: (a) => `Your account ${a} reached its limit`,
   aiLimitBody: "Your agents on it stopped. Change their AI or add a backup account.",
+  walletLowTitle: (n) => `Your Doug Wallet credits are running low (${n} left)`,
+  walletLowBody: "Calls, images and the rest keep working while there is balance; top-ups are on the Wallet page.",
+  walletEmptyTitle: "Your Doug Wallet credits ran out",
+  walletEmptyBody: "Calls, images and the rest stop until the Wallet has balance again.",
   machineConnectedTitle: "A new computer joined the workspace",
   computerReadyTitle: "Your workspace's computer is ready",
   computerReadyBody: "Open an agent's page to see it live.",

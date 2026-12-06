@@ -53,6 +53,7 @@ export type AppHref =
   | "/computer-setup"
   | "/connect-ai?ready=1"
   | "/usage"
+  | "/wallet"
   | "/proposals"
   | "/dashboards"
   | "/ai-accounts"
@@ -371,6 +372,8 @@ export function notificationHref(
   if (n.kind === "org_standing") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return "/usage";
+  // The Doug Wallet runs low or ran out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): its screen.
+  if (n.kind === "wallet_credits") return "/wallet";
   if (n.kind === "usage_cap") return isSafeId(s.agentId) ? `/agent-usage/${s.agentId}` : "/usage";
   // A person's monthly limit (ADR 0141): Uso, where the people's months and one's own are.
   if (n.kind === "usage_limit") return "/usage";

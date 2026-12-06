@@ -634,12 +634,15 @@ export const enRest = {
       waiting: "Top-up of {{amount}} waiting for the payment",
       kinds: {
         topup: "Top-up",
+        welcome: "Welcome credit",
         reserve: "Image or video",
         release: "Image or video returned",
         adjust: "Adjustment",
         call: "Phone call",
         ai: "Reserve AI",
         usage: "Service",
+        /** A kind the wallet service adds later, until the apps have its word. */
+        other: "Wallet entry",
       },
     },
     brains: "The agents' brains (Claude, ChatGPT, Gemini…) are connected apart.",
@@ -650,6 +653,14 @@ export const enRest = {
       open: "Open Doug Wallet",
     },
     rail: "Doug Wallet · {{credits}} credits",
+    alert: {
+      /** Running low or out (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-06): the rail, Uso's entry, the notice. */
+      low: "Credits are running low",
+      empty: "Credits ran out",
+      topUp: "Top up",
+      lowNotice: "Your Doug Wallet credits are running low ({{credits}} left)",
+      emptyNotice: "Your Doug Wallet credits ran out",
+    },
     card: {
       pays: "Doug Wallet pays for this here.",
       paysPrice: "Doug Wallet pays for this here: {{price}}.",
@@ -12703,7 +12714,7 @@ export const enRest = {
       notHost: "Only the person running the call opens the agents' voices.",
       ended: "This call has ended.",
       notIn: "You're not in this call anymore.",
-      noCredits: "Not enough credits for a minute of call. Buy credits on the Media page.",
+      noCredits: "Not enough credits for a minute of call. Add credits in Doug Wallet.",
       monthLimit:
         "The calls reached this month's credit limit. Whoever configures the workspace can raise it in Settings › AI and plan › Voice.",
       updateApp: "Calls here use the house voice. Update the app to call.",
@@ -26567,13 +26578,13 @@ export const enRest = {
   /** Live voice with GPT-Live (ADR doug-0006): voice rooms with people and agents, and Listen on a message. */
   /**
    * The house AI (docs/adr/doug-0047-house-ai.md): DeepSeek on the server's key, the last stand-in of the Doug and the
-   * WhatsApp agent when every AI of the workspace fails, paid in the Media credits by the token. Settings › Usage.
+   * WhatsApp agent when every AI of the workspace fails, paid in Doug Wallet credits by the token. Settings › Usage.
    */
   houseAi: {
     title: "Reserve AI",
     lead: "When every AI here fails, the Doug and WhatsApp keep answering with DeepSeek, paid in credits.",
     on: "Use the reserve AI",
-    price: "Paid per use from the Media credits.",
+    price: "Paid per use from Doug Wallet credits.",
     buy: "Buy credits",
     monthly: "Monthly limit in credits",
     monthlyNone: "No limit",

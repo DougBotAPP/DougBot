@@ -2728,7 +2728,7 @@
       "notHost": "Tylko osoba prowadząca rozmowę włącza głosy agentów.",
       "ended": "Ta rozmowa się zakończyła.",
       "notIn": "Nie jesteś już w tej rozmowie.",
-      "noCredits": "Za mało kredytów na minutę rozmowy. Kup kredyty na stronie Media.",
+      "noCredits": "Za mało kredytów na minutę rozmowy. Dodaj kredyty w Doug Wallet.",
       "monthLimit": "Rozmowy osiągnęły limit kredytów na ten miesiąc. Osoba konfigurująca workspace może go podnieść w Ustawienia › AI i plan › Głos.",
       "updateApp": "Rozmowy tutaj używają głosu domowego. Zaktualizuj aplikację, aby zadzwonić.",
       "noHouse": "Głos domowy nie jest tu dostępny.",
@@ -5711,12 +5711,14 @@
       "waiting": "Doładowanie {{amount}} czeka na płatność",
       "kinds": {
         "topup": "Doładowanie",
+        "welcome": "Kredyt powitalny",
         "reserve": "Obraz lub film",
         "release": "Zwrot za obraz lub film",
         "adjust": "Korekta",
         "call": "Rozmowa telefoniczna",
         "ai": "Zapasowa AI",
-        "usage": "Usługa"
+        "usage": "Usługa",
+        "other": "Operacja"
       }
     },
     "brains": "Mózgi agentów (Claude, ChatGPT, Gemini…) podłącza się osobno.",
@@ -5727,6 +5729,13 @@
       "open": "Otwórz Doug Wallet"
     },
     "rail": "Doug Wallet · {{credits}} kredytów",
+    "alert": {
+      "low": "Kredyty się kończą",
+      "empty": "Kredyty się skończyły",
+      "topUp": "Doładuj",
+      "lowNotice": "Twoje kredyty Doug Wallet się kończą (zostało {{credits}})",
+      "emptyNotice": "Twoje kredyty Doug Wallet się skończyły"
+    },
     "card": {
       "pays": "Tutaj płaci za to Doug Wallet.",
       "paysPrice": "Tutaj płaci za to Doug Wallet: {{price}}.",
@@ -28760,7 +28769,7 @@
     "title": "Zapasowa AI",
     "lead": "Gdy wszystkie AI tutaj zawiodą, Doug i WhatsApp dalej odpowiadają przez DeepSeek, płatne kredytami.",
     "on": "Używaj zapasowej AI",
-    "price": "Płatne za użycie z kredytów Mediów.",
+    "price": "Płatne za użycie z kredytów Doug Wallet.",
     "buy": "Kup kredyty",
     "monthly": "Miesięczny limit w kredytach",
     "monthlyNone": "Bez limitu",
