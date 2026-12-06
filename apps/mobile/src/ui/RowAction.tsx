@@ -1,8 +1,9 @@
 import { type AccessibilityRole, Text as RNText, StyleSheet, View } from "react-native";
+import { BUTTON_LABEL } from "./Button";
 import { PressScale } from "./PressScale";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
-import { CHROME_MAX_SCALE, weights } from "./type-scale";
+import { weights } from "./type-scale";
 
 /**
  * A row's action beside a line (Abrir on a team check, "Deixar Ana falar com ela" under a mention's reach): words
@@ -40,7 +41,7 @@ export function RowAction({
       {/* The press area fills the row; the word alone in it sat at its top. */}
       <View style={styles.face}>
         <RNText
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          {...BUTTON_LABEL}
           style={[systemText("footnote", weights.semibold), { color: strong ? colors.ink : colors.muted }]}
         >
           {label}
@@ -60,6 +61,7 @@ const FACE_PAD = 4;
 export const ROW_CARD_INSET = { paddingLeft: 12, paddingRight: 12 - FACE_PAD } as const;
 
 const styles = StyleSheet.create({
-  row: { height: 32 },
+  // At least the line's height; taller when the words grow with the text size.
+  row: { minHeight: 32 },
   face: { flexGrow: 1, paddingHorizontal: FACE_PAD, alignItems: "center", justifyContent: "center" },
 });

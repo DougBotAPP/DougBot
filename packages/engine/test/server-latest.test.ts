@@ -74,11 +74,18 @@ test("stored once a day; a failed check keeps what was heard; an updated server 
   // Updated to the newest: nothing to say, and the next look asks again at once.
   expect(await serverUpdateNotice(db, { commit: NEW, version: null, sourceUrl: SOURCE })).toBeNull();
   expect(await serverCheckDue(db, NEW, later)).toBe(true);
-  // An image that doesn't say its commit is older than any that does, without the notes of another commit.
-  expect(await serverUpdateNotice(db, { commit: undefined, version: null, sourceUrl: SOURCE })).toMatchObject({
-    current: { commit: null },
-    notes: [],
-  });
+  // A server that doesn't know its commit (run from source, `DOUG_COMMIT` unset) can't tell it is older: it may run
+  // that very code. It is never told of a new version, whatever its date says.
+  expect(await serverUpdateNotice(db, { commit: undefined, version: null, sourceUrl: SOURCE })).toBeNull();
+  expect(await serverUpdateNotice(db, { commit: "", version: null, sourceUrl: SOURCE })).toBeNull();
+  expect(
+    await serverUpdateNotice(db, {
+      commit: undefined,
+      version: null,
+      sourceUrl: SOURCE,
+      builtAt: "2020-01-01T00:00:00Z",
+    }),
+  ).toBeNull();
 });
 
 test("an image newer than what the site runs is not told of a new version", async () => {

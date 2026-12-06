@@ -14,14 +14,14 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { BUTTON_SIZES, type ButtonSize, primaryLook, slopOf } from "./Button";
+import { BUTTON_LABEL, BUTTON_SIZES, type ButtonSize, primaryLook, slopOf } from "./Button";
 import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { HOLD_LIQUID_SHADER } from "./motion/vidro-lima";
 import { getVidroEffect } from "./motion/vidro-skia";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
-import { CHROME_MAX_SCALE, weights } from "./type-scale";
+import { weights } from "./type-scale";
 
 export interface HoldButtonProps {
   /** "Segure para aprovar". One label: a shorter one while held would shrink the button under the finger. */
@@ -186,13 +186,11 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
             </Animated.View>
           </>
         )}
-        {/* Beside Recusar on a 320 phone, "Segure para aprovar" shrinks a little rather than losing its end to "…". */}
+        {/* At the person's text size as any button's words (`BUTTON_LABEL`): beside Recusar at a large size,
+            "Segure para aprovar" wraps and the button grows rather than losing its end to "…". */}
         <RNText
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.85}
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[systemText(s.text, weights.semibold), { color: look.text }]}
+          {...BUTTON_LABEL}
+          style={[systemText(s.text, weights.semibold), { color: look.text, flexShrink: 1, textAlign: "center" }]}
         >
           {label}
         </RNText>

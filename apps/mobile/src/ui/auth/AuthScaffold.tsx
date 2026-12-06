@@ -1,7 +1,7 @@
 import type { Expression } from "@dougbot/ui/agent/engine";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, View } from "react-native";
+import { Platform, View } from "react-native";
 import { KeyboardAvoidingView, KeyboardToolbar, useKeyboardState } from "react-native-keyboard-controller";
 import Animated, { Easing, FadeIn, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import { useLaunched } from "@/features/launch/launched";
 import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { Sky, WorkspaceSky } from "@/sky/Sky";
 import { IconButton } from "../IconButton";
+import { StatusBarBackdrop } from "../StatusBarBackdrop";
 import { StageBlock, setStageLift, useStageRequest, useStageSpacer } from "../stage/DougStage";
 import { HEADER_BIG_SHARE, headerBottom, type StageMood, type StageRequest, stageMood } from "../stage/stage-logic";
 import { Text } from "../Text";
@@ -125,6 +126,16 @@ function SkyScaffold({
   const { colors, reducedMotion } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const scrolled = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    // Never throws (`ui-thread-errors.ts`).
+    try {
+      const offset = e?.contentOffset?.y;
+      scrolled.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:SkyScaffold", error);
+    }
+  });
   const skyStyle = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -136,10 +147,12 @@ function SkyScaffold({
         enabled={!(scrollToFocus && Platform.OS === "ios")}
         keyboardVerticalOffset={toolbar ? TOOLBAR : 0}
       >
-        <ScrollView
+        <Animated.ScrollView
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="none"
           automaticallyAdjustKeyboardInsets={scrollToFocus}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 16 }}
         >
           <View
@@ -190,9 +203,11 @@ function SkyScaffold({
             <View style={{ flex: 1 }} />
             {footer ? <View style={{ marginTop: 24, alignItems: "center", gap: 12 }}>{footer}</View> : null}
           </Animated.View>
-        </ScrollView>
+        </Animated.ScrollView>
         {overlay}
       </KeyboardAvoidingView>
+      {/* The sky under the clock at rest; the page's ground once the question scrolls up under it. */}
+      <StatusBarBackdrop scrolled={scrolled} />
       {/* Outside the avoiding view: the bar follows the keyboard itself, so it is never lifted twice. */}
       {toolbar ? (
         <KeyboardToolbar>
@@ -324,6 +339,8 @@ function StageScaffold({
         {overlay}
       </KeyboardAvoidingView>
       <StageBlock />
+      {/* A title grown at the largest text size, or a page scrolled up, never draws under the clock. */}
+      <StatusBarBackdrop scrolled={scrolled} />
       {onBack ? (
         <Animated.View
           entering={reducedMotion ? undefined : BACK_IN}
