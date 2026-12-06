@@ -2545,7 +2545,8 @@ async function executeRunInner(
   judging?.catch(() => {});
   // The first words (docs/adr/doug-0037): a person who asks for work hears a line in about a second, while the run
   // reads its context. Posted the moment the judge says so, never once the first model call is on its way
-  // (`ackClosed`); one message that started several runs gets none (two agents would both say it).
+  // (`ackClosed`); one message that started several runs gets none (two agents would both say it). A CLI session gets
+  // it too (doug-0037 addendum 2026-12-06): every computer agent runs as one, and its "# This turn" carries the note.
   /** The line posted, read by the first model call as already said. */
   let ackLine: string | null = null;
   let ackClosed = false;
@@ -2554,7 +2555,6 @@ async function executeRunInner(
     needsContext &&
     deps.quickAck &&
     judge &&
-    !cliPure &&
     trigger &&
     asker &&
     !smallTalkWords &&

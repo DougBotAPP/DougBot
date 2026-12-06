@@ -524,3 +524,12 @@ its context). Before (no cap): 19 of 20 resumed, 61 calls, 5,890,655 input token
 **Risks.** A new session re-reads what it needs: one more call on about 1 run in 5 of a long conversation (4 of 19 here). What the old
 session knew beyond the handoff (32,000 characters) is reached through `history_search`/`history_read`. A reply in
 flight when the next message comes keeps its session (`busy` → `parallel-work`, as before).
+
+## Addendum 2026-12-06: a routine's report never behind ToolSearch
+
+Our tools outside the runner's `ALWAYS_LOADED` wait behind Claude Code's ToolSearch. Since a routine resumes its session
+up to a cap, each new session of it (one every few firings) spent its first call finding `hand_off`: 5 routine runs of
+the 68 after 05:20 on 2026-12-06 searched, all on their first call, for `hand_off` (3), `create_issue`, `update_issue` and
+the mail tools. `hand_off`, `create_issue` and `update_issue`, listed directly in a CLI session (`DIRECT_TOOLS`), are
+always loaded now. No vain search happened (`toolHunt.vain` 0 in every run): the "hunt" counted before was the key
+`transcript.toolHunt`, which every API run with tool calls writes.

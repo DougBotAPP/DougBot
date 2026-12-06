@@ -54,6 +54,7 @@ import {
   neutralizeCliInput,
   neutralizeFileMentions,
   PERSONAL_MCP_REFUSED,
+  PREWARM_LAUNCH_MS,
   redactTokenShapes,
   SESSION_SYSTEM_KEEP_MS,
   SHELLS_KEPT,
@@ -993,6 +994,74 @@ test.if(posix)(
     expect(spawns()).toHaveLength(2);
   },
 );
+
+test.if(posix)(
+  "a restart forgets no launch: the runner after it starts the session ahead from disk, and its turn finds it warm",
+  async () => {
+    const { m, home, ws, spawns, turn } = setup();
+    await turn(1, "secret question", { system: "S1" });
+    // The runner restarts (its update): every process ends, the memory goes with them. The next runner starts once
+    // this one is gone (its lock), so its processes' files are cleaned up by then.
+    const old = m.process(AGENT.id, SESSION(1));
+    m.close();
+    await waitFor(() => old?.exited === true, 8000);
+    const kept = readdirSync(path.join(home, "brains", "launches"));
+    expect(kept).toHaveLength(1);
+    const onDisk = readFileSync(path.join(home, "brains", "launches", kept[0] ?? ""), "utf8");
+    // The turn's own prompt and run token never reach the disk.
+    expect(onDisk).not.toContain("secret question");
+    expect(onDisk).not.toContain("agr_");
+    const after = new BrainManager({
+      root: path.join(home, "brains"),
+      claudeCommand: [process.execPath, FAKE],
+      claudeHome: path.join(home, "no-claude-home"),
+      mcp: { socketPath: path.join(home, "mcp.sock"), command: ["node", "runner.mjs"] },
+      deltaMs: 5,
+    });
+    managers.push(after);
+    const folder = await agentWorkspace(ws, AGENT);
+    // Without the agent's own context nothing starts; with it, the session's process starts ahead.
+    expect(await after.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "unknown" });
+    expect(await after.prewarm(AGENT.id, SESSION(1), { agent: AGENT, folder })).toEqual({ status: "started" });
+    await waitFor(() => spawns().length === 2);
+    const [a, b] = spawns();
+    expect(b?.system).toBe(a?.system ?? "");
+    expect(b?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+    const second = await after.turn(
+      {
+        runId: RUN(2),
+        kind: "claude_code",
+        session: { id: SESSION(1), resume: true },
+        cwd: "",
+        system: "S1",
+        prompt: "again",
+        mcp: { token: `agr_${"t".repeat(24)}2` },
+      },
+      { agent: AGENT, folder, emit: () => {} },
+    );
+    expect(second).toMatchObject({ type: "done", timings: { warm: true } });
+    expect(spawns()).toHaveLength(2);
+  },
+);
+
+test.if(posix)("a launch kept on disk past a day is forgotten, and its file with it", async () => {
+  let now = Date.now();
+  const { m, home, ws, turn } = setup({ now: () => now });
+  await turn(1, "hi", { system: "S1" });
+  m.close();
+  const after = new BrainManager({
+    root: path.join(home, "brains"),
+    claudeCommand: [process.execPath, FAKE],
+    claudeHome: path.join(home, "no-claude-home"),
+    deltaMs: 5,
+    now: () => now,
+  });
+  managers.push(after);
+  now += PREWARM_LAUNCH_MS + 1;
+  const folder = await agentWorkspace(ws, AGENT);
+  expect(await after.prewarm(AGENT.id, SESSION(1), { agent: AGENT, folder })).toEqual({ status: "unknown" });
+  expect(readdirSync(path.join(home, "brains", "launches"))).toHaveLength(0);
+});
 
 test.if(posix)(
   "a prewarm never closes a process at work, and a turn arriving meanwhile waits for it instead of starting another",
